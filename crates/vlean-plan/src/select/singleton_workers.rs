@@ -772,14 +772,9 @@ impl SingletonWorkers {
         }
 
         if cut {
-            // A skipped job cannot delay a required cut. Other in-flight jobs
-            // may still have useful results, so drain them without refilling.
-            self.retire_jobs(|worker, cursor| {
-                worker
-                    .job
-                    .as_ref()
-                    .is_some_and(|job| job.index / 2 < cursor)
-            });
+            // A completed skipped reply releases its reservation just like
+            // any other completion. Give healthy workers a chance to finish
+            // before retiring a slot, even when its result will be discarded.
             self.drain_for_cut();
         } else {
             // Reclaim only as much speculative work as the recorder requires.
@@ -838,19 +833,19 @@ impl SingletonWorkers {
                 Err(_) => break,
             }
             if checked.elapsed() >= Duration::from_secs(2) {
-                self.retire_jobs(|worker, _| worker.job.is_some() && worker.is_stopped());
+                self.retire_jobs(|worker| worker.job.is_some() && worker.is_stopped());
                 checked = Instant::now();
             }
             if Instant::now() >= deadline {
                 // A stuck speculative probe must not hold an ordered cut forever.
-                self.retire_jobs(|worker, _| worker.job.is_some());
+                self.retire_jobs(|worker| worker.job.is_some());
             }
         }
     }
 
-    fn retire_jobs(&mut self, retire: impl Fn(&super::fork_workers::Worker, usize) -> bool) {
+    fn retire_jobs(&mut self, retire: impl Fn(&super::fork_workers::Worker) -> bool) {
         for slot in 0..self.processes.workers.len() {
-            if retire(&self.processes.workers[slot], self.cursor) {
+            if retire(&self.processes.workers[slot]) {
                 self.cancel_job(slot);
             }
         }
@@ -1189,13 +1184,13 @@ mod tests {
             );
             reply(socket.get_ref(), index)?;
         }
+        pool.cursor = 1;
         assert!(pool.reserve_for_coordinator(800, true));
         assert!(pool
             .processes
             .workers
             .iter()
             .all(|worker| worker.dispatch.is_some() && worker.job.is_none()));
-        assert!(pool.record(0, &units)?.unwrap().is_ok());
         assert!(pool.record(1, &units)?.unwrap().is_ok());
         assert_eq!(pool.stop().0.cancelled, 0);
         Ok(())
