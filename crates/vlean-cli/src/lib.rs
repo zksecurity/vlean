@@ -87,7 +87,15 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         .wrap_err(StartupError)?;
     let stdout = child.stdout.take().unwrap();
     let (export, output) = std::thread::scope(|scope| -> Result<_> {
-        let parse = scope.spawn(move || Export::read(BufReader::new(stdout)));
+        let parse = scope.spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let parsed = Export::read(&mut reader);
+            // Let the exporter finish normally even if parsing stopped at an invalid row.
+            if parsed.is_err() {
+                std::io::copy(&mut reader, &mut std::io::sink())?;
+            }
+            parsed
+        });
         let output = child.wait_with_output()?;
         Ok((
             parse
@@ -97,7 +105,7 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         ))
     })?;
     let status = output.status;
-    if !status.success() {
+    if !status.success() || export.is_err() {
         std::io::Write::write_all(&mut stderr(), &output.stderr)?;
     }
     ensure!(
@@ -105,7 +113,7 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         "leanexport failed ({status}) for {:?}",
         names.iter().map(ExportName::spelling).collect::<Vec<_>>()
     );
-    let data = export?;
+    let data = export.wrap_err_with(|| format!("read export of module {:?}", module.input()))?;
     for name in names {
         ensure!(
             data.contains_declaration(name),

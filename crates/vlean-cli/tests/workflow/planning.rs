@@ -554,6 +554,21 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     }
     run(
         &[
+            "comparator",
+            "--config",
+            d.root
+                .join("tests/lean/PhaseA.comparator.json")
+                .to_str()
+                .unwrap(),
+            "--challenge-from-export",
+            d.root.join("tests/lean/PhaseA.ndjson").to_str().unwrap(),
+            "--claim",
+            "agg.vclaim",
+        ],
+        0,
+    )?;
+    run(
+        &[
             "verify",
             "agg.vclaim",
             "--strict-publication",
@@ -805,11 +820,13 @@ fn check_worker_lifetime(dir: PathBuf) -> Result<()> {
         r#"{"meta":{"format":{"version":"3.1.0"}}}
 {"in":1,"str":{"pre":0,"str":"A"}}
 {"in":2,"str":{"pre":0,"str":"B"}}
+{"in":3,"str":{"pre":0,"str":"C"}}
 {"ie":0,"sort":0}
 {"ie":1,"const":{"name":2,"us":[]}}
 {"ie":2,"const":{"name":1,"us":[]}}
 {"thm":{"name":1,"type":1,"value":1,"levelParams":[]}}
 {"thm":{"name":2,"type":2,"value":2,"levelParams":[]}}
+{"thm":{"name":3,"type":2,"value":2,"levelParams":[]}}
 "#,
     )?;
     let report = invoke(&dir, &["plan", "cycle.ndjson", "--json"], 0)?;
@@ -817,6 +834,10 @@ fn check_worker_lifetime(dir: PathBuf) -> Result<()> {
     assert_eq!(
         report["excluded"][0]["reason"],
         r#"cyclic declaration address at "B""#
+    );
+    assert_eq!(
+        report["excluded"][2]["reason"],
+        "unaddressable dependency A"
     );
     assert!(invoke(&dir, &["plan", "cycle.ndjson"], 0)?.contains("To prove: none"));
     let mut unsafe_export = fs::read_to_string(dir.join("in.ndjson"))?;

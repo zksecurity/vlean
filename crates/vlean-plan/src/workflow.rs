@@ -254,7 +254,8 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         file: wire::open_input(input)?,
         hash: Sha256::new(),
     };
-    let export = Export::read(BufReader::new(&mut source))
+    // Release the parsed tables before the memory-limited recording and planning workers run.
+    Export::read(BufReader::new(&mut source))
         .wrap_err_with(|| format!("read {}", input.display()))?;
     let export_hash = format!("{:x}", source.hash.finalize());
     fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
@@ -363,6 +364,8 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         pipeline::scoped(&exe, input, work, "plan", 0, budget.memory_mib, true)?;
         save_state(&recovery)?;
     }
+    let export = Export::read(BufReader::new(wire::open_input(input)?))
+        .wrap_err_with(|| format!("read {}", original_input.display()))?;
     loop {
         let p = pipeline::load(work)?;
         ensure!(

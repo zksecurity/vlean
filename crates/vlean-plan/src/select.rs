@@ -439,6 +439,35 @@ fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec
     units(&meta, &cores, &groups, records, budget)
 }
 
+fn unresolved_cycles(meta: &Import) -> HashMap<u32, u32> {
+    // The importer records the first unresolved edge for each skipped unit.
+    // Follow those edges, including references to individual block members.
+    let mut edges = HashMap::new();
+    let unresolved: HashMap<_, _> = meta.skipped.unresolved.iter().copied().collect();
+    for (members, _) in &meta.skipped.units {
+        if let Some(&dep) = unresolved.get(&members[0]).filter(|&&dep| dep != 0) {
+            edges.extend(members.iter().map(|&member| (member, dep)));
+        }
+    }
+    let mut visited = HashSet::new();
+    let mut cycles = HashMap::new();
+    for &(_, start) in &meta.skipped.unresolved {
+        let mut path = Vec::new();
+        let mut at = start;
+        while let Some(&next) = edges.get(&at) {
+            if !visited.insert(at) {
+                if let Some(i) = path.iter().position(|&member| member == at) {
+                    cycles.extend(path[i..].iter().map(|&member| (member, at)));
+                }
+                break;
+            }
+            path.push(at);
+            at = next;
+        }
+    }
+    cycles
+}
+
 fn importer_entry(meta: &Import, i: usize) -> Entry {
     let d = &meta.decls[i];
     let mut axioms = meta.axiom_sets[d.axioms as usize]
@@ -902,43 +931,14 @@ fn select(
     };
     let mut inventory = Inventory::default();
     if let Some(src) = &source {
-        // The importer records the first unresolved edge for each skipped unit.
-        // Follow those edges, including references to individual block members.
-        let mut edges = HashMap::new();
-        let unresolved: HashMap<_, _> = src.meta.skipped.unresolved.iter().copied().collect();
-        for (members, _) in &src.meta.skipped.units {
-            if let Some(&dep) = unresolved.get(&members[0]).filter(|&&dep| dep != 0) {
-                edges.extend(members.iter().map(|&member| (member, dep)));
-            }
-        }
-        let mut causes = HashMap::new();
-        for &(_, start) in &src.meta.skipped.unresolved {
-            if causes.contains_key(&start) {
-                continue;
-            }
-            let mut path = HashSet::new();
-            let mut at = start;
-            let cause = loop {
-                if let Some(&known) = causes.get(&at) {
-                    break known;
-                }
-                let Some(&next) = edges.get(&at) else {
-                    break None;
-                };
-                if !path.insert(at) {
-                    break Some(at);
-                }
-                at = next;
-            };
-            causes.extend(path.into_iter().map(|member| (member, cause)));
-        }
+        let cycles = unresolved_cycles(&src.meta);
         for (names, reason) in &src.meta.skipped.units {
             let members: Vec<_> = names.iter().map(|n| src.meta.name_string(*n)).collect();
             inventory.excluded.push(Exclusion {
                 unit: members[0].clone(),
                 members,
-                reason: match causes.get(&names[0]) {
-                    Some(Some(member)) => format!(
+                reason: match cycles.get(&names[0]) {
+                    Some(member) => format!(
                         "cyclic declaration address at {:?}",
                         src.meta.name_string(*member)
                     ),

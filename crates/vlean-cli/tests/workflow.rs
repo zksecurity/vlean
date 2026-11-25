@@ -1151,6 +1151,23 @@ esac
         fs::Permissions::from_mode(0o755),
     )?;
     test_module(1)?;
+    fs::write(
+        dir.join("bin/leanexport"),
+        "#!/bin/sh\necho 'export warning' >&2\necho broken\n",
+    )?;
+    let output = Command::new(env!("CARGO_BIN_EXE_vlean"))
+        .current_dir(&dir)
+        .env("PATH", &dir)
+        .args(["hash", "test", "--module", "Test"])
+        .output()?;
+    assert_eq!(output.status.code(), Some(1));
+    let diagnostic = String::from_utf8(output.stderr)?;
+    assert!(
+        diagnostic.contains("export warning")
+            && diagnostic
+                .contains(r#"read export of module "Test": line 1: expected value (column 1)"#),
+        "{diagnostic}"
+    );
     Ok(())
 }
 
