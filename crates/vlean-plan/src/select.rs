@@ -498,12 +498,18 @@ fn units(
         let rec = records
             .get(name, index, counts.get(name) == Some(&1))
             .ok_or_else(|| eyre!("missing measurement for unit {index} {name:?}"))?;
-        ensure!(rec.members.iter().eq(entries.iter().map(|x| &x.name)), "measurement members differ for unit {index} {name:?}");
+        ensure!(
+            rec.members.iter().eq(entries.iter().map(|x| &x.name)),
+            "measurement members differ for unit {index} {name:?}"
+        );
         let rows = rec.rule_rows.unwrap_or(0);
         let expressions = rec.store_rows.as_ref().map(|s| s.expressions);
         if rec.class == "ok" {
             ensure!(rows > 0, "missing row count for unit {index} {name:?}");
-            ensure!(expressions.is_some(), "missing store row count for unit {index} {name:?}");
+            ensure!(
+                expressions.is_some(),
+                "missing store row count for unit {index} {name:?}"
+            );
         }
         let work = Work::new(rows, expressions.unwrap_or(0));
         let reason = match rec.class.as_str() {
@@ -1398,8 +1404,16 @@ mod tests {
     fn invalid_measurements_abort_selection() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let src = dir.join("../../tests/lean/PhaseA.ndjson");
-        let budget = Budget { rows: 80, memory_mib: 2048 };
-        for reason in ["missing measurement", "measurement members differ", "missing row count", "missing store row count"] {
+        let budget = Budget {
+            rows: 80,
+            memory_mib: 2048,
+        };
+        for reason in [
+            "missing measurement",
+            "measurement members differ",
+            "missing row count",
+            "missing store row count",
+        ] {
             let mut coverage = records(&[dir.join("tests/data/phase-a.ndjson")])?;
             let unit = coverage.units.get_mut("baseProof").unwrap();
             let record = unit.get_mut(&None).unwrap();
@@ -1409,8 +1423,13 @@ mod tests {
                 "missing store row count" => record.store_rows = None,
                 _ => unit.clear(),
             }
-            let error = plan(&src, &coverage, budget, Mode::Strict, None).err().unwrap();
-            assert!(error.to_string().contains(reason) && error.to_string().contains("baseProof"), "{error}");
+            let error = plan(&src, &coverage, budget, Mode::Strict, None)
+                .err()
+                .unwrap();
+            assert!(
+                error.to_string().contains(reason) && error.to_string().contains("baseProof"),
+                "{error}"
+            );
         }
         Ok(())
     }

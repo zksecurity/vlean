@@ -2671,8 +2671,8 @@ and type digest (including the addressed statement closure) determine a theorem 
 
 `comparator` uses the current project and Lean 4.36's `comparator.json` (or `--config FILE`). Require string
 challenge_module and solution_module, a nonempty theorem_names string array, and an explicit permitted_axioms
-string array (possibly empty). Accept omitted or empty definition_names. Nonempty definition_names is an unsupported request (2).
-Read but never build solution_module. Unsupported checker requests (nonempty external_kernels,
+string array (possibly empty). Treat null optional fields as omitted. Accept omitted or empty definition_names. Nonempty definition_names is an unsupported request (2).
+Read solution_module. Unquoted numeric name components denote numeric Lean name components in vlean. Lake’s `String.toName` reads them as string components. Unsupported checker requests (nonempty external_kernels,
 enable_nanoda=true or `--paranoid`) are startup errors (2). The options `--solution-from-export` and `--inadvisably-no-sandbox` are unavailable. On every build report `Challenge build sandbox:
 disabled` on stderr.
 
@@ -2688,10 +2688,11 @@ disabled` on stderr.
    that value. Acceptance exits 0.
 
 The verdict preserves kernel-level statement identity modulo section 6.2’s erasure of binder names, binder info,
-metadata and universe parameter names. It preserves the permitted-axiom upper bound under vlean's pinned
-theory and assumptions. Challenge configuration and build code run with the caller's privileges. The solution is
-evidenced by the claim; this mode provides neither Lake's sandbox, external kernel replay, definition-hole
-matching nor a build of a solution source tree.
+metadata and universe parameter names. Lake compares universe parameter names. Three requirements are stricter
+than Lake’s: every configured theorem needs an opening, the permitted list applies to every opening, and each
+permitted name must resolve to an axiom. The claim establishes the permitted-axiom upper bound under vlean’s
+pinned theory and assumptions. The solution source is never built or compared. Challenge configuration and
+build code run with the caller’s privileges.
 
 ### 10.11 Composition demonstrations
 

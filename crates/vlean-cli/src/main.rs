@@ -132,7 +132,13 @@ enum Command {
     },
     /// Check a claim against a Lake comparator challenge.
     ///
-    /// Judge a proof against theorems in comparator.json. Checks statement identity, the kernel proof from the empty accumulator and permitted axioms. Builds only the unsandboxed challenge. Definition holes and external checkers are unsupported. Exit 0 on acceptance, 1 on rejection or build failure, 2 if unable to start.
+    /// Verify a claim from the empty accumulator against comparator.json. The challenge builds without a sandbox. The solution source is never built or compared.
+    ///
+    /// Statement identity erases binder names, binder info and universe parameter names. Lake compares universe parameter names. Unquoted numeric name components are numeric in vlean and strings in Lake.
+    ///
+    /// Every configured theorem needs an opening. The permitted list applies to every opening in the claim, and every permitted name must resolve to an axiom. These requirements are stricter than Lake's. Definition holes and external checkers are unsupported.
+    ///
+    /// Exit 0 on acceptance, 1 on rejection or build failure, 2 if unable to start.
     #[command(after_help = "Example: vlean comparator --claim solution.vclaim")]
     Comparator {
         /// Claim containing an opening for each configured theorem.

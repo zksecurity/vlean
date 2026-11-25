@@ -67,6 +67,17 @@ fn arguments() -> Result<()> {
     ] {
         assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
     }
+    let help = invoke(Path::new("."), &["comparator", "--help"], 0)?;
+    for term in [
+        "binder info",
+        "universe parameter names",
+        "numeric",
+        "every opening",
+        "resolve to an axiom",
+        "solution source",
+    ] {
+        assert!(help.contains(term), "{help}");
+    }
     for action in ["prove", "plan"] {
         let help = invoke(Path::new("."), &[action, "--help"], 0)?;
         for term in [
@@ -1204,7 +1215,7 @@ fn comparator_challenge() -> Result<()> {
 
     // Include an unrelated axiom so a second opening exercises the whole-claim allowlist.
     let mut sol = fs::read_to_string(dir.join("Solution.lean"))?;
-    sol.push_str("\naxiom extra : True\n");
+    sol.push_str("\naxiom extra : True\ndef Statement.{u} (_arg : Sort u) : Prop := True\ntheorem Example.dependent.{u} (_arg : Sort u) : Statement _arg := permitted\n");
     fs::write(dir.join("Solution.lean"), sol)?;
     ensure!(
         Command::new("lake")
@@ -1223,7 +1234,14 @@ fn comparator_challenge() -> Result<()> {
         .current_dir(&dir)
         .arg("env")
         .arg(&exporter)
-        .args(["Solution", "--", "Example.answer", "permitted", "extra"])
+        .args([
+            "Solution",
+            "--",
+            "Example.answer",
+            "permitted",
+            "extra",
+            "Example.dependent",
+        ])
         .output()?;
     ensure!(data.status.success(), "export solution");
     fs::write(dir.join("export.ndjson"), &data.stdout)?;
@@ -1290,6 +1308,32 @@ fn comparator_challenge() -> Result<()> {
         "--config",
         "bad.json",
     ];
+    for (target, axiom) in [
+        ("Absent.theorem", "permitted"),
+        ("Example.answer", "Absent.axiom"),
+    ] {
+        alternate(target, json!([axiom]))?;
+        let (_, error) = compare(&["--config", "bad.json"], 1)?;
+        let missing = if target == "Example.answer" {
+            axiom
+        } else {
+            target
+        };
+        assert!(
+            error
+                .lines()
+                .last()
+                .unwrap()
+                .contains(&format!("declaration {missing:?} is missing")),
+            "{error}"
+        );
+    }
+    let mut nullable = config.clone();
+    for key in ["definition_names", "external_kernels", "enable_nanoda"] {
+        nullable[key] = Value::Null;
+    }
+    fs::write(dir.join("bad.json"), nullable.to_string())?;
+    compare(&bad, 0)?;
     alternate("permitted", json!([]))?;
     assert!(compare(&bad, 1)?.1.contains("theorem"));
     alternate("Example.answer", json!(["True.intro"]))?;
@@ -1313,7 +1357,15 @@ fn comparator_challenge() -> Result<()> {
         .1
         .contains("outside permitted_axioms"));
     let mut records = rows(&dir.join("export.ndjson"))?;
-    let thm = records.iter_mut().find(|r| r.get("thm").is_some()).unwrap();
+    let answer = records
+        .iter()
+        .find(|r| r["str"]["str"] == "answer")
+        .unwrap()["in"]
+        .clone();
+    let thm = records
+        .iter_mut()
+        .find(|r| r["thm"]["name"] == answer)
+        .unwrap();
     thm["thm"]["type"] = 0.into();
     save_rows(&dir.join("other.ndjson"), &records)?;
     assert!(compare(&["--challenge-from-export", "other.ndjson"], 1)?
@@ -1356,10 +1408,53 @@ fn comparator_challenge() -> Result<()> {
     let before = records[0]["before"].clone();
     records[0]["before"] = records[0]["after"].clone();
     save_rows(&dir.join("solution.vclaim"), &records)?;
-    assert!(compare(&from, 1)?.1.contains("nonempty initial root"));
+    assert!(compare(&from, 1)?
+        .1
+        .contains("from the empty accumulator; use vlean aggregate"));
     records[0]["before"] = before;
     records.last_mut().unwrap()["data"] = json!("AAAA");
     save_rows(&dir.join("solution.vclaim"), &records)?;
     assert!(compare(&from, 1)?.1.contains("proof"));
+    invoke(
+        &dir,
+        &[
+            "open",
+            "solution.vlean",
+            "Example.dependent",
+            "-o",
+            "solution.vclaim",
+        ],
+        0,
+    )?;
+    alternate("Example.dependent", json!(["permitted"]))?;
+    for (body, code) in [("True", 0), ("True ∧ True", 1)] {
+        // The positive variant changes only binder and universe parameter names
+        // in the statement closure. The negative also changes the definition body.
+        let source = format!("axiom permitted : True\ndef Statement.{{v}} (renamed : Sort v) : Prop := {body}\ntheorem Example.dependent.{{v}} (renamed : Sort v) : Statement renamed := by sorry\n");
+        fs::write(dir.join("Challenge.lean"), source)?;
+        ensure!(
+            Command::new("lake")
+                .current_dir(&dir)
+                .args(["build", "+Challenge"])
+                .status()?
+                .success(),
+            "build variant"
+        );
+        let data = Command::new("lake")
+            .current_dir(&dir)
+            .arg("env")
+            .arg(&exporter)
+            .args(["Challenge", "--", "Example.dependent", "permitted"])
+            .output()?;
+        ensure!(data.status.success(), "export variant");
+        fs::write(dir.join("export.ndjson"), data.stdout)?;
+        let (_, error) = compare(&bad, code)?;
+        if code == 1 {
+            assert!(
+                error.contains("missing opening for the statement"),
+                "{error}"
+            );
+        }
+    }
     Ok(())
 }

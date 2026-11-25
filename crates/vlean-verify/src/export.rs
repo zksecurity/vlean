@@ -289,7 +289,10 @@ impl Export {
         Ok(s)
     }
     fn declaration_name(&self, name: &Digest) -> &str {
-        self.display_names.iter().find_map(|(label, names)| names.contains(name).then_some(label.as_str())).unwrap_or("<anonymous>")
+        self.display_names
+            .iter()
+            .find_map(|(label, names)| names.contains(name).then_some(label.as_str()))
+            .unwrap_or("<anonymous>")
     }
     fn bind(&mut self, n: Digest, d: Decl) -> Result<()> {
         ensure!(
@@ -368,7 +371,11 @@ impl<'a> Resolver<'a> {
                 Decl::Simple(i) | Decl::Member(i, ..) => i,
             };
             if !finish {
-                ensure!(active.insert(i), "cyclic declaration address at {:?}", self.export.declaration_name(&n));
+                ensure!(
+                    active.insert(i),
+                    "cyclic declaration address at {:?}",
+                    self.export.declaration_name(&n)
+                );
             }
             self.pending = Some(Vec::new());
             let value = match decl {

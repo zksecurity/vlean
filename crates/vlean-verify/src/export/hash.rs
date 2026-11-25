@@ -149,7 +149,11 @@ impl Resolver<'_> {
             if done.contains(&i) {
                 continue;
             }
-            ensure!(active.insert(i), "cyclic proof dependency at {:?}", e.declaration_name(&name));
+            ensure!(
+                active.insert(i),
+                "cyclic proof dependency at {:?}",
+                e.declaration_name(&name)
+            );
             if let Some(set) = self.axiom_sets.get(&i) {
                 match set {
                     Some(set) => axioms.extend(set),
@@ -217,6 +221,9 @@ impl Resolver<'_> {
 }
 
 impl Export {
+    pub fn contains_declaration(&self, name: &ExportName) -> bool {
+        self.by_name.contains_key(&name.digest)
+    }
     pub fn challenge_theorem(&self, name: &ExportName) -> Result<(Hex, Hex)> {
         let ai = self.theorem(name.digest)?;
         Ok((ai.address.into(), ai.info.into()))

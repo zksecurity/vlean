@@ -379,6 +379,15 @@ fn initial_entries(chain: LayerChain<'_>) -> Result<(Vec<Premise>, Vec<Hex>)> {
     })?;
     Ok((trusted, missing_self))
 }
+#[derive(Debug)]
+pub struct InitialRequired;
+impl std::fmt::Display for InitialRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("nonempty initial root requires --initial")
+    }
+}
+impl std::error::Error for InitialRequired {}
+
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     let claim = Document::load(path)?;
     ensure!(claim.kind == Kind::Claim, "expected claim");
@@ -403,7 +412,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             initial_entries(LayerChain::new(p, doc, &opt.bases))?
         }
         _ => {
-            ensure!(!conditional, "nonempty initial root requires --initial");
+            ensure!(!conditional, InitialRequired);
             (vec![], vec![])
         }
     };

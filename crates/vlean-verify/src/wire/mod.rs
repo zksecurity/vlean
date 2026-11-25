@@ -6,7 +6,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
     expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify, Initial,
-    Options, Premise, Selector, Verdict,
+    InitialRequired, Options, Premise, Selector, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},

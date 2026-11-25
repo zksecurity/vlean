@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
-
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Line {
@@ -360,7 +359,9 @@ pub enum ImportError {
 impl std::fmt::Display for ImportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Json(line, cause) | Self::Format(line, cause) => write!(f, "line {line}: {cause}"),
+            Self::Json(line, cause) | Self::Format(line, cause) => {
+                write!(f, "line {line}: {cause}")
+            }
         }
     }
 }
@@ -408,7 +409,9 @@ impl Import {
         }
         let l: Line = serde_json::from_str(text).map_err(|e| {
             let detail = e.to_string();
-            let reason = detail.rsplit_once(" at line ").map_or(detail.as_str(), |(msg, _)| msg);
+            let reason = detail
+                .rsplit_once(" at line ")
+                .map_or(detail.as_str(), |(msg, _)| msg);
             ImportError::Json(line, format!("{reason} (column {})", e.column()))
         })?;
         let fmt = |m: &str| ImportError::Format(line, m.to_string());

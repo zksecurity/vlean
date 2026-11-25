@@ -13,12 +13,9 @@ pub struct Config {
     solution_module: String,
     pub theorem_names: Vec<String>,
     pub permitted_axioms: Vec<String>,
-    #[serde(default)]
-    definition_names: Vec<String>,
-    #[serde(default)]
-    external_kernels: BTreeMap<String, Vec<String>>,
-    #[serde(default)]
-    enable_nanoda: bool,
+    definition_names: Option<Vec<String>>,
+    external_kernels: Option<BTreeMap<String, Vec<String>>>,
+    enable_nanoda: Option<bool>,
 }
 
 impl Config {
@@ -30,14 +27,20 @@ impl Config {
             "theorem_names must contain a theorem"
         );
         ensure!(
-            config.definition_names.is_empty(),
+            config.definition_names.as_ref().is_none_or(Vec::is_empty),
             "definition_names is unsupported"
         );
         ensure!(
-            config.external_kernels.is_empty(),
+            config
+                .external_kernels
+                .as_ref()
+                .is_none_or(BTreeMap::is_empty),
             "external_kernels is unsupported"
         );
-        ensure!(!config.enable_nanoda, "enable_nanoda is unsupported");
+        ensure!(
+            config.enable_nanoda != Some(true),
+            "enable_nanoda is unsupported"
+        );
         for name in [&config.challenge_module, &config.solution_module]
             .into_iter()
             .chain(&config.theorem_names)
@@ -65,7 +68,13 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
             .wrap_err_with(|| format!("permitted axiom {name:?}"))?;
         allowed.insert(addr, name);
     }
-    let verified = wire::verify(claim, &Default::default())?;
+    let verified = wire::verify(claim, &Default::default()).map_err(|e| {
+        if e.is::<wire::InitialRequired>() {
+            eyre::eyre!("comparator requires a claim from the empty accumulator; use vlean aggregate to compose the base and extension before opening the claim")
+        } else {
+            e
+        }
+    })?;
     let mut lines = Vec::new();
     for &(name, addr, info) in &targets {
         let opening = verified
