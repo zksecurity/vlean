@@ -51,7 +51,7 @@ fn bounded_maximum_rejects_wrong_selection_product_and_limbs() {
         let product = choose + 1;
         let lo = choose + 2;
         let hi = choose + 3;
-        for (ka, kb) in [(0, limit - 1), (limit - 1, 0), (31, 31)] {
+        for (ka, kb) in [(0, limit - 1), (limit - 1, 0), (30, 31), (32, 31), (31, 31)] {
             let (a, b) = if by_key { (91, 62) } else { (ka, kb) };
             let left = ka >= kb;
             let input: Inputs = [
@@ -67,6 +67,16 @@ fn bounded_maximum_rejects_wrong_selection_product_and_limbs() {
             .collect();
             let row = spec.witness(&input, &Inputs::default(), &Records::default(), &[], true);
             assert!(accepts(&dag, &row));
+            let mut padding = row.clone();
+            padding[0] = F::ZERO;
+            padding[choose] = F::TWO;
+            padding[product] = F::TWO * (F::from_u32(ka) - F::from_u32(kb));
+            assert!(accepts(&dag, &padding));
+            if by_key {
+                let mut other = row.clone();
+                other[spec.input_column(if left { "b" } else { "a" }).unwrap()] += F::ONE;
+                assert!(accepts(&dag, &other));
+            }
             let mut cells = vec![
                 0,
                 choose,

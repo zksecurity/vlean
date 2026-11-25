@@ -8375,6 +8375,13 @@ calls keep their old encoding under the explicit scope restriction above.
 Less-than comparisons and FVAR sharing fall outside this change. Rows 107
 and 108 record coordinator decisions in the requested form.
 
+At the bounded-maximum change alone (3a52dd9), the app(24) inventory measured
+221 main columns and 89 interaction slots for expression-2, down from 248 and
+116. Across K it measured 27,559 columns, 12,239 slots and 10,309 constraints
+in 224 AIRs with 100.089831 bits. Group padding and the grouped lowering are
+covered by the existing construction and real-row mutation suites.
+[Constraint review](docs/reports/reviews/phase-d-bounded-maximum.md).
+
 ### 11.11 Constructor-free inductive admission (C1)
 
 Selected emission via `vlean-certify --export` supports a singleton inductive with a syntactic
