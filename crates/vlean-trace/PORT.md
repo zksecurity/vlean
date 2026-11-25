@@ -22,6 +22,10 @@ equal to it. The kernel's caches, including its success cache, are never treated
 `certificate.rs` turns recorded events into certificates, and `fragment.rs` reports kernel
 operations outside the base catalogue.
 
+The loader sizes some tables by the greatest export ID, so a sufficiently sparse ID can cause
+allocation failure. It recurses on names and universe levels, and a chain about 100,000 deep can
+exhaust the stack. Genuine lean4export output for Init is far from these limits.
+
 ## Deviations
 
 - Objects are hash-consed into arenas and identified by `u32`; structural equality (`operator==`)

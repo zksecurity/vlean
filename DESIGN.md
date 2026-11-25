@@ -2846,6 +2846,13 @@ a different declaration. The pinned Init export with that option contained 8,610
 rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated the position
 rule. The default export had no metadata rows or true flags.
 
+The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can
+cause allocation failure. Both recurse on names and universe levels, and a chain about 100,000
+deep can exhaust the stack. The verifier reader uses hash maps that accommodate sparse IDs, but
+storing the full spelling at each name row costs quadratic memory along a name chain. It recurses
+on expressions and levels with a similar stack limit. Genuine lean4export output for Init is far
+from these limits.
+
 The design relies on the following properties of the pinned exports.
 
 1. **Axiom sets.** Every export has exactly nine distinct axiom sets, over the four axioms
