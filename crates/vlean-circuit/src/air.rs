@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ops::{Add, Sub},
     sync::Arc,
 };
@@ -180,14 +181,14 @@ impl Bus {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 enum Cell {
     Local(usize),
     Next(usize),
     Public(usize),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct E {
     offset: F,
     terms: Vec<(Cell, F)>,
@@ -202,6 +203,20 @@ impl E {
         Self {
             offset,
             terms: Vec::new(),
+        }
+    }
+
+    fn normalized(&self) -> Self {
+        let mut terms = BTreeMap::<Cell, F>::new();
+        for &(cell, coefficient) in &self.terms {
+            *terms.entry(cell).or_default() += coefficient;
+        }
+        Self {
+            offset: self.offset,
+            terms: terms
+                .into_iter()
+                .filter(|(_, coefficient)| *coefficient != F::ZERO)
+                .collect(),
         }
     }
 
@@ -355,6 +370,8 @@ pub(crate) struct Spec {
     constraints: Vec<Constraint>,
     interactions: Vec<Interaction>,
     pub valid: E,
+    // Construction only. The value is the first column of this contiguous payload.
+    record_cache: Option<FxHashMap<(Bus, E, E, usize), usize>>,
 }
 
 pub(crate) type Inputs = FxHashMap<String, F>;
@@ -369,11 +386,24 @@ impl Spec {
             constraints: Vec::new(),
             interactions: Vec::new(),
             valid: c(0),
+            record_cache: None,
         };
         spec.valid = spec.input("valid");
         assert_eq!(spec.input_column("valid"), Some(0));
         spec.boolean(c(1), spec.valid.clone());
         spec
+    }
+
+    pub fn new_rule(name: &str) -> Self {
+        Self {
+            record_cache: Some(FxHashMap::default()),
+            ..Self::new(name, 0)
+        }
+    }
+
+    pub fn finish_rule(mut self) -> Self {
+        self.record_cache = None;
+        self
     }
 
     fn push(&mut self, column: Column) -> E {
@@ -495,6 +525,28 @@ impl Spec {
     }
 
     pub fn record<const N: usize>(&mut self, bus: Bus, id: E, gate: &E) -> [E; N] {
+        if let Some(cache) = &mut self.record_cache {
+            // Only these stores enforce a unique full payload for every live id.
+            if matches!(
+                bus,
+                Bus::Expr
+                    | Bus::Level
+                    | Bus::ExprArray
+                    | Bus::LevelArray
+                    | Bus::Slot
+                    | Bus::AxiomSet
+            ) {
+                let key = (bus, id.normalized(), gate.clone(), N);
+                match cache.entry(key) {
+                    std::collections::hash_map::Entry::Occupied(entry) => {
+                        return std::array::from_fn(|i| E::cell(Cell::Local(*entry.get() + i)));
+                    }
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        entry.insert(self.columns.len());
+                    }
+                }
+            }
+        }
         let payload = std::array::from_fn(|i| self.push(Column::Record(bus, id.clone(), i)));
         self.lookup(
             bus,

@@ -1185,6 +1185,13 @@ zero counts. The first lookup retains the original boolean count, unit weight
 and affine message. No provider equation changes. Reuse precedes group
 construction, so each remaining slot still belongs to one member and §8.13's
 multiplicity-guard and silent-padding construction checks still apply.
+The standalone expression-2 inventory stays at 221 columns and 65 slots at
+this step. For inst-app, red-app and red-beta the respective column/slot
+counts move from 88/15, 87/17 and 119/20 to 66/12, 55/13 and 75/14.
+The key has 22,560 columns and 9,232 slots. Keygen now interns some identical
+field equations on the same retained columns. Across K the scalar constraint
+count changes from 10,312 to 10,299. Of the 27 frozen judgment probes, the
+two that change describe group-admission and group-nested-seal.
 
 For arity two, `expression_air` tests each legal kind with the gated zero
 test on `kind - tag` and materializes its product with boolean `valid`.

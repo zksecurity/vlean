@@ -3,7 +3,7 @@
 //! have the values an honest witness generator would assign them.
 use super::*;
 use crate::store::{APP, CONST, CTOR, IND, NAT, PROJ, QUOT, REC, STR, ZERO};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use vlean_cert::schema::FieldType;
 use vlean_hash as hash;
 
@@ -19,6 +19,7 @@ struct Member<'a> {
     cells: std::slice::Iter<'a, F>,
     inputs: BTreeMap<String, F>,
     selector: F,
+    store_records: Option<HashMap<(Bus, F), Vec<F>>>,
     observed: &'a mut Observed,
 }
 
@@ -76,7 +77,23 @@ impl Member<'_> {
             .push((bus.index(), 0, payload.into_iter().collect(), -mult));
     }
     fn record<const N: usize>(&mut self, bus: Bus, id: F) -> [F; N] {
+        // This oracle evaluates fixed pseudo-random field rows. The serialized
+        // layout and full message sequence independently check which ids coincide.
+        let store = matches!(
+            bus,
+            Bus::Expr | Bus::Level | Bus::ExprArray | Bus::LevelArray | Bus::Slot | Bus::AxiomSet
+        );
+        if store {
+            if let Some(fields) = self.store_records.as_ref().and_then(|m| m.get(&(bus, id))) {
+                return fields.as_slice().try_into().expect("store record width");
+            }
+        }
         let result = std::array::from_fn(|_| self.cell());
+        if store {
+            if let Some(m) = self.store_records.as_mut() {
+                m.insert((bus, id), result.to_vec());
+            }
+        }
         self.need(bus, std::iter::once(id).chain(result));
         result
     }
@@ -486,6 +503,7 @@ fn expected(group: &Group, row: &[F]) -> Observed {
             cells: values[1..].iter(),
             inputs: BTreeMap::new(),
             selector,
+            store_records: (!spec.name.starts_with("import-opening-")).then(HashMap::new),
             observed: &mut out,
         };
         let name = spec.name.as_str();

@@ -1029,7 +1029,7 @@ fn quotient_member_constraint_and_interaction_inventory() {
     let (_, vk) = circuit.keygen(&engine());
     let key = &vk.inner.per_air[air].symbolic_constraints;
     assert_eq!(key.constraints.constraint_idx.len(), 556);
-    assert_eq!(key.interactions.len(), 285);
+    assert_eq!(key.interactions.len(), 255);
     let entries: Vec<_> = group
         .members()
         .iter()
@@ -1051,12 +1051,12 @@ fn quotient_member_constraint_and_interaction_inventory() {
     assert_eq!(
         entries,
         [
-            (67, 26),
-            (67, 26),
-            (67, 26),
-            (67, 26),
-            (110, 69),
-            (108, 68),
+            (65, 24),
+            (65, 24),
+            (65, 24),
+            (65, 24),
+            (99, 58),
+            (97, 57),
             (76, 11),
             (76, 11),
             (76, 11),
@@ -1096,7 +1096,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(40, 26), (72, 45), (33, 23), (46, 28), (70, 44), (101, 71)]
+        [(38, 24), (70, 43), (32, 22), (43, 25), (66, 40), (89, 59)]
     );
     for (n, i, interactions, constraints) in [
         ("literal-hash", 6, 129, 216),
@@ -1116,7 +1116,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
     assert_eq!(key.constraints.constraint_idx.len(), 139);
-    assert_eq!(key.interactions.len(), 237);
+    assert_eq!(key.interactions.len(), 213);
 }
 
 mod quotient_string;

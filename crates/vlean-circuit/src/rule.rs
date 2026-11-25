@@ -29,7 +29,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
         // A4 expands these relations into per-node digest AIRs.
         return None;
     }
-    let mut s = Spec::new(rule, 0);
+    let mut s = Spec::new_rule(rule);
     let g = s.valid.clone();
     if matches!(rule, "adm-family-block" | "adm-nested-block") {
         s.lookup(Bus::BatchMode, [c(0)], g.clone());
@@ -83,7 +83,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     } else {
         r.structural(rule);
     }
-    Some(r.s)
+    Some(r.s.finish_rule())
 }
 
 struct Rule<'a> {

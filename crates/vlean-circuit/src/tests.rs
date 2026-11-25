@@ -7,6 +7,7 @@ mod negative_nat_certificates;
 mod nested;
 mod primitive_pins;
 mod proving;
+mod record_reuse;
 mod quotient;
 mod simplify;
 mod string;
