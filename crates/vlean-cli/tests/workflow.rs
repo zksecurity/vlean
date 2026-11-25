@@ -1,0 +1,365 @@
+//! One three-batch run supplies both child transitions and their composed proof.
+use eyre::{ensure, Result};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use vlean_plan::{publication::write_publication, Manifest, Plan};
+use vlean_verify::{
+    wire::{Document, Hex, Kind, Record},
+    Export,
+};
+
+fn invoke(dir: &Path, args: &[&str], code: i32) -> Result<String> {
+    let out = Command::new(env!("CARGO_BIN_EXE_vlean"))
+        .current_dir(dir)
+        .args(args)
+        .output()?;
+    ensure!(
+        out.status.code() == Some(code),
+        "{args:?}: {}\n{}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8(out.stdout)?;
+    if code == 1 && args[0] == "verify" {
+        assert_eq!(
+            stdout,
+            if args.contains(&"--json") {
+                "{\"result\":\"rejected\"}\n"
+            } else {
+                "Result: rejected\n"
+            }
+        );
+        assert!(!out.stderr.is_empty());
+    }
+    Ok(stdout)
+}
+#[test]
+fn arguments() -> Result<()> {
+    for cmd in [
+        vec!["--help"],
+        vec!["open", "--help"],
+        vec!["verify", "--help"],
+    ] {
+        assert!(invoke(Path::new("."), &cmd, 0)?.contains("Usage:"))
+    }
+    for cmd in [
+        vec!["open"],
+        vec!["verify", "missing", "--address", "bad"],
+        vec!["verify", "missing", "--strict-publication", "file"],
+        vec!["verify", "missing"],
+        vec![
+            "verify",
+            "abc",
+            "--allow-axiom",
+            &"0".repeat(64),
+            "--no-axioms",
+        ],
+    ] {
+        assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
+    }
+    Ok(())
+}
+
+fn phase_a(root: &Path, dir: &Path, input: &Path) -> Result<PathBuf> {
+    if let Some(p) = std::env::var_os("VLEAN_PHASE_A_RUN") {
+        return Ok(PathBuf::from(p));
+    }
+    let run = dir.join("run");
+    fs::create_dir_all(&run)?;
+    // During the CLI transition the planner supplies the cgroup worker executable.
+    let build = Command::new(env!("CARGO"))
+        .current_dir(root)
+        .args(["build", "--release", "--bin", "vlean-plan"])
+        .status()?;
+    ensure!(build.success(), "build planner worker");
+    let planner = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target"))
+        .join("release/vlean-plan");
+    let coverage = root.join("crates/vlean-plan/tests/data/phase-a.ndjson");
+    let status = Command::new(&planner)
+        .arg("plan")
+        .arg(input)
+        .arg(&run)
+        .args([
+            "--strict",
+            "--rows",
+            "65",
+            "--memory-mib",
+            "10240",
+            "--coverage",
+        ])
+        .arg(coverage)
+        .status()?;
+    ensure!(status.success(), "plan PhaseA");
+    let status = Command::new("timeout")
+        .args([
+            "900",
+            "systemd-run",
+            "--scope",
+            "-q",
+            "-p",
+            "MemoryMax=10G",
+            "-p",
+            "MemorySwapMax=0",
+        ])
+        .arg(planner)
+        .arg("run")
+        .arg(input)
+        .arg(&run)
+        .status()?;
+    ensure!(status.success(), "prove PhaseA");
+    Ok(run)
+}
+fn hex(w: [u32; 8]) -> String {
+    Hex::from(vlean_hash::from_u32s(w)).to_string()
+}
+fn rows(path: &Path) -> Result<Vec<Value>> {
+    fs::read_to_string(path)?
+        .lines()
+        .map(|s| Ok(serde_json::from_str(s)?))
+        .collect()
+}
+fn save_rows(path: &Path, r: &[Value]) -> Result<()> {
+    Ok(fs::write(
+        path,
+        r.iter().map(|v| format!("{v}\n")).collect::<String>(),
+    )?)
+}
+
+#[test]
+fn phase_a_claims() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    let dir = root.join("target/cli/step1");
+    fs::create_dir_all(&dir)?;
+    let input = root.join("tests/lean/PhaseA.ndjson");
+    let run = phase_a(&root, &dir, &input)?;
+    let p: Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    let export = Export::read(fs::read(&input)?.as_slice())?;
+    write_publication(
+        &p.manifest,
+        &fs::read(run.join("final.proof"))?,
+        &export,
+        &dir.join("phase-a.vlean"),
+    )?;
+    let cli = |args: &[&str], code| invoke(&dir, args, code);
+    assert_eq!(
+        cli(
+            &["open", "phase-a.vlean", "useAxiom", "-o", "useAxiom.vclaim"],
+            0
+        )?,
+        "useAxiom.vclaim\n"
+    );
+    let name = "useAxiom.vclaim";
+    let e = p
+        .manifest
+        .batches
+        .iter()
+        .flatten()
+        .find(|e| e.name == "useAxiom")
+        .unwrap();
+    let address = hex(e.address);
+    let info = hex(e.info);
+    let axioms: Vec<_> = e.axioms.iter().copied().map(hex).collect();
+    let before = hex(p.manifest.before_root);
+    let after = hex(p.manifest.after_root);
+    let human=format!("Initial: empty accumulator ({before})\nProven root: {after}\nProven: {address} axioms=[{}]\nResult: accepted\n",axioms.join(","));
+    assert_eq!(cli(&["verify", name], 0)?, human);
+    assert_eq!(cli(&["verify",name,"--json"],0)?,format!("{{\"result\":\"accepted\",\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{}}}]}}\n",serde_json::to_string(&axioms)?));
+    let mut args = vec!["verify", name, "--address", &address];
+    for a in &axioms {
+        args.extend(["--allow-axiom", a]);
+    }
+    assert_eq!(cli(&args, 0)?, human);
+    cli(&["verify", name, "--address", &before], 1)?;
+    cli(&["verify", name, "--allow-axiom", &axioms[0], "--json"], 1)?;
+    cli(&["verify", name, "--no-axioms"], 1)?;
+    cli(
+        &[
+            "verify",
+            name,
+            "--strict-publication",
+            "phase-a.vlean",
+            "--export",
+            input.to_str().unwrap(),
+        ],
+        0,
+    )?;
+
+    // The two children of the final Replace already prove E -> M and M -> node(M,X).
+    let kids = &p.nodes.last().unwrap().children;
+    let left = kids[0];
+    let right = kids[1];
+    let split = vlean_hash::largest_power_of_two_below(p.manifest.batches.len());
+    let base = Manifest {
+        before: vec![vlean_plan::Token::Empty],
+        before_root: p.manifest.before_root,
+        batches: p.manifest.batches[..split].to_vec(),
+        after_root: p.nodes[left].after,
+        subtrees: vec![],
+        library_base: None,
+        after: None,
+    };
+    let coverage =
+        vlean_plan::records(&[root.join("crates/vlean-plan/tests/data/phase-a.ndjson")])?;
+    let ext = vlean_plan::plan(
+        &input,
+        &coverage,
+        p.budget,
+        vlean_plan::Mode::Strict,
+        Some(&base),
+    )?;
+    assert_eq!(ext.manifest.after_root, p.manifest.after_root);
+    let child_proof = |i| fs::read(run.join(format!("joins/{i}.proof")));
+    write_publication(&base, &child_proof(left)?, &export, &dir.join("base.vlean"))?;
+    write_publication(
+        &ext.manifest,
+        &child_proof(right)?,
+        &export,
+        &dir.join("extension.vlean"),
+    )?;
+    let ext_doc = Document::load(&dir.join("extension.vlean"))?;
+    assert_eq!(
+        ext_doc
+            .records()
+            .iter()
+            .filter(|r| matches!(r, Record::Base { .. }))
+            .count(),
+        1
+    );
+    let leaves: Vec<_> = ext_doc
+        .records()
+        .iter()
+        .filter_map(|r| {
+            if let Record::Leaf { name, .. } = r {
+                Some(name.as_str())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(leaves, ["idProof"]);
+    let isolated = dir.join("isolated");
+    fs::create_dir_all(&isolated)?;
+    fs::copy(
+        dir.join("extension.vlean"),
+        isolated.join("extension.vlean"),
+    )?;
+    cli(
+        &[
+            "open",
+            "isolated/extension.vlean",
+            "idProof",
+            "-o",
+            "idProof.vclaim",
+        ],
+        0,
+    )?;
+    cli(
+        &[
+            "open",
+            "isolated/extension.vlean",
+            "useAxiom",
+            "-o",
+            "missing.vclaim",
+        ],
+        1,
+    )?;
+    cli(
+        &[
+            "open",
+            "isolated/extension.vlean",
+            "useAxiom",
+            "--base",
+            "base.vlean",
+            "-o",
+            "in-base.vclaim",
+        ],
+        0,
+    )?;
+    cli(
+        &[
+            "open",
+            "extension.vlean",
+            "useAxiom",
+            "-o",
+            "in-base.vclaim",
+        ],
+        0,
+    )?;
+    cli(&["verify", "in-base.vclaim", "--initial", "base.vlean"], 0)?;
+    let id = "idProof.vclaim";
+    cli(&["verify", id], 1)?;
+    let result = cli(
+        &[
+            "verify",
+            id,
+            "--initial",
+            "base.vlean",
+            "--no-axioms",
+            "--json",
+        ],
+        0,
+    )?;
+    let v: Value = serde_json::from_str(&result)?;
+    let expected:Vec<_>=base.batches.iter().flatten().map(|e|json!({"address":hex(e.address),"info":hex(e.info),"axioms":e.axioms.iter().copied().map(hex).collect::<Vec<_>>()})).collect();
+    assert_eq!(v["initial"], json!({"basis":"trusted","trusted":expected}));
+    assert!(
+        cli(&["verify", id, "--initial", "base.vlean"], 0)?.starts_with(&format!(
+            "Initial: {} trusted declarations ({})\n",
+            expected.len(),
+            hex(base.after_root)
+        ))
+    );
+    let base_doc = Document::load(&dir.join("base.vlean"))?;
+    let mut list = base_doc.records().to_vec();
+    list.pop();
+    list[0] = Record::header(Kind::List, base_doc.before, base_doc.after);
+    Document::from_records(list)?.save(&dir.join("base.vlist"))?;
+    assert_eq!(
+        cli(&["verify", id, "--initial", "base.vlist", "--json"], 0)?,
+        result
+    );
+    cli(&["verify", id, "--initial", "phase-a.vlean"], 1)?;
+    let original = rows(&dir.join(name))?;
+    let foreign = rows(&dir.join("base.vlean"))?.pop().unwrap();
+    let corrupt = dir.join("invalid.vclaim");
+    for mutation in 0..11 {
+        let mut r = original.clone();
+        let record = &mut r[2];
+        match mutation {
+            0 => record["path"][0][1] = json!(before),
+            1 => record["path"][0][0] = json!(1 - record["path"][0][0].as_u64().unwrap()),
+            2 => record["address"] = json!(before),
+            3 => record["info"] = json!(before),
+            4 => r[1]["axioms"] = json!([]),
+            5 => record["decl"][0][2][0] = json!(before),
+            6 => r[0]["after"] = json!(before),
+            7 => *r.last_mut().unwrap() = foreign.clone(),
+            8 => r.last_mut().unwrap()["data"] = json!("AQ=="),
+            9 => {
+                let rec = r.last_mut().unwrap();
+                let data = rec["data"].as_str().unwrap();
+                rec["data"] = json!(format!(
+                    "{}{}",
+                    if data.starts_with('A') { "B" } else { "A" },
+                    &data[1..]
+                ))
+            }
+            _ => {
+                let rec = r.last_mut().unwrap();
+                let data = rec["data"].as_str().unwrap();
+                rec["data"] = json!(format!("AAAA{data}"))
+            }
+        }
+        save_rows(&corrupt, &r)?;
+        cli(&["verify", "invalid.vclaim"], 1)?;
+    }
+    Ok(())
+}

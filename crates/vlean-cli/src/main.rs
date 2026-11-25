@@ -1,0 +1,200 @@
+//! The vlean command-line interface.
+use clap::{Parser, Subcommand};
+use eyre::Result;
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+use vlean_verify::wire::{self, Hex, Options};
+
+#[derive(Parser)]
+#[command(
+    name = "vlean",
+    version,
+    about = "Open and verify succinct proofs of Lean declarations"
+)]
+struct Cli {
+    /// Print a single JSON result on stdout.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+#[derive(Subcommand)]
+enum Command {
+    /// Open declarations by display name or core digest, preserving selector order.
+    Open {
+        /// Publication containing the proof and newest declaration layer.
+        #[arg(value_name = "PUB")]
+        publication: PathBuf,
+        /// Display name or core=H (64 lowercase hex digits).
+        #[arg(required=true,num_args=1..,value_name="SELECTOR")]
+        selectors: Vec<wire::Selector>,
+        /// Write the claim atomically to this file.
+        #[arg(short = 'o', value_name = "CLAIM")]
+        output: PathBuf,
+        /// Search this file for a referenced base before searching siblings. Repeatable.
+        #[arg(long, value_name = "FILE")]
+        base: Vec<PathBuf>,
+    },
+    /// Check a claim under locally generated keys and report its trust premises.
+    Verify {
+        /// Claim produced by vlean open.
+        claim: PathBuf,
+        /// Complete initial publication or list. Required for a nonempty initial root.
+        #[arg(long, value_name = "FILE", conflicts_with = "strict_publication")]
+        initial: Option<PathBuf>,
+        /// Require a proven address. Repeat for multiple addresses.
+        #[arg(long, value_name = "H")]
+        address: Vec<Hex>,
+        /// Permit this axiom address. Repeat to build an allowlist.
+        #[arg(long, value_name = "H", conflicts_with = "no_axioms")]
+        allow_axiom: Vec<Hex>,
+        /// Require every opening to have an empty axiom bound.
+        #[arg(long)]
+        no_axioms: bool,
+        /// Audit every leaf of an empty-rooted publication against --export.
+        #[arg(long, value_name = "PUB", requires = "export")]
+        strict_publication: Option<PathBuf>,
+        /// Consumer's Lean kernel export for a strict publication audit.
+        #[arg(long, value_name = "FILE", requires = "strict_publication")]
+        export: Option<PathBuf>,
+        /// Search this file for a referenced base before searching siblings. Repeatable.
+        #[arg(long, value_name = "FILE")]
+        base: Vec<PathBuf>,
+    },
+}
+fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
+    for p in paths {
+        let f = File::open(p).map_err(|e| eyre::eyre!("{}: {e}", p.display()))?;
+        eyre::ensure!(
+            f.metadata()?.is_file(),
+            "expected input file {}",
+            p.display()
+        );
+    }
+    Ok(())
+}
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let json = cli.json;
+    let (prereq, verify) = match &cli.command {
+        Command::Open {
+            publication, base, ..
+        } => (inputs(std::iter::once(publication).chain(base)), false),
+        Command::Verify {
+            claim,
+            initial,
+            strict_publication,
+            export,
+            base,
+            ..
+        } => (
+            inputs(
+                std::iter::once(claim)
+                    .chain(initial)
+                    .chain(strict_publication)
+                    .chain(export)
+                    .chain(base),
+            ),
+            true,
+        ),
+    };
+    if let Err(e) = prereq {
+        eprintln!("{e:#}");
+        return 2.into();
+    }
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e:#}");
+            if verify {
+                println!(
+                    "{}",
+                    if json {
+                        r#"{"result":"rejected"}"#
+                    } else {
+                        "Result: rejected"
+                    }
+                )
+            }
+            1.into()
+        }
+    }
+}
+fn run(cli: Cli) -> Result<()> {
+    match cli.command {
+        Command::Open {
+            publication,
+            selectors,
+            output,
+            base,
+        } => {
+            let doc = wire::open(&publication, &selectors, &base)?;
+            doc.save(&output)?;
+            if cli.json {
+                #[derive(serde::Serialize)]
+                struct Written<'a> {
+                    file: &'a Path,
+                    before: Hex,
+                    after: Hex,
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string(&Written {
+                        file: &output,
+                        before: doc.before,
+                        after: doc.after
+                    })?
+                );
+            } else {
+                println!("{}", output.display())
+            }
+        }
+        Command::Verify {
+            claim,
+            initial,
+            address,
+            allow_axiom,
+            no_axioms,
+            strict_publication,
+            export,
+            base,
+        } => {
+            let opt = Options {
+                initial,
+                strict: strict_publication.zip(export),
+                addresses: address,
+                bases: base,
+                allow: (no_axioms || !allow_axiom.is_empty()).then_some(allow_axiom),
+            };
+            let v = wire::verify(&claim, &opt)?;
+            if cli.json {
+                println!("{}", serde_json::to_string(&v)?)
+            } else {
+                if v.initial.basis == "empty" {
+                    println!("Initial: empty accumulator ({})", v.before)
+                } else {
+                    println!(
+                        "Initial: {} trusted declarations ({})",
+                        v.initial.trusted.len(),
+                        v.before
+                    )
+                }
+                println!("Proven root: {}", v.after);
+                for p in v.proven {
+                    let axioms = p
+                        .axioms
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    println!("Proven: {} axioms=[{axioms}]", p.address)
+                }
+                println!("Result: accepted")
+            }
+        }
+    }
+    Ok(())
+}
