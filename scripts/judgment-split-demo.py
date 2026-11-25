@@ -41,7 +41,10 @@ def machine_slot():
 
 
 def expected_key_record():
-    return hashlib.sha256((ROOT/"docs/reports/kernel-name-keys.json").read_bytes()).hexdigest()
+    digest = hashlib.sha256((ROOT/"docs/reports/kernel-name-keys.json").read_bytes()).hexdigest()
+    if digest != "c79693f775975ab11e9e6b5d1847f341f7d5cfb59e4f5f07407c86f953bf59f7":
+        raise ValueError("key record differs from the current production keys")
+    return digest
 
 
 def read(path):
