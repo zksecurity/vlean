@@ -208,7 +208,7 @@ fn literal_typing_at_the_word_boundary() {
                 matrix: RowMajorMatrix::new(row, header.width()),
                 public_values: vec![],
             });
-            let mut counts = HashMap::from([(key.clone(), demand)]);
+            let mut counts = [(key.clone(), demand)].into_iter().collect();
             assign_multiplicities(&m.vk, &mut traces, &mut counts);
             assert!(counts.is_empty());
             let row = &traces[air].as_ref().unwrap().matrix.values;
