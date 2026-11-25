@@ -22,9 +22,8 @@ fn resolve(
             kind: Kind,
             after: Hex,
         }
-        let header = HeaderHint::deserialize(&mut serde_json::Deserializer::from_reader(&mut r));
-        if matches!(header,Ok(HeaderHint{kind:Kind::Publication|Kind::List,after}) if after==wanted)
-        {
+        let header = HeaderHint::deserialize(&mut serde_json::Deserializer::from_reader(&mut r))?;
+        if matches!(header,HeaderHint{kind:Kind::Publication|Kind::List,after} if after==wanted) {
             r.rewind()?;
             let doc = if layout_only {
                 Document::read_initial(r)?
@@ -40,15 +39,18 @@ fn resolve(
         Ok(None)
     };
     let mut invalid = None;
-    let mut validated = |p: &Path| match candidate(p) {
+    let mut validated = |p: &Path, explicit: bool| match candidate(p) {
         Ok(doc) => doc,
         Err(e) => {
+            if explicit {
+                eprintln!("warning: base {p:?}: {e:#}");
+            }
             invalid.get_or_insert_with(|| e.wrap_err(format!("candidate {}", p.display())));
             None
         }
     };
     for p in bases {
-        if let Some(doc) = validated(p) {
+        if let Some(doc) = validated(p, true) {
             return Ok((p.clone(), doc));
         }
     }
@@ -65,15 +67,15 @@ fn resolve(
     }
     siblings.sort();
     for p in siblings {
-        if let Some(doc) = validated(&p) {
+        if let Some(doc) = validated(&p, false) {
             return Ok((p, doc));
         }
     }
     if let Some(cause) = invalid {
-        return Err(cause.wrap_err(format!("unresolved base {wanted}")));
+        return Err(cause.wrap_err(format!("unresolved base {wanted}; supply --base FILE")));
     }
 
-    bail!("unresolved base {wanted}")
+    bail!("unresolved base {wanted}; supply --base FILE")
 }
 struct LayerChain<'a> {
     layers: Vec<(PathBuf, Document)>,
@@ -127,7 +129,10 @@ impl<'a> LayerChain<'a> {
 }
 /// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
 pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
-    let doc = Document::read_initial(BufReader::new(fs::File::open(path)?))?;
+    let doc = Document::read_initial(BufReader::new(
+        fs::File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
+    ))
+    .wrap_err_with(|| format!("read {path:?}"))?;
     let mut records = vec![Record::header(Kind::List, Hex::empty(), doc.after)];
     let mut sets = Sets::default();
     let mut chain = LayerChain::new(path, doc, bases);
@@ -172,6 +177,15 @@ pub enum Selector {
     Core(Hex),
     Address(Hex),
 }
+impl std::fmt::Display for Selector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Name(n) => write!(f, "{n:?}"),
+            Self::Core(h) => write!(f, "core={h}"),
+            Self::Address(h) => write!(f, "address={h}"),
+        }
+    }
+}
 impl std::str::FromStr for Selector {
     type Err = eyre::Report;
     fn from_str(s: &str) -> Result<Self> {
@@ -195,6 +209,7 @@ pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Re
         loop {
             let d = &layers.layers[i].1;
             let mut found = None;
+            let mut cores = std::collections::BTreeSet::new();
             for &(idx, node, hash) in &d.layout.leaves {
                 let Record::Leaf { name, address, .. } = &d.records[idx] else {
                     unreachable!()
@@ -204,12 +219,19 @@ pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Re
                     Selector::Core(c) => *c == hash,
                     Selector::Address(a) => a == address,
                 } {
-                    if let Some((_, _, prev)) = found {
-                        ensure!(prev == hash, "ambiguous selector {selector:?}, use core=H")
-                    } else {
-                        found = Some((idx, node, hash))
-                    }
+                    cores.insert(hash);
+                    found.get_or_insert((idx, node, hash));
                 }
+            }
+            if cores.len() > 1 {
+                bail!(
+                    "ambiguous selector {selector}, select {}",
+                    cores
+                        .iter()
+                        .map(|h| format!("core={h}"))
+                        .collect::<Vec<_>>()
+                        .join(" or ")
+                );
             }
             if let Some((idx, node, _)) = found {
                 let Record::Leaf {
@@ -238,7 +260,7 @@ pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Re
             }
             i += 1;
             if i == layers.layers.len() {
-                ensure!(layers.extend()?, "missing selector {selector:?}")
+                ensure!(layers.extend()?, "missing selector {selector}")
             }
         }
     }
@@ -258,6 +280,8 @@ pub struct Premise {
     pub address: Hex,
     pub info: Hex,
     pub axioms: Vec<Hex>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub premise: Option<bool>,
 }
 #[derive(Serialize)]
 pub struct Initial {
@@ -280,6 +304,18 @@ impl Verifier {
         let bytes = doc.proof.as_deref().ok_or_eyre("missing proof")?;
         let vk = self.first.proving_key().get_vk();
         let proof = Proof::<vlean_spike::SC>::decode_from_bytes_using_vk(&vk.inner, bytes)?;
+        if let Some(pair) = proof.public_values.get(1).filter(|v| v.len() == 16) {
+            for (side, limbs, want) in [
+                ("before", &pair[..8], doc.before),
+                ("after", &pair[8..], doc.after),
+            ] {
+                let found = Hex::from(<h::Digest>::try_from(limbs).unwrap());
+                ensure!(
+                    found == want,
+                    "{side} root mismatch: declared {want}, proof {found}"
+                );
+            }
+        }
         vlean_join::verify_claimed_roots(
             &self.first,
             &self.recursive,
@@ -300,26 +336,32 @@ fn initial_entries(chain: LayerChain<'_>) -> Result<(Vec<Premise>, Vec<Hex>)> {
             address,
             info,
             axioms: axioms.to_vec(),
+            premise: None,
         });
         Ok(())
     })?;
     Ok((trusted, missing_self))
 }
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
-    let claim = Document::parse(&mut BufReader::new(fs::File::open(path)?), false)?;
+    let claim = Document::load(path)?;
     ensure!(claim.kind == Kind::Claim, "expected claim");
     let initial = opt.initial.as_deref().map(Document::load).transpose()?;
     ensure!(
         opt.initial.is_none() || opt.strict.is_none(),
         "initial and strict publication conflict"
     );
-    Verifier::local()?.authenticate(&claim)?;
+    ensure!(
+        opt.strict.is_none() || claim.before == Hex::empty(),
+        "strict publication requires empty before root {}, found {}",
+        Hex::empty(),
+        claim.before
+    );
     let conditional = claim.before != Hex::empty();
     let (trusted, missing_self) = match (initial, opt.initial.as_deref()) {
         (Some(doc), Some(p)) => {
             ensure!(
                 doc.kind != Kind::Claim && doc.after == claim.before,
-                "initial root or kind mismatch"
+                "initial {p:?} line 1: expected list or publication ending at {}, found {:?} ending at {}", claim.before, doc.kind, doc.after
             );
             initial_entries(LayerChain::new(p, doc, &opt.bases))?
         }
@@ -328,6 +370,13 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             (vec![], vec![])
         }
     };
+    Verifier::local()?
+        .authenticate(&claim)
+        .wrap_err_with(|| format!("{path:?} proof line {}", claim.records.len()))?;
+    let trusted_cores: HashSet<_> = trusted
+        .iter()
+        .map(|p| (p.address, p.info, p.axioms.as_slice()))
+        .collect();
     let allowed = opt
         .allow
         .as_ref()
@@ -362,6 +411,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 address: *address,
                 info: *info,
                 axioms: axioms.to_vec(),
+                premise: Some(trusted_cores.contains(&(*address, *info, axioms))),
             })
         }
     }
@@ -381,7 +431,10 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 && doc.proof == claim.proof,
             "strict publication proof or roots mismatch"
         );
-        let export = Export::read(BufReader::new(fs::File::open(export)?))?;
+        let export = Export::read(BufReader::new(
+            fs::File::open(export).wrap_err_with(|| format!("open {export:?}"))?,
+        ))
+        .wrap_err_with(|| format!("read {export:?}"))?;
         let mut resolver = crate::export::Resolver::new(&export);
         LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
             resolver.check_interface(name, address.digest(), info.digest())

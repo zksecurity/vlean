@@ -97,7 +97,6 @@ fn malformed_records() {
         (2, "address", json!("aaaa")),
         (2, "info", json!(format!("78000001{}", &EXAMPLE[3][8..]))),
         (1, "axioms", json!([EXAMPLE[2], EXAMPLE[2]])),
-        (1, "axioms", json!([EXAMPLE[2], EXAMPLE[1]])),
         (3, "data", json!("AQ")),
         (3, "data", json!("AR==")),
         (3, "data", json!("AQ== ")),
@@ -138,6 +137,24 @@ fn malformed_records() {
     ] {
         reject(s)
     }
+}
+#[test]
+fn axiom_order_reports_offending_pair() -> Result<()> {
+    let mut rows = lines("list");
+    let a = EXAMPLE[1].parse::<Hex>()?.digest();
+    let b = EXAMPLE[2].parse::<Hex>()?.digest();
+    let info = EXAMPLE[3].parse::<Hex>()?.digest();
+    rows[1]["axioms"] = json!([EXAMPLE[1], EXAMPLE[2]]);
+    rows[0]["after"] = json!(Hex::from(h::leaf(&h::core(
+        &b,
+        &info,
+        &h::axiom_set(&[a, b])?
+    ))));
+    Document::read(encode(&rows).as_bytes())?;
+    rows[1]["axioms"].as_array_mut().unwrap().reverse();
+    let err = Document::read(encode(&rows).as_bytes()).err().unwrap();
+    assert!(format!("{err:#}").contains("axiom order"));
+    Ok(())
 }
 #[test]
 fn lists_preserve_explicit_subtrees() -> Result<()> {

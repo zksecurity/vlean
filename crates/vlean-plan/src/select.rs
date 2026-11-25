@@ -47,7 +47,9 @@ impl Budget {
             .parse::<u64>()?;
         ensure!(
             self.memory_mib <= total_kib / 1024,
-            "K budget exceeds machine memory"
+            "budget {} MiB exceeds machine memory {} MiB",
+            self.memory_mib,
+            total_kib / 1024
         );
         Ok(())
     }

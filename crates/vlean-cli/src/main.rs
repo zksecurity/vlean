@@ -78,7 +78,7 @@ enum Command {
         #[arg(long, value_name = "DIR", requires = "module")]
         project: Option<PathBuf>,
     },
-    /// Open declarations by display name, address or core digest, preserving selector order.
+    /// Open declarations by display name, address or core. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
     Open {
         /// Publication containing the proof and newest declaration layer.
         #[arg(value_name = "PUB")]
@@ -93,7 +93,7 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
     },
-    /// Check a claim under locally generated keys and report its trust premises.
+    /// Verify a claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
     Verify {
         /// Claim produced by vlean open.
         claim: PathBuf,
@@ -422,15 +422,15 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         println!("{}", serde_json::to_string(&report)?);
     } else {
         println!("Before: {}\nAfter: {}", report.before, report.after);
-        println!("Covered: {}", plan.inventory.covered.join(", "));
-        println!("Skipped: {}", plan.inventory.skipped.join(", "));
+        println!("Covered: {}", names(&plan.inventory.covered));
+        println!("Skipped: {}", names(&plan.inventory.skipped));
         println!("Excluded: {}", plan.inventory.excluded.len());
         for unit in &plan.inventory.excluded {
             println!(
                 "  {} [{}]: {}",
-                unit.unit,
-                unit.members.join(", "),
-                unit.reason
+                unit.unit.escape_debug(),
+                names(&unit.members),
+                unit.reason.escape_debug()
             );
         }
         println!("Batches: {}", plan.batches.len());
@@ -438,7 +438,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
             println!(
                 "  {}. {} ({} rows, {} MiB)",
                 i + 1,
-                batch.units.join(", "),
+                names(&batch.units),
                 batch.rows,
                 batch.estimate_mib
             );
@@ -451,6 +451,14 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         eyre::bail!("some units were excluded; use --partial to publish the covered declarations");
     }
     Ok(())
+}
+
+fn names(values: &[String]) -> String {
+    values
+        .iter()
+        .map(|v| v.escape_debug().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn addresses(items: &[Hex]) -> String {
@@ -482,7 +490,12 @@ fn write_human(v: &wire::Verdict, mut out: impl std::io::Write) -> Result<()> {
     writeln!(out, "Proven root: {}", v.after)?;
     for p in &v.proven {
         let axioms = addresses(&p.axioms);
-        writeln!(out, "Proven: {} axioms=[{axioms}]", p.address)?
+        let label = if p.premise == Some(true) {
+            " (trusted premise)"
+        } else {
+            ""
+        };
+        writeln!(out, "Proven: {} axioms=[{axioms}]{label}", p.address)?
     }
     if v.conditional {
         writeln!(
@@ -506,6 +519,7 @@ mod tests {
             address: h,
             info: h,
             axioms: Vec::new(),
+            premise: Some(true),
         };
         let verdict = wire::Verdict {
             result: "accepted",
@@ -521,7 +535,7 @@ mod tests {
         };
         let mut out = Vec::new();
         write_human(&verdict, &mut out)?;
-        assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{h}]\nProven root: {h}\nProven: {h} axioms=[]\nResult: accepted (conditional on 1 trusted declarations)\n"));
+        assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{h}]\nProven root: {h}\nProven: {h} axioms=[] (trusted premise)\nResult: accepted (conditional on 1 trusted declarations)\n"));
         Ok(())
     }
 }

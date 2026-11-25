@@ -487,6 +487,26 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &["--initial", "ext.vlean", "-o", "third.vlean"],
         0,
     )?;
+    open("third.vlean", "topP")?;
+    fs::create_dir(d.dir.join("detached"))?;
+    fs::copy(d.dir.join("ext.vlean"), d.dir.join("detached/ext.vlean"))?;
+    assert!(run(
+        &[
+            "verify",
+            "agg.vclaim",
+            "--initial",
+            "detached/ext.vlean",
+            "--base",
+            "base.vlean"
+        ],
+        0
+    )?
+    .contains("conditional"));
+    assert!(run(
+        &["verify", "agg.vclaim", "--initial", "detached/ext.vlean"],
+        1
+    )?
+    .contains("supply --base"));
     join("closed.vlean", "third.vlean", "left.vlean")?;
     join("ext.vlean", "third.vlean", "bc.vlean")?;
     open("bc.vlean", "topP")?;
@@ -502,6 +522,45 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         open(publication, "baseP")?;
         assert!(run(&["verify", "agg.vclaim"], 0)?.contains("Initial: empty accumulator"));
     }
+    let mut ax = rows(&d.dir.join("base.vlean"))?
+        .into_iter()
+        .find(|r| r["name"] == "baseP")
+        .unwrap();
+    ax["set"] = json!(0);
+    let digest = |k: &str| -> Result<_> { Ok(ax[k].as_str().unwrap().parse::<Hex>()?.digest()) };
+    let root = Hex::from(h::leaf(&h::core(
+        &digest("address")?,
+        &digest("info")?,
+        &h::axiom_set(&[])?,
+    )));
+    let address = ax["address"].as_str().unwrap().to_owned();
+    save_rows(
+        &d.dir.join("missing-self.vlist"),
+        &[
+            serde_json::to_value(Record::header(Kind::List, Hex::empty(), root))?,
+            json!({"k":"set","id":0,"axioms":[]}),
+            ax,
+        ],
+    )?;
+    d.command(
+        "prove",
+        "PhaseThird",
+        "missing-self.work",
+        256,
+        &[
+            "--initial",
+            "missing-self.vlist",
+            "-o",
+            "missing-self.vlean",
+        ],
+        0,
+    )?;
+    open("missing-self.vlean", "topP")?;
+    assert!(run(
+        &["verify", "agg.vclaim", "--initial", "missing-self.vlist"],
+        0
+    )?
+    .contains(&format!("Trusted axioms missing self: [{address}]")));
     let mut bad = ext.to_vec();
     bad[0]["before"] = json!(Hex::empty());
     save_rows(&d.dir.join("header.vlean"), &bad)?;

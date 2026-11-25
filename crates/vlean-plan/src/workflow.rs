@@ -1,6 +1,6 @@
 //! Locked, content-bound planning and publication from a Lean export.
 use crate::{pipeline, publication, tree::Arena, Budget, Entry, Manifest, Plan, Token};
-use eyre::{ensure, Result};
+use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -24,11 +24,17 @@ struct Binding {
 }
 fn checksum(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
-    io::copy(&mut File::open(path)?, &mut hash)?;
+    io::copy(
+        &mut File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
+        &mut hash,
+    )
+    .wrap_err_with(|| format!("read {path:?}"))?;
     Ok(format!("{:x}", hash.finalize()))
 }
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
-    Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
+    Ok(serde_json::from_reader(BufReader::new(
+        File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
+    ))?)
 }
 fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     pipeline::publish(path, |w| Ok(serde_json::to_writer(w, value)?))
@@ -172,10 +178,13 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let path = directory.canonicalize()?.join(
-        out.file_name()
-            .ok_or_else(|| eyre::eyre!("missing publication filename"))?,
-    );
+    let path = directory
+        .canonicalize()
+        .wrap_err_with(|| format!("output {out:?}"))?
+        .join(
+            out.file_name()
+                .ok_or_else(|| eyre::eyre!("missing publication filename"))?,
+        );
     if let Ok(relative) = path.strip_prefix(work.canonicalize()?) {
         let first = relative.iter().next().and_then(|c| c.to_str());
         ensure!(
@@ -222,11 +231,11 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         partial,
     } = req;
     budget.validate()?;
-    fs::create_dir_all(work)?;
+    fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
     if let Some(out) = output {
         check_output(work, out)?;
     }
-    let _lock = pipeline::lock_run(work)?;
+    let _lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
     let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let base = match initial {
         Some(p) => wire::expanded_list(p, bases)?,
@@ -323,7 +332,9 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         let p = pipeline::load(work)?;
         ensure!(
             p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
-            "initial root differs from strict plan"
+            "initial root {} differs from strict plan {} or contains assumed entries",
+            base.after,
+            Hex::from(h::from_u32s(p.manifest.before_root))
         );
         // The durable plan is authoritative if a run stopped before writing the manifest.
         let mut manifest_hash = Sha256::new();

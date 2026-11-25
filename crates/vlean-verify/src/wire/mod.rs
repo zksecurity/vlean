@@ -239,72 +239,82 @@ impl Document {
         let mut openings = 0;
         let mut hashes = vec![];
         for (idx, rec) in records.iter().enumerate().skip(1) {
-            ensure!(proof.is_none(), "data after proof");
-            match rec {
-                Record::Set { id, axioms } => {
-                    ensure!(
-                        *id == sets.len() && distinct.insert(axioms),
-                        "duplicate or out-of-order set"
-                    );
-                    ensure!(axioms.windows(2).all(|p| p[0] < p[1]), "axiom order");
-                    hashes.push(h::axiom_set(
-                        &axioms.iter().map(|v| v.digest()).collect::<Vec<_>>(),
-                    )?);
-                    sets.push(idx)
-                }
-                Record::Opening {
-                    address,
-                    info,
-                    decl,
-                    set,
-                    ..
-                }
-                | Record::Leaf {
-                    address,
-                    info,
-                    decl,
-                    set,
-                    ..
-                } => {
-                    let is_open = matches!(rec, Record::Opening { .. });
-                    ensure!(is_open == (*kind == Kind::Claim), "unexpected entry kind");
-                    let set_hash = hashes.get(*set).ok_or_eyre("undefined set")?;
-                    used.insert(*set);
-                    let core = h::core(&address.digest(), &info.digest(), set_hash);
-                    if !is_open || check_paths {
-                        check_entry(rec, decl, *address, *info, core, *after)?
+            (|| -> Result<()> {
+                ensure!(proof.is_none(), "data after proof");
+                match rec {
+                    Record::Set { id, axioms } => {
+                        ensure!(
+                            *id == sets.len() && distinct.insert(axioms),
+                            "duplicate or out-of-order set"
+                        );
+                        if let Some(pair) = axioms.windows(2).find(|p| p[0] >= p[1]) {
+                            bail!("axiom order: {} must be less than {}", pair[0], pair[1]);
+                        }
+                        hashes.push(h::axiom_set(
+                            &axioms.iter().map(|v| v.digest()).collect::<Vec<_>>(),
+                        )?);
+                        sets.push(idx)
                     }
-                    if is_open {
-                        openings += 1
-                    } else {
-                        let id = layout.push(h::leaf(&core).into());
-                        layout.leaves.push((idx, id, core.into()));
+                    Record::Opening {
+                        address,
+                        info,
+                        decl,
+                        set,
+                        ..
+                    }
+                    | Record::Leaf {
+                        address,
+                        info,
+                        decl,
+                        set,
+                        ..
+                    } => {
+                        let is_open = matches!(rec, Record::Opening { .. });
+                        ensure!(is_open == (*kind == Kind::Claim), "unexpected entry kind");
+                        let set_hash = hashes.get(*set).ok_or_eyre("undefined set")?;
+                        used.insert(*set);
+                        let core = h::core(&address.digest(), &info.digest(), set_hash);
+                        if !is_open || check_paths {
+                            check_entry(rec, decl, *address, *info, core, *after)?
+                        }
+                        if is_open {
+                            openings += 1
+                        } else {
+                            let id = layout.push(h::leaf(&core).into());
+                            layout.leaves.push((idx, id, core.into()));
+                            stack.push(id)
+                        }
+                    }
+                    Record::Empty {} if *kind != Kind::Claim => {
+                        stack.push(layout.push(Hex::empty()))
+                    }
+                    Record::Base { root } if *kind == Kind::Publication => {
+                        ensure!(
+                            *root != Hex::empty() && layout.base.is_none(),
+                            "invalid base {root}: expected a single nonempty base"
+                        );
+                        let id = layout.push(*root);
+                        layout.base = Some(id);
                         stack.push(id)
                     }
+                    Record::Node {} if *kind != Kind::Claim => {
+                        let right = stack.pop().ok_or_eyre("node underflow")?;
+                        let left = stack.pop().ok_or_eyre("node underflow")?;
+                        stack.push(layout.branch(left, right))
+                    }
+                    Record::Proof { codec, data } if *kind != Kind::List => {
+                        ensure!(codec == CODEC, "unknown proof codec");
+                        proof = Some(STANDARD.decode(data)?)
+                    }
+                    _ => bail!("unexpected record for {kind:?}"),
                 }
-                Record::Empty {} if *kind != Kind::Claim => stack.push(layout.push(Hex::empty())),
-                Record::Base { root } if *kind == Kind::Publication => {
-                    ensure!(
-                        *root != Hex::empty() && layout.base.is_none(),
-                        "invalid base"
-                    );
-                    let id = layout.push(*root);
-                    layout.base = Some(id);
-                    stack.push(id)
-                }
-                Record::Node {} if *kind != Kind::Claim => {
-                    let right = stack.pop().ok_or_eyre("node underflow")?;
-                    let left = stack.pop().ok_or_eyre("node underflow")?;
-                    stack.push(layout.branch(left, right))
-                }
-                Record::Proof { codec, data } if *kind != Kind::List => {
-                    ensure!(codec == CODEC, "unknown proof codec");
-                    proof = Some(STANDARD.decode(data)?)
-                }
-                _ => bail!("unexpected record for {kind:?}"),
-            }
+                Ok(())
+            })()
+            .wrap_err_with(|| format!("line {}", idx + 1))?;
         }
-        ensure!(sets.len() == used.len(), "unused set");
+        if let Some(id) = (0..sets.len()).find(|id| !used.contains(id)) {
+            bail!("unused set {id} on line {}", sets[id] + 1);
+        }
         ensure!(proof.is_some() == (*kind != Kind::List), "missing proof");
         match kind {
             Kind::Claim => ensure!(openings > 0, "empty claim"),
@@ -325,7 +335,11 @@ impl Document {
                         "base must be left child of root"
                     )
                 }
-                ensure!(layout.nodes[root].hash == *after, "layout root mismatch")
+                ensure!(
+                    layout.nodes[root].hash == *after,
+                    "line 1 layout root mismatch: declared {after}, computed {}",
+                    layout.nodes[root].hash
+                )
             }
         }
         Ok(Self {
@@ -339,8 +353,10 @@ impl Document {
         })
     }
     pub fn load(path: &Path) -> Result<Self> {
-        Self::read(BufReader::new(fs::File::open(path)?))
-            .wrap_err_with(|| format!("read {}", path.display()))
+        Self::read(BufReader::new(
+            fs::File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
+        ))
+        .wrap_err_with(|| format!("read {}", path.display()))
     }
     fn axioms(&self, id: usize) -> &[Hex] {
         let Record::Set { axioms, .. } = &self.records[self.sets[id]] else {

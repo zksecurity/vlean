@@ -463,6 +463,11 @@ pub fn aggregate(first: &Path, second: &Path, work: &Path) -> Result<vlean_verif
         second.display(),
         b.before
     );
+    crate::Budget {
+        rows: 1,
+        memory_mib: 10240,
+    }
+    .validate()?;
     let verifier = vlean_verify::Verifier::local()?;
     verifier
         .authenticate(&a)

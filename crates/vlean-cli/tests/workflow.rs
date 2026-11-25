@@ -48,6 +48,7 @@ fn arguments() -> Result<()> {
         vec!["--help"],
         vec!["open", "--help"],
         vec!["verify", "--help"],
+        vec!["aggregate", "--help"],
     ] {
         assert!(invoke(Path::new("."), &cmd, 0)?.contains("Usage:"))
     }
@@ -97,6 +98,56 @@ fn arguments() -> Result<()> {
             args.extend(["-o", "unused"]);
         }
         invoke(Path::new("."), &args, 2)?;
+    }
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "../../target/cli/step4/args-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir)?;
+    ensure!(
+        Command::new("mkfifo")
+            .arg(dir.join("pipe"))
+            .status()?
+            .success(),
+        "create test FIFO"
+    );
+    for args in [
+        vec!["verify", "pipe"],
+        vec!["open", "pipe", "x", "-o", "out"],
+        vec!["plan", "pipe"],
+        vec!["prove", "pipe", "-o", "out"],
+        vec!["hash", "x", "--export", "pipe"],
+        vec!["aggregate", "pipe", "pipe", "-o", "out"],
+    ] {
+        let output = Command::new("timeout")
+            .arg("3")
+            .arg(env!("CARGO_BIN_EXE_vlean"))
+            .current_dir(&dir)
+            .args(args)
+            .output()?;
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8(output.stderr)?.contains("pipe"));
+    }
+    let help = invoke(&dir, &["aggregate", "--help"], 0)?;
+    for term in [
+        "FIRST",
+        "SECOND",
+        "--work-dir",
+        "--base",
+        "--output",
+        "Exit 0",
+        "--json",
+    ] {
+        assert!(help.contains(term), "{help}");
+    }
+    fs::write(dir.join("source"), "keep")?;
+    fs::hard_link(dir.join("source"), dir.join("alias"))?;
+    for args in [
+        vec!["open", "source", "x", "--output", "alias"],
+        vec!["prove", "source", "--output", "alias"],
+    ] {
+        assert!(invoke_output(&dir, &args, 2)?.1.contains("is input"));
+        assert_eq!(fs::read(dir.join("source"))?, b"keep");
     }
     assert!(!invoke(Path::new("."), &["--help"], 0)?.contains("worker"));
     Ok(())
@@ -240,7 +291,7 @@ fn phase_a_claims() -> Result<()> {
     );
     let human=format!("Initial: empty accumulator ({before})\nProven root: {after}\nProven: {address} axioms=[{}]\nResult: accepted\n",axioms.join(","));
     assert_eq!(cli(&["verify", name], 0)?, human);
-    assert_eq!(cli(&["verify",name,"--json"],0)?,format!("{{\"result\":\"accepted\",\"conditional\":false,\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"assumed_axioms_missing_self\":[],\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{}}}]}}\n",serde_json::to_string(&axioms)?));
+    assert_eq!(cli(&["verify",name,"--json"],0)?,format!("{{\"result\":\"accepted\",\"conditional\":false,\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"assumed_axioms_missing_self\":[],\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{},\"premise\":false}}]}}\n",serde_json::to_string(&axioms)?));
     let mut args = vec!["verify", name, "--address", &address];
     for a in &axioms {
         args.extend(["--allow-axiom", a]);
@@ -362,7 +413,82 @@ fn phase_a_claims() -> Result<()> {
         ],
         0,
     )?;
-    cli(&["verify", "in-base.vclaim", "--initial", "base.vlean"], 0)?;
+    assert!(
+        cli(&["verify", "in-base.vclaim", "--initial", "base.vlean"], 0)?
+            .contains("(trusted premise)")
+    );
+    let premise: Value = serde_json::from_str(&cli(
+        &[
+            "verify",
+            "in-base.vclaim",
+            "--initial",
+            "base.vlean",
+            "--json",
+        ],
+        0,
+    )?)?;
+    assert_eq!(premise["proven"][0]["premise"], true);
+    for args in [
+        vec!["verify", "in-base.vclaim", "--address", "bad"],
+        vec![
+            "verify",
+            "in-base.vclaim",
+            "--allow-axiom",
+            &before,
+            "--no-axioms",
+        ],
+    ] {
+        let err = invoke_output(&dir, &args, 2)?.1;
+        assert!(!err.contains("No such file"));
+    }
+    assert!(invoke_output(
+        &dir,
+        &[
+            "verify",
+            "in-base.vclaim",
+            "--strict-publication",
+            "extension.vlean",
+            "--export",
+            input.to_str().unwrap()
+        ],
+        1
+    )?
+    .1
+    .contains("strict publication requires empty"));
+
+    let (_, warn) = invoke_output(
+        &dir,
+        &[
+            "open",
+            "isolated/extension.vlean",
+            "useAxiom",
+            "--base",
+            "invalid-base",
+            "--base",
+            "base.vlean",
+            "-o",
+            "warn.vclaim",
+        ],
+        2,
+    )?;
+    assert!(warn.contains("invalid-base"));
+    let mut decoy = rows(&dir.join("base.vlean"))?;
+    decoy[1] = json!({"k":"node"});
+    save_rows(&dir.join("invalid-base"), &decoy)?;
+    let (_, warn) = invoke_output(
+        &dir,
+        &[
+            "open",
+            "extension.vlean",
+            "useAxiom",
+            "--base",
+            "invalid-base",
+            "-o",
+            "warn.vclaim",
+        ],
+        0,
+    )?;
+    assert!(warn.contains("warning") && warn.contains("invalid-base"));
     let id = "idProof.vclaim";
     cli(&["verify", id], 1)?;
     let result = cli(
@@ -400,13 +526,37 @@ fn phase_a_claims() -> Result<()> {
         cli(&["verify", id, "--initial", "base.vlist", "--json"], 0)?,
         result
     );
+    let original = rows(&dir.join("base.vlist"))?;
+    let leaves = original
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r["k"] == "leaf")
+        .map(|(i, _)| i)
+        .collect::<Vec<_>>();
+    for mutation in 0..4 {
+        let mut changed = original.clone();
+        match mutation {
+            0 => {
+                changed.remove(leaves[0]);
+            }
+            1 => changed.swap(leaves[0], leaves[1]),
+            2 => changed.insert(leaves[1], changed[leaves[1]].clone()),
+            _ => changed[1]["axioms"] = json!([]),
+        }
+        save_rows(&dir.join("changed.vlist"), &changed)?;
+        assert!(
+            invoke_output(&dir, &["verify", id, "--initial", "changed.vlist"], 1)?
+                .1
+                .contains("changed.vlist")
+        );
+    }
     cli(&["verify", id, "--initial", "phase-a.vlean"], 1)?;
     selector_cases(&dir, e)?;
     strict_rejections(&dir, &input, name)?;
     let original = rows(&dir.join(name))?;
     let foreign = rows(&dir.join("base.vlean"))?.pop().unwrap();
     let corrupt = dir.join("invalid.vclaim");
-    for mutation in 0..11 {
+    for mutation in 0..12 {
         let mut r = original.clone();
         let record = &mut r[2];
         match mutation {
@@ -432,6 +582,12 @@ fn phase_a_claims() -> Result<()> {
                     &data[1..]
                 ))
             }
+            11 => {
+                let mut bytes = fs::read(run.join("final.proof"))?;
+                let mid = bytes.len() / 2;
+                bytes[mid] ^= 1;
+                *r.last_mut().unwrap() = serde_json::to_value(Record::proof(&bytes))?;
+            }
             _ => {
                 let mut bytes = fs::read(run.join("final.proof"))?;
                 bytes.push(0);
@@ -439,7 +595,15 @@ fn phase_a_claims() -> Result<()> {
             }
         }
         save_rows(&corrupt, &r)?;
-        cli(&["verify", "invalid.vclaim"], 1)?;
+        let (_, err) = invoke_output(&dir, &["verify", "invalid.vclaim"], 1)?;
+        let reason = match mutation {
+            0 | 1 | 4 | 6 => "opening root",
+            2 | 3 | 5 => "preimage mismatch",
+            7 => "root mismatch",
+            11 => "root STARK",
+            _ => "proof",
+        };
+        assert!(err.contains(reason), "{mutation}: {err}");
     }
     Ok(())
 }

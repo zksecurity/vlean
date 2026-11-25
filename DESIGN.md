@@ -2448,7 +2448,7 @@ below.
 
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
-UTF-8 JSON object, terminated by LF. Reject a byte order mark and CR before LF. The first is
+UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
 `{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":K,"before":P,"after":R}`, where K is
 `"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
@@ -2636,13 +2636,14 @@ opening in claim order; brackets contain comma-separated addresses, with no spac
 ```text
 Initial: empty accumulator ({P})
 Proven root: {R}
-Proven: {address} axioms=[{addresses}]
+Proven: {address} axioms=[{addresses}]{premise_suffix}
 Result: accepted
 ```
 
 JSON success is `{"result":"accepted","conditional":C,"before":P,"after":R,"initial":S,"assumed_axioms_missing_self":A,"proven":O}`. C is true exactly when P differs from E. A lists the addresses of trusted axioms missing themselves, in the same order as the human report. S is
 `{"basis":"empty","trusted":[]}` or `{"basis":"trusted","trusted":[...]}`. Trusted entries (left-to-right, all
 occurrences) and O (all openings in claim order) contain `{address,info,axioms}` with the actual address lists.
+Each opening also has a boolean `premise`. When its full core occurs in the initial set, the human suffix is ` (trusted premise)`; otherwise it is empty.
 The proof of a claim authenticates membership. `--strict-publication PUB --export FILE` additionally requires P
 = E, the same proof bytes and roots in PUB, resolves its entire tree, and recomputes each address and info from
 the consumer's export before folding every declaration leaf to R (section 8.14). Reject any unmatched interface,
