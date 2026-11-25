@@ -67,32 +67,52 @@ impl Metadata {
             }
             return Ok(());
         }
-        let contains = |id| !self.known(id) || contains(id);
-        let forbidden = if let Some(block) = &line.inductive {
-            block.types.iter().any(|t| contains(t.ty))
-                || block.ctors.iter().any(|c| contains(c.ty))
-                || block
-                    .recs
-                    .iter()
-                    .any(|r| contains(r.ty) || r.rules.iter().any(|rule| contains(rule.rhs)))
-        } else if let Some(d) = &line.quot {
-            contains(d.ty)
-        } else if let Some(d) = &line.axiom {
-            contains(d.ty)
-        } else if let Some(d) = &line.def {
-            contains(d.ty) || contains(d.value)
-        } else if let Some(d) = &line.thm {
-            contains(d.ty) || !self.known(d.value) || self.nested.contains(&d.value)
-        } else if let Some(d) = &line.opaque {
-            contains(d.ty) || !self.known(d.value) || self.nested.contains(&d.value)
-        } else {
-            false
+        let root = |id, allow_outer: bool| {
+            if !self.known(id) {
+                Err("unknown declaration expression")
+            } else if self.nested.contains(&id) || (!allow_outer && self.wrapped.contains(&id)) {
+                Err("mdata in a syntax-sensitive declaration position")
+            } else {
+                Ok(())
+            }
         };
-        if forbidden {
-            Err("mdata in a syntax-sensitive declaration position")
-        } else {
-            Ok(())
+        if let Some(block) = &line.inductive {
+            if block.types.iter().any(|t| t.is_unsafe) {
+                return Ok(());
+            }
+            for t in &block.types {
+                root(t.ty, false)?;
+            }
+            for c in &block.ctors {
+                root(c.ty, false)?;
+            }
+            for r in &block.recs {
+                root(r.ty, false)?;
+                for rule in &r.rules {
+                    root(rule.rhs, false)?;
+                }
+            }
+        } else if let Some(d) = &line.quot {
+            root(d.ty, false)?;
+        } else if let Some(d) = &line.axiom {
+            if !d.is_unsafe {
+                root(d.ty, false)?;
+            }
+        } else if let Some(d) = &line.def {
+            if d.safety == "safe" {
+                root(d.ty, false)?;
+                root(d.value, false)?;
+            }
+        } else if let Some(d) = &line.thm {
+            root(d.ty, false)?;
+            root(d.value, true)?;
+        } else if let Some(d) = &line.opaque {
+            if !d.is_unsafe {
+                root(d.ty, false)?;
+                root(d.value, true)?;
+            }
         }
+        Ok(())
     }
 }
 
@@ -104,15 +124,11 @@ pub fn check_parameters(line: &Line, names: &[crate::NameNode]) -> Result<(), &'
     let same = |mut a: u32, mut b: u32| {
         while a != b {
             match (names.get(a as usize), names.get(b as usize)) {
-                (Some(NameNode::Str(pa, x)), Some(NameNode::Str(pb, y)))
-                    if x == y && *pa < a && *pb < b =>
-                {
+                (Some(NameNode::Str(pa, x)), Some(NameNode::Str(pb, y))) if x == y => {
                     a = *pa;
                     b = *pb;
                 }
-                (Some(NameNode::Num(pa, x)), Some(NameNode::Num(pb, y)))
-                    if x == y && *pa < a && *pb < b =>
-                {
+                (Some(NameNode::Num(pa, x)), Some(NameNode::Num(pb, y))) if x == y => {
                     a = *pa;
                     b = *pb;
                 }
@@ -123,7 +139,7 @@ pub fn check_parameters(line: &Line, names: &[crate::NameNode]) -> Result<(), &'
     };
     let check = |params: &[u32]| {
         for (i, &p) in params.iter().enumerate() {
-            if names.get(p as usize).is_none() {
+            if !known_name(names, p) {
                 return Err("unknown universe parameter name");
             }
             if params[..i].iter().any(|&q| same(p, q)) {
@@ -184,37 +200,31 @@ impl crate::InductiveDecl {
         {
             return Err("inconsistent inductive block parameters, safety or membership");
         }
-        let mut expected = std::collections::HashMap::new();
-        for t in &self.types {
-            for (index, &name) in t.ctors.iter().enumerate() {
-                if expected.insert(name, (t.name, index)).is_some() {
-                    return Err("duplicate constructor membership");
-                }
-            }
-        }
-        let mut fields = std::collections::HashMap::new();
-        for c in &self.ctors {
-            let (owner, index) = expected
-                .remove(&c.name)
-                .ok_or("duplicate or unlisted constructor")?;
-            if c.induct != owner || c.cidx != index as u64 {
-                return Err("constructor owner or index");
-            }
-            fields.insert(c.name, c.num_fields);
-        }
-        if !expected.is_empty() {
-            return Err("missing constructor record");
-        }
-        for r in &self.recs {
-            for rule in &r.rules {
-                if fields
-                    .get(&rule.ctor)
-                    .is_some_and(|&count| count != rule.nfields)
-                {
-                    return Err("constructor rule field count");
-                }
-            }
-        }
         Ok(())
     }
+}
+
+fn known_name(names: &[crate::NameNode], id: u32) -> bool {
+    id == 0
+        || matches!(
+            names.get(id as usize),
+            Some(crate::NameNode::Str(..) | crate::NameNode::Num(..))
+        )
+}
+
+pub fn check_name_node(
+    names: &[crate::NameNode],
+    id: u32,
+    node: &crate::NameNode,
+) -> Result<(), &'static str> {
+    if known_name(names, id) {
+        return Err("duplicate name index");
+    }
+    let (crate::NameNode::Str(parent, _) | crate::NameNode::Num(parent, _)) = node else {
+        return Err("anonymous name record");
+    };
+    if !known_name(names, *parent) {
+        return Err("unknown name prefix");
+    }
+    Ok(())
 }

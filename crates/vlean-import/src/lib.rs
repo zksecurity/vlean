@@ -14,7 +14,7 @@ use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
 mod metadata;
-pub use metadata::{check_parameters, quotient_parameters, Metadata};
+pub use metadata::{check_name_node, check_parameters, quotient_parameters, Metadata};
 pub mod report;
 
 #[derive(Deserialize, Default)]
@@ -422,6 +422,7 @@ impl Import {
             } else {
                 return Err(fmt("bad name"));
             };
+            check_name_node(&self.names, i, &node).map_err(fmt)?;
             Self::set(&mut self.names, i, node, NameNode::Anon);
         } else if let Some(i) = l.il {
             let node = if let Some(x) = l.succ {

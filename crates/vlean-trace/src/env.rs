@@ -286,6 +286,8 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                 let n = l.num.unwrap();
                 NameNode::Num(n.pre, n.i.to_string())
             };
+            vlean_import::check_name_node(&names, i, &node)
+                .map_err(|e| format!("line {lineno}: {e}"))?;
             let i = i as usize;
             if names.len() <= i {
                 names.resize(i + 1, NameNode::Anon);
