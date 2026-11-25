@@ -157,8 +157,8 @@ Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, 88 to 89, and 91 and above
 Divide each count below by N = p^8 for its fraction of the eight-limb space.
 These are header-format counts under scalar range checks. Store availability,
 trace-height limits, and equality to a particular declaration may further
-restrict a use site. K's `Spec::range` checks two 16-bit halves, with the
-upper half times 16 also fitting in 16 bits, hence R = 2^28. The native
+restrict a use site. K's `Spec::range` reconstructs the value from a 16-bit low limb and a
+12-bit high limb, each checked against its own range table, hence R = 2^28. The native
 format has B = 2^30. K opens admitted slot names with the R bound on component depth and length. When it constructs recursor names,
 the NAME_STR headers encode `rec` or `rec_1` through `rec_99` (100 headers).
 For native name constructors substitute B for R. Quotient templates are constants in K.

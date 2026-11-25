@@ -153,6 +153,7 @@ Components:
 | `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit`. | Yes. |
 | `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
 | `vlean-verify` | Hashes a consumer’s kernel statement and verifies a theorem opening against an authenticated root (sections 5.2 and 7.6). | Yes. |
+| `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
 | `vlean-trace` | Tracing kernel that emits certificates. | No. |
@@ -2756,8 +2757,8 @@ assumption is exceeded (section 8.12). Registered budgets:
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
 K uses 157 buses. Its largest individual width, interaction count and scalar constraint count are 646,
-651 and 644. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
-reproduced, because the child pins travel as checked metadata. Every
+651 and 644. The larger cached K table adds one column and one constraint to L’s AIR 19.
+This changes the J0 pin. J0’s inventory stays fixed, so the recursive J pin is reproduced. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
 `judgment_boundary_production_key_pins` test in `vlean-join` checks all four
