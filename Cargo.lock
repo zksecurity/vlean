@@ -2470,10 +2470,19 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "eyre",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
  "serde",
  "serde_json",
+ "vlean-cert",
+ "vlean-circuit",
  "vlean-hash",
+ "vlean-join",
+ "vlean-link",
  "vlean-plan",
+ "vlean-refcheck",
+ "vlean-spike",
  "vlean-verify",
 ]
 

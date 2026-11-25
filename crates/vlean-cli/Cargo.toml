@@ -27,3 +27,6 @@ vlean-cert = { path = "../vlean-cert" }
 vlean-refcheck = { path = "../vlean-refcheck" }
 vlean-link = { path = "../vlean-link" }
 vlean-circuit = { path = "../vlean-circuit" }
+openvm-stark-backend.workspace = true
+openvm-stark-sdk.workspace = true
+p3-field.workspace = true
