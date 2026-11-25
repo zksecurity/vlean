@@ -82,8 +82,7 @@ pub fn catalog() -> &'static Catalog {
     })
 }
 
-/// Admissions whose members all become available at a single rank. Their
-/// implicit point intervals are also used by preexisting certificates.
+/// Admissions whose members all become available at a single rank.
 pub fn is_point_admission(rule: &str) -> bool {
     matches!(
         rule,
@@ -177,7 +176,7 @@ impl Catalog {
         }
         Ok(())
     }
-    /// Opening shape only, including the v1 ordered recursor payload.
+    /// Opening shape only, including the ordered recursor payload.
     pub fn validate_import_shape(
         &self,
         kind: &SlotKind,
