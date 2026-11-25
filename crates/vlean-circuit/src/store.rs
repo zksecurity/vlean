@@ -386,6 +386,20 @@ pub(crate) fn slot_air() -> Spec {
     let imported = s.is_zero(&v, slot.rank.clone());
     let im = s.and(v.clone(), imported);
     let adm = v.clone() - im.clone();
+    let depth = s.input("name-depth");
+    s.range(&adm, depth.clone());
+    let empty = s.is_zero(&adm, depth.clone());
+    let anon = s.and(adm.clone(), empty);
+    s.digest_eq(
+        &anon,
+        &slot.name,
+        &vlean_hash::to_u32s(&vlean_hash::name_anon()).map(c),
+    );
+    s.lookup(
+        Bus::NamePrefix,
+        [depth].into_iter().chain(slot.name.clone()),
+        adm.clone() - anon,
+    );
     // The first limbs of the fixed names are distinct. Select at most one candidate,
     // then compare its entire name so a first-limb collision imposes no restriction.
     let mut candidate_name: D = std::array::from_fn(|_| c(0));

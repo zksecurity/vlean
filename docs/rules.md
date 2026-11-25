@@ -394,6 +394,13 @@ identifiers as the first `n` Pi binders of `t`, and `tail` is the body under the
 
 Every admitted slot, including a private or unexported block member, must use the
 pinned Init v4.36.0 address if its name digest is reserved (DESIGN §8.10).
+For each positive-rank slot, the slot store opens its name from the anonymous
+prefix. Each component hashes its tagged length, at most six inline digits or
+Unicode scalars, its prefix digest and the remaining packed blocks of eight.
+The component depth and remaining length are range checked. Each completed
+prefix must differ from the digest of the root name `_nested`. A later
+component spelled `_nested` is permitted. Imports inherit the restriction from
+the admission of their addressed declarations.
 Annotation recognition reads the slot address authenticated by admission or its
 import core. The nested specification and scan read local public or shadow members at
 positive admission ranks. The group rule can also match an imported target

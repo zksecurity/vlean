@@ -171,6 +171,8 @@ pub(crate) enum Bus {
     BatchMode,
     DeclarationImportOccurrence,
     DeclarationExportOccurrence,
+    NamePrefix,
+    NameChunks,
 }
 
 impl Bus {

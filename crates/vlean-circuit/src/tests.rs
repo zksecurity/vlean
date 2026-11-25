@@ -4217,15 +4217,24 @@ fn application_congruence_accepts_the_documented_power_evaluation_guard_divergen
     assert_eq!(genuine.decls[pow].address, hash::nat_pow_address());
     for (old, new) in copy.decls.clone().into_iter().zip(genuine.decls.clone()) {
         let old = hash::to_u32s(&copy.name_digest(old.name));
+        let parts = genuine.name_parts(new.name);
         let new = hash::to_u32s(&genuine.name_digest(new.name));
         if old != new {
-            cert.slots
+            let slot = &mut cert
+                .slots
                 .rows
                 .iter_mut()
                 .find(|r| r.node.name == old)
                 .unwrap()
-                .node
-                .name = new;
+                .node;
+            slot.name = new;
+            slot.name_components = parts
+                .into_iter()
+                .map(|p| match p {
+                    hash::NamePart::Num(n) => vlean_cert::NameComponent::Num(n),
+                    hash::NamePart::Str(s) => vlean_cert::NameComponent::Str(s),
+                })
+                .collect();
         }
     }
     cert.rules.retain(|r| r.rule != "digest");

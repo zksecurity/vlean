@@ -122,6 +122,21 @@ impl Boundary {
                         "reserved kernel name at another address",
                     )?;
                 }
+                let mut name = hash::name_anon();
+                for part in &slot.name_components {
+                    name = match part {
+                        vlean_cert::NameComponent::Str(s) => hash::name_str(&name, s)?,
+                        vlean_cert::NameComponent::Num(n) => hash::name_num(&name, n)?,
+                    };
+                }
+                require(
+                    hash::to_u32s(&name) == slot.name,
+                    "invalid admitted name opening",
+                )?;
+                require(
+                    !matches!(slot.name_components.first(), Some(vlean_cert::NameComponent::Str(s)) if s == "_nested"),
+                    "admitted declaration uses the reserved _nested prefix",
+                )?;
                 require(
                     facts.admitted(id, rank),
                     "admitted slot lacks a valid admission row",

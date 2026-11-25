@@ -31,3 +31,5 @@ lean tests/lean/Step6String.lean -o tests/lean/Step6String.olean
 "$exporter" Step6String -- stringEmptyEq stringScalarsEq stringIota String.toByteArray_empty stringLength1 stringLength6 stringLength7 stringLength14 stringLength15 stringRightAlias > tests/lean/Step6String.ndjson
 lean tests/lean/PowGuard.lean -o tests/lean/PowGuard.olean
 "$exporter" PowGuard -- powGuard > tests/lean/PowGuard.ndjson
+lean tests/lean/NestedNames.lean -o tests/lean/NestedNames.olean
+"$exporter" NestedNames -- NestedNameField Allowed._nested.value > tests/lean/NestedNames.ndjson

@@ -360,8 +360,8 @@ Notes
   have the same fields, and the core carries both only for uniformity. For opaque constants the
   info omits the value. For block members the info is derived data that the address does not
   determine by hashing alone.
-- **Names are part of the address.** The name digest is an opaque input to the circuits, which
-  never open it; the verifier computes it from the name. A block names its types and constructors;
+- **Names are part of the address.** K opens the name of each admitted slot from its string and numeral components.
+  The verifier computes the same digest from the exported name. A block names its types and constructors;
   recursor names are derived (`I.rec`).
 - **Theorems are addressed by name and statement only.** Dependents never unfold a theorem, so the address
   still binds everything a dependent can observe. Proof terms are checked but never hashed, two
@@ -1232,8 +1232,11 @@ stripped domain in the derived recursor. Its major premise keeps the inductive t
 
 Lean obtains the Eq constructor from its inductive declaration. The Eq pin
 already binds that constructor. Lean uses `dontcare` for unused substitution
-entries, and fresh-name generator prefixes for local names. These uses do not
-dispatch on a declaration named by the user.
+entries, and the prefixes `_ind_fresh` and `_nested_fresh` for local names.
+Lean also rejects any constant or projection owner rooted at `_nested` in an
+inductive type or constructor type. K excludes that root component at every
+slot admission, including private members, so no leaf can introduce such a
+reference. Lean allows the standalone declaration itself.
 
 ### 8.11 Batch boundary and public values
 

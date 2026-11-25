@@ -424,3 +424,49 @@ fn wrapped_fields_and_empty_families_admit_only_their_nonreserved_controls() {
         reject_trace(&engine, &circuit, &traces, name);
     }
 }
+
+#[test]
+fn admission_excludes_the_nested_root_component() {
+    use vlean_cert::NameComponent;
+    let source = include_str!("../../../../tests/lean/NestedNames.ndjson");
+    let names = [
+        "NestedNameSource",
+        "NestedNameField",
+        "NestedNameField.mk",
+        "NestedNameField.rec",
+        "Allowed._nested.value",
+    ];
+    let cert = emit(source, &names);
+    let m = Mutations::new();
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    for parts in [vec!["_nested"], vec!["_nested", "List_1"]] {
+        let mut cert = cert.clone();
+        let slot = &mut cert
+            .slots
+            .rows
+            .iter_mut()
+            .find(|r| r.node.name_components == [NameComponent::Str("NestedNameSource".into())])
+            .unwrap()
+            .node;
+        slot.name_components = parts
+            .iter()
+            .map(|s| NameComponent::Str((*s).into()))
+            .collect();
+        slot.name = hash::to_u32s(
+            &parts
+                .iter()
+                .fold(hash::name_anon(), |p, s| hash::name_str(&p, s).unwrap()),
+        );
+        cert.rules.retain(|r| r.rule != "digest");
+        assert!(vlean_refcheck::check(&cert)
+            .unwrap_err()
+            .to_string()
+            .contains("reserved _nested prefix"));
+        m.reject(
+            &m.traces(&cert),
+            nested::Expect::Air("name-chunk"),
+            "reserved root",
+        );
+    }
+}

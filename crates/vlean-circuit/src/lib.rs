@@ -8,6 +8,7 @@ mod hash_air;
 mod hash_witness;
 mod judgment;
 mod literal;
+mod names;
 mod normalize;
 mod rule;
 mod store;
@@ -92,6 +93,8 @@ impl KernelCircuit {
             array_air(false),
             array_air(true),
             slot_air(),
+            names::component(false),
+            names::component(true),
             rule::abstraction_scope_air(),
             axiom::set_air(),
             axiom::prefix_air(),

@@ -29,6 +29,7 @@ fn integer(n: u64) -> Result<F> {
 }
 
 mod family_axioms;
+mod names;
 
 fn valid() -> Inputs {
     Inputs::from_iter([("valid".into(), F::ONE)])
@@ -276,6 +277,14 @@ impl Witness {
                     ("address", hashes.values[&Node::Address(row.seq)]),
                 ],
             )?;
+            if rank != 0 {
+                self.name_components(&slot.name_components)?;
+                field(
+                    self.rows.get_mut("slot-store").unwrap().last_mut().unwrap(),
+                    "name-depth",
+                    slot.name_components.len() as u64,
+                )?;
+            }
             if exports.contains(&row.seq) {
                 self.rows
                     .get_mut("slot-store")

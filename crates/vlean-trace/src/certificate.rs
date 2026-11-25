@@ -849,6 +849,24 @@ impl<'a> Materializer<'a> {
         let admitted = self.r.admissions().get(&n).cloned();
         let bind_value = admitted.is_some() || self.unfolded.contains(&u64::from(n));
         let ax = self.axiom_set(frozen.axioms.clone())?;
+        let mut name_components = Vec::new();
+        if admitted.is_some() {
+            let mut cursor = n;
+            loop {
+                use vlean_import::NameNode;
+                let (parent, component) = match &self.env.names[cursor as usize] {
+                    NameNode::Anon => break,
+                    NameNode::Str(p, s) => (*p, c::NameComponent::Str(s.clone())),
+                    NameNode::Num(p, s) => (*p, c::NameComponent::Num(s.clone())),
+                };
+                name_components.push(component);
+                cursor = parent;
+            }
+            name_components.reverse();
+            if matches!(name_components.first(), Some(c::NameComponent::Str(s)) if s == "_nested") {
+                return error("admitted declaration uses the reserved _nested prefix");
+            }
+        }
         let id =
             append(
                 &mut self.cert.slots,
@@ -858,6 +876,7 @@ impl<'a> Materializer<'a> {
                     ty: 0,
                     value: None,
                     name: frozen.name,
+                    name_components,
                     ax,
                     role: admitted.as_ref().map_or(c::SlotRole::Imported, |a| {
                         c::SlotRole::Admitted { rank: a.rank }

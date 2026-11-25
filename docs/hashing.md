@@ -159,9 +159,9 @@ These are header-format counts under scalar range checks. Store availability,
 trace-height limits, and equality to a particular declaration may further
 restrict a use site. K's `Spec::range` checks two 16-bit halves, with the
 upper half times 16 also fitting in 16 bits, hence R = 2^28. The native
-format has B = 2^30. K accepts arbitrary name digests in slots. When it constructs recursor names,
+format has B = 2^30. K opens admitted slot names with the R bound on component depth and length. When it constructs recursor names,
 the NAME_STR headers encode `rec` or `rec_1` through `rec_99` (100 headers).
-The general name counts in the table describe the native constructor. Quotient templates are constants in K.
+For native name constructors substitute B for R. Quotient templates are constants in K.
 
 | Tags | Count per tag | Payload arity in table order |
 |---|---:|---|
@@ -173,7 +173,7 @@ The general name counts in the table describe the native constructor. Quotient t
 | 24, 25 | F(R,d,true), F(R,c,false) | blocks(n) |
 | 27 | R−1 | 1 |
 | 32 | 1 | 0 |
-| 33, 34 | F(B,c,false), F(B,d,true) | 1+blocks(n) |
+| 33, 34 | F(R,c,false), F(R,d,true) | 1+blocks(n) |
 | 48, 49, 50, 51 | R | 2, 3, 2, 3 |
 | 52 | R²(R−1) for nonempty blocks | numTypes |
 | 53 | R | 2+2 numCtors |
@@ -208,7 +208,7 @@ state depends on the final list length as well as the prefix array id.
 Only lists with the same header may share that prefix computation.
 Names follow the native traversal. Opaque digests do not certify a new opening.
 
-The largest K header domain by scalar checks is EXPR_NAT, approximately
+The largest K header domains by scalar checks are NAME_NUM and EXPR_NAT, approximately
 2^−75.3 of the state space. For a prescribed nonzero block count its
 fraction is at most 8d^6/N, approximately 2^−100.3. Its blocks must also
 pass the digit and padding checks. For EXPR_STR, the corresponding fractions

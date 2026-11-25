@@ -257,6 +257,13 @@ pub enum SlotRole {
     Admitted { rank: u64 },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameComponent {
+    Str(String),
+    Num(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Slot {
     pub kind: SlotKind,
@@ -264,6 +271,8 @@ pub struct Slot {
     pub ty: Id,
     pub value: Option<Id>,
     pub name: Digest,
+    #[serde(default)]
+    pub name_components: Vec<NameComponent>,
     pub ax: Id,
     pub role: SlotRole,
 }
