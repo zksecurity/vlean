@@ -1,4 +1,4 @@
-//! Sequential proof jobs. Only a job that passes native validation reaches its artifact path.
+//! Bounded proof workers. Only a job that passes native validation reaches its artifact path.
 use crate::{
     select::{core, Source},
     tree::{digest, Arena},
@@ -579,6 +579,68 @@ fn ordinary_certificates(
     }
     Ok(())
 }
+// systemd enforces this aggregate limit on every child scope, even across
+// concurrent runs or a launcher restart. Individuals still have their own caps.
+fn worker_slice() -> Result<Option<(String, u64)>> {
+    let Some(name) = std::env::var_os("VLEAN_WORKER_SLICE") else {
+        return Ok(None);
+    };
+    let name = name
+        .into_string()
+        .map_err(|_| eyre!("invalid worker slice name"))?;
+    ensure!(
+        name.ends_with(".slice") && !name.starts_with('-') && !name.contains('/'),
+        "expected a systemd slice unit name"
+    );
+    let info = Command::new("systemctl")
+        .args(["show", "--property=MemoryMax", "--value", "--", &name])
+        .output()?;
+    ensure!(info.status.success(), "cannot inspect worker slice {name}");
+    let bytes: u64 = std::str::from_utf8(&info.stdout)?
+        .trim()
+        .parse()
+        .wrap_err("worker slice requires a finite MemoryMax")?;
+    Ok(Some((name, bytes >> 20)))
+}
+
+/// First-layer joins with only link children can all start after the link barrier.
+fn ready_first_layer(plan: &Plan, index: usize) -> bool {
+    let node = &plan.nodes[index];
+    node.layer == 1
+        && node
+            .children
+            .iter()
+            .all(|&child| plan.nodes[child].layer == 0)
+}
+
+/// Drain both scopes before releasing the run lock, including on either error.
+fn paired_jobs(
+    items: &[usize],
+    pair_threads: Option<usize>,
+    job: impl Fn(usize, Option<usize>) -> Result<()> + Sync,
+) -> Result<()> {
+    if let Some(threads) = pair_threads {
+        let mut pairs = items.chunks_exact(2);
+        for pair in &mut pairs {
+            std::thread::scope(|scope| {
+                let left = scope.spawn(|| job(pair[0], Some(threads / 2)));
+                let right = job(pair[1], Some(threads - threads / 2));
+                left.join()
+                    .map_err(|_| eyre!("proof worker launcher panicked"))??;
+                right
+            })?;
+        }
+        for &i in pairs.remainder() {
+            job(i, None)?;
+        }
+    } else {
+        for &i in items {
+            job(i, None)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
@@ -587,24 +649,50 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     publish(&run.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
     })?;
-    let job = |kind: &str, i: usize| -> Result<()> {
+    let slice = worker_slice()?;
+    let machine = slice.as_ref().map(|(_, mib)| *mib);
+    let scope_mib = |kind: &str| {
+        if uses_plan_memory(kind) {
+            plan.budget.memory_mib
+        } else {
+            10240
+        }
+    };
+    let threads = std::env::var("RAYON_NUM_THREADS")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
+    let pair_threads = |kind: &str| {
+        machine
+            .filter(|&m| scope_mib(kind) <= m / 2 && threads >= 2)
+            .map(|_| threads)
+    };
+    let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
         let mut scope = Command::new("systemd-run");
         if std::env::var_os("GLIBC_TUNABLES").is_none() {
             scope.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
         }
+        if let Some((name, _)) = &slice {
+            scope.arg(format!("--slice={name}"));
+            // The worker inherits the locked file description on stdin. An
+            // interrupted launcher cannot leave workers racing a resumed run.
+            scope.stdin(std::process::Stdio::from(_lock.try_clone()?));
+        }
+        if let Some(threads) = threads {
+            scope.env("RAYON_NUM_THREADS", threads.to_string());
+        }
+        let limit = scope_mib(kind);
+        ensure!(
+            machine.is_none_or(|m| limit <= m),
+            "{kind} worker needs a {limit} MiB scope, exceeding the configured machine budget"
+        );
         let status = scope
             .args([
                 "--scope",
                 "-q",
                 "-p",
-                &format!(
-                    "MemoryMax={}M",
-                    if uses_plan_memory(kind) {
-                        plan.budget.memory_mib
-                    } else {
-                        10240
-                    }
-                ),
+                &format!("MemoryMax={limit}M"),
                 "-p",
                 "MemorySwapMax=0",
             ])
@@ -625,6 +713,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
         );
         Ok(())
     };
+    let job = |kind: &str, i| launch(kind, i, None);
     let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
     if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
         job("piece-certificates", first)?;
@@ -636,14 +725,23 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             job("certificate", i)?;
         }
     }
+    let batches: Vec<_> = (0..plan.batches.len()).collect();
     for stage in ["kernel", "link"] {
-        for i in 0..plan.batches.len() {
-            job(stage, i)?
-        }
+        paired_jobs(&batches, pair_threads(stage), |i, threads| {
+            launch(stage, i, threads)
+        })?;
+    }
+    let first: Vec<_> = (0..plan.nodes.len())
+        .filter(|&i| ready_first_layer(&plan, i))
+        .collect();
+    if let Some(threads) = pair_threads("join") {
+        paired_jobs(&first, Some(threads), |i, threads| {
+            launch("join", i, threads)
+        })?;
     }
     for (i, node) in plan.nodes.iter().enumerate() {
-        if node.layer != 0 {
-            job("join", i)?
+        if node.layer != 0 && (pair_threads("join").is_none() || !ready_first_layer(&plan, i)) {
+            job("join", i)?;
         }
     }
     job("final", plan.nodes.len() - 1)
@@ -703,6 +801,21 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn paired_jobs_split_threads_and_drain_the_failed_pair() {
+        let attempts = std::sync::Mutex::new(Vec::new());
+        let error = paired_jobs(&[0, 1, 2], Some(7), |i, threads| {
+            attempts.lock().unwrap().push((i, threads));
+            ensure!(i != 0, "worker failed");
+            Ok(())
+        })
+        .unwrap_err();
+        let mut attempts = attempts.into_inner().unwrap();
+        attempts.sort();
+        assert_eq!(attempts, [(0, Some(3)), (1, Some(4))]);
+        assert_eq!(error.to_string(), "worker failed");
+    }
 
     #[test]
     fn shared_worker_failure_retries_batches_in_order_and_propagates_the_batch_error() {

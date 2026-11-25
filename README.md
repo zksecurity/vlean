@@ -36,3 +36,10 @@ transparent huge pages enabled for advised mappings, this asks malloc to use
 `MADV_HUGEPAGE` for eligible allocations. Set `GLIBC_TUNABLES=''` to turn the
 default off. An existing setting is passed through. Proof verification is independent
 of this allocation hint.
+
+To run up to two independent proof workers at once, set `VLEAN_WORKER_SLICE` to
+a systemd slice configured with a finite `MemoryMax`. The scheduler reads that
+aggregate worker budget in MiB. Two 10 GiB workers require a slice with at least
+20 GiB. Each worker also keeps its individual hard memory cap and zero swap.
+Set `RAYON_NUM_THREADS` to the total Rayon thread budget. The scheduler splits it
+between paired workers. The default scheduler runs one worker at a time.

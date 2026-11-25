@@ -335,3 +335,28 @@ matched both public commitments and the B trace digests. The production prover
 verified 3679 and 3949, and the independently verified PhaseA publication matched
 the preceding plain build. The provider assignment still takes a zeroed trace
 snapshot so that eligibility and wrap-around reads see the original rows.
+
+## Four-batch scheduling
+
+On the final native witness implementation, `VLEAN_ROWS=48 phase.sh` took
+75.91 s sequentially. A two-worker pilot using 8 Rayon threads per job
+took 61.92 s. The opt-in production scheduler took 63.20 s
+(16.7% below serial) with `RAYON_NUM_THREADS=16` and
+`VLEAN_WORKER_SLICE` naming a 20 GiB systemd slice. All three fresh directories
+verified the same four-batch root. Repeating `vlean-plan run` in the production
+directory validated and reused all 16 artifacts.
+
+The kernel enforces the slice's aggregate memory limit across worker scopes,
+including scopes in overlapping runs. The scheduler admits a pair only if the
+two hard scope limits fit, and waits for both jobs while holding the run lock.
+Each worker inherits the open lock file. Kernels finish before links. First-layer
+joins can run together once every link exists. Other joins follow the validated
+plan order, and the final worker checks the planned root. Peak process RSS for
+parallel jobs is a per-process statistic. The slice counter measures their
+aggregate memory.
+
+```text
+MemoryPeak=[not set]
+MemoryMax=infinity
+MemorySwapMax=infinity
+```
