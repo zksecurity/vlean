@@ -81,3 +81,41 @@ RAYON_NUM_THREADS=16 systemd-run --scope -q -p MemoryMax=10240M -p MemorySwapMax
 The J0 worker borrows its locally generated child key for decoding. A join keyed by the validated child flag retains the pin derived from its local commitment for its own post-proof check. A link worker already builds K and L once per process. Final publication and the independent verifier start with fresh locally generated keys.
 
 The PhaseA before values are from `target/step1/native-phase-{1,2}`.
+
+## Witness identity
+
+Item 3 was deferred. Two unmodified processes at 79c9f3f with identical inputs,
+16 threads and identical binaries produced different cell digests on every requested workload.
+The old std HashMap randomizes iteration in `messages_on_bus`. The abstraction-scope,
+axiom-union and axiom-subset builders append rows in the supplied order. A repeatable
+order for these requests would establish a new trace baseline. Trace construction on
+the generic 3679 runs took 2.898 and 2.857 s (`trace_seconds` in the two `unit.sh` proof JSON files).
+
+| Certificate | First SHA-256 | Second SHA-256 |
+|---|---|---|
+| 3679 | `f20afc12f03f9a5fde8213d626b5d641cd751a5cdd7a9cea0172bd9c76fd93d4` | `4b203b36551069af12fdb80cb4009f913103a81b2528593e2dfe56717ca2cfee` |
+| 3949 | `106b15ac9f751c4c34db83c4dad12d0fd56395022edbbe002fbffbe505e0a5ef` | `603639276c15faff538e1bf29fcd165fb1d1bc2c58aacb79b084b5db7f6819c7` |
+| PhaseA 41e1… | `aff2120694e509987103f848b4d21209717493cb5ed3cd26f6e8ce9d5d82981c` | `32b075b2e33242dd5526413f3d5482a7ecce8b27eddaa1757db79ee4a36c73ed` |
+| PhaseA 7022… | `63fd5643b563837730a3f95ac585d6d53cbf10866235ebfe1b9a6f34e1f23c0d` | `3f9e783aae09f2f822774f0b1ad271e7fb4846d8afe2aa0845e2706169cfccc9` |
+
+The comparison streams the AIR presence, dimensions, every canonical little-endian cell
+and all trace public values in registration order. For a clean baseline checkout, use the
+following commands. Use `/root/vlean/target/g7/closing/{3679,3949}.bin` and both
+`target/bench/generic-phase-1/certificates/*.bin` files produced by the baseline commands.
+Set `cert` to one input path at a time and compare the digest files with `cmp`.
+Unit 3949 fit the 10 GiB scope for trace generation.
+
+```bash
+set -euo pipefail
+out="$PWD/target/trace-baseline"
+mkdir -p "$out/src"
+git archive 79c9f3f | tar -xf - -C "$out/src"
+cp docs/reports/proof-optimization/trace_bytes.rs "$out/src/crates/vlean-plan/examples/"
+RUSTFLAGS='' CARGO_TARGET_DIR="$out/build" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build \
+    --manifest-path "$out/src/Cargo.toml" --locked --release -p vlean-plan --example trace_bytes
+for i in 1 2; do
+    RAYON_NUM_THREADS=16 systemd-run --scope -q -p MemoryMax=10240M -p MemorySwapMax=0 \
+        timeout 590 "$out/build/release/examples/trace_bytes" "$cert" | sha256sum >"$out/$i.sha"
+done
+cmp "$out/1.sha" "$out/2.sha"
+```

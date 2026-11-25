@@ -7552,6 +7552,11 @@ Producer key reuse reduced a fresh J0 on the same PhaseA children from 13.54/12.
 11.23/10.47 s. The two-batch pipeline took 50.29/51.30 s after this change. Each final
 publication and independent verifier invocation generated its own local keys.
 
+Repeated baseline trace generation at 79c9f3f gave different SHA-256 values for the
+framed matrices and public values of each of 3679, 3949 and both PhaseA batches.
+Randomized lookup-map iteration supplies witness row order for dependent tables.
+An exact before/after trace comparison requires settling a reproducible baseline first.
+
 ## 11. Witness generation
 
 ```
