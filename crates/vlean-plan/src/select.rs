@@ -213,6 +213,7 @@ impl Source {
             .map(|i| h::to_u32s(&s.core(i as u32)))
             .collect();
         let mut meta = Import::new();
+        meta.skipped = std::mem::take(&mut s.skipped);
         meta.decls = std::mem::take(&mut s.decls);
         meta.names = std::mem::take(&mut s.names);
         meta.by_name = std::mem::take(&mut s.by_name);
@@ -883,6 +884,17 @@ fn select(
         }
         Ok::<_, eyre::Report>(())
     };
+    let mut inventory = Inventory::default();
+    if let Some(src) = &source {
+        for (names, reason) in &src.meta.skipped.units {
+            let members: Vec<_> = names.iter().map(|n| src.meta.name_string(*n)).collect();
+            inventory.excluded.push(Exclusion {
+                unit: members[0].clone(),
+                members,
+                reason: reason.clone(),
+            });
+        }
+    }
     let mut available = basecores.clone();
     let mut excluded = Vec::new();
     let mut assumptions = Vec::new();
@@ -894,6 +906,7 @@ fn select(
     for i in 0..units.len() {
         let u = &units[i];
         if u.cores.iter().all(|c| basecores.contains(c)) {
+            inventory.skipped.push(u.entries[0].name.clone());
             continue;
         }
         let outside = selection.first.is_some_and(|n| selected.len() >= n)
@@ -983,6 +996,11 @@ fn select(
         }
         let u = &units[i];
         if let Some(reason) = reason {
+            inventory.excluded.push(Exclusion {
+                unit: u.entries[0].name.clone(),
+                members: u.entries.iter().map(|e| e.name.clone()).collect(),
+                reason: reason.clone(),
+            });
             for (e, c) in u.entries.iter().zip(&u.cores) {
                 if basecores.contains(c) {
                     continue;
@@ -999,6 +1017,7 @@ fn select(
                 }
             }
         } else {
+            inventory.covered.push(u.entries[0].name.clone());
             selected.push(i);
             available.extend(&u.cores);
         }
@@ -1110,8 +1129,9 @@ fn select(
             });
         }
     }
-    let logical = assemble(budget, base, retained, excluded, chosen, vec![])
+    let mut logical = assemble(budget, base, retained, excluded, chosen, vec![])
         .wrap_err("place ordered batches")?;
+    logical.inventory = inventory;
     crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))
 }
 

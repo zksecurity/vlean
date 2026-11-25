@@ -329,17 +329,62 @@ pub fn write_publication(
     export: &vlean_verify::Export,
     out: &Path,
 ) -> Result<()> {
-    use vlean_verify::wire::{Document, Hex, Kind, Record, Sets};
+    use vlean_verify::wire::{Document, Record};
+    let mut records = layout_records(manifest, export, None, true)?;
+    records.push(Record::proof(proof));
+    let doc = Document::from_records(records)?;
+    vlean_verify::Verifier::local()?.authenticate(&doc)?;
+    doc.save(out)
+}
+
+/// Encode planned leaves with their public preimages before proof generation.
+pub fn after_list(
+    manifest: &Manifest,
+    export: &vlean_verify::Export,
+    base: Option<&vlean_verify::wire::Document>,
+) -> Result<vlean_verify::wire::Document> {
+    vlean_verify::wire::Document::from_records(layout_records(manifest, export, base, false)?)
+}
+
+fn layout_records(
+    manifest: &Manifest,
+    export: &vlean_verify::Export,
+    base: Option<&vlean_verify::wire::Document>,
+    publication: bool,
+) -> Result<Vec<vlean_verify::wire::Record>> {
+    use vlean_verify::wire::{Hex, Kind, Record, Sets};
     let mut a = Arena::default();
     let root = a.read(manifest)?;
     let before = Hex::from(crate::tree::digest(manifest.before_root)?);
     let mut records = vec![Record::header(
-        Kind::Publication,
-        before,
+        if publication {
+            Kind::Publication
+        } else {
+            Kind::List
+        },
+        if publication { before } else { Hex::empty() },
         a.nodes[root].digest.into(),
     )];
     let mut sets = Sets::default();
     let mut decls = vlean_verify::DeclarationIndex::new(export);
+    if !publication {
+        if let Some(doc) = base.filter(|_| before != Hex::empty()) {
+            ensure!(
+                doc.kind == Kind::List && doc.after == before,
+                "initial layout mismatch"
+            );
+            for record in &doc.records()[1..] {
+                if let Record::Set { axioms, .. } = record {
+                    sets.intern(axioms, &mut records);
+                } else {
+                    records.push(record.clone());
+                }
+            }
+        }
+        if manifest.batches.is_empty() {
+            return Ok(records);
+        }
+    }
     let subtree = if before != Hex::empty() {
         let [base, new] = a.nodes[root]
             .children
@@ -348,7 +393,9 @@ pub fn write_publication(
             a.nodes[base].digest == before.digest(),
             "extension base mismatch"
         );
-        records.push(Record::Base { root: before });
+        if publication {
+            records.push(Record::Base { root: before });
+        }
         new
     } else {
         root
@@ -382,8 +429,5 @@ pub fn write_publication(
     if before != Hex::empty() {
         records.push(Record::Node {});
     }
-    records.push(Record::proof(proof));
-    let doc = Document::from_records(records)?;
-    vlean_verify::Verifier::local()?.authenticate(&doc)?;
-    doc.save(out)
+    Ok(records)
 }
