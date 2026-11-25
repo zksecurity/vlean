@@ -2,6 +2,7 @@
 mod types;
 pub use types::*;
 mod layers;
+mod unique;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
@@ -232,7 +233,7 @@ impl Document {
         Ok(doc)
     }
     fn parse_record(line: &str, number: usize) -> Result<Record> {
-        serde_json::from_str::<crate::json::UniqueFields>(line)
+        serde_json::from_str::<unique::UniqueFields>(line)
             .and_then(|_| serde_json::from_str(line))
             .map_err(|error| {
                 let detail = error.to_string();

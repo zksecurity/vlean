@@ -2,7 +2,6 @@
 mod publication;
 pub use publication::Publication;
 mod export;
-mod json;
 pub mod wire;
 pub use export::{DeclarationHash, DeclarationIndex, Export, ExportName};
 use eyre::{ensure, Result, WrapErr};
@@ -360,7 +359,7 @@ mod tests {
         let mut valid: serde_json::Value = serde_json::from_str(row)?;
         let ctor = valid["inductive"]["ctors"][0].clone();
         for (field, reason) in [
-            ("name", "unlisted"),
+            ("name", "unknown name"),
             ("induct", "owner"),
             ("cidx", "index"),
             ("numParams", "parameters"),
@@ -441,3 +440,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod metadata_tests;

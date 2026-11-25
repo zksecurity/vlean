@@ -236,7 +236,7 @@ mod tests {
     fn changed_family_interface_misses_the_prior_check() {
         use crate::env::{ConstInfo, ConstKind};
 
-        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let prop = env.store.sort(0);
         let one = env.store.levels.one();
         let two = env.store.levels.succ(one);
@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn committed_child_provider_is_removed_with_its_parent() {
-        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let e = env.store.sort(0);
         let mut tc = TypeChecker::new(
             &mut env,
@@ -315,7 +315,7 @@ mod tests {
 
     #[test]
     fn source_and_target_translate_parameters_independently() {
-        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let u = env.store.levels.mk(LevelNode::Param(17));
         let v = env.store.levels.mk(LevelNode::Param(19));
         let mut ids = Identities::default();
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn block_type_providers_include_the_member_specifications() {
-        let (env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let env = crate::env::Env::default();
         let data = Inputs {
             store: &env.store,
             locals: &Default::default(),
@@ -440,7 +440,7 @@ mod tests {
 
     #[test]
     fn positional_local_identity_preserves_ambient_variables_and_carried_types() {
-        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let u = env.store.levels.mk(LevelNode::Param(17));
         let ty = env.store.sort(u);
         let a = env.store.mk_fvar(ty, None);
@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn a_refused_push_at_depth_zero_never_installs_a_provider() {
-        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let tc = TypeChecker::new(
             &mut env,
             crate::tc::Options {
@@ -487,7 +487,7 @@ mod tests {
 
     #[test]
     fn a_private_witness_for_the_same_raw_domain_preserves_optional_premise_guards() {
-        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let ty = env.store.sort(0);
         let mut tc = TypeChecker::new(
             &mut env,

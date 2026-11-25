@@ -173,6 +173,12 @@ pub(crate) enum Bus {
     DeclarationImportOccurrence,
     DeclarationExportOccurrence,
     Range12,
+    NamePrefix,
+    NameChunks,
+    NestedNameChunks,
+    NestedNameChild,
+    NestedSelectedSpec,
+    NestedSelectedBlock,
 }
 
 impl Bus {

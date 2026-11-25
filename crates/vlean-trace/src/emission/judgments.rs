@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn rollback_removes_only_discarded_providers() {
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let prop = env.store.sort(0);
         let mut tc = TypeChecker::new(
             &mut env,

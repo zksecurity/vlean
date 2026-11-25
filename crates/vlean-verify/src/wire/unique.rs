@@ -1,4 +1,4 @@
-//! Detect ambiguous object keys before serde_json builds the export lookup tables.
+//! Reject a repeated object field at any depth of a record before typed decoding.
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::{collections::HashSet, fmt};
 

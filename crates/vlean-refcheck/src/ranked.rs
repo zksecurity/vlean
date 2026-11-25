@@ -1281,6 +1281,8 @@ impl Replay<'_, '_> {
         self.premise(0, Fact::Check(field, n("S")))?;
         self.optional_red(1, n("S"), n("sort_a"))?;
         self.premise(2, Fact::Leq(n("l_a"), 0, n("l_i"), 0))?;
+        self.structural
+            .premise(StructuralFact::Annotation(field, field))?;
         Ok((ind, ctor, field))
     }
 

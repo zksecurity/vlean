@@ -329,11 +329,10 @@ impl Export {
             let l = parse_line(line).unwrap();
             if let Some(i) = l.in_ {
                 let (pre, part) = match (&l.str, &l.num) {
-                    (Some(s), _) => (s["pre"].as_u64().unwrap() as u32, s["str"].to_string()),
+                    (Some(s), _) => (s.pre, s.str.clone()),
                     (_, Some(n)) => (n.pre, n.i.to_string()),
                     _ => unreachable!(),
                 };
-                let part = part.trim_matches('"').to_owned();
                 let prefix = &strings[&pre];
                 let full = if prefix.is_empty() {
                     part

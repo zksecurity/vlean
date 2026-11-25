@@ -545,3 +545,18 @@ fn independent_batches_share_interfaces_and_reject_changed_definition_bodies() {
     let error = batch.materialize(&env).unwrap_err();
     assert_eq!(error.to_string(), "frozen dependency missing/changed for 3");
 }
+
+#[test]
+fn tracing_checks_reserved_addresses_in_the_selected_closure() {
+    let fixture =
+        include_str!("../../../tests/lean/PhaseA.ndjson").replace("\"polyId\"", "\"outParam\"");
+    let emit = |name: &str| {
+        let (env, ds, boundary) = load(&fixture);
+        emit_selected(env, ds, boundary, &[name.to_owned()])
+    };
+    assert!(emit("baseP").is_ok());
+    assert!(emit("outParam")
+        .unwrap_err()
+        .to_string()
+        .contains("reserved kernel name"));
+}

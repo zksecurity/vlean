@@ -29,6 +29,7 @@ fn integer(n: u64) -> Result<F> {
 }
 
 mod family_axioms;
+mod names;
 
 fn valid() -> Inputs {
     Inputs::from_iter([("valid".into(), F::ONE)])
@@ -90,6 +91,7 @@ impl Set {
 
 #[derive(Default)]
 struct Witness {
+    name_parts: FxHashMap<(Digest, u64, vlean_cert::NameComponent, bool), Digest>,
     rows: BTreeMap<String, Vec<Inputs>>,
     records: Records,
     public: BTreeMap<String, Vec<F>>,
@@ -276,6 +278,12 @@ impl Witness {
                     ("address", hashes.values[&Node::Address(row.seq)]),
                 ],
             )?;
+            if rank != 0 {
+                let scoped = self.name_components(&slot.name_components)?;
+                let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
+                field(slot_row, "macro-scoped", u64::from(scoped))?;
+                field(slot_row, "name-depth", slot.name_components.len() as u64)?;
+            }
             if exports.contains(&row.seq) {
                 self.rows
                     .get_mut("slot-store")
@@ -582,6 +590,7 @@ impl Witness {
                 }
             }
             match rule.rule.as_str() {
+                "nested-copy-ctor" => self.nested_constructor(cert, rule, &mut row)?,
                 "block-type" => {
                     let fields = ["u", "params", "count"].map(|key| read_id(rule, key));
                     let Field::Digests(specs) = &rule.fields["specs"] else {

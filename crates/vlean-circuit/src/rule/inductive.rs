@@ -147,6 +147,7 @@ impl Rule<'_> {
         self.premise(0, Bus::Check, [domain.clone(), inferred.clone()]);
         self.optional(1, Bus::Red, inferred, sort);
         self.premise(2, Bus::Leq, [level, c(0), result, c(0)]);
+        self.need(Bus::Annotation, [domain.clone(), domain.clone()]);
         self.conclusion(Bus::CtorField, [id, ctor, domain]);
     }
 

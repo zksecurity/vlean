@@ -61,6 +61,10 @@ impl Replay<'_, '_> {
                     .premise(StructuralFact::Get(block, i, entry))?;
                 self.check_const_entry(entry, parent)?;
                 let slot = self.stores.slots.get(member)?;
+                require(
+                    slot.role != SlotRole::Imported,
+                    "nested block member must be admitted locally",
+                )?;
                 let relative = digest("relative")?;
                 require(
                     hashes.block_expr(self.stores, block, slot.ty)? == relative,

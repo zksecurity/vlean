@@ -400,6 +400,46 @@ pub(crate) fn slot_air() -> Spec {
     let imported = s.is_zero(&v, slot.rank.clone());
     let im = s.and(v.clone(), imported);
     let adm = v.clone() - im.clone();
+    let depth = s.input("name-depth");
+    s.range(&adm, depth.clone());
+    let empty = s.is_zero(&adm, depth.clone());
+    let anon = s.and(adm.clone(), empty);
+    let ind = s.is_zero(&adm, slot.kind.clone() - c(IND));
+    let scoped = s.flag(&adm, "macro-scoped");
+    let inductive = s.and(adm.clone(), ind.clone());
+    let scoped_inductive = s.and(inductive, scoped.clone());
+    s.eq(scoped_inductive, ty.kind, c(SORT));
+    s.eq(anon.clone(), ind, c(0));
+    s.digest_eq(
+        &anon,
+        &slot.name,
+        &vlean_hash::to_u32s(&vlean_hash::name_anon()).map(c),
+    );
+    s.lookup(
+        Bus::NamePrefix,
+        [depth, scoped].into_iter().chain(slot.name.clone()),
+        adm.clone() - anon,
+    );
+    // The first limbs of the fixed names are distinct. Select at most one candidate,
+    // then compare its entire name so a first-limb collision imposes no restriction.
+    let mut candidate_name: D = std::array::from_fn(|_| c(0));
+    let mut candidate_address: D = std::array::from_fn(|_| c(0));
+    let mut found = c(0);
+    let mut prefixes = std::collections::HashSet::new();
+    for entry in vlean_hash::reserved::reserved_names() {
+        let name = vlean_hash::to_u32s(&entry.name);
+        let address = vlean_hash::to_u32s(&entry.address);
+        assert!(prefixes.insert(name[0]));
+        let pick = s.is_zero(&adm, slot.name[0].clone() - c(name[0]));
+        for i in 0..8 {
+            candidate_name[i] = candidate_name[i].clone() + pick.clone().scale(name[i]);
+            candidate_address[i] = candidate_address[i].clone() + pick.clone().scale(address[i]);
+        }
+        found = found + pick;
+    }
+    let candidate = s.and(adm.clone(), found);
+    let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
+    s.digest_eq(&reserved, &slot.address, &candidate_address);
     s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
     let published = s.flag(&adm, "exported");
     let selected = s.and(adm.clone(), published);

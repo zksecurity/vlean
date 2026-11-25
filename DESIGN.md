@@ -18,7 +18,8 @@ How to read it:
 
 ## 1. Summary
 
-vlean produces a succinct proof that a set of Lean 4 declarations is accepted by the Lean kernel.
+vlean produces a succinct proof that a set of Lean 4 declarations is derivable in the reference theory,
+subject to the intended divergences in section 5.5.
 
 - The kernel is expressed as a purpose-built circuit: a set of AIRs connected by LogUp interaction
   buses, on the OpenVM `stark-backend` (SWIRL proof system). There is no zkVM and no guest program.
@@ -39,8 +40,8 @@ vlean produces a succinct proof that a set of Lean 4 declarations is accepted by
 
 Goals
 
-1. A succinct proof that every declaration in a committed set is accepted by a faithful formulation
-   of the Lean 4 kernel rules, including inductive types, recursors, quotients, and literal
+1. A succinct proof that every declaration in a committed set has a derivation under the reference
+   theory of section 5.5, including inductive types, recursors, quotients, and literal
    extensions.
 2. Reuse without re-proving: extend, merge, and re-root proven sets at recursion cost only.
 3. All checking logic in custom AIRs. OpenVM is used only for the proof system and for its
@@ -77,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (225 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (231 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -151,7 +152,8 @@ Components:
 | `vlean-circuit` | Kernel circuit K: rule AIRs plus hand-written stores and hashing. | Yes. |
 | `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit`. | Yes. |
 | `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
-| `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
+| `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, hashes a consumer’s kernel statement and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
+| `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
 | `vlean-cli` | The `vlean` binary, command dispatch and Lake challenge adapter. | Yes for consumer checks. |
@@ -276,10 +278,12 @@ the conclusion is conditional.
 The trusted base includes the rule catalog and its DSL compiler, the hand-written store and
 hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursion circuit
 and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
-`UnsetPvsAir`. The native verifier trusts `vlean-verify` and `vlean-hash`, which bind
-the exported kernel statement, its axiom bound and the accepted before tree
-to the authenticated public roots. Local verifier key generation relies on the circuit
-definitions in `vlean-circuit`, `vlean-link` and `vlean-join`. Consumer checks also trust the
+`UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
+records with `serde_json`’s `arbitrary_precision` and `raw_value` features, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
+statement, its axiom bound and the accepted before tree to the authenticated public roots.
+Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
+definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rule schema that
+`vlean-cert` supplies to `vlean-circuit`. Consumer checks also trust the
 `vlean-cli` argument, dispatch, policy and result handling that `verify`, `hash` and `comparator` execute,
 including the Lake adapter for module input and the comparator configuration and statement checks.
 The dependency check covers the `vlean-verify` library. The binary also links the planner and recorder for its producer commands.
@@ -295,8 +299,9 @@ statement means what they intended. Every external kernel checker shares this.
 
 Not trusted: the importer, planner, tracer, and prover. If they misbehave, proving fails or yields
 a proof about different addresses than the user expects, which the user's own address calculation
-detects. The importer and the verifier share `vlean-hash`; only the verifier's use of it is
-trusted.
+detects. The importer, tracer and verifier share `vlean-export` and `vlean-hash`. The trusted
+statement calculation uses those libraries on the verifier side. Independent address calculation
+cannot detect a shared parsing or encoding error.
 
 ### 5.5 Reference and intended divergences
 
@@ -310,9 +315,11 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Divergence | Effect |
 |---|---|
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
-| Theorem bodies are never unfolded. | Completeness risk only. All 739,452 declarations of pinned Mathlib check with theorems opaque (decision 6, section 11.11). |
+| C++ evaluation guards depend on the search path. For example, Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` when it evaluates the power. Unhashed reducibility hints influence that choice: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K certifies derivability in the reference theory. Congruence, unfolding a definition, or constructor iota can establish a true equation even when Lean's search hits the 32-bit count guard for power or nonzero left shift, the numeral size budget during evaluation, or a recursion depth or heartbeat limit. A proof gives no guarantee that C++ search succeeds within those limits. |
+| Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by name and content. Name freshness is not checked. | Two declarations with the same name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
+| Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | A custom prelude can define a different constant at a reserved name in Lean. K excludes such environments. Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
+| K opens admitted names and restricts the names of constructors copied during nested translation (section 8.10). | Lean permits standalone declarations rooted at `_nested` and some constructor suffixes that K excludes. K requires nonanonymous inductive names. A macro-scoped inductive name requires a literal sort as its declared type. A nested container's constructors must be immediate children of their type. String suffixes containing an underscore must end in something other than an ASCII digit. These restrictions keep generated auxiliary type, constructor and recursor names distinct. Ordinary constructor admission permits private and independently named constructors. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
@@ -337,7 +344,7 @@ address of an inductive block.) No serialisation format exists.
 Addressing is syntactic. Neither terms nor universe levels are normalised before hashing, so an
 address is that of the declaration exactly as exported. A constant node hashes the address of
 its declaration and the digest of its level list, so a term binds the addresses of everything it
-mentions. Binder names and binder info are dropped; metadata nodes are stripped at import.
+mentions. Binder names and binder info are dropped; permitted metadata wrappers are stripped after the position check in `docs/hashing.md` section 4.
 Universe parameters are positional. Declaration digests require closed terms; section 8.14
 extends hashing to judgment operands.
 
@@ -365,8 +372,8 @@ Notes
   have the same fields, and the core carries both only for uniformity. For opaque constants the
   info omits the value. For block members the info is derived data that the address does not
   determine by hashing alone.
-- **Names are part of the address.** The name digest is an opaque input to the circuits, which
-  never open it; the verifier computes it from the name. A block names its types and constructors;
+- **Names are part of the address.** K opens the name of each admitted slot from its string and numeral components.
+  The verifier computes the same digest from the exported name. A block names its types and constructors;
   recursor names are derived (`I.rec`).
 - **Theorems are addressed by name and statement only.** Dependents never unfold a theorem, so the address
   still binds everything a dependent can observe. Proof terms are checked but never hashed, two
@@ -1222,6 +1229,9 @@ Open question 7 covers what remains to be confirmed here.
   use one helper row. Section 11.12 gives rule-row costs and section 7.1 of
   `docs/rules.md` gives each relation and its uniqueness argument.
 - The pinned v4.36.0 kernel accelerates one unary natural operation, `Nat.succ`.
+  Literal typing, both successor directions, and numeric primitive results require at most
+  2^24 machine words. Power and nonzero left shift also check Lean's count and size estimates
+  when evaluated. These bounds restrict the derivations K accepts. Iota can use a constructor major directly (section 5.5).
   Applications of `Nat.log2` reduce through the exported definition.
 - **String literals.** A literal of length n expands to `String.ofList` applied to
   a list of n characters. Each `Char.ofNat` argument is the Nat literal for the
@@ -1241,7 +1251,34 @@ Open question 7 covers what remains to be confirmed here.
 
 The quotient rules bind five additional constant identities, the address of
 the canonical Eq block member and the four addresses derived from its quotient
-package. Together with the 25 primitives, these give 30 key-bound addresses.
+package. K reserves these 30 names at admission, including unpublished slots. It also reserves
+`outParam`, `semiOutParam`, `optParam` and `autoParam`, which Lean strips when deriving
+inductive telescopes, and `eagerReduce`, which selects eager argument conversion.
+For these 35 names only the genuine Init v4.36.0 address is admissible. The slot
+store compares the full name digest before requiring the pinned address.
+The annotation rules use the authenticated address and exact application arity.
+A direct external field must be unchanged by annotation stripping. Other fields
+use family admission, whose telescope checks definitional equality and uses the
+stripped domain in the derived recursor. Its major premise keeps the inductive type.
+
+Lean obtains the Eq constructor from its inductive declaration. The Eq pin
+already binds that constructor. Lean uses `dontcare` for unused substitution
+entries, and the prefixes `_ind_fresh` and `_nested_fresh` for local names.
+Lean also rejects any constant or projection owner rooted at `_nested` in an
+inductive type or constructor type. K excludes that root component at every
+slot admission, including private members, so no leaf can introduce such a
+reference. Lean allows the standalone declaration itself. K requires nonanonymous
+inductive names to keep temporary types inside that namespace. An inductive name for which Lean’s `Name.hasMacroScopes` holds is allowed only
+when its declared type is a sort. Such a type has no parameter binders. Since
+mutual members share a parameter count, its block cannot serve as a nested container. Lean’s `appendIndexAfter`
+modifies the base of a scoped name and then reconstructs its scope components.
+On an unscoped container, the generated name always ends in a string
+`…_<index>`. A numeral-ending container gains a new string component `_<index>`. At a nested site
+K opens the source type and constructor names from their block commitment.
+A copied constructor must extend its owner by one numeral or string component.
+A string containing an underscore cannot end in an ASCII digit. This excludes
+potential collisions with temporary types ending in `_<index>`. Ordinary blocks
+can still publish constructors outside their owner's namespace.
 
 ### 8.11 Batch boundary and public values
 
@@ -1300,7 +1337,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 225 AIRs, 31 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 231 AIRs, 25 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1448,7 +1485,7 @@ in a batch that admits an inductive. A test recomputes this from the AIRs' inter
 **Interaction capacity.** The total across active AIRs of interaction slots times effective
 height must be below p = 2,013,265,921 (section 8.12 and section 12, item 1), so an AIR with n interactions
 has at most floor((p−1)/n) rows even before accounting for other tables. The widest group,
-`group-natural-product` (643 interactions), is thereby limited to a power-of-two height of 2^21,
+`group-natural-product` (651 interactions), is thereby limited to a power-of-two height of 2^21,
 and the widest quotient, String and literal tables to 2^22 or 2^23, all below the 2^24 height
 ceiling. The backend includes the global and per-bus bounds in its key and checks the height
 inequalities in the verifier (section 10.2).
@@ -1902,7 +1939,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 225, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 231, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -2421,7 +2458,7 @@ as specified there. A root cannot be L; L alone is accepted only in a standalone
 
 ### 10.8 Link measurements
 
-L's cached K constraint table occupies 126,993 rows, padded to 131,072,
+L's cached K constraint table occupies 137,467 rows, padded to 262,144,
 within the leaf height limit of 2^21. Section 10.17 gives the key-specific estimates.
 
 The planner supplies the link witness `vlean_link::Boundary` alongside the K proof: the
@@ -2948,14 +2985,14 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 225 | 22,495 / 9,206 / 10,268 | 126,993 | 100.089831 |
-| L | 47 of 50 | 1,992 of 2,000 / 637 / 2,668 | 25,168 | 100.011720 |
+| K | 231 | 24,022 / 9,910 / 11,570 | 137,467 | 100.089831 |
+| L | 47 of 50 | 1,993 of 2,000 / 637 / 2,669 | 25,277 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
-K uses 151 buses. Its largest individual width, interaction count and scalar constraint count are 646,
-643 and 644. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
-reproduced, because the child pins travel as checked metadata. Every
+K uses 157 buses. Its largest individual width, interaction count and scalar constraint count are 646,
+651 and 644. The larger cached K table adds one column and one constraint to L’s AIR 19.
+This changes the J0 pin. J0’s inventory stays fixed, so the recursive J pin is reproduced. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
 `judgment_boundary_production_key_pins` test in `vlean-join` checks all four
@@ -3073,8 +3110,22 @@ rejected. Its divergences from the C++ kernel are listed in `crates/vlean-trace/
 
 `crates/vlean-import` reads lean4export output (from a file or a pipe) and computes addresses,
 infos, and axiom sets without type checking. Reports for the `Init`, `Std`, `Lean` and `Mathlib`
-exports are in `docs/reports/import-*.json`. The design relies on the following properties of
-the pinned exports.
+exports are in `docs/reports/import-*.json`. Use the default lean4export settings. They remove `mdata` and normalize
+let `nondep` flags to false. With `--export-mdata`, readers reject the whole file if any
+addressable declaration violates the metadata position rule in `docs/hashing.md`, even when a user selects
+a different declaration. The pinned Init export with that option contained 8,610 metadata
+rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated the position
+rule. The default export had no metadata rows or true flags.
+
+The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can
+cause allocation failure. Recursion on a name or universe level chain about 100,000 deep can exhaust
+the importer’s stack, while the tracer loads names and levels iteratively and its binary runs on a
+1 GiB stack. The verifier reader uses hash maps that accommodate sparse IDs, but
+storing the full spelling at each name row costs quadratic memory along a name chain. It recurses
+on expressions and levels with a similar stack limit. Genuine lean4export output for Init is far
+from these limits.
+
+The design relies on the following properties of the pinned exports.
 
 1. **Axiom sets.** Every export has exactly nine distinct axiom sets, over the four axioms
    `propext`, `Quot.sound`, `Classical.choice`, and `sorryAx` (the last only in its own set).
@@ -3118,7 +3169,7 @@ orders are the hashing orders of `docs/hashing.md`.
   explicit nodes. Axiom sets have an id, digest, and optionally their sorted address list; the
   empty set is explicit too.
 - The slot table uses the same provider/sequence scheme. A slot has kind, universe count `u`,
-  type id, optional value id, name digest, axiom-set id, and role (`imported` or `admitted` with
+  type id, optional value id, name digest and component opening, axiom-set id, and role (`imported` or `admitted` with
   its admission rank). `None` is the wire representation of the axiom dummy value, or an
   unopened imported value. Admission of a non-axiom requires a value even for a theorem, whose
   value is checked but never exposed as `ConstValue`. Each admitted slot's rank must equal the
@@ -3331,7 +3382,8 @@ The private family has ordinary admission facts and its own addresses, and a cer
 export those members as independently checked declarations. The public nested types, rules, and
 recipes must be free of private references, including projection owners. An auxiliary recursor
 index above 99 is rejected by both checkers, because the circuit spells `rec_k` with at most two
-decimal digits.
+decimal digits. A constructor named `I.rec_k` conflicts only when the block publishes that
+auxiliary recursor.
 
 **Universe spelling.** Specialization instantiates the container's universes with the
 simplifying instantiation `LInstS` of `docs/rules.md` section 3.10: one rule per simplification
@@ -3387,8 +3439,8 @@ other bad declarations, other forgeries, and kernel checks not listed are untest
 
 `vlean plan` and `vlean prove` use the coverage library to record and replay admission units. A live-row cap bounds recording and can precede a smaller successful derivation.
 
-**Mathlib coverage.** The Mathlib native survey accepted all 739,452 declarations with opaque
-theorems; none needs theorem unfolding (`docs/reports/coverage-mathlib-native.json`). On
+**Mathlib coverage.** The Mathlib native survey predates the name-admission restrictions in section 8.10 and the export erasure checks in hashing section 4.
+It accepted all 739,452 declarations with opaque theorems and zero theorem unfolds (`docs/reports/coverage-mathlib-native.json`). On
 Mathlib shard 0/50 at default caps the recorder replayed 12,765 of 14,783 declarations and the
 other 2,018 hit resource limits, with no uncovered step and no replay rejection
 (`docs/reports/quotient-string-run.json`). Init coverage is in section 10.19.
@@ -3404,9 +3456,10 @@ whole GMP limbs: in the pinned x86-64 release (commit 611c117b), `lean_nat_size_
 limb count shifted left by three. Literal typing and accelerated results and guards use this size
 measure in the places specified in rules sections 6.1 and 7.1.
 
-Two certificate conditions are stricter than kernel evaluation. The general `red-nat-pow` rule
+Three certificate conditions are stricter than kernel evaluation. The general `red-nat-pow` rule
 charges the word budget even for base zero or one; the separate `red-nat-pow-base` rule covers
-these bases. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
+these bases. The general `red-nat-shift-left` rule also charges its shift budget for a zero value;
+`red-nat-shift-left-zero` covers zero at every shift count. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
 exactly `max(len(pred), 1, len(result))` steps, where the kernel computes the successor directly.
 
 **Argued.** The operand premises use identical expression identifiers or a lower-rank `DefEq`
@@ -3475,7 +3528,8 @@ with the same address and empty universe list is accepted. Measurements are in
 
 ## 12. Security checklist
 
-Items a reviewer should verify for every AIR and every rule.
+Check every AIR and rule against derivability in the reference theory, subject to the
+intended divergences in section 5.5.
 
 1. **Field multiplicities.** Lookup counts are boolean and weighted, so keygen's per-bus height
    constraint bounds lookups below p. Provider multiplicities are free but forced to zero on
@@ -3724,7 +3778,7 @@ others are drafting choices and can be revisited without that care.
 | 2 | Identity of constants | Address binding the Lean name and the whole definition DAG (names of every mentioned constant included); no uniqueness of names across a tree | User |
 | 3 | Composition | Relocatable kernel proofs, linked afterwards; final environment fixed up front for parallel proving | User |
 | 4 | Cold path | Pure custom AIRs, including inductive admission; OpenVM only for the proof system and recursion | User |
-| 6 | Theorem address | Statement only; theorems opaque. All 739,452 declarations of pinned Mathlib check with theorems opaque (section 11.11) | User |
+| 6 | Theorem address | Statement only; theorems opaque. The native survey accepted 739,452 declarations of pinned Mathlib with theorems opaque (section 11.11) | User |
 | 7 | Binders | Typed, levelled free variables; no contexts, no shifting | User |
 | 8 | Fact buses | Several rule AIRs provide on one judgment bus, with the argument of 8.2 | User |
 | 9 | Expression hash | Merkle-DAG digest per node | User |

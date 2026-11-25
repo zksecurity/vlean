@@ -2503,6 +2503,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-export"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "serde",
+ "serde_json",
+ "vlean-hash",
+]
+
+[[package]]
 name = "vlean-hash"
 version = "0.0.0"
 dependencies = [
@@ -2519,6 +2529,7 @@ dependencies = [
  "p3-field",
  "serde",
  "serde_json",
+ "vlean-export",
  "vlean-hash",
 ]
 
@@ -2656,6 +2667,7 @@ dependencies = [
  "serde",
  "serde_json",
  "vlean-cert",
+ "vlean-export",
  "vlean-hash",
  "vlean-import",
  "vlean-refcheck",
@@ -2672,10 +2684,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "vlean-export",
  "vlean-hash",
  "vlean-import",
  "vlean-join",
  "vlean-spike",
+ "vlean-trace",
 ]
 
 [[package]]

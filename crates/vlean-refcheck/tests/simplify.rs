@@ -5,8 +5,6 @@
 //! unsimplified substitution, under every assignment in a small range. Plain Rust, no proof
 //! system; the tracer itself checks that its result is the port's `instantiate_lparams`.
 
-use std::io::Cursor;
-
 use vlean_cert::Field;
 use vlean_trace::{
     emission::Recording,
@@ -81,7 +79,7 @@ fn target(values: [u64; 2]) -> impl Fn(u32) -> u64 {
 
 #[test]
 fn emitted_simplifications_are_semantic_identities() {
-    let (mut env, _) = env::load(Cursor::new("")).unwrap();
+    let mut env = env::Env::default();
     let mut tc = TypeChecker::new(
         &mut env,
         Options {

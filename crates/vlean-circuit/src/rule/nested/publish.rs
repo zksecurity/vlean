@@ -53,6 +53,7 @@ impl Rule<'_> {
                 self.need(Bus::Get, [block.clone(), i.clone(), entry.clone()]);
                 self.ex(entry, CONST, std::slice::from_ref(&parent));
                 let slot = slot(&mut self.s, &self.g, member.clone());
+                self.lt(c(0), slot.rank.clone());
                 let relative = self.s.digest("relative");
                 self.need(
                     Bus::BlockHash,
@@ -346,6 +347,7 @@ impl Rule<'_> {
                     ),
                 );
                 let source = slot(&mut self.s, &self.g, ind.clone());
+                self.lt(c(0), source.rank.clone());
                 let name = if original {
                     self.s.tagged(
                         &self.g,

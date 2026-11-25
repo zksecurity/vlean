@@ -1,6 +1,6 @@
 # VLean
 
-VLean (Verifiable Lean) produces a cryptographic proof that a set of Lean 4 declarations is accepted by the Lean kernel. Someone who holds the proof can be convinced that a theorem was type-checked without running the kernel, and without re-checking the libraries the theorem depends on.
+VLean (Verifiable Lean) produces a cryptographic proof that a set of Lean 4 declarations is derivable in the reference theory, subject to the intended divergences in [DESIGN.md section 5.5](DESIGN.md#55-reference-and-intended-divergences). A verifier can check that a theorem has a derivation without running the kernel or re-checking its libraries.
 
 Disclaimer: this is research code at an early stage, mostly written my agents under human supervision.
 

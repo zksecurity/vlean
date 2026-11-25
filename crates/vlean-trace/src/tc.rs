@@ -843,6 +843,7 @@ impl<'a> TypeChecker<'a> {
         let ExprNode::NatLit(i) = self.node(e) else {
             unreachable!()
         };
+        self.check_nat_size(&self.env.store.nats[i as usize])?;
         let v = self.env.store.nats[i as usize].clone();
         let zero = self
             .env
@@ -1327,7 +1328,7 @@ impl<'a> TypeChecker<'a> {
         Ok(self.st().cnst(n, &[]))
     }
 
-    fn check_nat_size(&self, n: &BigUint) -> R<()> {
+    pub(crate) fn check_nat_size(&self, n: &BigUint) -> R<()> {
         if nat_size_in_bytes(n) > NAT_MAX_BYTES {
             err("Nat literal too large")
         } else {
@@ -1336,6 +1337,10 @@ impl<'a> TypeChecker<'a> {
     }
 
     fn reduce_nat(&mut self, e: E) -> R<Option<E>> {
+        self.reduce_nat_with_result_limit(e, NAT_MAX_BYTES)
+    }
+
+    fn reduce_nat_with_result_limit(&mut self, e: E, result_limit: u64) -> R<Option<E>> {
         let nargs = self.env.store.app_num_args(e);
         if nargs == 1 {
             let ExprNode::App(f, a) = self.node(e) else {
@@ -1428,8 +1433,8 @@ impl<'a> TypeChecker<'a> {
                 },
                 _ => unreachable!(),
             };
-            if matches!(op, "add" | "sub" | "mul") {
-                self.check_nat_size(&r)?;
+            if nat_size_in_bytes(&r) > result_limit {
+                return err("Nat literal too large");
             }
             return Ok(Some(self.st().nat_lit(r)));
         }
@@ -2132,7 +2137,7 @@ impl TypeChecker<'_> {
         let a_prop = st.pi(b1, prop);
         let a_a_prop = st.pi(b0, a_prop);
         let expected = st.pi(sort_u, a_a_prop);
-        if expected != info.ty || self.env.types_with_mdata.contains(&eq) {
+        if expected != info.ty {
             return err("failed to initialize quot module, 'Eq' has an expected type");
         }
         let Some(refl) = self.env.get(ctors[0]).cloned() else {
@@ -2151,7 +2156,7 @@ impl TypeChecker<'_> {
         let body = st.apps(eq_v, &[b1, b0, b0]);
         let a_body = st.pi(b0, body);
         let expected = st.pi(sort_v, a_body);
-        if expected != refl.ty || self.env.types_with_mdata.contains(&ctors[0]) {
+        if expected != refl.ty {
             return err(
                 "failed to initialize quot module, unexpected type for 'Eq' type constructor",
             );
@@ -2265,7 +2270,7 @@ impl TypeChecker<'_> {
                 st.pi(sort_u, r)
             }
         };
-        if expected != c.ty || self.env.types_with_mdata.contains(&c.name) {
+        if expected != c.ty {
             return err("quotient constant has an unexpected type");
         }
         Ok(())
@@ -2308,5 +2313,98 @@ mod string_tests {
             None
         );
         assert!(tc.inductive_reduce_rec(rec, None).unwrap().is_some());
+    }
+}
+
+#[cfg(test)]
+mod numeral_tests {
+    use super::*;
+
+    #[test]
+    fn every_binary_nat_result_obeys_the_result_limit() {
+        let source = include_bytes!("../../../tests/lean/NatArithmetic.ndjson");
+        let (mut env, _) = crate::env::load(&source[..]).unwrap();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        for (op, x, y) in [
+            ("add", 1, 2),
+            ("sub", 2, 1),
+            ("sub", 1, 2),
+            ("mul", 2, 3),
+            ("div", 7, 2),
+            ("div", 7, 0),
+            ("mod", 7, 2),
+            ("mod", 7, 0),
+            ("gcd", 4, 6),
+            ("gcd", 0, 6),
+            ("land", 3, 2),
+            ("lor", 1, 2),
+            ("xor", 3, 2),
+            ("pow", 2, 3),
+            ("pow", 0, 0),
+            ("shiftLeft", 2, 1),
+            ("shiftLeft", 0, 9),
+            ("shiftRight", 4, 1),
+            ("shiftRight", 4, 20),
+        ] {
+            let name = *tc
+                .env
+                .prims
+                .nat_ops
+                .iter()
+                .find(|(_, n)| **n == op)
+                .unwrap()
+                .0;
+            let head = tc.st().cnst(name, &[]);
+            let x = tc.st().nat_lit(BigUint::from(x as u32));
+            let y = tc.st().nat_lit(BigUint::from(y as u32));
+            let partial = tc.st().app(head, x);
+            let call = tc.st().app(partial, y);
+            assert!(
+                tc.reduce_nat_with_result_limit(call, 8).unwrap().is_some(),
+                "{op}"
+            );
+            assert_eq!(
+                tc.reduce_nat_with_result_limit(call, 7)
+                    .unwrap_err()
+                    .to_string(),
+                "Nat literal too large",
+                "{op}"
+            );
+        }
+    }
+
+    #[test]
+    fn addition_refuses_a_carry_beyond_the_production_limit() {
+        let source = include_bytes!("../../../tests/lean/NatArithmetic.ndjson");
+        let (mut env, _) = crate::env::load(&source[..]).unwrap();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let name = *tc
+            .env
+            .prims
+            .nat_ops
+            .iter()
+            .find(|(_, op)| **op == "add")
+            .unwrap()
+            .0;
+        let head = tc.st().cnst(name, &[]);
+        let x = tc
+            .st()
+            .nat_lit(BigUint::from(1u32) << (8 * NAT_MAX_BYTES - 1));
+        let partial = tc.st().app(head, x);
+        let call = tc.st().app(partial, x);
+        assert_eq!(
+            tc.reduce_nat(call).unwrap_err().to_string(),
+            "Nat literal too large"
+        );
+    }
+
+    #[test]
+    fn literal_expansion_refuses_a_successor_one_word_over_budget() {
+        let source = include_bytes!("../../../tests/lean/LiteralAdmission.ndjson");
+        let (mut env, _) = crate::env::load(&source[..]).unwrap();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let lit = tc.st().nat_lit(BigUint::from(1u32) << (8 * NAT_MAX_BYTES));
+        let error = tc.nat_lit_to_constructor(lit).unwrap_err();
+        assert_eq!(error.to_string(), "Nat literal too large");
     }
 }

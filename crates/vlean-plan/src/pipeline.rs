@@ -665,8 +665,8 @@ fn paired_jobs(
     job: impl Fn(usize, Option<usize>) -> Result<()> + Sync,
 ) -> Result<()> {
     if let Some(threads) = pair_threads {
-        let mut pairs = items.chunks_exact(2);
-        for pair in &mut pairs {
+        let (pairs, remainder) = items.as_chunks::<2>();
+        for pair in pairs {
             std::thread::scope(|scope| {
                 let left = scope.spawn(|| job(pair[0], Some(threads / 2)));
                 let right = job(pair[1], Some(threads - threads / 2));
@@ -690,7 +690,7 @@ fn paired_jobs(
                 }
             })?;
         }
-        for &i in pairs.remainder() {
+        for &i in remainder {
             job(i, None)?;
         }
     } else {
