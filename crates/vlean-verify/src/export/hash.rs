@@ -377,24 +377,24 @@ mod tests {
                 Some(vec![])
             );
         }
-        for expression in [
-            r#"{"ie":1,"const":{"name":1,"us":[]}}"#,
-            r#"{"ie":1,"app":{"fn":1,"arg":0}}"#,
-        ] {
-            let data = format!(
+        let cyclic = |expression: &str| {
+            format!(
                 r#"{{"meta":{{"format":{{"version":"3.1.0"}}}}}}
 {{"in":1,"str":{{"pre":0,"str":"test"}}}}
 {expression}
 {{"thm":{{"name":1,"type":1,"value":1,"levelParams":[]}}}}"#
-            );
-            let e = Export::read(data.as_bytes())?;
-            assert!(DeclarationIndex::new(&e)
-                .hash(&"test".parse()?)
-                .err()
-                .unwrap()
-                .chain()
-                .any(|error| error.to_string().contains("cyclic")));
-        }
+            )
+        };
+        let e = Export::read(cyclic(r#"{"ie":1,"const":{"name":1,"us":[]}}"#).as_bytes())?;
+        assert!(DeclarationIndex::new(&e)
+            .hash(&"test".parse()?)
+            .err()
+            .unwrap()
+            .chain()
+            .any(|error| error.to_string().contains("cyclic")));
+        // Intake requires every child expression to precede its parent.
+        let e = Export::read(cyclic(r#"{"ie":1,"app":{"fn":1,"arg":0}}"#).as_bytes());
+        assert_eq!(e.err().unwrap().to_string(), "line 3: expression order");
         Ok(())
     }
 
@@ -492,7 +492,8 @@ mod tests {
         let fixture = include_str!("../../../../tests/lean/PhaseA.ndjson");
         let data = fixture
             .replace(r#","value":19"#, "")
-            .replace(r#""type":9,"value":18"#, r#""type":9,"value":false"#)
+            // Intake accepts this proof; its universe is bound only by the declaration.
+            .replace(r#""type":9,"value":18"#, r#""type":9,"value":2"#)
             + r#"{"in":16,"str":{"pre":0,"str":"test"}}
 {"ie":23,"const":{"name":10,"us":[]}}
 {"ie":24,"const":{"name":11,"us":[]}}
@@ -504,7 +505,7 @@ mod tests {
             .err()
             .unwrap();
         assert!(
-            format!("{err:#}").contains("expected unsigned integer")
+            format!("{err:#}").contains("unbound universe")
                 && err.to_string().contains("export line"),
             "{err}"
         );
