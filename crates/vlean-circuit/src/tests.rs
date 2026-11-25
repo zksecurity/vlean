@@ -4192,3 +4192,62 @@ fn judgment_boundary_kernel_intake() {
         );
     }
 }
+
+#[test]
+fn application_congruence_accepts_the_documented_power_evaluation_guard_divergence() {
+    // DESIGN.md §5.5 permits comparing the arguments where Lean v4.36.0 tries to evaluate Nat.pow.
+    let source = include_str!("../../../tests/lean/PowGuard.ndjson");
+    let export = source.replace("\"str\":\"powX\"", "\"str\":\"pow\"");
+    let mut genuine = vlean_import::Import::new();
+    genuine.read(Cursor::new(&export)).unwrap();
+    let mut copy = vlean_import::Import::new();
+    copy.read(Cursor::new(source)).unwrap();
+    let names: Vec<_> = copy
+        .decls
+        .iter()
+        .map(|d| copy.name_string(d.name))
+        .collect();
+    let mut cert = emit(
+        source,
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    assert!(cert.imports.is_empty());
+    assert!(names.iter().any(|s| s == "powGuard"));
+    let pow = names.iter().position(|s| s == "Nat.powX").unwrap();
+    assert_eq!(genuine.decls[pow].address, hash::nat_pow_address());
+    for (old, new) in copy.decls.clone().into_iter().zip(genuine.decls.clone()) {
+        let old = hash::to_u32s(&copy.name_digest(old.name));
+        let new = hash::to_u32s(&genuine.name_digest(new.name));
+        if old != new {
+            cert.slots
+                .rows
+                .iter_mut()
+                .find(|r| r.node.name == old)
+                .unwrap()
+                .node
+                .name = new;
+        }
+    }
+    cert.rules.retain(|r| r.rule != "digest");
+    let reference = vlean_refcheck::check(&cert).unwrap();
+    let names: Vec<_> = genuine
+        .decls
+        .iter()
+        .map(|d| genuine.name_string(d.name))
+        .collect();
+    for (export, (_, core)) in reference.exports.iter().zip(expected_exports(
+        &cert,
+        &mut genuine,
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+    )) {
+        assert_eq!(
+            hash::core(
+                &hash::from_u32s(export.address),
+                &hash::from_u32s(export.info),
+                &hash::from_u32s(export.axioms)
+            ),
+            core
+        );
+    }
+    nested::Mutations::new().honest(&cert);
+}

@@ -29,3 +29,5 @@ lean tests/lean/QuotientCases.lean -o tests/lean/QuotientCases.olean
 "$exporter" QuotientCases -- quotIndMajor wrongQuot quotLiftTail > tests/lean/QuotientCases.ndjson
 lean tests/lean/Step6String.lean -o tests/lean/Step6String.olean
 "$exporter" Step6String -- stringEmptyEq stringScalarsEq stringIota String.toByteArray_empty stringLength1 stringLength6 stringLength7 stringLength14 stringLength15 stringRightAlias > tests/lean/Step6String.ndjson
+lean tests/lean/PowGuard.lean -o tests/lean/PowGuard.olean
+"$exporter" PowGuard -- powGuard > tests/lean/PowGuard.ndjson
