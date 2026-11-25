@@ -21,6 +21,10 @@ impl std::fmt::Display for BudgetLimit {
 }
 impl std::error::Error for BudgetLimit {}
 
+fn declaration_refusal(error: &eyre::Report) -> bool {
+    error.is::<BudgetLimit>() || error.is::<vlean_trace::tc::KernelError>()
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
     pub rows: u64,
@@ -640,7 +644,7 @@ fn pack(
                         continue;
                     }
                     Err(error) => {
-                        if batch.len() == 1 {
+                        if batch.len() == 1 || !declaration_refusal(&error) {
                             return Err(error);
                         }
                         // Try one shorter prefix before giving up the available space.
@@ -659,6 +663,7 @@ fn pack(
                         if shorter > split {
                             match probe(&batch[..shorter], confirmed) {
                                 Ok(_) => split = shorter,
+                                Err(err) if !declaration_refusal(&err) => return Err(err),
                                 Err(err) => {
                                     eprintln!("rejected shorter trial of {shorter} units: {err:#}")
                                 }
@@ -717,7 +722,7 @@ fn replay_groups(
     groups.reverse();
     while let Some(mut group) = groups.pop() {
         if let Err(err) = visit(&group) {
-            if group.len() == 1 {
+            if group.len() == 1 || !declaration_refusal(&err) {
                 return Err(err);
             }
             eprintln!("bisecting {} units: {err:#}", group.len());
@@ -1029,7 +1034,7 @@ fn select(
                         u.work = work;
                         singletons.insert(i, (imports, work));
                     }
-                    Err(e) if e.is::<BudgetLimit>() || e.is::<vlean_trace::tc::KernelError>() => {
+                    Err(e) if declaration_refusal(&e) => {
                         reason = Some(format!("certificate: {e:#}"))
                     }
                     Err(e) => {
@@ -1196,6 +1201,18 @@ fn select(
 mod tests {
     use super::*;
     #[test]
+    fn internal_replay_failure_aborts_without_bisecting() {
+        let mut calls = 0;
+        let err = replay_groups(vec![vec![1, 2, 3]], |_| {
+            calls += 1;
+            eyre::bail!("reassembled declaration changed its triple")
+        })
+        .unwrap_err();
+        assert!(!declaration_refusal(&err));
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
     fn memory_budget_covers_observed_padding_residual() {
         let budget = Budget {
             rows: 700_826,
@@ -1293,7 +1310,7 @@ mod tests {
                 let work = Work::new(2, if group.len() >= 5 { 16000 } else { 0 });
                 if !work.fits(budget) {
                     rejected += 1;
-                    eyre::bail!("over memory budget");
+                    return Err(BudgetLimit("over memory budget".into()).into());
                 }
                 Ok(work)
             }),
@@ -1327,7 +1344,7 @@ mod tests {
             Some(&mut |group, _| {
                 if group == [0, 1, 2] {
                     failed += 1;
-                    eyre::bail!("invalid packed input");
+                    return Err(BudgetLimit("packed row cap".into()).into());
                 }
                 Ok(Work::new(7, 0))
             }),
@@ -1344,10 +1361,9 @@ mod tests {
         replay_groups(vec![vec![4, 0, 3, 1], vec![2, 5, 6]], |group| {
             // Units 4 and 0 fit individually but fail together. The second
             // half imports 0, and the neighbouring group imports 1.
-            ensure!(
-                !(group.contains(&4) && group.contains(&0)),
-                "packed replay failed"
-            );
+            if group.contains(&4) && group.contains(&0) {
+                return Err(BudgetLimit("packed replay over budget".into()).into());
+            }
             if group[0] == 3 {
                 assert!(available.contains(&0));
             }
