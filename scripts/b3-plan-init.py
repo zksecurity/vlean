@@ -39,7 +39,7 @@ for rows, memory in [(32, 2048), (128, 4096)]:
                "MemorySwapMax=0", "env", "RAYON_NUM_THREADS=8", "/usr/bin/time",
                "-o", str(timing), "-f", "%e %M", str(target / "release/vlean-plan"),
                "plan", str(export), str(work / label), f"--{mode}", "--rows",
-               str(rows), "--memory-mib", str(memory), *flags]
+               str(rows), "--memory-mib", str(memory), "--chunk-rows", "0", *flags]
         output = subprocess.check_output(cmd, cwd=root, timeout=1700)
         result = json.loads(output)
         elapsed, kib = timing.read_text().split()

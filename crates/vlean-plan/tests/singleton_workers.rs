@@ -467,3 +467,143 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn one_chunk_matches_the_pre_chunking_plan_bytes() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let legacy = include_bytes!("data/phase-a-legacy-plan.json");
+    let manifest =
+        serde_json::to_vec(&serde_json::from_slice::<vlean_plan::Plan>(legacy)?.manifest)?;
+    for chunk_rows in ["0", "1000"] {
+        let run = tmp.0.join(chunk_rows);
+        let report = run.join("report.json");
+        let output = plan(
+            &run,
+            1,
+            &[
+                "--strict",
+                "--rows",
+                "65",
+                "--chunk-rows",
+                chunk_rows,
+                "--report",
+                report.to_str().unwrap(),
+            ],
+        )?;
+        assert_eq!(fs::read(run.join("plan.json"))?, legacy);
+        assert_eq!(fs::read(run.join("manifest.json"))?, manifest);
+        assert_eq!(
+            output.stdout,
+            include_bytes!("data/phase-a-legacy-stdout.json")
+        );
+        assert_eq!(
+            fs::read(report)?,
+            br#"{"excluded":[],"pieces":{},"prunes":{}}"#
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
+    if !parallel_supported()? {
+        return Ok(());
+    }
+    let tmp = TempDir::new()?;
+    let mut baseline = None;
+    for workers in [1, 2, 4, 8, 16] {
+        let run = tmp.0.join(workers.to_string());
+        let report = run.join("report.json");
+        let output = plan(
+            &run,
+            workers,
+            &[
+                "--strict",
+                "--rows",
+                "65",
+                "--chunk-rows",
+                "45",
+                "--report",
+                report.to_str().unwrap(),
+            ],
+        )?;
+        let timing = timing(&output.stderr)?;
+        let pack = &timing["packing_chunks"];
+        assert!(pack["chunks"].as_array().unwrap().len() > 1, "{timing}");
+        if workers > 1 {
+            assert!(pack["workers"].as_u64().unwrap() > 1, "{timing}");
+        } else {
+            assert_eq!(pack["workers"].as_u64(), Some(0), "{timing}");
+        }
+        let plan = fs::read(run.join("plan.json"))?;
+        let plan_json: serde_json::Value = serde_json::from_slice(&plan)?;
+        assert_eq!(plan_json["chunk_rows"].as_u64(), Some(45));
+        let legacy: vlean_plan::Plan =
+            serde_json::from_slice(include_bytes!("data/phase-a-legacy-plan.json"))?;
+        let root = serde_json::to_value(legacy.manifest.after_root)?;
+        assert_ne!(plan_json["manifest"]["after_root"], root);
+        let payload = (
+            plan,
+            fs::read(run.join("manifest.json"))?,
+            output.stdout,
+            fs::read(report)?,
+        );
+        if let Some(previous) = &baseline {
+            ensure!(
+                &payload == previous,
+                "chunked plan changed with {workers} workers"
+            );
+        } else {
+            baseline = Some(payload);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn lost_packing_worker_prevents_publication() -> Result<()> {
+    if !parallel_supported()? {
+        return Ok(());
+    }
+    let tmp = TempDir::new()?;
+    for attempt in 0..3 {
+        let run = tmp.0.join(attempt.to_string());
+        let mut child = planner(&run, 2)
+            .args(["--strict", "--rows", "65", "--chunk-rows", "100"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let start = Instant::now();
+        let mut singleton_pids = std::collections::HashSet::new();
+        let killed = loop {
+            let pids = worker_pids(child.id());
+            if !pids.is_empty() {
+                if !singleton_pids.is_empty()
+                    && pids.iter().all(|pid| !singleton_pids.contains(pid))
+                {
+                    if unsafe { libc::kill(pids[0], libc::SIGKILL) } == 0 {
+                        break true;
+                    }
+                }
+                singleton_pids.extend(pids);
+            }
+            if child.try_wait()?.is_some() || start.elapsed() > Duration::from_secs(10) {
+                let _ = child.kill();
+                break false;
+            }
+            std::thread::sleep(Duration::from_micros(500));
+        };
+        let output = child.wait_with_output()?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
+        if killed && !output.status.success() {
+            assert!(
+                stderr.contains("packing worker") && stderr.contains("packing chunk"),
+                "{stderr}"
+            );
+            assert!(!run.join("plan.json").exists());
+            assert!(!run.join("manifest.json").exists());
+            return Ok(());
+        }
+    }
+    eyre::bail!("planner finished before the test could kill a packing worker")
+}

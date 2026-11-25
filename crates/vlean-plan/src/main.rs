@@ -79,6 +79,10 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                     "--first" => selection.first = Some(arg(&mut args, "unit count")?.parse()?),
                     "--failed-unit" => failed.push(arg(&mut args, "unit")?),
                     "--rows" => rows = Some(arg(&mut args, "rows")?.parse()?),
+                    "--chunk-rows" => {
+                        selection.chunk_rows =
+                            Some(arg(&mut args, "singleton rows per packing chunk")?.parse()?)
+                    }
                     "--memory-mib" => memory = Some(arg(&mut args, "memory")?.parse()?),
                     "--base" => {
                         base = Some(serde_json::from_reader::<_, Manifest>(File::open(arg(
@@ -186,11 +190,22 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "singleton_worker_startup": timings.singleton_worker_startup.as_secs_f64(),
                         "cost_model_setup": timings.cost_model_setup.as_secs_f64(),
                         "packing": timings.packing.as_secs_f64(),
+                        "ordered_replay": timings.ordered_replay.as_secs_f64(),
                         "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
                         "assembly": assembly.as_secs_f64(),
                     },
                     "worker_seconds": {
                         "singleton_recording": timings.singleton_worker_recording.as_secs_f64(),
+                    },
+                    "packing_chunks": {
+                        "workers": timings.packing_workers,
+                        "chunks": timings.packing_chunks.iter().map(|chunk| serde_json::json!({
+                            "units": chunk.units,
+                            "singleton_rows": chunk.singleton_rows,
+                            "batches": chunk.batches,
+                            "seconds": chunk.elapsed.as_secs_f64(),
+                        })).collect::<Vec<_>>(),
+                        "replay_rerecordings": timings.replay_rerecordings,
                     },
                     "singleton_queue": {
                         "workers": queue.workers,

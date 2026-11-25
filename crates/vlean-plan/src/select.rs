@@ -14,6 +14,8 @@ use vlean_trace::{
 };
 
 mod fork_workers;
+mod packing_chunks;
+pub use packing_chunks::PackingChunkTiming;
 mod singleton_workers;
 pub use singleton_workers::SingletonQueueStats;
 use singleton_workers::{recording_mib, SingletonWorkers, WorkerFailure};
@@ -527,7 +529,15 @@ fn pack(
     selected: &[usize],
     budget: Budget,
     mut measure: Option<&mut GroupProbe<'_>>,
+    mut diagnostics: Option<&mut Vec<String>>,
 ) -> Result<Vec<Vec<usize>>> {
+    let mut report = |message: String| {
+        if let Some(log) = diagnostics.as_mut() {
+            log.push(message);
+        } else {
+            eprintln!("{message}");
+        }
+    };
     let providers: HashMap<_, _> = selected
         .iter()
         .flat_map(|&i| units[i].cores.iter().map(move |&c| (c, i)))
@@ -608,13 +618,16 @@ fn pack(
                         } else {
                             confirmed + (batch.len() - confirmed) / 2
                         };
-                        eprintln!("rejected packed trial of {} units: {error:#}", batch.len());
+                        report(format!(
+                            "rejected packed trial of {} units: {error:#}",
+                            batch.len()
+                        ));
                         if shorter > split {
                             match probe(&batch[..shorter], confirmed) {
                                 Ok(_) => split = shorter,
-                                Err(err) => {
-                                    eprintln!("rejected shorter trial of {shorter} units: {err:#}")
-                                }
+                                Err(err) => report(format!(
+                                    "rejected shorter trial of {shorter} units: {err:#}"
+                                )),
                             }
                         }
                         let tail = batch.split_off(split);
@@ -725,6 +738,8 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
+    /// Cumulative singleton rows per chunk. Zero keeps the legacy ranges.
+    pub chunk_rows: Option<u64>,
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
     pub record_rows: Option<u64>,
@@ -759,6 +774,10 @@ pub struct PlanTimings {
     pub cost_model_setup: Duration,
     /// Greedy packing, including speculative probes and ordered batch replay.
     pub packing: Duration,
+    pub ordered_replay: Duration,
+    pub replay_rerecordings: usize,
+    pub packing_chunks: Vec<PackingChunkTiming>,
+    pub packing_workers: usize,
     /// Re-recording oversized units, cutting them, and checking the glued pieces.
     pub oversized_cuts: Duration,
     /// Assembling the tree and openings and refining the plan with cut pieces.
@@ -838,14 +857,19 @@ pub struct WorkerLimit {
 
 impl WorkerLimit {
     pub fn report(self, used: usize, reason: &str) {
+        self.report_for("singleton", used, reason);
+    }
+
+    pub(crate) fn report_for(self, phase: &str, used: usize, reason: &str) {
         let _ = writeln!(
             io::stderr().lock(),
-            "singleton workers requested {}, using {used}: {reason}",
+            "{phase} workers requested {}, using {used}: {reason}",
             self.requested
         );
     }
 }
 
+#[derive(Clone, Copy)]
 enum Planning {
     Estimate,
     Serial,
@@ -1198,40 +1222,31 @@ fn select(
             measure_elapsed(&mut singleton_recording, |_| pool.stop())
         });
     let mut packing_timer = PhaseTimer::start();
-    // Keep only the last successful measurement for each starting unit. Speculative
-    // extensions neither publish imports nor consume a singleton's checked result.
-    let mut measured = HashMap::new();
-    let groups = if let Some(src) = source.as_mut() {
-        let mut probe = |group: &[usize], confirmed: usize| {
-            let boundary = if let [i] = group {
-                singletons
-                    .get(i)
-                    .ok_or_eyre("missing replayed unit")?
-                    .clone()
-            } else {
-                checked_boundary(src, &units, group, budget, &mut packing_timer)?
-            };
-            let work = boundary.1;
-            if confirmed != 0 {
-                measured.remove(&group[..confirmed]);
-            }
-            measured.insert(group.to_vec(), boundary);
-            Ok(work)
-        };
-        let mut groups = vec![];
-        for range in selected.chunk_by(|a, b| {
-            !splits.contains_key(&units[*a].index) && !splits.contains_key(&units[*b].index)
-        }) {
-            if range.len() == 1 && splits.contains_key(&units[range[0]].index) {
-                groups.push(range.to_vec());
-            } else {
-                groups.extend(pack(&units, range, budget, Some(&mut probe))?);
-            }
-        }
-        groups
-    } else {
-        pack(&units, &selected, budget, None)?
+    let chunk_rows = selection
+        .chunk_rows
+        .unwrap_or_else(|| budget.rows.saturating_mul(11));
+    let (chunks, used_chunk_limit) = packing_chunks::chunks(&selected, &units, chunk_rows, |i| {
+        splits.contains_key(&units[i].index)
+    });
+    let packing_limit = match planning {
+        Planning::Fork(limit) => Some(limit),
+        _ => None,
     };
+    let packing_chunks::Packing {
+        groups,
+        mut measured,
+        timings: packing_chunks,
+        workers: packing_workers,
+    } = packing_chunks::pack_selected(
+        source.as_mut(),
+        &units,
+        &chunks,
+        &singletons,
+        budget,
+        packing_limit,
+    )?;
+    let replay_start = Instant::now();
+    let mut replay_rerecordings = 0;
     let mut before = basecores.clone();
     for (e, _) in &assumptions {
         before.insert(h::to_u32s(&e.core()?));
@@ -1248,6 +1263,7 @@ fn select(
                 if let [i] = g {
                     singletons.remove(i).ok_or_eyre("missing replayed unit")
                 } else {
+                    replay_rerecordings += 1;
                     checked_boundary(src, &units, g, budget, &mut packing_timer)
                 }
             })
@@ -1291,6 +1307,7 @@ fn select(
         });
         Ok(())
     })?;
+    let ordered_replay = replay_start.elapsed();
     let packing = packing_timer.elapsed();
     let assembly_start = Instant::now();
     let mut retained = Vec::new();
@@ -1307,7 +1324,8 @@ fn select(
     }
     let logical = assemble(budget, base, retained, excluded, chosen, vec![])
         .wrap_err("place ordered batches")?;
-    let plan = crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))?;
+    let mut plan = crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))?;
+    plan.chunk_rows = used_chunk_limit.then_some(chunk_rows);
     let timings = PlanTimings {
         export_load,
         singleton_recording,
@@ -1318,6 +1336,10 @@ fn select(
             .as_ref()
             .map_or(Duration::ZERO, |src| src.cost_model_setup),
         packing,
+        ordered_replay,
+        replay_rerecordings,
+        packing_chunks,
+        packing_workers,
         oversized_cuts,
         assembly: assembly_start.elapsed(),
     };
@@ -1390,10 +1412,10 @@ mod tests {
         let selected: Vec<_> = (0..units.len()).collect();
         let expected = vec![vec![1, 4, 3], vec![0, 2]];
         for indices in [&selected[..], &[4, 3, 2, 1, 0][..]] {
-            assert_eq!(pack(&units, indices, budget, None)?, expected);
+            assert_eq!(pack(&units, indices, budget, None, None)?, expected);
         }
         units[3].deps.push(word(0));
-        assert!(pack(&units, &selected, budget, None)
+        assert!(pack(&units, &selected, budget, None, None)
             .unwrap_err()
             .to_string()
             .contains("cycle"));
@@ -1429,6 +1451,7 @@ mod tests {
                 }
                 Ok(work)
             }),
+            None,
         )?;
         assert!(rejected > 0);
         assert_eq!(groups, [vec![0, 1, 2, 3], vec![4, 5, 6, 7]]);
@@ -1463,6 +1486,7 @@ mod tests {
                 }
                 Ok(Work::new(7, 0))
             }),
+            None,
         )?;
         assert_eq!(failed, 1);
         assert_eq!(groups, [vec![0, 1], vec![2, 3, 4, 5], vec![6, 7, 8, 9]]);

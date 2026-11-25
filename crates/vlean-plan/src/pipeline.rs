@@ -527,6 +527,10 @@ pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
 }
 fn validate_plan(plan: &Plan) -> Result<()> {
     plan.budget.validate()?;
+    ensure!(
+        plan.chunk_rows != Some(0),
+        "invalid packing chunk row limit"
+    );
     let final_node = plan
         .nodes
         .last()

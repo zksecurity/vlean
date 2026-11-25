@@ -2632,7 +2632,21 @@ Init cut plans proved from E the K scope peak minus the estimate ranged from −
 padded cells, peaked at 14,206.5 MiB against 15,634.7 MiB predicted
 ([calibration](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration)).
 
-**Packing.** Ready units are placed in dependency order. Because
+**Packing.** The planner takes consecutive chunks of selected units in export
+order. It starts a new chunk before adding a unit that would exceed
+`--chunk-rows` in cumulative singleton rule rows, and restarts the count after
+each oversized unit. An indivisible unit may exceed the target. The default
+is eleven times the batch row cap. At the full Init forecast's ratio of
+singleton to packed work, that places about eight batches in each chunk.
+`--chunk-rows 0` keeps the original ranges between oversized units. The plan
+records the target when it adds a boundary. Estimates without replay apply the
+same rule to coverage counts, so their boundaries can differ.
+
+Within each chunk, ready units are placed in dependency order. Workers can pack
+chunks independently against the same export, and the coordinator concatenates
+their batches in chunk order before the final import checks. Each chunk can
+end with a partially filled batch. The timing event reports each chunk's
+packing time and the coordinator's ordered replay time. Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
 singleton work, an estimated charge only proposes a batch. The planner replays it,
 then refills once against the measured packed work. The returned rule and expression
