@@ -216,3 +216,35 @@ fn reject_records_outside_their_tree_position() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn initial_publication_checks_framing_without_decoding_backend_proofs() -> Result<()> {
+    let first = encode(&lines("publication")[..3]);
+    for (tail, valid) in [
+        (
+            "{\"k\":\"proof\",\"codec\":\"openvm-stark-v1\",\"data\":\"AQ==\"}\n",
+            true,
+        ),
+        (
+            "{\"data\":\"AQ==\",\"k\":\"proof\",\"codec\":\"openvm-stark-v1\"}\n",
+            true,
+        ),
+        (
+            "{\"k\":\"proof\",\"codec\":\"openvm-stark-v1\",\"data\":\"A\\u0051==\"}\n",
+            true,
+        ),
+        (
+            "{\"k\":\"proof\",\"codec\":\"openvm-stark-v1\",\"data\":\"AR==\"}\n",
+            false,
+        ),
+        (
+            "{\"k\":\"proof\",\"codec\":\"openvm-stark-v1\",\"data\":\"AQ==\"}\n{}\n",
+            false,
+        ),
+        ("", false),
+    ] {
+        let input = std::io::Cursor::new(format!("{first}{tail}"));
+        assert_eq!(Document::read_initial(input).is_ok(), valid);
+    }
+    Ok(())
+}

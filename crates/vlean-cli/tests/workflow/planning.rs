@@ -353,3 +353,85 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    let dir = root.join(format!("target/cli/step3/recovery-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let wrapper = dir.join("systemd-run");
+    // Inject worker exit statuses only. The scanner, planner, scoped certificate
+    // workers, retry logic and dependency propagation run through the normal CLI.
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+for arg do
+    stage=$last
+    last=$arg
+done
+if [ "$stage" = kernel ]; then
+    echo "$last" >> "$KERNEL_LOG"
+    if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
+    exit 71
+fi
+exec "$SYSTEMD_RUN" "$@"
+"#,
+    )?;
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+    let search = std::env::var_os("PATH").unwrap();
+    let real = std::env::split_paths(&search)
+        .map(|p| p.join("systemd-run"))
+        .find(|p| p.is_file())
+        .unwrap();
+    let path =
+        std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&search)))?;
+    let call = |action: &str, work: &str, log: &str| -> Result<std::process::Output> {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_vlean"));
+        cmd.current_dir(&dir)
+            .env("PATH", &path)
+            .env("SYSTEMD_RUN", &real)
+            .env("KERNEL_LOG", dir.join(log))
+            .env("INTERRUPT", dir.join("interrupt"))
+            .arg(action)
+            .arg(root.join("tests/lean/PhaseBase.ndjson"))
+            .args(["--work-dir", work, "--json", "--memory-mib", "4096"]);
+        if action == "prove" {
+            cmd.args(["--partial", "-o", "unexpected.vlean"]);
+        }
+        Ok(cmd.output()?)
+    };
+    ensure!(
+        call("plan", "pinned", "pinned.log")?.status.success(),
+        "pinned plan"
+    );
+    let pinned = call("prove", "pinned", "pinned.log")?;
+    assert_eq!(pinned.status.code(), Some(1));
+    assert!(pinned.stdout.is_empty());
+    assert_eq!(
+        fs::read_to_string(dir.join("pinned.log"))?.lines().count(),
+        1
+    );
+    fs::write(dir.join("interrupt"), "")?;
+    let interrupted = call("prove", "resume", "kernel.log")?;
+    assert_eq!(interrupted.status.code(), Some(1));
+    assert!(interrupted.stdout.is_empty());
+    fs::rename(dir.join("interrupt"), dir.join("interrupted"))?;
+    let resumed = call("prove", "resume", "kernel.log")?;
+    assert_eq!(resumed.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&resumed.stdout)?;
+    assert_eq!(report["batches"], json!([]));
+    let failures = report["excluded"].as_array().unwrap();
+    assert!(failures
+        .iter()
+        .any(|x| x["unit"] == "baseP" && x["reason"].as_str().unwrap().contains("singleton")));
+    assert!(failures
+        .iter()
+        .any(|x| x["unit"] == "baseProof" && x["reason"] == "dependency"));
+    let state: Value = serde_json::from_slice(&fs::read(dir.join("resume/plan.sha256"))?)?;
+    assert_eq!(state["recovery"]["isolated"].as_array().unwrap().len(), 2);
+    assert!(!dir.join("unexpected.vlean").exists());
+    Ok(())
+}
