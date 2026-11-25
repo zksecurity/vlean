@@ -304,6 +304,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Divergence | Effect |
 |---|---|
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
+| C++ evaluation guards depend on the search path. For example, Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` when it evaluates the power. | K certifies derivability in the reference theory. Congruence or constructor iota can establish a true equation even when Lean's search hits the 32-bit count guard for power or nonzero left shift, the numeral size budget during evaluation, or its recursion depth limit. A proof gives no guarantee that C++ search succeeds within those limits. |
 | Theorem bodies are never unfolded. | Completeness risk only. All 739,452 declarations of pinned Mathlib check with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
 | Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | A custom prelude can define a different constant at a reserved name in Lean. K excludes such environments. Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
@@ -1197,6 +1198,9 @@ Open question 7 covers what remains to be confirmed here.
   use one helper row. Section 11.12 gives rule-row costs and section 7.1 of
   `docs/rules.md` gives each relation and its uniqueness argument.
 - The pinned v4.36.0 kernel accelerates one unary natural operation, `Nat.succ`.
+  Literal typing, both successor directions, and numeric primitive results require at most
+  2^24 machine words. Power and nonzero left shift also check Lean's count and size estimates
+  when evaluated. Iota can use a constructor major directly (section 5.5).
   Applications of `Nat.log2` reduce through the exported definition.
 - **String literals.** A literal of length n expands to `String.ofList` applied to
   a list of n characters. Each `Char.ofNat` argument is the Nat literal for the

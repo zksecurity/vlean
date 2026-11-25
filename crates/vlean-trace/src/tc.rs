@@ -870,6 +870,7 @@ impl<'a> TypeChecker<'a> {
         let ExprNode::NatLit(i) = self.node(e) else {
             unreachable!()
         };
+        self.check_nat_size(&self.env.store.nats[i as usize])?;
         let v = self.env.store.nats[i as usize].clone();
         let zero = self
             .env
@@ -1356,7 +1357,7 @@ impl<'a> TypeChecker<'a> {
         Ok(self.st().cnst(n, &[]))
     }
 
-    fn check_nat_size(&self, n: &BigUint) -> R<()> {
+    pub(crate) fn check_nat_size(&self, n: &BigUint) -> R<()> {
         if nat_size_in_bytes(n) > NAT_MAX_BYTES {
             err("Nat literal too large")
         } else {
@@ -1457,9 +1458,7 @@ impl<'a> TypeChecker<'a> {
                 },
                 _ => unreachable!(),
             };
-            if matches!(op, "add" | "sub" | "mul") {
-                self.check_nat_size(&r)?;
-            }
+            self.check_nat_size(&r)?;
             return Ok(Some(self.st().nat_lit(r)));
         }
         Ok(None)

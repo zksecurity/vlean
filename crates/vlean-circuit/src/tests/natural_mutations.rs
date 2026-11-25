@@ -150,33 +150,48 @@ fn product_chains_require_exact_endpoints_and_range_checked_witnesses() {
     );
 }
 
-/// Exercise the producer with an actual typing lookup. Only the header is needed
+/// Exercise the producer with an actual rule lookup. Only the header is needed
 /// here: the length and top digit determine the word count without materializing
 /// the 128 MiB tail. All header constraints and active range lookups are checked.
 #[test]
-fn literal_typing_at_the_word_boundary() {
+fn literal_typing_and_successor_at_the_word_boundary() {
     use crate::air::{Bus, Inputs, Records};
     use p3_matrix::dense::RowMajorMatrix;
     use vlean_spike::interactions::{assign_multiplicities, collect_lookups, eval_all, Trace};
     let m = nested::Mutations::new();
-    let mut cert = emit(NAT_ARITHMETIC, &["pinDiv"]);
-    let typing = cert
-        .rules
-        .iter()
-        .find(|r| matches!(r.rule.as_str(), "infer-nat" | "check-nat"))
-        .unwrap()
-        .clone();
     let (air, _) = m.circuit.locate("literal-hash").unwrap();
     let crate::Table::Single(header) = &m.circuit.tables[air - 2] else {
         unreachable!()
     };
     let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
-    cert.rules.push(typing);
-    for mode in ["check-nat", "infer-nat"] {
-        cert.rules.last_mut().unwrap().rule = mode.into();
-        let normalized = crate::normalize::certificate(cert.clone()).unwrap();
-        let id = F::from_u64(number(normalized.rules.last().unwrap(), "e"));
+    for (mode, field) in [
+        ("infer-nat", "e"),
+        ("check-nat", "e"),
+        ("red-nat-succ", "e"),
+        ("red-nat-succ-lit", "e_prime"),
+    ] {
+        let mut cert = literal_successor_certificate();
+        let mut row = cert
+            .rules
+            .iter()
+            .find(|r| {
+                r.rule == mode
+                    || (mode.ends_with("-nat")
+                        && matches!(r.rule.as_str(), "check-nat" | "infer-nat"))
+            })
+            .unwrap()
+            .clone();
+        row.rule = mode.into();
         let (consumer, _) = m.circuit.locate(mode).unwrap();
+        // Keep one consumer in this grouped AIR, so another row cannot supply its demand.
+        cert.rules.retain(|r| {
+            m.circuit
+                .locate(&r.rule)
+                .is_none_or(|(air, _)| air != consumer)
+        });
+        cert.rules.push(row);
+        let normalized = crate::normalize::certificate(cert.clone()).unwrap();
+        let id = F::from_u64(number(normalized.rules.last().unwrap(), field));
         let mut honest = m.traces(&cert);
         let mut traces = vec![None; honest.len()];
         traces[consumer] = honest[consumer].take();
@@ -227,5 +242,52 @@ fn literal_typing_at_the_word_boundary() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn reverse_successor_replay_checks_the_word_limit_before_the_carry_chain() {
+    let mut cert = literal_successor_certificate();
+    let mut row = cert.rules.last().unwrap().clone();
+    assert_eq!(row.rule, "red-nat-succ");
+    let store = &mut cert.stores.expressions;
+    let mut literal = store
+        .rows
+        .iter()
+        .find(|r| r.id(store.providers) == Some(number(&row, "e")))
+        .unwrap()
+        .clone();
+    literal.seq = store
+        .rows
+        .iter()
+        .filter(|r| r.tag == literal.tag)
+        .map(|r| r.seq)
+        .max()
+        .unwrap()
+        + 1;
+    row.fields.insert(
+        "e".into(),
+        Field::Integer(literal.id(store.providers).unwrap()),
+    );
+    let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
+    let mut digits = vec![0; bits.div_ceil(24) as usize];
+    let top = 1 << ((bits - 1) % 24);
+    *digits.last_mut().unwrap() = top;
+    literal.node.node = ExprNode::Nat { digits };
+    store.rows.push(literal);
+    cert.rules.push(row);
+    // At the limit replay proceeds to the omitted 45-million-row addition chain.
+    for (digit, expected) in [
+        (top, "missing structural premise NatAdd"),
+        (top * 2, "successor exceeds numeral limit"),
+    ] {
+        let ExprNode::Nat { digits } =
+            &mut cert.stores.expressions.rows.last_mut().unwrap().node.node
+        else {
+            unreachable!()
+        };
+        *digits.last_mut().unwrap() = digit;
+        let err = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(err.contains(expected), "{err}");
     }
 }

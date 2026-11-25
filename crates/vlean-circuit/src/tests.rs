@@ -3128,11 +3128,7 @@ fn natural_literal_indices_bind_all_their_digits() {
     );
 }
 
-#[test]
-fn natural_literal_successor_binds_both_reduction_directions() {
-    let circuit = KernelCircuit::new();
-    let engine = engine();
-    let (_, vk) = circuit.keygen(&engine);
+fn literal_successor_certificate() -> Certificate {
     let mut cert = emit(LITERALS, &["literalZeroIndex", "literalSuccessorIndex"]);
     let forward = cert
         .rules
@@ -3172,6 +3168,20 @@ fn natural_literal_successor_binds_both_reduction_directions() {
     );
     expressions.rows.push(ctor);
     cert.rules.push(reverse);
+    cert
+}
+
+#[test]
+fn natural_literal_successor_binds_both_reduction_directions() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cert = literal_successor_certificate();
+    let forward = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-nat-succ-lit")
+        .unwrap();
     vlean_refcheck::check(&cert).unwrap();
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
@@ -3191,9 +3201,9 @@ fn natural_literal_successor_binds_both_reduction_directions() {
         (succ, "one", number(zero, "e")),
         (succ, "pred", number(succ, "one")),
         (succ, "c", number(zero, "c")),
-        (&forward, "e_prime", number(zero, "e")),
-        (&forward, "c", number(zero, "c")),
-        (&forward, "one", number(zero, "e")),
+        (forward, "e_prime", number(zero, "e")),
+        (forward, "c", number(zero, "c")),
+        (forward, "one", number(zero, "e")),
     ] {
         let mut bad = cert.clone();
         let mut extra = row.clone();

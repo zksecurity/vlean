@@ -1227,8 +1227,15 @@ uses its 30-bit natural field profile and evaluates integer arithmetic directly.
 In both checkers split digits, carries, indices and offsets are nonnegative.
 The pinned 64-bit runtime charges one 8-byte word for a scalar and eight
 bytes per used GMP limb for a large natural. For a canonical value X, let
-W(X)=max(1,ceil(bit_length(X)/64)). Successor evaluation, addition,
-subtraction and multiplication require W(result) ≤ 2^24. A literal header
+W(X)=max(1,ceil(bit_length(X)/64)). Both successor directions require
+`NatBounded` on the successor literal (`e` in the expansion, `e′` in evaluation).
+Every binary Nat primitive with a numeric result requires `NatBounded(e′)`,
+which enforces W(e′) ≤ 2^24. Structural witnesses such as Bézout products can be larger.
+Lean checks input literal types and the actual results of successor, addition,
+subtraction and multiplication. Power and nonzero left shift use the count and
+size estimates below. Division, modulus, gcd, bitwise operations and right shift
+preserve the operand size bound. These guards apply when Lean evaluates the
+operation (DESIGN §5.5). A literal header
 authenticates its high digit and length. Its byte count before word rounding
 is three times the number of lower digits plus the byte length of the high
 digit (one for zero). A remainder in [0,7] ties this count to 8 W(X).
@@ -1402,7 +1409,9 @@ arguments after the major premise. The rule item binds the right-hand side and f
 `k`'s address at its position, and the admission of `r` validated that rule (the computation rule
 of Lean's construction), so `e ≡ e'` by the recursor's computation equation. Because
 `len(fields)` is in the digest, the field split is the rule's. For a natural literal major, the optional reduction premise can end with
-`red-nat-zero` or `red-nat-succ`. A String literal uses the String-specific iota rule below.
+`red-nat-zero` or `red-nat-succ`. A constructor major such as `Nat.succ X` can also be used directly, even if Lean's
+evaluation of the major would hit the numeral limit (DESIGN §5.5).
+A String literal uses the String-specific iota rule below.
 
 `red-iota-k` is the kernel's `to_cnstr_when_K`: for a K recursor (one type in `Prop` with one
 constructor without fields), the major premise is replaced by the constructor applied to the
