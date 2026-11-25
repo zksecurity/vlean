@@ -150,6 +150,34 @@ fn product_chains_require_exact_endpoints_and_range_checked_witnesses() {
     );
 }
 
+fn binary_literal_certificate() -> Certificate {
+    emit(
+        NAT_ARITHMETIC,
+        &[
+            "literalSub",
+            "literalSubTrunc",
+            "literalMul",
+            "literalDiv",
+            "literalMod",
+            "literalGcd",
+            "literalLand",
+            "literalLor",
+            "literalXor",
+            "literalPow",
+            "literalShiftL",
+            "literalShiftR",
+            "pinDiv",
+            "pinDivZero",
+            "pinModZero",
+            "pinGcdLeft",
+            "pinGcdRight",
+            "pinShiftLeftZero",
+            "pinShiftRightZero",
+            "pinPowBase",
+        ],
+    )
+}
+
 /// Exercise the producer with an actual rule lookup. Only the header is needed
 /// here: the length and top digit determine the word count without materializing
 /// the 128 MiB tail. All header constraints and active range lookups are checked.
@@ -165,29 +193,34 @@ fn literal_typing_and_reductions_at_the_word_boundary() {
     };
     let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
     let successors = literal_successor_certificate();
-    let binary = emit(
-        NAT_ARITHMETIC,
-        &[
-            "pinModZero",
-            "literalLand",
-            "pinDiv",
-            "pinGcdLeft",
-            "literalPow",
-            "literalShiftR",
-        ],
-    );
-    for (cert, mode, field) in [
+    let add = emit(LITERALS, &["computedLiteralIndex"]);
+    let binary = binary_literal_certificate();
+    let cases = [
         (&successors, "infer-nat", "e"),
         (&successors, "check-nat", "e"),
         (&successors, "red-nat-succ", "e"),
         (&successors, "red-nat-succ-lit", "e_prime"),
-        (&binary, "red-nat-mod-zero", "e_prime"),
-        (&binary, "red-nat-land", "e_prime"),
+        (&add, "red-nat-add", "e_prime"),
+        (&binary, "red-nat-sub", "e_prime"),
+        (&binary, "red-nat-sub-trunc", "e_prime"),
+        (&binary, "red-nat-mul", "e_prime"),
         (&binary, "red-nat-div", "e_prime"),
+        (&binary, "red-nat-div-zero", "e_prime"),
+        (&binary, "red-nat-mod", "e_prime"),
+        (&binary, "red-nat-mod-zero", "e_prime"),
         (&binary, "red-nat-gcd-left", "e_prime"),
+        (&binary, "red-nat-gcd-right", "e_prime"),
+        (&binary, "red-nat-land", "e_prime"),
+        (&binary, "red-nat-lor", "e_prime"),
+        (&binary, "red-nat-xor", "e_prime"),
         (&binary, "red-nat-pow", "e_prime"),
+        (&binary, "red-nat-pow-base", "e_prime"),
+        (&binary, "red-nat-shift-left", "e_prime"),
+        (&binary, "red-nat-shift-left-zero", "e_prime"),
         (&binary, "red-nat-shift-right", "e_prime"),
-    ] {
+        (&binary, "red-nat-shift-right-zero", "e_prime"),
+    ];
+    for (cert, mode, field) in cases {
         let mut cert = cert.clone();
         let mut row = cert
             .rules
@@ -214,7 +247,9 @@ fn literal_typing_and_reductions_at_the_word_boundary() {
         let mut traces = vec![None; honest.len()];
         traces[consumer] = honest[consumer].take();
         let key = (Bus::NatBounded.index(), vec![id]);
-        let demand = collect_lookups(&m.vk, &traces)[&key];
+        let demand = *collect_lookups(&m.vk, &traces)
+            .get(&key)
+            .unwrap_or_else(|| panic!("{mode} omits the bounded-literal lookup"));
         assert_ne!(demand, F::ZERO);
         for extra in [0, 1] {
             let length = (bits + extra).div_ceil(24);
@@ -307,5 +342,56 @@ fn reverse_successor_replay_checks_the_word_limit_before_the_carry_chain() {
         *digits.last_mut().unwrap() = digit;
         let err = vlean_refcheck::check(&cert).unwrap_err().to_string();
         assert!(err.contains(expected), "{err}");
+    }
+}
+
+#[test]
+fn binary_result_replay_checks_the_word_limit_before_arithmetic() {
+    let mut cert = binary_literal_certificate();
+    let mut rows = std::collections::BTreeMap::new();
+    for r in &cert.rules {
+        if r.rule.starts_with("red-nat-")
+            && r.fields.contains_key("B")
+            && !r.rule.starts_with("red-nat-beq")
+            && !r.rule.starts_with("red-nat-ble")
+        {
+            rows.insert(r.rule.clone(), r.clone());
+        }
+    }
+    assert!(
+        rows.len() >= 18,
+        "missing arithmetic cases: {:?}",
+        rows.keys()
+    );
+    let store = &mut cert.stores.expressions;
+    let mut literal = store
+        .rows
+        .iter()
+        .find(|r| matches!(r.node.node, ExprNode::Nat { .. }))
+        .unwrap()
+        .clone();
+    literal.seq = store
+        .rows
+        .iter()
+        .filter(|r| r.tag == literal.tag)
+        .map(|r| r.seq)
+        .max()
+        .unwrap()
+        + 1;
+    let id = literal.id(store.providers).unwrap();
+    let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
+    let mut digits = vec![0; (bits / 24 + 1) as usize];
+    *digits.last_mut().unwrap() = 1 << (bits % 24);
+    literal.node.node = ExprNode::Nat { digits };
+    store.rows.push(literal);
+    for (mode, mut row) in rows {
+        row.fields.insert("e_prime".into(), Field::Integer(id));
+        cert.rules.push(row);
+        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(
+            error.contains("result exceeds numeral limit"),
+            "{mode}: {error}"
+        );
+        cert.rules.pop();
     }
 }
