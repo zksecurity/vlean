@@ -958,9 +958,9 @@ fn nested_containers_authenticate_constructor_names_across_imports() {
     use crate::air::Bus;
     use vlean_cert::NameComponent;
     let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
-    let renamed = source.replace(r#""pre":1,"str":"mk""#, r#""pre":0,"str":"mk""#);
+    let renamed = source.replace(r#""pre":1,"str":"mk""#, r#""pre":0,"str":"mkBox""#);
     assert_ne!(source, renamed);
-    let (plain, importer) = emit_with_importer(&renamed, &["Box", "mk", "Box.rec"]);
+    let (plain, importer) = emit_with_importer(&renamed, &["Box", "mkBox", "Box.rec"]);
     let m = Mutations::new();
     vlean_refcheck::check(&plain).unwrap();
     m.honest(&plain);
@@ -982,8 +982,8 @@ fn nested_containers_authenticate_constructor_names_across_imports() {
         m.honest(&cert);
         let id = slot_named(&cert, "Box.mk");
         let slot = &mut cert.slots.rows[id].node;
-        slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), "mk").unwrap());
-        slot.name_components = vec![NameComponent::Str("mk".into())];
+        slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), "mkBox").unwrap());
+        slot.name_components = vec![NameComponent::Str("mkBox".into())];
         for row in cert
             .rules
             .iter_mut()
