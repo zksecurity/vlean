@@ -11,6 +11,7 @@ use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_symmetric::Permutation;
 
 pub mod quotient;
+pub mod reserved;
 pub mod term;
 
 pub type Digest = [F; 8];

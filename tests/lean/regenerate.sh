@@ -8,6 +8,7 @@ lean tests/lean/PhaseA.lean -o tests/lean/PhaseA.olean
 "$exporter" PhaseA -- baseP baseProof polyId deltaId letId idProof useAxiom propAlias throughDelta throughLet > tests/lean/PhaseA.ndjson
 lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Excluded -- hiddenLiteral > tests/lean/Excluded.ndjson
+"$exporter" Init -- optParam autoParam outParam semiOutParam eagerReduce > tests/lean/KernelNames.ndjson
 "$exporter" Init -- id Function.comp Function.const Eq.symm Eq.trans > tests/lean/InitSelected.ndjson
 "$exporter" Init -- OrElse.recOn HAnd.noConfusionType Std.Rci.size.eq_1 compareLex.eq_1 > tests/lean/InitRecorderFailures.ndjson
 "$exporter" Init -- Vector.attach_mk > tests/lean/VectorAttach.ndjson
