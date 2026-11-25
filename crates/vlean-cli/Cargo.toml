@@ -20,3 +20,10 @@ vlean-plan = { path = "../vlean-plan" }
 
 [dev-dependencies]
 vlean-hash = { path = "../vlean-hash" }
+
+vlean-spike = { path = "../vlean-spike" }
+vlean-join = { path = "../vlean-join" }
+vlean-cert = { path = "../vlean-cert" }
+vlean-refcheck = { path = "../vlean-refcheck" }
+vlean-link = { path = "../vlean-link" }
+vlean-circuit = { path = "../vlean-circuit" }

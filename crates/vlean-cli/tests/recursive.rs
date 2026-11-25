@@ -7,7 +7,7 @@ use p3_field::PrimeCharacteristicRing;
 use std::{
     fs::{self, File},
     io::{BufReader, ErrorKind},
-    os::fd::AsRawFd,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -31,7 +31,7 @@ fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
         String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
     );
-    Ok(String::from_utf8(o.stdout)?)
+    Ok(String::from_utf8(o.stderr)?)
 }
 
 fn fresh_run(target: &Path) -> Result<PathBuf> {
@@ -141,22 +141,9 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
 fn verify_and_resume_phase_a() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/PhaseA.ndjson");
-    let records = dir.join("tests/data/phase-a.ndjson");
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dir.join("../../target"));
-    for fixture in [&input, &records] {
-        ensure!(fixture.is_file(), "missing workflow fixture {fixture:?}");
-    }
-    // Cargo supplies the planner. Pin its inode for all three CLI invocations.
-    // The verifier is the library linked into this test executable.
-    let planner =
-        File::open(env!("CARGO_BIN_EXE_vlean-plan")).wrap_err("open Cargo-built planner")?;
-    let binary = PathBuf::from(format!(
-        "/proc/{}/fd/{}",
-        std::process::id(),
-        planner.as_raw_fd()
-    ));
+    let target = dir.join("../../target/cli/step6");
+    fs::create_dir_all(&target)?;
+    let binary = Path::new(env!("CARGO_BIN_EXE_vlean"));
     let scope = Command::new("systemd-run")
         .args([
             "--scope",
@@ -176,21 +163,10 @@ fn verify_and_resume_phase_a() -> Result<()> {
     );
     let run = fresh_run(&target)?;
     eprintln!("PhaseA workflow artifacts: {}", run.display());
-    let cli = |args: &[&Path]| cli(&binary, args);
     let p = Path::new;
-    cli(&[
-        p("plan"),
-        &input,
-        &run,
-        p("--strict"),
-        p("--rows"),
-        p("65"),
-        p("--memory-mib"),
-        p("10240"),
-        p("--coverage"),
-        &records,
-    ])?;
-    cli(&[p("run"), &input, &run])?;
+    let publication = run.join("phase.vlean");
+    let prove = || cli(binary, &[p("prove"), &input, p("--work-dir"), &run, p("--rows"), p("65"), p("-o"), &publication]);
+    prove()?;
     let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
     let readproof = || fs::read(run.join("final.proof"));
     assert!(m.batches.len() >= 3);
@@ -345,12 +321,10 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let other = other_key(&run, &plan)?;
     assert!(reject(&policy, &w, &other).contains("root STARK"));
     fs::rename(&left_path, run.join("withheld-join.proof"))?;
-    let report = cli(&[p("run"), &input, &run])?;
+    let report = prove()?;
     let created = report
         .lines()
-        .map(serde_json::from_str::<serde_json::Value>)
-        .collect::<Result<Vec<_>, _>>()?
-        .into_iter()
+        .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
     assert_eq!(created.len(), 1);
@@ -365,27 +339,22 @@ fn verify_and_resume_phase_a() -> Result<()> {
 #[ignore = "production split K, Link, Join and Rearrange proofs"]
 fn judgment_split_e2e() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let input = dir.join("../../tests/lean/PhaseA.ndjson");
-    let records = dir.join("tests/data/phase-a.ndjson");
-    let target = dir.join("../../target/g-run/g3");
+    let input = dir.join("../../tests/lean/IdProof.ndjson");
+    let target = dir.join("../../target/cli/step6");
     fs::create_dir_all(&target)?;
     let run = fresh_run(&target)?;
-    let bin = Path::new(env!("CARGO_BIN_EXE_vlean-plan"));
-    cli(
-        bin,
-        &[
-            Path::new("plan"),
-            &input,
-            &run,
-            Path::new("--coverage"),
-            &records,
-            Path::new("--strict"),
-            Path::new("--rows"),
-            Path::new("12"),
-            Path::new("--name"),
-            Path::new("idProof"),
-        ],
-    )?;
+    let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
+    let p = Path::new;
+    let publication = run.join("split.vlean");
+    let args = [p("prove"), &input, p("--work-dir"), &run, p("--rows"), p("12"), p("-o"), &publication];
+    // Interrupt the production pipeline immediately after certificate zero.
+    let wrapper = run.join("systemd-run");
+    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = certificate:1 ]; then exit 75; fi\nexec /usr/bin/systemd-run \"$@\"\n")?;
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+    let path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths(std::iter::once(run.clone()).chain(std::env::split_paths(&path)))?;
+    let interrupted = Command::new(bin).args(args).env("PATH", path).output()?;
+    ensure!(!interrupted.status.success() && String::from_utf8_lossy(&interrupted.stderr).contains("certificate worker 1"), "unexpected interruption: {}", String::from_utf8_lossy(&interrupted.stderr));
     let plan: Plan = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
     ensure!(
         plan.pieces.len() > 1 && plan.prunes.len() == 1,
@@ -395,23 +364,6 @@ fn judgment_split_e2e() -> Result<()> {
         plan.manifest.before_root == h::to_u32s(&h::empty()),
         "strict E"
     );
-    // Stop after the first completed certificate job. The full run must authenticate and reuse it.
-    let interrupted = Command::new("systemd-run")
-        .args([
-            "--scope",
-            "-q",
-            "-p",
-            "MemoryMax=10240M",
-            "-p",
-            "MemorySwapMax=0",
-        ])
-        .arg(bin)
-        .arg("worker")
-        .arg(&input)
-        .arg(&run)
-        .args(["certificate", "0"])
-        .status()?;
-    ensure!(interrupted.success(), "initial certificate worker");
     // A valid producer certificate from a different job cannot be resumed as piece one.
     let expected = vlean_refcheck::check(
         plan.pieces[&1]
@@ -431,7 +383,7 @@ fn judgment_split_e2e() -> Result<()> {
         .as_ref()
         .expect("PhaseA embeds its pieces")
         .write(File::create(&stale)?, vlean_cert::Format::Bincode)?;
-    let output = cli(bin, &[Path::new("run"), &input, &run])?;
+    let output = cli(bin, &args)?;
     fs::write(run.join("jobs.log"), &output)?;
     ensure!(
         output
