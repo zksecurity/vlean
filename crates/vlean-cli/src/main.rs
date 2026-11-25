@@ -22,7 +22,19 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
-    /// Plan all admission units. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
+    /// Judge a proof against theorems in comparator.json. Checks statement identity, the kernel proof from the empty accumulator and permitted axioms. Builds only the unsandboxed challenge. Definition holes and external checkers are unsupported. Exit 0 on acceptance, 1 on rejection or build failure, 2 if unable to start.
+    Comparator {
+        /// Claim containing an opening for each configured theorem.
+        #[arg(long)]
+        claim: PathBuf,
+        /// Lake comparator configuration: challenge_module, solution_module, theorem_names and permitted_axioms.
+        #[arg(long, default_value = "comparator.json", value_name = "FILE")]
+        config: PathBuf,
+        /// Trust this export as the challenge instead of building the project.
+        #[arg(long, value_name = "FILE")]
+        challenge_from_export: Option<PathBuf>,
+    },
+    /// Plan all declarations. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
     Plan(Planning),
     /// Prove all new declarations. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
     Prove {
@@ -149,6 +161,7 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
+    let comparator = matches!(cli.command, Command::Comparator { .. });
     let worker = matches!(cli.command, Command::Worker { .. });
     let (prereq, verify) = match &cli.command {
         Command::Aggregate {
@@ -179,6 +192,14 @@ fn main() -> ExitCode {
         }
         Command::Plan(p) => (
             inputs(std::iter::once(&p.export).chain(&p.initial).chain(&p.base)),
+            false,
+        ),
+        Command::Comparator {
+            claim,
+            config,
+            challenge_from_export,
+        } => (
+            inputs([claim, config].into_iter().chain(challenge_from_export)),
             false,
         ),
         Command::Worker { .. } => (Ok(()), false),
@@ -232,7 +253,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e:#}");
-            if verify {
+            if verify || (comparator && !e.is::<vlean_cli::StartupError>()) {
                 println!(
                     "{}",
                     if json {
@@ -270,6 +291,38 @@ fn run(cli: Cli) -> Result<()> {
         );
     }
     match cli.command {
+        Command::Comparator {
+            claim,
+            config,
+            challenge_from_export,
+        } => {
+            let config =
+                vlean_cli::comparator::Config::read(&config).wrap_err(vlean_cli::StartupError)?;
+            let data = if let Some(path) = challenge_from_export {
+                vlean_verify::Export::read(std::io::BufReader::new(
+                    wire::open_input(&path).wrap_err(vlean_cli::StartupError)?,
+                ))
+                .wrap_err_with(|| format!("read {path:?}"))?
+            } else {
+                eprintln!("Challenge build sandbox: disabled");
+                let names = config
+                    .theorem_names
+                    .iter()
+                    .chain(&config.permitted_axioms)
+                    .map(|s| s.parse())
+                    .collect::<Result<Vec<_>>>()?;
+                vlean_cli::export_module(Path::new("."), &config.challenge_module.parse()?, &names)?
+            };
+            let lines = vlean_cli::comparator::compare(&data, &config, &claim)?;
+            if cli.json {
+                println!(r#"{{"result":"accepted"}}"#);
+            } else {
+                for line in lines {
+                    println!("{line}");
+                }
+                println!("Result: accepted");
+            }
+        }
         Command::Aggregate {
             first,
             second,

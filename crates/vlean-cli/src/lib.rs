@@ -88,3 +88,5 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         names.iter().map(ExportName::spelling).collect::<Vec<_>>()
     )
 }
+
+pub mod comparator;

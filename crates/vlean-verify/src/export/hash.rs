@@ -420,3 +420,21 @@ mod tests {
         Ok(())
     }
 }
+
+impl Export {
+    pub fn challenge_theorem(&self, name: &ExportName) -> Result<(Hex, Hex)> {
+        let ai = self.theorem(name.digest)?;
+        Ok((ai.address.into(), ai.info.into()))
+    }
+    pub fn permitted_axiom(&self, name: &ExportName) -> Result<Hex> {
+        Ok(self.axiom(name.digest)?.into())
+    }
+    pub fn axiom_label(&self, address: Hex) -> Option<String> {
+        self.display_names.iter().find_map(|(label, names)| {
+            names
+                .iter()
+                .any(|&n| self.is_axiom(n) && self.axiom(n).ok() == Some(address.digest()))
+                .then(|| label.clone())
+        })
+    }
+}

@@ -2430,7 +2430,7 @@ vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
 vlean verify CLAIM [--initial FILE] [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
 vlean verify CLAIM --strict-publication PUB --export FILE [address and axiom options] [--base FILE]... [--json]
-vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--base FILE]... [--json]
+vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
 
 All commands accept `--json`. With this flag the result is one UTF-8 JSON object followed by LF on stdout.
@@ -2670,7 +2670,7 @@ and type digest (including the addressed statement closure) determine a theorem 
 challenge_module and solution_module, a nonempty theorem_names string array, and an explicit permitted_axioms
 string array (possibly empty). Accept omitted or empty definition_names. Nonempty definition_names is an unsupported request (2).
 Read but never build solution_module. Unsupported checker requests (nonempty external_kernels,
-enable_nanoda=true or `--paranoid`) are startup errors (2). The options `--solution-from-export` and `--inadvisably-no-sandbox` are unavailable. On every run report `Challenge build sandbox:
+enable_nanoda=true or `--paranoid`) are startup errors (2). The options `--solution-from-export` and `--inadvisably-no-sandbox` are unavailable. On every build report `Challenge build sandbox:
 disabled` on stderr.
 
 1. Validate configuration and required files/tools. For a build require the project's `lake-manifest.json`. A
@@ -2681,8 +2681,7 @@ disabled` on stderr.
 3. Require each target to be a theorem and each allowed name to resolve to an axiom in that export. Compute
    theorem address and info and the set of allowed axiom addresses locally.
 4. Verify the entire claim as above, requiring P = E. For every named theorem require an opening with that exact
-   address and info. Enforce the challenge allowlist on all openings, including the empty-list case. Any
-   rejection exits 1. Print `Result: accepted` or `Result: rejected`, or the single JSON field `result` with
+   address and info. Enforce the challenge allowlist on all openings, including the empty-list case. A missing or wrong-kind challenge declaration and any other rejection exit 1. Human acceptance lists each theorem name, address and opening axiom names before the verdict. Rejection identifies the failed check on stderr. Print `Result: accepted` or `Result: rejected`, or the single JSON field `result` with
    that value. Acceptance exits 0.
 
 The verdict preserves kernel-level statement identity modulo section 6.2’s erasure of binder names, binder info,
