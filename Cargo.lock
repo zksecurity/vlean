@@ -2525,6 +2525,7 @@ dependencies = [
  "vlean-import",
  "vlean-join",
  "vlean-spike",
+ "vlean-trace",
 ]
 
 [[package]]

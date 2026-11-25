@@ -13,6 +13,8 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
+mod metadata;
+pub use metadata::{check_parameters, quotient_parameters, Metadata};
 pub mod report;
 
 #[derive(Deserialize, Default)]
@@ -82,6 +84,8 @@ pub struct BinderPart {
 }
 #[derive(Deserialize)]
 pub struct LetPart {
+    #[serde(default)]
+    pub nondep: bool,
     #[serde(rename = "type")]
     pub ty: u32,
     pub value: u32,
@@ -171,6 +175,8 @@ pub struct IndVal {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CtorVal {
+    pub level_params: Vec<u32>,
+    pub is_unsafe: bool,
     pub name: u32,
     #[serde(rename = "type")]
     pub ty: u32,
@@ -182,6 +188,7 @@ pub struct CtorVal {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecVal {
+    pub is_unsafe: bool,
     pub name: u32,
     pub level_params: Vec<u32>,
     #[serde(rename = "type")]
@@ -304,6 +311,7 @@ pub struct Skipped {
 
 #[derive(Default)]
 pub struct Import {
+    metadata: Metadata,
     pub meta: Option<serde_json::Value>,
     pub names: Vec<NameNode>,
     pub levels: Vec<LevelNode>,
@@ -397,6 +405,8 @@ impl Import {
         let l: Line =
             serde_json::from_str(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
         let fmt = |m: &str| ImportError::Format(0, m.to_string());
+        self.metadata.observe(&l).map_err(fmt)?;
+        check_parameters(&l, &self.names).map_err(fmt)?;
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
             if v != "3.1.0" {

@@ -133,6 +133,7 @@ impl Export {
         s.names.insert(0, h::name_anon());
         let mut display = HashMap::from([(0, String::new())]);
         let mut header = false;
+        let mut has_metadata = false;
         for line in reader.lines() {
             let line = line?;
             if line.trim().is_empty() {
@@ -202,6 +203,11 @@ impl Export {
                     );
                 }
                 "il" | "ie" => {
+                    ensure!(
+                        row.pointer("/letE/nondep") != Some(&Value::Bool(true)),
+                        "noncanonical let nondep flag"
+                    );
+                    has_metadata |= key == "ie" && row.get("mdata").is_some();
                     let id = num(v)?;
                     ensure!(key == "ie" || id != 0, "level zero redefined");
                     let table = if key == "ie" {
@@ -215,6 +221,37 @@ impl Export {
                     );
                 }
                 _ => {
+                    let check_params = |v: &Value| -> Result<()> {
+                        let params = numbers(&v["levelParams"])?;
+                        let mut seen = HashSet::new();
+                        for p in params {
+                            ensure!(seen.insert(s.name(p)?), "duplicate universe parameter");
+                        }
+                        Ok(())
+                    };
+                    if key == "inductive" {
+                        for group in ["types", "ctors", "recs"] {
+                            for member in array(&v[group])? {
+                                check_params(member)?;
+                            }
+                        }
+                    } else {
+                        check_params(v)?;
+                        if key == "quot" {
+                            let expected = vlean_import::quotient_parameters(string(&v["kind"])?);
+                            let params = numbers(&v["levelParams"])?;
+                            ensure!(
+                                params.len() == expected.len(),
+                                "quotient universe parameters"
+                            );
+                            for (p, part) in params.into_iter().zip(expected) {
+                                ensure!(
+                                    s.name(p)? == h::name_str(&h::name_anon(), part)?,
+                                    "quotient universe parameters"
+                                );
+                            }
+                        }
+                    }
                     let index = s.declarations.len();
                     if key == "inductive" {
                         let types = array(&v["types"])?;
@@ -227,6 +264,8 @@ impl Export {
                             "inconsistent mutual block parameters"
                         );
                         constructor_records(v)?;
+                        let block: vlean_import::InductiveDecl = serde_json::from_value(v.clone())?;
+                        block.check_layout().map_err(|e| eyre!(e))?;
                         let mut expected = HashMap::new();
                         for (i, t) in types.iter().enumerate() {
                             let name = s.name(num(&t["name"])?)?;
@@ -263,6 +302,27 @@ impl Export {
             }
         }
         ensure!(header, "missing export header");
+        if has_metadata {
+            // Rows are stored by ID and may occur out of order in the file.
+            let mut terms: Vec<_> = s.expressions.iter().collect();
+            terms.sort_unstable_by_key(|(id, _)| **id);
+            let mut metadata = vlean_import::Metadata::default();
+            for (_, row) in terms {
+                metadata
+                    .observe(&vlean_import::parse_line(row)?)
+                    .map_err(|e| eyre!(e))?;
+            }
+            for (kind, value) in &s.declarations {
+                let mut row = serde_json::json!({(kind): value});
+                // Statement-only exports may omit the existential proof witness.
+                if kind == "thm" && value.get("value").is_none() {
+                    row[kind]["value"] = value["type"].clone();
+                }
+                metadata
+                    .observe(&serde_json::from_value(row)?)
+                    .map_err(|e| eyre!(e))?;
+            }
+        }
         for (id, spelling) in display {
             let digest = s.name(id)?;
             if s.by_name.contains_key(&digest) {

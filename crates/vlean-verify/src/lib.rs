@@ -438,3 +438,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod metadata_tests;

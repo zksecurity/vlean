@@ -191,9 +191,6 @@ pub struct Env {
     pub prims: Prims,
     /// Whether the four quotient constants are installed (`is_quot_initialized`).
     pub quot_initialized: bool,
-    /// Constants whose exported type contains `mdata`, which the store erases. The kernel's
-    /// expression equality does not, so fixed-type comparisons reject these.
-    pub types_with_mdata: std::collections::HashSet<N>,
 }
 
 impl Env {
@@ -257,9 +254,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
     // export index -> arena id
     let mut lv: Vec<L> = vec![crate::level::ZERO];
     let mut ex: Vec<E> = vec![];
-    // export index -> whether the expression contains `mdata`
-    let mut md: Vec<u32> = vec![];
-    let mut types_with_mdata = std::collections::HashSet::new();
+    let mut metadata = vlean_import::Metadata::default();
     let mut decls = vec![];
     let set = |v: &mut Vec<u32>, i: u32, x: u32| {
         let i = i as usize;
@@ -274,6 +269,10 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             continue;
         }
         let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
+        vlean_import::check_parameters(&l, &names).map_err(|e| format!("line {lineno}: {e}"))?;
+        metadata
+            .observe(&l)
+            .map_err(|e| format!("line {lineno}: {e}"))?;
         let ln = |v: &Vec<u32>, i: u32| v[i as usize];
         if l.meta.is_some() {
             continue;
@@ -306,21 +305,6 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             let id = store.levels.mk(node);
             set(&mut lv, i, id);
         } else if let Some(i) = l.ie {
-            let children = if let Some(a) = &l.app {
-                vec![a.f, a.arg]
-            } else if let Some(b) = &l.lam {
-                vec![b.ty, b.body]
-            } else if let Some(b) = &l.forall_e {
-                vec![b.ty, b.body]
-            } else if let Some(b) = &l.let_e {
-                vec![b.ty, b.value, b.body]
-            } else if let Some(p) = &l.proj {
-                vec![p.e]
-            } else {
-                vec![]
-            };
-            let has = l.mdata.is_some() || children.iter().any(|&c| md[c as usize] == 1);
-            set(&mut md, i, u32::from(has));
             let e = |x: u32| ex[x as usize];
             let node = if let Some(x) = l.bvar {
                 ExprNode::BVar(x as u32)
@@ -360,35 +344,10 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             set(&mut ex, i, id);
         } else {
             let e = |x: u32| ex[x as usize];
-            let mut note = |name: N, ty: u32| {
-                if md[ty as usize] == 1 {
-                    types_with_mdata.insert(name);
-                }
-            };
-            for (name, ty) in [
-                l.axiom.as_ref().map(|d| (d.name, d.ty)),
-                l.def.as_ref().map(|d| (d.name, d.ty)),
-                l.thm.as_ref().map(|d| (d.name, d.ty)),
-                l.opaque.as_ref().map(|d| (d.name, d.ty)),
-                l.quot.as_ref().map(|d| (d.name, d.ty)),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                note(name, ty);
-            }
-            if let Some(d) = &l.inductive {
-                for t in &d.types {
-                    note(t.name, t.ty);
-                }
-                for c in &d.ctors {
-                    note(c.name, c.ty);
-                }
-                for r in &d.recs {
-                    note(r.name, r.ty);
-                }
-            }
             if let Some(d) = l.axiom {
+                if d.is_unsafe {
+                    continue;
+                }
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
                     lparams: d.level_params,
@@ -421,6 +380,9 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                     kind: ConstKind::Thm { value: e(d.value) },
                 }));
             } else if let Some(d) = l.opaque {
+                if d.is_unsafe {
+                    continue;
+                }
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
                     lparams: d.level_params,
@@ -442,6 +404,9 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                     kind: ConstKind::Quot(k),
                 }));
             } else if let Some(d) = l.inductive {
+                if d.types.iter().any(|t| t.is_unsafe) {
+                    continue;
+                }
                 decls.push(inductive(d, &ex)?);
             }
         }
@@ -452,7 +417,6 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
         names,
         prims: Prims::default(),
         quot_initialized: false,
-        types_with_mdata,
     };
     env.prims = prims(&env);
     Ok((env, decls))

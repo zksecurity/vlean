@@ -2170,7 +2170,7 @@ impl TypeChecker<'_> {
         let a_prop = st.pi(b1, prop);
         let a_a_prop = st.pi(b0, a_prop);
         let expected = st.pi(sort_u, a_a_prop);
-        if expected != info.ty || self.env.types_with_mdata.contains(&eq) {
+        if expected != info.ty {
             return err("failed to initialize quot module, 'Eq' has an expected type");
         }
         let Some(refl) = self.env.get(ctors[0]).cloned() else {
@@ -2189,7 +2189,7 @@ impl TypeChecker<'_> {
         let body = st.apps(eq_v, &[b1, b0, b0]);
         let a_body = st.pi(b0, body);
         let expected = st.pi(sort_v, a_body);
-        if expected != refl.ty || self.env.types_with_mdata.contains(&ctors[0]) {
+        if expected != refl.ty {
             return err(
                 "failed to initialize quot module, unexpected type for 'Eq' type constructor",
             );
@@ -2303,7 +2303,7 @@ impl TypeChecker<'_> {
                 st.pi(sort_u, r)
             }
         };
-        if expected != c.ty || self.env.types_with_mdata.contains(&c.name) {
+        if expected != c.ty {
             return err("quotient constant has an unexpected type");
         }
         Ok(())

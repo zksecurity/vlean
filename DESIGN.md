@@ -333,7 +333,7 @@ address of an inductive block.) No serialisation format exists.
 Addressing is syntactic. Neither terms nor universe levels are normalised before hashing, so an
 address is that of the declaration exactly as exported. A constant node hashes the address of
 its declaration and the digest of its level list, so a term binds the addresses of everything it
-mentions. Binder names and binder info are dropped; metadata nodes are stripped at import.
+mentions. Binder names and binder info are dropped; permitted metadata wrappers are stripped after the position check in `docs/hashing.md` section 4.
 Universe parameters are positional. Declaration digests require closed terms; section 8.14
 extends hashing to judgment operands.
 

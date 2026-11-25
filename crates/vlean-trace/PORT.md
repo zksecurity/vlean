@@ -38,9 +38,8 @@ operations outside the base catalogue.
   in dependency order (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind`, after `Eq`), which is the
   order Lean exports them in. Quotient reduction is enabled only while all four names hold
   quotient constants of their kinds, and a failed quotient record is not added.
-- `mdata` nodes are erased at load. The loader records which constants have `mdata` in their
-  exported type; the fixed-type comparisons for `Eq`, `Eq.refl` and the quotient constants reject
-  those, as the kernel's expression equality would.
+- The loader validates metadata positions before erasure under the shared export rule in
+  `docs/hashing.md` section 4.
 - The type checker's caches live for one declaration, as in C++, and every term built while checking
   a declaration is discarded afterwards (`Store::rollback`).
 - `Options::unfold_theorems = false` makes theorems opaque (vlean's decision 6); the official kernel

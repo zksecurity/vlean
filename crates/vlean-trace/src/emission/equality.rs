@@ -904,7 +904,6 @@ mod tests {
             names: vec![],
             prims: Default::default(),
             quot_initialized: false,
-            types_with_mdata: Default::default(),
         };
         let zero = env.store.sort(0);
         let one = env.store.levels.succ(0);

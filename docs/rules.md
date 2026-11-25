@@ -2942,7 +2942,7 @@ rule of the theory and vlean needs none.
 | `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
-| `mdata` | stripped at import |
+| `mdata` | permitted wrappers erased after the export position check (hashing section 4) |
 
 Every kernel step without a rule here is search, or is one of the uncovered steps of section 13.
 lean4lean's `IsDefEq` constructors map as follows: `bvar` to `check-fvar`; `symm` to `defeq-symm`;
