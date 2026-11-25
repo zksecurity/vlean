@@ -2645,15 +2645,11 @@ actual counts after replay. If the projection consumes at least half the memory
 available above the fixed reserve, construct the K traces with one reusable local
 verifying key and check the reserve against their actual padded cells; bisect a
 group that fails this check. K workers check actual cells before proving every fresh
-certificate. These are empirical working-set reserves. The 10,240 MiB default admits
-up to 79,953,920 actual padded cells. A 607,207-row allowance produced a batch whose K
-reached the 10 GiB limit, while 250,000-row batches proved at about 7.6 GiB
-([batch report](docs/reports/greedy-init-s2/report.md)). An actual K proof remains the
-calibration of the reserve for the table mix of its piece. Across the three hard
-Init cut plans proved from E the K scope peak minus the estimate ranged from −1,661 to
-+786 MiB; unit 3949, at 130,460,776
-padded cells, peaked at 14,206.5 MiB against 15,634.7 MiB predicted
-([calibration](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration)).
+certificate. The 10,240 MiB default admits up to
+79,953,920 actual padded cells. These reserves are empirical: unit 3949 proves
+inside that limit when run directly, although its 88,126,700 padded cells
+exceed the planner's cutoff (section 13, question 19).
+[Unit costs](docs/reports/proof-optimization/README.md#phase-d-kernel-circuit)
 
 **Packing.** Ready units are placed in dependency order. Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
