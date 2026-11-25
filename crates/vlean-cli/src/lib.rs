@@ -96,8 +96,8 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         ensure!(
             data.contains_declaration(name),
             "declaration {:?} is missing from the export of module {:?}",
-            name.spelling(),
-            module.spelling()
+            name.input(),
+            module.input()
         );
     }
     Ok(data)

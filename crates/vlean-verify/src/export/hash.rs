@@ -5,11 +5,13 @@ use super::*;
 pub struct ExportName {
     digest: Digest,
     spelling: String,
+    input: String,
 }
 
 impl std::str::FromStr for ExportName {
     type Err = eyre::Report;
-    fn from_str(mut rest: &str) -> Result<Self> {
+    fn from_str(input: &str) -> Result<Self> {
+        let mut rest = input;
         let mut digest = h::name_anon();
         let mut components = Vec::new();
         loop {
@@ -48,11 +50,16 @@ impl std::str::FromStr for ExportName {
         Ok(Self {
             digest,
             spelling: components.join("."),
+            input: input.to_owned(),
         })
     }
 }
 
 impl ExportName {
+    /// Name as supplied by the caller, for diagnostics.
+    pub fn input(&self) -> &str {
+        &self.input
+    }
     /// Lean name literal for the bundled exporter's command line.
     pub fn spelling(&self) -> &str {
         &self.spelling
@@ -85,7 +92,7 @@ impl DeclarationIndex<'_> {
         ensure!(
             resolver.export.by_name.contains_key(&name.digest),
             "unknown declaration name {:?}",
-            name.spelling()
+            name.input()
         );
         let preimages = resolver.preimages(name.digest)?;
         let (address, info) = interface(&preimages)?;
