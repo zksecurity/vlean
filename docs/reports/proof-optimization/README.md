@@ -418,6 +418,13 @@ statement, and atomic rename always publishes a complete proof.
 | D | `9bcf70d` adds opt-in bounded pairs, validation and a failure-drain test. | The run lock, individual hard limits, aggregate hard limit, dependency barriers and final verification were checked. The live limit observation corrects an expired slice sample. [Scheduler review](../reviews/proof-optimization-step3-d.md). |
 | E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Subsequent commits affect test fixtures and reporting only. The end-to-end comparison below gives the individual runs. [Final review](../reviews/proof-optimization-step3-e.md). |
 
+The permanent mutation sweep uses two PhaseA fixtures and InitSelected. It
+checks eight expression-2 rows, two live rows each of inst-app, red-app and
+red-beta, an inst-app padding row and six positions from each range table.
+For each cell it tries the original value plus one, zero and 2^30 + 7, skipping
+unchanged values. Each attempted change must satisfy the local constraints
+and preserve the bus multiset exactly when its allow-list predicate holds.
+
 ## End-to-end comparison
 
 | Source and configuration | 3679 proof wall s | 3679 maximum KiB | PhaseA two batches wall s | PhaseA maximum KiB |

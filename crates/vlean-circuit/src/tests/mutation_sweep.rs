@@ -1,4 +1,6 @@
-//! Changing one row of a valid trace affects only its own and its predecessor's evaluation window.
+//! Sweep the two PhaseA fixtures and InitSelected: eight expression-2 rows, two live rows each
+//! of inst-app, red-app and red-beta, one inst-app padding row, and six positions per range table.
+//! Try the original value plus one, zero, and 2^30 + 7 in each cell, skipping unchanged values.
 use super::{emit, nested::Mutations, rule_rows, BATCHES, F};
 use crate::store::{APP, CONST, FVAR, LAM, PI};
 use p3_field::PrimeCharacteristicRing;
@@ -52,6 +54,7 @@ fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {
         "FVAR" => {
             matches!(col, 63..=110 | 120..=127 | 130..=135 | 138..=141 | 143 | 145..=147 | 149..=150 | 153..=154)
         }
+        // Padding disables kind and lookup gates; only unconditional products and flags still bind cells.
         "PAD" => {
             matches!(col, 1 | 3..=24 | 26..=61 | 63..=112 | 114..=115 | 117..=118 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154)
         }
@@ -97,7 +100,13 @@ fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
                     .iter()
                     .all(|&k| v[k] == F::ZERO)
             });
+            let allowed = active_exception(label, col, value, row(r))
+                || inactive_exception(label, col, row(r));
             if !local_ok {
+                assert!(
+                    !allowed,
+                    "local constraint rejects allowed {label} row {r} column {col} set to {value}"
+                );
                 continue;
             }
             for (windows, sign) in [(&before, -F::ONE), (&after, F::ONE)] {
@@ -111,13 +120,11 @@ fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
                     }
                 }
             }
-            if delta.values().all(|&c| c == F::ZERO) {
-                assert!(
-                    active_exception(label, col, value, row(r))
-                        || inactive_exception(label, col, row(r)),
-                    "unexpectedly free {label} row {r} column {col} set to {value}"
-                );
-            }
+            assert_eq!(
+                delta.values().all(|&count| count == F::ZERO),
+                allowed,
+                "bus balance for {label} row {r} column {col} set to {value}"
+            );
         }
     }
 }
