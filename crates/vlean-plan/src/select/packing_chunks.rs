@@ -1,7 +1,5 @@
 use super::{
-    fork_workers::{
-        memory_headroom_mib, wait_for_coordinator_threads, IndexedReply, Job, ProcessPool,
-    },
+    fork_workers::{wait_for_coordinator_threads, IndexedReply, Job, ProcessPool},
     measure_boundary, on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit,
     WorkerLimit,
 };
@@ -256,10 +254,10 @@ fn run_workers(
     mut pool: ProcessPool<Reply>,
     chunks: &[Chunk<'_>],
     results: &mut [Option<PackedChunk>],
+    limit: WorkerLimit,
     validate: impl Fn(usize, &PackedChunk) -> Result<()>,
 ) -> Result<()> {
-    use super::fork_workers::{Completion, Worker};
-    use std::sync::mpsc::RecvTimeoutError;
+    use super::fork_workers::{Completion, PoolEvent, Worker};
 
     fn retry(index: usize, error: &eyre::Report) {
         eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
@@ -272,7 +270,7 @@ fn run_workers(
         retry(index, &error);
         worker.terminate();
         live -= 1;
-        eprintln!("packing pool now has {live} live workers");
+        limit.report_for("packing", live, "worker retired");
     };
     let mut submit = |worker: &mut Worker| {
         let Some(index) = jobs.next() else {
@@ -287,7 +285,6 @@ fn run_workers(
         worker.job = Some(Job {
             index,
             start: Instant::now(),
-            mib: 0,
         });
         Ok(true)
     };
@@ -298,31 +295,18 @@ fn run_workers(
         }
     }
     while active > 0 {
-        let event = match pool.complete.recv_timeout(Duration::from_secs(2)) {
-            Ok(event) => event,
-            Err(RecvTimeoutError::Timeout) => {
-                let Some((slot, index)) =
-                    pool.workers.iter().enumerate().find_map(|(slot, worker)| {
-                        worker
-                            .job
-                            .as_ref()
-                            .filter(|_| worker.is_stopped())
-                            .map(|job| (slot, job.index))
-                    })
-                else {
-                    continue;
-                };
-                Completion {
-                    slot,
-                    index,
-                    end: Instant::now(),
-                    reply: Err(eyre!("packing worker stopped")),
-                }
-            }
-            Err(RecvTimeoutError::Disconnected) => {
+        let event = match pool.wait(|_| true) {
+            Ok(PoolEvent::Reply(event)) => event,
+            Ok(PoolEvent::Stopped { slot, index }) => Completion::stopped(slot, index),
+            Ok(PoolEvent::Idle) => continue,
+            Err(error) => {
                 for worker in &mut pool.workers {
                     if let Some(job) = worker.job.take() {
-                        retire(worker, job.index, eyre!("packing worker disconnected"));
+                        retire(
+                            worker,
+                            job.index,
+                            eyre!("packing worker disconnected: {error}"),
+                        );
                     }
                 }
                 break;
@@ -385,33 +369,14 @@ pub(super) fn pack_selected(
     let jobs = chunks.iter().filter(|c| !c.oversized).count();
     let mut workers = 0;
     if let (Some(limit), Some(src)) = (limit.filter(|_| jobs > 1), source.as_deref_mut()) {
-        let mut count = jobs.min(limit.requested);
-        let mut reason = String::from("packing chunk count");
+        // Allow for trace scratch and private export pages when a worker rewinds.
+        let reserve = (256 + budget.recording_limit().div_ceil(128)).max(512);
+        let (mut count, mut reason) = limit.bounded_count(
+            jobs,
+            export_private_mib.map(|export| reserve.saturating_add(export)),
+            "packing chunk count",
+        );
         let mut reported = false;
-        if count > 1 {
-            // A 60k-row NatArithmetic packing probe used 426 MiB private
-            // including the export and model. Reserve 8 KiB per permitted
-            // rule row plus 256 MiB, with a 512 MiB minimum. Also allow
-            // for private export pages when a worker rewinds its prefix.
-            let reserve = (256 + budget.recording_limit().div_ceil(128)).max(512);
-            match (export_private_mib, memory_headroom_mib()) {
-                (Some(export), Ok(headroom)) => {
-                    let slots = (headroom / reserve.saturating_add(export)) as usize;
-                    if slots < count {
-                        count = slots;
-                        reason = format!("available memory for packing traces and export prefixes ({} MiB per worker)", reserve.saturating_add(export));
-                    }
-                }
-                (_, Err(error)) => {
-                    count = 1;
-                    reason = format!("cannot read packing memory headroom: {error}");
-                }
-                (None, Ok(_)) => {
-                    count = 1;
-                    reason = "cannot measure private export memory".into();
-                }
-            }
-        }
         if count > 1 && !wait_for_coordinator_threads() {
             count = 1;
             reason = "cannot verify a single-threaded packing coordinator".into();
@@ -427,7 +392,7 @@ pub(super) fn pack_selected(
             }) {
                 Ok(pool) => {
                     workers = count;
-                    run_workers(pool, chunks, &mut results, |index, packed| {
+                    run_workers(pool, chunks, &mut results, limit, |index, packed| {
                         validate_chunk(&chunks[index], packed, units, singletons, budget)
                     })?;
                 }

@@ -134,7 +134,6 @@ fn serve<R: IndexedReply>(
 
 pub(super) struct Job {
     pub(super) index: usize,
-    pub(super) mib: u64,
     pub(super) start: Instant,
 }
 
@@ -246,14 +245,10 @@ impl Worker {
         })
     }
 
-    pub(super) fn signal(&self, signal: libc::c_int) {
-        if let Some(pid) = self.pid {
-            unsafe { libc::kill(pid, signal) };
-        }
-    }
-
     pub(super) fn terminate(&mut self) {
-        self.signal(libc::SIGKILL);
+        if let Some(pid) = self.pid {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
         // Wake the bridge independently of child exit and of any partial reply.
         let _ = self.socket.shutdown(Shutdown::Both);
         self.dispatch.take();
@@ -342,7 +337,46 @@ impl<R: IndexedReply> ProcessPool<R> {
     }
 }
 
+pub(super) enum PoolEvent<R> {
+    Reply(Completion<R>),
+    Stopped { slot: usize, index: usize },
+    Idle,
+}
+
+impl<R> Completion<R> {
+    pub(super) fn stopped(slot: usize, index: usize) -> Self {
+        Self {
+            slot,
+            index,
+            end: Instant::now(),
+            reply: Err(eyre!("worker stopped during job {index}")),
+        }
+    }
+}
+
 impl<R> ProcessPool<R> {
+    // Jobs may be compute-bound for minutes. Check kernel stop state when
+    // the event stream is quiet without imposing a computation deadline.
+    pub(super) fn wait(&self, relevant: impl Fn(usize) -> bool) -> Result<PoolEvent<R>> {
+        match self.complete.recv_timeout(Duration::from_secs(2)) {
+            Ok(event) => Ok(PoolEvent::Reply(event)),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                for (slot, worker) in self.workers.iter().enumerate() {
+                    if let Some(job) = &worker.job {
+                        if relevant(job.index) && worker.is_stopped() {
+                            return Ok(PoolEvent::Stopped {
+                                slot,
+                                index: job.index,
+                            });
+                        }
+                    }
+                }
+                Ok(PoolEvent::Idle)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub(super) fn stop(&mut self) {
         for worker in &mut self.workers {
             worker.terminate();

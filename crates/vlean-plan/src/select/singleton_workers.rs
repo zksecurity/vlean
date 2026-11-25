@@ -1,7 +1,7 @@
 use super::cut_jobs::{self, CutPiece, CutQueueStats, CutTiming, PreparedCut};
 use super::fork_workers::{
-    memory_headroom_mib, send, wait_for_coordinator_threads, Completion, Job, ProcessPool,
-    WorkerUsage,
+    memory_headroom_mib, send, wait_for_coordinator_threads, Completion, Job, PoolEvent,
+    ProcessPool, WorkerUsage,
 };
 use super::{
     checked_boundary, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Words, Work,
@@ -132,6 +132,7 @@ pub(super) struct SingletonWorkers {
     distant_candidates: Vec<usize>,
     prefetched: Option<usize>,
     last_unit: Vec<usize>,
+    reservations: Vec<u64>,
     cursor: usize,
     next: usize,
     budget: Budget,
@@ -201,24 +202,10 @@ impl SingletonWorkers {
         } else {
             Vec::new()
         };
-        let mut count = limit.requested.min(candidates.len());
-        let mut reason = "candidate count";
-        if count > 1 {
-            let headroom = match memory_headroom_mib() {
-                Ok(headroom) => headroom,
-                Err(error) => {
-                    limit.report(1, &format!("cannot read memory headroom: {error}"));
-                    return None;
-                }
-            };
-            let slots = (headroom / WORKER_FLOOR_MIB) as usize;
-            if slots < count {
-                count = slots;
-                reason = "available memory for selection workers";
-            }
-        }
+        let (count, reason) =
+            limit.bounded_count(candidates.len(), Some(WORKER_FLOOR_MIB), "candidate count");
         if count <= 1 {
-            limit.report(1, reason);
+            limit.report(1, &reason);
             return None;
         }
 
@@ -303,6 +290,7 @@ impl SingletonWorkers {
             distant_candidates,
             prefetched: None,
             last_unit: vec![0; count],
+            reservations: vec![0; count],
             cursor: 0,
             next: 0,
             budget,
@@ -319,7 +307,7 @@ impl SingletonWorkers {
             replies: BTreeMap::new(),
         };
         if count < limit.requested {
-            limit.report(count, reason);
+            limit.report(count, &reason);
         }
         *startup += phase.elapsed();
         Some(this)
@@ -387,29 +375,12 @@ impl SingletonWorkers {
                 0
             };
             let wait = Instant::now();
-            let event = self.processes.complete.recv_timeout(Duration::from_secs(2));
+            let event = self.processes.wait(|index| index == id);
             self.stats.lookahead_idle += wait.elapsed() * idle as u32;
-            let event = match event {
-                Ok(event) => event,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    let stopped = self
-                        .processes
-                        .workers
-                        .iter()
-                        .enumerate()
-                        .find(|(_, worker)| {
-                            worker.job.as_ref().is_some_and(|job| job.index == id)
-                                && worker.is_stopped()
-                        });
-                    let Some((slot, _)) = stopped else { continue };
-                    Completion {
-                        slot,
-                        index: id,
-                        end: Instant::now(),
-                        reply: Err(eyre!("selection worker stopped during required job {id}")),
-                    }
-                }
-                Err(error) => return Err(error.into()),
+            let event = match event? {
+                PoolEvent::Reply(event) => event,
+                PoolEvent::Stopped { slot, index } => Completion::stopped(slot, index),
+                PoolEvent::Idle => continue,
             };
             self.completed(event);
             self.collect();
@@ -717,11 +688,8 @@ impl SingletonWorkers {
                     .report_for("selection", live, "worker dispatch failed");
                 continue;
             }
-            worker.job = Some(Job {
-                index: id,
-                mib,
-                start,
-            });
+            worker.job = Some(Job { index: id, start });
+            self.reservations[slot] = mib;
             self.last_unit[slot] = index;
             if job.is_cut() {
                 self.cuts.dispatched += 1;
@@ -741,7 +709,8 @@ impl SingletonWorkers {
         self.processes
             .workers
             .iter()
-            .filter_map(|w| w.job.as_ref().map(|job| job.mib))
+            .zip(&self.reservations)
+            .filter_map(|(worker, &mib)| worker.job.is_some().then_some(mib))
             .fold(0, u64::saturating_add)
     }
 
@@ -802,22 +771,18 @@ impl SingletonWorkers {
     }
 
     fn drain_for_cut(&mut self) {
-        let mut checked = Instant::now();
-        let deadline = checked + Duration::from_secs(120);
+        let deadline = Instant::now() + Duration::from_secs(120);
         while self
             .processes
             .workers
             .iter()
             .any(|worker| worker.job.is_some())
         {
-            match self.processes.complete.recv_timeout(Duration::from_secs(2)) {
-                Ok(event) => self.completed(event),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            match self.processes.wait(|_| true) {
+                Ok(PoolEvent::Reply(event)) => self.completed(event),
+                Ok(PoolEvent::Stopped { slot, .. }) => self.cancel_job(slot),
+                Ok(PoolEvent::Idle) => {}
                 Err(_) => break,
-            }
-            if checked.elapsed() >= Duration::from_secs(2) {
-                self.retire_jobs(|worker| worker.job.is_some() && worker.is_stopped());
-                checked = Instant::now();
             }
             if Instant::now() >= deadline {
                 // A stuck speculative probe must not hold an ordered cut forever.
@@ -835,8 +800,17 @@ impl SingletonWorkers {
     }
 
     fn cancel_job(&mut self, slot: usize) {
+        self.account_cancelled(slot);
         let worker = &mut self.processes.workers[slot];
-        let job = worker.job.take().expect("cancel active job");
+        worker.terminate();
+        worker.reap();
+        self.report_retirement("reclaimed speculative worker for coordinator work");
+    }
+
+    fn account_cancelled(&mut self, slot: usize) {
+        let Some(job) = self.processes.workers[slot].job.take() else {
+            return;
+        };
         self.replies.remove(&job.index);
         if SelectionJob::from_id(job.index).is_cut() {
             self.cuts.busy += job.start.elapsed();
@@ -845,9 +819,6 @@ impl SingletonWorkers {
             self.stats.busy += job.start.elapsed();
             self.stats.cancelled += 1;
         }
-        worker.terminate();
-        worker.reap();
-        self.report_retirement("reclaimed speculative worker for coordinator work");
     }
 
     fn report_retirement(&self, reason: &str) {
@@ -862,16 +833,8 @@ impl SingletonWorkers {
 
     pub(super) fn stop(&mut self) -> (SingletonQueueStats, CutQueueStats) {
         self.collect();
-        for worker in &mut self.processes.workers {
-            if let Some(job) = worker.job.take() {
-                if SelectionJob::from_id(job.index).is_cut() {
-                    self.cuts.busy += job.start.elapsed();
-                    self.cuts.cancelled += 1;
-                } else {
-                    self.stats.busy += job.start.elapsed();
-                    self.stats.cancelled += 1;
-                }
-            }
+        for slot in 0..self.processes.workers.len() {
+            self.account_cancelled(slot);
         }
         self.processes.stop();
         for (id, result) in std::mem::take(&mut self.replies) {
@@ -921,6 +884,7 @@ mod tests {
             distant_candidates: Vec::new(),
             prefetched: None,
             last_unit: vec![0; count],
+            reservations: vec![0; count],
             budget: Budget {
                 rows: 12,
                 memory_mib: 10240,
@@ -929,10 +893,7 @@ mod tests {
             export_private_mib: 0,
             cursor: 0,
             next: 0,
-            limit: WorkerLimit {
-                requested: count,
-                automatic: false,
-            },
+            limit: WorkerLimit { requested: count },
             memory_available: || Ok(u64::MAX),
             cuts: CutQueueStats::default(),
             stats: SingletonQueueStats {
@@ -1018,7 +979,6 @@ mod tests {
     #[test]
     fn jobs_above_the_memory_allowance_go_to_the_coordinator() -> Result<()> {
         let (mut pool, _, units) = socket_pool(2)?;
-        pool.limit.automatic = true;
         pool.memory_available = || Ok(WORKER_FLOOR_MIB - 1);
         pool.advance(0, &units, true);
         assert!(pool.record(0, &units)?.is_none());

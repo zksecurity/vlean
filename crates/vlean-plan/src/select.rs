@@ -780,7 +780,7 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
-    /// Cumulative singleton rows per chunk. Zero keeps the legacy ranges.
+    /// Cumulative singleton rows per chunk. Zero keeps each range between oversized units intact.
     pub chunk_rows: Option<u64>,
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
@@ -893,13 +893,35 @@ pub unsafe fn plan_selected_forked(
 #[derive(Clone, Copy)]
 pub struct WorkerLimit {
     pub requested: usize,
-    /// Explicit counts bypass automatic sizing. Cut admission still checks memory.
-    pub automatic: bool,
 }
 
 impl WorkerLimit {
+    fn bounded_count(self, jobs: usize, reserve: Option<u64>, job_reason: &str) -> (usize, String) {
+        let count = jobs.min(self.requested);
+        if count <= 1 {
+            return (count, job_reason.into());
+        }
+        let Some(reserve) = reserve else {
+            return (1, "cannot measure private export memory".into());
+        };
+        match fork_workers::memory_headroom_mib() {
+            Ok(headroom) => {
+                let slots = (headroom / reserve) as usize;
+                if slots < count {
+                    (
+                        slots,
+                        format!("available memory ({reserve} MiB per worker)"),
+                    )
+                } else {
+                    (count, job_reason.into())
+                }
+            }
+            Err(error) => (1, format!("cannot read memory headroom: {error}")),
+        }
+    }
+
     pub fn report(self, used: usize, reason: &str) {
-        self.report_for("singleton", used, reason);
+        self.report_for("selection", used, reason);
     }
 
     pub(crate) fn report_for(self, phase: &str, used: usize, reason: &str) {
@@ -1295,7 +1317,7 @@ fn select(
             Ok(result) => result?,
             Err(error) => {
                 limit.report_for(
-                    "packing",
+                    "selection",
                     1,
                     &format!("cannot isolate coordinator trace threads: {error}"),
                 );

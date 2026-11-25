@@ -368,11 +368,9 @@ fn main() -> Result<()> {
                     .parse::<std::num::NonZeroUsize>()
                     .map_err(|_| eyre!("VLEAN_PLAN_WORKERS must be a positive integer"))?
                     .get(),
-                automatic: false,
             },
             Err(std::env::VarError::NotPresent) => WorkerLimit {
                 requested: std::thread::available_parallelism().map_or(1, |count| count.get()),
-                automatic: true,
             },
             Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
         };
