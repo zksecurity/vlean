@@ -699,10 +699,8 @@ For strict declaration-only publication with judgment-capable keys, section 8.14
 adds a complete after-tree check. The theorem membership check above remains
 sufficient for its narrower claim.
 
-A published library consists of the proof, its before and after roots, and a manifest: the
-entries in leaf order per batch, the shape of the library's subtree, and the shape of the
-before root over the subtree digests it is built from. The manifest is not trusted; it lets others
-compute paths.
+A published library carries one proof, its endpoints and the after layout needed to derive
+openings. Section 10.10 specifies how the file names a separately stored base subtree by root.
 
 ### 7.7 Why this design
 
@@ -727,7 +725,7 @@ compute paths; its subtree role labels convey no authority, and only the trees r
 from it enter the commitment. A consumer chooses the root and the before evidence separately,
 under section 7.6.
 
-**Manifest.** A manifest gives the before tree as a postorder shape over `E`, entry leaves and
+**Planning manifest.** A planning manifest gives the before tree as a postorder shape over `E`, entry leaves and
 named subtree digests, an expansion of every referenced subtree into entries (so that
 base-entry paths are available within the manifest), and the batches, each a nonempty list of
 entries in K export order. An entry carries a display name, its address, info digest and
@@ -741,7 +739,7 @@ successive right-child anchors keep the library shape of section 7.5. The planne
 circuit opening above 256 levels. A zero-batch plan has equal roots and no
 final proof and cannot by itself be published as a proof; the planner emits no exportless batch.
 
-A composed publication may instead give the after tree explicitly, as a postorder shape whose
+A composed planning manifest may instead give the after tree explicitly, as a postorder shape whose
 items are entries, `E` and whole batches. Batch indices belong to one publication: an input
 whose base is described as individual entries keeps those entries individually in the result,
 and they are opened by leaf position.
@@ -2426,7 +2424,7 @@ memory and swap accounting: a swap-free cgroup enforces the budget during certif
 and K proving, recursive stages use a 10 GiB limit, and planning and execution reject a budget
 above physical machine memory.
 
-The following contract describes the unified CLI (build with `cargo build --release --bin vlean` once implemented); this commit still provides the separate drivers.
+Build the unified CLI with `cargo build --release --bin vlean` after implementation. This commit provides the separate drivers.
 
 #### Command line
 
@@ -2448,7 +2446,7 @@ to start (including missing inputs or tools). An absent required trust premise i
 verification prints only `Result: rejected` or `{"result":"rejected"}` on stdout and the reason on stderr. Other
 failures leave stdout empty except for a completed planning report or comparator verdict. File-producing
 commands publish atomically on success; failure preserves any existing output. Paths after `-o` designate files.
-A repeated `--base FILE` supplies a subtree source to any command that reads a layout. See “Layers and openings”
+Repeatable `--base FILE` supplies a subtree source to any command that reads a layout. See “Layers and openings”
 below.
 
 #### Wire format (version 1)
@@ -2471,8 +2469,8 @@ below are unsigned JSON integers. The remaining records have precisely the follo
 | `opening` | `address,info,decl,set,path` | One opened leaf with its local set ID and bottom-up path. |
 | `proof` | `codec,data` | Exactly one final join proof. |
 
-`decl` is a pair of outer hash preimages, address first, then interface. Each is `[tag,[header
-integers],[payload digests]]` using the arities, field ranges and order in `docs/hashing.md` sections 2–5.
+`decl` is a pair of outer hash preimages, address first, then interface. Each is `[tag,fields,payload]`, with arrays of
+header integers and payload digests in the ranges, arities and order of `docs/hashing.md` sections 2–5.
 Require a declaration pair (48/64, 49/65, 50/66, 51/67, 54/68–70 according to role, or 56/72), consistent shared
 fields (including type and universe count where shared), and recompute both digests. This distinguishes
 declaration leaves from section 8.14 judgment cores even in an assumption file. Digest-valued operands commit to
@@ -2492,8 +2490,7 @@ canonical base64 and exact consumption of the proof bytes when decoding. No keys
   child of the root. It identifies stored leaves independently of the proof's P. A directly proved extension of
   nonempty P uses base(P).
 - **Claim.** After the header, read one or more openings and their set definitions, then the proof. Each path
-  ends at R. At P = E this file contains every verification input apart from the verifier's own keys and any
-  consumer requirements.
+  ends at R. At P = E ordinary verification needs only this file and the verifier’s local keys.
 - **List.** P must be E. Read leaf, empty, node and set records until EOF. Fold the postorder operations as
   above, then take the canonical section 7.5 tree of the remaining stack items in bottom-to-top order. A plain
   sequence therefore hashes its leaves in file order, splitting at the largest power of two strictly below each
@@ -2503,8 +2500,8 @@ canonical base64 and exact consumption of the proof bytes when decoding. No keys
 Reject unknown version, hash version, codec, kind, record, field, duplicate field (at any depth), missing field,
 wrong type or arity, noncanonical digest, invalid order, malformed tree, blank line, extra header, and data
 following the final proof. Never reduce malformed limbs modulo the field order. Use the same checks in planner
-and verifier. Test round trips and malformed records, and test the library boundary with `cargo tree -p
-vlean-verify -e normal`: its production graph must exclude `vlean-import`, `vlean-refcheck` and `vlean-plan`.
+and verifier. Test round trips and malformed records. Check the library boundary with
+`cargo tree -p vlean-verify -e normal`. Its production graph must exclude `vlean-import`, `vlean-refcheck` and `vlean-plan`.
 
 **One-leaf examples.** The following are complete line sequences using string substitutions to fit a proof on
 the page. The example is `axiom baseP : Prop` (the first four lines of `tests/lean/PhaseA.ndjson`). E, L, A, I,
@@ -2556,9 +2553,9 @@ and pack and replay budgeted batches as in section 7.8. These stages come from t
 `scripts/coverage.py`; the planner's `select::plan_selected` plans and `pipeline::execute` runs the proof
 stages. Users supply neither coverage records nor certificates. Only strict selection is reachable. Report every
 excluded unit, its members and reason, including exclusions propagated to dependents with missing prerequisites.
-No exclusion ever creates a premise. With exclusions `prove` fails before publishing, unless `--partial` is
-given; then publish exactly the successfully proved remainder and report exclusions. A worker or I/O failure
-without a validated remaining plan fails the operation. With zero new batches there is no proof to publish
+No exclusion ever creates a premise. With exclusions `prove` fails before publishing unless `--partial` is
+given. In partial mode, isolate reproducible unit failures, exclude them and their dependents, replan from the
+original base and prove the remainder. Report all exclusions. Infrastructure failures fail the operation. With zero new batches there is no proof to publish
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
