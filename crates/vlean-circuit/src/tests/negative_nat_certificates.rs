@@ -1,4 +1,3 @@
-//! Arithmetic witnesses with authenticated digits and deliberately false conclusions.
 use super::*;
 use crate::air::Bus;
 use nested::Mutations;
@@ -17,7 +16,7 @@ fn digits_of(v: u64) -> Vec<u32> {
     d
 }
 
-/// Add a literal row with these digits (a fresh id even if the value already exists).
+/// The new row gets a fresh id even if the value already exists.
 fn add_nat(cert: &mut Certificate, digits: Vec<u32>) -> u64 {
     let store = &mut cert.stores.expressions;
     let mut row = store

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded G4 measurements. Run from the checkout containing the Init export."""
+"""Bounded judgment-split measurements. Run from the checkout containing the Init export."""
 import argparse
 import datetime
 import gzip
@@ -777,7 +777,7 @@ def estimate_cost(groups, prune_seconds):
 
 
 def count_census(census, old_units, old_graph, outcomes, evidenced, design, calibration, proved_count, check):
-    """Condition the G6 forecast on measured G7 whole-unit fits."""
+    """Condition the census forecast on the measured whole-unit fits."""
     import math
     import random
     import statistics
@@ -1308,8 +1308,8 @@ def count_strict(check=False, historical=False):
         projected_cost["stratified_donor_bootstrap"] = dict(draws=draws,
             fixed_extra_planning_hours=extra_planning, hours=hours,
             proofs=dict(minimum=proof_counts[0],median=statistics.median(proof_counts),maximum=proof_counts[-1]))
-    # Reproduce the verifier's G4 sensitivity with the original singleton
-    # policy. The central forecast above treats one-unit batches separately.
+    # Sensitivity of the packed model under the original singleton policy.
+    # The central forecast above treats one-unit batches separately.
     calibrated = {}
     for scale in sorted({100,130,layout_percent,145}):
         cost = estimate_cost(packing(allowed,graph,units,imputed,scale),prune_seconds)
@@ -1342,7 +1342,7 @@ def count_strict(check=False, historical=False):
         clustered.append(sum(weight for mask,weight in weights.items() if not mask&missing))
     clustered.sort()
     if historical:
-        # Reuse the original G4 selection, donor sequence and closure. Only
+        # Reuse the original selection, donor sequence and closure. Only
         # the cost calibration and the alternate prior are new observations.
         result = dict(evidenced=members(evidenced),projected=predicted,
             conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],

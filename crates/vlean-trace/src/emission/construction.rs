@@ -1,7 +1,6 @@
 use super::*;
 
 impl Recording {
-    /// Record concatenation of two snoc arrays in their current universe scope.
     pub fn concat(&mut self, left: &[E], right: &[E]) -> R<u64> {
         self.concat_with(None, left, right)
     }
@@ -37,7 +36,6 @@ impl Recording {
         })
     }
 
-    /// Apply a term to a whole explicit array in binder order.
     pub fn apps(&mut self, tc: &mut TypeChecker<'_>, head: E, args: &[E]) -> R<E> {
         self.atomic(|r| {
             let mut xs = 0;

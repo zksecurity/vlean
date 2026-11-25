@@ -1,4 +1,4 @@
-//! Single-table checks for the link-specific AIRs in DESIGN section 10.10.
+//! Single-table checks for the link-specific AIRs in DESIGN section 10.6.
 use super::*;
 use openvm_stark_backend::interaction::debug::{
     generate_logical_interactions, LogicalInteractions,
@@ -26,7 +26,7 @@ fn first_import_accumulator_binds_tag_and_count() {
         rejected(|| f.check_row(1), "ImportAir");
         f.row::<ImportRow<F>>(1, 0).acc[limb] -= F::ONE;
     }
-    // The v2 import stream began at ZERO.
+    // A ZERO start, which omits the IMPORTS tag and count, is rejected.
     f.row::<ImportRow<F>>(1, 0).acc = ZERO;
     rejected(|| f.check_row(1), "ImportAir");
 }

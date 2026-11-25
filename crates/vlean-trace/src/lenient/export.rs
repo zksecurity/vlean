@@ -1,5 +1,5 @@
 //! Test-only construction of lean4export files with declarations the kernel rejects
-//! (`DESIGN.md` section 11.14). A small term syntax is parsed into export records appended to an
+//! (`DESIGN.md` section 11.10). A small term syntax is parsed into export records appended to an
 //! honest fixture; recursors are those the port generates with the given checks skipped.
 //!
 //! Term syntax: `(x : A) → B` (also `{x : A}`, several names per binder, `->`), `A → B`,
@@ -275,7 +275,6 @@ impl Parser<'_> {
     }
 }
 
-/// Shift loose bound variables at or above `cutoff` by `by`.
 fn shift(t: &Term, by: u32, cutoff: u32) -> Term {
     match t {
         Term::BVar(i) if *i >= cutoff => Term::BVar(i + by),
@@ -819,7 +818,6 @@ pub fn certify_default(text: &str, exports: &[String]) -> Result<vlean_cert::Cer
     emit_selected(env, decls, boundary, exports).map_err(|e| e.0)
 }
 
-/// The name table of an export, for tests that look a name up.
 pub fn name_nodes(text: &str) -> Vec<NameNode> {
     env::load(std::io::Cursor::new(text)).unwrap().0.names
 }

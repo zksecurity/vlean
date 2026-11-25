@@ -1,6 +1,6 @@
 //! `vlean-import [FILE | -] [--report OUT.json] [--axioms OUT.tsv]`
 //!
-//! Reads a lean4export NDJSON file (or standard input), prints the step 3 report, and optionally
+//! Reads a lean4export NDJSON file (or standard input), prints the import report, and optionally
 //! writes `name <TAB> kind <TAB> address <TAB> axiom names` for every declaration.
 
 use std::{

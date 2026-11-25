@@ -4,7 +4,7 @@
 //! production key (`app_params_with_100_bits_security(24)`), trace generation,
 //! moving the certificate and traces into the prover. It skips the planner's memory
 //! preflight so that a trace above the 10,240 MiB budget can be measured in a
-//! larger bounded scope. It prints the padded cells, stage times and proof size.
+//! larger bounded scope.
 use eyre::{ensure, Result};
 use openvm_stark_backend::{codec::Encode, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;

@@ -12,7 +12,6 @@ use vlean_spike::{F, SC};
 #[derive(Clone, Copy, Debug)]
 pub struct Level {
     pub sibling: Digest,
-    /// True when the current node is the right child.
     pub current_on_right: bool,
 }
 #[derive(Clone, Debug)]
@@ -353,7 +352,6 @@ pub fn double_path_trace(
     Ok((double.finish(vec![]), before, after))
 }
 
-/// Construct the single-path rows for the indexed open items of a Rearrange.
 pub fn item_paths<'a>(
     items: impl IntoIterator<Item = (usize, Digest, &'a [Level])>,
     target: Digest,

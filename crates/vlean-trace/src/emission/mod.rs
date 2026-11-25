@@ -172,7 +172,6 @@ impl Recording {
     pub fn rules(&self) -> &[RecordedRule] {
         &self.rules
     }
-    /// Row zero is nil; subsequent rows are snoc(prefix, entry).
     pub fn expression_arrays(&self) -> &[Option<(u64, E)>] {
         &self.expression_arrays
     }

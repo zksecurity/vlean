@@ -1,5 +1,5 @@
 //! Evaluate the generated VK, including rotated columns, on concrete field
-//! inputs. The independent formulas use the serialized layouts in section 10.11.
+//! inputs. The independent formulas use the serialized layouts in section 10.7.
 use super::*;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};

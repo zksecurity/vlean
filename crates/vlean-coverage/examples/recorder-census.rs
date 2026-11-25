@@ -6,7 +6,6 @@ use vlean_cert::{schema, Certificate, Field, Format, RuleInstance};
 
 type Judgment<'a> = (&'a str, Vec<u64>);
 
-/// Decode the catalogue notation for the five base judgments.
 fn fields(notation: &str) -> Option<(&str, Vec<&str>)> {
     let (relation, rest) = notation.split_once('(')?;
     matches!(relation, "Check" | "Infer" | "Red" | "DefEq" | "LvlLeq")

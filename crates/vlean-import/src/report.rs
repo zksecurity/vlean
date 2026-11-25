@@ -1,5 +1,3 @@
-//! The step 3 report.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{json, Value};
@@ -28,7 +26,6 @@ pub fn report(im: &mut Import) -> Value {
         );
     }
 
-    // Declarations sharing an address.
     let mut by_addr: HashMap<_, Vec<u32>> = HashMap::new();
     for (i, d) in im.decls.iter().enumerate() {
         by_addr.entry(d.address).or_default().push(i as u32);
@@ -52,7 +49,6 @@ pub fn report(im: &mut Import) -> Value {
         digests.insert(vlean_hash::to_u32s(d));
     }
 
-    // Axiom sets.
     let mut usage: HashMap<u32, u64> = HashMap::new();
     for d in &im.decls {
         *usage.entry(d.axioms).or_default() += 1;

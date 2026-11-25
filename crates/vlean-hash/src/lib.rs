@@ -2,10 +2,6 @@
 //!
 //! Trusted: the verifier uses this crate to turn an exported Lean statement into an address
 //! (`DESIGN.md` section 5.4). Section numbers below refer to `docs/hashing.md`.
-//!
-//! The functions at the top level hash one object from the digests of its children, as the
-//! circuits do (a Merkle-DAG digest per node). [`term`] adds recursive level and expression types
-//! with block-relative hashing, for tests, vectors, and small tools.
 
 use std::sync::OnceLock;
 
@@ -17,10 +13,8 @@ use p3_symmetric::Permutation;
 pub mod quotient;
 pub mod term;
 
-/// A digest: 8 field elements.
 pub type Digest = [F; 8];
 
-/// The all-zero digest.
 pub const ZERO: Digest = [F::ZERO; 8];
 
 /// Exclusive upper bound of every small header field (section 2, rule 2).
@@ -97,12 +91,10 @@ pub mod tag {
     pub const FACT: u32 = 90;
 }
 
-/// Errors for inputs the specification does not encode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HashError {
     /// A small header field is `2^30` or more.
     SmallFieldTooLarge(u64),
-    /// A Nat literal string is not a decimal numeral.
     BadNatLiteral(String),
     FreeVariableInClosedHash,
     MemberInJudgment,
@@ -118,11 +110,8 @@ impl std::error::Error for HashError {}
 
 pub type Result<T> = std::result::Result<T, HashError>;
 
-// ------------------------------------------------------------------------------------------------
 // Section 1: permutation and compression
-// ------------------------------------------------------------------------------------------------
 
-/// The Poseidon2 permutation of section 1.
 pub fn permutation() -> &'static Poseidon2BabyBear<16> {
     static PERM: OnceLock<Poseidon2BabyBear<16>> = OnceLock::new();
     PERM.get_or_init(default_babybear_poseidon2_16)
@@ -142,9 +131,7 @@ pub fn compress(a: &Digest, b: &Digest) -> Digest {
     permute(s)[..8].try_into().unwrap()
 }
 
-// ------------------------------------------------------------------------------------------------
 // Section 2: the object hash
-// ------------------------------------------------------------------------------------------------
 
 fn small(x: u64) -> Result<F> {
     if x >= SMALL_LIMIT as u64 {
@@ -153,7 +140,6 @@ fn small(x: u64) -> Result<F> {
     Ok(F::from_u64(x))
 }
 
-/// A header from a tag and small fields. Panics if more than 7 fields are given.
 pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
     assert!(fields.len() <= 7, "a header holds at most 7 small fields");
     let mut h = ZERO;
@@ -164,7 +150,7 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
     Ok(h)
 }
 
-/// Absorb a v3 payload from its complete object header (hashing specification §2).
+/// Folds the payload into the header by compression; an empty payload absorbs one zero digest.
 pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
     if payload.is_empty() {
         return compress(header, &ZERO);
@@ -174,7 +160,6 @@ pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
         .fold(*header, |state, item| compress(&state, item))
 }
 
-/// Hash with a header built from a tag and small fields.
 pub fn hash_tagged(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Digest> {
     Ok(hash(&header(tag, fields)?, payload))
 }
@@ -197,9 +182,7 @@ fn hash_packed(tag: u32, values: &[u32], prefix: &[Digest]) -> Result<Digest> {
     Ok(hash(&h, &payload))
 }
 
-// ------------------------------------------------------------------------------------------------
 // Section 4: levels, expressions, names
-// ------------------------------------------------------------------------------------------------
 
 pub fn level_zero() -> Digest {
     hash_tagged(tag::LEVEL_ZERO, &[], &[]).unwrap()
@@ -220,12 +203,11 @@ pub fn level_list(levels: &[Digest]) -> Result<Digest> {
     hash_tagged(tag::LEVEL_LIST, &[levels.len() as u64], levels)
 }
 
-/// Hash a structural variable using the open digest of its carried type.
 pub fn expr_fvar(level: u64, ty: &Digest) -> Result<Digest> {
     hash_tagged(tag::EXPR_FVAR, &[level], &[*ty])
 }
 
-/// Address and interface of a section 8.14 judgment over checked operands.
+/// Address and interface of a `DESIGN.md` section 8.14 judgment over checked operands.
 pub fn judgment(kind: u64, kl: u64, kr: u64, left: &Digest, right: &Digest) -> Result<AddrInfo> {
     if !matches!((kind, kl, kr), (1..=4, 0, 0) | (5, _, _)) {
         return Err(HashError::InvalidJudgmentHeader);
@@ -267,7 +249,6 @@ pub fn expr_nat_digits(digits: &[u32]) -> Result<Digest> {
     assert!(digits.iter().all(|&d| d < 1 << NAT_BASE_BITS));
     hash_packed(tag::EXPR_NAT, digits, &[])
 }
-/// A Nat literal from Lean's decimal representation.
 pub fn expr_nat(decimal: &str) -> Result<Digest> {
     expr_nat_digits(&nat_digits(decimal)?)
 }
@@ -299,27 +280,22 @@ pub fn nat_digits(decimal: &str) -> Result<Vec<u32>> {
     Ok(digits)
 }
 
-/// Unicode scalar values of a string.
 pub fn code_points(s: &str) -> Vec<u32> {
     s.chars().map(|c| c as u32).collect()
 }
 
-/// A Lean name component.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NamePart {
     Str(String),
     Num(String),
 }
 
-/// `name_digest` of `anonymous`.
 pub fn name_anon() -> Digest {
     hash_tagged(tag::NAME_ANON, &[], &[]).unwrap()
 }
-/// `name_digest` of `Name.str prefix s`, from the prefix's digest.
 pub fn name_str(prefix: &Digest, s: &str) -> Result<Digest> {
     hash_packed(tag::NAME_STR, &code_points(s), &[*prefix])
 }
-/// `name_digest` of `Name.num prefix n`, from the prefix's digest; `n` is a decimal numeral.
 pub fn name_num(prefix: &Digest, decimal: &str) -> Result<Digest> {
     hash_packed(tag::NAME_NUM, &nat_digits(decimal)?, &[*prefix])
 }
@@ -337,11 +313,8 @@ pub fn name_digest(parts: &[NamePart]) -> Result<Digest> {
     Ok(d)
 }
 
-// ------------------------------------------------------------------------------------------------
 // Section 5: declarations
-// ------------------------------------------------------------------------------------------------
 
-/// Address and info digest of a declaration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddrInfo {
     pub address: Digest,
@@ -380,8 +353,7 @@ pub mod role {
     pub const RECURSOR: u64 = 2;
 }
 
-/// One inductive type of a block: its name digest and block-relative type digest, and for each
-/// constructor its name digest and block-relative type digest.
+/// Types are block-relative digests; each constructor is `(name digest, type digest)`.
 #[derive(Clone, Debug)]
 pub struct IndSpec {
     pub name: Digest,
@@ -398,7 +370,6 @@ pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {
     hash_tagged(tag::IND_SPEC, &[spec.ctors.len() as u64], &payload)
 }
 
-/// Fold the ordered member specifications from the complete block header.
 pub fn block_address_from_specs(u: u64, num_params: u64, specs: &[Digest]) -> Result<Digest> {
     hash_tagged(tag::ADDR_BLOCK, &[u, num_params, specs.len() as u64], specs)
 }
@@ -446,8 +417,8 @@ pub fn nat_constructor_address(successor: bool) -> Digest {
     .unwrap()
 }
 
-/// Address of the String type exported by the pinned Lean v4.36.0 Init.
-/// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
+/// The addresses below are pinned to the Lean v4.36.0 Init export;
+/// `crates/vlean-import/tests/pinned_addresses.rs` derives each of them with the importer.
 pub fn string_address() -> Digest {
     from_u32s([
         0x1eafea05, 0x2bdfb7e5, 0x756a4ea9, 0x658f9e10, 0x7138b42b, 0x6c6d6112, 0x641af601,
@@ -455,7 +426,6 @@ pub fn string_address() -> Digest {
     ])
 }
 
-/// Lean v4.36.0 Init address of Char.
 pub fn char_address() -> Digest {
     from_u32s([
         0x3a687e14, 0x75d33955, 0x6396f56e, 0x2477920f, 0x5c0cb821, 0x1f6ae0a3, 0x5b073ce4,
@@ -463,7 +433,6 @@ pub fn char_address() -> Digest {
     ])
 }
 
-/// Lean v4.36.0 Init address of Char.ofNat.
 pub fn char_of_nat_address() -> Digest {
     from_u32s([
         0x2e6203e3, 0x5eaa7a7c, 0x63157fdf, 0x08c51297, 0x765352ba, 0x2f242e48, 0x52c24612,
@@ -471,7 +440,6 @@ pub fn char_of_nat_address() -> Digest {
     ])
 }
 
-/// Lean v4.36.0 Init address of List.nil.
 pub fn list_nil_address() -> Digest {
     from_u32s([
         0x74456b07, 0x73ef985e, 0x2bc9fee9, 0x3b5a3655, 0x469a4a0d, 0x5016c6e4, 0x56e65d3b,
@@ -479,7 +447,6 @@ pub fn list_nil_address() -> Digest {
     ])
 }
 
-/// Lean v4.36.0 Init address of List.cons.
 pub fn list_cons_address() -> Digest {
     from_u32s([
         0x6653277d, 0x38f39a8b, 0x4a46728a, 0x619d0235, 0x2e67ad99, 0x37e39ef7, 0x2f12376f,
@@ -487,7 +454,6 @@ pub fn list_cons_address() -> Digest {
     ])
 }
 
-/// Lean v4.36.0 Init address of String.ofList.
 pub fn string_of_list_address() -> Digest {
     from_u32s([
         0x0039e921, 0x6d5aa7ec, 0x62f19e3d, 0x27b23da4, 0x3e2d5868, 0x0cac440d, 0x40398dd7,
@@ -495,7 +461,6 @@ pub fn string_of_list_address() -> Digest {
     ])
 }
 
-/// Address of Nat.ble, checked against Lean v4.36.0 Init in pinned_addresses.rs.
 pub fn nat_ble_address() -> Digest {
     from_u32s([
         0x12087644, 0x080b2f6d, 0x36161609, 0x3fcb30af, 0x17cf28e0, 0x4c3f3c3d, 0x6a8a25cf,
@@ -503,7 +468,6 @@ pub fn nat_ble_address() -> Digest {
     ])
 }
 
-/// Address of the result constructor of Nat.ble, checked in pinned_addresses.rs.
 pub fn bool_constructor_address(value: bool) -> Digest {
     from_u32s(if value {
         [
@@ -518,7 +482,6 @@ pub fn bool_constructor_address(value: bool) -> Digest {
     })
 }
 
-/// Pinned Lean v4.36.0 address of Nat.beq.
 pub fn nat_beq_address() -> Digest {
     from_u32s([
         0x7790d524, 0x47780c36, 0x2d9e95e3, 0x36269ef8, 0x569c8988, 0x0282ac6c, 0x1578370a,
@@ -526,7 +489,6 @@ pub fn nat_beq_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.sub.
 pub fn nat_sub_address() -> Digest {
     from_u32s([
         0x67dd01b2, 0x23486960, 0x161592a4, 0x56a6b40b, 0x5e8d73bb, 0x7139fd22, 0x27fd7ccd,
@@ -534,7 +496,6 @@ pub fn nat_sub_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.mul.
 pub fn nat_mul_address() -> Digest {
     from_u32s([
         0x3db2826c, 0x611f5282, 0x47dada4c, 0x604b0aa6, 0x56e0e2a5, 0x59a5029d, 0x42da3ada,
@@ -542,7 +503,6 @@ pub fn nat_mul_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.div.
 pub fn nat_div_address() -> Digest {
     from_u32s([
         0x46931461, 0x08994101, 0x64c87c71, 0x379590a6, 0x5f903f22, 0x47e1a0a6, 0x4890c896,
@@ -550,7 +510,6 @@ pub fn nat_div_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.mod.
 pub fn nat_mod_address() -> Digest {
     from_u32s([
         0x76790804, 0x416823ff, 0x164c860e, 0x777a33f5, 0x0522a6f6, 0x3d778057, 0x4e829394,
@@ -558,7 +517,6 @@ pub fn nat_mod_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.gcd.
 pub fn nat_gcd_address() -> Digest {
     from_u32s([
         0x413baa19, 0x246269cd, 0x5f7dde7d, 0x2cc874ee, 0x23b4581b, 0x512af91b, 0x71842405,
@@ -566,7 +524,6 @@ pub fn nat_gcd_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.land.
 pub fn nat_land_address() -> Digest {
     from_u32s([
         0x62cc5478, 0x4a64310c, 0x627de04b, 0x54feae5f, 0x58c646d3, 0x05d3d157, 0x73cd0480,
@@ -574,7 +531,6 @@ pub fn nat_land_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.lor.
 pub fn nat_lor_address() -> Digest {
     from_u32s([
         0x6aeb0d6f, 0x25b12299, 0x753f7dcc, 0x559f654c, 0x71d352c4, 0x21277e10, 0x111798d1,
@@ -582,7 +538,6 @@ pub fn nat_lor_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.xor.
 pub fn nat_xor_address() -> Digest {
     from_u32s([
         0x02e7376d, 0x07c89a2f, 0x3955b9fe, 0x1c47ff50, 0x193817ac, 0x2d23329e, 0x696d1fec,
@@ -590,7 +545,6 @@ pub fn nat_xor_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.pow.
 pub fn nat_pow_address() -> Digest {
     from_u32s([
         0x72dd3740, 0x0ab6f899, 0x3c97e076, 0x5660662f, 0x5716fe59, 0x06e2c95f, 0x2fbefb20,
@@ -598,7 +552,6 @@ pub fn nat_pow_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.shiftLeft.
 pub fn nat_shift_left_address() -> Digest {
     from_u32s([
         0x10230f27, 0x6aba1501, 0x2609eb5e, 0x4b4dd563, 0x3c9b865f, 0x6f53f716, 0x1dc97217,
@@ -606,7 +559,6 @@ pub fn nat_shift_left_address() -> Digest {
     ])
 }
 
-/// Pinned Lean v4.36.0 address of Nat.shiftRight.
 pub fn nat_shift_right_address() -> Digest {
     from_u32s([
         0x5adb1d32, 0x300ec29b, 0x680675e3, 0x3f6eef7d, 0x6ac8a602, 0x05bf4fe7, 0x281c6c5f,
@@ -614,8 +566,6 @@ pub fn nat_shift_right_address() -> Digest {
     ])
 }
 
-/// Address of Nat.add in the pinned Lean v4.36.0 Init export.
-/// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {
     from_u32s([
         0x1ca95a79, 0x534dec43, 0x6644aea5, 0x2b396363, 0x19113816, 0x6541568e, 0x395708fa,
@@ -659,7 +609,6 @@ pub fn constructor_info(u: u64, num_params: u64, num_fields: u64, ty: &Digest) -
     hash_tagged(tag::INFO_CTOR, &[u, num_params, num_fields], &[*ty])
 }
 
-/// A recursor rule: constructor address, number of fields, digest of the right-hand side.
 #[derive(Clone, Copy, Debug)]
 pub struct RecRule {
     pub ctor: Digest,
@@ -721,9 +670,7 @@ pub fn quot_member(package: &Digest, kind: u64, u: u64, ty: &Digest) -> Result<A
     })
 }
 
-// ------------------------------------------------------------------------------------------------
 // Sections 6 and 7: axiom sets, cores, leaves, trees
-// ------------------------------------------------------------------------------------------------
 
 /// The order on addresses: element-wise on canonical integers, element 0 first.
 pub fn cmp_digest(a: &Digest, b: &Digest) -> std::cmp::Ordering {
@@ -732,7 +679,6 @@ pub fn cmp_digest(a: &Digest, b: &Digest) -> std::cmp::Ordering {
     ka.cmp(&kb)
 }
 
-/// The canonical list of an axiom set: sorted, without duplicates.
 pub fn canonical_axioms(addresses: &[Digest]) -> Vec<Digest> {
     let mut v = addresses.to_vec();
     v.sort_by(cmp_digest);
@@ -796,7 +742,6 @@ pub fn canonical_tree(
     }
 }
 
-/// Largest power of two strictly below `n`, for `n >= 2`.
 pub fn largest_power_of_two_below(n: usize) -> usize {
     assert!(n >= 2);
     let mut m = 1;
@@ -816,7 +761,6 @@ pub fn leaf_tree(leaves: &[Digest]) -> Digest {
     canonical_tree(leaves, &node, empty())
 }
 
-/// Digest as canonical integers.
 pub fn to_u32s(d: &Digest) -> [u32; 8] {
     d.map(|x| x.as_canonical_u32())
 }

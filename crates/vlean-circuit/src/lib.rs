@@ -1,5 +1,5 @@
-//! The naive kernel circuit. A proof states that the exported cores
-//! are valid conditional on the imported cores.
+//! The kernel circuit. A proof states that the exported cores are valid conditional on the
+//! imported cores.
 mod air;
 mod axiom;
 mod boundary;
@@ -44,7 +44,6 @@ pub const EXPORTS_AIR: usize = 3;
 /// Exclusive bound on IDs, ranks and the natural fields of the native circuit.
 pub use vlean_cert::width::INTEGER_LIMIT;
 
-/// One registered AIR: a standalone `Spec`, or a selector group of row-local rule AIRs.
 #[derive(Clone)]
 pub(crate) enum Table {
     Single(Arc<Spec>),
@@ -83,7 +82,6 @@ impl KernelCircuit {
         Self::with_groups(groups::GROUPS)
     }
 
-    /// The kernel circuit with the given selector groups (`groups::GROUPS` in production).
     pub(crate) fn with_groups(groups: &[(&str, &[&str])]) -> Self {
         use store::*;
         let mut specs = vec![
@@ -162,7 +160,6 @@ impl KernelCircuit {
         }
     }
 
-    /// The rule AIRs compiled into the selector group at `index`, in selector order.
     pub fn group_members(&self, index: usize) -> Option<Vec<&str>> {
         match self.tables.get(index.checked_sub(2)?)? {
             Table::Single(_) => None,
@@ -185,8 +182,7 @@ impl KernelCircuit {
             })
     }
 
-    /// Build proving traces from a certificate and this circuit's verifying key.
-    /// The execution of the AIR constraints remains the validity check.
+    /// Building traces does not validate the certificate: the AIR constraints do.
     pub fn traces(
         &self,
         certificate: &vlean_cert::Certificate,
@@ -210,9 +206,7 @@ impl KernelCircuit {
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
         certificate.validate_widths()?;
-        // A rule the schema marks `reference_only` has no AIR. The mechanism is kept for rules
-        // that the reference checker replays before their circuit exists; since the nested seal
-        // has AIRs no catalogue rule is reference-only (a test in `vlean-cert` checks this).
+        // A rule the schema marks `reference_only` has no AIR.
         if let Some(row) = certificate.rules.iter().find(|row| {
             vlean_cert::schema::catalog()
                 .rule(&row.rule)

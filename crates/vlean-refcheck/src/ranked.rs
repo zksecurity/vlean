@@ -65,14 +65,11 @@ pub(crate) enum Fact {
 /// The seal that completed an admission interval `(block, last rank)`. Family and nested
 /// seals carry different fields; each consumer requires the kind it reads.
 pub(crate) enum Completion {
-    /// An `adm-family-block` row.
     Family(RuleInstance),
-    /// An `adm-nested-block` row.
     Nested(RuleInstance),
 }
 
 impl Completion {
-    /// The interval's first rank, a field of both seals.
     fn first(&self) -> u64 {
         match self {
             Self::Family(row) | Self::Nested(row) => number(&row.fields, "first"),
@@ -94,7 +91,6 @@ pub(crate) struct Facts {
     spec_axioms: FxHashMap<Fact, nested::AxiomList>,
     /// Balance of the same-rank nested publication chain links (`nested::Link`).
     links: FxHashMap<nested::Link, i64>,
-    /// Names of the published members of each nested block.
     nested_names: FxHashMap<(Id, vlean_cert::Digest), Id>,
 }
 

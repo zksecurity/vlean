@@ -9,8 +9,7 @@ rust-version = "1.100.0"
 publish = false
 
 # Pinned stack (DESIGN.md Appendix D). stark-backend is referenced by tag exactly as the openvm
-# workspace references it, so that Cargo unifies the two sources; Cargo.lock pins the commit
-# (a6b4761). openvm is pinned by commit.
+# workspace references it, so that Cargo unifies the two sources; Cargo.lock pins its commit.
 [workspace.dependencies]
 openvm-stark-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
 openvm-stark-sdk = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }

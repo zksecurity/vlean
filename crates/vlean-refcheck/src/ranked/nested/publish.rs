@@ -84,12 +84,11 @@ pub(crate) struct Seeds {
 
 /// Seed the addresses of a nested block's members before replay: type `i` from the block array,
 /// recursor `i` from the public recursor array, and constructor `j` of type `i` from its
-/// segment, all at the address that the specification fold derives. Every input is unverified
-/// here. Replay checks each published slot's address against the root that the seal
-/// authenticates through `NestedRoot` and against the publication row's checked position, and
-/// rejects the certificate otherwise; a member that is never published never reaches a constant
-/// fact or an export. This is the reference counterpart of the circuit's slot address column,
-/// which is equally a claim checked by the publishing row (`docs/rules.md` section 9.3).
+/// segment. Every input is unverified here: replay checks each published slot's address against
+/// the root that the seal authenticates through `NestedRoot` and against the publication row's
+/// checked position. A member that is never published never reaches a constant fact or an
+/// export. The circuit's slot address column is likewise a claim checked by the publishing row
+/// (`docs/rules.md` section 9.3).
 pub(crate) fn seed(
     stores: &Stores<'_>,
     hashes: &mut Digests<'_>,
@@ -536,5 +535,5 @@ impl Replay<'_, '_> {
 }
 
 /// The largest auxiliary recursor index `k` of `I.rec_k` whose name the circuit spells: the
-/// suffix `rec_k` must fit the inline name header (`docs/hashing.md` section 9).
+/// suffix `rec_k` must fit the inline name header (`docs/hashing.md` section 8).
 pub(in crate::ranked) const MAX_AUXILIARY_RECURSOR: u64 = 99;

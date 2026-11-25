@@ -1,4 +1,4 @@
-//! Tracing kernel (roadmap step 5): a Rust port of Lean's official kernel, v4.36.0
+//! Tracing kernel: a Rust port of Lean's official kernel, v4.36.0
 //! (`third_party/lean4-kernel`). See `PORT.md` for the correspondence and the deviations.
 //! Untrusted: a mistake costs completeness, never soundness.
 
@@ -15,20 +15,16 @@ pub mod tc;
 use env::{Declaration, Env};
 use tc::{Options, Stats, TypeChecker};
 
-/// Result of checking an export.
 #[derive(Default, Debug)]
 pub struct Report {
     pub checked: u64,
     pub failed: Vec<(String, String)>,
-    /// Inductive blocks admitted by the ported kernel, including nested blocks.
     pub checked_blocks: u64,
-    /// Legacy count from before the nested admission port.
+    /// Always zero: nested blocks are admitted too.
     pub unchecked_blocks: u64,
-    /// Declarations that fail with opaque theorems and pass when theorems may be unfolded
-    /// (open question 1 of DESIGN.md).
+    /// Declarations that fail with opaque theorems and pass when theorems may be unfolded.
     pub needs_theorem_unfold: Vec<String>,
     pub stats: Stats,
-    /// Present only when per-declaration fragment reporting was requested.
     pub fragment: Option<fragment::FragmentReport>,
 }
 
@@ -38,8 +34,8 @@ pub fn check_all(env: &mut Env, decls: Vec<Declaration>, opts: Options) -> Repor
     check_all_impl(env, decls, opts, false)
 }
 
-/// Kernel checking with opt-in per-declaration observations of excluded operations.
-/// Unsupported/candidate labels do not change the kernel acceptance result.
+/// `check_all` that also reports, per declaration, the excluded kernel operations it executed.
+/// The labels do not change the acceptance result.
 pub fn check_all_with_fragment_report(
     env: &mut Env,
     decls: Vec<Declaration>,

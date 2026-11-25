@@ -67,7 +67,6 @@ fn reject(cert: &Certificate, reason: &str) {
     assert!(error.contains(reason), "expected {reason:?}, got {error:?}");
 }
 
-/// Indices of the rows of `rule`, in certificate order.
 fn rows(cert: &Certificate, rule: &str) -> Vec<usize> {
     (0..cert.rules.len())
         .filter(|&i| cert.rules[i].rule == rule)

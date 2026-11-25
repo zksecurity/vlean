@@ -1,6 +1,6 @@
 //! Test-only switches that make the port carry on past one of its acceptance checks for
 //! inductive admission, so that the recorder can attempt a certificate for a declaration the
-//! kernel rejects (`DESIGN.md` section 11.14, `PORT.md`).
+//! kernel rejects (`DESIGN.md` section 11.10, `PORT.md`).
 //!
 //! The switches are set only through [`with`], which exists only with the cargo feature
 //! `lenient-admission`. That feature is enabled only by the dev-dependencies of the trusted
@@ -110,7 +110,6 @@ pub fn generated<T>(f: impl FnOnce() -> T) -> (T, Vec<ConstInfo>) {
     (value, members)
 }
 
-/// Whether the current thread skips `check`. Always false without the feature.
 #[inline(always)]
 pub(crate) fn skip(check: Check) -> bool {
     #[cfg(feature = "lenient-admission")]
@@ -124,7 +123,7 @@ pub(crate) fn skip(check: Check) -> bool {
     }
 }
 
-/// Whether [`generated`] is capturing on this thread. Always false without the feature.
+/// Whether [`generated`] is capturing on this thread.
 #[inline(always)]
 pub(crate) fn capturing() -> bool {
     #[cfg(feature = "lenient-admission")]
@@ -137,7 +136,7 @@ pub(crate) fn capturing() -> bool {
     }
 }
 
-/// Record a generated member about to be compared with the export. No-op without the feature.
+/// Record a generated member about to be compared with the export.
 #[inline(always)]
 pub(crate) fn observe(member: &ConstInfo) {
     #[cfg(feature = "lenient-admission")]

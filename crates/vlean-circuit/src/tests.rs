@@ -529,7 +529,6 @@ fn rule_rows(circuit: &KernelCircuit, traces: &Traces, rule: &str) -> (usize, Ve
     (air, rows)
 }
 
-/// Map a named witness input through any selector group's column allocation.
 fn witness_column(circuit: &KernelCircuit, rule: &str, name: &str) -> usize {
     let (air, member) = circuit.locate(rule).unwrap();
     match &circuit.tables[air - 2] {
@@ -541,7 +540,6 @@ fn witness_column(circuit: &KernelCircuit, rule: &str, name: &str) -> usize {
     }
 }
 
-/// Remove every row of `rule`: drop a standalone AIR's trace, or zero the member's group rows.
 fn remove_rule_rows(circuit: &KernelCircuit, traces: &mut Traces, rule: &str) {
     let (air, rows) = rule_rows(circuit, traces, rule);
     match circuit.locate(rule).unwrap().1 {
@@ -3979,8 +3977,8 @@ fn certificate_identifier_widths_agree_before_repacking() {
         change(&mut bad);
         reject(&bad, reason);
     }
-    // Build the positive boundary case with v3 expression digests. Only references
-    // to the axiom set move. Other fields with the same numeric value keep their IDs.
+    // Only references to the axiom set move. Other fields with the same numeric value keep
+    // their IDs.
     let with_set_id = |id| {
         let mut sparse = emit(INDUCTIVES, &["Eq"]);
         assert_eq!(sparse.stores.axiom_sets.len(), 1);

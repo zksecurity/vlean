@@ -1,4 +1,4 @@
-//! The lenient switches of `vlean_trace::lenient` (`DESIGN.md` section 11.14, `PORT.md`) are
+//! The lenient switches of `vlean_trace::lenient` (`DESIGN.md` section 11.10, `PORT.md`) are
 //! test-only: the scope that sets them exists only with the cargo feature `lenient-admission`,
 //! only dev-dependencies enable that feature, and no non-test source enters a lenient scope.
 use std::{fs, path::Path};

@@ -1,10 +1,8 @@
 //! Evaluation of an AIR's symbolic interactions on concrete trace rows.
 //!
-//! The prover side of the spike never re-implements the interaction formulas of an AIR. It fills
-//! every column except the provider multiplicities, then reads the interactions back from the
-//! verifying key and evaluates them. This yields (a) the multiset of looked-up messages per bus and
-//! (b) for every provider interaction whose count is `-mult_column`, the row and column to receive
-//! the lookup count. Untrusted code only; a mistake here costs completeness, never soundness.
+//! Trace generation never re-implements the interaction formulas of an AIR: it fills every column
+//! except the provider multiplicities, then evaluates the interactions read back from the verifying
+//! key. Untrusted code only; a mistake here costs completeness, never soundness.
 
 use rustc_hash::FxHashMap;
 
@@ -18,7 +16,6 @@ use p3_matrix::{dense::RowMajorMatrix, Matrix};
 
 use crate::{F, SC};
 
-/// A trace that is present in a proof, with its public values.
 #[derive(Clone, Debug)]
 pub struct Trace {
     pub matrix: RowMajorMatrix<F>,
@@ -28,10 +25,8 @@ pub struct Trace {
 /// One trace per AIR; `None` for an AIR absent from the proof.
 pub type Traces = Vec<Option<Trace>>;
 
-/// Lookup counts keyed by bus and message.
 pub type LookupCounts = FxHashMap<(BusIndex, Vec<F>), F>;
 
-/// Evaluate every node of a symbolic expression DAG on one row and its successor.
 pub fn eval_all(
     nodes: &[SymbolicExpressionNode<F>],
     local: &[F],
@@ -255,7 +250,6 @@ pub fn assign_multiplicities_where(
         let Some(trace) = trace else { continue };
         let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
         let nodes = &dag.constraints.nodes;
-        // Provider interactions and the column holding their multiplicity.
         let providers: Vec<(usize, usize)> = dag
             .interactions
             .iter()

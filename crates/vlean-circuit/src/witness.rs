@@ -1,5 +1,3 @@
-//! Certificate-to-trace translation and lookup multiplicity assignment.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use eyre::{ensure, eyre, Result, WrapErr};

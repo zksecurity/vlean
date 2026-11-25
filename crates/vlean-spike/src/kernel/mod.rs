@@ -1,11 +1,5 @@
 //! Toy kernel circuit K.
 //!
-//! Toy language: bound variables, constants (slots), application, lambda. One structural function
-//! `Inst(e, x, k) = e'` substitutes a single closed term for bound variable k. One ranked judgment
-//! `Red(e, e', r)` ("e reduces to e'", rank r) has four rules spread over two provider AIRs:
-//! `red-beta` in [`airs::RedBetaAir`] and `red-trans`, `red-head`, `red-delta` in
-//! [`airs::RedStepAir`]. Constant values come from imports, at admission rank 0.
-//!
 //! Public values: `imports` (chained hash of the import cores, exposed by the required import
 //! AIR) and `exports` (chained hash of the exported `Red` facts, exposed by the required export
 //! AIR). A core is toy data: `[slot, value_id, 0, ..]`.
@@ -38,7 +32,6 @@ pub mod bus {
     pub const PAD: BusIndex = 7;
 }
 
-/// Expression kinds.
 pub mod kind {
     pub const BVAR: u32 = 0;
     pub const CONST: u32 = 1;

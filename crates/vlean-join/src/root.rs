@@ -21,7 +21,6 @@ pub enum Before<'a> {
     Closed(&'a Proof<SC>),
 }
 
-/// Evidence used to authenticate the before root.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BeforeBasis {
     Empty,
@@ -151,7 +150,6 @@ pub fn verify_root(
     })
 }
 
-/// Check the user's kernel-level theorem and accepted axiom list against a verified after root.
 fn verify_theorem(
     root: Digest,
     universes: u64,

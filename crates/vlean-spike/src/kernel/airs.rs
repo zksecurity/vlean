@@ -1,5 +1,3 @@
-//! AIRs of the toy kernel circuit. See the module documentation of [`super`].
-//!
 //! Conventions (DESIGN.md sections 8.1 to 8.3, checked here by hand):
 //! * every lookup uses `LookupBus::lookup_key` (count_weight 1) with a count that is a product of
 //!   columns constrained boolean;
@@ -40,10 +38,6 @@ pub fn kernel_poseidon2_air<F: Field>(subair: Arc<Poseidon2SubAir<F, 1>>) -> Ker
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// Helpers
-// ------------------------------------------------------------------------------------------------
-
 fn lookup<AB: InteractionBuilder>(
     builder: &mut AB,
     bus: BusIndex,
@@ -74,7 +68,6 @@ fn c<AB: AirBuilder>(x: u32) -> AB::Expr {
     AB::Expr::from_u32(x)
 }
 
-/// Condition 3 of section 8.2: a non-zero multiplicity implies a valid row.
 fn mult_only_if_valid<AB: AirBuilder>(builder: &mut AB, valid: AB::Var, mult: AB::Var) {
     builder.assert_zero((AB::Expr::ONE - valid.into()) * mult.into());
 }
@@ -120,10 +113,6 @@ macro_rules! air_traits {
     };
 }
 
-// ------------------------------------------------------------------------------------------------
-// Range table
-// ------------------------------------------------------------------------------------------------
-
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
 pub struct RangeCols<T> {
@@ -156,13 +145,8 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// Chained hash shared by the import and export AIRs (section 8.11)
-// ------------------------------------------------------------------------------------------------
-
-/// `acc = compress(prev, core)` on a valid row, `acc = prev` on an invalid row, `prev` of the first
-/// row is zero, `prev` of each next row is `acc`, and the last `acc` is the public value. Every
-/// valid row is therefore absorbed, in row order, and invalid rows are skipped.
+/// Every valid row is absorbed, in row order, and invalid rows are skipped; the last `acc` is the
+/// public value.
 fn eval_chain<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues>(
     builder: &mut AB,
     valid: AB::Var,
@@ -213,7 +197,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         let local: &ImportCols<AB::Var> = (*local).borrow();
         let next: &ImportCols<AB::Var> = (*next).borrow();
         builder.assert_bool(local.valid);
-        // Toy binding of the core to the constant facts the row provides.
         builder
             .when(local.valid)
             .assert_eq(local.core[0], local.slot);
@@ -283,10 +266,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         );
     }
 }
-
-// ------------------------------------------------------------------------------------------------
-// Expression store: two AIRs providing on one bus (section 8.4)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
@@ -383,7 +362,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         mult_only_if_valid(builder, l.valid, l.mult);
 
         let id = l.seq.into() * c::<AB>(N_EXPR_AIRS) + c::<AB>(TAG_NODE);
-        // Children have strictly smaller identifiers.
         range(builder, id.clone() - l.f1.into() - AB::Expr::ONE, l.valid);
         range(builder, id.clone() - l.f2.into() - AB::Expr::ONE, l.valid);
         lookup(
@@ -418,10 +396,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         );
     }
 }
-
-// ------------------------------------------------------------------------------------------------
-// Structural function Inst for a single variable (section 8.6)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
@@ -476,14 +450,11 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         );
         range(builder, l.k, l.valid);
 
-        // skip
         builder.when(l.s_skip).assert_eq(l.out, l.e);
         range(builder, l.k.into() - l.le.into(), l.s_skip);
-        // var
         builder.when(l.s_var).assert_eq(l.ke, c::<AB>(kind::BVAR));
         builder.when(l.s_var).assert_eq(l.c1, l.k);
         builder.when(l.s_var).assert_eq(l.out, l.x);
-        // app, lam
         builder.when(l.s_app).assert_eq(l.ke, c::<AB>(kind::APP));
         builder.when(l.s_lam).assert_eq(l.ke, c::<AB>(kind::LAM));
         let bin = l.s_app.into() + l.s_lam.into();
@@ -519,10 +490,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         );
     }
 }
-
-// ------------------------------------------------------------------------------------------------
-// Ranked judgment Red: two provider AIRs on one bus (section 8.2)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
@@ -634,9 +601,8 @@ pub struct RedStepCols<T> {
 /// Every premise has a strictly smaller rank, and the conclusion's rank is range-checked, so that
 /// every rank on the `Red` bus is a small integer and the gap checks compare integers (section 8.3,
 /// checklist item 6). Without the width check, a cycle of about `p / 2^RANGE_BITS` rows whose rank
-/// gaps sum to `p` would balance. `check_ranks = false` and `check_rank_width = false` are
-/// deliberately broken
-/// variant used only to show that the circularity test exercises the rank check.
+/// gaps sum to `p` would balance. `check_ranks = false` and `check_rank_width = false` build
+/// deliberately broken variants used only to show that the circularity test exercises the rank check.
 #[derive(Clone, Copy, Debug)]
 pub struct RedStepAir {
     pub check_ranks: bool,
@@ -725,10 +691,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         );
     }
 }
-
-// ------------------------------------------------------------------------------------------------
-// Padding AIRs (measurement only)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]

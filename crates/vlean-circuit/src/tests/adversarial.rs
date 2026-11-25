@@ -1,4 +1,4 @@
-//! Adversarial certificates for inductive admission (`DESIGN.md` section 11.14): the lenient
+//! Adversarial certificates for inductive admission (`DESIGN.md` section 11.10): the lenient
 //! tracer's certificates for declarations the kernel rejects (class C) and the forgeries of
 //! `vlean_trace::lenient::cases`, replayed in the AIR debugger. Traces come from the witness
 //! generator in its permissive mode, which keeps lookups without a provider, so that the

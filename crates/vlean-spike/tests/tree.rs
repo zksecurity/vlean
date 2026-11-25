@@ -98,7 +98,6 @@ fn tree_of_toy_proofs() {
         j2.vk.inner.per_air.len()
     );
 
-    // Level 1: link.
     link.debug(&[kproofs[0].clone()], ChildKind::Kernel);
     let l: Vec<_> = kproofs
         .iter()
@@ -110,16 +109,13 @@ fn tree_of_toy_proofs() {
     for p in &l {
         link.engine.verify(&link.vk, p).unwrap();
     }
-    // Level 2: join over link proofs.
     let a = j1
         .prove(&[l[0].clone(), l[1].clone()], ChildKind::Standard)
         .unwrap();
     let b = j1
         .prove(&[l[2].clone(), l[3].clone()], ChildKind::Standard)
         .unwrap();
-    // Level 3: recursive join over join-for-link proofs.
     let r1 = j2.prove(&[a, b], ChildKind::Standard).unwrap();
-    // Levels 4 and 5: recursive join over its own proofs, unary and binary.
     let r2 = j2
         .prove(std::slice::from_ref(&r1), ChildKind::RecursiveSelf)
         .unwrap();
