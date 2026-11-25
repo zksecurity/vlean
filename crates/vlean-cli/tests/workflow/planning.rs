@@ -141,6 +141,22 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     assert!(err.contains("different") && !dir.join("blocked.vlean").exists());
     let claim = "layer.vclaim";
     invoke(dir, &["open", "ext.vlean", "useAxiom", "-o", claim], 0)?;
+    fs::write(dir.join("phase-config.json"),json!({"challenge_module":"PhaseA","solution_module":"PhaseA","theorem_names":["useAxiom"],"permitted_axioms":["baseP","baseProof"]}).to_string())?;
+    assert!(invoke_output(
+        dir,
+        &[
+            "comparator",
+            "--claim",
+            claim,
+            "--config",
+            "phase-config.json",
+            "--challenge-from-export",
+            root.join("tests/lean/PhaseA.ndjson").to_str().unwrap()
+        ],
+        1
+    )?
+    .1
+    .contains("nonempty initial root"));
     invoke(dir, &["verify", claim], 1)?;
     assert!(
         invoke(dir, &["verify", claim, "--initial", "base.vlean"], 0)?

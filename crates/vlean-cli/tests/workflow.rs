@@ -1188,7 +1188,7 @@ fn comparator_challenge() -> Result<()> {
     let data = Command::new("lake")
         .current_dir(&dir)
         .arg("env")
-        .arg(exporter)
+        .arg(&exporter)
         .args(["Solution", "--", "Example.answer", "permitted", "extra"])
         .output()?;
     ensure!(data.status.success(), "export solution");
@@ -1227,7 +1227,22 @@ fn comparator_challenge() -> Result<()> {
             && err.contains("Challenge build sandbox: disabled")
     );
     let from = ["--challenge-from-export", "export.ndjson", "--json"];
-    assert_eq!(compare(&from, 0)?.0, "{\"result\":\"accepted\"}\n");
+    let challenge = Command::new("lake")
+        .current_dir(&dir)
+        .arg("env")
+        .arg(&exporter)
+        .args(["Challenge", "--", "Example.answer", "permitted"])
+        .output()?;
+    ensure!(challenge.status.success(), "export challenge");
+    fs::write(dir.join("challenge.ndjson"), challenge.stdout)?;
+    assert_eq!(
+        compare(
+            &["--challenge-from-export", "challenge.ndjson", "--json"],
+            0
+        )?
+        .0,
+        "{\"result\":\"accepted\"}\n"
+    );
     let alternate = |target: &str, axioms: Value| -> Result<()> {
         let mut alt = config.clone();
         alt["theorem_names"] = json!([target]);
