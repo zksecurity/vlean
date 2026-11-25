@@ -330,3 +330,74 @@ fn judgment_boundary_unsealed_family_stage_has_a_missing_completion_lookup() {
         "unsealed family stage",
     );
 }
+
+#[test]
+fn nested_constructor_suffixes_keep_generated_types_distinct() {
+    use p3_field::PrimeField32;
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    for tail in [false, true] {
+        let spec = crate::names::component(tail, true);
+        let dag = program(&circuit, &vk, &spec);
+        for (suffix, plain, allowed) in [
+            ("Bar_2", false, false),
+            ("Bar_2", true, false),
+            ("Bar2", true, true),
+            ("Bar_x", false, true),
+        ] {
+            let mut input = inputs(&[
+                ("valid", 1),
+                ("depth", 1),
+                ("remaining", suffix.len() as u32),
+                ("no-underscore", u32::from(plain)),
+            ]);
+            for (i, b) in suffix.bytes().enumerate() {
+                input.insert(format!("word{i}"), F::from_u8(b));
+            }
+            let row = row(&spec, &input, &Records::default());
+            let values = eval_all(&dag.constraints.nodes, &row, &row, &[], false, false);
+            let equations = dag
+                .constraints
+                .constraint_idx
+                .iter()
+                .all(|&i| values[i] == F::ZERO);
+            let range = failed_lookups(dag, &values, Bus::Range, |m| {
+                m[0].as_canonical_u32() <= u16::MAX.into()
+            });
+            assert_eq!(
+                equations && range.is_empty(),
+                allowed,
+                "{} {suffix} plain={plain}",
+                spec.name
+            );
+        }
+    }
+}
+
+#[test]
+fn anonymous_slot_openings_require_the_anonymous_digest_and_an_allowed_kind() {
+    use crate::store::{slot_air, AXIOM, IND};
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let spec = slot_air();
+    let dag = program(&circuit, &vk, &spec);
+    for (kind, name, allowed) in [
+        (AXIOM, hash::name_anon(), true),
+        (IND, hash::name_anon(), false),
+        (AXIOM, hash::ZERO, false),
+    ] {
+        let mut input = inputs(&[("valid", 1), ("rank", 1), ("kind", kind)]);
+        for (i, x) in name.into_iter().enumerate() {
+            input.insert(format!("name.{i}"), x);
+        }
+        let row = row(&spec, &input, &Records::default());
+        let values = eval_all(&dag.constraints.nodes, &row, &row, &[], true, true);
+        assert_eq!(
+            dag.constraints
+                .constraint_idx
+                .iter()
+                .all(|&i| values[i] == F::ZERO),
+            allowed
+        );
+    }
+}

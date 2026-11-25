@@ -279,8 +279,9 @@ including references to other blocks, is hashed as usual. A term that does not m
 own types therefore has the same digest in both modes. Outside the block content (in infos, in
 dependents) the same constant is an ordinary `EXPR_CONST` with the member's address.
 
-**Names.** A declaration's name is part of its address (section 5); the circuits treat a name
-digest as an opaque input; K also constructs recursor suffixes and the verifier computes the digest from the name. `anonymous` is
+**Names.** A declaration's name is part of its address (section 5). K opens admitted slot names,
+checks constructor suffixes at nested sites and derives recursor names. The verifier computes
+the digest from the exported name. `anonymous` is
 `NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.
