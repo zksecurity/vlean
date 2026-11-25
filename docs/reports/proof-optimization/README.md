@@ -110,7 +110,7 @@ set -euo pipefail
 out="$PWD/target/trace-baseline"
 mkdir -p "$out/src"
 git archive 79c9f3f | tar -xf - -C "$out/src"
-cp docs/reports/proof-optimization/trace_bytes.rs "$out/src/crates/vlean-plan/examples/"
+git show 398f744:docs/reports/proof-optimization/trace_bytes.rs >"$out/src/crates/vlean-plan/examples/trace_bytes.rs"
 RUSTFLAGS='' CARGO_TARGET_DIR="$out/build" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build \
     --manifest-path "$out/src/Cargo.toml" --locked --release -p vlean-plan --example trace_bytes
 for i in 1 2; do
@@ -277,3 +277,29 @@ default off. An existing setting is passed through. Proof verification is indepe
 of this allocation hint.
 
 If the shared ordinary certificate worker fails, fresh per-batch scopes validate the published prefix and resume recording. A failing isolated worker reports its batch-specific recovery command.
+
+## Canonical kernel traces
+
+The production trace builder visits distinct requests in lexicographic order of
+canonical BabyBear limbs. In fresh processes at 16 threads the complete framed
+trace stream matched on two runs of every input. Both boundary commitments also
+matched `kernel-public-values.tsv`. Build and check from the repository root with
+`CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --locked --release -p vlean-plan --example trace_bytes`
+and `RAYON_NUM_THREADS=16 GLIBC_TUNABLES=glibc.malloc.hugetlb=1 target/release/examples/trace_bytes "$cert" | sha256sum`
+under `set -o pipefail`. The example writes generation time and commitments to stderr.
+
+| Certificate | Complete trace SHA-256 |
+|---|---|
+| `3679.bin` | `e34d6dc9dbedbfc1cce92db1db0796f50117b009d4d812bc20e39b7393304606` |
+| `3949.bin` | `dae97b238afe2a14dba1ff4db5bc3f71255c6138801a9e943f85c66b6cc452cf` |
+| `41e1ba6c11f6cba90d5b676e161fe50d16c22934415594881c01f69617fb8916.bin` | `bd421a4a44ed1d83546223fd492a833b0d2d2593d70b0c15aeff0d09bbdf3edc` |
+| `7022080967c9ddf70421684260e13e7715afb598439294cc09d5321d72be6748.bin` | `7c9219a8304fea8ef3f067098324ed3d1a677ce1c66169be18dea126fbf8e0b5` |
+
+Join proofs have two independent sources of byte variation with fixed child files.
+The pinned OpenVM recursion EqBits witness generator traverses a randomly seeded
+map of evaluations when writing its main trace (`df4e8c5:crates/recursion/src/stacking/eq_bits/trace.rs`,
+lines 41 and 121–126). The production duplex sponge also grinds with Rayon's
+`find_any` in `a6b4761:crates/stark-backend/src/transcript/traits.rs`, lines 74–88.
+Any valid nonce can win, enters the proof and affects subsequent challenges.
+Both mechanisms live in dependencies. Independent verification and replay
+check the theorem and commitments across runs.

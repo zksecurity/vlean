@@ -17,7 +17,25 @@ fn main() -> Result<()> {
     let circuit = vlean_circuit::KernelCircuit::new();
     let (_, vk) = circuit.keygen(&Engine::new(app_params_with_100_bits_security(24)));
     let mut out = BufWriter::new(io::stdout().lock());
-    for trace in circuit.traces(&cert, &vk)? {
+    let start = std::time::Instant::now();
+    let traces = circuit.traces_owned(cert, &vk)?;
+    let seconds = start.elapsed().as_secs_f64();
+    let commitment = |air: usize| -> String {
+        traces[air]
+            .as_ref()
+            .unwrap()
+            .public_values
+            .iter()
+            .map(|v| format!("{:08x}", v.as_canonical_u32()))
+            .collect()
+    };
+    eprintln!(
+        "{}",
+        serde_json::json!({"trace_seconds":seconds,
+        "imports":commitment(vlean_circuit::IMPORTS_AIR),
+        "exports":commitment(vlean_circuit::EXPORTS_AIR)})
+    );
+    for trace in traces {
         out.write_all(&[u8::from(trace.is_some())])?;
         if let Some(trace) = trace {
             for n in [

@@ -13,7 +13,7 @@ use openvm_stark_backend::{
     interaction::BusIndex,
     keygen::types::MultiStarkVerifyingKey,
 };
-use p3_field::PrimeCharacteristicRing;
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 
 use crate::{F, SC};
@@ -129,13 +129,19 @@ pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> Look
     counts
 }
 
-/// The messages looked up on one bus, in no particular order.
+/// Distinct messages on one bus in lexicographic order of canonical field limbs.
 pub fn messages_on_bus(counts: &LookupCounts, bus: BusIndex) -> Vec<Vec<F>> {
-    counts
+    let mut messages: Vec<_> = counts
         .keys()
         .filter(|(b, _)| *b == bus)
         .map(|(_, m)| m.clone())
-        .collect()
+        .collect();
+    messages.sort_unstable_by(|a, b| {
+        a.iter()
+            .map(|v| v.as_canonical_u32())
+            .cmp(b.iter().map(|v| v.as_canonical_u32()))
+    });
+    messages
 }
 
 /// For each provider interaction (`count_weight` 0, count `-column`), sets the column on the first
