@@ -6,6 +6,8 @@ export LEAN_PATH="$PWD/tests/lean${LEAN_PATH:+:$LEAN_PATH}"
 exporter="${VLEAN_EXPORTER:-lean4export}"
 lean tests/lean/PhaseA.lean -o tests/lean/PhaseA.olean
 "$exporter" PhaseA -- baseP baseProof polyId deltaId letId idProof useAxiom propAlias throughDelta throughLet > tests/lean/PhaseA.ndjson
+"$exporter" PhaseA -- baseProof > tests/lean/PhaseBase.ndjson
+"$exporter" Init -- Quot Quot.mk Quot.ind Quot.lift > tests/lean/QuotBase.ndjson
 lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Excluded -- hiddenLiteral > tests/lean/Excluded.ndjson
 "$exporter" Init -- id Function.comp Function.const Eq.symm Eq.trans > tests/lean/InitSelected.ndjson
