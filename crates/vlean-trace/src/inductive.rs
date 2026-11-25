@@ -67,7 +67,6 @@ impl<'a> Admit<'a> {
         self.env.store.node(e)
     }
 
-    /// `consume_type_annotations`
     fn consume_type_annotations(&self, mut e: E) -> E {
         while let Some(inner) = self.env.type_annotation(e) {
             e = inner;
@@ -150,7 +149,6 @@ impl<'a> Admit<'a> {
         self.names.iter().position(|&n| n == name)
     }
 
-    /// `is_rec_argument`
     fn is_rec_argument(&mut self, t: E) -> R<Option<usize>> {
         let mut t = self.whnf(t)?;
         while let ExprNode::Pi(..) = self.node(t) {
@@ -167,7 +165,6 @@ impl<'a> Admit<'a> {
         }))
     }
 
-    /// `check_positivity`
     fn check_positivity(&mut self, t: E) -> R<()> {
         let t = self.whnf(t)?;
         if !self.has_ind_occ(t) {
@@ -187,7 +184,6 @@ impl<'a> Admit<'a> {
         err("non valid occurrence of the datatypes being declared")
     }
 
-    /// `check_uniform_ind_occs`
     fn check_uniform_ind_occs(&self) -> R<()> {
         let lvls: Vec<L> = self.levels.clone();
         for ts in &self.ctor_names {
@@ -238,7 +234,6 @@ impl<'a> Admit<'a> {
         }
     }
 
-    /// `check_inductive_types`
     fn check_inductive_types(&mut self, types: &[ConstInfo]) -> R<()> {
         for (k, ty) in types.iter().enumerate() {
             let first = k == 0;
@@ -297,7 +292,6 @@ impl<'a> Admit<'a> {
         Ok(())
     }
 
-    /// `is_rec`
     fn is_rec(&self) -> bool {
         for cs in &self.ctor_names {
             for c in cs {
@@ -313,7 +307,6 @@ impl<'a> Admit<'a> {
         false
     }
 
-    /// `check_constructors`
     fn check_constructors(&mut self, ctors: &HashMap<N, &ConstInfo>) -> R<()> {
         for idx in 0..self.names.len() {
             for ci in 0..self.ctor_names[idx].len() {
@@ -362,7 +355,6 @@ impl<'a> Admit<'a> {
         Ok(())
     }
 
-    /// `elim_only_at_universe_zero`
     fn elim_only_at_universe_zero(&mut self) -> R<bool> {
         if self.is_not_zero || lenient::skip(Check::ElimOnlyAtZero) {
             return Ok(false);
@@ -434,8 +426,6 @@ impl<'a> Admit<'a> {
         Ok((i, args[self.nparams..].to_vec()))
     }
 
-    /// Opens a constructor type: parameters are replaced by `params`, fields by fresh locals.
-    /// Returns (fields, recursive fields, result type).
     fn open_ctor(&mut self, n: N) -> R<(Vec<E>, Vec<E>, E)> {
         let mut t = self.ctor_types[&n];
         let mut b_u = vec![];
@@ -458,7 +448,6 @@ impl<'a> Admit<'a> {
         Ok((b_u, u, t))
     }
 
-    /// Opens the type of a recursive field: returns (xs, result type).
     fn open_rec_field(&mut self, u_i: E) -> R<(Vec<E>, E)> {
         let ty = self.tc().infer(u_i)?;
         let mut t = self.whnf(ty)?;
@@ -472,7 +461,6 @@ impl<'a> Admit<'a> {
         Ok((xs, t))
     }
 
-    /// `mk_rec_infos`
     fn mk_rec_infos(&mut self, types: &[ConstInfo]) -> R<()> {
         for (d_idx, ty) in types.iter().enumerate() {
             let mut t = self.whnf(ty.ty)?;
@@ -630,7 +618,6 @@ impl<'a> Admit<'a> {
         Ok(out)
     }
 
-    /// `check_recursors`
     fn check_recursors(&mut self, rec_names: &[N]) -> R<()> {
         let cs: Vec<E> = self.rec_infos.iter().map(|r| r.motive).collect();
         let minors: Vec<E> = self

@@ -246,7 +246,7 @@ impl Boundary {
         Ok(())
     }
 }
-/// One selected batch. Imports are the explicitly unselected dependencies.
+/// Imports are the explicitly unselected dependencies.
 pub struct Batch {
     recording: Recording,
     boundary: Boundary,

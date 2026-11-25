@@ -110,7 +110,6 @@ pub fn generated<T>(f: impl FnOnce() -> T) -> (T, Vec<ConstInfo>) {
     (value, members)
 }
 
-/// Whether the current thread skips `check`. Always false without the feature.
 #[inline(always)]
 pub(crate) fn skip(check: Check) -> bool {
     #[cfg(feature = "lenient-admission")]
@@ -124,7 +123,7 @@ pub(crate) fn skip(check: Check) -> bool {
     }
 }
 
-/// Whether [`generated`] is capturing on this thread. Always false without the feature.
+/// Whether [`generated`] is capturing on this thread.
 #[inline(always)]
 pub(crate) fn capturing() -> bool {
     #[cfg(feature = "lenient-admission")]
@@ -137,7 +136,7 @@ pub(crate) fn capturing() -> bool {
     }
 }
 
-/// Record a generated member about to be compared with the export. No-op without the feature.
+/// Record a generated member about to be compared with the export.
 #[inline(always)]
 pub(crate) fn observe(member: &ConstInfo) {
     #[cfg(feature = "lenient-admission")]

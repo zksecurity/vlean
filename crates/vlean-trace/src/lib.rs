@@ -15,7 +15,6 @@ pub mod tc;
 use env::{Declaration, Env};
 use tc::{Options, Stats, TypeChecker};
 
-/// Result of checking an export.
 #[derive(Default, Debug)]
 pub struct Report {
     pub checked: u64,

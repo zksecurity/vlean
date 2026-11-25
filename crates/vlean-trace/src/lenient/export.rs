@@ -275,7 +275,6 @@ impl Parser<'_> {
     }
 }
 
-/// Shift loose bound variables at or above `cutoff` by `by`.
 fn shift(t: &Term, by: u32, cutoff: u32) -> Term {
     match t {
         Term::BVar(i) if *i >= cutoff => Term::BVar(i + by),

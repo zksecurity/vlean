@@ -113,7 +113,6 @@ impl Default for Options {
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
     pub counts: HashMap<&'static str, u64>,
-    /// Theorems unfolded by `is_delta`.
     pub theorem_unfolds: u64,
     pub unfolded_constants: std::collections::BTreeSet<N>,
 }
@@ -406,7 +405,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `check_level`
     fn check_level(&self, l: L) -> R<()> {
         if let Some(ps) = &self.lparams {
             if let Some(n) = self.env.store.levels.undef_param(l, ps) {
@@ -419,7 +417,6 @@ impl<'a> TypeChecker<'a> {
         Ok(())
     }
 
-    /// `infer_fvar`
     fn infer_fvar(&self, e: E) -> R<E> {
         match self.env.store.local_decl(e) {
             Some(d) => Ok(d.ty),
@@ -427,7 +424,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `infer_constant`
     fn infer_constant(&mut self, e: E, infer_only: bool) -> R<E> {
         let ExprNode::Const(c, ls) = self.node(e) else {
             unreachable!()
@@ -449,7 +445,6 @@ impl<'a> TypeChecker<'a> {
         Ok(self.instantiate_type_lparams(&info, &ls))
     }
 
-    /// `instantiate_type_lparams`
     fn instantiate_type_lparams(&mut self, info: &ConstInfo, ls: &[L]) -> E {
         if ls.is_empty() || !self.env.store.has_lparam(info.ty) {
             return info.ty;
@@ -495,7 +490,6 @@ impl<'a> TypeChecker<'a> {
         r
     }
 
-    /// `ensure_type`
     pub fn ensure_type(&mut self, e: E) -> R<E> {
         self.recording_transaction(
             |tc| {
@@ -506,7 +500,6 @@ impl<'a> TypeChecker<'a> {
         )
     }
 
-    /// `infer_lambda`
     fn infer_lambda(&mut self, e0: E, infer_only: bool) -> R<E> {
         let mut fvars = vec![];
         let mut e = e0;
@@ -526,7 +519,6 @@ impl<'a> TypeChecker<'a> {
         Ok(self.mk_pi(&fvars, r, false))
     }
 
-    /// `infer_pi`
     fn infer_pi(&mut self, e0: E, infer_only: bool) -> R<E> {
         let mut fvars = vec![];
         let mut us = vec![];
@@ -562,7 +554,6 @@ impl<'a> TypeChecker<'a> {
         self.is_const_named(f, self.env.prims.eager_reduce) && self.env.store.app_num_args(e) == 2
     }
 
-    /// `infer_app`
     fn infer_app(&mut self, e: E, infer_only: bool) -> R<E> {
         let ExprNode::App(f, a) = self.node(e) else {
             unreachable!()
@@ -610,7 +601,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `infer_let`
     fn infer_let(&mut self, e0: E, infer_only: bool) -> R<E> {
         let mut fvars = vec![];
         let mut e = e0;
@@ -635,7 +625,6 @@ impl<'a> TypeChecker<'a> {
         Ok(self.mk_pi(&fvars, r, true))
     }
 
-    /// `infer_proj`
     fn infer_proj(&mut self, e: E, infer_only: bool) -> R<E> {
         let ExprNode::Proj(sname, idx, s) = self.node(e) else {
             unreachable!()
@@ -700,7 +689,6 @@ impl<'a> TypeChecker<'a> {
         Ok(d)
     }
 
-    /// `infer_lit`
     fn infer_lit(&mut self, e: E) -> R<E> {
         match self.node(e) {
             ExprNode::NatLit(i) => {
@@ -730,7 +718,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `infer_type_core`
     pub fn infer_type_core(&mut self, e: E, infer_only: bool) -> R<E> {
         if self.recording.is_some() {
             return self.record_scoped(&[e], &[], |r, tc| {
@@ -784,7 +771,6 @@ impl<'a> TypeChecker<'a> {
         self.infer_type_core(e, true)
     }
 
-    /// `check(e, lps)`
     pub fn check(&mut self, e: E, lps: &[N]) -> R<E> {
         let saved = self.lparams.replace(lps.to_vec());
         let r = self.infer_type_core(e, false);
@@ -792,7 +778,6 @@ impl<'a> TypeChecker<'a> {
         r
     }
 
-    /// `is_prop`
     pub fn is_prop(&mut self, e: E) -> R<bool> {
         self.recording_transaction(|tc| tc.is_prop_recorded(e), |yes| *yes)
     }
@@ -806,7 +791,6 @@ impl<'a> TypeChecker<'a> {
         Ok(self.normalizes_to_zero(l))
     }
 
-    /// `normalizes_to_zero`
     pub fn normalizes_to_zero(&self, l: L) -> bool {
         match self.env.store.levels.node(l) {
             LevelNode::Zero => true,
@@ -816,7 +800,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `is_non_rec_structure`
     fn is_non_rec_structure(&self, n: N) -> bool {
         match self.env.get(n).map(|c| &c.kind) {
             Some(ConstKind::Induct {
@@ -829,7 +812,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `is_constructor_app`
     fn is_constructor_app(&self, e: E) -> bool {
         let f = self.env.store.app_fn(e);
         matches!(self.node(f), ExprNode::Const(c, _)
@@ -843,7 +825,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `mk_nullary_cnstr`
     pub(crate) fn mk_nullary_cnstr(&mut self, ty: E, num_params: u32) -> Option<E> {
         let mut args = self.env.store.app_args(ty);
         let d = self.env.store.app_fn(ty);
@@ -857,7 +838,6 @@ impl<'a> TypeChecker<'a> {
         Some(self.st().apps(k, &args))
     }
 
-    /// `expand_eta_struct`
     pub(crate) fn expand_eta_struct(&mut self, e_type: E, e: E) -> R<E> {
         let mut args = self.env.store.app_args(e_type);
         let i = self.env.store.app_fn(e_type);
@@ -886,7 +866,6 @@ impl<'a> TypeChecker<'a> {
         Ok(r)
     }
 
-    /// `nat_lit_to_constructor`
     pub(crate) fn nat_lit_to_constructor(&mut self, e: E) -> R<E> {
         let ExprNode::NatLit(i) = self.node(e) else {
             unreachable!()
@@ -912,7 +891,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `string_lit_to_constructor`
     pub(crate) fn string_lit_to_constructor(&mut self, e: E) -> R<E> {
         let ExprNode::StrLit(i) = self.node(e) else {
             unreachable!()
@@ -964,7 +942,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `to_cnstr_when_K`
     // Named after the Lean kernel's `to_cnstr_when_K`; it converts its argument, not `self`.
     #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_cnstr_when_k(&mut self, rec: &ConstInfo, num_params: u32, e: E) -> R<E> {
@@ -984,7 +961,6 @@ impl<'a> TypeChecker<'a> {
         Ok(new)
     }
 
-    /// `to_cnstr_when_structure`
     // Named after the Lean kernel's `to_cnstr_when_structure`; it converts its argument.
     #[allow(clippy::wrong_self_convention)]
     fn to_cnstr_when_structure(&mut self, induct: Option<N>, e: E) -> R<E> {
@@ -1083,7 +1059,6 @@ impl<'a> TypeChecker<'a> {
         Ok(Some(rhs))
     }
 
-    /// `quot_reduce_rec`
     fn quot_reduce_rec(&mut self, e: E) -> R<Option<E>> {
         let f = self.env.store.app_fn(e);
         let ExprNode::Const(c, _) = self.node(f) else {
@@ -1119,7 +1094,6 @@ impl<'a> TypeChecker<'a> {
         Ok(Some(r))
     }
 
-    /// `reduce_recursor`
     fn reduce_recursor(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<Option<E>> {
         if self.env.quot_initialized {
             if let Some(r) = self.quot_reduce_rec(e)? {
@@ -1141,7 +1115,6 @@ impl<'a> TypeChecker<'a> {
             .is_some_and(|d| d.value.is_some())
     }
 
-    /// `whnf_fvar`
     fn whnf_fvar(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<E> {
         if let Some(d) = self.env.store.local_decl(e) {
             if let Some(v) = d.value {
@@ -1152,7 +1125,6 @@ impl<'a> TypeChecker<'a> {
         Ok(e)
     }
 
-    /// `reduce_proj_core`
     fn reduce_proj_core(&mut self, mut c: E, sname: N, idx: u32) -> R<Option<E>> {
         if matches!(self.node(c), ExprNode::StrLit(_)) {
             let k = self.string_lit_to_constructor(c)?;
@@ -1182,7 +1154,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `reduce_proj`
     fn reduce_proj(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<Option<E>> {
         let ExprNode::Proj(sname, idx, s) = self.node(e) else {
             unreachable!()
@@ -1195,7 +1166,6 @@ impl<'a> TypeChecker<'a> {
         self.reduce_proj_core(c, sname, idx)
     }
 
-    /// `whnf_core`
     pub fn whnf_core(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<E> {
         #[cfg(feature = "census-metrics")]
         census::bump("k_whnf_core_call");
@@ -1290,7 +1260,6 @@ impl<'a> TypeChecker<'a> {
         Ok(r)
     }
 
-    /// `is_delta`
     pub(crate) fn is_delta(&mut self, e: E) -> Option<ConstInfo> {
         let f = self.env.store.app_fn(e);
         let ExprNode::Const(c, ls) = self.node(f) else {
@@ -1309,7 +1278,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `unfold_definition_core`
     fn unfold_definition_core(&mut self, e: E) -> Option<E> {
         let ExprNode::Const(_, ls) = self.node(e) else {
             return None;
@@ -1338,7 +1306,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `unfold_definition`
     fn unfold_definition(&mut self, e: E) -> Option<E> {
         if let ExprNode::App(..) = self.node(e) {
             let f0 = self.env.store.app_fn(e);
@@ -1397,7 +1364,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `reduce_nat`
     fn reduce_nat(&mut self, e: E) -> R<Option<E>> {
         let nargs = self.env.store.app_num_args(e);
         if nargs == 1 {
@@ -1499,7 +1465,6 @@ impl<'a> TypeChecker<'a> {
         Ok(None)
     }
 
-    /// `whnf`
     pub fn whnf(&mut self, e: E) -> R<E> {
         #[cfg(feature = "census-metrics")]
         census::bump("k_whnf_call");
@@ -1545,7 +1510,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `is_def_eq_binding`
     fn is_def_eq_binding(&mut self, mut t: E, mut s: E) -> R<bool> {
         let is_lam = matches!(self.node(t), ExprNode::Lam(..));
         let mut subst: Vec<E> = vec![];
@@ -1608,7 +1572,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `quick_is_def_eq`
     fn quick_is_def_eq(&mut self, t: E, s: E) -> R<LBool> {
         if t == s || self.success.contains(&Self::key(t, s)) {
             #[cfg(feature = "recorder-metrics")]
@@ -1628,7 +1591,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `is_def_eq_args`
     fn is_def_eq_args(&mut self, mut t: E, mut s: E) -> R<bool> {
         while let (ExprNode::App(tf, ta), ExprNode::App(sf, sa)) = (self.node(t), self.node(s)) {
             if !self.is_def_eq(ta, sa)? {
@@ -1643,7 +1605,6 @@ impl<'a> TypeChecker<'a> {
         )
     }
 
-    /// `try_eta_expansion_core`
     fn try_eta_expansion_core(&mut self, t: E, s: E) -> R<bool> {
         if matches!(self.node(t), ExprNode::Lam(..)) && !matches!(self.node(s), ExprNode::Lam(..)) {
             let st = self.infer(s)?;
@@ -1666,7 +1627,6 @@ impl<'a> TypeChecker<'a> {
         Ok(self.try_eta_expansion_core(t, s)? || self.try_eta_expansion_core(s, t)?)
     }
 
-    /// `try_eta_struct_core`
     fn try_eta_struct_core(&mut self, t: E, s: E) -> R<bool> {
         let f = self.env.store.app_fn(s);
         let ExprNode::Const(c, _) = self.node(f) else {
@@ -1709,7 +1669,6 @@ impl<'a> TypeChecker<'a> {
         Ok(self.try_eta_struct_core(t, s)? || self.try_eta_struct_core(s, t)?)
     }
 
-    /// `is_def_eq_app`
     fn is_def_eq_app(&mut self, t: E, s: E) -> R<bool> {
         if matches!(self.node(t), ExprNode::App(..)) && matches!(self.node(s), ExprNode::App(..)) {
             let ta = self.env.store.app_args(t);
@@ -1728,7 +1687,6 @@ impl<'a> TypeChecker<'a> {
         Ok(false)
     }
 
-    /// `is_def_eq_proof_irrel`
     fn is_def_eq_proof_irrel(&mut self, t: E, s: E) -> R<LBool> {
         let tt = self.infer(t)?;
         if !self.is_prop(tt)? {
@@ -1742,7 +1700,6 @@ impl<'a> TypeChecker<'a> {
         Ok(lb(r))
     }
 
-    /// `try_unfold_proj_app`
     fn try_unfold_proj_app(&mut self, e: E) -> R<Option<E>> {
         let f = self.env.store.app_fn(e);
         if matches!(self.node(f), ExprNode::Proj(..)) {
@@ -1776,7 +1733,6 @@ impl<'a> TypeChecker<'a> {
         Ok(false)
     }
 
-    /// `lazy_delta_reduction_step`
     fn lazy_delta_reduction_step(&mut self, t_n: &mut E, s_n: &mut E) -> R<ReductionStatus> {
         let d_t = self.is_delta(*t_n);
         let d_s = self.is_delta(*s_n);
@@ -1848,7 +1804,6 @@ impl<'a> TypeChecker<'a> {
         None
     }
 
-    /// `is_def_eq_offset`
     fn is_def_eq_offset(&mut self, t: E, s: E) -> R<LBool> {
         let has_literal = matches!(self.node(t), ExprNode::NatLit(_))
             || matches!(self.node(s), ExprNode::NatLit(_));
@@ -1874,7 +1829,6 @@ impl<'a> TypeChecker<'a> {
         self.eager_reduce || !self.env.store.has_fvar(e)
     }
 
-    /// `lazy_delta_reduction`
     fn lazy_delta_reduction(&mut self, t_n: &mut E, s_n: &mut E) -> R<LBool> {
         loop {
             let r = self.is_def_eq_offset(*t_n, *s_n)?;
@@ -1913,7 +1867,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `lazy_delta_proj_reduction`
     fn lazy_delta_proj_reduction(
         &mut self,
         t_n: &mut E,
@@ -1937,7 +1890,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `try_string_lit_expansion_core`
     fn try_string_lit_expansion_core(&mut self, t: E, s: E) -> R<LBool> {
         if let (ExprNode::StrLit(_), ExprNode::App(f, _)) = (self.node(t), self.node(s)) {
             if matches!(self.node(f), ExprNode::Const(name, ls) if Some(name) == self.env.prims.string_of_list && self.env.store.llist(ls).is_empty())
@@ -1959,7 +1911,6 @@ impl<'a> TypeChecker<'a> {
         self.try_string_lit_expansion_core(s, t)
     }
 
-    /// `is_def_eq_unit_like`
     fn is_def_eq_unit_like(&mut self, t: E, s: E) -> R<bool> {
         let tt = self.infer(t)?;
         let t_type = self.whnf(tt)?;
@@ -1985,7 +1936,6 @@ impl<'a> TypeChecker<'a> {
         Ok(r)
     }
 
-    /// `is_def_eq_core`
     pub fn is_def_eq_core(&mut self, t: E, s: E) -> R<bool> {
         #[cfg(feature = "census-metrics")]
         census::bump("k_is_def_eq_core_call");
@@ -2075,7 +2025,6 @@ impl<'a> TypeChecker<'a> {
         Ok(false)
     }
 
-    /// `is_def_eq`
     pub fn is_def_eq(&mut self, t: E, s: E) -> R<bool> {
         let r = self.is_def_eq_core(t, s)?;
         if r {
@@ -2084,7 +2033,6 @@ impl<'a> TypeChecker<'a> {
         Ok(r)
     }
 
-    /// `check_constant_val`
     pub(crate) fn check_constant_val(&mut self, c: &ConstInfo) -> R<()> {
         let mut seen = std::collections::HashSet::new();
         for p in &c.lparams {
