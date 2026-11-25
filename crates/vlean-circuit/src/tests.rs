@@ -3,6 +3,7 @@ mod binary_expression;
 mod bounded_maximum;
 mod groups;
 mod judgment_boundary;
+mod mutation_sweep;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;

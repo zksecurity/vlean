@@ -7693,6 +7693,12 @@ against the reference public commitments. The benchmark report records
 the per-AIR costs, individual runs and review dispositions.
 [Prover measurements](docs/reports/proof-optimization/README.md).
 
+The `maximum` helper's result is unrestricted as a maximum when its gate is zero.
+All ten callers consume it under the same gate, an obligation for future callers.
+Both product-step maxima retain the two-branch encoding. The constraint review
+derives equivalence there as well, leaving a potential saving of four columns
+and three interactions per call on this cold rule.
+
 #### Worker allocation policy
 
 Three interleaved native repetitions per configuration at 6f0a761 used glibc 2.43
