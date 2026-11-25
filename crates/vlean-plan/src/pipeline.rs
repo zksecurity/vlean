@@ -650,6 +650,22 @@ fn paired_jobs(
     Ok(())
 }
 
+// Conservative cutoff from the native worker measurements in docs/reports/proof-optimization.
+const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
+
+fn request_huge_pages(
+    kind: &str,
+    batch_mib: Option<u64>,
+    caller_tunables: Option<&std::ffi::OsStr>,
+) -> bool {
+    caller_tunables.is_none()
+        && match kind {
+            "kernel" => matches!(batch_mib, Some(1..=HUGE_PAGE_KERNEL_LIMIT_MIB)),
+            "link" | "join" | "final" => true,
+            _ => false,
+        }
+}
+
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
@@ -679,7 +695,11 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     };
     let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
         let mut scope = Command::new("systemd-run");
-        if std::env::var_os("GLIBC_TUNABLES").is_none() {
+        if request_huge_pages(
+            kind,
+            plan.batches.get(i).map(|b| b.estimate_mib),
+            std::env::var_os("GLIBC_TUNABLES").as_deref(),
+        ) {
             scope.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
         }
         if let Some((name, _)) = &slice {
@@ -814,6 +834,29 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn huge_page_hint_follows_worker_size_and_respects_the_caller() {
+        let limit = HUGE_PAGE_KERNEL_LIMIT_MIB;
+        for (kind, mib, hint) in [
+            ("kernel", Some(limit - 1), true),
+            ("kernel", Some(limit), true),
+            ("kernel", Some(limit + 1), false),
+            ("kernel", Some(0), false),
+            ("kernel", None, false),
+            ("link", Some(limit + 1), true),
+            ("join", None, true),
+            ("final", None, true),
+            ("certificate", Some(1), false),
+            ("certificates", Some(1), false),
+            ("piece-certificates", Some(1), false),
+        ] {
+            assert_eq!(request_huge_pages(kind, mib, None), hint);
+            for setting in ["", "glibc.malloc.hugetlb=0"] {
+                assert!(!request_huge_pages(kind, mib, Some(setting.as_ref())));
+            }
+        }
+    }
 
     #[test]
     fn paired_jobs_split_threads_and_drain_the_failed_pair() {
