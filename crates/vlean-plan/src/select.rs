@@ -736,6 +736,16 @@ fn checked_boundary(
     budget: Budget,
     phase: &mut PhaseTimer,
 ) -> Result<MeasuredBoundary> {
+    Ok(measure_boundary(source, units, group, budget, phase)?.0)
+}
+
+fn measure_boundary(
+    source: &mut Source,
+    units: &[Unit],
+    group: &[usize],
+    budget: Budget,
+    phase: &mut PhaseTimer,
+) -> Result<(MeasuredBoundary, u64)> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
     let checked = vlean_refcheck::check(&cert)?;
@@ -745,8 +755,9 @@ fn checked_boundary(
         cert.stores.expressions.rows.len() as u64,
     );
     ensure!(work.fits(budget), "over budget");
-    budget.check_padded(source.costs(phase).measure(&cert)?.padded_cells)?;
-    Ok((checked.imports.iter().map(core).collect(), work))
+    let padded = source.costs(phase).measure(&cert)?.padded_cells;
+    budget.check_padded(padded)?;
+    Ok(((checked.imports.iter().map(core).collect(), work), padded))
 }
 
 pub fn plan(

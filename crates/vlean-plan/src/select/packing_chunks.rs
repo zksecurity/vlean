@@ -1,11 +1,11 @@
 use super::{
-    checked_boundary,
     fork_workers::{
         memory_headroom_mib, wait_for_coordinator_threads, IndexedReply, Job, ProcessPool,
     },
-    on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit, WorkerLimit,
+    measure_boundary, on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit,
+    WorkerLimit,
 };
-use eyre::{ensure, eyre, Result, WrapErr};
+use eyre::{ensure, eyre, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -68,7 +68,7 @@ pub struct PackingChunkTiming {
 #[serde(deny_unknown_fields)]
 struct PackedChunk {
     groups: Vec<Vec<usize>>,
-    measured: Vec<(Vec<usize>, MeasuredBoundary)>,
+    measured: Vec<(Vec<usize>, MeasuredBoundary, Option<u64>)>,
     diagnostics: Vec<String>,
     elapsed: Duration,
 }
@@ -87,6 +87,7 @@ impl IndexedReply for Reply {
 }
 
 type Boundaries = HashMap<Vec<usize>, MeasuredBoundary>;
+type BoundariesForUnits = HashMap<usize, MeasuredBoundary>;
 
 fn pack_chunk(
     units: &[Unit],
@@ -96,25 +97,29 @@ fn pack_chunk(
     singletons: &HashMap<usize, MeasuredBoundary>,
 ) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
-    let mut measured = Boundaries::new();
+    let mut measured = HashMap::new();
     let mut diagnostics = Vec::new();
     let groups = if chunk.oversized {
         Ok(vec![chunk.units.to_vec()])
     } else if let Some(src) = source {
         let mut probe = |group: &[usize], confirmed: usize| {
-            let boundary = if let [i] = group {
-                singletons
-                    .get(i)
-                    .ok_or_else(|| eyre!("missing replayed unit"))?
-                    .clone()
+            let (boundary, padded) = if let [i] = group {
+                (
+                    singletons
+                        .get(i)
+                        .ok_or_else(|| eyre!("missing replayed unit"))?
+                        .clone(),
+                    None,
+                )
             } else {
-                checked_boundary(src, units, group, budget, &mut phase)?
+                let (boundary, padded) = measure_boundary(src, units, group, budget, &mut phase)?;
+                (boundary, Some(padded))
             };
             let work = boundary.1;
             if confirmed != 0 {
                 measured.remove(&group[..confirmed]);
             }
-            measured.insert(group.to_vec(), boundary);
+            measured.insert(group.to_vec(), (boundary, padded));
             Ok(work)
         };
         pack(
@@ -136,13 +141,22 @@ fn pack_chunk(
     })?;
     Ok(PackedChunk {
         groups,
-        measured: measured.into_iter().collect(),
+        measured: measured
+            .into_iter()
+            .map(|(group, (boundary, padded))| (group, boundary, padded))
+            .collect(),
         diagnostics,
         elapsed: phase.elapsed(),
     })
 }
 
-fn validate_chunk(chunk: &Chunk<'_>, packed: &PackedChunk) -> Result<()> {
+fn validate_chunk(
+    chunk: &Chunk<'_>,
+    packed: &PackedChunk,
+    units: &[Unit],
+    singletons: &BoundariesForUnits,
+    budget: Budget,
+) -> Result<()> {
     ensure!(
         packed.groups.iter().all(|g| !g.is_empty()),
         "empty packing group"
@@ -153,8 +167,27 @@ fn validate_chunk(chunk: &Chunk<'_>, packed: &PackedChunk) -> Result<()> {
         indices == chunk.units,
         "packing worker groups do not partition the chunk"
     );
+    let providers: HashMap<_, _> = chunk
+        .units
+        .iter()
+        .flat_map(|&index| units[index].cores.iter().map(move |core| (core, index)))
+        .collect();
+    let mut ready = HashSet::new();
+    for &index in packed.groups.iter().flatten() {
+        ensure!(
+            units[index].deps.iter().all(|dep| {
+                providers
+                    .get(dep)
+                    .is_none_or(|provider| ready.contains(provider))
+            }),
+            "packing worker placed a dependency after its user"
+        );
+        ready.insert(index);
+    }
+    let mut checked = HashSet::new();
     let mut keys = HashSet::new();
-    for (group, _) in &packed.measured {
+    for (group, (imports, work), padded) in &packed.measured {
+        ensure!(checked.insert(group), "duplicate checked packing group");
         keys.clear();
         ensure!(
             !group.is_empty()
@@ -163,6 +196,26 @@ fn validate_chunk(chunk: &Chunk<'_>, packed: &PackedChunk) -> Result<()> {
                     .all(|i| chunk.units.binary_search(i).is_ok() && keys.insert(*i)),
             "invalid checked packing group"
         );
+        ensure!(
+            work.rows > 0 && work.fits(budget),
+            "checked packing group exceeds budget"
+        );
+        if let [index] = group.as_slice() {
+            let (expected_imports, expected_work) = singletons
+                .get(index)
+                .ok_or_else(|| eyre!("missing replayed unit"))?;
+            ensure!(
+                padded.is_none()
+                    && imports == expected_imports
+                    && work.rows == expected_work.rows
+                    && work.expressions == expected_work.expressions,
+                "packing worker changed a checked singleton"
+            );
+        } else {
+            let padded = padded.ok_or_else(|| eyre!("missing packed trace size"))?;
+            ensure!(padded > 0, "empty packed trace");
+            budget.check_padded(padded)?;
+        }
     }
     Ok(())
 }
@@ -171,19 +224,34 @@ fn run_workers(
     mut pool: ProcessPool<Reply>,
     chunks: &[Chunk<'_>],
     results: &mut [Option<PackedChunk>],
+    validate: impl Fn(usize, &PackedChunk) -> Result<()>,
 ) -> Result<()> {
+    use super::fork_workers::{Completion, Worker};
+    use std::sync::mpsc::RecvTimeoutError;
+
+    fn retry(index: usize, error: &eyre::Report) {
+        eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
+    }
+
     let mut jobs = (0..chunks.len()).filter(|&i| !chunks[i].oversized);
     let mut active = 0;
-    let mut submit = |worker: &mut super::fork_workers::Worker| -> Result<bool> {
+    let mut live = pool.workers.len();
+    let mut retire = |worker: &mut Worker, index: usize, error: eyre::Report| {
+        retry(index, &error);
+        worker.terminate();
+        live -= 1;
+        eprintln!("packing pool now has {live} live workers");
+    };
+    let mut submit = |worker: &mut Worker| {
         let Some(index) = jobs.next() else {
             return Ok(false);
         };
         worker
             .dispatch
             .as_ref()
-            .ok_or_else(|| eyre!("packing worker unavailable"))?
+            .ok_or_else(|| (index, eyre!("packing worker unavailable")))?
             .send(index)
-            .wrap_err_with(|| format!("dispatch packing chunk {index}"))?;
+            .map_err(|error| (index, eyre!("packing worker dispatch failed: {error}")))?;
         worker.job = Some(Job {
             index,
             start: Instant::now(),
@@ -192,28 +260,72 @@ fn run_workers(
         Ok(true)
     };
     for worker in &mut pool.workers {
-        active += usize::from(submit(worker)?);
+        match submit(worker) {
+            Ok(sent) => active += usize::from(sent),
+            Err((index, error)) => retire(worker, index, error),
+        }
     }
     while active > 0 {
-        let event = pool.complete.recv().wrap_err("wait for packing workers")?;
+        let event = match pool.complete.recv_timeout(Duration::from_secs(2)) {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => {
+                let Some((slot, index)) =
+                    pool.workers.iter().enumerate().find_map(|(slot, worker)| {
+                        worker
+                            .job
+                            .as_ref()
+                            .filter(|_| worker.is_stopped())
+                            .map(|job| (slot, job.index))
+                    })
+                else {
+                    continue;
+                };
+                Completion {
+                    slot,
+                    index,
+                    end: Instant::now(),
+                    reply: Err(eyre!("packing worker stopped")),
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                for worker in &mut pool.workers {
+                    if let Some(job) = worker.job.take() {
+                        retire(worker, job.index, eyre!("packing worker disconnected"));
+                    }
+                }
+                break;
+            }
+        };
         let worker = &mut pool.workers[event.slot];
+        // A stopped worker may have had a terminal frame in flight when retired.
+        if worker.job.is_none() && worker.dispatch.is_none() {
+            continue;
+        }
         let index = event.index;
         ensure!(
             worker.job.take().is_some_and(|job| job.index == index),
             "unexpected completion for packing chunk {index}"
         );
+        active -= 1;
         let packed = event
             .reply
             .and_then(|reply| reply.result.map_err(eyre::Report::msg))
-            .wrap_err_with(|| format!("packing chunk {index}"))?;
-        validate_chunk(&chunks[index], &packed)
-            .wrap_err_with(|| format!("packing chunk {index}"))?;
-        ensure!(
-            results[index].replace(packed).is_none(),
-            "duplicate packing chunk {index}"
-        );
-        if !submit(worker)? {
-            active -= 1;
+            .and_then(|packed| {
+                validate(index, &packed)?;
+                Ok(packed)
+            });
+        match packed {
+            Ok(packed) => {
+                ensure!(
+                    results[index].replace(packed).is_none(),
+                    "duplicate packing chunk {index}"
+                );
+                match submit(worker) {
+                    Ok(sent) => active += usize::from(sent),
+                    Err((index, error)) => retire(worker, index, error),
+                }
+            }
+            Err(error) => retire(worker, index, error),
         }
     }
     Ok(())
@@ -281,7 +393,9 @@ pub(super) fn pack_selected(
             }) {
                 Ok(pool) => {
                     workers = count;
-                    run_workers(pool, chunks, &mut results)?;
+                    run_workers(pool, chunks, &mut results, |index, packed| {
+                        validate_chunk(&chunks[index], packed, units, singletons, budget)
+                    })?;
                 }
                 Err(error) => {
                     count = 1;
@@ -327,7 +441,7 @@ pub(super) fn pack_selected(
             });
         }
         out.groups.extend(packed.groups);
-        for (group, boundary) in packed.measured {
+        for (group, boundary, _) in packed.measured {
             ensure!(
                 out.measured.insert(group, boundary).is_none(),
                 "duplicate checked packing group"
