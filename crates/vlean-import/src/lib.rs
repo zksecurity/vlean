@@ -153,6 +153,16 @@ pub struct InductiveDecl {
     pub ctors: Vec<CtorVal>,
     pub recs: Vec<RecVal>,
 }
+impl InductiveDecl {
+    fn names(&self) -> Vec<u32> {
+        self.types
+            .iter()
+            .map(|t| t.name)
+            .chain(self.ctors.iter().map(|t| t.name))
+            .chain(self.recs.iter().map(|t| t.name))
+            .collect()
+    }
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndVal {
@@ -294,6 +304,7 @@ pub struct BlockStats {
 /// What was dropped or could not be addressed.
 #[derive(Clone, Debug, Default)]
 pub struct Skipped {
+    pub units: Vec<(Vec<u32>, String)>,
     pub unsafe_or_partial: BTreeMap<&'static str, u64>,
     /// Declarations outside the supported fragment (nested inductive blocks).
     pub unsupported: BTreeMap<&'static str, u64>,
@@ -458,12 +469,18 @@ impl Import {
             self.add_expr(i, node);
         } else if let Some(d) = l.axiom {
             if d.is_unsafe {
+                self.skipped
+                    .units
+                    .push((vec![d.name], "unsafe axiom".into()));
                 *self.skipped.unsafe_or_partial.entry("axiom").or_default() += 1;
             } else {
                 self.simple(Kind::Axiom, d.name, &d.level_params, d.ty, None);
             }
         } else if let Some(d) = l.def {
             if d.safety != "safe" {
+                self.skipped
+                    .units
+                    .push((vec![d.name], format!("{} definition", d.safety)));
                 *self
                     .skipped
                     .unsafe_or_partial
@@ -486,6 +503,9 @@ impl Import {
             self.simple(Kind::Theorem, d.name, &d.level_params, d.ty, Some(d.value));
         } else if let Some(d) = l.opaque {
             if d.is_unsafe {
+                self.skipped
+                    .units
+                    .push((vec![d.name], "unsafe opaque".into()));
                 *self.skipped.unsafe_or_partial.entry("opaque").or_default() += 1;
             } else {
                 self.simple(Kind::Opaque, d.name, &d.level_params, d.ty, Some(d.value));
@@ -494,6 +514,9 @@ impl Import {
             self.quot(d);
         } else if let Some(d) = l.inductive {
             if d.types.iter().any(|t| t.is_unsafe) {
+                self.skipped
+                    .units
+                    .push((d.names(), "unsafe inductive block".into()));
                 *self
                     .skipped
                     .unsafe_or_partial
@@ -930,6 +953,10 @@ impl Import {
         let (address, info) = match r {
             Ok(x) => x,
             Err(Unresolved(n)) => {
+                self.skipped.units.push((
+                    vec![name],
+                    format!("unaddressable dependency {}", self.name_string(n)),
+                ));
                 self.skipped.unresolved.push((name, n));
                 return;
             }
@@ -976,6 +1003,9 @@ impl Import {
             .expect("Eq must precede the quotient declarations");
         let r = self.digest(d.ty, &d.level_params);
         let Ok(t) = r else {
+            self.skipped
+                .units
+                .push((vec![d.name], "unaddressable quotient".into()));
             self.skipped.unresolved.push((d.name, 0));
             return;
         };
@@ -1074,6 +1104,10 @@ impl Import {
         let specs = match specs {
             Ok(s) => s,
             Err(Unresolved(n)) => {
+                self.skipped.units.push((
+                    d.names(),
+                    format!("unaddressable dependency {}", self.name_string(n)),
+                ));
                 self.skipped.unresolved.push((d.types[0].name, n));
                 return;
             }
@@ -1202,7 +1236,17 @@ impl Import {
                     self.decls[di].size = size;
                 }
             }
-            Err(Unresolved(n)) => self.skipped.unresolved.push((d.types[0].name, n)),
+            Err(Unresolved(n)) => {
+                for member in self.decls.drain(first as usize..) {
+                    self.by_name.remove(&member.name);
+                }
+                self.blocks.pop();
+                self.skipped.units.push((
+                    d.names(),
+                    format!("unaddressable dependency {}", self.name_string(n)),
+                ));
+                self.skipped.unresolved.push((d.types[0].name, n));
+            }
         }
     }
 

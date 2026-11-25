@@ -191,6 +191,7 @@ struct Unit {
     reason: Option<String>,
 }
 pub(crate) struct Source {
+    present: HashSet<Words>,
     cores: Vec<Words>,
     meta: Import,
     env: Env,
@@ -208,11 +209,6 @@ impl Source {
         let read = || File::open(path).map(BufReader::new);
         let mut s = Import::new();
         s.read(read()?)?;
-        ensure!(
-            s.skipped.unresolved.is_empty(),
-            "unresolved declaration address in export: {:?}",
-            s.skipped.unresolved.first()
-        );
         let cores = (0..s.decls.len())
             .map(|i| h::to_u32s(&s.core(i as u32)))
             .collect();
@@ -223,13 +219,19 @@ impl Source {
         meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
         meta.blocks = std::mem::take(&mut s.blocks);
         drop(s);
-        let (env, decls) = env::load(read()?).map_err(eyre::Report::msg)?;
+        let (env, mut decls) = env::load(read()?).map_err(eyre::Report::msg)?;
+        decls.retain(|d| {
+            members(d)
+                .iter()
+                .all(|c| meta.by_name.contains_key(&c.name))
+        });
         let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
         ensure!(
             env.consts.is_empty(),
             "expected export with empty initial environment"
         );
         Ok(Self {
+            present: HashSet::new(),
             next: 0,
             cores,
             meta,
@@ -275,6 +277,9 @@ impl Source {
                     .by_name
                     .get(&member.name)
                     .ok_or_eyre("unaddressed public member")?;
+                if self.present.contains(&self.cores[id as usize]) {
+                    continue;
+                }
                 ensure!(
                     actual.next() == Some(self.cores[id as usize]),
                     "export differs from whole admission units"
@@ -297,6 +302,13 @@ impl Source {
             .collect::<Result<Vec<_>>>()?;
         self.check_exports(&batch.indices, exports)
     }
+    pub fn use_initial(&mut self, manifest: &Manifest) -> Result<()> {
+        let mut arena = Arena::default();
+        arena.before(manifest)?;
+        self.present = arena.entries.keys().map(h::to_u32s).collect();
+        Ok(())
+    }
+
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
         let last = *indices.iter().max().ok_or_eyre("empty admission batch")?;
         ensure!(last < self.decls.len(), "unit index outside export");
@@ -325,7 +337,26 @@ impl Source {
                 self.env.add(c.clone());
             }
         }
-        result.map_err(|(e, hit)| if hit { eyre!("over budget") } else { eyre!(e) })
+        let mut cert =
+            result.map_err(|(e, hit)| if hit { eyre!("over budget") } else { eyre!(e) })?;
+        if !self.present.is_empty() {
+            let public = indices
+                .iter()
+                .flat_map(|&i| members(&self.decls[i]))
+                .map(|c| self.cores[self.meta.by_name[&c.name] as usize])
+                .collect::<Vec<_>>();
+            ensure!(
+                cert.boundary.is_none() && cert.exports.len() == public.len(),
+                "unexpected admission boundary"
+            );
+            cert.exports = cert
+                .exports
+                .into_iter()
+                .zip(public)
+                .filter_map(|(slot, core)| (!self.present.contains(&core)).then_some(slot))
+                .collect();
+        }
+        Ok(cert)
     }
 }
 
@@ -824,6 +855,9 @@ fn select(
     }
     let basecores = a.entries.keys().map(h::to_u32s).collect::<HashSet<_>>();
     drop(a);
+    if let Some(src) = &mut source {
+        src.present = basecores.clone();
+    }
     let names_by_core: HashMap<_, _> = units
         .iter()
         .flat_map(|u| {
@@ -1054,7 +1088,9 @@ fn select(
                 .collect(),
             entries: g
                 .iter()
-                .flat_map(|&i| units[i].entries.iter().cloned())
+                .flat_map(|&i| units[i].cores.iter().zip(&units[i].entries))
+                .filter(|(core, _)| !basecores.contains(*core))
+                .map(|(_, e)| e.clone())
                 .collect(),
             imports,
             rows: work.rows,

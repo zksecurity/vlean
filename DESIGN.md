@@ -746,8 +746,8 @@ and they are opened by leaf position.
 
 **Admission units.** An admission unit is one plain declaration or a whole inductive block,
 including its public types, constructors and recursors. K permits selective export because
-its conclusion speaks only about the exported leaves. The planner checks the complete public
-member sequence against the input so that readiness and strict exclusion apply to the same
+its conclusion speaks only about the exported leaves. The planner checks the public
+member sequence against the input after omitting cores already in the base so that readiness and strict exclusion apply to the same
 indivisible unit. A nested block's private shadow members stay inside K.
 
 **Packing.** Each selected unit is replayed to discover its implicit imports. A unit is ready
@@ -2805,8 +2805,8 @@ emitter retains the namespaces until the batch is materialized and restores
 the frozen boundary, temporary constants, names and scratch store on success
 or error. K's export selection permits private admissions. Section 7.8 gives
 the planner's whole-public-unit policy: the reference checker accepts a
-certificate that exports only part of a public block, so plan validation rejects
-that incomplete unit. An ordinary family whose constructor mentions a previously
+certificate that exports only part of a public block. Plan validation requires every
+missing public member, in admission order. An ordinary family whose constructor mentions a previously
 admitted nested type needs the published address while hashing its specification;
 replay seeds these claims before hashing the families and checks them at the
 publication rows, as K does.

@@ -347,6 +347,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     match stage {
         "certificate" => {
             let mut src = Source::new(input)?;
+            src.use_initial(&p.manifest)?;
             let batch = &p.batches[i];
             check_source(&src, p, i)?;
             if dest.exists() && read_cert(&dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
