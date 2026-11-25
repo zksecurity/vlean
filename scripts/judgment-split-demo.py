@@ -41,8 +41,8 @@ def machine_slot():
 
 
 def expected_key_record():
-    digest = hashlib.sha256((ROOT/"docs/reports/kernel-name-keys.json").read_bytes()).hexdigest()
-    if digest != "5fd6f559a3fbc1ca1c6a29342cf56819b043b77443e80f4465ce3e03fc291f86":
+    digest = hashlib.sha256((ROOT/"crates/vlean-join/src/tests/production_key_pins.json").read_bytes()).hexdigest()
+    if digest != "efe00b749bc372652e320617df4de483c1c4904e26682cef062210895598a627":
         raise ValueError("key record differs from the current production keys")
     return digest
 

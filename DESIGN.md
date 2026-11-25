@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (225 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (231 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1338,7 +1338,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 225 AIRs, 31 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 231 AIRs, 25 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1486,7 +1486,7 @@ in a batch that admits an inductive. A test recomputes this from the AIRs' inter
 **Interaction capacity.** The total across active AIRs of interaction slots times effective
 height must be below p = 2,013,265,921 (section 8.12 and section 12, item 1), so an AIR with n interactions
 has at most floor((p−1)/n) rows even before accounting for other tables. The widest group,
-`group-natural-product` (643 interactions), is thereby limited to a power-of-two height of 2^21,
+`group-natural-product` (651 interactions), is thereby limited to a power-of-two height of 2^21,
 and the widest quotient, String and literal tables to 2^22 or 2^23, all below the 2^24 height
 ceiling. The backend includes the global and per-bus bounds in its key and checks the height
 inequalities in the verifier (section 10.2).
@@ -1944,7 +1944,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 225, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 231, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -2463,7 +2463,7 @@ as specified there. A root cannot be L; L alone is accepted only in a standalone
 
 ### 10.8 Link measurements
 
-L's cached K constraint table occupies 126,993 rows, padded to 131,072,
+L's cached K constraint table occupies 137,467 rows, padded to 262,144,
 within the leaf height limit of 2^21. Section 10.17 gives the key-specific estimates.
 
 The planner supplies the link witness `vlean_link::Boundary` alongside the K proof: the
@@ -2750,13 +2750,13 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 225 | 22,495 / 9,206 / 10,268 | 126,993 | 100.089831 |
-| L | 47 of 50 | 1,992 of 2,000 / 637 / 2,668 | 25,168 | 100.011720 |
+| K | 231 | 24,022 / 9,910 / 11,570 | 137,467 | 100.089831 |
+| L | 47 of 50 | 1,993 of 2,000 / 637 / 2,669 | 25,277 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
-K uses 151 buses. Its largest individual width, interaction count and scalar constraint count are 646,
-643 and 644. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
+K uses 157 buses. Its largest individual width, interaction count and scalar constraint count are 646,
+651 and 644. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
 reproduced, because the child pins travel as checked metadata. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
