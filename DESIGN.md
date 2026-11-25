@@ -2461,8 +2461,11 @@ by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-Workers request glibc huge pages by default for performance. Correctness is
-independent of allocator settings. The scheduler runs one worker by default.
+Workers request glibc huge pages for performance only; the hint slows the large
+unit 3949 proof in a 10 GiB scope and can be disabled with `GLIBC_TUNABLES=''`.
+[Worker measurements](docs/reports/proof-optimization/README.md#unit-3949-near-the-worker-memory-limit)
+
+The scheduler runs one worker by default.
 `VLEAN_WORKER_SLICE` names a systemd slice with a finite `MemoryMax`. Each
 worker's hard limit must fit that slice, and a pair of independent jobs may
 run together only if their combined limits fit. If a shared certificate worker fails,

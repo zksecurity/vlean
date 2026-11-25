@@ -293,6 +293,31 @@ of this allocation hint.
 
 
 
+### Unit 3949 near the worker memory limit
+
+Six native runs used the same retained certificate and binary, 16 Rayon threads
+and a fresh 10,240 MiB, zero-swap scope per proof. Each pair ran with the default
+hint first and with `GLIBC_TUNABLES=''` second. Run
+`bash docs/reports/proof-optimization/prove.sh "$out" /root/vlean/target/g7/closing/3949.bin`
+with a fresh output directory and the corresponding environment for each trial.
+All six proofs verified against replay.
+
+| Pair | Huge-page hint | Wall s | Trace s | Peak RSS KiB |
+|---:|---|---:|---:|---:|
+| 1 | Default | 26.26 | 3.727 | 7,968,512 |
+| 1 | Off | 20.21 | 4.152 | 7,947,840 |
+| 2 | Default | 25.37 | 3.753 | 7,956,136 |
+| 2 | Off | 21.07 | 4.244 | 7,970,616 |
+| 3 | Default | 24.97 | 3.655 | 7,963,444 |
+| 3 | Off | 20.34 | 4.089 | 7,972,084 |
+
+The hint reduced mean trace generation from 4.162 to 3.712 seconds but increased
+mean wall time from 20.54 to 25.53 seconds (24.3%). Peak RSS stayed within
+0.4% across all six runs. Subtracting trace time leaves 21.82 seconds with the
+hint and 16.38 seconds without it. The smaller workloads above benefit from the
+hint. The planner keeps its default and caller override: these measurements on
+one large certificate do not establish a size or memory-budget threshold.
+
 ## Canonical kernel traces
 
 The production trace builder visits distinct requests in lexicographic order of
