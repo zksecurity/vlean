@@ -7714,8 +7714,8 @@ See the three interleaved runs per workload in the [benchmark report](docs/repor
 | Step 1 398f744, generic (independent verification) | 29.70, 29.85 | 3,644,660 | 119.38, 117.89 | 4,179,056 |
 | Step 1 398f744, native (independent verification) | 14.30, 14.67 | 3,639,976 | 54.11, 54.20 | 4,175,676 |
 | Step 2 ecd4b02, native | 11.65, 11.32 | 2,285,044 | 45.48, 44.57 | 4,219,988 |
-| Step 3 1ba1153, generic + THP | 20.63, 20.72, 21.06 | 2,304,192 | 96.25, 95.34, 93.63 | 4,200,716 |
-| Step 3 1ba1153, native + THP | 7.77, 7.69, 8.07 | 2,306,232 | 37.63, 37.51, 36.82 | 4,185,520 |
+| Step 3 1ba1153, generic + glibc hint | 20.63, 20.72, 21.06 | 2,304,192 | 96.25, 95.34, 93.63 | 4,200,716 |
+| Step 3 1ba1153, native + glibc hint | 7.77, 7.69, 8.07 | 2,306,232 | 37.63, 37.51, 36.82 | 4,185,520 |
 
 Both final profiles used the glibc allocation hint on this host. The PhaseA trace column sums its two kernel workers per publication.
 

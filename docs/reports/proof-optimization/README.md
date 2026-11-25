@@ -21,8 +21,8 @@ Set `VLEAN_INPUTS` to the directory containing the pinned `c3-native-init.ndjson
 |---|---:|---:|---:|---:|
 | Earlier engineer’s measurement (see below), 79c9f3f | 28.44, 28.50 | 3,687,192–3,689,204 | 15.66 | 118.13 |
 | 0. Fresh generic, 79c9f3f | 27.39, 27.34 | 3,687,800, 3,687,736 | 15.38, 15.56 | 122.00, 113.95 |
-| Final 1ba1153, generic + THP | 20.63, 20.72, 21.06 | 2,304,192 | 12.93, 13.34, 13.07 | 96.25, 95.34, 93.63 |
-| Final 1ba1153, native + THP | 7.77, 7.69, 8.07 | 2,306,232 | 10.88, 11.22, 11.40 | 37.63, 37.51, 36.82 |
+| Final 1ba1153, generic + glibc hint | 20.63, 20.72, 21.06 | 2,304,192, 2,303,368, 2,304,048 | 12.93, 13.34, 13.07 | 96.25, 95.34, 93.63 |
+| Final 1ba1153, native + glibc hint | 7.77, 7.69, 8.07 | 2,306,232, 2,302,560, 2,303,252 | 10.88, 11.22, 11.40 | 37.63, 37.51, 36.82 |
 
 Use `python3 "$s/results.py" target/bench/generic-{unit,phase}-{1,2}` to summarize the runs. Machine RSS and systemd scope peaks use different accounting. The pipeline's `run.log` records each worker's cgroup peak in bytes.
 
@@ -376,7 +376,7 @@ statement, and atomic rename always publishes a complete proof.
 | B | `613886c` orders bus messages and frames production traces, `6e0dbde` tests canonical ordering at the shared API. | The new digests supersede the historical nondeterministic baseline. Other pinned hash tables use deterministic insertion and hashing. Both identified join mechanisms live upstream. [Design consultation](../reviews/proof-optimization-step3-design.md), [implementation review](../reviews/proof-optimization-step3-b.md). |
 | C | `0798fc1` incremental counts, `51c0ffb` DAG pruning, `ee588af` padding, `57fd48f` FxHash, `eeacfe8` parallel table work. Rejected trials are `2a1ccfc` (deferred writes) and `0cef75c` (reusable keys). | Edited preexisting tables trigger a full recount. Pruning uses the backend DAG's topological order. Exact field sums and sorted request extraction permit parallel counts while provider assignment preserves first-eligible order. [Implementation and timing review](../reviews/proof-optimization-step3-c.md). |
 | D | `9bcf70d` adds opt-in bounded pairs, validation and a failure-drain test. | The run lock, individual hard limits, aggregate hard limit, dependency barriers and final verification were checked. The live limit observation corrects an expired slice sample. [Scheduler review](../reviews/proof-optimization-step3-d.md). |
-| E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Subsequent commits affect test fixtures and reporting only. |
+| E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Subsequent commits affect test fixtures and reporting only. The complete per-run table is retained in DESIGN §10.27 and here as requested. [Final review](../reviews/proof-optimization-step3-e.md). |
 
 ## End-to-end comparison
 
@@ -386,8 +386,8 @@ statement, and atomic rename always publishes a complete proof.
 | Step 1 398f744, generic (independent verification) | 29.70, 29.85 | 3,644,660 | 119.38, 117.89 | 4,179,056 |
 | Step 1 398f744, native (independent verification) | 14.30, 14.67 | 3,639,976 | 54.11, 54.20 | 4,175,676 |
 | Step 2 ecd4b02, native | 11.65, 11.32 | 2,285,044 | 45.48, 44.57 | 4,219,988 |
-| Step 3 1ba1153, generic + THP | 20.63, 20.72, 21.06 | 2,304,192 | 96.25, 95.34, 93.63 | 4,200,716 |
-| Step 3 1ba1153, native + THP | 7.77, 7.69, 8.07 | 2,306,232 | 37.63, 37.51, 36.82 | 4,185,520 |
+| Step 3 1ba1153, generic + glibc hint | 20.63, 20.72, 21.06 | 2,304,192 | 96.25, 95.34, 93.63 | 4,200,716 |
+| Step 3 1ba1153, native + glibc hint | 7.77, 7.69, 8.07 | 2,306,232 | 37.63, 37.51, 36.82 | 4,185,520 |
 
 The final harness used three fresh `unit.sh` and `phase.sh` runs per build and one `prove.sh` run for 3949 per build. The native build used the repository default and the generic build used `RUSTFLAGS=''` in a separate target directory. Both used the default allocation hint. PhaseA trace time sums its two fresh kernel workers. Wall time includes independent verification. RSS for a publication is the largest per-process high-water mark.
 
@@ -402,7 +402,7 @@ The final harness used three fresh `unit.sh` and `phase.sh` runs per build and o
 | generic / PhaseA | 96.25, 95.34, 93.63 | 0.016, 0.017, 0.017 | 4,182,636, 4,176,692, 4,200,716 |
 | generic / 3949 K | 40.37 | 3.725 | 7,970,304 |
 
-All six new 3679 recordings matched the retained SHA-256, and all PhaseA certificates and independent verifier outputs matched the plain A3 run byte for byte. All 3949 and 3679 proofs verified against both replayed public commitments. Full-trace hashes and commitments on both units and both PhaseA batches also matched the canonical baseline at 1, 8 and 16 threads.
+All six new 3679 recordings matched the retained SHA-256, and all PhaseA certificates and independent verifier outputs matched the plain A3 run byte for byte. All 3949 and 3679 proofs verified against both replayed public commitments. A final rebuild of the comparison example repeated all twelve checks. At 1, 8 and 16 threads, the complete trace hashes matched 613886c and the logged import and export commitments matched `kernel-public-values.tsv` for all four inputs (`target/step3/audited-traces.log`).
 
 ### Final release workspace suite
 

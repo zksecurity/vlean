@@ -848,7 +848,7 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       Unit 3679 used 4,180,608 lifted slots, down from 9,915,280. See the per-AIR table and
       the two-run measurements in DESIGN §10.27 and the benchmark report.
       Kernel witness generation now uses canonical request order. The four complete trace digests
-      match the pre-optimization witnesses at 1, 8 and 16 threads. See §10.27 for final measured costs.
+      match the canonical baseline at 613886c with 1, 8 and 16 threads. See §10.27 for final measured costs.
 
       **Coordinator note, 2026-11-25.** The owner deferred three fusions. On 3679,
       69,887 of 95,717 successful premise edges had a single-use provider. The measured
