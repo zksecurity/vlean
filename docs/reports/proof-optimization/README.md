@@ -352,11 +352,7 @@ two hard scope limits fit, and waits for both jobs while holding the run lock.
 Each worker inherits the open lock file. Kernels finish before links. First-layer
 joins can run together once every link exists. Other joins follow the validated
 plan order, and the final worker checks the planned root. Peak process RSS for
-parallel jobs is a per-process statistic. The slice counter measures their
-aggregate memory.
-
-```text
-MemoryPeak=[not set]
-MemoryMax=infinity
-MemorySwapMax=infinity
-```
+parallel jobs is a per-process statistic. During the paired run the live slice's `memory.max` was
+21,474,836,480 bytes and both child scopes had `memory.max` 10,737,418,240 bytes.
+Both workers held the run lock on file descriptor 0. The aggregate peak sample
+came after the transient slice exited, so no aggregate peak RSS is reported.
