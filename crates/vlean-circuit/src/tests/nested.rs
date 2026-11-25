@@ -838,3 +838,26 @@ fn rose_box_uses_a_sealed_nested_address() {
         "RoseBox without the Rose seal",
     );
 }
+
+#[test]
+fn nested_specification_requires_a_local_member() {
+    let mut cert = emit(NESTED, ROSE);
+    let list = slot_named(&cert, "List");
+    assert_eq!(
+        cert.slots.rows[list].node.role,
+        vlean_cert::SlotRole::Imported
+    );
+    cert.rules
+        .iter_mut()
+        .find(|r| r.rule == "nested-spec-ctor-nil")
+        .unwrap()
+        .fields
+        .insert("member".into(), Field::Integer(list as u64));
+    assert!(vlean_refcheck::check(&cert)
+        .unwrap_err()
+        .to_string()
+        .contains("nested block member must be admitted locally"));
+    let m = Mutations::new();
+    let traces = m.traces(&cert);
+    reject_trace(&m.engine, &m.circuit, &traces, "imported nested member");
+}

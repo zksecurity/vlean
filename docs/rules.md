@@ -390,14 +390,58 @@ identifiers as the first `n` Pi binders of `t`, and `tail` is the body under the
 `BvarApp(e, head, index, n)` says that `e` is `head (bvar (index + n - 1)) … (bvar index)`.
 `PiTail` and `LamTail` drop `n` syntactic binders without instantiating them.
 
+#### Inductive applications, uniform occurrences, and binder annotations
+
 Every admitted slot, including a private or unexported block member, must use the
 pinned Init v4.36.0 address if its name digest is reserved (DESIGN §8.10).
 Annotation recognition reads the slot address authenticated by admission or its
-import core. The nested specification, group and scan read local public or
-shadow member types and names only at positive admission ranks. External
-constructor types used in copying come from a ranked `ConstType` premise.
+import core. The nested specification and scan read local public or shadow members at
+positive admission ranks. The group rule can also match an imported target
+through a rank-zero `ConstType` lookup. External constructor types used in
+copying come from a ranked `ConstType` premise.
 
-#### Inductive applications, uniform occurrences, and binder annotations
+<details>
+<summary>Reserved Init v4.36.0 addresses in digest limb order (hexadecimal)</summary>
+
+| Name | Address |
+|---|---|
+| `Nat` | `5ea089c4 56e3ecb1 2babbfc2 5e295b60 5a1c25e2 667142be 5326b248 0b6cb4dd` |
+| `Nat.zero` | `0d225a8f 3b627588 73dd17db 5fc04f7b 67442f49 2aca34e0 2184b355 57b07b43` |
+| `Nat.succ` | `30750887 74dbdd25 0ab581b1 3a8ce913 55874f5e 17b5007a 6dcc5a81 68db09d1` |
+| `Bool.true` | `3149a055 37c7d297 6e790b55 01e8a3e7 0143c64d 19921040 568d76ba 48517150` |
+| `Bool.false` | `563f96af 66c2c19f 32a2a5b9 73571038 6eff000f 3d0b093f 18dc18b5 399354ad` |
+| `String` | `1eafea05 2bdfb7e5 756a4ea9 658f9e10 7138b42b 6c6d6112 641af601 353beebd` |
+| `String.ofList` | `0039e921 6d5aa7ec 62f19e3d 27b23da4 3e2d5868 0cac440d 40398dd7 1577d491` |
+| `Char` | `3a687e14 75d33955 6396f56e 2477920f 5c0cb821 1f6ae0a3 5b073ce4 37b14f19` |
+| `Char.ofNat` | `2e6203e3 5eaa7a7c 63157fdf 08c51297 765352ba 2f242e48 52c24612 31626c16` |
+| `List.nil` | `74456b07 73ef985e 2bc9fee9 3b5a3655 469a4a0d 5016c6e4 56e65d3b 3d3ac039` |
+| `List.cons` | `6653277d 38f39a8b 4a46728a 619d0235 2e67ad99 37e39ef7 2f12376f 12bc714c` |
+| `Eq` | `110574c4 34959748 08ff2093 0dde7b10 73de11f4 026d9daa 38c0a269 23b20bd8` |
+| `eagerReduce` | `63dfd1af 0537c320 0a1f7bd5 67ce72fe 075ca100 1043172d 577fba03 6721af47` |
+| `Nat.add` | `1ca95a79 534dec43 6644aea5 2b396363 19113816 6541568e 395708fa 142aa4e6` |
+| `Nat.ble` | `12087644 080b2f6d 36161609 3fcb30af 17cf28e0 4c3f3c3d 6a8a25cf 252a8b11` |
+| `Nat.beq` | `7790d524 47780c36 2d9e95e3 36269ef8 569c8988 0282ac6c 1578370a 0359f4fe` |
+| `Nat.sub` | `67dd01b2 23486960 161592a4 56a6b40b 5e8d73bb 7139fd22 27fd7ccd 3ec35a9a` |
+| `Nat.mul` | `3db2826c 611f5282 47dada4c 604b0aa6 56e0e2a5 59a5029d 42da3ada 22635582` |
+| `Nat.div` | `46931461 08994101 64c87c71 379590a6 5f903f22 47e1a0a6 4890c896 3b9dcc0c` |
+| `Nat.mod` | `76790804 416823ff 164c860e 777a33f5 0522a6f6 3d778057 4e829394 4ba450a6` |
+| `Nat.gcd` | `413baa19 246269cd 5f7dde7d 2cc874ee 23b4581b 512af91b 71842405 0d7297ab` |
+| `Nat.pow` | `72dd3740 0ab6f899 3c97e076 5660662f 5716fe59 06e2c95f 2fbefb20 2953d7cf` |
+| `Nat.land` | `62cc5478 4a64310c 627de04b 54feae5f 58c646d3 05d3d157 73cd0480 3d8074a9` |
+| `Nat.lor` | `6aeb0d6f 25b12299 753f7dcc 559f654c 71d352c4 21277e10 111798d1 485f0bf4` |
+| `Nat.xor` | `02e7376d 07c89a2f 3955b9fe 1c47ff50 193817ac 2d23329e 696d1fec 306913f9` |
+| `Nat.shiftLeft` | `10230f27 6aba1501 2609eb5e 4b4dd563 3c9b865f 6f53f716 1dc97217 034bba7c` |
+| `Nat.shiftRight` | `5adb1d32 300ec29b 680675e3 3f6eef7d 6ac8a602 05bf4fe7 281c6c5f 337fa9f3` |
+| `Quot` | `37d5c2fd 53f7a151 0cb31400 6c870d65 2108c063 0e683782 2a148d69 32941fed` |
+| `Quot.mk` | `1c9c8709 5c23b571 39a55ea9 4f0bf7df 6acbb3f1 65427462 43cb720d 1024ce93` |
+| `Quot.lift` | `03d4e374 0bbe26f2 3002fac0 2328a506 567b9dfa 5bb6d938 2ede6d4f 768caf8e` |
+| `Quot.ind` | `021a076e 43a36c41 062601af 66e27912 56b8ebe1 14df6e45 476c994a 506e8aa7` |
+| `optParam` | `3b89552f 208be067 5edae3c1 5618972f 452f7c97 15e26eec 5386fd57 46a24944` |
+| `autoParam` | `02f171fb 0f0a9129 4cd8c631 008111cd 0034158e 52d00331 60013efe 69330aa0` |
+| `outParam` | `28b43575 60b857f2 14f91261 3c845460 2d0ade01 45e183a0 1376ad8e 31c3f08f` |
+| `semiOutParam` | `50a29911 68c84a90 3f6bc70e 2a1b7a0f 2b5d8055 133d0e60 31272089 3a62b9e3` |
+
+</details>
 
 ```
 ind-args-base      no condition                                                  ==>  IndArgs(params, params, block)

@@ -16,7 +16,7 @@ lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
 "$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson
 lean tests/lean/AnnotatedDirect.lean -o tests/lean/AnnotatedDirect.olean
-"$exporter" AnnotatedDirect -- DefaultNat > tests/lean/AnnotatedDirect.ndjson
+"$exporter" AnnotatedDirect -- DefaultNat NatListField DirectWrapped IndexedWrapped EmptyWrapper Nat.addX > tests/lean/AnnotatedDirect.ndjson
 lean tests/lean/InductiveAdmission.lean -o tests/lean/InductiveAdmission.olean
 "$exporter" InductiveAdmission -- Nat Bool Eq Prod Empty PEmpty False True LeftTree RightTree SmallChoice eliminateEmpty Chain PropCycle NatBox UniverseBox And Exists IndexedField Acc BranchPair List Or FamilyEmpty VecLike LeftIndex RightIndex LeftProp RightProp MaxLeft MaxRight ConvLeft ConvRight ReducedShape ReducedField ErasedField AxiomLeft AxiomRight AnnotatedField AnnotatedRec AnnotatedIndex computedValue ComputedIndex computedListValue computedTruth computedIdentity Ticket convertedTicketValue Package.carrier Package.value packageValue computedProjection ProofPackage.witness ProofPackage.identity packageEta computedFromPackage > tests/lean/InductiveAdmission.ndjson
 lean tests/lean/NestedAdmission.lean -o tests/lean/NestedAdmission.olean

@@ -658,9 +658,8 @@ fn a_shared_product_slot_is_checked_under_each_members_selector() {
     }
     // On a row of `annotation-const` the same slot holds that member's product, defined under
     // its own selector: forging it fails `annotation-const`'s definition and nothing of
-    // `annotation-step`. (Its uses of the slot have zero gates on honest rows, since an ordinary
-    // constant's address differs from every annotation address in the first limb, so the complement
-    // mutation needs the synthetic group below.)
+    // `annotation-step`. (This fixture has no live use of the slot in that member, so the complement
+    // mutation uses the synthetic group below.)
     let (air, r) = fixture
         .member_rows()
         .into_iter()

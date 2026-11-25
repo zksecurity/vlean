@@ -264,12 +264,9 @@ fn circuit_checks_each_pinned_address() {
 
 #[test]
 fn kernel_names_require_the_init_address_at_admission() {
-    let circuit = KernelCircuit::new();
-    let engine = engine();
-    let (_, vk) = circuit.keygen(&engine);
+    let m = Mutations::new();
     let original = emit(PHASE, &["polyId"]);
-    let traces = circuit.traces(&original, &vk).unwrap();
-    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    m.honest(&original);
     vlean_refcheck::check(&original).unwrap();
     for name in ["Nat.add", "outParam", "semiOutParam"] {
         let mut cert = original.clone();
@@ -288,8 +285,7 @@ fn kernel_names_require_the_init_address_at_admission() {
             .unwrap_err()
             .to_string()
             .contains("reserved kernel name"));
-        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
-        reject_trace(&engine, &circuit, &traces, name);
+        m.reject(&m.traces(&cert), nested::Expect::Air("slot-store"), name);
     }
 }
 
@@ -314,4 +310,96 @@ fn defaulted_direct_field_publishes_the_lean_recursor() {
     let (_, vk) = circuit.keygen(&engine);
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
+}
+
+#[test]
+fn imported_inductive_name_cannot_change_field_annotation_recognition() {
+    let mut cert = emit(
+        include_str!("../../../../tests/lean/AnnotatedDirect.ndjson"),
+        &["NatListField.rec"],
+    );
+    let checked = vlean_refcheck::check(&cert).unwrap();
+    let name = |n| hash::to_u32s(&hash::name_str(&hash::name_anon(), n).unwrap());
+    let imported = cert
+        .slots
+        .rows
+        .iter_mut()
+        .find(|s| s.node.name == name("List"))
+        .unwrap();
+    assert_eq!(imported.node.role, vlean_cert::SlotRole::Imported);
+    imported.node.name = name("outParam");
+    let id = imported.id(cert.slots.providers).unwrap();
+    assert!(cert
+        .rules
+        .iter()
+        .any(|r| r.rule == "annotation-const" && number(r, "c") == id));
+    assert_eq!(vlean_refcheck::check(&cert).unwrap(), checked);
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    cert.rules
+        .retain(|r| !(r.rule == "annotation-const" && number(r, "c") == id));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "missing annotation identity for a direct field",
+    );
+}
+
+#[test]
+fn wrapped_fields_and_empty_families_admit_only_their_nonreserved_controls() {
+    let fixture = include_str!("../../../../tests/lean/AnnotatedDirect.ndjson");
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (exports, name, reserved) in [
+        (
+            &["outParamX", "DirectWrapped.rec"][..],
+            "outParamX",
+            "outParam",
+        ),
+        (
+            &["outParamX", "IndexedWrapped.rec"],
+            "outParamX",
+            "outParam",
+        ),
+        (&["EmptyWrapper.rec"], "EmptyWrapper", "outParam"),
+        (&["Nat.addX"], "Nat.addX", "Nat.add"),
+    ] {
+        let (mut cert, mut source) = emit_with_importer(fixture, exports);
+        vlean_refcheck::check(&cert).unwrap();
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
+        let id = source
+            .decls
+            .iter()
+            .find(|d| source.name_string(d.name) == name)
+            .unwrap()
+            .name;
+        let digest = hash::to_u32s(&source.name_digest(id));
+        let pin = hash::reserved::reserved_names()
+            .iter()
+            .find(|p| p.spelling == reserved)
+            .unwrap();
+        let slot = cert
+            .slots
+            .rows
+            .iter_mut()
+            .find(|r| r.node.name == digest)
+            .unwrap();
+        assert!(matches!(
+            slot.node.role,
+            vlean_cert::SlotRole::Admitted { .. }
+        ));
+        slot.node.name = hash::to_u32s(&pin.name);
+        assert!(vlean_refcheck::check(&cert).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, name);
+    }
 }
