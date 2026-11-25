@@ -81,11 +81,25 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         .arg("--")
         .args(names.iter().map(ExportName::spelling))
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .wrap_err("start lake env leanexport")
         .wrap_err(StartupError)?;
-    let export = Export::read(BufReader::new(child.stdout.take().unwrap()));
-    let status = child.wait()?;
+    let stdout = child.stdout.take().unwrap();
+    let (export, output) = std::thread::scope(|scope| -> Result<_> {
+        let parse = scope.spawn(move || Export::read(BufReader::new(stdout)));
+        let output = child.wait_with_output()?;
+        Ok((
+            parse
+                .join()
+                .map_err(|_| eyre::eyre!("export parser failed"))?,
+            output,
+        ))
+    })?;
+    let status = output.status;
+    if !status.success() {
+        std::io::Write::write_all(&mut stderr(), &output.stderr)?;
+    }
     ensure!(
         status.success(),
         "leanexport failed ({status}) for {:?}",
@@ -100,6 +114,7 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
             module.input()
         );
     }
+    std::io::Write::write_all(&mut stderr(), &output.stderr)?;
     Ok(data)
 }
 

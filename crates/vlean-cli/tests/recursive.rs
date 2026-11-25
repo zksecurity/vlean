@@ -129,6 +129,9 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
 }
 #[test]
 fn verify_and_resume_phase_a() -> Result<()> {
+    support::in_scratch(check_resume)
+}
+fn check_resume(run: PathBuf) -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/PhaseA.ndjson");
     let executable = File::open(env!("CARGO_BIN_EXE_vlean"))?;
@@ -154,7 +157,6 @@ fn verify_and_resume_phase_a() -> Result<()> {
         "workflow requires permission to start a memory-limited systemd scope: {}",
         String::from_utf8_lossy(&scope.stderr)
     );
-    let run = support::scratch()?;
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let p = Path::new;
     let publication = run.join("phase.vlean");
@@ -208,7 +210,13 @@ fn verify_and_resume_phase_a() -> Result<()> {
     assert_eq!(reject(&policy, &w, &proof), "axiom set digest");
     w.axioms.push(ax);
     let allowed = policy.allowed_axioms.pop().unwrap();
-    assert_eq!(reject(&policy, &w, &proof), "axiom outside allowlist");
+    assert_eq!(
+        reject(&policy, &w, &proof),
+        format!(
+            "axiom outside allowlist: {}",
+            vlean_verify::wire::Hex::from(h::from_u32s(ax))
+        )
+    );
     policy.allowed_axioms.push(allowed);
     w.path[0].current_on_right = !w.path[0].current_on_right;
     assert_eq!(reject(&policy, &w, &proof), "theorem opening endpoint");
@@ -340,16 +348,17 @@ fn verify_and_resume_phase_a() -> Result<()> {
     assert_eq!(created[0]["stage"], "join");
     assert_eq!(created[0]["index"], left);
     verifier.verify(&export, &policy, &w, &readproof()?, None)?;
-    fs::remove_dir_all(&run).wrap_err_with(|| format!("remove completed workflow {run:?}"))?;
     Ok(())
 }
 
 #[test]
 #[ignore = "production split K, Link, Join and Rearrange proofs"]
 fn judgment_split_e2e() -> Result<()> {
+    support::in_scratch(check_split)
+}
+fn check_split(run: PathBuf) -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/IdProof.ndjson");
-    let run = support::scratch()?;
     let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
     let p = Path::new;
     let publication = run.join("split.vlean");
@@ -630,6 +639,5 @@ fn judgment_split_e2e() -> Result<()> {
         plan.manifest.after_root,
         run.display()
     );
-    fs::remove_dir_all(&run)?;
     Ok(())
 }

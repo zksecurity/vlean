@@ -54,7 +54,7 @@ enum Command {
         /// Atomically write the composed publication here.
         #[arg(short = 'o', long, value_name = "PUB")]
         output: PathBuf,
-        /// Search these files for retained base layers before searching siblings.
+        /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
         /// Cache verified recursive proofs here (default PUB.work).
@@ -83,19 +83,15 @@ enum Command {
     ///
     /// Module input requires Lake on PATH and a project manifest. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(after_help = "Example: vlean hash useAxiom --export PhaseA.ndjson")]
+    #[command(group(clap::ArgGroup::new("source").required(true).args(["export", "module"])))]
     Hash {
         /// For a name starting with a dash, put options first and pass -- NAME. Dot-separated components. Decimal digits denote a numeric component. Use «a.b» or «123» for a literal string component.
         name: vlean_verify::ExportName,
         /// Read this kernel export.
-        #[arg(
-            long,
-            value_name = "FILE",
-            conflicts_with = "module",
-            required_unless_present = "module"
-        )]
+        #[arg(long, value_name = "FILE")]
         export: Option<PathBuf>,
         /// Build and export this module in the project toolchain.
-        #[arg(long, value_name = "MOD", required_unless_present = "export")]
+        #[arg(long, value_name = "MOD")]
         module: Option<vlean_verify::ExportName>,
         /// Lake project directory (default: current directory).
         #[arg(long, value_name = "DIR", requires = "module")]
@@ -167,7 +163,7 @@ struct Planning {
     /// Trusted initial publication or declaration list (default empty).
     #[arg(long, value_name = "FILE")]
     initial: Option<PathBuf>,
-    /// File supplying a referenced base. Repeatable.
+    /// Search this file for a referenced base before searching siblings. Repeatable.
     #[arg(long, value_name = "FILE")]
     base: Vec<PathBuf>,
     /// Maximum rule rows per physical K batch.
@@ -193,7 +189,7 @@ fn main() -> ExitCode {
     let worker = matches!(cli.command, Command::Worker { .. });
     if worker {
         if let Err(e) = vlean_plan::pipeline::attach_worker() {
-            eprintln!("{e:#}");
+            eprintln!("error: {e:#}");
             return 2.into();
         }
     }
@@ -270,7 +266,7 @@ fn main() -> ExitCode {
         ),
     };
     if let Err(e) = prereq {
-        eprintln!("{e:#}");
+        eprintln!("error: {e:#}");
         return 2.into();
     }
     // Prover and recorder code still walks kernel terms recursively.
@@ -296,7 +292,14 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e:#}");
+            let startup = e.is::<wire::OutputConflict>()
+                || e.is::<vlean_cli::StartupError>()
+                || e.is::<vlean_plan::pipeline::WorkerStartup>();
+            if startup {
+                eprintln!("error: {e:#}");
+            } else {
+                eprintln!("{e:#}");
+            }
             if verify || (comparator && !e.is::<vlean_cli::StartupError>()) {
                 println!(
                     "{}",
@@ -309,10 +312,7 @@ fn main() -> ExitCode {
             }
             if e.is::<vlean_plan::pipeline::KernelFailure>() && worker {
                 vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
-            } else if e.is::<wire::OutputConflict>()
-                || e.is::<vlean_cli::StartupError>()
-                || e.is::<vlean_plan::pipeline::WorkerStartup>()
-            {
+            } else if startup {
                 2.into()
             } else {
                 1.into()
@@ -368,7 +368,7 @@ fn run(cli: Cli) -> Result<()> {
                 vlean_verify::Export::read(std::io::BufReader::new(
                     wire::open_input(&path).wrap_err(vlean_cli::StartupError)?,
                 ))
-                .wrap_err_with(|| format!("read {path:?}"))?
+                .wrap_err_with(|| format!("read {}", path.display()))?
             } else {
                 eprintln!("Challenge build sandbox: disabled");
                 let names = config
@@ -586,6 +586,9 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
 }
 
 fn names(values: &[String]) -> String {
+    if values.is_empty() {
+        return "none".to_owned();
+    }
     values
         .iter()
         .map(|v| v.escape_debug().to_string())

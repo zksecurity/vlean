@@ -45,6 +45,9 @@ fn invoke_output(dir: &Path, args: &[&str], code: i32) -> Result<(String, String
 }
 #[test]
 fn arguments() -> Result<()> {
+    support::in_scratch(check_arguments)
+}
+fn check_arguments(dir: PathBuf) -> Result<()> {
     for cmd in [
         vec!["--help"],
         vec!["open", "--help"],
@@ -68,6 +71,19 @@ fn arguments() -> Result<()> {
     ] {
         assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
     }
+    let usage = invoke_output(Path::new("."), &["hash", "baseP"], 2)?.1;
+    assert!(
+        usage.contains("<--export <FILE>|--module <MOD>>"),
+        "{usage}"
+    );
+    for command in ["aggregate", "open", "plan", "prove", "verify"] {
+        assert!(invoke(Path::new("."), &[command, "--help"], 0)?.contains("Repeatable"));
+    }
+    assert!(
+        invoke_output(Path::new("."), &["verify", "nosuch.vclaim"], 2)?
+            .1
+            .starts_with("error: ")
+    );
     let help = invoke(Path::new("."), &["comparator", "--help"], 0)?;
     for term in [
         "binder info",
@@ -111,7 +127,6 @@ fn arguments() -> Result<()> {
         }
         invoke(Path::new("."), &args, 2)?;
     }
-    let dir = support::scratch()?;
     ensure!(
         Command::new("mkfifo")
             .arg(dir.join("pipe"))
@@ -165,7 +180,6 @@ fn arguments() -> Result<()> {
             .contains("output file")
     );
     assert!(!invoke(Path::new("."), &["--help"], 0)?.contains("worker"));
-    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
@@ -187,10 +201,12 @@ fn save_rows(path: &Path, r: &[Value]) -> Result<()> {
 
 #[test]
 fn phase_a_claims() -> Result<()> {
+    support::in_scratch(check_phase_a_claims)
+}
+fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let dir = support::scratch()?;
     eprintln!("CLI workflow artifacts: {}", dir.display());
     let input = root.join("tests/lean/PhaseA.ndjson");
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_vlean"));
@@ -270,9 +286,15 @@ fn phase_a_claims() -> Result<()> {
         args.extend(["--allow-axiom", a]);
     }
     assert_eq!(cli(&args, 0)?, human);
-    cli(&["verify", name, "--address", &before], 1)?;
+    assert!(
+        invoke_output(&dir, &["verify", name, "--address", &before], 1)?
+            .1
+            .contains(&format!("requested address missing: {before}"))
+    );
     cli(&["verify", name, "--allow-axiom", &axioms[0], "--json"], 1)?;
-    cli(&["verify", name, "--no-axioms"], 1)?;
+    assert!(invoke_output(&dir, &["verify", name, "--no-axioms"], 1)?
+        .1
+        .contains(&format!("axiom outside allowlist: {}", axioms[0])));
     cli(
         &[
             "verify",
@@ -594,7 +616,14 @@ fn phase_a_claims() -> Result<()> {
             "{err}"
         );
     }
-    cli(&["verify", id, "--initial", "phase-a.vlean"], 1)?;
+    assert!(
+        invoke_output(&dir, &["verify", id, "--initial", "phase-a.vlean"], 1)?
+            .1
+            .contains("found publication ending at")
+    );
+    assert!(invoke_output(&dir, &["verify", id], 1)?
+        .1
+        .contains("vlean aggregate with the base proof to produce an unconditional publication"));
     selector_cases(&dir, e)?;
     strict_rejections(&dir, &input, name)?;
     let original = rows(&dir.join(name))?;
@@ -649,7 +678,6 @@ fn phase_a_claims() -> Result<()> {
         };
         assert!(err.contains(reason), "{mutation}: {err}");
     }
-    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
@@ -808,7 +836,13 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
         1,
     )?;
     assert!(err.contains("interface mismatch"), "{err}");
+    fs::write(dir.join("broken.ndjson"), "broken")?;
     for (pub_file, input, reason) in [
+        (
+            "phase-a.vlean",
+            "broken.ndjson",
+            "read broken.ndjson: line 1: expected value (column 1)",
+        ),
         (
             "wrong-proof.vlean",
             export.to_str().unwrap(),
@@ -895,7 +929,9 @@ fn copy_project(dir: &Path) -> Result<()> {
 
 #[test]
 fn hash_module() -> Result<()> {
-    let dir = support::scratch()?;
+    support::in_scratch(check_hash_module)
+}
+fn check_hash_module(dir: PathBuf) -> Result<()> {
     copy_project(&dir)?;
     let lake = |args: &[&str]| Command::new("lake").current_dir(&dir).args(args).output();
     let ver = lake(&["--version"])
@@ -984,14 +1020,15 @@ fn hash_module() -> Result<()> {
         1
     )?
     .is_empty());
-    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
 #[test]
 fn hash_rejections() -> Result<()> {
+    support::in_scratch(check_hash_rejections)
+}
+fn check_hash_rejections(dir: PathBuf) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let dir = support::scratch()?;
     assert!(invoke(&dir, &["hash", "baseP", "--export", "."], 2)?.is_empty());
     assert!(invoke(&dir, &["hash", "baseP", "--module", "A..B"], 2)?.is_empty());
     let source = include_str!("../../../tests/lean/PhaseA.ndjson");
@@ -1011,7 +1048,7 @@ fn hash_rejections() -> Result<()> {
             source.replace("3.1.0", "4.0.0"),
             "expected export format 3.1.0, found",
         ),
-        ("json", format!("{source}bad"), "export line"),
+        ("json", format!("{source}bad"), "expected value (column 1)"),
     ] {
         fs::write(dir.join(label), text)?;
         assert!(
@@ -1114,13 +1151,14 @@ esac
         fs::Permissions::from_mode(0o755),
     )?;
     test_module(1)?;
-    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
 #[test]
 fn comparator_challenge() -> Result<()> {
-    let dir = support::scratch()?;
+    support::in_scratch(check_challenge)
+}
+fn check_challenge(dir: PathBuf) -> Result<()> {
     copy_project(&dir)?;
     let config: Value = serde_json::from_slice(&fs::read(dir.join("comparator.json"))?)?;
     let compare = |args: &[&str], code| {
@@ -1266,6 +1304,7 @@ fn comparator_challenge() -> Result<()> {
     ] {
         alternate(target, json!([axiom]))?;
         let (_, error) = compare(&["--config", "bad.json"], 1)?;
+        assert!(!error.contains("backtrace:"), "{error}");
         let missing = if target == "Example.answer" {
             axiom
         } else {
@@ -1285,7 +1324,11 @@ fn comparator_challenge() -> Result<()> {
         nullable[key] = Value::Null;
     }
     fs::write(dir.join("bad.json"), nullable.to_string())?;
-    compare(&bad, 0)?;
+    nullable["definition_name"] = json!(["ignored"]);
+    fs::write(dir.join("bad.json"), nullable.to_string())?;
+    assert!(compare(&bad, 0)?
+        .1
+        .contains(r#"warning: unknown comparator configuration key "definition_name""#));
     alternate("permitted", json!([]))?;
     assert!(compare(&bad, 1)?.1.contains("theorem"));
     alternate("Example.answer", json!(["True.intro"]))?;
@@ -1408,6 +1451,5 @@ fn comparator_challenge() -> Result<()> {
             );
         }
     }
-    fs::remove_dir_all(&dir)?;
     Ok(())
 }

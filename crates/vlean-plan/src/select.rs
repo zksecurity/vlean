@@ -902,12 +902,48 @@ fn select(
     };
     let mut inventory = Inventory::default();
     if let Some(src) = &source {
+        // The importer records the first unresolved edge for each skipped unit.
+        // Follow those edges, including references to individual block members.
+        let mut edges = HashMap::new();
+        let unresolved: HashMap<_, _> = src.meta.skipped.unresolved.iter().copied().collect();
+        for (members, _) in &src.meta.skipped.units {
+            if let Some(&dep) = unresolved.get(&members[0]).filter(|&&dep| dep != 0) {
+                edges.extend(members.iter().map(|&member| (member, dep)));
+            }
+        }
+        let mut causes = HashMap::new();
+        for &(_, start) in &src.meta.skipped.unresolved {
+            if causes.contains_key(&start) {
+                continue;
+            }
+            let mut path = HashSet::new();
+            let mut at = start;
+            let cause = loop {
+                if let Some(&known) = causes.get(&at) {
+                    break known;
+                }
+                let Some(&next) = edges.get(&at) else {
+                    break None;
+                };
+                if !path.insert(at) {
+                    break Some(at);
+                }
+                at = next;
+            };
+            causes.extend(path.into_iter().map(|member| (member, cause)));
+        }
         for (names, reason) in &src.meta.skipped.units {
             let members: Vec<_> = names.iter().map(|n| src.meta.name_string(*n)).collect();
             inventory.excluded.push(Exclusion {
                 unit: members[0].clone(),
                 members,
-                reason: reason.clone(),
+                reason: match causes.get(&names[0]) {
+                    Some(Some(member)) => format!(
+                        "cyclic declaration address at {:?}",
+                        src.meta.name_string(*member)
+                    ),
+                    _ => reason.clone(),
+                },
             });
         }
     }

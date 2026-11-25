@@ -383,7 +383,7 @@ fn initial_entries(chain: LayerChain<'_>) -> Result<(Vec<Premise>, Vec<Hex>)> {
 pub struct InitialRequired;
 impl std::fmt::Display for InitialRequired {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("nonempty initial root requires --initial")
+        f.write_str("nonempty initial root requires --initial; use vlean aggregate with the base proof to produce an unconditional publication")
     }
 }
 impl std::error::Error for InitialRequired {}
@@ -407,7 +407,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         (Some(doc), Some(p)) => {
             ensure!(
                 doc.kind != Kind::Claim && doc.after == claim.before,
-                "initial {p:?} line 1: expected list or publication ending at {}, found {:?} ending at {}", claim.before, doc.kind, doc.after
+                "initial {p:?} line 1: expected list or publication ending at {}, found {} ending at {}", claim.before, doc.kind, doc.after
             );
             initial_entries(LayerChain::new(p, doc, &opt.bases))?
         }
@@ -427,7 +427,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             "strict publication proof or roots mismatch"
         );
         let export = Export::read(BufReader::new(open_input(export)?))
-            .wrap_err_with(|| format!("read {export:?}"))?;
+            .wrap_err_with(|| format!("read {}", export.display()))?;
         let mut resolver = crate::export::Resolver::new(&export);
         LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
             resolver.check_interface(name, address.digest(), info.digest())
@@ -451,12 +451,12 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         } = rec
         {
             let axioms = claim.axioms(*set);
-            ensure!(
-                allowed
-                    .as_ref()
-                    .is_none_or(|a| axioms.iter().all(|x| a.contains(x))),
-                "axiom outside allowlist"
-            );
+            if let Some(axiom) = axioms
+                .iter()
+                .find(|x| allowed.as_ref().is_some_and(|a| !a.contains(*x)))
+            {
+                eyre::bail!("axiom outside allowlist: {axiom}");
+            }
             proven.push(Premise {
                 address: *address,
                 info: *info,
@@ -465,12 +465,13 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             })
         }
     }
-    ensure!(
-        opt.addresses
-            .iter()
-            .all(|a| proven.iter().any(|p| p.address == *a)),
-        "requested address missing"
-    );
+    if let Some(address) = opt
+        .addresses
+        .iter()
+        .find(|a| !proven.iter().any(|p| p.address == **a))
+    {
+        eyre::bail!("requested address missing: {address}");
+    }
     Ok(Verdict {
         result: "accepted",
         conditional,

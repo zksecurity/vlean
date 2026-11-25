@@ -277,7 +277,17 @@ impl Export {
                 }
                 Ok(())
             })()
-            .map_err(|e| eyre!("export line {}: {e:#}", line_num + 1))?;
+            .map_err(|e| {
+                if let Some(json) = e.downcast_ref::<serde_json::Error>() {
+                    let detail = json.to_string();
+                    let cause = detail
+                        .rsplit_once(" at line ")
+                        .map_or(detail.as_str(), |(s, _)| s);
+                    eyre!("line {}: {cause} (column {})", line_num + 1, json.column())
+                } else {
+                    eyre!("line {}: {e:#}", line_num + 1)
+                }
+            })?;
         }
         ensure!(header, "missing export header");
         for (id, spelling) in display {

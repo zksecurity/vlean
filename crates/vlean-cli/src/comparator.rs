@@ -16,12 +16,17 @@ pub struct Config {
     definition_names: Option<Vec<String>>,
     external_kernels: Option<BTreeMap<String, Vec<String>>>,
     enable_nanoda: Option<bool>,
+    #[serde(flatten)]
+    unknown: BTreeMap<String, serde::de::IgnoredAny>,
 }
 
 impl Config {
     pub fn read(path: &Path) -> Result<Self> {
         let config: Self = serde_json::from_reader(wire::open_input(path)?)
             .wrap_err_with(|| format!("read configuration {path:?}"))?;
+        for key in config.unknown.keys() {
+            eprintln!("warning: unknown comparator configuration key {key:?}");
+        }
         ensure!(
             !config.theorem_names.is_empty(),
             "theorem_names must contain a theorem"

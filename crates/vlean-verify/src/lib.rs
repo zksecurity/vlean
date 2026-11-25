@@ -100,10 +100,12 @@ fn check_opening<'a>(
         .axioms
         .iter()
         .map(|&w| {
-            allowed
-                .get(&digest(w)?)
-                .copied()
-                .ok_or_else(|| eyre::eyre!("axiom outside allowlist"))
+            allowed.get(&digest(w)?).copied().ok_or_else(|| {
+                eyre::eyre!(
+                    "axiom outside allowlist: {}",
+                    wire::Hex::from(h::from_u32s(w))
+                )
+            })
         })
         .collect::<Result<Vec<_>>>()?;
     let mut x = h::leaf(&h::core(&t.address, &t.info, &set));

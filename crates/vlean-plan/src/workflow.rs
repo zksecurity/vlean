@@ -22,6 +22,19 @@ struct Binding {
     rows: u64,
     memory_mib: u64,
 }
+struct ExportInput {
+    file: fs::File,
+    hash: Sha256,
+}
+
+impl io::Read for ExportInput {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.file.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
 fn checksum(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
     io::copy(&mut wire::open_input(path)?, &mut hash).wrap_err_with(|| format!("read {path:?}"))?;
@@ -237,6 +250,13 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             Record::Empty {},
         ])?,
     };
+    let mut source = ExportInput {
+        file: wire::open_input(input)?,
+        hash: Sha256::new(),
+    };
+    let export = Export::read(BufReader::new(&mut source))
+        .wrap_err_with(|| format!("read {}", input.display()))?;
+    let export_hash = format!("{:x}", source.hash.finalize());
     fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
     if let Some(out) = output {
         check_output(work, out)?;
@@ -245,7 +265,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let binding = Binding {
         software: checksum(&exe)?,
-        export: checksum(input)?,
+        export: export_hash,
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
@@ -343,8 +363,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         pipeline::scoped(&exe, input, work, "plan", 0, budget.memory_mib, true)?;
         save_state(&recovery)?;
     }
-    let export = Export::read(BufReader::new(wire::open_input(input)?))
-        .wrap_err_with(|| format!("parse {input:?}"))?;
     loop {
         let p = pipeline::load(work)?;
         ensure!(

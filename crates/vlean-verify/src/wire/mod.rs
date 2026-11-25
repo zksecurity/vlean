@@ -357,7 +357,7 @@ impl Document {
                         ensure!(codec == CODEC, "unknown proof codec");
                         proof = Some(STANDARD.decode(data)?)
                     }
-                    _ => bail!("unexpected record for {kind:?}"),
+                    _ => bail!("unexpected record for {kind}"),
                 }
                 Ok(())
             })()
