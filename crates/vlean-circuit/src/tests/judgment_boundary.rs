@@ -635,7 +635,10 @@ fn judgment_boundary_inventory_fingerprint() {
     };
     for (i, air) in vk.inner.per_air.iter_mut().enumerate() {
         let name = circuit.air_name(i).unwrap();
-        if !name.starts_with("open-expression-")
+        if !name.starts_with("name-")
+            && !name.starts_with("nested-name-")
+            && !name.starts_with("nested-selected-")
+            && !name.starts_with("open-expression-")
             && !name.starts_with("judgment-")
             && !matches!(
                 name,
