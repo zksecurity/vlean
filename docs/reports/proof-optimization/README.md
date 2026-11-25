@@ -353,6 +353,10 @@ snapshot so that eligibility and wrap-around reads see the original rows.
 
 ## Four-batch scheduling
 
+Set `VLEAN_WORKER_SLICE` to a systemd slice with a finite `MemoryMax`. The
+scheduler reads its limit in MiB as the aggregate memory budget. Set
+`RAYON_NUM_THREADS` to the total thread budget to split between paired workers.
+
 On the final native witness implementation, `VLEAN_ROWS=48 phase.sh` took
 75.91 s sequentially. A two-worker pilot using 8 Rayon threads per job
 took 61.92 s. The opt-in production scheduler took 63.20 s

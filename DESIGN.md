@@ -3021,8 +3021,9 @@ Identifiers, ranks, and naturals are 28-bit. The gated split reconstructs
 lo + 2^16 hi and looks up each limb under the same gate on its own bus.
 Range16 supplies the low limb. Range12 must supply exactly 0 through 4095.
 Its first value is zero, each transition adds one, and its last value is 4095.
-The trace-height bound precludes field wraparound. The resulting bounds also keep differences away from BabyBear wraparound. Expression, level, and
-array store edges decrease within their own identifier spaces. The expression store has four
+The trace-height bound keeps the counter from wrapping. With both operands
+bounded, a negative difference wraps outside the 28-bit range. Expression,
+level, and array store edges decrease within their own identifier spaces. The expression store has four
 providers, one per arity, using `seq * 4 + tag`. The level, array, slot, and axiom-set store
 buses have one provider each. Their principal messages include the following fields.
 
@@ -3461,7 +3462,6 @@ interpreted declaration-only assumption tree.
     reduction rule changes its route? Decision 103 lists the current
     exceptions (section 11.3); they preserve the catalogue, acceptance and
     keys. Owner confirmation of the long-term preference remains open.
-
 17. **Product-step maxima.** Both comparisons keep two branches: the first can
     receive a digit count plus one equal to 2^28, and its result feeds the second.
     The single-check encoding tests the same field difference on each branch even
@@ -3545,7 +3545,7 @@ others are drafting choices and can be revisited without that care.
 | 102 | Equality emission order | Emission follows the kernel's order of comparison. Recorder only; it does not change what is checked | Draft |
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
 | 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). This revises the single-table choice and saves one lookup per 28-bit check. | Coordinator |
-| 105 | Expression store slots | APP, LAM and PI share child checks inside one store AIR (§8.4). This sharing has the owner's explicit approval. Decision 49 continues to reserve separate slots for each selector-group member. | Coordinator |
+| 105 | Expression store slots | The owner approved sharing APP, LAM and PI child-check slots inside the standalone `expression-2` AIR (§8.4). Decision 49 continues to reserve separate slots for each selector-group member. | Coordinator |
 
 ### A.2 Alternatives that were offered and not chosen
 
