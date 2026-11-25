@@ -3488,10 +3488,8 @@ interpreted declaration-only assumption tree.
 ## Appendix A. Decision log
 
 Row numbers are stable; removed rows (superseded, process, or evident from the code) leave
-gaps. Rows marked "User" are the owner's decisions: do not reopen them without asking.
-"Coordinator" identifies who records the choice. Where the text explicitly records
-owner approval, it applies within the stated scope. A coordinator choice without
-recorded owner approval remains open, like any other draft choice.
+gaps. Rows marked "User" are the owner's decisions: do not reopen them without asking. The
+others are drafting choices and can be revisited without that care.
 
 | # | Decision | Chosen, and why | By |
 |---|---|---|---|
@@ -3555,8 +3553,8 @@ recorded owner approval remains open, like any other draft choice.
 | 101 | Recorder work | The number of rows should be comparable with the number of steps of the Lean kernel | User |
 | 102 | Equality emission order | Emission follows the kernel's order of comparison. Recorder only; it does not change what is checked | Draft |
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
-| 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). Compared with checking the high limb and its scaled value on a single 16-bit table, the split saves one lookup per 28-bit check. | Coordinator |
-| 105 | Expression store slots | The owner approved sharing APP, LAM and PI child-check slots inside the standalone `expression-2` AIR (§8.4). Decision 49 reserves separate slots for each selector-group member. | Coordinator |
+| 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). Compared with checking the high limb and its scaled value on a single 16-bit table, the split saves one lookup per 28-bit check. | Draft |
+| 105 | Expression store slots | With the owner’s approval on request, APP, LAM and PI share child-check interaction slots within the single `expression-2` store AIR (§8.4). Decision 49 applies to selector groups, and these three kinds belong to one store AIR. | Draft |
 
 ### A.2 Alternatives that were offered and not chosen
 
