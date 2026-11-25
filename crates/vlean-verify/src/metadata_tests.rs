@@ -53,6 +53,47 @@ fn decorate(name: &str, path: &str, domain: bool) -> String {
         .join("\n")
 }
 
+fn refused_by_readers(source: &str, reason: &str) {
+    let reader = || Cursor::new(source);
+    for error in [
+        vlean_import::Import::new()
+            .read(reader())
+            .unwrap_err()
+            .to_string(),
+        vlean_trace::env::load(reader()).err().unwrap(),
+        Export::read(reader()).err().unwrap().to_string(),
+    ] {
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
+fn readers_check_the_let_flag_and_universe_names_before_erasure() {
+    let plain = include_str!("../../../tests/lean/PhaseA.ndjson");
+    let nondep = plain.replacen(r#""nondep":false"#, r#""nondep":true"#, 1);
+    assert_ne!(plain, nondep);
+    refused_by_readers(&nondep, "nondep");
+    let mut rows: Vec<Value> = plain
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let poly = rows
+        .iter_mut()
+        .find(|r| r.pointer("/def/levelParams/0").is_some())
+        .unwrap();
+    let param = poly["def"]["levelParams"][0].clone();
+    poly["def"]["levelParams"]
+        .as_array_mut()
+        .unwrap()
+        .push(param);
+    let duplicate = rows
+        .into_iter()
+        .map(|r| r.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    refused_by_readers(&duplicate, "duplicate universe parameter");
+}
+
 #[test]
 fn readers_refuse_metadata_in_kernel_inspected_types() {
     for (name, path, domain) in [
@@ -63,21 +104,7 @@ fn readers_refuse_metadata_in_kernel_inspected_types() {
         ("Quot", "/quot/type", false),
     ] {
         let source = decorate(name, path, domain);
-        let reader = || Cursor::new(&source);
-        assert!(vlean_import::Import::new()
-            .read(reader())
-            .unwrap_err()
-            .to_string()
-            .contains("mdata"));
-        assert!(vlean_trace::env::load(reader())
-            .err()
-            .unwrap()
-            .contains("mdata"));
-        assert!(Export::read(reader())
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("mdata"));
+        refused_by_readers(&source, "mdata");
     }
 }
 
