@@ -742,7 +742,6 @@ pub fn estimate(
     Ok(estimate)
 }
 
-/// Apply the same timing model to a plan whose batches have been measured by replay.
 pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     let mut stats = plan.statistics()?;
     // Sequential eight-thread Init worker measurements. See DESIGN.md §10.19

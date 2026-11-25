@@ -337,7 +337,6 @@ impl Manifest {
     pub fn base_opening(&self, index: usize) -> Result<Vec<Step>> {
         Ok(self.base_entry_opening(index)?.1)
     }
-    /// Return the exhibited entry together with the path for this base occurrence.
     pub fn base_entry_opening(&self, index: usize) -> Result<(Entry, Vec<Step>)> {
         ensure!(
             self.after.is_none(),
