@@ -378,7 +378,7 @@ came after the transient slice exited, so no aggregate peak RSS is reported.
 
 Admission uses the slice's own configured limit and the jobs in the current run.
 Use a slice sized within its ancestor limits. Two runs sharing the slice may
-trigger a cgroup memory kill if their combined charge reaches the limit. There
+trigger a cgroup memory kill if their combined charge reaches the limit. Before reducing `--rows`, check whether the aggregate slice limit stopped the worker even though its own scope had memory available. There
 is no cross-run queue. Duplicate boundary paths carry the same verified
 statement, and atomic rename always publishes a complete proof.
 

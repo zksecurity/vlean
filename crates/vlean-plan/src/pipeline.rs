@@ -574,9 +574,7 @@ fn ordinary_certificates(
     if count > 1 {
         match job("certificates", 0) {
             Ok(()) => return Ok(()),
-            Err(error) => eprintln!(
-                "shared certificate worker failed ({error:#}), retrying in per-batch scopes"
-            ),
+            Err(error) => eprintln!("retrying certificates in per-batch scopes after {error:#}"),
         }
     }
     for i in 0..count {
@@ -630,9 +628,15 @@ fn paired_jobs(
             std::thread::scope(|scope| {
                 let left = scope.spawn(|| job(pair[0], Some(threads / 2)));
                 let right = job(pair[1], Some(threads - threads / 2));
-                left.join()
-                    .map_err(|_| eyre!("proof worker launcher panicked"))??;
-                right
+                let left = left
+                    .join()
+                    .unwrap_or_else(|_| Err(eyre!("proof worker launcher panicked")));
+                match (left, right) {
+                    (Err(left), Err(right)) => {
+                        Err(eyre!("both workers failed: {left:#}; {right:#}"))
+                    }
+                    (left, right) => left.and(right),
+                }
             })?;
         }
         for &i in pairs.remainder() {
@@ -708,15 +712,19 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(kind)
             .arg(i.to_string())
             .status()?;
-        if !status.success() && kind != "certificates" && uses_plan_memory(kind) {
+        if status.success() {
+            return Ok(());
+        }
+        if kind == "certificates" {
+            eyre::bail!("shared certificate job failed ({status})");
+        }
+        if uses_plan_memory(kind) {
             eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
         }
-        ensure!(
-            status.success(),
+        eyre::bail!(
             "{kind} {i} failed ({status}), units {:?}",
             plan.batches.get(i).map(|b| &b.units)
-        );
-        Ok(())
+        )
     };
     let job = |kind: &str, i| launch(kind, i, None);
     let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
@@ -820,6 +828,15 @@ mod cut_plan {
         attempts.sort();
         assert_eq!(attempts, [(0, Some(3)), (1, Some(4))]);
         assert_eq!(error.to_string(), "worker failed");
+    }
+
+    #[test]
+    fn both_worker_errors_reach_the_launcher() {
+        let error =
+            paired_jobs(&[2, 3], Some(2), |i, _| eyre::bail!("kernel batch {i}")).unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("kernel batch 2"));
+        assert!(message.contains("kernel batch 3"));
     }
 
     #[test]
