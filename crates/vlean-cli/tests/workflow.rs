@@ -1427,10 +1427,10 @@ fn comparator_challenge() -> Result<()> {
         0,
     )?;
     alternate("Example.dependent", json!(["permitted"]))?;
-    for (body, code) in [("True", 0), ("True ∧ True", 1)] {
+    for (body, code) in [("True", 0), ("id True", 1)] {
         // The positive variant changes only binder and universe parameter names
         // in the statement closure. The negative also changes the definition body.
-        let source = format!("axiom permitted : True\ndef Statement.{{v}} (renamed : Sort v) : Prop := {body}\ntheorem Example.dependent.{{v}} (renamed : Sort v) : Statement renamed := by sorry\n");
+        let source = format!("axiom permitted : True\ndef Statement.{{v}} (_renamed : Sort v) : Prop := {body}\ntheorem Example.dependent.{{v}} (_renamed : Sort v) : Statement _renamed := permitted\n");
         fs::write(dir.join("Challenge.lean"), source)?;
         ensure!(
             Command::new("lake")
