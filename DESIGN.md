@@ -2764,7 +2764,7 @@ JSON gives `{kind,address,info,axioms,core}`, with kind one of axiom, definition
 constructor, recursor, quotient. Compute the section 6.4 list including proof dependencies when available; if
 the statement resolves but a theorem body or a proof dependency declaration is absent, axioms and core are null.
 The consumer-side resolver agrees with the importer on the address and info digest of all 59,979 declarations in the [pinned Init export](docs/reports/b4-checks.json).
-Consumer hashing traverses term, universe and declaration dependencies iteratively and rejects cycles. A dangling name, level or expression table index encountered in either calculation is an export error. The theorem tag, universe-parameter count, name digest
+Consumer hashing traverses term, universe and declaration dependencies iteratively and rejects cycles. Intake in `vlean-export` rejects a dangling or forward name, level or expression table index anywhere in the export, so only declaration dependencies can form a cycle. The theorem tag, universe-parameter count, name digest
 and type digest (including the addressed statement closure) determine a theorem address. Keep Serde JSON’s arbitrary-precision feature unified across the workspace so numeric Lean name components above u64 remain exact. Replacing a challenge proof containing
 `sorry` leaves that address and info unchanged and may change the axiom bound.
 
@@ -3118,11 +3118,12 @@ rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated 
 rule. The default export had no metadata rows or true flags.
 
 The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can
-cause allocation failure. Recursion on a name or universe level chain about 100,000 deep can exhaust
-the importer’s stack, while the tracer loads names and levels iteratively and its binary runs on a
-1 GiB stack. The verifier reader uses hash maps that accommodate sparse IDs, but
-storing the full spelling at each name row costs quadratic memory along a name chain. It recurses
-on expressions and levels with a similar stack limit. Genuine lean4export output for Init is far
+cause allocation failure. The importer recurses on name and universe level chains, and the tracer loads names
+and levels iteratively. Both run in `vlean`’s producer commands on a 128 MiB stack, which bounds that
+recursion and the recorder’s recursive term walks. The verifier reader uses hash maps that accommodate sparse IDs, but
+storing the full spelling at each name row costs quadratic memory along a name chain; `plan` and `prove`
+also read the export with it. It traverses expressions, levels and declaration dependencies with explicit
+work lists, so their depth is bounded by memory rather than by the stack. Genuine lean4export output for Init is far
 from these limits.
 
 The design relies on the following properties of the pinned exports.
