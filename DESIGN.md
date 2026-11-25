@@ -2938,294 +2938,181 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
   no record.
 - **Certificate.** The interface between search and proving. It is replayable by the reference
   checker without any proof system, so kernel-logic bugs and circuit bugs are debugged separately.
-  Its format (v0 in A1, extended to v1 during A2) is defined in section 11.2 and implemented by `vlean-cert`: one certificate per
+  Its format is defined in section 11.2 and implemented by `vlean-cert`: one certificate per
   batch, holding the stores, slots, boundary openings, and rule instances.
 - **Trace generation.** Turns a certificate into AIR trace matrices. In this document "trace"
   alone always means these matrices, never the tracer's output.
 
+Everything in this pipeline is untrusted except the certificate format as the reference checker
+(`vlean-refcheck`) decodes it and the replay checks themselves; the circuit checks the same
+relations. A defect in the importer, tracer, recorder or materializer can make an honest
+declaration fail to certify, but it cannot make a certificate acceptable that the checkers would
+otherwise reject.
+
 The tracing kernel is a function-by-function Rust port of Lean's official C++ kernel (v4.36.0,
 copied into `third_party/lean4-kernel` as the reference), since emitting rule instances touches
-every function of a kernel (decision 18, user, 2026-11-17). `nanoda_lib` and `lean4lean` remain
+every function of a kernel (decision 18). `nanoda_lib` and `lean4lean` remain
 references; `nanoda_lib` checks the pinned `Init` export without error and serves as a second
-oracle. It is tested differentially
+oracle. The port is tested differentially
 against the official checker on the `lean-kernel-arena` suite, which includes proofs that must be
-rejected.
+rejected. Its divergences from the C++ kernel are listed in `crates/vlean-trace/PORT.md`.
 
-### 11.1 Import results (roadmap step 3)
+### 11.1 Import
 
-`crates/vlean-import` reads lean4export output (from a file or a pipe), computes addresses, infos,
-and axiom sets with `vlean-hash`, builds the declaration DAG, and writes a report. Reports for the
-four exports are in `docs/reports/import-*.json`. Each export includes its dependencies, so `Std`,
-`Lean`, and `Mathlib` contain `Init`.
-
-| Export | lines | declarations | distinct addresses | in a shared address | distinct expression digests | axiom sets | inductive blocks (nested) |
-|---|---|---|---|---|---|---|---|
-| `Init` | 6.5 M | 59,979 | 50,997 | 12,671 | 1.05 M | 9 | 605 (1) |
-| `Std` | 10.1 M | 99,306 | 86,385 | 17,888 | 2.02 M | 9 | 1,022 (3) |
-| `Lean` | 13.2 M | 175,539 | 149,876 | 33,519 | 3.80 M | 9 | 2,954 (39) |
-| `Mathlib` | 112 M | 739,452 | 644,315 | 129,093 | 28.7 M | 9 | 7,130 (42) |
-
-Mathlib by kind (declarations / distinct addresses): theorems 524,817 / 458,123; definitions
-187,318 / 162,416; inductive types 7,163 / 6,406; constructors 10,007 / 8,833; recursors 7,284 /
-6,527; opaque 2,855 / 2,002; axioms 4; quotient constants 4. Size of a declaration, in distinct
-expression nodes of its type and value: theorems median 167, 99th percentile 3,530, maximum
-95,123; definitions median 70, 99th percentile 1,155, maximum 30,920. Over all declarations the
-sizes sum to 230 M (nodes shared between declarations are counted once per declaration). Blocks:
-7,116 have one type, 14 are mutual (up to 12 types); constructors per block: median 1, maximum 71.
-"Distinct expression digests" counts the nodes the addresses hash, that is, types and definition
-values; theorem proofs are checked but not hashed.
-
-Findings:
+`crates/vlean-import` reads lean4export output (from a file or a pipe) and computes addresses,
+infos, and axiom sets without type checking. Reports for the `Init`, `Std`, `Lean` and `Mathlib`
+exports are in `docs/reports/import-*.json`. The design relies on the following properties of
+the pinned exports.
 
 1. **Axiom sets.** Every export has exactly nine distinct axiom sets, over the four axioms
    `propext`, `Quot.sound`, `Classical.choice`, and `sorryAx` (the last only in its own set).
-   60% of Mathlib declarations carry all three standard axioms; 19% carry none. On 200 random
-   theorems of Mathlib and 200 of `Lean`, the importer's sets agree with an exact reachability
-   computation in Lean that follows `CollectAxioms`' edges
-   (`crates/vlean-import/scripts/check_axioms.py`). They also agree with `#print axioms` on all
-   Mathlib samples. On `Lean` they differ once (`Float32.ofModel.inj`), where `#print axioms` is
-   wrong: its cache records an inductive's axioms while one of its constructors is still being
-   processed, so the inductive's set misses that constructor's axioms. vlean's set is the correct
-   one for the rule of section 6.4.
-2. **Shared addresses** (content-only addresses, superseded: with names in the address, re-running
-   `Init` and `Lean` gives no shared addresses at all). 17% of Mathlib declarations shared an address with another declaration.
-   Most are auxiliary theorems and definitions that Lean generates with identical statements
-   (`_simp_` lemmas, `match_` functions, `_proof_` terms). Structurally identical inductive types
-   also merge (757 inductive declarations), with the consequence noted in section 5.5.
-3. **Recursor order.** lean4export lists the recursors of mutual and nested blocks in no fixed
-   order (45 blocks in Mathlib). The importer identifies them by name (`docs/hashing.md`
-   section 5.2). The `types` of every block follow its `all` list.
-4. **Nested blocks.** 42 blocks, hashed with the non-nested rules over the original types and
-   constructors; their auxiliary recursors get indices after the block's types. `docs/hashing.md`
-   section 9 specifies this encoding as implemented and proposes it as final (Appendix A,
-   row 52).
-5. **Nested types reach far.** `Lean.Syntax` (in `Init`) is a nested inductive type and
-   `autoParam` mentions it, so everything that has a default-by-tactic argument depends on a nested
-   block: 5,964 of 59,979 `Init` declarations and 78,192 of 175,539 `Lean` declarations
-   (measured by withholding addresses from nested blocks). Nested blocks therefore stay in scope
+   On sampled theorems of Mathlib and `Lean`, the importer's sets agree with an exact
+   reachability computation in Lean that follows `CollectAxioms`' edges
+   (`crates/vlean-import/scripts/check_axioms.py`). They differ from `#print axioms` once
+   (`Float32.ofModel.inj`), where `#print axioms` is wrong: its cache records an inductive's
+   axioms while one of its constructors is still being processed, so the inductive's set misses
+   that constructor's axioms. vlean's set is the correct one for the rule of section 6.4.
+2. **Recursor order.** lean4export lists the recursors of mutual and nested blocks in no fixed
+   order. The importer identifies them by name (`docs/hashing.md` section 5.2). The `types` of
+   every block follow its `all` list.
+3. **Nested blocks** are hashed with the non-nested rules over the original types and
+   constructors; their auxiliary recursors get indices after the block's types (`docs/hashing.md`
+   section 9, Appendix A, row 52). Nested types reach far: `Lean.Syntax` (in `Init`) is nested
+   and `autoParam` mentions it, so everything with a default-by-tactic argument depends on a
+   nested block (5,964 of 59,979 `Init` declarations). Nested blocks therefore stay in scope
    (decision 38).
-6. **Nothing unresolved, nothing dropped.** lean4export omits `unsafe` declarations unless asked,
-   and partial definitions appear as safe opaque constants, so the importer dropped none. Every
-   constant reference resolved, so the export is in dependency order.
-7. **Cost.** Mathlib streams through the importer in 8 minutes (bounded by lean4export) with a
-   peak of 7.8 GB for the importer and 14 GB for lean4export; nothing is written to disk.
+4. **Nothing dropped, dependency order.** lean4export omits `unsafe` declarations unless asked,
+   and partial definitions appear as safe opaque constants. Every constant reference resolves to
+   an earlier declaration, so the export is in dependency order.
 
-### 11.2 Certificate format (v0 in A1, v1 import extension in A2)
+### 11.2 Certificate format and native replay
 
-`crates/vlean-cert` owns the shared data model and reader/writer. Before the planner exists, a
-batch is one Lean module, with all declarations it uses from other modules supplied as imports.
-A smaller hand-selected batch is allowed for phase A fixtures. The certificate is untrusted
-witness data, not evidence of kernel acceptance; only the A3 checker or K can establish that.
-
-The top-level `Certificate` contains `stores`, `slots`, ordered `imports` and `exports`, and a flat `rules` list. Certificates carry no version; a certificate must be
-replayed with the catalogue it was emitted for (Appendix A, row 53). There is no stratum or accumulator root:
-those belong to linking. There is no compression, deduplication requirement, or failed-search
-history. The import and export vector orders are the hashing orders of `docs/hashing.md`.
+The certificate is untrusted witness data, not evidence of kernel acceptance; only the
+reference checker or K can establish that. The top-level `Certificate` contains `stores`,
+`slots`, ordered `imports` and `exports`, and a flat `rules` list. Certificates carry no
+version; a certificate must be replayed with the catalogue it was emitted for (Appendix A,
+row 53). There is no stratum or accumulator root: those belong to linking. There is no
+compression, deduplication requirement, or failed-search history. The import and export vector
+orders are the hashing orders of `docs/hashing.md`.
 
 - `stores` holds expression, level, expression-array, and level-array tables, plus axiom-set
   witnesses. Each node table declares its provider count `N`; every row holds `seq`, `tag`, and
   its node. Its identifier is `seq * N + tag`, using checked integer arithmetic. Within a tag,
-  rows appear in strictly increasing `seq` order, with gaps allowed. Tags distinguish arity AIRs
-  and any future split copies; their eventual circuit assignment is A4 work. Each reference to a
+  rows appear in strictly increasing `seq` order, with gaps allowed. Each reference to a
   child in the same store must be smaller than its parent. Different stores have separate id
   spaces; cross-store references do not impose an order. No id, including zero, is a sentinel.
-- Expression nodes are exactly the eight base-calculus forms in `docs/rules.md` section 2.3.
+- Expression nodes are exactly the base-calculus forms of `docs/rules.md` section 2.3.
   They carry the witness attributes `lbr`, `fvb`, `lpb`, and `ax`. Levels carry `lpb`; snoc level
   arrays carry `len`, `lpb`; snoc expression arrays carry `len`, `lbr`, `fvb`. Empty arrays are
   explicit nodes. Axiom sets have an id, digest, and optionally their sorted address list; the
-  empty set is explicit too. This transport representation does not settle the merge AIR layout.
-- The slot table uses the same provider/sequence scheme. A slot has kind (axiom, definition,
-  theorem, opaque), universe count `u`, type id, optional value id, name digest, axiom-set id,
-  and role (`imported` or `admitted` with its admission rank). `None` is the wire representation
-  of the axiom dummy value, or an unopened imported value. Admission of a non-axiom requires a
-  value even for a theorem, whose value is checked but never exposed as `ConstValue`.
-  A3 must check that each admitted slot's rank equals the rank on its admission rule instance;
-  neither copy overrides a mismatch.
+  empty set is explicit too.
+- The slot table uses the same provider/sequence scheme. A slot has kind, universe count `u`,
+  type id, optional value id, name digest, axiom-set id, and role (`imported` or `admitted` with
+  its admission rank). `None` is the wire representation of the axiom dummy value, or an
+  unopened imported value. Admission of a non-axiom requires a value even for a theorem, whose
+  value is checked but never exposed as `ConstValue`. Each admitted slot's rank must equal the
+  rank on its admission rule instance; neither copy overrides a mismatch.
 - Each import opening names a slot and carries address, info digest, axiom-set digest, the
   opened info's named scalar/digest fields, and explicit type/value binding flags. This supports
   lazy opening: absent values and false flags provide no corresponding constant fact. Each
-  export names a slot; its hashes are recomputed from admitted content. A2 added explicit
-  inductive, constructor and recursor kinds for imports. They provide
-  only ConstType, with scalar fields matching the existing INFO_IND/INFO_CTOR/INFO_REC hashes.
-  `Import.recursor_rules` opens the ordered REC_RULE digest payload; its length equals the
-  `num_rules` scalar, and all other kinds require an empty vector. These kinds cannot be admitted
-  or bind values. The format extension enables base-calculus use of conditional block-member
-  type interfaces, not inductive admission or reduction.
-- A rule instance is `(rule, fields, rank)`: `rule` is the catalog spelling; `fields` is a sorted
-  map of named integers or digests, including all instantiated variables and premise ranks;
-  `rank` is `None` for structural/hash/boundary facts and `Some(r)` for judgment/admission facts.
-  Premise-rank keys are `premise_0_rank`, `premise_1_rank`, etc., in display order in the catalog,
-  counting judgment premises and constant-fact premises (`ConstType`/`ConstValue @q`). Indices
-  are fixed by the fully expanded rule schema: an omitted optional premise leaves a gap. Other
-  keys use the catalog's variable names, with primes written `_prime`. The 98 base-calculus
-  schemas and the per-kind import info fields are specified in `docs/rules.md` section 14 and
-  `docs/rule-fields.json`, shared through `vlean_cert::schema::catalog()`. They name anonymous
-  intermediate node/array ids (including `[x]`, `succ l`, and `nil`) and expand every abbreviated
-  family. These ids cannot be reconstructed by content lookup because stores allow duplicate
-  nodes. The optional schema API checks names, wire types, and rank presence; it does not check
-  derivations. The tracer, A3, and trace generation must consume this same inventory. A3 must
-  reject unknown rules, missing/extra fields, wrong field types, and incorrect ranks; the codec
-  deliberately does not pretend to validate derivations.
+  export names a slot; its hashes are recomputed from admitted content. Inductive, constructor
+  and recursor imports provide only ConstType, with scalar fields matching the INFO_IND,
+  INFO_CTOR and INFO_REC hashes; `Import.recursor_rules` opens the ordered REC_RULE digest
+  payload, whose length equals `num_rules`, and all other kinds require an empty vector. These
+  import kinds cannot be admitted or bind values.
+- A rule instance is `(rule, fields, rank)`: `rule` is the catalogue spelling; `fields` is a
+  sorted map of named integers or digests, including all instantiated variables and premise
+  ranks; `rank` is `None` for structural/hash/boundary facts and `Some(r)` for
+  judgment/admission facts. Field names and premise-rank keys are specified in `docs/rules.md`
+  section 14 and `docs/rule-fields.json`, shared through `vlean_cert::schema::catalog()`, which
+  the tracer, the reference checker and trace generation all consume. The schemas name
+  anonymous intermediate node/array ids (including `[x]`, `succ l`, and `nil`); these ids cannot
+  be reconstructed by content lookup because stores allow duplicate nodes. The schema API checks
+  names, wire types, and rank presence; it does not check derivations.
 
-Integers and ids, including universe counts and array lengths, are `u64` on the wire; only
-provider counts and tags are `u32`. Digests are eight canonical BabyBear `u32`
-limbs. Wire widths do not fix the circuit range-check widths still open in Appendix E. The A3 checker must recompute attributes, validate references, identifier discipline,
-canonical digests, boundary bindings, rule schemas, and all rank bounds and premises.
+Integers and ids are `u64` on the wire; only provider counts and tags are `u32`. Digests are
+eight canonical BabyBear `u32` limbs. Wire widths do not fix the circuit range-check widths
+(Appendix E); intake bounds them as in section 11.18.
 
-JSON is serde's pretty representation (externally tagged snake-case node/field enums, named
-struct fields, unknown struct fields rejected). Bincode is 1.3 with fixed-width little-endian
-integers, the same serde model, and trailing bytes rejected. Field maps accept arbitrary key
-order and duplicate keys in both codecs; the last value wins. Decoded maps and writer output
-are sorted by key. Certificate bytes are therefore not a canonical encoding and must not be
-used as content identities; A3 validates the decoded fields. Readers take an explicit byte limit and
-reject oversized input; bincode also applies that limit while decoding. The limits are resource
-controls, not a proof of validity. JSON is for inspection, bincode for size measurements. No
-hashes or acceptance claims are trusted merely because a codec round trip succeeds.
+JSON is serde's pretty representation (unknown struct fields rejected); bincode is 1.3 with
+fixed-width little-endian integers and trailing bytes rejected. Field maps accept arbitrary key
+order and duplicate keys in both codecs; the last value wins. Certificate bytes are therefore not
+a canonical encoding and must not be used as content identities; the checkers validate the
+decoded fields. Readers take an explicit byte limit, which is a resource control, not a proof
+of validity. No hashes or acceptance claims are trusted merely because a codec round trip
+succeeds.
 
-### 11.3 Declaration-local rule recording (A2 emission item)
+**What replay checks, and why it suffices.** The reference checker checks same-store identifier
+order, recomputes attributes and axiom-set unions, canonical digests and boundary bindings, and
+validates every structural row against its constructor and exact structural premises; recursive
+structural dependencies decrease on input ids. It rejects unknown rules, missing or extra fields
+and wrong field types. It validates ranked rules in increasing rank, with exact messages at each
+selected premise rank, so every judgment rests on strictly lower-ranked facts (section 11.5).
+Each admitted slot needs its own admission fact. Only an import with the corresponding digest
+binding provides a rank-zero constant fact; rank zero belongs to imports. The digest walk
+detects cycles across admitted slots and expressions. With valid import bindings it returns the
+ordered import and export cores, the zero-seeded import chain, and the export root. The caller
+authenticates imports; opaque and block-member address provenance stays conditional on the
+import core. The paper context-extension argument is in the rule catalogue, section 4; section 7
+there documents the open sort and pi injectivity obligations behind unique typing and subject
+reduction, and the unfinished lean4lean environment model for valid inductive imports.
 
-`TypeChecker::new_recording` records catalogue rule instances for base-calculus operations through
-`crates/vlean-trace/src/emission`. The ordinary port remains the acceptance oracle for checked
-inference, equality, and reduction; a deliberately naive reconstruction pass expands successful
-operations into catalogue-sized derivations. Inferred types and reducts are checked for
-definitional equality with the port's results. The comparison canonicalizes every universe
-occurrence in both expression DAGs (including constant arguments and sorts below binders)
-by complete catalogue level ordering in both directions, then compares the expressions with
-the port. Every comparison transaction rolls back, including successful ones; comparison
-facts are not witness premises. Unequal results remain errors attributed to the calling hook.
-All three hooks return the port's result, while literal reconstructed types remain in rows.
+### 11.3 Declaration-local rule recording
 
-Admission first runs the pure port with hooks detached. It then reconstructs the admission
-and its premises in a separate oracle checker with independent caches and counters. Thus a
-hook-only reconstruction failure on an intermediate subject cannot reject an otherwise
-representable admission. Standalone hooks still reconstruct and self-check. Their oracle
-sub-decisions likewise cannot modify the deciding port's caches or fragment counters.
-Equality first checks sorts, binders and literal universe congruence, then
-tries the closed Bool reflection shortcut in both orientations. One-sided
-reduction witnesses can reverse an equality subgoal. Re-entry can try
-reflection again using the oracle's WHNF cache. Cheap core reduction on both sides
-precedes proof irrelevance and lazy delta. Equal regular heads compare
-universe arguments and then term arguments outside-in. Emission consults
-the same regular-head decision and failure cache before constructing those
-premises. With just one delta
-head, emission first tries the opposite projection application. Matching
-projections try the kernel's lazy delta step on their subjects. An inconclusive
-step proceeds to the selected fields. If both projections stick, their subjects
-provide the congruence premise. Natural successors compare their predecessors
-before closed arithmetic. Distinct zero and successor constructors fail the
-speculative comparison immediately. Core
-reduction may normalize a projection subject to WHNF and select its field,
-then continue with beta, zeta and iota. The selected field's definition stays
-available for the next lazy comparison. Only full WHNF unfolds that head.
-Both successful and stuck reduction caches distinguish these three modes
-and preserve both cheap-recursor and cheap-projection flags for standalone hooks.
-Ordinary applications compare heads once and then arguments left to right.
-Structure eta and unit equality follow application comparison. An explicit
-string literal against String.ofList uses its catalogue rule before delta.
-Quotient eliminators use their saturated prefix and carry surplus arguments
-through red-app. That witness exposes the constructor-element Get premise to
-the existing mutation tests. Each successful step uses the existing catalogue and each
-speculative branch rolls back on failure.
-[Kernel comparison audit and dispositions](docs/reports/reviews/g7-dispositions.md).
+The recorder (`TypeChecker::new_recording`) records catalogue rule instances for base-calculus
+operations. The ordinary port remains the acceptance oracle for checked inference, equality,
+and reduction; a deliberately naive reconstruction pass expands successful operations into
+catalogue-sized derivations. Inferred types and reducts are checked for definitional equality
+with the port's results, after canonicalizing every universe occurrence in both expressions by
+complete catalogue level ordering; these comparisons always roll back and are not witness
+premises. All hooks return the port's result.
 
-This remains deliberately naive: fresh hook oracles, repeated inference during equality,
-recursive reconstruction and retention of structural rows emitted by admission recursion.
-Removing hook reconstruction from admission reduced Phase A from 327 to 176 rule rows.
-The final full scan retains 75 unused ranked rows among 34,808,564 rule rows
-(0.00022%), a known naive cost. Its 23,507,421 unranked structural rows have implicit
-uses and are not candidates for deletion based on the ranked-premise graph.
-In Phase A, 183 of the historical 327 rows (56.0%) are outside the explicit
-premise graph, including six unused ranked rows and 177 structural facts. The
-176-row admission-only witness has zero unused ranked rows and 98 structural facts.
-In 300 historical Init certificates, 223,787 of 315,148 rows (71.0%) are outside the explicit
-ranked admission-premise graph (matching both premise identity and rank). This graph omits
-implicit structural uses, so deleting all those rows would be incorrect. The earlier rank-only graph
-found 222,434 unreachable rows (70.6%) in the same
-315,148-row historical sample; matching premise identity as well as rank finds
-223,787 (71.0%), since equal ranks need not provide the same fact. The substantial
-avoidable hook cost is removed at its source; all admission structural facts are retained.
+Admission first runs the pure port with hooks detached, then reconstructs the admission and its
+premises in a separate oracle checker with independent caches and counters. A hook-only
+reconstruction failure on an intermediate subject therefore cannot reject an otherwise
+representable admission, and oracle sub-decisions cannot modify the deciding port's caches.
 
-These historical certificates predate the hook-local operation cache and the
-certificate-wide provider index of section 10.20.
-An independent auditor's 80-certificate sample found 82.7% of ranked rows re-derived
-an already-derived conclusion; `IsLongestMatchAt.sliceTo` has 42,811 ranked rows
-and 1,179 distinct conclusions. These supplied measurements were not remeasured here.
-The 75 unused ranked rows measure reachability, not redundancy of reachable derivations.
-Attempt/rollback backtracking is unbounded. The row budget counts live rows, so it
-bounds neither search time nor total work; selected mode has no default budget.
-The historical `Materializer::slot` scanned every rule row once per slot. Section
-11.17 records the subsequent slot index and recorder measurements. Section 10.20 describes the
-current provider lifetime. The recorder does not cache failed searches.
+**Comparison order.** Emission follows the kernel's order of comparison (decision 102), with the
+exceptions of decision 103: literal universe congruence is checked early, closed Bool
+reflection is tried in either orientation (and again on re-entry), an explicit string literal
+against `String.ofList` uses its catalogue rule before delta, and quotient eliminators use their
+saturated prefix and carry surplus arguments through `red-app`. Each successful step uses the
+existing catalogue and each speculative branch rolls back on failure. The audit of the
+comparison order is in `docs/reports/reviews/g7-dispositions.md`.
 
-These are internal events translated by the delivered A2 materializer (section 11.8). Each
-`RecordedRule` contains a schema-checked `RuleInstance` plus `scope` (ordered universe parameter
-names) and optional `source_scope`. Expression/level ids refer to the still-live kernel arena;
-slot ids are export name handles, and array ids index the recorder's snoc tables. Materialization
-assigns the section 8.4 ids, translates parameter names to indices, fills/checks attributes and
-axiom sets, and constructs slots and boundary openings before writing a certificate. Arena handles
-become invalid on rollback even if the event vector has been moved out.
+**Universe scopes.** Facts are declaration-local because their expressions mention universe
+parameters by index, and indices mean different things in different declarations. Every hook
+resolves its scope independently: the current declaration context gives its exact parameter
+order (including unused parameters). Without one, the hook collects the parameters reachable
+from the operation's inputs and carried free-variable types, in ascending export-name-index
+order; it never inherits the previous recorder scope. Every newly emitted row's references are
+checked against its target/source scope before the operation commits. Rules that instantiate a
+constant's universes (`linst-*`, `linstl-*`, linsta-snoc, check-const/infer-const, red-delta)
+take their source fields in the constant's `source_scope` and their outputs and universe
+arguments in the caller's `scope`. This keeps equal raw arena handles from conflating parameter
+indices of different declarations. Structural facts and level-order certificates are memoised by
+scope and arguments.
 
-Every TypeChecker hook resolves its scope independently: the current declaration context gives
-its exact parameter order (including unused parameters). Without one, the hook collects the
-parameters reachable from the operation's inputs and carried free-variable types, in ascending
-export-name-index order. It never inherits the previous recorder scope. check_simple keeps its
-declaration context active across all of its checks. Every newly emitted row's expression, level,
-and array references are checked against its target/source scope before committing the operation.
-The base checker's reconstructed defeq-sort/defeq-const cases emit level certificates; the port's
-direct Levels calls remain ordinary kernel computation. The standalone is_level_geq and
-is_level_equivalent APIs separately record successful port comparisons.
+**Rollback.** Witness rollback uses nested checkpoints that save only lengths, nesting depth and
+the scope, so a checkpoint's cost does not grow with the witness. Rows and snoc cells are
+append-only; on failure they are truncated, memo and free-variable-map writes are undone from a
+journal in reverse order, and the scope is restored. Reused cache entries therefore always
+retain their provider rows. Only explicitly recoverable rule-inapplicability errors permit
+another alternative; cap hits, arithmetic overflow, scope and invariant errors propagate, so a
+cap hit ends the declaration. Kernel arenas, local declarations and search caches remain live
+across these failures, because rolling them back separately would invalidate the port's cached
+handles. Attempt/rollback backtracking is unbounded: the row budget counts live rows, so it
+bounds neither search time nor total work.
 
-For `linst-*`, unprimed source expression/child fields use `source_scope`, while the universe
-arguments and primed outputs use `scope`. For `linstl-*`, source level/child fields use
-`source_scope`; `us`, outputs and the looked-up `u` of linstl-param use `scope`. For linsta-snoc,
-`vs`, `p`, `u` use `source_scope`, while `us`, `p_prime`, `vs_prime`, `u_prime` use `scope`.
-For check-const/infer-const only `t` uses `source_scope`; for red-delta, `t` and `v` do. Slot/name
-handles are independent of parameter scope. This keeps equal raw arena handles from conflating
-parameter indices of different declarations.
+**Naive cost.** Reconstruction is deliberately naive: fresh hook oracles, repeated inference
+during equality and retention of structural rows emitted by admission recursion. Unused ranked
+rows are rare (75 among 34,808,564 rows in a full Init scan); unranked structural rows have
+implicit uses and are not candidates for deletion based on the ranked-premise graph. The
+recorder does not cache failed searches. Section 11.17 gives the recorder's cost profile.
 
-Structural facts and level-order certificates are memoised by scope and arguments. Snoc cells
-use indexed interning; fv-bound and level searches respect DAG sharing.
+### 11.4 Typed free-variable mapping
 
-Witness rollback uses nested checkpoints (`emission/rollback.rs`). A checkpoint saves only row,
-array and undo-journal lengths, nesting depth, and a copy of the parameter scope; its cost does
-not grow with the existing witness. Rows and snoc cells are append-only. On failure, rows and
-cells are truncated, suffix cells are removed from their interning indexes, journalled memo and
-free-variable-map writes are undone in reverse order, and the scope is restored. Constant-rank
-updates use the same journal through the private `set_constant_rank` helper. Successful inner attempts retain undo
-records until their enclosing attempt commits; the outermost commit releases the journal.
-Only changes since a checkpoint are visited during rollback, including restoring overwritten
-entries. Reused cache entries therefore always retain their provider rows. Recorder fields are
-private outside the emission module, with read-only accessors for buffers, maps, and scope.
-External callers use indexed interning, `set_scope`, and `admit_declaration` rather than raw
-mutation or manually assigning constant ranks. Successful child transactions keep their target scope; only rollback restores the
-parent's prior scope. All undo records remain live through an outer declaration transaction,
-including cloned memo keys and their scopes; section 11.7 measures
-this extra peak memory on synthetic fixtures. Repeated `fvb` traversals at recursive inference entry, operation entry,
-and row-scope validation also belong in that measurement: each traversal respects DAG sharing,
-but repeating it over nested subterms can cost size times depth, including carried-type walks.
-
-Top-level TypeChecker hooks, declaration checks, and helpers roll back on error; boolean
-alternatives also roll back on false. Equality/level choices and sign tests have their own nested
-checkpoints. Only explicitly recoverable rule-inapplicability errors permit another
-alternative; cap hits, arithmetic overflow, scope and invariant errors propagate.
-A cap hit therefore ends the declaration even if its speculative rows roll back. Public low-level
-emission operations start an outer transaction when needed, so
-errors cannot leave partial structural witnesses behind. Kernel arenas, local declarations and
-search caches remain live across these failures: rolling them back separately would invalidate
-the port's cached handles. Their existing per-declaration Store rollback is unchanged.
-
-Admission rank recording is implemented in section 11.5, and unsupported-step reporting in
-section 11.6. Complete batch materialization is delivered in section 11.8. The event tests check
-schema shapes, actual
-ranked premise identities and order, structural agreement with the port, caller freshness,
-check_simple declaration recording, scope changes, reduction flags, shared-DAG row bounds,
-nested transaction outcomes, cache/index restoration, failed-branch retries, and unchanged
-allocation of the existing witness during empty failed attempts. They are not an A3 reference
-checker and do not establish acceptance of a serialized certificate.
-
-### 11.4 Typed free-variable mapping (A2)
-
-`Recording::free_variables()` maps each recorded kernel free-variable handle to an immutable
+The recorder maps each recorded kernel free-variable handle to an immutable
 `FreeVariable { level: d, ty: A }`: the declaration-local representation of `fvar(d, A)`.
 The type remains a kernel expression handle, interpreted in the referring event's parameter
 scope, until certificate materialization assigns store ids. Distinct kernel variables retain
@@ -3233,46 +3120,31 @@ distinct handles during recording even if their level and carried type coincide.
 8.4, materialization may retain duplicate rows or deduplicate equal `fvar(d, A)` nodes; abstraction
 and freshness checks still apply to the resulting certificate.
 
-Every recorded lambda/pi opening goes through `open_binder`, which computes `d` as exactly
-`fvb(e)` for its subject. The binding-equality and eta rules pass both subjects and use the
-maximum of their bounds. This is the honest generator's choice within the catalogue's
-`d >= fvb(...)` condition, not a stronger circuit rule. The new kernel variable is registered
-immediately, before instantiation or recursive inference. Neither kernel local-context indices
-nor the number of previously allocated variables contributes to `d`. Unused nested binders may
-therefore have equal levels on distinct recorder handles. Under decision 94
-identical carried types at that level denote the same variable. The handles
+Every recorded lambda/pi opening computes `d` as exactly `fvb(e)` for its subject; the
+binding-equality and eta rules use the maximum of both subjects' bounds. This is the honest
+generator's choice within the catalogue's `d >= fvb(...)` condition, not a stronger circuit
+rule. Neither kernel local-context indices nor the number of previously allocated variables
+contributes to `d`, so unused nested binders may have equal levels on distinct recorder handles.
+Under decision 94 identical carried types at that level denote the same variable; the handles
 still distinguish recorder operations and id-matched structural premises.
 
-Creation and explicit registration require `lbr(A) = 0`, all variables reached from `A` already
-mapped, `fvb(A) <= d`, and representable `d + 1`. `fvb` traverses carried types as well as expression
-children, checks those invariants and the kernel local declaration's type/value against the
-mapping, memoises within the traversal, and returns an error for missing mappings or cycles.
-Live mappings cannot be reassigned; re-registering an identical descriptor is a no-op. This
-immutability keeps the attributes underlying structural memo entries stable. Types need not be
-rechecked here: the typing rule's premises or conditional interpretation establish that they
-are types; A3/A4 remain responsible for validating the completed witness.
+Creation and registration require `lbr(A) = 0`, all variables reached from `A` already mapped,
+`fvb(A) <= d`, and representable `d + 1`. Live mappings cannot be reassigned; this immutability
+keeps the attributes underlying structural memo entries stable. Types need not be rechecked
+here: the typing rule's premises or conditional interpretation establish that they are types,
+and the checkers validate the completed witness. Variables created by the unrecorded port are
+scratch locals and do not become witness variables. An ambient variable created outside
+recording must be registered explicitly, after its type dependencies; unknown handles are
+errors, with no fallback to the kernel's local index. The normal declaration path starts closed.
 
-Variables created by the unrecorded port while it computes the acceptance oracle are scratch
-locals and do not become witness variables. Callers supplying an ambient variable created
-outside recording must explicitly register its chosen level, after its type dependencies, using
-`TypeChecker::register_recording_fvar` or low-level `Recording::register_fvar`. Unknown handles
-are errors, with no fallback to the kernel's local index. The normal declaration path starts
-closed and needs no ambient registrations. Failed attempts undo typed mappings with the same
-journal as witness rows, while retained kernel locals keep their original, unreused handles.
+### 11.5 Judgment and admission ranks
 
-Tests cover exact bounds despite pre-existing kernel locals, unused nested binders, dependent
-carried types, both orientations of binding equality and eta with either subject setting the
-maximum bound, explicit
-ambient scopes, immutable mappings, invalid/open/let-bound types, bound overflow, and failed
-openings followed by successful retries. Full certificate store materialization is delivered in section 11.8.
-
-### 11.5 Judgment and admission ranks (A2)
-
-The honest recorder assigns every judgment (including the auxiliary `LvlEqA`) rank
-`1 + max(actual ranked premise ranks)`, taking the maximum of an empty list as zero. Structural
-facts have no rank. Optional premises omitted by equal identifiers contribute no rank; imported
-constant facts contribute rank zero. Integer addition is checked for overflow. These are `u64`
-witness integers, not a choice of the circuit widths still open in Appendix E.
+Ranks order the derivation: every ranked premise of a rule instance is a fact at a strictly
+smaller rank, which the checkers enforce, so the facts a certificate uses are well founded. The honest recorder assigns every judgment (including
+the auxiliary `LvlEqA`) rank `1 + max(actual ranked premise ranks)`, taking the maximum of an
+empty list as zero. Structural facts have no rank. Optional premises omitted by equal
+identifiers contribute no rank; imported constant facts contribute rank zero. Integer addition
+is checked for overflow.
 
 Admission also has an ordering requirement. Two independent axioms with `Check(sort 0, sort 1)`
 at rank 1 would both get rank 2 from premise depth alone. The recorder instead assigns
@@ -3282,277 +3154,69 @@ a new bus fact. Every judgment premise is still strictly below `q`, and admissio
 strictly in batch order. This refines the naive generation policy without changing the catalogue's
 soundness conditions or imposing an exact-rank requirement on the verifier.
 
-`Recording::admit_declaration(env, declaration, axioms, opts)` uses a fresh ported TypeChecker
-for each declaration while retaining the recording's rows, structural memos, and admission
-metadata. It checks the declaration through the port, reconstructs the premises of the appropriate
-`adm-axiom`, `adm-def`, `adm-thm`, or `adm-opaque` row, assigns `q`, then publishes its constant
-facts at `q`. Only definitions expose `ConstValue`. `admissions()` exposes read-only
-`AdmittedDeclaration` metadata, including rank, kind, ordered universe parameters, type, optional
-value, and axiom-set handle; `last_admission_rank()` exposes the ordering bound. Later constant
-uses verify their environment interface against this recorded provider and use its rank.
-Unadmitted environment constants are conditional imports at rank zero. The standalone recording
-API does not freeze their interfaces; the delivered Batch/boundary materializer binds one
-consistent interface per imported slot and rejects conflicting mid-batch changes. A3 must check that binding.
-No public setter can assign arbitrary constant ranks. The metadata's `q` is the value materialization must copy into
-`SlotRole::Admitted { rank }`, agreeing with the admission row.
+Each admission checks the declaration through a fresh port checker, reconstructs the premises of
+its admission row, assigns `q`, then publishes its constant facts at `q`; only definitions
+expose `ConstValue`. Later constant uses verify their environment interface against the
+recorded provider and use its rank. Unadmitted environment constants are conditional imports at
+rank zero; the materializer binds one consistent interface per imported slot and rejects
+conflicting mid-batch changes, and the checkers check that binding. No API can assign arbitrary
+constant ranks. Only after the whole operation succeeds is the declaration added to the kernel
+environment; self-references, forward references and duplicate admissions are rejected. Errors
+roll back rows, memos, constant ranks, admission metadata and the previous-admission bound, so a
+retry does not consume a rank. Publishing requires an outermost transaction, so it cannot
+publish inside a witness attempt that might later be rolled back. The kernel arena must stay
+live across a batch's admissions until the scoped raw handles are materialized; admissions
+reject arena replacement or shrinkage after an earlier admission.
 
-Only after the whole operation succeeds is the declaration added to the kernel environment.
-Self-references and forward references absent from the environment are rejected; duplicate
-admissions are rejected. Errors roll back rows, memo entries, constant ranks, admission metadata,
-and the previous-admission bound, so a retry does not consume a rank. The publishing API requires
-an outermost transaction: it cannot publish an environment declaration inside a witness attempt
-that might subsequently be rolled back. Its internal nested transactions remain journalled.
-`TypeChecker::check_simple` remains checking-only and does not publish an admission.
+### 11.6 Fragment observations and materialization
 
-This is a naive in-memory batch API: the kernel arena must stay live across admissions until the
-scoped raw handles are materialized, and search caches reset per declaration. After each
-successful admission, a retention stamp saves arena identities, sizes and rollback revisions.
-Subsequent admissions reject arena replacement or shrinkage, including rollback followed by
-regrowth to the same sizes. Direct level-arena rollback/replacement is covered too; ordinary
-growth and no-op rollback are allowed. This conservatively forbids truncating even unused
-scratch allocations after an admission. It does not detect arbitrary edits to public arena
-contents. The API does not change `check_all` or add CLI certificate output. The `axioms` argument is an explicit caller-owned
-axiom-set handle; its contents, unions, and digest bindings must be supplied and validated by the
-delivered store/boundary materializer and the future A3 checker. Admission recording does not establish those
-claims or serialize a complete certificate. Tests validate actual ranked premises/providers,
-independent and dependent ordering, opacity, polymorphic scopes, mutated environment interfaces,
-failed admissions/retries, overflow, nested rollback of admission metadata, and rejection of
-stale arenas before publishing or consuming another rank.
+**Fragment report.** The port counts successful operations by excluded category (projections,
+literals, accelerated Nat operations, quotients, theorem unfolding, structure eta, unit-like
+equality, inductive admission) and labels each declaration `candidate`, `unsupported`,
+`rejected` or `unchecked` (`vlean-trace --unsupported-report`). These counts are diagnostics
+only: they describe execution of the selected attempt, including speculative branches, and
+caches can avoid executing repeated operations. An excluded node can survive without executing
+a counted operation, for example when an unfolded body containing a literal is closed by pointer
+equality. Materialization must therefore validate every reachable node kind, including unfolded
+imported bodies. Labels are local to a declaration and do not propagate through dependencies;
+materialization must require an admission provider for every batch-local constant fact, or move
+the dependency to the import boundary and bind its interface there.
 
-### 11.6 Unsupported-step observations (A2)
+**Materialization.** `certificate::Batch` and `emit_selected` translate scoped recorder events
+into certificates. Types, values, levels, snoc cells, slots and axiom sets receive local ids;
+attributes, axiom unions and boundary hashes are recomputed. Closed parameter-free terms share
+ids across scopes; snoc cells share ids by children; free variables retain typed handle
+identity. The selected API admits exactly the requested declarations and errors on any emission
+or materialization failure. Unselected dependencies become explicit conditional imports when
+their interfaces are representable. A frozen manifest prevents conflicting interfaces for a name
+across the batch; used constant facts are checked before subsequent admission, and every
+materialized slot is checked against the original interface. Only definitions may bind an
+imported value, and values are opened when a recorded delta step uses them.
 
-`fragment::UnsupportedStep` defines ordered, serializable categories for iota, projections, Nat
-and String literals, accelerated Nat operations, quotients, theorem unfolding, structure eta,
-unit-like equality, inductive admission, and unchecked nested inductive admission. Successful
-kernel operations increment counters; `Stats::unsupported_steps()` groups those counters by
-category, omitting zero counts. Projection counts include typing and reduction; literal counts
-include typing, constructor expansion and (for Nat) literal offset comparisons. Merely referring
-to an imported inductive type, constructor or ordinary constant contributes no count. Let-bound
-locals are a kernel search representation handled by base-calculus substitution, not an excluded
-calculus extension, and are not counted as unsupported steps.
+The `--all-supported` mode of `vlean-certify` emits independent conditional certificates for a
+base-fragment target predicate (decision 44: accepted with theorems opaque and no excluded
+observation, own type and value, unfolded bodies and transitive import types in the base forms).
+It describes the historical base fragment; the coverage harness of section 11.15 supersedes it.
+Its scan is in `docs/reports/certificate-emission.md` and `docs/reports/init-certificates-v9.json`.
+Those certificates pass a transport, field-shape and ranked-premise audit only, which does not
+replay structural relations: changing `d` from 1 to 0 on an `exists_true_left` defeq-eta row still
+passes that audit, and full replay must reject it.
 
-`check_all_with_fragment_report` runs the same kernel check as `check_all` and attaches a
-`FragmentReport` to `Report.fragment`. `check_all` leaves this field `None`, avoiding a retained
-per-declaration report on large runs. The optional JSON report has version 0 and a declaration
-list in export order (block members in type, constructor, recursor order). Each entry contains
-`name`, `status`, ordered `steps` counts, and an optional `error`:
+### 11.10 Kernel circuit stores and boundary
 
-| Status | Meaning |
-|---|---|
-| `candidate` | Kernel check accepted and no excluded operation was observed; not a certificate or proof of emitter completeness |
-| `unsupported` | Kernel check accepted but observed excluded operations or an excluded admission kind |
-| `rejected` | Kernel check rejected, regardless of observed counters; error message retained |
-| `unchecked` | Nested inductive admission was not checked by the current port |
+Each wire rule name has its own AIR and static interactions; the three digest assertions look up
+facts from additional per-constructor digest AIRs. All consumers constrain the lookup count to
+be Boolean. Each provider has a multiplicity column that is zero outside its active rows.
+Optional judgment premises use a constrained comparison of the actual identifiers. Judgment
+providers check positive conclusion ranks, and consumers check the exact premise message at a
+smaller rank.
 
-Counters describe execution of the selected declaration-check attempt, including successful
-operations inside speculative search branches, not minimal-witness requirements or source-node
-occurrences. Caches can avoid executing repeated operations. If the opaque-theorem attempt fails
-and the retry with theorem unfolding succeeds, both the per-declaration observations and aggregate
-simple-declaration Stats use the successful retry, fixing the previous aggregate undercount of
-theorem unfolds. If both attempts fail, the original failure and its observations are retained.
-Diagnostic counts are independent of witness rollback: they do not certify or provide rule facts.
-
-An excluded node can survive without executing a counted operation. For example, unfolding an
-imported `c := f 7` while comparing `P c` with `P (f 7)` can finish by pointer equality without
-inferring, expanding or comparing the literal. Such a declaration can be `candidate` even though
-the v0 expression store cannot represent the literal (or a projection node). Materialization must
-validate every reachable node kind, including unfolded imported bodies, and reject excluded nodes
-unless a separately specified, justified translation removes them.
-
-Labels are local to a declaration and do not propagate through dependencies. A candidate can use
-a batch-local unsupported, unchecked or rejected declaration. Materialization must require an
-admission provider for every batch-local constant fact, or explicitly move an eligible dependency
-to the import boundary and bind its interface there. This report does not perform that selection.
-The original v0 import schema covered only axiom, definition, theorem and opaque kinds. The v1
-extension in section 11.8 supplies explicit inductive, constructor and recursor import kinds;
-they never silently acquire a simple import kind.
-
-For inductive blocks, the report records one admission marker per exported member. Checked
-non-nested blocks are `unsupported` for the base admission catalogue; nested blocks are
-`unchecked`. A failed block marks its members `rejected` with the block error. Internal block
-checker operations are not attributed to individual members; these markers are not a measurement
-of those internal steps. Quotient declarations similarly contribute one quotient-admission marker.
-
-The CLI option `--unsupported-report PATH` writes this JSON and a compact status count. Reports
-are written even when a declaration is rejected; the existing kernel-failure exit code remains
-1. Unsupported or unchecked fragment status alone does not change kernel acceptance or its exit
-status. The flag may be combined with `--opaque-theorems`. It does not produce certificates,
-change `Recording::admit_declaration` failure semantics, or attempt unsupported proof emission.
-The report is a conservative selection aid for the delivered materializer and future A3 work. As in existing
-check_all behavior, rejected declarations are still added for checking dependents: a later entry
-is assessed against that current environment, not a claim that all its imports have been verified.
-The CLI rejects unknown options, extra input arguments and invalid report arguments with exit 2.
-`PATH` is a file path; `-` is rejected (use `./-` for that literal filename). Output is opened before
-loading/checking and truncated only when writing the completed report. Report open/write/flush
-failures produce a diagnostic and exit 2; successful report I/O preserves the kernel exit codes.
-
-Tests execute literal typing, projection typing, iota, quotient reduction/admission, Nat operations,
-structure eta, unit-like equality, a checked empty inductive and an unchecked nested block. They
-also cover candidate/rejected separation, no counter leakage, JSON determinism, successful retry
-selection against a direct successful run, retention of the original error/counters when both
-attempts fail, failed-block error markers, literal expansion/offset counters, unobserved literals
-under delta and unsupported dependencies, CLI output and report I/O failure exit status. Some
-operation fixtures use synthetic imported metadata to isolate a kernel path; they are not full
-Lean-environment or certificate proofs.
-
-### 11.7 Recorder measurement (A2)
-
-The opt-in `recorder-metrics` feature and `recorder-profile` release example measure synthetic
-shared DAG substitution, nested-binder inference, repeated carried-type walks and retained
-admission batches. The report in `docs/reports/recorder-profile.md` includes reproducible commands,
-60 raw samples, row/array sizes, RuleInstance JSON sizes, traversal visits, transactional memo-insert
-key clone volume,
-journal reserved/payload peaks, live requested heap deltas and retained arena/local counts.
-Instrumentation is disabled in default builds and is diagnostic state outside rollback; the
-thread-local journal counters require one active recorder per thread and reset outside transactions.
-Lookup-key, row and checkpoint scope copies are included only in aggregate heap/allocation figures;
-the fixtures use scopes of at most one parameter. Wider scopes and separate clone attribution
-remain planner/optimization follow-ups.
-
-On these families, memoization gives linear witness-row growth while repeated fvb/scope validation
-visits grow approximately quadratically. Admission journals clear per declaration, but witness
-storage and retained arenas grow across batches. The report distinguishes requested heap from RSS,
-net retained memory from witness-only memory, and instrumented timings from production overhead.
-This closes synthetic measurement only. Real supported Init/library workloads, safe traversal reuse,
-and explicit batch time/heap budgets remain open in the planner item; no library-scale budget is
-inferred from these results.
-
-### 11.8 Certificate materialization and emission (A2)
-
-`certificate::Boundary`, `Batch` and `emit_selected` translate scoped recorder events into v1
-certificates. Types, values, levels, explicit snoc cells, slots and axiom sets receive local ids;
-attributes, axiom unions and boundary hashes are recomputed. Source and target universe contexts
-use the same per-field mapping as recorder validation. Closed parameter-free terms share ids
-across scopes; snoc cells share ids by children. Free variables retain typed handle identity.
-Wire stores have one provider and tag zero, with contiguous sequences and children before parents
-within each store. Imported/admitted slot cycles do not impose a cross-store identifier order.
-
-The selected API admits exactly the requested simple declarations and errors on any emission or
-materialization failure. Unselected dependencies become explicit conditional imports when their
-interfaces are representable. A frozen manifest prevents conflicting interfaces for a name across
-the batch; used constant facts are checked before subsequent admission, and every materialized
-slot is checked against the original interface. The recorder's arena-retention stamp is also
-checked before translation. Slot-root digest rows are emitted; per-node hash AIR expansion is A4.
-
-A2 extended the imported interfaces: inductive and constructor scalar fields follow the
-existing info hashes; recursors carry their scalar fields and ordered REC_RULE digest payload.
-They provide only ConstType. Only definitions may bind an imported value, and values are opened
-when a recorded delta step uses them. Quotient interfaces and inductive admission were outside
-this version. All reachable local nodes, including bound imported bodies, must use the eight
-base forms. A source theorem with a hidden literal is rejected during materialization even if
-execution counters observed no excluded operation.
-
-`vlean-certify` emits JSON or bincode from checked-in Lean/export fixtures.
-`--all-supported` is a coverage mode, emitting independent conditional certificates per supported
-simple declaration with a manifest of successes/failures. Optional recorded-row caps distinguish
-resource-limited attempts; deterministic index shards partition independent scan work. These
-limits do not apply to normal selected batches by default. This is intentionally separate from
-module-sized selected batches and is not a closed or linked proof of Init. It discards kernel
-scratch only after the independent certificate owns wire data. The full procedure, limits and
-results are in `docs/reports/certificate-emission.md`; real derivation acceptance remains A3.
-The Init target set is computed independently of emission diagnostics by
-`certificate::target_evidence`. A simple axiom, definition, theorem or opaque declaration
-belongs exactly when (a) a fresh pure checker accepts it with theorems opaque and no excluded
-fragment observations, (b) its own type and value contain only the eight base forms,
-(c) every body actually delta-unfolded by that checker contains only base forms, and
-(d) its transitive import type interfaces are base-form expressions, refer to existing
-constants, and contain no quotient interface. Clause (c) uses the pure checker's recorded
-set of unfolded constant names, including cached unfoldings; it does not consult recorder
-errors. Clause (d) checks imported types transitively; unused definition bodies need not be
-opened. Inductive, constructor and recursor interfaces remain eligible conditional imports.
-
-Every scan entry contains target evidence (candidate flag, target flag, failed clause,
-failing subject and unfolded names), one classification, a reason and an explicit row budget.
-New scans use certificate_emitted, outside_target_by_predicate, resource_limit and
-recorder_defect. The recorded v9 manifest uses these current labels directly. The failed
-clause is the reason for exclusion, not a failure cause.
-The `error` strings diagnose attempted reconstruction; outside-target defects cannot
-be ruled out by these labels. The summary groups those strings as diagnostic text,
-not as a classification. Target failures are classified by their actual cause. Classification reads the recorder's
-explicit cap-hit state, which survives witness rollback and resets when a new limit is set;
-diagnostic text does not determine resource classification. The uniform v9 scan budget of
-1,048,576 rows per declaration bounds live recorder rule events, including structural and
-speculative events until rollback; this budget does not bound output bytes, wire-store rows
-or runtime. Normal selected batches have no default row cap. Output/manifest failures propagate as process errors, never successes.
-
-`compareLex.eq_1`, `OrElse.recOn` and `HAnd.noConfusionType` success regressions are enabled.
-`Std.Rci.size.eq_1` remains an unchanged ignored success assertion with evidenced projection
-representability classification: kernel-ordered substitution reaches Proj(61,0,4). A projection
-cannot occur in any expression carried by certificate v1, even if the kernel never executes it.
-The complete rescan and cohort accounting are recorded in `docs/reports/certificate-emission.md`
-and its machine-readable summary. The final scan has 23,327 candidates and a 22,688-declaration
-target set: all 22,688 emitted, with zero remaining resource limits or recorder defects.
-The single full v9 scan at commit `682d3feeda480854af8d07954c2b6d66eb6dbef7` used
-1,048,576 live rows (2^20) uniformly for all 59,979 declarations, providing headroom
-above the observed 261,853-rule maximum. Entry-by-entry comparison with v8 found the
-same emitted set and all 22,758 certificates byte-identical.
-The 639 excluded candidates fail unfolded-body representability (386) or import-interface
-representability (253). These conservative exclusions name extension requirements for the
-kernel path; 28 excluded candidates still have alternate base derivations. The full scan emits
-22,758 certificates, including 42 outside the candidate cohort. The remaining 37,221 entries
-are outside the target by predicate (including inductive admissions); their error
-strings are diagnostics of attempted reconstruction, not established causes. No target transitivity-only
-failure was identified. Emitted rule rows have median 631, 90th percentile 3,166,
-99th percentile 14,448 and maximum 261,853 (nearest-rank percentiles).
-The final output is `target/init-certificates-v9`; its complete 59,979-entry manifest has SHA-256
-`5af8ed36b563d6771a8015f6e6dff9caac2fa868c49954879c4374c38030bb74`,
-with summary `docs/reports/init-certificates-v9.json`. These are independent conditional certificates, not a
-closed proof of Init. The certificates pass transport, field-shape and exact ranked-premise
-identity/provider/rank auditing only. The inspector does not replay structural relations,
-recompute store attributes or hashes, or check freshness. Changing `d` from 1 to 0
-on an `exists_true_left` defeq-eta row still passes that transport, field-shape and
-ranked-premise identity/provider/rank audit; A3 must reject it.
-
-Closed against the operational target set of decision 44, a draft choice awaiting the owner's
-confirmation. This target excludes 639 kernel candidates whose kernel path needs projection or
-literal nodes that certificate v1 cannot carry (386 by unfolded body, 253 by import interface); 28
-nevertheless emit. Three of the four named regressions are enabled; `Std.Rci.size.eq_1` remains an
-ignored success test, reclassified as such an extension requirement and not fixed. The measurements
-show full coverage of that predicate, not of every base-derivable declaration.
-
-### 11.9 Native certificate replay (A3)
-
-`vlean-refcheck` consumes the v1 certificate and shared field inventory. It checks same-store
-identifier order, recomputes attributes and axiom-set unions, and validates every structural row
-against its constructor and exact structural premises. Recursive structural dependencies decrease
-on input ids. The checker validates ranked rules in increasing rank, with exact messages
-at each selected premise rank. Each admitted slot needs its own admission fact. Only an
-import with the corresponding digest binding provides a rank-zero constant fact.
-
-The shared intake profile uses 30-bit wire store ids and 28-bit natural fields (section 11.18). Rank width defaults to 28 bits
-and can be narrowed with `check_with_rank_bits` or `--rank-bits`. Rank zero belongs to imports.
-Circuit widths remain in Appendix E. The native digest walk detects cycles across admitted
-slots and expressions. With valid import bindings it returns the ordered import and export
-cores, the zero-seeded import chain, and the export root.
-The caller authenticates imports. Opaque and
-block-member address provenance stays conditional on the import core.
-
-Phase A's ten exports, the five selected Init exports, and the two eta fixtures replay and
-produce the same commitments as the importer. The complete v9 scan above contains 22,758
-certificates, including all 22,688 operational targets. All replayed successfully. A3 tests
-exercise incorrect types, rank cycles and width, missing ranked and structural premises,
-incorrect store attributes and import bindings, and eta freshness and domain equality. The
-paper context-extension argument is in the rule catalog, section 4. Section 7 documents the
-open sort and pi injectivity obligations behind unique typing and subject reduction, and the
-unfinished lean4lean environment model for valid inductive imports.
-
-### 11.10 Naive kernel circuit (A4)
-
-At A4, `vlean-circuit` registers 141 AIRs. Each of the 98 wire rule names has its own AIR and static
-interactions. The three digest assertions look up facts from additional per-constructor
-digest AIRs. The shared Rust helpers build polynomial constraints and fixed-position
-interactions. All consumers constrain the lookup count to be Boolean. Each provider has a
-multiplicity column that is zero outside its active rows. Optional judgment premises use
-a constrained comparison of the actual identifiers. Judgment providers check positive
-conclusion ranks, and consumers check the exact premise message at a smaller rank.
-
-The A4 profile uses 28-bit identifiers, ranks, and naturals. A single 16-bit table checks a
-low limb and a high limb, with the high limb scaled by 16 in a third lookup to enforce its
-12-bit width. The resulting bounds also keep differences away from BabyBear wraparound.
-Expression, level, and array store edges decrease within their own identifier spaces.
-The expression store has four providers, one per arity, using `seq * 4 + tag`. The level,
-array, slot, and axiom-set store buses have one provider each. Their principal messages
-include the following fields.
+Identifiers, ranks, and naturals are 28-bit. A single 16-bit table checks a low limb and a high
+limb, with the high limb scaled by 16 in a third lookup to enforce its 12-bit width. The
+resulting bounds also keep differences away from BabyBear wraparound. Expression, level, and
+array store edges decrease within their own identifier spaces. The expression store has four
+providers, one per arity, using `seq * 4 + tag`. The level, array, slot, and axiom-set store
+buses have one provider each. Their principal messages include the following fields.
 
 | Bus | Message |
 |---|---|
@@ -3578,245 +3242,69 @@ constant fact only when the matching type or definition body is bound by digest.
 theorem, and definition import addresses are recomputed from their openings. Opaque and
 block-member addresses are commitments of the imported core. The required export AIR reads
 the canonical tree over the prover-selected sequence of cores computed during admission.
-Section 8.11 describes the ordering guarantee. The prover uses the spike's symbolic
-interaction evaluator to generate the Poseidon2 trace and fill every multiplicity.
+Section 8.11 describes the ordering guarantee.
 
-The Phase A, selected Init, and eta fixtures agree with A3's public commitments. The AIR
-debugger rejects all A3 roadmap mutations. A native CPU proof of `idProof` verifies with the
-backend test parameters. The complete Init v9 replay and import-provider audit are recorded
-below. These checks operate on independent conditional batches.
+The AIR inventory exceeds the app preset's stated bound of 100 AIRs, and without selector groups
+of the cold-path rules it would also exceed the recursion verifier's limit of 256 (section 8.13).
+Phase D tracks fitting a production security parameter budget.
 
-All 22,758 v9 certificates passed the AIR debugger. Every export core agrees with both
-the A3 result and the pinned Init export processed by `vlean-import`. The batches have
-18,550 distinct import cores across 301,957 import occurrences. Checked certificates
-provide 9,909 of those cores. All 8,641 remaining cores match declarations classified as
-outside the v9 target predicate. Their provider evidence remains open for later linking.
-The audit lists each unresolved core, its declaration and reason, and its occurrence count.
-See `docs/reports/init-circuit-v9.json` for the machine-readable summary.
+### 11.11 Constructor-free and direct-constructor admission
 
-To reproduce, build the `vlean-circuit` release example `replay` and run it with
-`--scan` followed by the emitted files from the v9 manifest. Keep a separate output file
-per worker before concatenating the results. Run the same example with `--index`
-followed by the pinned Init NDJSON export. Run the release `vlean-refcheck` over the same
-certificate paths to produce the A3 replay log. Use per-worker output files for this log too.
-Run `scripts/audit-circuit-providers.py MANIFEST REPLAY_TSV CORE_INDEX_TSV UNRESOLVED_TSV
---reference A3_REPLAY_LOG` to reproduce the complete JSON summary. The audit checks each
-export against the importer and the reference replay, checks manifest coverage and import
-counts, and writes the unresolved core list.
+These are the singleton-block admission rules of `docs/rules.md` sections 9.1 and 9.2, which give
+the equations. For a constructor-free inductive, the recursor is derived by verifying its exact
+binder and application structure against the inductive's slot and by requiring the original
+universes shifted by one position; a closed sort establishes the type's well-formedness,
+constructor checks are vacuous and an empty inductive always supports large elimination. For
+nullary and unary constructors, the proposition case derives small or large elimination from
+the constructor count and the K flag from the sole constructor's arity; the positive-sort case
+supports a closed nonrecursive unary field whose typing and universe bounds are checked at
+earlier ranks. All block members share one admission rank because the remaining shapes are
+established structurally; the existing ranked lookup enforces that any later use has a higher
+rank. The ranked AIRs `direct-nullary`, `direct-unary`, and `direct-field` range-check their own
+rank and require it to be positive, like every generic rule AIR (section 12, item 6), instead of
+relying on its equality with the slot's admission rank. General telescope admission uses the
+staged facts of section 8.9. The argument relies on the standard inductive extension and the
+pinned Lean kernel's recursor construction (`third_party/lean4-kernel/kernel/inductive.cpp`);
+the corresponding lean4lean well-formedness model remains unfinished.
 
-The 141-AIR inventory exceeds the app preset's stated bound of 100 AIRs. Ten checked
-Init certificates also activate more than 100 AIRs, with a maximum of 105. The maximum
-total padded row count is 656,840. The A4 key has 10,863 main columns in total. The
-per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
-backend test parameters. Phase D tracks fitting a production security parameter budget.
-With the inductive rules of milestones C1 and C3 the inventory grew to 313 AIRs, above the
-recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 195, and
-198 with the AIRs of the nested seal. The natural-comparison group added one AIR. Removing the placeholder boundary AIR brought the count back to 198 (section 8.13).
-The measured A5 proving baseline and its parameter assumptions are in section 8.12.
+### 11.13 Nested inductive admission
 
-### 11.11 Constructor-free inductive admission (C1)
+The recorder compiles each nested declaration into an ordinary checked mutual family. It records
+discovery in Lean's traversal order, authenticates complete source blocks, and checks
+specialization before restoring the original constructor types and generated recursor types and
+rules. A specification fold hashes the original types and constructors into the block address
+and collects the block's axiom set. The seal `adm-nested-block` verifies the typed container
+recipes, the original block address, and the axiom set, and starts two same-rank publication
+chains with fixed-multiplicity links that publish every public type, constructor, recursor, and
+rule (`docs/rules.md` section 9.3). Each publication step reads only its own fields, premises at
+smaller ranks, and the chain links; the reference checker mirrors this and requires every
+same-rank link to be provided and consumed exactly once. The original type facts used to type
+the recipes are scoped to the sealed admission interval.
 
-Selected emission via `vlean-certify --export` supports a singleton inductive with a syntactic
-sort type and zero term parameters, indices, and constructors. Arbitrary scoped universe
-parameters are allowed. The recorder checks the exported block with the port and publishes the
-type and recursor together at one positive rank. Callers choose which member cores to export.
-The transport stays at certificate v1. The reference checker and AIR derive the same member
-addresses, infos and empty axiom sets under the fixed hashing specification. The kernel key
-has 11 additional optional AIRs. The deployed proof parameter budget remains open.
+The private family has ordinary admission facts and its own addresses, and a certificate may
+export those members as independently checked declarations. The public nested types, rules, and
+recipes must be free of private references, including projection owners. An auxiliary recursor
+index above 99 is rejected by both checkers, because the circuit spells `rec_k` with at most two
+decimal digits.
 
-The recursor is derived by verifying its exact binder and application structure against the
-inductive's slot and by requiring the original universes shifted by one position. A closed
-sort establishes the type's well-formedness. Constructor checks are vacuous and an empty
-inductive always supports large elimination. Both members expose typing at their admission
-rank. The existing ranked lookup enforces that any later use has a higher rank. See
-`docs/rules.md` section 9.1 for the rule.
+**Universe spelling.** Specialization instantiates the container's universes with the
+simplifying instantiation `LInstS` of `docs/rules.md` section 3.10: one rule per simplification
+of Lean's `mk_max` and `mk_imax`, each a semantic identity, so the specialized universes of any
+certificate are equivalent to the pure substitution. The honest recorder records the branches
+the port takes and so reproduces the kernel's spelling; a prover may choose another equivalent
+spelling, which yields a distinct recursor info at the same address. Every core binds the
+address, info, and axiom set. The port recognizes unchanged universe children (`update_max`) by
+hash-consed identifier, while the pinned kernel uses pointer identity; where the two differ, the
+recorder would emit a spelling that is valid but differs from Lean's, with a different info hash.
+The pinned `Init` and `Std` scans showed no such case.
 
-The accompanying membership and occurrence rules compute both Boolean outcomes from store
-edges. Ranked Pi telescope opening records the prefix, fresh or shared locals, and the
-substituted result. The block-relative digest relation computes the hash of a term with
-respect to an explicit ordered array of type slots. The inductive application relation
-checks shared parameters and block-free indices. Field positivity, block-free
-higher-order recursive domains included, is checked by the `FamilyHyps` fold of staged
-admission (the separate `Positive` and `Tele` relations of C1 were never consumed and were
-removed). General admission still has to connect these facts to the certified
-block metadata and construct the corresponding recursors. Unselected block
-interfaces remain conditional imports. The Phase A coverage scan continues to use its simple
-declaration predicate.
-
-The pinned Lean fixture `tests/lean/InductiveAdmission.ndjson` checks native port admission
-for recursive, indexed, mutual and structure cases. The circuit fixture checks the three
-constructor-free types from `Init`, their recursors, and `eliminateEmpty` as a closed seven-export
-batch. The native CPU proof uses the backend test parameters and is compared with the importer's
-export commitment. Mutations test recursor-slot binding, the generated name and the level shift
-through the native verifier. Reference replay and AIR debug also reject incorrect member ranks,
-universe arities, axiom sets, values, and syntactic recursor types. Opus 5.5 review found no
-soundness issue in the constructor-free rule.
-Rerunning the full `Init` export through the hardened port checked 604 non-nested blocks and
-57,942 simple declarations with zero failures and no theorem unfolding. One nested block
-was reported unchecked.
-
-### 11.12 Direct constructor admission (C1)
-
-Singleton unindexed sort-valued types with no term parameters now admit ordered nullary
-and unary constructors into the same kernel proof as the type and recursor.
-The result sort must be uniformly positive or uniformly zero. The proposition case derives
-small or large elimination from the constructor count and derives the K flag from the
-sole constructor's arity. The positive-sort case supports a closed nonrecursive unary field
-with an empty axiom set. Its typing and universe bounds are checked at earlier ranks. The
-recursor's field domain is the original domain with shifted universe parameters. All block
-members share one admission rank because the remaining shapes are established structurally.
-The internal ranked AIRs `direct-nullary`, `direct-unary`, and `direct-field` range-check their
-own rank and require it to be positive, like every generic rule AIR (section 12, item 6),
-instead of relying on its equality with the slot's admission rank.
-General telescope admission still requires the staged facts of section 8.9.
-
-The witness provides parallel constructor and rule arrays. The AIR uses a prefix fold over
-the two arrays to check the recursor's minor premises and build the spec and rule hash chains.
-Constructor publication uses the completed block's context and exact array membership.
-See `docs/rules.md` section 9.2 for the positional equations. The argument relies on the
-standard inductive extension and the pinned Lean kernel's recursor construction
-(`third_party/lean4-kernel/kernel/inductive.cpp`). The corresponding lean4lean
-well-formedness model remains unfinished.
-
-The closed fixture proves all member cores of `Nat`, `Bool`, the universe-polymorphic `Chain`,
-`True`, a proposition with two constructors, and a proposition with a unary recursive
-constructor. `NatBox` consumes the checked `Nat` interface from the same batch. The
-universe-polymorphic `UniverseBox` exercises the shift of a nonrecursive field. Reference
-and native circuit commitments are compared with the importer.
-Opus 5.5 review found no soundness defect in the positive-sort admission.
-Indexed, mutual, nested, and general constructor fields still require their respective
-admission rules.
-
-A separate `Init` sample emitted and replayed 21 inductive type exports with zero imports.
-The batch still checked every constructor and recursor of the selected blocks. Reference
-replay and AIR debug agreed on export root
-`462b098029f05cc35999451d1a82e98f3880f0c455475b206589020e4cc6c812`.
-The sample is reproducible by selecting the following types in the pinned export and
-passing each name to `vlean-certify --export`.
-
-```text
-Nat Bool False True Ordering IO.TaskState Float.Model.UnpackedFloat.Sign
-Std.Format.FlattenBehavior ByteArray.utf8DecodeChar?.FirstByte Lean.Meta.EtaStructMode
-IO.Process.Stdio Lean.Meta.TransparencyMode Lean.Parser.Category Lean.Meta.ApplyNewGoals
-IO.FS.Mode Empty IO.FS.FileType PEmpty Lean.Loop String.Slice.SplitIterator.PlausibleStep
-Lean.Grind.NodeDef
-```
-
-### 11.13 Nested inductive admission (C3)
-
-The recorder compiles each nested declaration into an ordinary checked mutual
-family. It records discovery in Lean's traversal order, authenticates complete
-source blocks, and checks specialization before restoring the original
-constructor types and generated recursor types and rules. A specification fold
-hashes the original types and constructors into the block address and collects
-the block's axiom set. The public seal verifies the typed container recipes,
-the original block address, and the axiom set, and starts two same-rank
-publication chains with fixed-multiplicity links that publish every public
-type, constructor, recursor, and rule (`docs/rules.md` section 9.3). The
-original type facts used to type the recipes are scoped to the sealed admission
-interval. Every one of these rules has an AIR, and
-the proving entry point accepts nested certificates.
-
-The private family has ordinary admission facts and its own addresses. Reference
-replay permits a certificate to export those members as independently checked
-declarations. The public nested types, rules, and recipes must be free of
-private references, including projection owners.
-
-**Rule form.** The seal `adm-nested-block` has constant width: it checks the
-interval, the maps, the root, the recipes, and the axiom set, and looks up the
-last link of the outer chain. `nested-publish-type` (an original type and its
-recursor) and `nested-publish-aux` (an auxiliary recursor) are the outer steps,
-one per public recursor, which also fold the specification chain that the seal
-checks against the block address, so the published constructor segments are the
-specification's; `nested-publish-ctor` (a rule of an original recursor,
-publishing its constructor) and `nested-publish-rule` (a rule of an auxiliary
-recursor) are the inner steps, one per rule. Each step reads only its own
-fields, premises at smaller ranks, and the chain links. The reference checker
-mirrors this: it no longer reads publication rows through global indexes, and
-it requires every same-rank link to be provided and consumed exactly once after
-replay (`Facts::finish_links`). It keeps each specification fact's accumulated
-axiom sets next to the fact. Before replay it seeds the members' addresses from
-the specification root, the constructor segments, and the recursor array of the
-map seal; these are claims, like the circuit's slot address column, which every
-publication row checks against the root authenticated by `NestedRoot` and the
-row's position (`docs/rules.md` section 9.3). The completion fact `BlockDone`
-carries the kind of seal: `adm-family-type` accepts either, `adm-family` and
-`family-ctor` only a family seal.
-
-**Measured** (2026-11-18, nested seal in rule form). The fixture
-`tests/lean/NestedAdmission.lean` now also declares `SiteRose` (application
-sites that are not nested occurrences: a full application with block-free
-parameters, a container applied to too few parameters, a variable head, and a
-lambda inside a field), `LetRose` (a `let` around a nested occurrence),
-`SpecialRose` (a container whose constructor has a lambda and a `let` that its
-universe instantiation walks), and two theorems that reduce by iota with
-`Rose.rec` and the auxiliary `Rose.rec_1`. One batch of all 20 nested blocks
-with every member (types, constructors, original and auxiliary recursors) and
-the iota theorems replays in the reference checker and passes the AIR debugger
-(all constraints and LogUp balance); every export core equals the importer's,
-and the circuit's export root equals the importer's tree
-(`nested_batches_pass_the_air_debugger_with_every_importer_core` in
-`crates/vlean-circuit/src/tests/nested.rs`). Every nested rule of the catalogue
-has honest rows in that batch that passed the debugger, except `linsts-proj`,
-`nested-expand-proj`, and `nested-restore-proj` (elaborated constructor types
-contain no primitive projection, and neither do the kernel's generated
-recursors) and `limax-zero-l`, `-one-l`, `-same`, `-plain` (specializing a
-container whose universe Lean accepts does not produce these `mk_imax`
-branches; the relation tests cover them); the three nested blocks of the `Std`
-scan reach none of these either. The batch `Rose` with `Rose.isLeaf`,
-`Rose.isBare`, and the two iota theorems is proven natively on the CPU and
-verified, with the export commitment of the importer (`native_proofs_match_importer_commitments`,
-batch "Nested inductive with iota"). The batch has 8 imports and 9 exports and activates 107
-AIRs with 80,004 padded rows, 13,693 main columns, 2,172,622 main cells, and 936,548 trace
-interaction slots; the proof has 266,141 bytes. One release run with four Rayon threads took
-196 ms for trace generation, 3.17 s for CPU proving, and 53 ms for native verification.
-
-The pinned `Std` scan was re-emitted with the nested seal in rule form (1,022
-blocks). The reference checker accepts all 1,022 with every export root
-identical to the previous emission. The AIR replay accepts all 1,022, including
-the three nested blocks `Lean.Syntax`, `Lean.Parser.Tactic.MRefinePat`, and
-`Lean.Parser.Tactic.MCasesPat`, which the previous emission could only replay in
-the reference checker; their circuit roots equal the reference checker's, and
-every other root is unchanged. After the removal of the certificate version
-(Appendix A, row 53) the scan was re-emitted again (`target/h4-std-scan`): 1,022
-certificates, all accepted by the reference checker and the AIR replay, with
-every export root of both identical to the previous emission.
-
-Running the earlier nested AIRs on honest certificates for the first time found
-one defect, in witness generation: the hash witness did not compute the
-digests of the template tails and abstracted site bodies that
-`nested-expand-reuse`, `nested-expand-new`, and `template-absent-step` look up
-when those terms are not subterms of another hashed expression (exposed by the
-extended fixture). No constraint of an earlier nested AIR rejected an honest
-row. The negative tests mutate honest nested certificates in both checkers
-(`crates/vlean-refcheck/tests/nested.rs`, `crates/vlean-circuit/src/tests/nested.rs`).
-
-The honest recorder reproduces Lean's recursor infos. Specialization instantiates
-the container's universes with the simplifying instantiation `LInstS` of
-`docs/rules.md` section 3.10: one local rule per simplification of Lean's
-`mk_max` and `mk_imax`, each a semantic identity, so the specialized universes
-of any certificate are equivalent to the pure substitution. The honest recorder
-records the branches the port takes and so reproduces the kernel's spelling. A
-prover may choose another equivalent spelling. Different equivalent universe
-expressions can yield distinct recursor infos at the same address. Every core
-binds the address, info, and axiom set. The port recognizes unchanged universe
-children (`update_max`) by hash-consed identifier, while the pinned kernel uses
-pointer identity. Where the two differ, the recorder would emit a spelling that
-is valid but differs from Lean's, with a different info hash. The pinned `Init`
-and `Std` scans showed no such case, and every later `Std` re-emission reproduced
-every export root of the first.
-
-Before the simplifying instantiation, specializations whose universes the kernel
-simplifies used the reference-only `nested-native-copy-*` rules, which reference
-replay accepted by normalizing `max` and `imax` in both terms with a
-hash-consing normaliser; both are gone. Before the seal in rule form the public
-specification and publication rules (`nested-spec-*`, `adm-nested-block`,
-`nested-publish-member`, `nested-publish-rule`) were reference-only, and the seal
-replayed every member through global row indexes. An auxiliary recursor index
-above 99 is rejected by both checkers, because the circuit spells `rec_k` with
-at most two decimal digits. The nested block encoding is specified as
-implemented in `docs/hashing.md` section 9 and proposed as final; it awaits the
-owner's confirmation of decision 38 (Appendix A, row 52).
+No honest fixture reaches `linsts-proj`, `nested-expand-proj`, and `nested-restore-proj`
+(elaborated constructor types contain no primitive projection, and neither do the kernel's
+generated recursors) or `limax-zero-l`, `-one-l`, `-same`, `-plain` (specializing a container
+whose universe Lean accepts does not produce these `mk_imax` branches); relation tests cover
+them. Every other nested rule has honest rows in the fixture `tests/lean/NestedAdmission.lean`
+that pass the AIR debugger. The nested block encoding is specified in `docs/hashing.md`
+section 9 and awaits the owner's confirmation of decision 38 (Appendix A, row 52).
 
 ### 11.14 Adversarial certificates for inductive admission
 
@@ -3824,152 +3312,46 @@ Every other test certificate comes from the honest tracer, which emits a certifi
 declaration its port already accepted, or is a single-field mutation of one. A check that the
 port performs but the trusted checkers lack would never be noticed. These tests build
 certificates for inductive declarations **the kernel rejects** and check that the reference
-checker and the circuit reject them too.
-
-**Bad declarations.** lean4export cannot export a declaration Lean rejects, so each case appends
-a hand-built block to the honest fixture `tests/lean/InductiveAdmission.ndjson`
-(`vlean_trace::lenient::export`: a small term syntax written as export records; the block's
-recursors are the ones the lenient port generates). The catalogue is
-`vlean_trace::lenient::cases`.
+checker and the circuit reject them too. Each case appends a hand-built block to
+`tests/lean/InductiveAdmission.ndjson` (lean4export cannot export a declaration Lean rejects);
+the catalogue of cases is `vlean_trace::lenient::cases`.
 
 **Lenient switches.** `vlean_trace::lenient::Check` names the port's acceptance checks for
-inductive admission (type formation, same result universe, parameter telescopes, constructor
-formation and parameters, field universe, strict positivity, constructor result
-`is_valid_ind_app`, uniform occurrences, `elim_only_at_universe_zero`, the K flag, the port's
-recursor-rule check, comparison of the generated members with the exported ones, fresh names,
-closed nested parameters). With a switch on, the port carries on as if that check had passed and
-the recorder attempts the certificate as usual. Further `Forge*` switches make the recorder write
-the rows a malicious prover would write where it would otherwise refuse (a field presented as
-plain, open argument domains, an index or parameter that violates `IndArgs`, rank 1 cited for a
-false `LvlLeq` or `DefEq`, a type that mentions its block or does not end in a sort, the
-exported instead of the constructed rule). The switches exist only with the test-only cargo
-feature `lenient-admission`, which only the trusted checkers' dev-dependencies enable; no binary
-or library entry point enters a lenient scope (`crates/vlean-trace/tests/lenient_unreachable.rs`,
-`PORT.md`). The default behaviour is unchanged: the pinned `Std` scan re-emitted with the
-release binaries is byte-identical to `target/h4-std-scan` (1,022 certificates), and a test
-compares certificates emitted outside and inside an empty lenient scope.
+inductive admission. With a switch on, the port carries on as if that check had passed and the
+recorder attempts the certificate as usual. Further `Forge*` switches make the recorder write the
+rows a malicious prover would write where it would otherwise refuse. The switches exist only with
+the test-only cargo feature `lenient-admission`, which only the trusted checkers'
+dev-dependencies enable; no binary or library entry point enters a lenient scope
+(`crates/vlean-trace/tests/lenient_unreachable.rs`, `PORT.md`), and a test compares certificates
+emitted outside and inside an empty lenient scope. The default behaviour is therefore
+unchanged: the pinned `Std` scan re-emitted with the release binaries is byte-identical to the
+earlier emission.
 
 **Classes.** For every case the ordinary port must reject the declaration with the intended
-check (control K; all cases pass it, except the positive control, which the port accepts). Then:
-*P*, even the lenient port cannot carry on (no recursor can be generated); *N*, the recorder
-cannot write the rule rows, because a row needs the violated property (weak evidence, so every N
-case has a forgery below where one could be built); *C*, a certificate is produced and must be
-rejected by both checkers; *H*, a certificate is produced and accepted, but it certifies the
-kernel's member: the checker recomputes the recursor's info from its construction, so the
-exported (changed) recursor's core is not certified and every certified core is the honest
-block's; *A*, a positive control the kernel accepts, certified as exported. **No certificate of
-class C and no forgery is accepted by either checker.**
+check. Then: *P*, even the lenient port cannot carry on; *N*, the recorder cannot write the rule
+rows, because a row needs the violated property (weak evidence, so every N case has a forgery
+where one could be built); *C*, a certificate is produced and both checkers must reject it;
+*H*, a certificate is produced and accepted, but it certifies the kernel's member, because the
+checker recomputes the recursor's info from its construction; *A*, a positive control. **No
+certificate of class C and no forgery is accepted by either checker.** Outcomes, with the
+violated kernel check and the rejecting rule, bus or AIR of each case, are pinned in
+`crates/vlean-refcheck/tests/adversarial.rs` and `crates/vlean-circuit/src/tests/adversarial.rs`;
+the circuit replays traces from a permissive witness generator that keeps lookups without a
+provider.
 
-The reference outcomes are pinned in `crates/vlean-refcheck/tests/adversarial.rs`
-(`bad_inductive_declarations_are_not_certified`,
-`forged_certificates_are_rejected_for_the_forged_property`, `lenient_switches_are_off_by_default`;
-each case is identified by its name), the circuit outcomes in
-`crates/vlean-circuit/src/tests/adversarial.rs`
-(`adversarial_inductive_certificates_fail_in_the_air_debugger`). The circuit replays traces from
-the permissive witness generator, which keeps lookups without a provider, and asserts the
-unbalanced bus or the failing AIR, besides the debugger's rejection. Only certificates are
-replayed in the circuit, so P and N cases have no circuit column.
+Not built: forgeries for nested parameters with a loose bound variable, for a container applied
+to too few parameters, for a constructor whose result is another type or too short, and for a
+definition admitted inside a block's admission interval and used in a constructor field. The
+duplicate-name forgery is weak: the name is hashed into the block address, so renaming a slot
+changes every member address. These tests do not prove that the trusted checks are complete:
+other bad declarations, other forgeries, and kernel checks not listed are untested.
 
-| Case | Declaration | Violated kernel check | Switches | Class | Reference checker | Circuit |
-|---|---|---|---|---|---|---|
-| `negative_occurrence` | inductive Bad : Type \| mk : (Bad → Nat) → Bad | strict positivity (`check_positivity`) | `Positivity` | N | recorder: nonpositive argument domain | — |
-| `negative_occurrence_two_arrows_deep` | inductive Bad : Type \| mk : ((Bad → Nat) → Nat) → Bad | strict positivity (`check_positivity`) | `Positivity` | N | recorder: nonpositive argument domain | — |
-| `negative_occurrence_under_definition` | def Neg (A : Type) := A → Nat; inductive Bad : Type \| mk : Neg Bad → Bad | strict positivity after head reduction (`check_positivity`, `whnf`) | `Positivity` | N | recorder: nonpositive argument domain | — |
-| `positive_occurrence_under_definition` | def Pos (A : Type) := Nat → A; inductive Good : Type \| mk : Pos Good → Good | none: positive after head reduction (positive control) | none | A | accepts; certified cores = importer cores | accepts; export root = reference root |
-| `occurrence_in_result_index` | inductive Bad : Type → Type \| mk : Bad (Bad Nat) | constructor result `is_valid_ind_app` (block-free indices, `check_constructors`) | `ConstructorResult` | N | recorder: block occurrence in an index | — |
-| `occurrence_in_recursive_field_index` | inductive Bad : Type → Type \| mk : Bad (Bad Nat) → Bad Nat | valid recursive occurrence (`check_positivity`, `is_valid_ind_app`) | `Positivity` | N | recorder: block occurrence in an index | — |
-| `non_uniform_parameter` | inductive Bad (A : Type) : Type \| mk : Bad Nat → Bad A | uniform parameters (`check_uniform_ind_occs`, `check_positivity`) | `UniformOccurrences`, `Positivity` | N | recorder: `IndApp` parameters do not match | — |
-| `constructor_returns_another_type` | inductive Bad : Type \| mk : Nat | constructor result (`check_constructors`, `is_valid_ind_app`) | `ConstructorResult` | P | lenient port: no member at the result head | — |
-| `constructor_result_wrong_parameter` | inductive Bad (A : Type) : Type \| mk : Bad Nat | uniform parameters and constructor result (`check_uniform_ind_occs`, `is_valid_ind_app`) | `ConstructorResult`, `UniformOccurrences`, `RecursorRules` | N | recorder: `IndApp` parameters do not match | — |
-| `constructor_result_too_few_arguments` | inductive Bad (A : Type) : Type \| mk : Bad | constructor formation and result (`check_constructors`) | `ConstructorFormation`, `ConstructorResult`, `UniformOccurrences`, `RecursorRules` | P | lenient port: result shorter than the parameters | — |
-| `field_universe_too_big` | inductive Bad : Type \| mk : Type → Bad | field universe (`check_constructors`, `is_geq`) | `FieldUniverse` | N | recorder: `LvlLeq` is false | — |
-| `field_universe_too_big_polymorphic` | inductive Bad.{u} : Type u \| mk : Type u → Bad | field universe (`check_constructors`, `is_geq`) | `FieldUniverse` | N | recorder: `LvlLeq` is false | — |
-| `mutual_field_universe_in_larger_sort` | mutual inductive A : Type \| a : A; inductive B : Type 1 \| b : Type → B end | same result universe and field universe (`check_inductive_types`, `check_constructors`) | `MutualUniverse`, `FieldUniverse` | N | recorder: `LvlLeq` is false | — |
-| `mutual_different_sorts` | mutual inductive A : Type \| a : B → A; inductive B : Prop \| b : B end | same result universe (`check_inductive_types`) | `MutualUniverse` | N | recorder: `LvlLeq` is false | — |
-| `type_not_a_sort` | inductive Bad : Nat (no constructors) | type formation ends in a sort (`check_inductive_types`, `ensure_sort`) | `TypeFormation`, `RecursorRules` | N | recorder: telescope does not end in a sort | — |
-| `type_reduces_to_non_sort` | def NotSort := Nat → Nat; inductive Bad : NotSort \| mk : Bad Nat.zero | type formation ends in a sort (`check_inductive_types`, `ensure_sort`) | `TypeFormation`, `RecursorRules` | N | recorder: telescope does not end in a sort | — |
-| `mutual_parameters_disagree` | mutual inductive A (n : Nat) : Type \| a : A n; inductive B (b : Bool) : Type \| b : B b end | parameter telescopes agree (`check_inductive_types`) | `TypeParameters`, `ConstructorParameters`, `RecursorRules` | N | recorder: no `DefEq` derivation | — |
-| `constructor_parameters_disagree` | inductive Bad (n : Nat) : Type \| mk : (b : Bool) → Bad b | constructor formation and parameters (`check_constructors`); the type check fails first | `ConstructorParameters`, `ConstructorFormation`, `RecursorRules` | N | recorder: no `DefEq` derivation | — |
-| `duplicate_constructor_names` | inductive Bad : Type \| mk : Bad \| mk : Bad → Bad | fresh member names (`add_inductive`, `environment::check_name`) | `FreshNames` | P | lenient port: block layout keyed by name | — |
-| `prop_two_constructors_large_elimination` | inductive Bad : Prop \| a \| b, with a large-eliminating recursor | elimination universe (`elim_only_at_universe_zero`) | `ElimOnlyAtZero` | C | `adm-family-block`: incorrect elimination mode | AIR `group-admission` |
-| `prop_data_field_large_elimination` | inductive Bad : Prop \| mk : Nat → Bad, with a large-eliminating recursor | elimination universe (`elim_only_at_universe_zero`) | `ElimOnlyAtZero` | C | `adm-family-block`: incorrect elimination mode | AIR `group-admission` |
-| `prop_k_with_field` | inductive Bad : Prop \| mk : True → Bad, with k = true | K target (`init_K_target`) | `KTarget` | C | `adm-family`: incorrect K flag | AIR `group-family-member` |
-| `mutual_prop_k` | mutual inductive A : Prop \| a : A; inductive B : Prop \| b : B end, with k = true | K target (`init_K_target`) | `KTarget` | C | `adm-family`: incorrect K flag | AIR `group-family-member` |
-| `recursor_rule_differs` | inductive Good \| base \| next : Good → Good, rule rhs of `next` replaced by that of `base` | exported recursor equals the generated one (`add_inductive` / `check_rec_rules`) | `ExportedMembers` | N | recorder: constructed rule differs from the export | — |
-| `recursor_num_motives_differs` | inductive Good \| base \| next : Good → Good, numMotives = 2 | exported recursor equals the generated one | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
-| `recursor_num_minors_differs` | inductive Good \| base \| next : Good → Good, numMinors = 1 | exported recursor equals the generated one | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
-| `recursor_num_indices_differs` | inductive Good \| base \| next : Good → Good, numIndices = 1 | exported recursor equals the generated one | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
-| `recursor_k_differs` | inductive Good \| base \| next : Good → Good, k = true | exported recursor equals the generated one (`init_K_target`) | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
-| `type_mentions_its_block` | inductive Bad : Bad → Type | type formation (`check_inductive_types`, `check_constant_val`) | `TypeFormation`, `RecursorRules` | N | recorder: the type mentions its block | — |
-| `nested_loose_bound_variable` | inductive Bad : Type 1 \| mk : (A : Type) → List.{1} (A → Bad) → Bad | nested parameters closed (`elim_nested_inductive_fn::replace_if_nested`) | `NestedLooseBound` | P | lenient port: nested expansion does not terminate | — |
-| `nested_occurrence_in_container_index` | inductive Bad : Type \| mk : @Eq Type Nat Bad → Bad | strict positivity: an index is not a nested site (`check_positivity`) | `Positivity` | N | recorder: recursive field targets another block | — |
-| `nested_container_is_a_definition` | def MyList := List; inductive Bad : Type \| mk : MyList Bad → Bad | nested container is an inductive (`is_nested_inductive_app`, then `check_positivity`) | `Positivity` | N | recorder: recursive field targets another block | — |
-| `nested_negative_occurrence` | inductive Bad : Type \| mk : (List Bad → Nat) → Bad | strict positivity of the auxiliary block (`check_positivity` after `elim_nested_inductive`) | `Positivity` | N | recorder: nonpositive argument domain | — |
-| `nested_restored_recursor_differs` | inductive Tree : Type \| node : List Tree → Tree, auxiliary recursor rule rhs swapped | restored members equal the export (`add_inductive`, `elim_nested_inductive_result::restore`) | `ExportedMembers` | N | recorder: restored term differs from the export | — |
+### 11.15 Coverage harness and status
 
-Forgeries take the case's export and switches, add recorder switches and possibly an edit of
-the produced rows, so that the violated property is the only thing wrong:
-
-| Forgery | Presents | Forged rows | Switches, edit | Reference checker | Circuit |
-|---|---|---|---|---|---|
-| `negative_field_with_open_domains` | `negative_occurrence` | `family-hyps-erased` whose opened argument domains mention the block | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased`: no `ArrayOccurs = 0` | bus `ArrayOccurs` |
-| `negative_field_as_plain` | `negative_occurrence` | `family-hyps-plain` for a field that mentions the block (honest `Occurs` = 1) | `Positivity`, `ForgePlainField` | `family-hyps-plain`: no `Occurs = 0` | bus `Occurs` |
-| `negative_field_as_plain_with_forged_occurs` | `negative_occurrence` | `family-hyps-plain` with the field's `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-pi`: incorrect occurrence bit | AIR `group-occurs` |
-| `doubly_negative_field_with_open_domains` | `negative_occurrence_two_arrows_deep` | `family-hyps-erased` whose opened argument domains mention the block | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased`: no `ArrayOccurs = 0` | bus `ArrayOccurs` |
-| `negative_definition_field_with_open_domains` | `negative_occurrence_under_definition` | `family-hyps-erased` after head reduction, argument domains mention the block | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased`: no `ArrayOccurs = 0` | bus `ArrayOccurs` |
-| `negative_definition_field_as_plain_with_forged_occurs` | `negative_occurrence_under_definition` | `family-hyps-plain` with the field's `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-app`: incorrect occurrence bit | AIR `group-occurs` |
-| `result_index_occurrence` | `occurrence_in_result_index` | `ind-args-snoc` appending an index that mentions the block | `ConstructorResult`, `ForgeIndexOccurrence` | `ind-args-snoc`: no `Occurs = 0` for the index | bus `Occurs` |
-| `recursive_field_index_occurrence` | `occurrence_in_recursive_field_index` | `ind-args-snoc` appending an index that mentions the block | `Positivity`, `ForgeIndexOccurrence` | `ind-args-snoc`: no `Occurs = 0` for the index | bus `Occurs` |
-| `non_uniform_parameter_application` | `non_uniform_parameter` | `uniform-target` / `ind-app` for `Bad Nat` with parameter `Nat` | `UniformOccurrences`, `Positivity`, `ForgeApplication`, `RecursorRules` | `ind-app`: no `IndArgs` from the shared parameters | bus `IndArgs` |
-| `constructor_result_wrong_parameter_application` | `constructor_result_wrong_parameter` | `ind-app` for the constructor result `Bad Nat` with parameter `Nat` | `ForgeApplication` | `ind-app`: no `IndArgs` from the shared parameters | bus `IndArgs` |
-| `mutual_parameters_forged_defeq` | `mutual_parameters_disagree` | `open-tele-snoc` reusing the `Nat` parameter for `Bool`, citing rank 1 for `DefEq` | `ForgeDefEq` | `open-tele-snoc`: no `DefEq` at the cited rank | bus `DefEq` |
-| `constructor_parameters_forged_defeq` | `constructor_parameters_disagree` | `open-tele-snoc` reusing the `Nat` parameter for `Bool`, citing rank 1 for `DefEq` | `ForgeDefEq` | `open-tele-snoc`: no `DefEq` at the cited rank | bus `DefEq` |
-| `field_universe_forged_leq` | `field_universe_too_big` | `family-fields-snoc` citing rank 1 for `LvlLeq(1, 0)` | `FieldUniverse`, `ForgeLevelLeq` | `ctor-field`: no `LvlLeq` at the cited rank | bus `Leq` |
-| `polymorphic_field_universe_forged_leq` | `field_universe_too_big_polymorphic` | `family-fields-snoc` citing rank 1 for `LvlLeq(u+1, u)` | `FieldUniverse`, `ForgeLevelLeq` | `ctor-field`: no `LvlLeq` at the cited rank | bus `Leq` |
-| `mutual_universes_forged_leq` | `mutual_different_sorts` | `adm-family` citing rank 1 for the universe equality of `Type` and `Prop` | `MutualUniverse`, `ForgeLevelLeq` | `adm-family`: no `LvlLeq` at the cited rank | bus `Leq` |
-| `mutual_field_universe_forged_leq` | `mutual_field_universe_in_larger_sort` | rank 1 for the universe equality and for the field bound | `MutualUniverse`, `FieldUniverse`, `ForgeLevelLeq` | `family-fields-snoc`: no `LvlLeq` at the cited rank | bus `Leq` |
-| `type_not_a_sort_at_level_zero` | `type_not_a_sort` | `adm-family` with result sort `Nat` and result level 0 | `TypeFormation`, `RecursorRules`, `ForgeSort` | `adm-family`: `result_sort` is not `Sort 0` | AIR `group-family-member` |
-| `type_mentioning_its_block` | `type_mentions_its_block` | `adm-family-type` for `Bad : Bad → Type` | `TypeFormation`, `RecursorRules`, `ForgeTypeOccurrence` | no certificate: formation of `Bad → Type` needs a type fact for `Bad` below the block's first rank | — |
-| `container_index_field_as_plain_with_forged_occurs` | `nested_occurrence_in_container_index` | `family-hyps-plain` for `Eq Type Nat Bad` with its `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-app`: incorrect occurrence bit | AIR `group-occurs` |
-| `definition_container_field_as_plain_with_forged_occurs` | `nested_container_is_a_definition` | `family-hyps-plain` for `MyList Bad` with its `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-app`: incorrect occurrence bit | AIR `group-occurs` |
-| `nested_negative_field_with_open_domains` | `nested_negative_occurrence` | auxiliary block field `(aux → Nat)` as `family-hyps-erased` with open domains | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased` (auxiliary block): no `ArrayOccurs = 0` | bus `ArrayOccurs` |
-| `exported_rule_rhs` | `recursor_rule_differs` | `family-ctor` rule right-hand side replaced by the exported one | `ExportedMembers`, `ForgeRuleRhs` | `family-ctor`: the rule array entry is not the constructed rule (`Get`) | bus `Get` |
-| `exported_restored_rule` | `nested_restored_recursor_differs` | `nested-restore-rule` result replaced by the exported rule | `ExportedMembers`, `ForgeRestoredTerm` | `nested-restore-rule`: no `CloseLam` for the claimed result | bus `CloseLam` |
-| `nested_site_as_miss` | `honest_tree` | `nested-site-clear` (a miss) for the site `List Tree`, leaving it unexpanded | edit `site_as_miss` | `nested-site-clear`: no `ArrayOccurs = 0` for the parameters | bus `ArrayOccurs` |
-| `auxiliary_copy_omits_constructor` | `honest_tree` | the auxiliary copy of `List` without its `cons` constructor (`nested-copy-ctor` row dropped) | edit `omit_constructor_copy` | `nested-ctors-step`: no `NestedCopy` for `cons` | bus `NestedCopy` |
-| `duplicate_constructor_name` | `honest_pair` | the slot of `Good.next` renamed to `Good.base` | edit `duplicate_constructor_name` | `digest`: mismatch (weak: the name moves the block address) | AIR `direct-ctor-name`, bus `ExprHash` |
-
-The C++ functions are those of `third_party/lean4-kernel/kernel/inductive.cpp`; the comparison
-of generated with exported members and the recursor-rule check are the port's
-(`crates/vlean-trace/PORT.md`). Not built: a forgery for the nested parameters with a loose bound
-variable (the lenient expansion does not terminate, and no honest certificate has a replacement
-site with a loose variable to relabel), for a container applied to too few parameters (no honest
-certificate classifies a short application that mentions its block), for a constructor whose
-result is another type or too short (no recursor exists to forge), and for a definition admitted
-inside a block's admission interval and used in a constructor field (it needs every typing row of
-the definition re-ranked). The duplicate-name forgery is weak: the name is hashed into the block
-address, so renaming a slot changes every member address and the reference checker stops at the
-first digest that depends on it (the circuit also flags the name table AIR `direct-ctor-name`).
-
-**What this establishes.** The listed checks reject the listed bad declarations and forgeries in
-both trusted checkers, each for the stated reason. It is not a proof that the trusted checks are
-complete: other bad declarations, other forgeries of the same declarations, and kernel checks
-not listed here are untested.
-
-### 11.15 Coverage harness
-
-The untrusted Linux driver uses Rust workers and a Python 3.11+ supervisor. Build it with
-`cargo build --release -p vlean-coverage`. The baseline command is
-
-```sh
-systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-benchmark-2/init --delegated-memory
-```
-
-The driver writes `units.ndjson` in dependency order and `summary.json` in a new directory.
-Each batch checks one ordinary declaration or exports every member of one inductive block.
-Later declarations may import an earlier declaration regardless of its result. Each record
-lists its members. Size quantiles weight each certificate once. Declaration counts weight
-each record by its member count.
+`vlean-coverage` is an untrusted driver (Rust workers, Python supervisor) that classifies every
+unit of an export. Each unit checks one ordinary declaration or exports every member of one
+inductive block, and writes its record to `units.ndjson` in dependency order; later units may
+import an earlier one regardless of its result. These unit records are the planner's input.
 
 | Class | Evidence |
 |---|---|
@@ -3982,830 +3364,103 @@ each record by its member count.
 | `not-attempted` | A worker exited unexpectedly. Its last reported phase is recorded. |
 | `air-reject` | Trace generation, AIR debugging or the comparison of the two public digests failed. |
 
-The native opaque check runs first, including on blocks. An opaque rejection triggers a retry
-with theorem unfolding. On opaque acceptance, the worker attempts recording even when the
-native path used a missing step. Successful reconstruction can find a different path. For
-failed attempts the live-row guard takes precedence. Otherwise the classification
-uses the typed refusal in the escaping recorder error. The iota probe preserves the
-error from its failed premise when the oracle confirms that the application reduces.
-A blocked projection or recursor major carries its refusal to the enclosing stuck
-reduction. Native observations in `steps` are separate and include speculative search.
+The native opaque check runs first; an opaque rejection triggers a retry with theorem unfolding.
+On opaque acceptance the worker attempts recording even when the native path used a missing
+step, since reconstruction can find a different path. Classification uses the recorder's
+explicit cap-hit state and the typed refusal in the escaping recorder error, not diagnostic
+text. Resource-limit outcomes depend on the caps and on machine load: a live-row cap bounds
+recording and a deadline bounds search, and either can precede a smaller successful derivation.
 
-`--shard I/N` selects unit indices modulo N. `--air` also generates traces, runs the AIR
-debugger and compares the public values with reference replay. Certificates are dropped after replay unless `--keep DIR` is given.
-The defaults of 32,768 live recorder rows and 768 MiB of sampled private memory per worker
-allow 16 moderately sized units to run concurrently. The 12-second deadline bounds repeated
-search and rollback even with few live rows. Wall-limit outcomes depend on machine load.
-Materialization adds rows after recording. The reported rule counts include those rows.
-
-The importer and tracer read the file line by line. The loader releases importer expression
-and digest tables before building the tracer arena. Long-lived Linux workers fork from that
-arena, install only the preceding constants and roll back scratch after each unit. The input
-expression index occupies shared pages. Workers intern scratch expressions separately.
-SQLite spools out-of-order completions on disk while the supervisor continues dispatching.
-The current driver streams the available ordered prefix to NDJSON. An interrupted run leaves
-that prefix and the committed rows in `rows.sqlite` in the output directory.
-With `--delegated-memory`, the supervisor places each fork in a separate Linux cgroup
-before dispatching its first unit. Every 100 ms it reads the anonymous memory charge in
-`memory.stat`. The loader retains the charge for inherited pages. A worker pays for
-copy-on-write faults, its prefix and retained scratch. The whole-scope `memory.peak`
-includes the loader, supervisor, all workers, kernel memory and file cache charged to the
-scope. Without a delegated scope, the supervisor samples private clean and dirty pages
-for the cap and sums PSS across processes for the peak. Start and end load averages
-are the Linux one-, five- and fifteen-minute values. The unit deadline starts after the
-worker installs its prefix. Interner inserts go into scratch tables separate from the
-loaded export. Rollback removes temporary names by index.
-
-On this host, 20 reads of `smaps_rollup` on an idle child sharing a resident 8 GiB
-anonymous mapping with the parent took 111 ms at the median and 125 ms at maximum
-(4 KiB pages, THP disabled for the mapping). Reading and parsing the loader cgroup's
-anonymous charge took 25 µs at the median over 500 reads.
-
-The pinned Mathlib export was written from `/root/vlean-ext/mathlib4` at
-`7bf746699826b074a04d64a6144b9e50cc7f0279` with lean4export
-`df81913eee5519d5a88ae5b0fd701b5298cc29ab`. The command was
-`/usr/bin/time -v -o /root/vlean/target/coverage-benchmark-2/mathlib-export.time lake env /root/vlean-ext/lean4export/.lake/build/bin/lean4export Mathlib > /root/vlean-ext/exports/mathlib.ndjson`.
-With no concurrent scan or build it took 509.98 seconds and peaked at 13,771,432 KiB
-RSS. The file has 112,121,231 lines, 6,328,498,566 bytes and SHA-256
-`e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd`
-(vlean checkout `62cf256`).
-
-For the measured scans, prefix the coverage command with
-`systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G` and pass
-`--delegated-memory`. To reproduce the reports, choose fresh output directories.
-For each export, run the default scan into BASE. For Mathlib, select `--shard 0/50`.
-For the Mathlib shard, the following commands select its capped units and combine the results.
-
-```sh
-python3 -B scripts/report-coverage-init.py BASE --select capped --output CAPPED.json
-systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G target/release/vlean-coverage EXPORT RAISED --indices CAPPED.json --delegated-memory --max-rows 1048576 --seconds 120 --private-mib 4096 --working-set-mib 20480
-python3 -B scripts/report-coverage-init.py BASE --raised RAISED --output REPORT.json
-```
-
-For the raised-cap `Init` estimate, reproduce the measured prefix and the sample in
-separate directories. The default scan produced 6,763 capped units. The original
-raised pass drained its outstanding requests after its manifest reader was advanced
-to EOF. All 967 completed units form the initial segment of that capped list.
-A repeat can select the same prefix directly. Use the same raised-cap coverage command
-above with PREFIX.json and SAMPLE.json as the index inputs.
-
-```sh
-python3 -B scripts/report-coverage-init.py BASE --select prefix --prefix-size 967 --output PREFIX.json
-# Run the raised-cap harness into PREFIX using PREFIX.json
-python3 -B scripts/report-coverage-init.py BASE --prefix PREFIX --select remaining400 --output SAMPLE.json
-# For the archived partial sample, use the interrupted SAMPLE directory, including its SQLite spool and interruption metadata
-python3 -B scripts/report-coverage-init.py BASE --prefix PREFIX --sample SAMPLE --output docs/reports/coverage-init.json
-```
-
-A full new run of the 400 selected indices would be a different measurement. For the archived interrupted sample, `interruption.json` records the command, resource readings and stop time. The original in-memory load averages were lost on interrupt.
-
-The measured inputs under `target/coverage-benchmark-2/` are `init`, `init-raised`
-and `init-raised-sample` for the `Init` report, `mathlib-native` and `native-retry`
-for the native report, and `mathlib-shard`, `mathlib-shard-raised` and `mathlib-air`
-for the emission shard.
-
-For the Mathlib debugger selection, run the generator with
-`BASE --select air200 --output AIR.json`. Run the harness with
-`--indices AIR.json --air` into a third directory, and pass that directory with
-`--air` when combining the scans. The generator checks the member lists of
-all cap retries and checks the 200 AIR outcomes. It reads only the named directories.
-Size distributions use nearest ranks among replayed certificates. The largest store
-is the largest of expressions, levels, both array stores, axiom sets and slots.
-Each block contributes one certificate to these distributions. Observation tables count
-declarations once per observed step, weighting each block by its member count.
-
-The superseded `Init` scan at `363dad9` reported 53,037 replayed declarations,
-6,785 cap hits and 157 other failures. Its summary omitted tree cleanliness, and
-its primary failure labels sometimes came from incidental native observations.
-The two historical four-worker runs at a 60-second deadline matched each other.
-The separate `Std` regression in section 11.13 was repeated on the retained 1,022
-block certificates. Both checkers exited successfully and agreed on every export
-root. The SHA-256 of sorted `path SPACE root LF` records was
-`df76151835290a7a0d7648ec3bcc6e2bdf067682cfe16a5489db9c0be8116a27` for
-each checker (`target/release/vlean-refcheck target/h4-std-scan/*.bin` and
-`RAYON_NUM_THREADS=4 target/release/examples/replay target/h4-std-scan/*.bin`).
-Run `python3 -B scripts/test-coverage.py` after building the release binary to
-exercise the supervisor.
-
-**Init default scan and raised-cap estimate from a partial sample.** The default run at `331e1aa`
-classified all 59,979 declarations in 58,547 units, including 605 inductive blocks.
-It used 16 workers for 1,133.128 s and peaked at 3.22 GiB. All blocks replayed.
-The 51,605 certificates that also replayed in the historical scan retained identical
-rule and store row counts. Nine retained certificate files also matched byte for byte.
-The corrected classifier identifies all eleven default recorder defects as
-structure-eta major mismatches. Their names are in the report.
-
-At raised caps the 967-unit prefix is biased toward early `Init`. Its results are
-measured separately. We drew 400 units uniformly without replacement from the other
-5,796 using seed 20261119. Every default-capped unit in this export has one declaration.
-The sample file was sorted by export index. Work stopped after the 268 lowest
-sampled indices were contiguous in the output, ending at 41,023 of 58,546 (zero-based).
-The seven additional completed rows in SQLite above 41,023 are preserved individually:
-four replayed and three hit caps. The 1,840 capped units above the boundary have no
-representative sample; 1,833 have no raised-cap outcome. There is no whole-export
-raised-cap estimate or interval. The table estimates only the 42,450 declarations
-through index 41,023. Of those, 967 plus 3,956 had hit a default cap.
-
-For that range, the last sampled unit contributes its measured outcome. Conditional
-on its index, the preceding 267 ranks of the original draw are a simple random sample
-of 3,955 capped units. Expand their counts by 3,955/267, then add the boundary outcome,
-the early stratum and known default non-capped outcomes within the range. The marginal
-95% intervals invert exact hypergeometric tails, with a Bonferroni adjustment over all
-400 possible stopping ranks. This accommodates interruption based on progress.
-They quantify sampling uncertainty under the measured budgets; deadline variation is
-additional. Totals and component estimates are rounded independently.
-
-One worker exited during emission of `Int32.minValue_le`. The log recorded a stack
-overflow and the scope reported zero OOM kills at interruption. Its original outcome
-is included under other. The sample recorded 48 live-row hits, 37 deadline hits, one
-private-memory hit and seven structure-eta major mismatches. No quotient refusal
-occurred in the 268 ordered results.
-
-
-| Outcome | Default measured | Raised prefix measured | Raised sample measured | In-range raised estimate [95% interval] |
-|---|---:|---:|---:|---:|
-| ok | 53,059 | 682 | 174 | 40,637 [40,186, 41,044] |
-| resource-limit | 6,763 | 280 | 86 | 1,554 [1,160, 2,000] |
-| uncovered | 146 | 0 | 0 | 126 [126, 262] |
-| recorder-defect | 11 | 5 | 7 | 119 [32, 346] |
-| not-attempted | 0 | 0 | 1 | 15 [1, 172] |
-
-| Outcome | Capped remainder in range (3,956) | All default-capped in range (4,923) | All declarations in range (42,450) |
-|---|---:|---:|---:|
-| replayed | 2,564 [2,113, 2,971] | 3,246 [2,795, 3,653] | 40,637 [40,186, 41,044] |
-| stayed_capped | 1,274 [880, 1,720] | 1,554 [1,160, 2,000] | 1,554 [1,160, 2,000] |
-| refused | 104 [17, 331] | 109 [22, 336] | 245 [158, 472] |
-| other | 15 [1, 172] | 15 [1, 172] | 15 [1, 172] |
-
-The following counts identify the refused recorder step. Each raised Init column describes its measured stratum. The raised Mathlib column combines the shard and its retries.
-
-| Refused step | Init default | Init prefix | Init sample | Mathlib default | Mathlib raised |
-|---|---:|---:|---:|---:|---:|
-| quotient-admission | 4 | 0 | 0 | 0 | 0 |
-| quotient-import | 77 | 0 | 0 | 239 | 483 |
-| quotient-reduction | 48 | 0 | 0 | 430 | 801 |
-| string-literal-expansion | 4 | 0 | 0 | 0 | 0 |
-| string-literal-major | 13 | 0 | 0 | 0 | 0 |
-| structure-eta-major-mismatch | 11 | 5 | 7 | 0 | 1 |
-
-Native observations count each declaration once per observed step. A declaration can contribute to several rows. The first table shows the two measured Init retry strata alongside the defaults.
-
-| Native step | Init default ok | Init default capped | Init prefix ok | Init prefix capped | Init sample ok | Init sample capped |
-|---|---:|---:|---:|---:|---:|---:|
-| Nat.succ | 2,022 | 4,355 | 512 | 242 | 103 | 74 |
-| beq | 1,270 | 3,888 | 431 | 229 | 85 | 68 |
-| div | 7 | 296 | 13 | 29 | 0 | 5 |
-| gcd | 3 | 3,220 | 370 | 207 | 73 | 53 |
-| land | 174 | 132 | 13 | 6 | 2 | 6 |
-| lor | 0 | 17 | 5 | 9 | 0 | 0 |
-| mod | 171 | 657 | 39 | 33 | 13 | 17 |
-| mul | 43 | 3,282 | 360 | 213 | 72 | 60 |
-| pow | 532 | 1,123 | 56 | 51 | 29 | 21 |
-| quotient-reduction | 0 | 14 | 0 | 0 | 0 | 0 |
-| shiftLeft | 3 | 53 | 5 | 9 | 1 | 1 |
-| shiftRight | 178 | 129 | 12 | 3 | 2 | 7 |
-| string-projection-major | 1 | 2 | 0 | 0 | 0 | 0 |
-| sub | 254 | 3,688 | 387 | 235 | 82 | 68 |
-| xor | 0 | 19 | 0 | 0 | 0 | 0 |
-
-| Native step | Mathlib default ok | Mathlib default capped | Mathlib raised ok | Mathlib raised capped |
-|---|---:|---:|---:|---:|
-| Nat.succ | 152 | 421 | 366 | 123 |
-| beq | 136 | 317 | 315 | 94 |
-| div | 0 | 11 | 2 | 9 |
-| gcd | 0 | 107 | 64 | 43 |
-| land | 44 | 40 | 72 | 12 |
-| mod | 6 | 33 | 21 | 14 |
-| mul | 1 | 271 | 131 | 87 |
-| pow | 10 | 25 | 21 | 14 |
-| quotient-reduction | 4 | 107 | 6 | 27 |
-| shiftLeft | 0 | 2 | 0 | 2 |
-| shiftRight | 44 | 40 | 72 | 12 |
-| sub | 17 | 280 | 160 | 88 |
-| xor | 0 | 1 | 0 | 1 |
-
-Size distributions weight certificates once. For the Init raised-cap partial-sample estimate through index 41,023, the median and p99 use the inverse sampling fraction for sampled successes. The maximum in that column is the largest observed value.
-
-| Rows per replayed certificate | Init default | Init prefix | Init sample | In-range Init raised estimate | Mathlib default | Mathlib raised |
-|---|---:|---:|---:|---:|---:|---:|
-| Rule median | 1,147 | 168,155 | 98,762 | 1,322 | 2,274 | 3,025 |
-| Rule p99 | 26,969 | 994,277 | 916,461 | 508,996 | 29,640 | 471,614 |
-| Rule maximum | 32,964 | 1,045,000 | 964,630 | 1,045,000 | 32,931 | 1,035,920 |
-| Largest store median | 544 | 30,795 | 23,690 | 611 | 1,084 | 1,495 |
-| Largest store p99 | 9,175 | 92,382 | 96,244 | 57,282 | 15,202 | 79,694 |
-| Largest store maximum | 16,535 | 173,896 | 187,202 | 187,202 | 28,775 | 328,765 |
-
-[Init default measurements and raised-cap estimate](docs/reports/coverage-init.json)
-
-
-**Mathlib native survey.** All 722,128 units passed with opaque theorems, covering
-739,452 declarations. The theorem-unfolding count is zero and the name list is empty.
-The first scan at `f5739f6` took 769.550 s (11 workers, 15.75 GiB whole-scope peak).
-Four declarations hit the 1 GiB private cap. All four passed in a one-worker retry
-with a 12 GiB private cap at `d6271be` (465.664 s including a second load, 9.07 GiB
-peak). The report contains the commands, load times, capped names and the per-step
-declaration histogram. Rebuild it with `scripts/report-coverage-init.py NATIVE
---native-retry RETRY --output docs/reports/coverage-mathlib-native.json`.
-[Mathlib native measurements](docs/reports/coverage-mathlib-native.json)
-
-**Mathlib emission shard.** Unit indices divisible by 50 selected 14,443 units and
-14,783 declarations from the 722,128-unit export. At default caps, 11,345 declarations
-replayed (76.74%). Retrying all 2,754 capped units brought the replay total to 12,912
-(87.34%). Quotient reduction blocked 801 declarations and quotient import blocked 483.
-One recorder defect, `Std.IterM.forIn_filterMapWithPostcondition`, reached the
-structure-eta major mismatch. Of the remaining 586 cap hits, 483 hit live rows, 101
-hit time and two hit private memory. The 200-unit seeded AIR sample covered 206
-declarations and passed every public-value comparison in 412.615 s.
-
-With the loader ready, 13 workers classified 45.05 units/s at the defaults and three
-workers retried 0.209 capped units/s. At the observed mix and concurrency, a full
-Mathlib default scan would take about 4.55 hours. The capped-only second pass would
-add about 183 hours (188 hours total). A single pass starting every unit at raised caps
-would take roughly 195 hours. That last estimate uses the default non-capped
-worker-seconds at raised concurrency. These are planning estimates: one systematic
-shard provides no sampling-based confidence interval. Default replay shares in ten
-consecutive equal-length export-index bands ranged from 72.8% to 83.4%. Large
-declarations and wall deadlines make the raised-pass estimate particularly sensitive
-to the selected indices and available cores. Full Mathlib emission is deferred until
-accelerated Nat operations and quotients have rules.
-
-The default shard, capped-only retry and AIR sample ran at `331e1aa` in clean trees.
-Their whole-scope peaks were 11.67, 13.93 and 7.64 GiB. The loader shared a roughly
-6.1 GiB resident arena. In the full native survey, prefix installation (including IPC)
-took 0.392 ms at the median and 2.263 ms at p99; its maximum was 0.390 s. The sparse
-native retry reached 0.545 s. Prefix construction was kept outside the checking deadline.
-The release worker verified against the live shard process had SHA-256
-`9560bbbef5e341e79babe1f02aeac36e17d2a73bbe1d98da3d92a5b9b88b80b8`.
-[Mathlib shard measurements](docs/reports/coverage-mathlib-shard.json)
+**Status.** The Mathlib native survey accepted all 739,452 declarations with opaque theorems;
+none needs theorem unfolding (`docs/reports/coverage-mathlib-native.json`). At default caps, the
+Init shard 0/100 replays 544 of 586 units in both reference replay and the AIR debugger, with 42
+capped; on Mathlib shard 0/50, 12,765 of 14,783 declarations replayed and 2,018 were capped,
+with zero uncovered declarations and zero replay rejections
+(`docs/reports/quotient-string-run.json`). On these shards no declaration stops at an uncovered
+step; the remaining failures are resource limits. A full Mathlib scan was estimated at about
+6.4 hours at default caps and about 120 hours at raised caps with three workers
+(`docs/reports/recorder-cost.json`).
 
 ### 11.16 Literal Nat reductions
 
-Lean v4.36.0 accelerates one unary and fourteen binary natural operations.
-The recorder now covers all fifteen. The 13 additions include the forward
-evaluation of `Nat.succ`. The inverse constructor rule serves a different
-kernel step. `Nat.log2` reduces by its definition, including at zero.
-The default numeral limit is 128 MiB. The pinned runtime charges a minimum of
-one 64-bit machine word and rounds large values up to whole GMP limbs.
-In the pinned x86-64 release (commit 611c117b), disassembly of
-`lean_nat_size_in_bytes` in `libleanshared.so` shows an immediate return of
-8 on the scalar branch. On the other branch `lean::mpz::size_in_bytes()`
-loads the signed GMP limb count, takes its absolute value and shifts left
-by three. The port previously divided bit length by eight and rounded down.
-On the pinned executable, reduction of `Nat.pow 2 16777217` reaches the
-kernel's size error. Literal typing and accelerated results and guards now
-use the pinned size measure in the places specified in rules sections 6.1 and 7.1.
+Lean v4.36.0 accelerates one unary and fourteen binary natural operations; the catalogue covers
+all fifteen (`docs/rules.md` section 7.1, which also states why each result is unique).
+`Nat.log2` reduces by its definition, including at zero. The default numeral limit is 128 MiB.
+The pinned runtime charges a minimum of one 64-bit machine word and rounds large values up to
+whole GMP limbs: in the pinned x86-64 release (commit 611c117b), `lean_nat_size_in_bytes` returns
+8 on the scalar branch, and otherwise `lean::mpz::size_in_bytes()` takes the absolute signed GMP
+limb count shifted left by three. Literal typing and accelerated results and guards use this size
+measure in the places specified in rules sections 6.1 and 7.1.
 
-Two certificate conditions are stricter than kernel evaluation. The general
-`red-nat-pow` rule charges the word budget even for base zero or one. The
-separate `red-nat-pow-base` rule covers these bases. For forward successor,
-`red-nat-succ-lit` requires a zero-endpoint carry chain of exactly
-`max(len(pred), 1, len(result))` steps. The kernel computes the successor directly.
+Two certificate conditions are stricter than kernel evaluation. The general `red-nat-pow` rule
+charges the word budget even for base zero or one; the separate `red-nat-pow-base` rule covers
+these bases. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
+exactly `max(len(pred), 1, len(result))` steps, where the kernel computes the successor directly.
 
-**Argued.** The new operand premises use identical expression identifiers or a
-lower-rank `DefEq` proof to identify the operand with its literal. The kernel
-calls `whnf` on each operand. Congruence of definitional equality permits
-substitution of each certified equal literal in the primitive application.
-The arithmetic relation on those literals therefore gives a definitionally
-equal result for the original application. The older addition rule accepts
-lower-rank reduction premises, which also imply definitional equality.
-
-**Rule-row costs.** The formulas count the ranked reduction plus arithmetic
-helpers for one call, before reuse. Expression-store, hashing, constant
-premises and proofs that arguments equal literals have separate costs.
-Write `n(X)` for a literal's digit count and `C` for one complete sum
-(1 plus the maximum of its three digit counts). Write `P` for one complete
-product. It costs one helper row when both operands and the result fit in one
-digit. Otherwise, for the shorter operand's m digits, it costs
-`2 + Σ(2 + max(n(U)+1, n(B), n(V)))`, where B is the inner operand and
-U and V are consecutive accumulators. This is O(mn+1) for m by n digits.
-Each C or P in a sum is evaluated on its own operands. For shifts,
-`q = floor(B/24)`. For power, `h` is the exponent's bit length.
-
-| Nat operation | Ranked rule after `red-nat-` | Helper rows and selector groups | Rule rows | Why the result is unique |
-|---|---|---|---|---|
-| succ | `succ-lit` | NatAdd in `group-nat-add`, root in `group-natural-comparison` | 1+C | The carry chain authenticates R=A+1. |
-| beq | `beq-{true,less,greater}` | NatAdd in `group-nat-add`, root in `group-natural-difference` | 1 if equal, otherwise 1+C | Equal IDs authenticate equal literals and a positive difference proves unequal values. |
-| sub | `sub`, `sub-trunc` | Same carry and difference groups as beq | 1+C | Either B+R=A, or a positive gap proves A<B and R is zero. |
-| mul | `mul` | `nat-product-*` in `group-natural-product` | 1+P | Exact digit products with zero endpoint carries fix every accumulator. |
-| div | `div`, `div-zero` | NatProduct and NatAdd in the product and add groups | 1 for divisor zero, otherwise 1+P+2C | A=BQ+T and T<B fix Q, and division by zero gives zero. |
-| mod | `mod`, `mod-zero` | Same helpers and groups as div | 1 for divisor zero, otherwise 1+P+2C | Euclidean division fixes T, and modulus by zero gives A. |
-| gcd | `gcd-{left,right}` | NatProduct and NatAdd in the product and add groups | 1+4P+C | G divides both inputs and its signed Bezout identity makes every common divisor divide G. |
-| pow | `pow`, `pow-base` | `nat-power-*` and NatProduct in the product group | 1 for base 0 or 1, otherwise 2+h+ΣP | Each authenticated exponent bit fixes the square and optional multiplication from the preceding prefix. |
-| shiftLeft | `shift-left`, `shift-left-zero` | `nat-shift-*` in `group-nat-logic-shift`, root in the difference group | 1 for zero input, otherwise 2+n(A)+q+1 | Adjacent bounded digit splits determine every output digit after the offset. |
-| shiftRight | `shift-right`, `shift-right-zero` | Same shift helpers and groups | 1 when q≥n(A), otherwise 2+n(A)−q | The same splits recover all retained bits and exhaustion forces zero. |
-| land | `land` | `nat-logic-*` in `group-nat-logic-shift`, root in the difference group | 2+max(n(A),n(B),n(R)) | Each output bit equals the conjunction of authenticated input bits. |
-| lor | `lor` | Same logic helpers and groups | 2+max(n(A),n(B),n(R)) | Each output bit equals the disjunction of the corresponding input bits. |
-| xor | `xor` | Same logic helpers and groups | 2+max(n(A),n(B),n(R)) | Each output bit equals the exclusive or of the corresponding input bits. |
-
-**Measured coverage.** Every control used the 32,768 live-row, 12-second
-and 768 MiB private-memory caps. Each AIR control used four workers. Counts
-in the first three columns are admission units on Init shard 0/100. A mutual
-block is one admission unit. The other columns refer to a fixed sample of
-600 of the full Init baseline's 6,763 capped units. Its sorted index list and
-the default-cap commands are recorded in the JSON report.
-
-| Version | Shard ok, replay and AIR | Shard capped | Shard uncovered | Sample ok | Sample capped |
-|---|---:|---:|---:|---:|---:|
-| Shard at `d80892e`, sample at `331e1aa` | 515 | 68 | 3 | 0 | 600 |
-| Milestone 1 | 523 | 60 | 3 | 90 | 510 |
-| Milestone 2 | 524 | 59 | 3 | 103 | 497 |
-
-With the final typing guard, all 586 classifications repeated in each shard
-mode. The last 600-unit sample had 102 ok and 498 capped. One earlier success,
-`BitVec.cpopNatRec_le_of_pos_le`, reached the 12-second emission deadline.
-It replayed in 10.87 s in a one-worker default-cap retry with the original
-11,265 rows. A combined replay and AIR retry reached the deadline during AIR.
-The debugger accepted the saved certificate in a separate run. The sample
-counts exclude retries.
-
-The replay and AIR index sets agreed in all three runs. Every previously
-passing unit remained in the passing set. Milestone 1 initially expanded
-the same operand equalities repeatedly on `UInt64.zero_xor`. Reusing
-certified equalities in the same recording scope restored that unit.
-In the fixed sample (seed 20261119), 475 and then 462 units reached the row
-limit. Both milestones had 35 timeouts. The harness reports completed row
-counts for successful units. Recovered units had median/maximum rule counts
-20,628.5/32,637 (90 observations, lower median 20,500) after milestone 1 and 6,787/32,420 after milestone 2.
-Among the remaining caps, 393 and then 382 units had observed steps. The
-most frequent were succ (373/367), beq (322/321), sub (315/309), gcd
-(288/288) and mul (280/276). These overlapping observations record kernel
-activity. They do not measure how many certificate rows each operation used.
-In a follow-up sample of eight milestone 2 live-row failures (seed 20261120),
-two replayed at 62,276 and 86,222 rows, five reached 131,072 live rows, and
-one reached the 45-second limit. Question 9 remains open for large products.
-
-Mathlib shard 0/50 at default caps replayed 11,405 of 14,783 declarations,
-up from 11,345 at `331e1aa`. Cap hits fell from 2,769 to 2,709. The 669 uncovered
-declarations comprised 430 quotient reductions and 239 quotient imports.
-All 60 changed units went from capped to replayed. The scan took 746.2 s
-and peaked at 11.63 GiB in its 20 GiB memory scope. It used the milestone 2
-binary from a dirty checkout at `b2aefe7`, before the final literal-typing guard
-at `089d2dd`. This scan ran replay only. The final Init runs recorded a dirty
-checkout at `22ccbb3`. Its committed Rust changes since `089d2dd` are confined
-to tests, alongside edits to `docs/rules.md`. The run metadata does not identify
-the uncommitted differences.
-The independent final-key regression checks included the 1,022 pinned
-Std blocks. Every reference and AIR export root matched the prior corpus.
-The sorted `index.bin root` list for the original 515 Init successes also retained
-its step 4 SHA-256 (`d5892e58…17843567`).
-
-The final app(24) key verified Init unit 25900 with 32,083 rule rows,
-7,005,464 padded cells, maximum height 65,536 and one stacked column.
-The measured pass-through had 30,007,433 padded cells, maximum height
-262,144, and 15 of the leaf preset's 2,048 stacked columns. The earlier
-pass-through used 13. This is the same single-unit shape used in section
-10.4. The full-height and second-level measurements are scheduled in step 12.
-[Measurements, sample indices and review resolutions](docs/reports/nat-accelerations.json)
+**Argued.** The operand premises use identical expression identifiers or a lower-rank `DefEq`
+proof to identify the operand with its literal, where the kernel calls `whnf` on each operand.
+Congruence of definitional equality permits substitution of each certified equal literal in the
+primitive application, so the arithmetic relation on those literals gives a definitionally
+equal result for the original application. Rule rows for products grow as O(mn+1) for m by n
+digits; open question 9 remains open for large products
+(`docs/reports/nat-accelerations.json`).
 
 ### 11.17 Recorder cost
 
-**Measured before recorder changes.** A fixed draw with Python seed 2026111909 selected
-40 of the 498 remaining caps in the step 5 Init sample and 20 caps in the original
-Mathlib shard. The diagnostic caps were 1,048,576 live rule rows, 120 s and 4 GiB
-private memory. Counts below are pooled over the 29 Init units that replayed.
-Three units hit the row cap, seven timed out, and one reached the existing
-structure-eta major mismatch (index 47847, class `recorder-defect`). Their missing certificates have no final row counts.
+A diagnostic sample of capped Init and Mathlib units (`docs/reports/recorder-cost.json`) found
+that before reuse most rule rows were exact repeats of rows already in the certificate (mostly
+reductions, typing and spine rows), and most emission time went to repeated free-variable-bound
+and universe-scope traversals. Section 8.2 permits one provider for any number of identical
+ranked lookups, provided reuse returns the provider's actual rank. The recorder therefore keeps
+an operation cache for one kernel reconstruction hook, keyed by the ordered universe scope, arena
+handles and operation mode, whose entries are removed on rollback; the reduction shortcut
+requires a positive rank and a completed operation without a pending refusal. Section 10.20
+describes the separate certificate-wide index of completed conclusions. No negative cache was
+added: the port's equal-head failure cache was almost never hit. On the paired sample these
+changes cut rule rows by 68.6% and instrumented emission time by 78.8%.
 
-| Cause ranked by exact duplicate rows | Duplicate rows | Share of 5,742,632 rows |
-|---|---:|---:|
-| Repeating a reduction, including lifting a step through an application and composing steps | 2,271,161 | 39.5% |
-| Rebuilding application spines, applying argument arrays and concatenating arrays | 686,065 | 11.9% |
-| Rechecking or inferring a type already derived in the same certificate | 529,244 | 9.2% |
-| Repeating an oriented equality derivation | 62,467 | 1.1% |
-| All other exact duplicates | 15,624 | 0.3% |
+Two measurements bear on rule design. A transitivity rule would save little: few distinct
+equality pairs had an earlier two-edge path through an intermediate expression when first
+emitted (1.34% in the final sample, before charging for midpoint typing or symmetry), so
+decision 16 stays in effect. About 23% of distinct rows are closed-subterm `inst-skip`
+providers; letting a consumer discharge an `Inst(e,s,k)=out` lookup by checking `out=e` and
+`lbr(e)<=k` directly would remove them, but it is a rule change whose extra consumer columns,
+lookups and range checks have not been costed. The opt-in `recorder-metrics` feature reproduces
+these profiles (`docs/reports/recorder-profile.md`).
 
-An exact match includes rule, output rank, every field and all premise ranks.
-Another 3,740 nonidentical rows reached the same base judgment, ignoring its
-rank. For example, in `Nat.min_assoc._f` the reduction on wire expression 3471
-to 3544 occurred 984 times. The equality on expressions 7693 and 7704 occurred
-126 times, with at least 298 rows in its expanded ranked premise tree. These
-subtrees overlap. Expanding a shared premise once per use counts more work than
-replaying the actual certificate. Section 8.2 permits one provider for any number
-of identical ranked lookups. Reuse requires returning the provider's actual rank.
+### 11.18 Quotients, strings and intake widths
 
-| Timed region ranked by worker seconds | Seconds | Share of 698.0 emission seconds |
-|---|---:|---:|
-| Free-variable bound traversal (`fvb`) | 371.4 | 53.2% |
-| Remaining work, including reconstruction, allocation, validation and rollback | 217.6 | 31.2% |
-| Universe-scope traversal in `operation_scope` | 82.1 | 11.8% |
-| Materialization outside the slot scan | 16.2 | 2.3% |
-| Looking for a value-opening row for each slot | 10.7 | 1.5% |
+**Intake widths.** Both public checkers call `vlean_cert::width` before replay or repacking. Wire
+identifiers in all six stores, and references to them, are bounded to 30 bits; ranks and numeric
+payloads that K carries unchanged (slot, conclusion and premise ranks, universe indices, store
+bounds and lengths, integer fields in import openings and rules) are bounded to 28 bits. The
+reference checker can request a narrower rank profile. The bounds exist so that both checkers
+accept the same wire representations: without them the reference checker rejected a
+consistently renumbered axiom-set id that K accepted after repacking
+(`docs/reports/eq-axiom-set-id-certificate.json`). A prover can construct table rows directly and
+bypass intake, so argued soundness uses the in-table checks: the store AIRs bound sequence
+numbers, expression IDs, attributes, lengths and slot ranks, and ranked rules bound their own
+rank and the difference from each required premise rank (sections 8.3 and 8.4).
 
-The release profile counts calls and nodes in thread-local counters. Three plain
-release emissions took 11.05, 4.45 and 4.34 s against 14.98, 6.77 and 4.94 s
-with counters, respectively (Init indices 3376, 4241 and 11233). The timed
-regions include instrumentation overhead. A rule family has no independently
-measured time share. There were 90,496,175 attempted row pushes, including
-rollbacks, against 72,095 native `Stats::bump` events in these 29 declarations.
-Their ratio is 1,255.2. The kernel counter covers selected checking and reduction
-events. The 72,095 native events were counted during the standalone native check.
-Including kernel calls during witness generation gave 358,705 events. The two
-event types have different costs.
+**Quotients.** The quotient package is admitted by the rules of `docs/rules.md` section 9.4;
+`Quot.sound` is an ordinary axiom admission, and its users (such as `funext`) carry its
+singleton axiom set. For K reduction and structure eta the recorder takes the constructor's
+parameters and levels from the exact family it proves for the major premise, not from the
+native checker's choice: the two can infer different convertible representatives, and a
+constructor built from the native ones leaves premises such as `red-iota-k` without a provider. Before speculative quotient reduction the recorder checks the major's native weak-head
+form, so a stuck major does not spend rows on speculative reduction; the rule still requires a certified reduction of
+the major when a quotient step fires.
 
-Across all 40 Init units a separate native-only run measured 52,636 infer-cache
-hits, 17,216 core and 9,765 full weak-head-normal-form hits, 3,986 equality hits
-and zero equal-head failure-cache hits. The inference caches distinguish modes.
-The port uses unordered pairs for equality success and failed regular-head
-argument comparisons. A witness cache must respect the direction of the
-judgment, universe scope, and rollback of its provider.
-
-The historical stack-overflow case `Int32.minValue_le` already replayed with the
-step 5 rules before this work. It took 0.504 s to emit 17,067 rows under the
-existing 1 GiB coverage-worker stack limit. Store row identifiers are assigned
-from the length of an append-only vector. The measured linear search was the
-`red-delta` scan over rule rows for each slot.
-
-**Size left by exact-row reuse.** The 29 Init certificates have 2,178,071
-distinct rule instances. Of these, 1,311,280 (60.2%) are `Inst` instances.
-The substitution array and cutoff are part of each lookup. Even the closed
-subterm case needs its own `inst-skip` provider for each distinct lookup.
-There are 520,640 of those providers. On the same derivations, removing all
-skip rows would reduce the distinct count by 23.9% (a factor of 1.31).
-A rule design that could achieve this would let a consumer discharge an
-`Inst(e,s,k)=out` lookup by checking `out=e` and `lbr(e)<=k` directly.
-The consumer still needs its array and other side conditions. Additional
-columns, lookups and range checks in consumers would need separate costing.
-These counts describe the existing derivations. A different recorder search
-can avoid creating some of the substitution requests in the first place.
-Nine of the 29 certificates have at most 32,768 distinct rows.
-
-Of 27,180 distinct unordered equality pairs, only 186 (0.68%) had an
-earlier two-edge path through an intermediate expression when first emitted.
-This counts graph opportunities, with no charge for typing the intermediate
-expression, reversing an edge or sharing premises. It gives no measured
-certificate saving for a transitivity rule. Decision 16 stays in effect.
-
-**Measured across both exports.** The 20 raised-cap Mathlib units gave eight
-replays, eight quotient refusals, two row limits and two timeouts. Pooling the
-37 successful Init and Mathlib units gives the following ranking before fixes.
-
-| Cause | Measured rows or time | Share of the corresponding total |
-|---|---:|---:|
-| Duplicate reduction providers | 2,679,281 rows | 34.6% |
-| Duplicate typing providers | 1,118,150 rows | 14.4% |
-| Duplicate Spine, Apps and Concat providers | 789,440 rows | 10.2% |
-| Duplicate equality providers | 99,026 rows | 1.3% |
-| Free-variable walks | 425.2 s | 53.1% |
-| Remaining emission work | 232.0 s | 29.0% |
-| Scope walks | 107.5 s | 13.4% |
-| Materialization outside the slot scan | 21.9 s | 2.7% |
-| Slot scans | 14.6 s | 1.8% |
-
-Of 7,741,588 rows, 4,705,339 were exact repeats. Another 5,819 nonidentical
-rows repeated a base judgment. Across these units there were 94,142,178
-attempted row pushes and 84,565 counted native events. The archived binary
-hash matched the live Init loader. The JSON includes the selected units, rule
-histograms, store lengths, ranked subtree counts and native cache hits.
-[Diagnostic measurements](docs/reports/recorder-cost.json)
-
-**Measured effects.** Each row in this table uses the declarations that replayed
-in both adjacent runs. All paired export roots matched. On the 37 common to the
-first and final runs, rule rows fell from 7,741,588 to 2,429,745 (68.6%) and
-instrumented emission fell from 801.2 to 169.5 worker-seconds (78.8%).
-Times are sums of instrumented emission seconds. The profiling binary is built
-with `cargo build --release -p vlean-coverage --features recorder-metrics`.
-Run `cargo run --release -p vlean-coverage --example recorder-census -- CERT.bin`
-on saved certificates to reproduce the per-rule census. The JSON records
-the selection seeds, indices, binary hashes and per-unit results. The runs used the same
-raised per-unit limits. Mathlib used one worker throughout. Init used three
-workers before fixes, then three, two, one and three in the four successive builds.
-The missing validation-only index also used one worker. Concurrent load varied.
-
-| Change | Paired units | Rule rows before → after | Emission seconds before → after |
-|---|---:|---:|---:|
-| Scoped positive Check, Infer, Red, delta-step and oriented DefEq providers | 37 | 7,741,588 → 2,586,770 | 801.2 → 420.7 |
-| Memoised Spine, Apps and Concat rows | 42 | 3,176,193 → 2,986,380 | 650.1 → 657.8 |
-| Closed-subtree pruning and per-pass field validation | 42 | 2,986,380 → 2,986,380 | 657.8 → 240.2 |
-| One value-opening index per materialization | 45 | 3,400,889 → 3,400,889 | 432.4 → 500.4 |
-
-On matched units, the pruning change reduced the free-variable walk from 396.8 to
-56.7 s and the scope walk from 55.4 to 3.2 s. The slot change reduced the indexed
-region from 3.991 to 0.057 s. The one-worker slot control below isolates that
-change from the differences in worker count. On the 37 first-to-final pairs,
-attempted pushes fell from 94.14 to 43.43 million (53.9%). The final recorder attempted 17.9 pushes per retained certificate row. The
-difference is about 94% of attempts. Materialization adds some rows, so the
-difference gives only an approximate count of discarded pushes.
-
-The operation cache introduced for this measurement lives for one kernel
-reconstruction hook. Its key includes the ordered universe scope, arena handles and
-operation mode. A checkpoint records the insertion count and rollback removes later
-entries. The reduction shortcut requires a positive rank and a completed operation
-without a pending refusal. Each hook starts with an empty operation cache. Section
-10.20 describes the separate certificate-wide index of completed conclusions. Structural rows use the existing transaction journal. The type
-and local-variable checks still run for reachable variables. Repeated field
-validation shares results only while the arena, mappings and arrays are immutable.
-The slot index records exactly the constants seen in committed `red-delta` rows.
-There were zero native equal-head failure-cache hits in the Init sample and one
-in Mathlib. No negative cache was added.
-
-**Measured distributions.** Entries give median / p90 / p99 / maximum, using
-nearest ranks on replayed certificates. The shard used the plain release binary,
-and the diagnostic sample used the counters. Emission includes materialization.
-The largest store is measured separately for each certificate.
-
-| Population (certificates) | Rule rows | Largest store rows | Emission seconds |
-|---|---|---|---|
-| Init diagnostic before (29) | 123,184 / 510,280 / 655,481 / 655,481 | 26,880 / 81,470 / 88,633 / 88,633 | 14.976 / 80.607 / 106.247 / 106.247 |
-| Init diagnostic after (34) | 49,593 / 177,960 / 308,563 / 308,563 | 24,521 / 83,622 / 142,116 / 142,116 | 3.313 / 35.287 / 99.537 / 99.537 |
-| Mathlib diagnostic before (8) | 52,327 / 824,313 / 824,313 / 824,313 | 26,042 / 168,485 / 168,485 / 168,485 | 3.081 / 50.600 / 50.600 / 50.600 |
-| Mathlib diagnostic after (11) | 44,708 / 106,536 / 117,639 / 117,639 | 33,042 / 51,383 / 66,906 / 66,906 | 1.325 / 2.739 / 75.370 / 75.370 |
-| Combined diagnostic before (37) | 110,909 / 510,280 / 824,313 / 824,313 | 26,880 / 83,748 / 168,485 / 168,485 | 13.452 / 68.404 / 106.247 / 106.247 |
-| Combined diagnostic after (45) | 48,502 / 173,638 / 308,563 / 308,563 | 26,212 / 81,407 / 142,116 / 142,116 | 1.759 / 35.287 / 99.537 / 99.537 |
-| Combined diagnostic paired before (37) | 110,909 / 510,280 / 824,313 / 824,313 | 26,880 / 83,748 / 168,485 / 168,485 | 13.452 / 68.404 / 106.247 / 106.247 |
-| Combined diagnostic paired after (37) | 43,363 / 163,047 / 184,951 / 184,951 | 24,521 / 77,047 / 88,330 / 88,330 | 1.504 / 10.681 / 35.287 / 35.287 |
-| Init shard before (524) | 1,133 / 7,538 / 28,992 / 32,083 | 540 / 2,974 / 9,761 / 11,481 | 0.027 / 0.252 / 4.653 / 9.357 |
-| Init shard after (541) | 1,038 / 6,037 / 21,292 / 30,899 | 569 / 3,372 / 11,460 / 17,177 | 0.010 / 0.082 / 2.317 / 5.043 |
-| Init shard prior successes after (524) | 957 / 4,883 / 15,678 / 21,292 | 540 / 2,901 / 8,933 / 11,460 | 0.009 / 0.065 / 1.738 / 5.043 |
-
-**Regression controls.** The unchanged four-worker Init shard replayed 524 of
-586 units, with 59 cap hits and three refusals. Its first AIR run passed 523.
-`Int.gcd_neg` timed out during emission and passed the isolated default-cap AIR
-retry. An additional plain timing run reached the emission deadline at index
-6900, which replayed in 9.34 emission seconds on retry. The shard's baseline
-quantiles include that isolated timing. After the changes, both shard modes
-passed the same 541 units, with 42 capped and three uncovered. All 524 prior
-roots match. The 1,022 regenerated Std blocks match the archived reference and
-AIR export roots. `Int32.minValue_le` passed at default caps with 10,113 rows.
-
-Of the fixed 600 Init units, 218 replayed, 381 reached a cap and one reached
-a quotient import refusal. All 102 prior successes replayed. The Mathlib
-shard has 14,443 admission units containing 14,783 declarations. Replays
-increased from 11,405 to 12,181 declarations. Cap hits fell from 2,709 to
-1,723. Quotient refusals increased from 669 to 879 as 210 formerly capped
-declarations reached that step. Every prior passing unit still replayed.
-The historical Mathlib run used the dirty step 5 milestone at `b2aefe7`, before
-`089d2dd` added a reference typing bound and changed refusal classification
-(section 11.16). Both runs observed the same two uncovered subclasses. On
-the 11,082 common Mathlib successes total rule rows fell from 57,317,641 to
-41,585,740 (27.4%). The 524 common default Init successes fell from 1,577,963
-to 1,032,095 rows (34.6%).
-The elapsed rates were 19.35 and 17.29 admission units/s including loading,
-or 39.12 and 31.98 units/s after loading. The earlier run had 13 workers and
-a 20 GiB scope, the later run had 10 workers and a 14 GiB scope. Elapsed
-times were 746.2 and 835.5 s. Load and concurrent work differed. These rates
-do not isolate the effect of the recorder changes on throughput.
-
-The final Mathlib run peaked at 11.50 GiB for the whole scope. Its supervisor
-sampled worker-private anonymous charges every 100 ms. This includes retained
-worker memory from preceding units. The sample captured 6,958 of 11,858
-passing admission units, all 1,708 capped units and 743 of 877 refused units.
-Shorter units can finish between samples. The per-unit table in the JSON
-retains missing readings as null. Median / p90 / p99 / maximum sampled private
-memory in MiB was 309.0 / 376.9 / 505.5 / 507.4 on replays and
-308.4 / 376.8 / 506.2 / 590.2 on cap hits. Final Mathlib certificates had
-2,167 / 13,858 / 29,458 / 33,351 rule rows. Materialization can append
-opening and digest rows after the live recorder limit.
-
-**Raised-cap tail.** From the 381 default caps in the fixed 600, a uniform draw of 200 without replacement (seed 2026111910) gave 161 ok, 3 recorder-defect, 35 resource-limit, 1 uncovered. The scan ran eight interleaved selections of 25. The JSON lists every index, outcome and completed row count. The rule-row distribution on replays was 76,525 / 177,880 / 391,362 / 444,282. A live-row cap bounds recording and a deadline bounds search. Either can precede a smaller successful derivation. A K proof at app(24) depends on padded AIR heights, stacked columns and the key’s other bounds. The number of declarations that exceed proof capacity remains unknown.
-
-**Estimated scan times.** The default estimate charges one loader and multiplies measured post-load shard time by the shard modulus. The raised estimate replaces worker time for default caps with mean raised worker time in the sampled tail, then divides by measured worker utilization and raised concurrency. It includes prefix installation. Init uses 200 plain-release retries from the historical capped cohort. Mathlib uses the 17 instrumented diagnostic indices still capped on the final default shard. The mean raised worker costs were 30.76 and 12.81 seconds. The Mathlib estimate includes instrumentation overhead. The estimates assume those conditional tail costs apply to the full export and that worker utilization transfers across caps. Neither the systematic shards nor the concurrent timing runs supply an interval for total scan time.
-
-| Full export | Estimated default hours (workers) | Estimated raised hours (workers) |
-|---|---:|---:|
-| Init | 1.04 (4) | 13.7 (3) |
-| Mathlib | 6.38 (10) | 359.3 (1) |
-
-These hours estimate classification at the stated thresholds. Work stops at a cap.
-At three raised-cap workers the Mathlib estimate is 119.8 hours. One worker fit
-the present 14 GiB scope after loading. The published 195-hour estimate used a
-different estimator. Applying the present formula to all 2,754 historical
-raised retries gives 205.8 hours at three workers (mean retry 14.34 s).
-The fall in default caps from 2,754 to 1,708 contributes more than the change
-in mean retry time. The new mean depends heavily on two of 17 observations:
-index 302250 timed out at 120.1 s and contributed 55% of worker time, while
-index 110150 took 75.5 s including its prefix. Different samples or worker
-loads can materially change this estimate.
-
-**What remains.** In the 45 final diagnostic certificates, 23,812 of
-3,400,889 rows (0.7%) are still exact repeats. The scoped memo expires between
-kernel hooks, and each transaction must supply all structural premises that survive
-rollback. The final census has 2,070,629 distinct substitution providers
-out of 3,377,077 distinct rows. Of these, 785,253
-are distinct closed-subterm skip providers. On fixed final derivations, discharging only
-those skips in consuming rules would lower the distinct row count by
-23.3% (factor 1.30). The
-consumer-side checks described above would require a rule change. The recorder uses
-the existing catalogue. The final equality graph has 597 two-edge
-opportunities among 44,636 distinct pairs (1.34%). Before the fixes the pooled
-count was 366 among 56,074 (0.65%), and closed skips accounted for 23.4%
-of distinct rows. Restricting the final numbers to the same 37 certificates gives
-348 among 31,142 pairs (1.12%) and a 23.3% distinct skip share.
-In the 11 final Mathlib replays the two-edge rate was 398/11,239 (3.54%). These
-are candidate paths before midpoint typing or the cost of proving symmetry.
-
-The raised-cap sample replayed 161/200 (80.5%). Of the 35 remaining cap
-hits, 34 reached the deadline and
-1 reached the live-row cap. Applying the observed
-17.5% to the 381-unit sampling population gives an estimated
-67 still capped at the higher limits. A normal approximation with the
-without-replacement finite-population correction gives about 53–81 units at
-95%. The 35 capped observations supplied 67.9% of all raised worker time.
-These eight batches had two or three workers under variable load. Index 7269,
-formerly capped in the eight-worker sample, completed in 11.20 s with 12,189
-rows. Deadline outcomes depend on load. The names, phases, refusal classes,
-row counts on completion and scope peaks are in the JSON. On the default Mathlib
-shard, 1,647 of 1,708 capped units reached the live-row cap, 60 timed out in
-emission and one timed out in replay. No final row count exists for an interrupted
-emission.
-
-**Slot timing control.** A one-worker, four-index Init control used the same profile
-build settings, caps and inputs in the order before, after, after, before. Both
-versions produced 529,484 rows per pass. Across the two passes per build, time
-in the slot scan fell from 1.726 to 0.020 seconds and total materialization fell
-from 5.000 to 3.580 seconds. Wall time outside materialization varied across
-concurrent runs. The scope deadline ended the intermediate validation-only Init
-run after 39 units. The remaining index (57893) ran separately at identical limits.
-On the intermediate structural-only Mathlib build, `Primrec.snd` reached the
-120-second emission deadline after taking 119.57 seconds on the preceding build.
-The final build recorded it within the deadline.
-
-**Measured K trace sizes.** For the smallest, median and largest final Init diagnostic
-certificates, the 201-AIR app(24) trace builder gave the following dimensions. These
-runs used the pinned backend's common-column stacked layout. Proof generation and
-recursive verification were outside this measurement.
-
-| Init index | Rule rows | Padded main cells | Tallest AIR (padded rows) | Common stacked columns |
-|---:|---:|---:|---|---:|
-| 48376 | 1,875 | 1,533,270 | range16 (65,536) | 1 |
-| 42162 | 49,593 | 16,372,702 | range16 (65,536) | 1 |
-| 42702 | 308,563 | 104,933,456 | expression-2 (262,144) | 7 |
-
-During this work, the coordinator merged six step 5 review commits onto main. K now has 201 AIRs and a new verifying key. The four-worker Init
-AIR gate on this key reproduced all 541 passing indices and roots. All 1,022 Std
-reference roots also matched this AIR run, as did the extra raised-cap diagnostic
-certificates listed in the JSON (five of 45). The default Mathlib shard ran the
-reference checker only. The root comparisons verify exported commitments.
-Row equality and store lengths are separately reported on matched stages.
-The JSON maps binary hashes to source stages: several binaries were built
-from working changes before their commits, and the summary commit identifies
-the checkout at execution. The rebuilt `bb102ba` plain release reproduced all
-541 final Init shard rule counts, store lengths and export roots.
-
-The initial Opus review identified uncached structural facts, the substitution
-floor, instrumentation overhead and the missing observations for timeouts.
-The final review checked rank and rollback handling, refusal paths, multiplicities,
-the two checks of exported commitments, and independently recomputed the
-sample results. These measurements leave 29% of baseline time unattributed
-within reconstruction, allocation, validation and rollback.
-
-Release acceptance on the workspace including the link crate passed
-`cargo fmt --check`, the workspace all-targets Clippy gate, and
-`cargo test --workspace --release` in a 10 GiB scope. There were 331
-passes and zero failures. The separate link measurement that requires a saved
-K proof was marked ignored. Step 9 ran bounded selections from each export.
-The scratch binaries, saved certificates, raw logs and acceptance transcript
-under `target/step9/` occupy 4.7 GiB and can be removed after review.
-
-### 11.18 Quotient and String preflight
-
-At `ab032da`, the measured Init shard 0/100 results were 541 replayed,
-42 capped and 3 uncovered out of 586 units. The four-worker AIR run
-accepted the same 541 units with identical export roots. One unit each
-stopped at quotient import, quotient reduction and a String literal major.
-
-A check of the Eq admission certificate triggered the run's checker
-agreement stop condition. The reference checker accepts the original
-certificate. Consistently renumbering the empty axiom set from 0 to
-1,073,741,824 makes it reject at the 30-bit input bound. K repacks the
-identifier before constructing its trace and the table debugger accepts
-both certificates with the same Eq export root. This measures a difference
-in the accepted wire representation. It gives no evidence of a false
-kernel judgment. The certificate and measurement report are in
-`docs/reports/eq-axiom-set-id-certificate.json` and
-`docs/reports/quotient-string-preflight.json`. Implementation stopped
-before any rule was added.
-
-Both public checkers now call the certificate crate's width validator before
-replay or repacking. The wire limit is 30 bits for identifiers in all six
-stores and references to them. This covers sparse expression, level,
-expression-array, level-array, slot and axiom-set identifiers. K previously
-checked only their dense replacements. The reverse difference affected ranks
-and numeric payloads that K carries unchanged. Intake now bounds these to
-28 bits, including slot, conclusion and premise ranks, universe indices,
-store bounds and lengths, and integer fields in import openings and rules.
-The reference checker can additionally request a narrower rank profile.
-Both checkers use `vlean_cert::width` for intake. A prover can construct
-table rows directly and bypass intake. Argued soundness therefore uses the
-in-table checks. In `vlean-circuit/src/store.rs`, the store AIRs bound
-sequence numbers, expression IDs, attributes, lengths and slot ranks.
-`air.rs` implements sequence order and the 28-bit split with 16-bit Range
-lookups. Ranked rules in `rule.rs` bound their own rank and the difference
-from each required premise rank (sections 8.3 and 8.4).
-The preserved Eq certificate now fails at intake with the same diagnostic in
-both checkers. This change adds no AIR or bus interaction.
-
-### 11.19 Quotients and recorder coverage
-
-Measured on the pinned Init shard 0/100, both replay and four-worker AIR
-went from 541 replayed, 42 capped and three uncovered to 543 replayed,
-42 capped and one String major uncovered. All 541 prior successes retained
-their export roots. By original refusal index, all four admissions, all
-77 import users and 44 of 48 reducer users passed both checkers at default
-caps. Four reducer users hit the row cap. The joint certificate contains
-Quot, Quot.mk, Quot.lift, Quot.ind, Quot.sound and funext. Replay established
-the ordinary axiom admission of Quot.sound and its singleton axiom-set
-digest on funext.
-
-Measured on Mathlib shard 0/50, 12,756 declarations replayed, 2,022
-were capped and five failed reference replay out of 14,783 declarations.
-No declaration stopped at an uncovered quotient or String operation.
-Both checkers rejected each of the five emitted certificates. K reported
-a missing provider on the Concat bus. The nullary constructor for K reduction
-used native parameter representatives, while the certified family used
-convertible representatives. Building the constructor from the certified
-family fixed the missing `red-iota-k` premise. All five passed an indexed
-replay and AIR rerun at default caps. Section 11.18 gives the intake profile. The phase-A
-candidate predicate of decision 44 continues to describe the historical
-base fragment. The current coverage harness executes the quotient rules
-independently of that predicate. Commands, resource limits and the five
-failed declaration names are in `docs/reports/quotient-string-run.json`.
-
-The native type checker and the recorder can infer convertible expressions
-for a structure's parameters and levels. The eta recorder now takes the
-constructor arguments and levels from the exact family it proves for the
-major premise. It checks the constructor against the native choice.
-The existing `eta-major` and `red-iota-eta` rules then apply. Of the eleven
-former Init failures, nine passed replay and AIR at the 32,768-row cap.
-All eleven passed with a 262,144-row and 30-second diagnostic cap. The largest
-certificate had 35,448 rule rows. Both shard gates retained all 543 export roots.
-
-The previously observed Mathlib structure-eta refusal at index 156450,
-`Std.IterM.forIn_filterMapWithPostcondition`, hit the row cap in the default
-shard. A targeted export of this declaration from Mathlib replayed and passed
-AIR. Its export root matched the 123,258-row Init certificate at index 12359.
-
-### 11.20 String literals and the final shard gates
-
-**Argued port comparison.** Lean v4.36.0 compares the opposing function
-with `String.ofList` at empty universes. The old port checked only the name
-and could accept the comparison with a nonempty universe list. Inference
-rejects that ill-formed constant before declaration checking reaches equality.
-In iota the C++ kernel uses core normalization for the expanded literal
-only when the cheap-recursion flag is set. Neither kernel sets that flag
-on this call path. The regression test reaches the old divergence by
-calling the reduction directly. Both port corrections therefore preserve
-declaration results on these paths.
-
-**Measured.** Native results matched on the 586 Init units (601 declarations)
-in shard 0/100 and the 17 indexed String units. The unchanged Init shard is
-expected under this argument and does not distinguish the two implementations.
-The reviewer’s corrected-port native-only Mathlib shard 0/50 accepted all
-14,443 units, with every class matching the earlier native pass. In emission,
-all 543 certificates produced on the Init shard were byte-identical. All 17
-indexed units reported “no base equality rule” in both emission runs.
-Adding the six certificate rules then
-recovered all four literal-equality units and all 13 literal-major units at
-default caps, including table-level debugging. The joint String fixture
-also checks the empty literal, NUL, a repeated scalar and U+1F642 against
-the export cores. Separate fixtures reach lengths 1, 6, 7, 14 and 15.
-
-During certificate search the recorder tries the guarded equality while the
-opposing application still exposes `String.ofList`. The native kernel uses
-the test after lazy delta. Both paths require the same application shape and
-the certificate supplies the required lower-ranked reduction and equality.
-A separate right-hand head with the same address and empty universe list
-is accepted.
-
-The final Init replay and four-worker AIR gates each accepted 544 units and
-capped 42. All 541 preflight export roots and all 543 post-quotient roots
-were identical across the successful gates. The 157 indexed Init units from
-the original six classes yielded 151 successes and six row caps. Measured
-with the release build for `d26a534` and `--air`, all 157 classes and 151
-successful export roots matched the earlier binary. The indexed run took
-45.474 seconds and peaked at 2,035,068,928 bytes. The capped
-units comprise four quotient reductions and two structure-eta applications.
-All six passed both checkers in the earlier raised-cap measurements. The largest quotient reducer,
-`Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT`,
-used 335,976 rule rows and 3,164,831,744 bytes peak scope memory in isolation.
-
-A Mathlib comparison with the step 9 shard identified one previously
-successful declaration, `AlternatingMap.domCoprod._proof_3`, that exceeded
-32,768 live rows during speculative quotient reduction. The native major
-stayed stuck. Checking its native weak-head form before recording restored
-the original 30,273 rule rows and export root in both checkers. The rule
-still requires a certified reduction of the major when a quotient step fires.
-
-Measured on Mathlib shard 0/50 at default caps with the release build for
-`d26a534`, 12,765 declarations replayed
-and 2,018 were capped out of 14,783. There were zero uncovered declarations
-and zero replay rejections. The replay-only scan took 669.225 seconds and
-peaked at 11,039,444,992 bytes in a 14 GiB scope. All 11,858 successful
-step 9 unit roots and all 12,433 successful post-quotient unit roots matched.
-The earlier Mathlib and default-cap indexed class measurements used the
-13:45 UTC binary built before the trusted String changes in `2452629`
-at 14:01 UTC. The Mathlib rerun matched all 14,443 unit classes and 12,442
-successful export roots. The cap at index 165400 changed from wall time
-to live rows. A unit can contain several declarations in an inductive block. The JSON
-report gives both denominators and each comparison by unit index.
-
-Release acceptance on main passed the formatting check and workspace Clippy
-with warnings denied. The release workspace tests after the deletion review had 371 passes, zero failures
-and 1 ignored measurement requiring a saved K proof. The recursive join
-and link proof tests passed within the 10 GiB memory scope, whose measured
-peak was 10,737,418,240 bytes. The JSON report contains the full table inventory,
-all 157 indexed outcomes, review resolutions and scratch sizes. The allocated
-footprint of the earlier step 6–8 run was 2,121,973,760 bytes. The JSON
-report lists the deletion review and rerun scratch separately.
+**Strings.** Lean v4.36.0 compares the opposing function with `String.ofList` at empty universes,
+and in iota uses core normalization for the expanded literal only when the cheap-recursion flag is
+set, which neither kernel sets on this call path; the port follows both, which preserves
+declaration results on these paths. During certificate search the recorder tries the guarded
+equality while the opposing application still exposes `String.ofList`, where the native kernel
+uses the test after lazy delta. Both paths require the same application shape, and the
+certificate supplies the required lower-ranked reduction and equality. A separate right-hand head
+with the same address and empty universe list is accepted. Equality, iota and projection are the
+three consumers of the ranked expansion fact. Measurements are in
+`docs/reports/quotient-string-preflight.json` and `docs/reports/quotient-string-run.json`.
 
 ## 12. Security checklist
 
