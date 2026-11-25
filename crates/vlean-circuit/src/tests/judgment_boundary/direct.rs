@@ -363,11 +363,14 @@ fn nested_constructor_suffixes_keep_generated_types_distinct() {
                 .constraint_idx
                 .iter()
                 .all(|&i| values[i] == F::ZERO);
-            let range = failed_lookups(dag, &values, Bus::Range, |m| {
+            let low = failed_lookups(dag, &values, Bus::Range, |m| {
                 m[0].as_canonical_u32() <= u16::MAX.into()
             });
+            let high = failed_lookups(dag, &values, Bus::Range12, |m| {
+                m[0].as_canonical_u32() < 1 << 12
+            });
             assert_eq!(
-                equations && range.is_empty(),
+                equations && low.is_empty() && high.is_empty(),
                 allowed,
                 "{} {suffix} plain={plain}",
                 spec.name

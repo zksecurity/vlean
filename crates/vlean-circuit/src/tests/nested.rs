@@ -932,19 +932,19 @@ fn nested_rules_range_check_the_selected_members_rank() {
                     .iter()
                     .enumerate()
                     .filter_map(|(i, p)| {
-                        (p.bus_index == Bus::Range.index()
+                        (p.bus_index == Bus::Range12.index()
                             && probes[probe][p.count] != F::ZERO
                             && accepts(probes[probe][p.message[0]].as_canonical_u32()))
                         .then_some(i)
                     })
                     .collect::<std::collections::BTreeSet<_>>()
             };
-            let high = ports(1, &|x| x == 16)
-                .intersection(&ports(2, &|x| x == 32))
+            let high = ports(1, &|x| x == 1)
+                .intersection(&ports(2, &|x| x == 2))
                 .copied()
                 .collect::<std::collections::BTreeSet<_>>();
             assert_eq!(high.len(), 1, "{rule} {field}");
-            let invalid = |x: u32| x > u16::MAX.into();
+            let invalid = |x: u32| x >= 1 << 12;
             assert!(ports(0, &invalid).is_empty());
             assert_eq!(ports(3, &invalid), high, "{rule} {field}");
             records.get_mut(&slot).unwrap()[rank] = original;

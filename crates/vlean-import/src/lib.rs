@@ -186,6 +186,11 @@ impl Import {
             }
             self.line(&line)?;
         }
+        self.finish()
+    }
+
+    /// Check the end of a stream supplied through `parsed_line`.
+    pub fn finish(&self) -> Result<(), ImportError> {
         self.validation
             .finish()
             .map_err(|e| ImportError::Format(self.lines, e.into()))

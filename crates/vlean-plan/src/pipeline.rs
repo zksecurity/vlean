@@ -403,8 +403,11 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     let start = Instant::now();
                     let ts = k.traces_owned(cert, &vk)?;
                     if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
-                        println!("{}", serde_json::json!({"stage":"kernel_trace","index":i,
-                            "trace_seconds":start.elapsed().as_secs_f64()}));
+                        println!(
+                            "{}",
+                            serde_json::json!({"stage":"kernel_trace","index":i,
+                            "trace_seconds":start.elapsed().as_secs_f64()})
+                        );
                     }
                     let cells = ts
                         .iter()

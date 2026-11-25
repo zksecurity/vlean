@@ -9,8 +9,8 @@ mod negative_nat_certificates;
 mod nested;
 mod primitive_pins;
 mod proving;
-mod record_reuse;
 mod quotient;
+mod record_reuse;
 mod simplify;
 mod string;
 
@@ -4123,8 +4123,9 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
     }
     // Both rows encode LSubst(0, 0, 0) = 0, but only the second is active.
     let count = F::from_u32(9);
-    let mut requests =
-        [((crate::air::Bus::LSubst.index(), vec![F::ZERO; 4]), count)].into_iter().collect();
+    let mut requests = [((crate::air::Bus::LSubst.index(), vec![F::ZERO; 4]), count)]
+        .into_iter()
+        .collect();
     crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);
     assert!(requests.is_empty());
     assert!(traces[padding]
@@ -4172,7 +4173,9 @@ fn only_the_terminal_level_list_row_receives_the_hash_count() {
         public_values: vec![],
     });
     let count = F::from_u32(9);
-    let mut requests = [((Bus::LevelsHash.index(), vec![F::ZERO; 9]), count)].into_iter().collect();
+    let mut requests = [((Bus::LevelsHash.index(), vec![F::ZERO; 9]), count)]
+        .into_iter()
+        .collect();
     crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);
     assert!(requests.is_empty());
     let rows = &traces[i].as_ref().unwrap().matrix.values;

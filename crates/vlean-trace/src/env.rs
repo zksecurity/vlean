@@ -1,5 +1,5 @@
 //! Port of the parts of `kernel/declaration.cpp` and `environment.cpp` that the type checker reads,
-//! and a loader from lean4export NDJSON (via `vlean-import`'s parser).
+//! and a loader from lean4export NDJSON (via `vlean-export`).
 
 use std::collections::HashMap;
 
@@ -301,13 +301,14 @@ fn load_inner(
             continue;
         }
         let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
-        validation
-            .observe(&l)
-            .map_err(|e| format!("line {lineno}: {e}"))?;
         if let Some(import) = import.as_deref_mut() {
             import
                 .parsed_line(l.clone(), &line)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| format!("line {lineno}: {e}"))?;
+        } else {
+            validation
+                .observe(&l)
+                .map_err(|e| format!("line {lineno}: {e}"))?;
         }
         let level = |i: u32| {
             lv.get(i as usize)
@@ -444,7 +445,11 @@ fn load_inner(
             }
         }
     }
-    validation.finish()?;
+    if let Some(import) = import {
+        import.finish().map_err(|e| e.to_string())?;
+    } else {
+        validation.finish()?;
+    }
     Ok((Env::from_tables(store, names), decls))
 }
 
@@ -610,7 +615,7 @@ mod loader_tests {
 {"il":8,"max":[0,3]}"#,
         ] {
             assert!(
-                matches!(load_with_import(input.as_bytes()), Err(e) if e.contains("unknown level"))
+                matches!(load_with_import(format!("{{\"meta\":{{\"format\":{{\"version\":\"3.1.0\"}}}}}}\n{input}").as_bytes()), Err(e) if e.contains("level order"))
             );
         }
     }
