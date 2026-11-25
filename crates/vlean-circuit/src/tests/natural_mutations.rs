@@ -303,62 +303,29 @@ fn literal_typing_and_reductions_at_the_word_boundary() {
 }
 
 #[test]
-fn reverse_successor_replay_checks_the_word_limit_before_the_carry_chain() {
-    let mut cert = literal_successor_certificate();
-    let mut row = cert.rules.last().unwrap().clone();
-    assert_eq!(row.rule, "red-nat-succ");
-    let store = &mut cert.stores.expressions;
-    let mut literal = store
-        .rows
-        .iter()
-        .find(|r| r.id(store.providers) == Some(number(&row, "e")))
-        .unwrap()
-        .clone();
-    literal.seq = store
-        .rows
-        .iter()
-        .filter(|r| r.tag == literal.tag)
-        .map(|r| r.seq)
-        .max()
-        .unwrap()
-        + 1;
-    row.fields.insert(
-        "e".into(),
-        Field::Integer(literal.id(store.providers).unwrap()),
+fn successor_replay_checks_the_word_limit_before_the_carry_chain() {
+    replay_at_word_boundary(
+        literal_successor_certificate(),
+        &["red-nat-succ", "red-nat-succ-lit"],
+        "successor exceeds numeral limit",
     );
-    let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
-    let mut digits = vec![0; bits.div_ceil(24) as usize];
-    let top = 1 << ((bits - 1) % 24);
-    *digits.last_mut().unwrap() = top;
-    literal.node.node = ExprNode::Nat { digits };
-    store.rows.push(literal);
-    cert.rules.push(row);
-    // At the limit replay proceeds to the omitted 45-million-row addition chain.
-    for (digit, expected) in [
-        (top, "missing structural premise NatAdd"),
-        (top * 2, "successor exceeds numeral limit"),
-    ] {
-        let ExprNode::Nat { digits } =
-            &mut cert.stores.expressions.rows.last_mut().unwrap().node.node
-        else {
-            unreachable!()
-        };
-        *digits.last_mut().unwrap() = digit;
-        let err = vlean_refcheck::check(&cert).unwrap_err().to_string();
-        assert!(err.contains(expected), "{err}");
-    }
 }
 
 #[test]
 fn binary_result_replay_checks_the_word_limit_before_arithmetic() {
-    let mut cert = binary_literal_certificate();
-    let rows = BINARY_RESULT_RULES.map(|mode| {
-        cert.rules
-            .iter()
-            .find(|r| r.rule == mode)
-            .unwrap_or_else(|| panic!("fixture lacks {mode}"))
-            .clone()
-    });
+    replay_at_word_boundary(
+        binary_literal_certificate(),
+        &BINARY_RESULT_RULES,
+        "result exceeds numeral limit",
+    );
+    replay_at_word_boundary(
+        emit(LITERALS, &["computedLiteralIndex"]),
+        &["red-nat-add"],
+        "result exceeds numeral limit",
+    );
+}
+
+fn replay_at_word_boundary(mut cert: Certificate, rules: &[&str], limit_error: &str) {
     let store = &mut cert.stores.expressions;
     let mut literal = store
         .rows
@@ -376,18 +343,37 @@ fn binary_result_replay_checks_the_word_limit_before_arithmetic() {
         + 1;
     let id = literal.id(store.providers).unwrap();
     let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
-    let mut digits = vec![0; (bits / 24 + 1) as usize];
-    *digits.last_mut().unwrap() = 1 << (bits % 24);
+    let mut digits = vec![0; bits.div_ceil(24) as usize];
+    let top = 1 << ((bits - 1) % 24);
+    *digits.last_mut().unwrap() = top;
     literal.node.node = ExprNode::Nat { digits };
     store.rows.push(literal);
-    for (mode, mut row) in BINARY_RESULT_RULES.into_iter().zip(rows) {
-        row.fields.insert("e_prime".into(), Field::Integer(id));
+    for &mode in rules {
+        let mut row = cert
+            .rules
+            .iter()
+            .find(|r| r.rule == mode)
+            .unwrap_or_else(|| panic!("fixture lacks {mode}"))
+            .clone();
+        let field = if mode == "red-nat-succ" {
+            "e"
+        } else {
+            "e_prime"
+        };
+        row.fields.insert(field.into(), Field::Integer(id));
         cert.rules.push(row);
-        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
-        assert!(
-            error.contains("result exceeds numeral limit"),
-            "{mode}: {error}"
-        );
+        // At the limit the row reaches its arithmetic premises. One bit above,
+        // it must fail specifically at the result-size check.
+        for (digit, exceeds) in [(top, false), (top * 2, true)] {
+            let ExprNode::Nat { digits } =
+                &mut cert.stores.expressions.rows.last_mut().unwrap().node.node
+            else {
+                unreachable!()
+            };
+            *digits.last_mut().unwrap() = digit;
+            let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+            assert_eq!(error.contains(limit_error), exceeds, "{mode}: {error}");
+        }
         cert.rules.pop();
     }
 }
