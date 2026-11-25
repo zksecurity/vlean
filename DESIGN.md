@@ -176,7 +176,7 @@ Components:
   2. The interface info is sound for it: every typing or reduction fact a dependent can draw from
      the info is justified by the kernel's rules for that declaration. For kinds whose info has the
      same fields as the address this is automatic. For block members it is a real condition
-     (section 8.9). It does not require the info to be the most general one (open question 10).
+     (section 8.9). It does not require the info to be the most general one (open question 7).
   3. The axiom set is an upper bound: the declaration, and for a theorem the proof that was
      checked, depends on no axiom outside the set. A superset is still valid. An honest prover
      produces the exact set of section 6.4.
@@ -251,9 +251,9 @@ the conclusion is conditional.
    assumption for recursive STARK composition. It rests on knowledge soundness of the
    underlying STARK with its commitments and Fiat–Shamir transcript, correct in-circuit
    verification under authenticated keys with the presence, public-value, cache, pre-hash and
-   consistency guarantees of section 10.16, and efficient composition of the extractors
+   consistency guarantees of section 10.12, and efficient composition of the extractors
    with controlled knowledge error over the whole tree. For unbounded depth the composition
-   property is assumed, not proved here (decision 74, question 23). Instantiating the
+   property is assumed, not proved here (decision 74, question 13). Instantiating the
    transcript with concrete Poseidon2 is heuristic. An extraction bound polynomial in
    the producing party's resources must cover the size of its output. The extracted
    tree may reference the same verified subproof and its witness more than once. Its
@@ -278,7 +278,7 @@ the exported kernel statement, its axiom bound and the accepted before tree
 to the authenticated public roots. Local verifier key generation relies on the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`.
 
-The recursion trust boundary includes the five bus properties in section 10.16.
+The recursion trust boundary includes the five bus properties in section 10.12.
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
 depth and the constructor, cross-construction, K-boundary and declaration-binding
 assumptions of section 7.4. Extraction and semantic correctness of K's rules are
@@ -304,7 +304,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Divergence | Effect |
 |---|---|
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
-| Theorem bodies are never unfolded. | Completeness risk only. To be measured on Mathlib (section 14). |
+| Theorem bodies are never unfolded. | Completeness risk only. To be measured on Mathlib (section 13). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
 | Declarations are identified by name and content. Name freshness is not checked. | Two declarations with the same name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
@@ -337,7 +337,7 @@ extends hashing to judgment operands.
 
 Cost: about two permutations per distinct node. A serialised-stream hash would need about five
 times fewer permutations but requires a canonical serialisation and a decoder; it stays an option
-if hashing dominates (section 14).
+if hashing dominates (section 13).
 
 ### 6.3 Declarations
 
@@ -406,7 +406,7 @@ leaf = H(LEAF, core)
 
 ## 7. Accumulator
 
-Decided by the user (Appendix A rows 66, 69, 71 and 72). Section 10.9 states what the link and
+Decided by the user (Appendix A rows 66, 69, 71 and 72). Section 10.5 states what the link and
 join circuits must check for this section.
 
 ### 7.1 Tree
@@ -482,7 +482,7 @@ before the change.
 **Replace.** F is D with the subtree A replaced by B; the same siblings and directions are
 used on both sides. With an empty path and two proofs this is plain chaining: A → B and C → A
 give C → B. With an empty path and one proof it restates A → B, which is the lift used to
-align keys (section 10.9). With a non-empty path and one proof it moves a proof into a larger
+align keys (section 10.5). With a non-empty path and one proof it moves a proof into a larger
 tree.
 
 **Rearrange.** Q is rebuilt from subtrees of P, in any shape, with `E` allowed as filler. The
@@ -504,7 +504,7 @@ For a fixed header, an inverse query prescribing an output needs its left input
 half to connect to that header or a reached state. For N=p^8, matching two sets of
 uniform halves has birthday scale sqrt(N), about 2^124. This reasoning does not
 give a concrete Poseidon2 security bound. A fresh uniform half can also match a
-variable header. Question 20 gives the measured domains from K's constraints.
+variable header. Question 11 gives the measured domains from K's constraints.
 
 (b) Assume binding of the two K occurrence sequences, including the count in
 H(87,n), the ordered fold of K-opened imports and the canonical export tree.
@@ -677,16 +677,16 @@ be attached and rearranged again, because its subtrees are unchanged digests.
 **Depth.** Every append at a root, every Attach and every new version adds a level above the
 older entries, and circuits witness paths of at most 256 levels. Rearrange rebalances a tree
 when paths grow. The number of joins is not bounded: there is no recursion depth counter
-(section 10.9, decision 74), so a root can be extended indefinitely.
+(section 10.5, decision 74), so a root can be extended indefinitely.
 
 **Upgrading.** A batch whose imports and exports are unchanged keeps its kernel proof. Only
 links and joins are redone.
 
 ### 7.6 Verification and publication
 
-The verifier holds the expected key pins (section 10.9), the before root it accepts, and a
+The verifier holds the expected key pins (section 10.5), the before root it accepts, and a
 final proof with public roots (P_0, R). The final proof is always a join proof. A single
-link is lifted once, because a link's own key is authenticated one layer up (section 10.11).
+link is lifted once, because a link's own key is authenticated one layer up (section 10.7).
 
 To check one theorem, a user needs R, the final proof, and for that theorem an axiom list
 and a path. The user
@@ -732,7 +732,7 @@ compute paths.
   glue made of the same nodes.
 - **Pruning** is allowed because it is the cheaper variant and removes nothing a verifier
   relies on: a verifier only ever checks that an entry is under the final root.
-- **Toolchains** are not part of an entry. See section 14, question 11.
+- **Toolchains** are not part of an entry. See section 13, question 8.
 
 ### 7.8 Planner, pipeline and manifest
 
@@ -918,7 +918,7 @@ comparison. `seq` itself is range-checked on every valid row, so all values are 
 Identifiers are therefore unique by construction and each denotes exactly one object. The gaps let
 every AIR place its nodes anywhere in the common order, so the rule "children have smaller ids"
 does not tie the heights of the store AIRs together. Bit widths are parameters (Appendix E). A
-depth attribute is the alternative (open question 8).
+depth attribute is the alternative (open question 5).
 
 The prover is not required to deduplicate: two identifiers for the same term are harmless, because
 equality by identifier is sound whenever it applies. An honest prover deduplicates to keep traces
@@ -1185,7 +1185,7 @@ family seal. The block's address and member infos are specified in `docs/hashing
 The address depends only on the original declaration, while a recursor's info hashes its
 restored type and rules: an equivalent but different universe spelling in a specialized container
 yields a different recursor info at the same address, which is sound for any prover and canonical
-for the honest one (section 11.13).
+for the honest one (section 11.9).
 
 All of this is cold-path: inductive declarations are a small fraction of a library. The rules are
 numerous but each is a small step over the same stores and structural relations as the hot path.
@@ -1203,7 +1203,7 @@ Conditions that look negative are all positive facts or total functions:
   evidence, for example `LvlLeq(1, l)` for an inductive that is never a proposition. Not claiming a
   flag needs no evidence and gives a weaker interface.
 
-Open question 10 covers what remains to be confirmed here.
+Open question 7 covers what remains to be confirmed here.
 
 ### 8.10 Literals and primitives
 
@@ -1214,7 +1214,7 @@ Open question 10 covers what remains to be confirmed here.
   remainder. Gcd checks divisibility and a signed Bezout identity. Power uses
   square-and-multiply. Bitwise operations authenticate all 24 bits and shifts
   authenticate adjacent digits split at the given bit offset. One-digit products
-  use one helper row. Section 11.16 gives rule-row costs and section 7.1 of
+  use one helper row. Section 11.12 gives rule-row costs and section 7.1 of
   `docs/rules.md` gives each relation and its uniqueness argument.
 - The pinned v4.36.0 kernel accelerates one unary natural operation, `Nat.succ`.
   Applications of `Nat.log2` reduce through the exported definition.
@@ -1223,7 +1223,7 @@ Open question 10 covers what remains to be confirmed here.
   Unicode scalar at that position. The list constructors take universe zero.
   The literal header and each overflow chunk publish the scalar together with its
   position and expression identifier. Equality, iota and projection are the
-  three consumers of the ranked expansion fact (section 11.18).
+  three consumers of the ranked expansion fact (section 11.14).
 - **Primitive identities.** K pins 25 primitive addresses. Literal typing uses `Nat` and
   `String`; constructor and predicate results use `Nat.zero`, `Nat.succ`,
   `Bool.true`, and `Bool.false`. Binary reductions pin `Nat.add`, `Nat.ble`,
@@ -1298,7 +1298,7 @@ Budgets per kernel proof under the app preset:
 K registers 224 AIRs, 32 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. Key generation therefore computes the soundness level
 of the actual verifying key and requires at least 100 bits; the VK-specific estimates are
-in section 10.21.
+in section 10.17.
 
 ### 8.13 Selector groups of row-local rule AIRs
 
@@ -1522,7 +1522,7 @@ in the admitting piece are unchanged by substitution. The junction in
 §8.14.3 is on equal typed openings; the unbounded derivation may retain
 distinct local witnesses for one address. Literal reassembly of arbitrary
 stores into an executable single-store certificate requires compatible
-interfaces or a further representation argument; section 14 question 24
+interfaces or a further representation argument; section 13 question 14
 records that question for independently produced pieces.
 
 In the completeness direction a cut of a provider of any of the five kinds
@@ -1790,7 +1790,7 @@ change their answers. Neither licenses instantiation of a judgment boundary,
 numeric level comparison retains its universal quantifier under both, and both
 require the generic catalog metatheory. Decision 95 selects R1.
 
-#### 8.14.5 Judgment occurrences in K
+#### 8.14.4 Judgment occurrences in K
 
 The required import AIR selects one branch for each live fold step. An
 expression or level judgment opening receives exactly one lookup on
@@ -1854,8 +1854,8 @@ proofs is closed when `before` is the empty tree `E` and `after` is the publishe
 | Layer | Verifies | Own logic | Public values |
 |---|---|---|---|
 | Kernel K | nothing | section 8 | `imports`, `exports` |
-| Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; opens every import leaf to `before`; hangs the export leaves at an anchor to obtain `after` (section 10.10) | `before`, `after`, verifying-key commitments |
-| Join | one or two proofs under one child key (link, join-over-links or recursive join) | Replace: a path takes the right child's `before` to the left child's `after`, and the same path takes its `after` to the output. Or Rearrange: the output is rebuilt from subtrees of the child's `after`. Each child's actual cache and pre-hash are checked against its key profile (section 10.11). | `before`, `after`, verifying-key commitments, layer flag, saturated depth |
+| Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; opens every import leaf to `before`; hangs the export leaves at an anchor to obtain `after` (section 10.6) | `before`, `after`, verifying-key commitments |
+| Join | one or two proofs under one child key (link, join-over-links or recursive join) | Replace: a path takes the right child's `before` to the left child's `after`, and the same path takes its `after` to the output. Or Rearrange: the output is rebuilt from subtrees of the child's `after`. Each child's actual cache and pre-hash are checked against its key profile (section 10.7). | `before`, `after`, verifying-key commitments, layer flag, saturated depth |
 
 ### 10.1 How OpenVM's layers recognise their children
 
@@ -1880,7 +1880,7 @@ at the pinned commit (Appendix D).
 
 K plays the app role and link plays the leaf role. Join plays the internal roles: one key for joins
 directly above link proofs (join-for-link, J0) and one for all higher joins (recursive join, J), as
-in OpenVM. The stack spike confirmed the two-key construction (section 10.3). Section 10.11
+in OpenVM. The stack spike confirmed the two-key construction (section 10.3). Section 10.7
 specifies the join layout.
 
 Known constraints:
@@ -1888,9 +1888,9 @@ Known constraints:
 - J0 verifies the 47-AIR link. J verifies either join kind using one child frame and one
   cached DAG per node. Both join keys therefore have the same 45-AIR frame, including
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
-  including its pre-hash, when rebuilt over itself (section 10.11). A required AIR exposes the
+  including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 224, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.21).
+- A child may have at most 256 AIRs. K has 224, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -1908,14 +1908,14 @@ Reuse from OpenVM:
   generator as external data. The Merkle sub-AIRs of `openvm-continuations` do not fit vlean's tree
   (section 10.3, item 8).
 - The link uses `VerifierPvsAir` unchanged as its AIR 0. The joins replace it with their own key
-  AIR (section 10.11), because the stock AIR requires equal child depths (section 10.3, item 4)
+  AIR (section 10.7), because the stock AIR requires equal child depths (section 10.3, item 4)
   and counts the depth.
 - Layer parameters are the SDK's leaf and internal presets.
 
 The final proof is a join proof. The native verifier uses the locally generated join VK selected
 by flag and depth, which authenticates the root pre-hash. It checks the actual root cache,
 compares all propagated and unset pairs, and compares `before` with an accepted before root and
-`after` with the expected root (sections 7.6 and 10.11). No root layer or SNARK wrapper is
+`after` with the expected root (sections 7.6 and 10.7). No root layer or SNARK wrapper is
 planned for now.
 
 ### 10.3 Stack spike results
@@ -1958,9 +1958,9 @@ expected key commitments.
    child key (one cached constraint-DAG trace per node), so a node cannot mix a link proof and a
    join proof, or a join-for-link proof and a recursive-join proof; unlike kinds are aligned by
    unary lifts. The stock `VerifierPvsAir` in addition requires all children of a node to
-   carry the same recursion depth. That is OpenVM's choice, not a backend limit (decision 28); vlean's join key AIR drops it and saturates the depth (section 10.9).
+   carry the same recursion depth. That is OpenVM's choice, not a backend limit (decision 28); vlean's join key AIR drops it and saturates the depth (section 10.5).
 5. **`VerifierSubCircuit::new` accepts K's key**, padded to 56 AIRs as well. The exact criterion
-   (`tests/recursion_keys.rs`): every per-bus height constraint is implied by the
+   (`crates/vlean-spike/tests/recursion_keys.rs`): every per-bus height constraint is implied by the
    interaction-count bound if, for every AIR and bus, the sum of `count_weight` over the AIR's
    interactions on that bus is at most the AIR's total number of interactions, and
    `max_interaction_count <= p`. One interaction of weight 2 alone in its AIR is refused. "Every
@@ -1973,7 +1973,7 @@ expected key commitments.
    leaf-preset proofs. Its arity cannot grow under that preset; a wider join-for-link node needs
    its own parameters from the soundness calculator. Columns grow by under 1% from a 9-AIR to a
    100-AIR child.
-7. **Cost of one recursion node** (open question 5). On the CPU engine, toy nodes took about 10
+7. **Cost of one recursion node** (open question 3). On the CPU engine, toy nodes took about 10
    to 30 s and 1.4 to 4 GB, nearly independent of the child's AIR count; the machine was
    shared, so the times are upper bounds. The GPU engine and arity above two were not measured.
 8. **OpenVM's Merkle sub-AIRs** do not fit vlean. They compute an untagged node
@@ -2007,14 +2007,14 @@ at 7.65 GiB; certificates of 934,613 and 978,468 rule rows were killed at 14 GiB
 proving. Rule mix and per-AIR padding affect fit, so these are examples, not a row cutoff.
 [Per-unit K, pass-through and two-child census](docs/reports/link-fit-init.json)
 
-### 10.9 Link and join: keys, public values and checks
+### 10.5 Link and join: keys, public values and checks
 
 **Layers.** Four circuits: K, L (link), J0 (join over links) and J (recursive join). L uses the
 SDK leaf preset, J0 and J the internal preset, and the arity is two. The aggregation layers
 enable continuations and disable deferrals. Both children of a join are verified under one child
 key and so have the same kind; a unary join is the lift from L to J0 and from J0 to J. A final
 proof is always a join proof, because a link's actual cache is authenticated only by its parent
-(section 10.11).
+(section 10.7).
 
 **Key pairs.** For a child VK V the pair is `(commit_child_vk(parent_engine, V).commitment,
 V.pre_hash)`: the stack's cached-trace commitment of V's constraint DAG, computed with the
@@ -2025,7 +2025,7 @@ presets: K with its pinned Lean primitive constants (decision 22), L over K with
 J0 over L and J over J0 with the internal engine. The native verifier holds these constants and
 the trusted VK of the proof's layer. Setting the right pair in the trace generator alone
 enforces nothing: each pair must be checked in a parent circuit and at the root. Current pins
-are in section 10.21.
+are in section 10.17.
 
 **No depth counter (decision 74).** Proofs compose without any bound on the number of joins
 above a link: this is unbounded proof-carrying data. OpenVM's `recursion_depth` grows by one per
@@ -2038,7 +2038,7 @@ The native verifier accepts a J0 proof with depth 0 and a J proof with depth 1 o
 the 66-limb layout and the stock AIR 0 of the link.
 
 **Public values.** Only AIRs 0 and 1 have public values. AIR 0 has 66 limbs; each pair is the
-eight-limb cache commitment followed by the eight-limb pre-hash. Section 10.11 gives the join
+eight-limb cache commitment followed by the eight-limb pre-hash. Section 10.7 gives the join
 values.
 
 | AIR, offsets | Field | Limbs | Link value |
@@ -2103,14 +2103,14 @@ accumulator (the leaf and one node of two compressions), besides the `CORE` open
 mirror of K's own tree. A Replace with an empty path costs no compression. A Rearrange costs two
 compressions per opened level and per inner node.
 
-### 10.10 Link specification
+### 10.6 Link specification
 
 Register 0–41 as required and 42–46 as optional. AIR 0 is the unchanged stock leaf
 `VerifierPvsAir` (71 columns, 70 interactions, deferrals disabled). It checks K's **pre-hash**
 by receiving one PreHashBus message per valid proof from ProofShape; its child-key receives and
 its CachedCommitBus receive have count `valid · has_verifier_pvs`, hence zero for a K child. It
 therefore leaves the advertised K cache free; the parent binds it to L's actual cache (section
-10.11). AIR 2 is the unchanged `UnsetPvsAir` (no PVs, so `is_valid` is forced to zero). AIRs
+10.7). AIR 2 is the unchanged `UnsetPvsAir` (no PVs, so `is_valid` is forced to zero). AIRs
 3–41 are the unchanged verifier sub-circuit. Check at construction that child AIRs 2 and 3 are
 required with eight PVs apiece, all other K AIRs have zero PVs and K has no cached mains;
 otherwise ProofShape would emit continuation messages with no receiver. In K the remaining
@@ -2240,7 +2240,7 @@ and the anchor or a Replace needs k+1.
 **Key checks and column margin.** At key generation check every AIR against 100 slots and
 1,000 constraints, message widths ≤127, weights in {0,1}, custom degree ≤3 and stock degree ≤4,
 the 2,000-column total and the VK-specific calculator (≥100 bits). L is close to the column
-limit (section 10.21). If L exceeds 2,000 columns, identify the excess by AIR and either reduce
+limit (section 10.17). If L exceeds 2,000 columns, identify the excess by AIR and either reduce
 width (for example, stage the two folds on separate rows with a constrained shared sibling and
 direction) or derive leaf parameters for the actual key with the backend soundness calculator;
 then recheck constraints and buses, the ≥100-bit target, padded heights and stacked widths, and
@@ -2252,7 +2252,7 @@ profile at AIR 0 with the K pair pinned and the three other pairs zero, both roo
 zero PVs elsewhere, and exactly one actual cache, at AIR 3 index 0, equal to the trusted K
 cache. Section 7.6 uses a join as the final proof.
 
-### 10.11 Join specification
+### 10.7 Join specification
 
 J0 verifies L. J verifies J0 or J. Both register required AIRs 0–41 and optional
 42–44, with PVs only at 0 and 1. AIR 2 and the verifier at 3–41 are unchanged.
@@ -2325,7 +2325,7 @@ to the selected arity. The cached-commitment send authenticates the child’s AI
 The pre-hash send independently authenticates its transcript prefix. At L, K has no cached
 main of its own. L’s authenticated AIR 3 cache fixes K’s DAG, and L’s stock AIR 0 receives
 K’s pre-hash. L leaves its advertised K cache free until J0 binds it to L’s actual AIR 3 cache.
-Both halves enter the argument (section 10.16).
+Both halves enter the argument (section 10.12).
 
 **1, statement.** Columns t,u,a (two-child Replace, unary Replace, Rearrange),
 k,nb[3],A0,B0,A1,B1. Partition the three flags, let v=t+u+a; first v=1,
@@ -2345,7 +2345,7 @@ In binary Replace proof 0 contributes C,D and proof 1 contributes A,B. In unary
 Replace the replacement is proof 0. Terminal rank zero compares both endpoints,
 giving chaining or the unary lift. In Rearrange proof 0 contributes C,P. All
 child operands are the received PV limbs. The unary outer D and rebuilt roots
-are computed endpoints as required by section 10.9.
+are computed endpoints as required by section 10.5.
 
 **44, Rearrange item tree.** Columns empty,open,branch,i,k,lb[3],rb[3],X,T,L,R,M.
 Partition the flags and let v be their sum. Define m=1+U(lb), q=1+U(rb).
@@ -2373,7 +2373,7 @@ An opening at an E item gives a constructor collision. At an open item extend
 the challenged opening to the authenticated child's after root, then trace it through
 that child to V. Each branch's first lookup binds M before its right child is absorbed.
 
-**Keys.** Each join key registers 45 AIRs (budgets in section 10.21) and fits 50 AIRs and
+**Keys.** Each join key registers 45 AIRs (budgets in section 10.17) and fits 50 AIRs and
 2,000 columns. Apply the same per-AIR slot, degree, constraint, field and weight checks as for
 L. The two join keys must have the same frame. ProofShape uses a degree-two index encoder with
 one reserved code: eight columns encode 44 AIRs plus the reserved code, nine encode 54. J0's
@@ -2413,9 +2413,9 @@ both statement roots with the accepted before and expected after and apply secti
 recomputed complete assumption tree or closure through a verified proof from E
 as specified there. A root cannot be L; L alone is accepted only in a standalone key/cache test.
 
-### 10.12 Link measurements
+### 10.8 Link measurements
 
-The generated L key matches the layout of section 10.10 and gives 100.01 bits under the
+The generated L key matches the layout of section 10.6 and gives 100.01 bits under the
 VK-specific calculator. A link over a real Init K proof (51 imports at depth 20, one export,
 filled at the root with an empty anchor path) proved and verified; its maximum height was the
 cached expression table at 2^18, below the leaf bound of 2^21.
@@ -2426,7 +2426,7 @@ The planner supplies the link witness `vlean_link::Boundary` alongside the K pro
 and a direction bit), the append/fill bit, one opening per K import occurrence in fold order,
 and the export payload triples in K export order. The link computes the after root.
 
-### 10.13 Join measurements
+### 10.9 Join measurements
 
 Key generation reproduces J byte for byte when rebuilt over itself, including its pre-hash, and
 the four layer pre-hashes are distinct. The VK-specific calculator gives 100.108 bits for each
@@ -2438,16 +2438,16 @@ a three-item Rearrange) fit the original parameters. A chain of 257 consecutive 
 verified at saturated depth two, which exercises the absence of a depth bound (decision 74).
 [Per-AIR census, pins and chain record](docs/reports/b2-join.json)
 
-### 10.14 Planner, pipeline and verifier
+### 10.10 Planner, pipeline and verifier
 
-`vlean-plan` reads the section 11.15 unit records and the pinned export through
+`vlean-plan` reads the section 11.11 unit records and the pinned export through
 `vlean-import`. The input universe consists of addressed declarations of section 3.3.
 Coverage records match the export-file unit index and display name. An unindexed
 record can identify a unit by name when that spelling is unique in the export.
 The planner materializes and replays selected certificates before producing
 the roots. Singleton replay supplies implicit dependency edges for executable
 plans. After packing, replay checks the exact boundary and actual resource fit
-(section 10.19). Estimate mode uses the importer's syntactic edges and measured
+(section 10.15). Estimate mode uses the importer's syntactic edges and measured
 singleton row counts; actual replay can use implicit cores and gives the exact
 occurrence order, row sharing and batch splits. The manifest records the address,
 info and axiom bound of each base and assumed entry. The consumer supplies its
@@ -2525,7 +2525,7 @@ manifest with the strict verifier. A coverage record or base manifest alone supp
 no unconditional proof. Inspect the selected declaration in the output manifest,
 because a strict plan can complete with exclusions.
 
-### 10.15 Composition demonstrations
+### 10.11 Composition demonstrations
 
 Six strict demonstrations over the pinned `Init` export exercise each composition
 operation. Write A for the singleton leaf of `And.left`, B for `And.right`, C for
@@ -2553,7 +2553,7 @@ J0 key, then requires the native root check to return `root key pair at 1`. L's
 pre-hash agrees even though the recorded kernel pair differs.
 [Native checks and pins](docs/reports/b4-checks.json).
 
-### 10.16 Interface of the stock verifier that the argument relies on
+### 10.12 Interface of the stock verifier that the argument relies on
 
 References below use OpenVM commit `df4e8c5`. Paths in the first four items are relative
 to `crates/recursion/src`. The shape citations refer to `proof_shape/proof_shape/air.rs`. L and both
@@ -2570,7 +2570,7 @@ fails. The child frame is fixed at
 parent construction. Per-AIR metadata, preprocessed commitments, cache locations and
 the child system parameters specialize the stock modules (see `proof_shape/mod.rs:89–147`).
 The DAG cache and transcript pre-hash complete this fixed frame. The J0/J frame
-comparison and recursive rebuild in section 10.11 permit both child profiles under J.
+comparison and recursive rebuild in section 10.7 permit both child profiles under J.
 AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cache.
 
 1. **Presence.** Shape lines 226–251, 369–390 and 879–891 constrain the AIR selector,
@@ -2617,19 +2617,19 @@ AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cac
    demand (0,0,0) also fixes the stock row’s `has_verifier_pvs` to zero
    (`vlean-link/src/air.rs:192–200`).
 
-### 10.17 Limits of the independent review
+### 10.13 Limits of the independent review
 
 The independent soundness review of the recursion layer stopped at K's two public
 digests. It did not compare the verifier's export hashing with K, audit the stock
 GKR/LogUp internals or the native trace-height checks, run or read the tests in
-detail, or assess the binding of the accumulator node or questions 20 and 23. A closing
-review confirmed each of the five properties of section 10.16 against the pinned stock
+detail, or assess the binding of the accumulator node or questions 11 and 13. A closing
+review confirmed each of the five properties of section 10.12 against the pinned stock
 sources, including transcript binding of the pre-hash. The stock verifier's internal
 correctness and the cryptographic and recursive extraction assumptions remain
 premises. Review records are in `docs/reports/reviews/`
 ([closing review](docs/reports/reviews/b5-closing.md)).
 
-### 10.18 Block openings in K
+### 10.14 Block openings in K
 
 For a block with m members the independent `block-type` opening requires m spec
 digests and m compressions. K shares a prefix table across occurrences with identical
@@ -2641,7 +2641,7 @@ bind (root,u,params,count), enforce exactly one increment per member spec and re
 its terminal index to equal count; the reference checker checks the same list length.
 `docs/rules.md` gives the streamed hash premise of every rule.
 
-### 10.19 Admission batches and the K memory budget
+### 10.15 Admission batches and the K memory budget
 
 K accepts multiple ordinary, mutual and nested inductive blocks in one proof.
 The container premises of a nested site, its copied members and its constructor
@@ -2679,7 +2679,7 @@ padded cells, peaked at 14,206.5 MiB against 15,634.7 MiB predicted
 ([calibration](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration)).
 
 **Packing.** Ready units are placed in dependency order. Because
-certificate-wide reuse (section 10.20) makes packed work much smaller than the sum of
+certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
 singleton work, an estimated charge only proposes a batch. The planner replays it,
 then refills once against the measured packed work. The returned rule and expression
 counts, the memory reserve and the padded-cell check decide whether the batch fits;
@@ -2703,7 +2703,7 @@ therefore checks each variable-multiplicity provider's gate as well as row valid
 the member selector before assigning a count. Specification construction asserts that
 each such gate reads only current-row cells and that column zero is valid.
 
-### 10.20 Certificate-wide reuse of derived facts
+### 10.16 Certificate-wide reuse of derived facts
 
 Section 8.4 gives typing, reduction and equality facts their meaning through the
 terms on the bus. A free variable carries its type. Universe parameters carry
@@ -2772,7 +2772,7 @@ On the matched strict 3,450-unit, 3,911-declaration prefix, reuse reduced the
 certificates from 4,084,892 to 2,613,970 rule rows, with zero repeated ordinary
 conclusions ([measurement records](docs/reports/certificate-reuse.md)).
 
-### 10.21 Recursive keys and budgets
+### 10.17 Recursive keys and budgets
 
 K uses the production app(24) parameters. L uses the leaf preset and both joins use
 the internal preset. Key generation enforces the VK-specific 100-bit floor; WHIR is the
@@ -2790,11 +2790,11 @@ K's largest individual width, interaction count and scalar constraint count are 
 948 and 696. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
 reproduced, because the child pins travel as checked metadata. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
-plus one cached, within 512 (its final query table is in section 10.13). The four cache/pre-hash pin pairs and the per-AIR inventory and security
+plus one cached, within 512 (its final query table is in section 10.9). The four cache/pre-hash pin pairs and the per-AIR inventory and security
 terms are in the [key record](docs/reports/g3-keys.json); the `vlean-join` `keys`
 example regenerates them.
 
-### 10.22 Cutting an admission into judgment pieces
+### 10.18 Cutting an admission into judgment pieces
 
 A unit that does not fit one K proof is cut into pieces whose boundaries are judgment
 entries (section 8.14). For a single plain admission, observe the reference checker's
@@ -2871,7 +2871,7 @@ units K needs at least 3,781 and 3,453 MiB, but search failures at a given budge
 establish a minimum machine size
 ([mandatory cones](docs/reports/judgment-split/g8/48690-floor.json)).
 
-### 10.23 Init coverage, machine size and open items
+### 10.19 Init coverage, machine size and open items
 
 **Recording and fit.** On the pinned export (59,979 declarations, 58,547 admission
 units) the recorder records and replays all units; 48690, the private proof of the
@@ -2927,7 +2927,7 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
   build the declaration DAG. The export already contains the kernel-generated recursors, which
   give the canonical info of block members and which the tracer uses as hints.
 - **Plan.** Pack ready admission units greedily under the row and memory budgets of section
-  10.19. Compute every batch root and import path as in section 7.5.
+  10.15. Compute every batch root and import path as in section 7.5.
 - **Tracing.** A tracing kernel (a Rust port of the official kernel, decision 18) performs the actual search with the usual heuristics (lazy
   unfolding by reducibility hints, caches, failed attempts). Only the successful derivation is
   recorded, as a list of rule instances with identifiers and ranks assigned. Failed branches leave
@@ -3022,7 +3022,7 @@ orders are the hashing orders of `docs/hashing.md`.
 
 Integers and ids are `u64` on the wire; only provider counts and tags are `u32`. Digests are
 eight canonical BabyBear `u32` limbs. Wire widths do not fix the circuit range-check widths
-(Appendix E); intake bounds them as in section 11.18.
+(Appendix E); intake bounds them as in section 11.14.
 
 JSON is serde's pretty representation (unknown struct fields rejected); bincode is 1.3 with
 fixed-width little-endian integers and trailing bytes rejected. Field maps accept arbitrary key
@@ -3098,7 +3098,7 @@ bounds neither search time nor total work.
 during equality and retention of structural rows emitted by admission recursion. Unused ranked
 rows are rare (75 among 34,808,564 rows in a full Init scan); unranked structural rows have
 implicit uses and are not candidates for deletion based on the ranked-premise graph. The
-recorder does not cache failed searches. Section 11.17 gives the recorder's cost profile.
+recorder does not cache failed searches. Section 11.13 gives the recorder's cost profile.
 
 ### 11.4 Typed free-variable mapping
 
@@ -3186,13 +3186,13 @@ imported value, and values are opened when a recorded delta step uses them.
 The `--all-supported` mode of `vlean-certify` emits independent conditional certificates for a
 base-fragment target predicate (accepted with theorems opaque and no excluded observation, own
 type and value, unfolded bodies and transitive import types in the base forms). It covers only
-the base fragment; coverage of the whole catalogue is measured by the harness of section 11.15.
+the base fragment; coverage of the whole catalogue is measured by the harness of section 11.11.
 Its scan is in `docs/reports/certificate-emission.md` and `docs/reports/init-certificates-v9.json`.
 Those certificates pass a transport, field-shape and ranked-premise audit only, which does not
 replay structural relations: changing `d` from 1 to 0 on an `exists_true_left` defeq-eta row still
 passes that audit, and full replay must reject it.
 
-### 11.10 Kernel circuit stores and boundary
+### 11.7 Kernel circuit stores and boundary
 
 Each wire rule name has its own AIR and static interactions; the three digest assertions look up
 facts from additional per-constructor digest AIRs. All consumers constrain the lookup count to
@@ -3236,7 +3236,7 @@ the canonical tree over the prover-selected sequence of cores computed during ad
 Section 8.11 describes the ordering guarantee. The AIR count is discussed in sections 8.12
 and 8.13.
 
-### 11.11 Constructor-free and direct-constructor admission
+### 11.8 Constructor-free and direct-constructor admission
 
 These are the singleton-block admission rules of `docs/rules.md` sections 9.1 and 9.2, which give
 the equations. For a constructor-free inductive, the recursor is derived by verifying its exact
@@ -3255,7 +3255,7 @@ staged facts of section 8.9. The argument relies on the standard inductive exten
 pinned Lean kernel's recursor construction (`third_party/lean4-kernel/kernel/inductive.cpp`);
 the corresponding lean4lean well-formedness model remains unfinished.
 
-### 11.13 Nested inductive admission
+### 11.9 Nested inductive admission
 
 The recorder compiles each nested declaration into an ordinary checked mutual family. It records
 discovery in Lean's traversal order, authenticates complete source blocks, and checks
@@ -3293,7 +3293,7 @@ them. Every other nested rule has honest rows in the fixture `tests/lean/NestedA
 that pass the AIR debugger. The nested block encoding is specified in `docs/hashing.md`
 section 9 and awaits the owner's confirmation of decision 38 (Appendix A, row 52).
 
-### 11.14 Adversarial certificates for inductive admission
+### 11.10 Adversarial certificates for inductive admission
 
 Every other test certificate comes from the honest tracer, which emits a certificate only for a
 declaration its port already accepted, or is a single-field mutation of one. A check that the
@@ -3333,7 +3333,7 @@ duplicate-name forgery is weak: the name is hashed into the block address, so re
 changes every member address. These tests do not prove that the trusted checks are complete:
 other bad declarations, other forgeries, and kernel checks not listed are untested.
 
-### 11.15 Coverage harness
+### 11.11 Coverage harness
 
 `vlean-coverage` is an untrusted driver (Rust workers, Python supervisor) that classifies every
 unit of an export. Each unit checks one ordinary declaration or exports every member of one
@@ -3363,11 +3363,11 @@ theorems; none needs theorem unfolding (`docs/reports/coverage-mathlib-native.js
 caps, on Mathlib shard 0/50, 12,765 of 14,783 declarations replayed and 2,018 were capped, with
 zero uncovered declarations and zero replay rejections (`docs/reports/quotient-string-run.json`):
 no declaration stops at an uncovered step, and the remaining failures are resource limits. Init
-coverage is in section 10.23. A full Mathlib scan was estimated at about
+coverage is in section 10.19. A full Mathlib scan was estimated at about
 6.4 hours at default caps and about 120 hours at raised caps with three workers
 (`docs/reports/recorder-cost.json`).
 
-### 11.16 Literal Nat reductions
+### 11.12 Literal Nat reductions
 
 Lean v4.36.0 accelerates one unary and fourteen binary natural operations; the catalogue covers
 all fifteen (`docs/rules.md` section 7.1, which also states why each result is unique).
@@ -3388,10 +3388,10 @@ proof to identify the operand with its literal, where the kernel calls `whnf` on
 Congruence of definitional equality permits substitution of each certified equal literal in the
 primitive application, so the arithmetic relation on those literals gives a definitionally
 equal result for the original application. Rule rows for products grow as O(mn+1) for m by n
-digits; open question 9 remains open for large products
+digits; open question 6 remains open for large products
 (`docs/reports/nat-accelerations.json`).
 
-### 11.17 Recorder cost
+### 11.13 Recorder cost
 
 A diagnostic sample of capped Init and Mathlib units (`docs/reports/recorder-cost.json`) found
 that before reuse most rule rows were exact repeats of rows already in the certificate (mostly
@@ -3400,7 +3400,7 @@ and universe-scope traversals. Section 8.2 permits one provider for any number o
 ranked lookups, provided reuse returns the provider's actual rank. The recorder therefore keeps
 an operation cache for one kernel reconstruction hook, keyed by the ordered universe scope, arena
 handles and operation mode, whose entries are removed on rollback; the reduction shortcut
-requires a positive rank and a completed operation without a pending refusal. Section 10.20
+requires a positive rank and a completed operation without a pending refusal. Section 10.16
 describes the separate certificate-wide index of completed conclusions. No negative cache was
 added: the port's equal-head failure cache was almost never hit. On the paired sample these
 changes cut rule rows by 68.6% and instrumented emission time by 78.8%.
@@ -3414,7 +3414,7 @@ providers; letting a consumer discharge an `Inst(e,s,k)=out` lookup by checking 
 lookups and range checks have not been costed. The opt-in `recorder-metrics` feature reproduces
 these profiles (`docs/reports/recorder-profile.md`).
 
-### 11.18 Quotients, strings and intake widths
+### 11.14 Quotients, strings and intake widths
 
 **Intake widths.** Both public checkers call `vlean_cert::width` before replay or repacking. Wire
 identifiers in all six stores, and references to them, are bounded to 30 bits; ranks and numeric
@@ -3454,7 +3454,7 @@ Items a reviewer should verify for every AIR and every rule.
 1. **Field multiplicities.** Lookup counts are boolean and weighted, so keygen's per-bus height
    constraint bounds lookups below p. Provider multiplicities are free but forced to zero on
    invalid rows (section 8.2). For link's private permutation buses both counts are boolean
-   with weight one. This bounds provisions as well as demands (section 10.10).
+   with weight one. This bounds provisions as well as demands (section 10.6).
 2. **Booleans.** The backend does not constrain `enabled` flags. Every selector and flag is
    constrained boolean in the AIR.
 3. **Optional AIRs.** Every obligation is a lookup by the beneficiary. Every AIR that exposes
@@ -3479,7 +3479,7 @@ Items a reviewer should verify for every AIR and every rule.
    transitivity.
 10. **Hashing.** Tags distinguish the typed constructor inputs. The generic birthday estimate
     for forward hashing to eight BabyBear limbs is about 124 bits. Soundness requires binding
-    of the structured openings used by each circuit. Section 10.9 specifies the tagged, counted import fold and paths with free sibling digests.
+    of the structured openings used by each circuit. Section 10.5 specifies the tagged, counted import fold and paths with free sibling digests.
 11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
     For link, the parent compares the child's actual cached DAG commitment with the propagated
     K pair. A standalone link test performs that comparison itself. Check the
@@ -3509,15 +3509,14 @@ Items a reviewer should verify for every AIR and every rule.
     unconstrained and every multiplicity is zero. The test that the key keeps the interaction
     order protects completeness only. The kernel key stays within the recursion verifier's 256
     AIRs.
-16. **Adversarial coverage.** A new admission check in the port gets a case in section 11.14: a
+16. **Adversarial coverage.** A new admission check in the port gets a case in section 11.10: a
     declaration that only this check rejects, the lenient switch that skips it, and the reason
     each trusted checker gives for rejecting the resulting or forged certificate.
     For quotients, verify the pinned Eq block, the member template, and both
     axiom sets on admission. Import openings bind the same package and type.
     Each reduction must certify the constructor, the major position, the exact
     three constructor arguments, parameter conversion and the ordered tail.
-
-19. **Link and join for section 7** (section 10.9). Apply items 1–6, 10, 11 and 14; items 7–9,
+17. **Link and join for section 7** (section 10.5). Apply items 1–6, 10, 11 and 14; items 7–9,
     12 and 13 concern the kernel rules and descend through the pinned K key. Every
     opening and every fold uses the node tag, and every leaf the leaf tag. A double path
     feeds the same siblings and directions to both folds. Every export has its outer `CORE`
@@ -3531,7 +3530,7 @@ Items a reviewer should verify for every AIR and every rule.
     using the same recursive circuit and parameters. Compare J0 and J frames and the complete
     rebuilt VK to J, including the pre-hash. Fail key generation on any mismatch or repeated
     layer pre-hash. J's sub-circuit uses the J0 frame even when verifying a J child with the
-    committed J DAG. The depth is the saturating value of section 10.9, not a counter: check
+    committed J DAG. The depth is the saturating value of section 10.5, not a counter: check
     that it is 0 under J0, 1 over J0 children and 2 over J children, include a mixed-depth J
     pair in both orders and the terminal native depth, and check that a long chain of joins is
     accepted. The fill form of a link is not a soundness check (section 7.3). Negative tests:
@@ -3542,7 +3541,7 @@ Items a reviewer should verify for every AIR and every rule.
     that imports its own export, that try to close from the empty root.
 
 **Judgment boundaries.** The slot and judgment occurrence buses use the fixed and variable multiplicities
-of section 8.14.5. The two public AIRs retain their required positions.
+of section 8.14.4. The two public AIRs retain their required positions.
 Check the complete opening at both ends,
 including variable identity, support, universe offsets and authenticated slots.
 Audit all rank-zero providers and positive-rank export lookups. Compare each consuming rule with a local provider and the identical imported conclusion. Verify the junction of equal openings uses the same catalog and preserves both sides’ slot witnesses. Exercise both
@@ -3555,31 +3554,29 @@ the initial E basis. Audit the conditional verifier separately with a closed
 prior proof and an explicitly interpreted declaration-only assumption tree.
 A theorem membership path alone cannot certify other leaves in the layout.
 
-## 14. Open questions and risks
+## 13. Open questions and risks
 
-Numbers are stable; closed questions are removed without renumbering.
-
-3. **Cost of boundary hashing.** Every batch re-hashes the types of the constants it imports. If
+1. **Cost of boundary hashing.** Every batch re-hashes the types of the constants it imports. If
    this dominates, options are larger batches or the serialised-stream hash of 6.2.
-4. **Rows per batch and number of batches for Mathlib.** Unknown, as are Mathlib's fraction of
+2. **Rows per batch and number of batches for Mathlib.** Unknown, as are Mathlib's fraction of
    oversized units and its peak recorder RAM.
-5. **Recursion cost.** Measured on the CPU engine (section 10.3, item 7). Open: the cost on the
+3. **Recursion cost.** Measured on the CPU engine (section 10.3, item 7). Open: the cost on the
    GPU engine and with arity above two (join-for-link is at the internal preset's height limit
    with two children).
-7. **Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If
+4. **Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If
    the absence of a transitivity rule makes certificates much larger, a restricted rule needs
    design. Resource-capped cases do not establish whether transitivity would reduce their size.
-8. **Identifier order versus a depth attribute** for acyclicity of the expression store. The
+5. **Identifier order versus a depth attribute** for acyclicity of the expression store. The
    current scheme (section 8.4) orders identifiers. A depth attribute would allow identifiers that
    are plain row indices and compare a smaller value, at the price of a cap on term depth.
-9. **Very large Nat literals.** Lean allows numerals up to 128 MB. Schoolbook multiplication is
+6. **Very large Nat literals.** Lean allows numerals up to 128 MB. Schoolbook multiplication is
    quadratic in rows. A size cap or a better certificate may be needed. Relatedly, the reference
    checker's String replay (`vlean-refcheck/src/ranked/string.rs`) finds each scalar with
    `chars().nth(i)`, quadratic in the literal length; the longest literal of the pinned Init
    export has 230 scalars.
-10. **Canonicity of derived data.** Section 8.9 requires soundness for any prover but canonicity
+7. **Canonicity of derived data.** Section 8.9 requires soundness for any prover but canonicity
     only for an honest one. Whether stricter determinism is worth negative facts is undecided.
-11. **Kernel keys and Lean toolchains.** Deferred by the user (decision 82): every entry of a
+8. **Kernel keys and Lean toolchains.** Deferred by the user (decision 82): every entry of a
     tree is assumed to be checked by the same kernel key.
     - The proof system has no notion of toolchain. The kernel key is fixed by the rule
       catalogue, the hashing specification and the primitive addresses pinned in K's
@@ -3601,11 +3598,11 @@ Numbers are stable; closed questions are removed without renumbering.
       entry, propagated like axiom sets, needed only if a verifier must distrust one kernel
       version for some theorems of a tree and not others. (B) was recommended, to be designed
       when a second kernel key first exists, with no change to the leaf.
-12. **Whether block members should bind their derived info in the address** instead of in the leaf.
-18. **Adversarial coverage of inductive admission.** The forgeries that section 11.14 lists as
+9. **Whether block members should bind their derived info in the address** instead of in the leaf.
+10. **Adversarial coverage of inductive admission.** The forgeries that section 11.10 lists as
     not built remain open. Four exported recursors with wrong counts or K flag yield accepted
     certificates that certify the kernel's recursor instead of the exported one.
-20. **Binding of structured Poseidon2 openings.** Binding is assumed for completed openings
+11. **Binding of structured Poseidon2 openings.** Binding is assumed for completed openings
     under the actual checks (`docs/hashing.md` sections 3 and 4.1); the domain counts give no
     independent concrete security estimate, and neither estimate below is an end-to-end
     measurement.
@@ -3636,30 +3633,30 @@ Numbers are stable; closed questions are removed without renumbering.
     in the interpretation of section 7.2. The owner accepted the inline layout
     (decision 87). Moving the six non-length fields into a metadata payload
     block would cost one additional permutation per info.
-21. **Open points of the accumulator of section 7.**
+12. **Open points of the accumulator of section 7.**
     - The drafting choices of row 73 and of the circuit-layout, test, planning and publication
       choices that the user has not accepted; the user wants to revisit them (decision 85).
     - Whether one join may combine Rearrange and Replace.
-23. **Knowledge soundness of unbounded recursive composition.** Justify layer 1 of section
+13. **Knowledge soundness of unbounded recursive composition.** Justify layer 1 of section
     5.3 for the pinned STARK and recursion verifier, including efficient extraction of the
     whole proof tree and witnesses and the accumulated knowledge error. Reusing the same
     proof at both child positions can double the fully expanded tree in one join. The
     bound must cover extraction with shared references as in sections 5.3 and 7.4. A per-proof
     soundness estimate alone does not establish this assumption for decision 74.
-24. **Single-store realization across mixed interfaces.** Decision 52 allows two
+14. **Single-store realization across mixed interfaces.** Decision 52 allows two
     valid nested-recursor interfaces at one address to use different universe
     spellings. Can every abstract derivation using both be realized by one
     executable certificate admitting the same declaration core? Section 8.14.3
     establishes realization for cuts of one recorded derivation and for compatible
     slot witnesses. Its soundness induction uses the local witnesses of each piece.
-25. **Binder and beta witness granularity.** The native kernel can instantiate a
+15. **Binder and beta witness granularity.** The native kernel can instantiate a
     whole telescope together. The current catalogue checks a substitution and
     a typing or reduction at each binder; for unit 22756, 119,677 of 204,256
     rows are inst-app alone. A proposal for multi-binder instantiation or
     multi-argument beta should quantify the gain on long telescopes, specify
     the simultaneous substitution judgment and justify its relation to the
     existing rules before requesting a key change.
-26. **Recorder comparison-order exceptions.** Should the recorder reproduce
+16. **Recorder comparison-order exceptions.** Should the recorder reproduce
     native ordering even when a shorter checked witness or the one-sided
     reduction rule changes its route? Decision 103 lists the current
     exceptions (section 11.3); they preserve the catalogue, acceptance and
@@ -3677,7 +3674,7 @@ others are drafting choices and can be revisited without that care.
 | 2 | Identity of constants | Address binding the Lean name and the whole definition DAG (names of every mentioned constant included); no uniqueness of names across a tree | User |
 | 3 | Composition | Relocatable kernel proofs, linked afterwards | User |
 | 4 | Cold path | Pure custom AIRs, including inductive admission; OpenVM only for the proof system and recursion | User |
-| 6 | Theorem address | Statement only; theorems opaque. All 739,452 declarations of pinned Mathlib check with theorems opaque (section 11.15) | User |
+| 6 | Theorem address | Statement only; theorems opaque. All 739,452 declarations of pinned Mathlib check with theorems opaque (section 11.11) | User |
 | 7 | Binders | Typed, levelled free variables; no contexts, no shifting | User |
 | 8 | Fact buses | Several rule AIRs provide on one judgment bus, with the argument of 8.2 | User |
 | 9 | Expression hash | Merkle-DAG digest per node | User |
@@ -3704,7 +3701,7 @@ others are drafting choices and can be revisited without that care.
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). With one AIR per rule K had 313 AIRs, above the recursion verifier's limit of 256 | User |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 in `rust-toolchain.toml` and the workspace `rust-version`; the dependency pins declare older minimum versions and build unchanged (Appendix D) | User |
 | 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules | Draft |
-| 52 | Nested block encoding | The block address is that of `docs/hashing.md` section 5.2 over the original types and constructor specs only; members are the original types, constructors and recursors, and the auxiliary recursors continue the recursor index after the types (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.13). Left open by the user ("leave it open, but assume for now it's fine"): a root built on it is provisional until the user confirms | Draft; left open by the user |
+| 52 | Nested block encoding | The block address is that of `docs/hashing.md` section 5.2 over the original types and constructor specs only; members are the original types, constructors and recursors, and the auxiliary recursors continue the recursor index after the types (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.9). Left open by the user ("leave it open, but assume for now it's fine"): a root built on it is provisional until the user confirms | Draft; left open by the user |
 | 53 | Certificate version | Certificates carry no version; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User |
 | 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged, not that a derivation be unique, so the circuit does not reject duplicate rows or duplicate admission chains. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User |
 | 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations | User |
@@ -3714,15 +3711,15 @@ others are drafting choices and can be revisited without that care.
 | 69 | Initial root | A proof exposes an initial and a final root, and arbitrary initial roots are supported | User |
 | 71 | One plain tree | One kind of tagged binary tree of free shape holds the proved entries; a library is a subtree. An address-keyed map is not needed for soundness, and with a plain tree a new version of a library contains the old one as a subtree | User |
 | 72 | Composition by subtree replacement | From A → B and C → D with A the root of a subtree of D, derive C → F with B in place of A; replacing the whole tree is the special case. A rearrangement rule rebuilds a tree from digests that open to the old one, for deduplication and rebalancing; pruning is allowed because checking for it would cost extra logic. Goal: core Lean infrastructure in which proofs made by others are appended without coordinating placement | User |
-| 73 | Details of section 7 and section 10.9 | The leaf keeps the `LEAF` tag with a zero packed field. Openings and replacement paths have 0 to 256 levels. A link hangs a batch's canonical export tree at one anchor, in an append form node(d, X) or a fill form X; the fill form is not gated on an empty anchor, because filling over a subtree is pruning. A library's subtree is the canonical tree over its batch export trees. A join has one mode: Replace with one or two children (left the tree being edited, right the replacement), or Rearrange on the after root of one child, with the empty constant allowed as an item. The two join tables take the reserved positions 42 and 44 | Draft (see row 85) |
-| 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (encoding in section 10.9) | User |
+| 73 | Details of section 7 and section 10.5 | The leaf keeps the `LEAF` tag with a zero packed field. Openings and replacement paths have 0 to 256 levels. A link hangs a batch's canonical export tree at one anchor, in an append form node(d, X) or a fill form X; the fill form is not gated on an empty anchor, because filling over a subtree is pruning. A library's subtree is the canonical tree over its batch export trees. A join has one mode: Replace with one or two children (left the tree being edited, right the replacement), or Rearrange on the after root of one child, with the empty constant allowed as an item. The two join tables take the reserved positions 42 and 44 | Draft (see row 85) |
+| 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (encoding in section 10.5) | User |
 | 75 | Accumulator node in sponge form | P(P(H(83), left), right). The earlier compress(H(83), compress(l, r)) does not bind two freely chosen children: since the permutation is invertible, any honest inner digest has other preimages (l′, r′), which Rearrange would accept as children | User |
 | 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. Judge the triples in a common declaration environment: the verifier supplies the theorem statement, K's admission supplies its proof, and the proof's dependencies count against its axiom bound. A conditional verifier authenticates its complete assumption tree (section 7.6) | User |
-| 82 | Kernel key sets deferred | One kernel verifying key per proof tree: every entry is assumed to be checked by the same kernel. Sets of kernel keys (question 11) are left to the future | User |
+| 82 | Kernel key sets deferred | One kernel verifying key per proof tree: every entry is assumed to be checked by the same kernel. Sets of kernel keys (question 8) are left to the future | User |
 | 83 | Sponge form for every hash | Every object hash of `docs/hashing.md` and K's boundary (the import fold, the export tree and the core) use sponge form: the header is the initial carried half and each payload item is absorbed in turn, as the accumulator node does (row 75) | User |
 | 84 | `Init` root in strict mode | The final accumulator of an `Init` run contains only proven declarations: no premises, before root `E` | User |
 | 85 | Status of rows 73, 76 and 78 to 81 | The 256-level cap of circuit paths and the absence of a convention for the before root of a library with several dependencies are accepted. The other drafting choices of these rows (rows 76 and 78 to 81, on circuit layouts, test execution, planning and publication, which are removed from this log because the code shows them) are acceptable for now and stay unresolved: the user wants to revisit them | User |
-| 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost, accepting the local-opening estimate of question 20 under the scoped assumption of section 7.4(c) | User |
+| 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost, accepting the local-opening estimate of question 11 under the scoped assumption of section 7.4(c) | User |
 | 88 | Greedy admission batches | Allocate batches greedily over the dependency DAG: a declaration goes into a batch once everything it depends on is in batches, with no fixed order; several inductive declarations may share a batch | User |
 | 90 | Reuse derived conclusions throughout a certificate | Every rule application is deduplicated: a rule row provides its conclusion to any number of consumers | User |
 | 92 | Judgment entries | A derivation too large for one batch is split: a batch exports intermediate judgments as accumulator entries that later batches import, and they can be forgotten once the full check is done (section 8.14) | User |
@@ -3732,7 +3729,7 @@ others are drafting choices and can be revisited without that care.
 | 98 | Structural result support | No explicit support-containment check in K or replay: for valid imports, inclusion follows from catalog derivability | Draft, awaiting owner acknowledgment |
 | 101 | Recorder work | The number of rows should be comparable with the number of steps of the Lean kernel | User |
 | 102 | Equality emission order | Emission follows the kernel's order of comparison. Recorder only; it does not change what is checked | Draft |
-| 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 26) | Draft, pending owner confirmation |
+| 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
 
 ### A.2 Alternatives that were offered and not chosen
 
@@ -3744,7 +3741,7 @@ others are drafting choices and can be revisited without that care.
 | 6 | Theorem address includes the proof term. | Every proof term would be hashed in-circuit, and a verifier would need the proof to recompute an address. |
 | 7 | Explicit contexts with pure de Bruijn indices (needs shifting tables and weakening rules); closures with an environment machine (diverges from the reference kernel). | Typed, levelled free variables give context-free, globally memoised judgments. |
 | 8 | One wide AIR per judgment; a registry AIR per judgment matched to rule rows over a permutation bus. | Both conform to the documented single-table convention, but cost wide rows or an extra row and two interactions per fact. |
-| 9 | A sponge over a canonical serialisation of the term (about five times fewer permutations). | Needs a serialisation spec and a decoder AIR. Kept as a fallback if hashing dominates (open question 3). |
+| 9 | A sponge over a canonical serialisation of the term (about five times fewer permutations). | Needs a serialisation spec and a decoder AIR. Kept as a fallback if hashing dominates (open question 1). |
 | 10 | An environment-wide axiom digest in the public values; no tracking at all. | The user wants per-declaration axiom sets, with the union logic kept cheap: skip when the two sets are the same, and keep the merge tables in optional AIRs. |
 | 11 | Hand-written AIRs for every rule group. | More plumbing and more surface for soundness bugs; the catalog would be documented separately from the code. |
 | 12 | Planning the root layer around OpenVM's BN254 config and the Halo2/KZG static verifier from the start. | Deferred. The EVM wrapper stays optional and must not constrain the design now. |
@@ -3942,9 +3939,9 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 |---|---|
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, Appendix A rows 38 and 52) | left open by the user, assumed meanwhile (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | parameters; circuit paths have 0 to 256 levels (section 7.1) |
-| Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
-| Library batch budgets and padded-cell planning beyond `Init` | open (section 14, question 4) |
+| Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
+| Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
 | Full `Init` proof | not yet run; the full-export planning numbers are estimates |
-| Cryptographic assessments | section 14, questions 20 and 23 |
+| Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
 | Licence, CI, and repository conventions | the user |
