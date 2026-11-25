@@ -18,6 +18,21 @@ impl Metadata {
 
     pub fn observe(&mut self, line: &Line) -> Result<(), &'static str> {
         let contains = |id| self.wrapped.contains(&id) || self.nested.contains(&id);
+        if line.mdata.is_some()
+            && (line.ie.is_none()
+                || line.bvar.is_some()
+                || line.sort.is_some()
+                || line.const_.is_some()
+                || line.app.is_some()
+                || line.lam.is_some()
+                || line.forall_e.is_some()
+                || line.let_e.is_some()
+                || line.proj.is_some()
+                || line.nat_val.is_some()
+                || line.str_val.is_some())
+        {
+            return Err("ambiguous metadata expression");
+        }
         if let Some(id) = line.ie {
             if line.let_e.as_ref().is_some_and(|l| l.nondep) {
                 return Err("noncanonical let nondep flag");
