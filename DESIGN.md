@@ -916,7 +916,7 @@ needs care:
 
 | Store | Contents |
 |---|---|
-| Expression | node kind and up to three fields; split into nullary, binary, and ternary AIRs. Kinds: bound variable, free variable, sort, constant (a slot and a level list), application, lambda, pi, let, projection, Nat literal, String literal |
+| Expression | node kind and up to three fields; split by arity tag (0 through 3). Kinds: bound variable, free variable, sort, constant (a slot and a level list), application, lambda, pi, let, projection, Nat literal, String literal |
 | Level | universe level nodes |
 | Arrays | immutable arrays of expressions or levels with indexed lookup: substitutions, argument spines, telescopes, level lists |
 | Nat | naturals as limb arrays, with a one-row fast path for small values |
@@ -2451,8 +2451,8 @@ and K proving, recursive stages use a 10 GiB limit, and planning and execution r
 above physical machine memory.
 
 The default build targets the host CPU. Its binaries require those CPU features,
-but proofs verify across native and portable builds. Only producers reuse join
-keys across jobs. The native verifier and the final publication check each derive
+and proofs verify across native and portable builds. A join worker reuses its
+locally generated child keys for proof decoding and validation. The native verifier and the final publication check each derive
 the expected keys independently. Kernel lookup requests on each bus are ordered
 by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
@@ -3023,8 +3023,8 @@ section 8.3. Optional judgment premises use a constrained comparison of the actu
 
 Identifiers, ranks, and naturals are 28-bit. The gated split reconstructs
 lo + 2^16 hi and looks up each limb under the same gate on its own bus.
-Range16 supplies the low limb. Range12 must supply exactly 0 through 4095:
-its first value is zero, each transition adds one, and its last value is 4095.
+Range16 supplies the low limb. Range12 must supply exactly 0 through 4095.
+Its first value is zero, each transition adds one, and its last value is 4095.
 The trace-height bound precludes field wraparound. The resulting bounds also keep differences away from BabyBear wraparound. Expression, level, and
 array store edges decrease within their own identifier spaces. The expression store has four
 providers, one per arity, using `seq * 4 + tag`. The level, array, slot, and axiom-set store
@@ -3466,9 +3466,10 @@ interpreted declaration-only assumption tree.
     exceptions (section 11.3); they preserve the catalogue, acceptance and
     keys. Owner confirmation of the long-term preference remains open.
 
-17. **Product-step maxima.** Both comparisons keep two branches because the digit
-    count plus one can reach 2^28 and the second comparison consumes the first
-    result. Can the single-check form be justified over that domain?
+17. **Product-step maxima.** Both comparisons keep two branches: the first can
+    receive a digit count plus one equal to 2^28, and its result feeds the second.
+    The single-check encoding tests the same field difference on each branch even
+    at that boundary. Is the saving on this cold rule worth a key change?
     [Gadget analysis](docs/reports/proof-optimization/README.md#reviews-and-equivalence-checks)
 18. **Rule fusion.** Options include inlining `inst-skip` into `inst-app`,
     fusing `red-app` with the first premise of `red-trans`, and placing a fresh
@@ -3548,7 +3549,7 @@ others are drafting choices and can be revisited without that care.
 | 102 | Equality emission order | Emission follows the kernel's order of comparison. Recorder only; it does not change what is checked | Draft |
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
 | 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). This revises the single-table choice and saves one lookup per 28-bit check. | Coordinator |
-| 105 | Expression store slots | APP, LAM and PI share child checks inside one store AIR (§8.4). The owner approves this sharing when asked. Decision 49 continues to reserve separate slots for each selector-group member. | Coordinator |
+| 105 | Expression store slots | APP, LAM and PI share child checks inside one store AIR (§8.4). This sharing has the owner's explicit approval. Decision 49 continues to reserve separate slots for each selector-group member. | Coordinator |
 
 ### A.2 Alternatives that were offered and not chosen
 
