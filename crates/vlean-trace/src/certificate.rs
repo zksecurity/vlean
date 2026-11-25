@@ -876,6 +876,7 @@ impl<'a> Materializer<'a> {
             if admitted.is_some()
                 && kind == c::SlotKind::Inductive
                 && c::name_has_macro_scopes(&name_components)
+                && !matches!(self.env.store.node(c.ty), KExpr::Sort(_))
             {
                 return error("macro-scoped inductive name");
             }

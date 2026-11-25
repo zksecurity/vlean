@@ -676,6 +676,7 @@ pub fn add_inductive(
     for c in types.iter().chain(&ctors).chain(&recs) {
         if matches!(c.kind, ConstKind::Induct { .. })
             && nested::has_macro_scopes(&env.names, c.name)
+            && !matches!(env.store.node(c.ty), ExprNode::Sort(_))
         {
             return err("macro-scoped inductive name");
         }

@@ -472,18 +472,19 @@ fn admission_excludes_the_nested_root_component() {
 }
 
 #[test]
-fn inductive_admission_excludes_macro_scoped_names() {
+fn macro_scoped_inductives_require_a_sort_as_the_declared_type() {
     use vlean_cert::NameComponent::{Num, Str};
     let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
     let original = emit(source, &["Box", "Box.mk", "Box.rec"]);
     let m = Mutations::new();
+    let empty = emit(INDUCTIVES, &["Empty", "Empty.rec"]);
     let namespace = |suffix: &[vlean_cert::NameComponent]| {
         let mut name = vec![Str("Box".into()), Str("_@".into()), Str("Module".into())];
         name.extend_from_slice(suffix);
         name
     };
     let long_numeral = Num("22300745198530623141535718272648361505980416".into());
-    for (name, allowed) in [
+    for (name, unscoped) in [
         (namespace(&[Str("_hyg".into())]), false),
         (
             namespace(&[Str("_hyg".into()), Num("1".into()), long_numeral.clone()]),
@@ -496,33 +497,35 @@ fn inductive_admission_excludes_macro_scoped_names() {
         (namespace(&[Str("_hyh".into()), long_numeral.clone()]), true),
         (vec![long_numeral], true),
     ] {
-        let mut cert = original.clone();
-        for row in &mut cert.slots.rows {
-            let parts = &mut row.node.name_components;
-            if parts.first() != Some(&Str("Box".into())) {
-                continue;
+        for (source, owner, sort) in [(&original, "Box", false), (&empty, "Empty", true)] {
+            let mut cert = source.clone();
+            for row in &mut cert.slots.rows {
+                let parts = &mut row.node.name_components;
+                if parts.first() != Some(&Str(owner.into())) {
+                    continue;
+                }
+                parts.splice(..1, name.clone());
+                let hash = parts.iter().fold(hash::name_anon(), |p, part| match part {
+                    Str(s) => hash::name_str(&p, s).unwrap(),
+                    Num(n) => hash::name_num(&p, n).unwrap(),
+                });
+                row.node.name = hash::to_u32s(&hash);
             }
-            parts.splice(..1, name.clone());
-            let hash = parts.iter().fold(hash::name_anon(), |p, part| match part {
-                Str(s) => hash::name_str(&p, s).unwrap(),
-                Num(n) => hash::name_num(&p, n).unwrap(),
-            });
-            row.node.name = hash::to_u32s(&hash);
-        }
-        cert.rules.retain(|r| r.rule != "digest");
-        if allowed {
-            vlean_refcheck::check(&cert).unwrap();
-            m.honest(&cert);
-        } else {
-            assert!(vlean_refcheck::check(&cert)
-                .unwrap_err()
-                .to_string()
-                .contains("macro-scoped inductive name"));
-            m.reject(
-                &m.traces(&cert),
-                nested::Expect::Air("slot-store"),
-                "macro-scoped inductive",
-            );
+            cert.rules.retain(|r| r.rule != "digest");
+            if unscoped || sort {
+                vlean_refcheck::check(&cert).unwrap();
+                m.honest(&cert);
+            } else {
+                assert!(vlean_refcheck::check(&cert)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("macro-scoped inductive name"));
+                m.reject(
+                    &m.traces(&cert),
+                    nested::Expect::Air("slot-store"),
+                    "macro-scoped inductive",
+                );
+            }
         }
     }
 }

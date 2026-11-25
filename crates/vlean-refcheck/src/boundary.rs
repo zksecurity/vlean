@@ -129,7 +129,11 @@ impl Boundary {
                 )?;
                 require(
                     slot.kind != vlean_cert::SlotKind::Inductive
-                        || !vlean_cert::name_has_macro_scopes(&slot.name_components),
+                        || !vlean_cert::name_has_macro_scopes(&slot.name_components)
+                        || matches!(
+                            stores.expressions.get(slot.ty)?.node,
+                            vlean_cert::ExprNode::Sort { .. }
+                        ),
                     "macro-scoped inductive name",
                 )?;
                 let mut name = hash::name_anon();

@@ -308,7 +308,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
 | Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | A custom prelude can define a different constant at a reserved name in Lean. K excludes such environments. Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
-| K opens admitted names and restricts the names of constructors copied during nested translation (section 8.10). | Lean permits standalone declarations rooted at `_nested` and some constructor suffixes that K excludes. K requires nonanonymous inductive names without terminal macro scopes. A nested container's constructors must be immediate children of their type. String suffixes containing an underscore must end in something other than an ASCII digit. These restrictions keep generated auxiliary type, constructor and recursor names distinct. Ordinary constructor admission permits private and independently named constructors. |
+| K opens admitted names and restricts the names of constructors copied during nested translation (section 8.10). | Lean permits standalone declarations rooted at `_nested` and some constructor suffixes that K excludes. K requires nonanonymous inductive names. A macro-scoped inductive name requires a literal sort as its declared type. A nested container's constructors must be immediate children of their type. String suffixes containing an underscore must end in something other than an ASCII digit. These restrictions keep generated auxiliary type, constructor and recursor names distinct. Ordinary constructor admission permits private and independently named constructors. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
@@ -1238,8 +1238,10 @@ Lean also rejects any constant or projection owner rooted at `_nested` in an
 inductive type or constructor type. K excludes that root component at every
 slot admission, including private members, so no leaf can introduce such a
 reference. Lean allows the standalone declaration itself. K requires nonanonymous
-inductive names to keep temporary types inside that namespace. It also excludes inductive
-names for which Lean’s `Name.hasMacroScopes` holds. Lean’s `appendIndexAfter`
+inductive names to keep temporary types inside that namespace. An inductive name for which Lean’s `Name.hasMacroScopes` holds is allowed only
+when its declared type is a sort. Such a type has no parameter binders. Since
+mutual members share a parameter count, no member of its block can trigger
+nested specialization. Lean’s `appendIndexAfter`
 modifies the base of a scoped name and then reconstructs its scope components.
 On an unscoped container, the generated name always ends in a string
 `…_<index>`. A numeral-ending container gains a new string component `_<index>`. At a nested site

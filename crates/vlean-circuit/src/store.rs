@@ -393,7 +393,8 @@ pub(crate) fn slot_air() -> Spec {
     let ind = s.is_zero(&adm, slot.kind.clone() - c(IND));
     let scoped = s.flag(&adm, "macro-scoped");
     let inductive = s.and(adm.clone(), ind.clone());
-    s.eq(inductive, scoped.clone(), c(0));
+    let scoped_inductive = s.and(inductive, scoped.clone());
+    s.eq(scoped_inductive, ty.kind, c(SORT));
     s.eq(anon.clone(), ind, c(0));
     s.digest_eq(
         &anon,
