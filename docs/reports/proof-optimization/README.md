@@ -249,3 +249,11 @@ The enabled inductive, nested, judgment-boundary, literal, quotient, string and 
 The production split workflow also verified four K proofs and four recursive nodes from the empty before-root. The six pair reports are retained verbatim. Review follow-ups are 6a7f043 (bounded maxima), ed75903 (Range12), 2dd6d74 (record reuse) and 1d2275c (binary expressions). Appendix A rows 107 and 108 use the requested coordinator attribution. The specification review's suggestion to change the attribution of row 108 conflicts with that instruction.
 
 The existing `vlean-circuit --example replay` AIR debugger evaluated every local equation and checked the bus multisets of both revisions on the same nine certificates. The import-chain and export-root field limbs matched on all nine. The sample includes both Init files, the inductive control, both ordinary PhaseA batches and all four certificates from the judgment-split workflow. [Verified public commitments](kernel-public-values.tsv).
+
+### Final release suite and retained files
+
+The isolated `cargo test --locked --release --workspace` run completed in 687.90 s. Across 53 test targets, **506 passed, 0 failed, 7 were ignored**. The production judgment-piece and split-workflow tests also passed in their separate runs above. The other five ignored cases are the two G7 census tests, the pinned Init address comparison, the external-input link measurement and the spike's large rank-cycle exercise.
+
+An earlier workspace attempt stopped at the historical stock link AIR 19 inventory assertion (actual 57/78/101, expected 57/78/100). Range12 is a required K AIR, so the recursive ProofShapeAir adds one child-presence equation. The generated L inventory and layer pins already included it. Commit 6b125ee updates the test and its documented total. The focused inventory test passed before the full rerun.
+
+The worktree's `target/` occupied 5.0 GiB after the run. Disposable Phase D artifacts are `target/phase-d-*`, including the archived baseline, its build, timing directories, serialized keys and test logs, plus `target/g-run/g3/phase-a-workflow-3511960-0` from the separate split-workflow proof. The committed reports contain the measurements, pins, reviews and public commitments. The three deferred fusions and the available layout estimates are in ROADMAP Phase D.
