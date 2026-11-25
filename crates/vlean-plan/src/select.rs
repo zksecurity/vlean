@@ -743,6 +743,8 @@ pub fn plan(
 pub struct Selection {
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
+    pub isolated: HashSet<usize>,
+    pub failed: HashSet<usize>,
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
@@ -923,6 +925,12 @@ fn select(
                     && (r == "over budget"
                         || (selection.record_rows.is_some() && r == "resource-limit")))
             })
+            .or_else(|| {
+                selection
+                    .failed
+                    .contains(&u.index)
+                    .then(|| "reproducible singleton K proof failure".into())
+            })
             .or_else(|| outside.then(|| "outside selection".into()))
             .or_else(|| {
                 (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
@@ -1026,7 +1034,10 @@ fn select(
     // extensions neither publish imports nor consume a singleton's checked result.
     let mut measured = HashMap::new();
     let groups = if let Some(src) = source.as_mut() {
-        let mut probe = |group: &[usize], confirmed: usize| {
+        let mut probe = |proposal: &[usize], confirmed: usize| {
+            let mut ordered = proposal.to_vec();
+            ordered.sort_unstable();
+            let group = ordered.as_slice();
             let boundary = if let [i] = group {
                 singletons
                     .get(i)
@@ -1037,20 +1048,28 @@ fn select(
             };
             let work = boundary.1;
             if confirmed != 0 {
-                measured.remove(&group[..confirmed]);
+                let mut previous = proposal[..confirmed].to_vec();
+                previous.sort_unstable();
+                measured.remove(&previous);
             }
             measured.insert(group.to_vec(), boundary);
             Ok(work)
         };
         let mut groups = vec![];
         for range in selected.chunk_by(|a, b| {
-            !splits.contains_key(&units[*a].index) && !splits.contains_key(&units[*b].index)
+            [a, b].iter().all(|i| {
+                !splits.contains_key(&units[**i].index)
+                    && !selection.isolated.contains(&units[**i].index)
+            })
         }) {
             if range.len() == 1 && splits.contains_key(&units[range[0]].index) {
                 groups.push(range.to_vec());
             } else {
                 groups.extend(pack(&units, range, budget, Some(&mut probe))?);
             }
+        }
+        for group in &mut groups {
+            group.sort_unstable();
         }
         groups
     } else {

@@ -70,6 +70,11 @@ fn base_manifest(doc: &Document) -> Result<Manifest> {
         subtrees: vec![],
     })
 }
+#[derive(Default, Deserialize, Serialize)]
+struct Recovery {
+    isolated: std::collections::HashSet<usize>,
+    failed: std::collections::HashSet<usize>,
+}
 pub fn prepare_worker(input: &Path, run: &Path, stage: &str) -> Result<()> {
     let config: Binding = read(&run.join("binding.json"))?;
     pipeline::check_scope(&pipeline::scope_directory()?, config.memory_mib)?;
@@ -87,13 +92,23 @@ pub fn prepare_worker(input: &Path, run: &Path, stage: &str) -> Result<()> {
             let cores = a.entries.keys().map(h::to_u32s).collect();
             vlean_coverage::record(input, &run.join("units.ndjson"), &records, 1 << 20, &cores)?;
         }
-        "plan" => {
-            let plan = crate::plan(
+        "plan" | "recover-plan" => {
+            let recovery: Recovery = if stage == "recover-plan" {
+                read(&run.join("recovery.json"))?
+            } else {
+                Recovery::default()
+            };
+            let plan = crate::plan_selected(
                 input,
                 &crate::records(&[records])?,
                 budget,
                 crate::Mode::Strict,
                 Some(&base),
+                &crate::Selection {
+                    isolated: recovery.isolated,
+                    failed: recovery.failed,
+                    ..Default::default()
+                },
             )?;
             ensure!(
                 plan.assumed.is_empty(),
@@ -222,38 +237,78 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     }
     cache("record", "records.ndjson")?;
     cache("plan", "plan.json")?;
-    let p = pipeline::load(work)?;
     let export = Export::read(BufReader::new(File::open(input)?))?;
-    ensure!(
-        p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
-        "initial root differs from strict plan"
-    );
-    let clean = p.inventory.excluded.is_empty();
-    if clean {
-        let list = publication::after_list(&p.manifest, &export, Some(&base))?;
+    let mut recovery = Recovery::default();
+    loop {
+        let p = pipeline::load(work)?;
+        ensure!(
+            p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
+            "initial root differs from strict plan"
+        );
+        let clean = p.inventory.excluded.is_empty();
+        let list = clean
+            .then(|| publication::after_list(&p.manifest, &export, Some(&base)))
+            .transpose()?;
         if pinned {
             let old = Document::load(&after)?;
             ensure!(
-                old.kind == Kind::List && old.after == list.after,
-                "planned after root changed"
+                old.kind == Kind::List && list.as_ref().is_some_and(|d| d.after == old.after),
+                "pinned plan changed"
             );
-        } else {
+        }
+        if let Some(out) = output {
+            if p.batches.is_empty() || (!clean && !partial) {
+                return Ok((p, false));
+            }
+            if let Err(error) = pipeline::execute_locked(&exe, input, work) {
+                let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
+                    return Err(error);
+                };
+                if pinned {
+                    return Err(error);
+                }
+                let indices = &p.batches[i].indices;
+                if indices.len() == 1 {
+                    // A fresh retry of the isolated witness must fail in K too. Signals,
+                    // cgroup failures and I/O never qualify as declaration failures.
+                    match pipeline::scoped(&exe, input, work, "kernel", i, budget.memory_mib) {
+                        Ok(()) => continue,
+                        Err(e) if e.is::<pipeline::KernelFailure>() => {
+                            ensure!(
+                                recovery.failed.insert(indices[0]),
+                                "failed unit was selected again"
+                            );
+                        }
+                        Err(e) => return Err(e),
+                    }
+                } else {
+                    recovery.isolated.extend(indices);
+                }
+                write(&work.join("recovery.json"), &recovery)?;
+                pipeline::scoped(&exe, input, work, "recover-plan", 0, budget.memory_mib)?;
+                pipeline::publish(&work.join("plan.sha256"), |w| {
+                    Ok(io::Write::write_all(
+                        w,
+                        checksum(&work.join("plan.json"))?.as_bytes(),
+                    )?)
+                })?;
+                continue;
+            }
+            // Publish last: an error must preserve an existing -o file.
+            if !pinned {
+                if let Some(list) = list {
+                    list.save(&after)?;
+                }
+            }
+            publication::write_publication(
+                &p.manifest,
+                &fs::read(work.join("final.proof"))?,
+                &export,
+                out,
+            )?;
+        } else if let Some(list) = list {
             list.save(&after)?;
         }
-    } else {
-        ensure!(!pinned, "pinned plan contains exclusions");
+        return Ok((p, true));
     }
-    if let Some(out) = output {
-        if p.batches.is_empty() || (!clean && !partial) {
-            return Ok((p, false));
-        }
-        pipeline::execute_locked(&exe, input, work)?;
-        publication::write_publication(
-            &p.manifest,
-            &fs::read(work.join("final.proof"))?,
-            &export,
-            out,
-        )?;
-    }
-    Ok((p, true))
 }

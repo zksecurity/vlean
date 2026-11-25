@@ -143,6 +143,7 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
+    let worker = matches!(cli.command, Command::Worker { .. });
     let (prereq, verify) = match &cli.command {
         Command::Plan(p) | Command::Prove { planning: p, .. } => (
             inputs(std::iter::once(&p.export).chain(&p.initial).chain(&p.base)),
@@ -199,7 +200,9 @@ fn main() -> ExitCode {
                     }
                 )
             }
-            if e.is::<vlean_cli::StartupError>() {
+            if e.is::<vlean_plan::pipeline::KernelFailure>() && worker {
+                vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
+            } else if e.is::<vlean_cli::StartupError>() {
                 2.into()
             } else {
                 1.into()
@@ -221,7 +224,7 @@ fn run(cli: Cli) -> Result<()> {
             stage,
             index,
         } => {
-            if matches!(stage.as_str(), "record" | "plan") {
+            if matches!(stage.as_str(), "record" | "plan" | "recover-plan") {
                 vlean_plan::workflow::prepare_worker(&input, &run, &stage)?;
             } else {
                 vlean_plan::pipeline::timed_worker(&input, &run, &stage, index)?;

@@ -383,7 +383,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                                 .is_some_and(|v| v == &b),
                         "K public commitments"
                     );
-                    stark(&vk, x)
+                    stark(&vk, x).wrap_err(KernelFailure(i))
                 },
                 || {
                     let cert = read_cert(&path(&plan, run, "certificate", i)?)?;
@@ -393,7 +393,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
-                    let ts = k.traces(&cert, &vk)?;
+                    let ts = k.traces(&cert, &vk).wrap_err(KernelFailure(i))?;
                     drop(cert);
                     let cells = ts
                         .iter()
@@ -405,7 +405,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                             "K memory preflight failed: {recovery} in this run directory, then run again"
                         )
                     })?;
-                    vlean_spike::kernel::circuit::prove(&e, &pk, &ts)
+                    vlean_spike::kernel::circuit::prove(&e, &pk, &ts).wrap_err(KernelFailure(i))
                 },
             )
         }
@@ -566,6 +566,17 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     execute_locked(bin, input, run)
 }
 
+/// Only trace construction, proving and native K proof verification can raise this.
+#[derive(Debug)]
+pub struct KernelFailure(pub usize);
+impl std::fmt::Display for KernelFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "K rejected the witness for batch {}", self.0)
+    }
+}
+impl std::error::Error for KernelFailure {}
+pub const KERNEL_FAILURE_EXIT: u8 = 71;
+
 pub(crate) fn scoped(
     bin: &Path,
     input: &Path,
@@ -591,6 +602,9 @@ pub(crate) fn scoped(
         .arg(i.to_string())
         .stdout(std::process::Stdio::from(std::io::stderr()))
         .status()?;
+    if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
+        return Err(KernelFailure(i).into());
+    }
     ensure!(status.success(), "{kind} worker {i} failed ({status})");
     Ok(())
 }
