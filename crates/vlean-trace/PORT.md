@@ -54,7 +54,7 @@ operations outside the base catalogue.
 - The elimination universe of a recursor is named after the exported recursor's first universe
   parameter instead of being generated fresh (`init_elim_level`), so that generated and exported
   recursors can be compared by identifier.
-- Test-only lenient switches (`src/lenient/`, `DESIGN.md` section 11.14). `lenient::Check` names
+- Test-only lenient switches (`src/lenient/`, `DESIGN.md` section 11.10). `lenient::Check` names
   each acceptance check of inductive admission (`check_inductive_types`, `check_constructors`,
   `check_positivity`, `check_uniform_ind_occs`, `elim_only_at_universe_zero`, `init_K_target`,
   the port's `check_recursors` and comparison with the export, fresh names, closed nested

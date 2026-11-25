@@ -22,8 +22,7 @@ pub struct Report {
     pub checked_blocks: u64,
     /// Always zero: nested blocks are admitted too.
     pub unchecked_blocks: u64,
-    /// Declarations that fail with opaque theorems and pass when theorems may be unfolded
-    /// (open question 1 of DESIGN.md).
+    /// Declarations that fail with opaque theorems and pass when theorems may be unfolded.
     pub needs_theorem_unfold: Vec<String>,
     pub stats: Stats,
     pub fragment: Option<fragment::FragmentReport>,

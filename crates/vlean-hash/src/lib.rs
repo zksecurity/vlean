@@ -207,7 +207,7 @@ pub fn expr_fvar(level: u64, ty: &Digest) -> Result<Digest> {
     hash_tagged(tag::EXPR_FVAR, &[level], &[*ty])
 }
 
-/// Address and interface of a section 8.14 judgment over checked operands.
+/// Address and interface of a `DESIGN.md` section 8.14 judgment over checked operands.
 pub fn judgment(kind: u64, kl: u64, kr: u64, left: &Digest, right: &Digest) -> Result<AddrInfo> {
     if !matches!((kind, kl, kr), (1..=4, 0, 0) | (5, _, _)) {
         return Err(HashError::InvalidJudgmentHeader);

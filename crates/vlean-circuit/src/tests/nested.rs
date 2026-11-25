@@ -121,7 +121,7 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
     assert_eq!(unreached, UNREACHED_NESTED_RULES);
 }
 
-/// Nested rules that no fixture block reaches, and why (reported in `DESIGN.md` section 11.13).
+/// Nested rules that no fixture block reaches, and why (reported in `DESIGN.md` section 11.9).
 ///
 /// - `linsts-proj`, `nested-expand-proj`, `nested-restore-proj`: elaborated constructor types
 ///   never contain a primitive projection (`Expr.proj`), and the kernel's generated recursor

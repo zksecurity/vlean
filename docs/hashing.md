@@ -223,7 +223,7 @@ digest can remain opaque: `bind-type` gates the expression lookup, while
 RecData, the rule chain and (when k=1) RecK are independent of that flag.
 A rule item is a supplied digest until a consumer opens it. Security of
 these openings cannot be justified by requiring every type to be opened.
-Section 14 question 20 of the design distinguishes fixed-count and
+Section 13 question 11 of the design distinguishes fixed-count and
 variable-count comparisons.
 
 The first absorbed block has the following constraints. Each entry describes
@@ -504,7 +504,7 @@ info hashes its restored type and rules, which contain the specialized container
 circuit accepts any equivalent spelling of the universes that specialization produces
 (`docs/rules.md` section 3.10), so two certificates can publish different recursor infos at one
 address. Every spelling is sound; the honest recorder reproduces the kernel's spelling and hence
-Lean's export (`DESIGN.md` sections 8.9 and 11.13).
+Lean's export (`DESIGN.md` sections 8.9 and 11.9).
 
 ## 10. Not covered
 

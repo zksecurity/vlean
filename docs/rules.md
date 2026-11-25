@@ -85,7 +85,7 @@ Nodes: `bvar i`, `fvar(d, A)`, `sort l`, `const(c, us)` (a slot and a level arra
 
 A `fvar(d, A)` row requires `lbr(A) = 0` and `fvb(A) <= d`: a variable's type mentions only lower
 variables. `ax` is the axiom-set identifier of section 8.4; the axiom-set store and its union
-AIR are described in `DESIGN.md` section 11.10.
+AIR are described in `DESIGN.md` section 11.7.
 
 A projection stores an inductive slot, a field index, and an earlier target expression.
 Its attributes are the target's attributes. The digest binds the owner address and field
@@ -2786,7 +2786,7 @@ At an fvar read its level and carried type from that same node and recurse
 on that type. Authenticate public slots including projection owners in the
 transitive traversal. Require lbr=0 on expression operands. The same hash
 works for every copy with that structure. Check, Infer and Red preserve
-structural support by section 4. Derivability of the imported judgment entails this invariant. The boundary authenticates the structural operands and their slots. A positive-rank export uses its ordinary catalog provider. Neither replay nor K computes support sets (DESIGN §8.14.5, decision 98).
+structural support by section 4. Derivability of the imported judgment entails this invariant. The boundary authenticates the structural operands and their slots. A positive-rank export uses its ordinary catalog provider. Neither replay nor K computes support sets (DESIGN §8.14.4, decision 98).
 
 ```
 import-J: live judgment occurrence; complete checked opening for J(args);
@@ -2806,7 +2806,7 @@ public slot constraints in the checker and K. Check imported facts against
 the rank-zero declaration basis even when ordinary rules would not have
 looked up a constant (e.g. beta with an unused constant argument).
 
-## 11. Normal forms (open question 2)
+## 11. Normal forms
 
 No rule needs a term to be in normal form or to be stuck. Every use of `Red` asks for a positive
 head shape: `F` to `pi` (`check-app`, `infer-app`, `defeq-eta`), a type's sort to `sort l`
@@ -2842,7 +2842,7 @@ rule of the theory and vlean needs none.
 | `is_def_eq_proof_irrel` | `defeq-irrel` |
 | `try_eta_expansion` | `defeq-eta` |
 | `Bool.true` eager check | search (`defeq-red` covers it) |
-| failure caches, success cache (union-find) | search; the union-find's transitivity is not available (open question 7) |
+| failure caches, success cache (union-find) | search; the union-find's transitivity is not available (open question 4) |
 | `infer_proj`, `reduce_proj`, `lazy_delta_proj_reduction`, `try_unfold_proj_app` | `check-proj`, `infer-proj`, `red-proj`, `defeq-proj` |
 | `reduce_recursor` (`inductive_reduce_rec`, `to_cnstr_when_K`, `to_cnstr_when_structure`) | `red-iota`, `red-iota-k`, `red-iota-eta`, section 7.2 |
 | `try_eta_struct`, `is_def_eq_unit_like` | `defeq-struct`, `defeq-unit`, section 8 |
@@ -2947,7 +2947,7 @@ All abbreviated families are expanded as follows; each resulting rule is listed 
 - `digest`, `ldigest`, `ladigest` instantiate the three total structural digest computations of
   section 3.7 with the stated inputs/output. They are named function relations: the reference
   checker recomputes them and the circuit opens them with per-constructor digest AIRs
-  (`DESIGN.md` section 11.10). Digest of a free variable is undefined. Their output `D` must match
+  (`DESIGN.md` section 11.7). Digest of a free variable is undefined. Their output `D` must match
   `docs/hashing.md`.
 
 Boundary data is already typed: import rows are `Certificate.imports` and export rows are

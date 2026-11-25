@@ -843,7 +843,7 @@ fn an_unselected_member_counts_nothing() {
 
 /// Groups whose members serve standalone rules outside inductive admission (reduction, typing,
 /// equality), and so may be active in a batch that admits no inductive (DESIGN.md section 8.13,
-/// "Which batches pay"). They must stay narrow.
+/// "Which rules are grouped"). They must stay narrow.
 const HOT_PATH_GROUPS: &[&str] = &["group-nat-add", "group-reduction-helpers"];
 
 /// A bus that a standalone AIR looks up and that only group members provide activates that group

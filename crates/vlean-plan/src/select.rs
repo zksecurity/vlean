@@ -102,7 +102,7 @@ impl Work {
     }
 
     fn mib(self) -> u64 {
-        // Calibrated against the mixed Init traces in DESIGN.md section 10.19.
+        // Calibrated against the mixed Init traces in DESIGN.md section 10.15.
         let cells = 1_000_000u64
             .saturating_add(self.rows.saturating_mul(160))
             .saturating_add(self.expressions.saturating_mul(256));
@@ -744,8 +744,7 @@ pub fn estimate(
 
 pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     let mut stats = plan.statistics()?;
-    // Sequential eight-thread Init worker measurements. See DESIGN.md §10.19
-    // for the calibrations, including the separate fixed export-loading cost.
+    // Sequential eight-thread Init worker measurements.
     let rows = plan.batches.iter().map(|b| b.rows as f64).sum::<f64>();
     let planning = 16.8 + 0.000055 * rows;
     let certificates = 15.7 * plan.batches.len() as f64 + 0.000017 * rows;

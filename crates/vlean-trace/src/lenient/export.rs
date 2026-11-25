@@ -1,5 +1,5 @@
 //! Test-only construction of lean4export files with declarations the kernel rejects
-//! (`DESIGN.md` section 11.14). A small term syntax is parsed into export records appended to an
+//! (`DESIGN.md` section 11.10). A small term syntax is parsed into export records appended to an
 //! honest fixture; recursors are those the port generates with the given checks skipped.
 //!
 //! Term syntax: `(x : A) → B` (also `{x : A}`, several names per binder, `->`), `A → B`,

@@ -1,6 +1,6 @@
 //! Test-only switches that make the port carry on past one of its acceptance checks for
 //! inductive admission, so that the recorder can attempt a certificate for a declaration the
-//! kernel rejects (`DESIGN.md` section 11.14, `PORT.md`).
+//! kernel rejects (`DESIGN.md` section 11.10, `PORT.md`).
 //!
 //! The switches are set only through [`with`], which exists only with the cargo feature
 //! `lenient-admission`. That feature is enabled only by the dev-dependencies of the trusted

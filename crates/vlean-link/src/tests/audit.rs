@@ -310,7 +310,7 @@ fn generated_key_inventory_matches_section_10_10() {
     let (_, kernel) = vlean_circuit::KernelCircuit::new()
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
     let link = LinkProver::new(Arc::new(kernel)).unwrap();
-    // Index order of the section 10.10 estimate (total width, slots, scalar equations).
+    // Index order (total width, slots, scalar equations).
     let expected = [
         (71, 70, 218),
         (56, 25, 42),

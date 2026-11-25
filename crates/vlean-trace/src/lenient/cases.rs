@@ -1,4 +1,4 @@
-//! Inductive declarations the kernel rejects, built on honest fixtures (`DESIGN.md` section 11.14).
+//! Inductive declarations the kernel rejects, built on honest fixtures (`DESIGN.md` section 11.10).
 //! Each case names the port check that rejects it and the lenient switches that let the port
 //! carry on past that check.
 

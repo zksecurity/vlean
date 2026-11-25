@@ -21,7 +21,7 @@ serde = { workspace = true }
 [features]
 census-metrics = []
 recorder-metrics = []
-# Test-only switches of `lenient` (adversarial certificates, DESIGN.md section 11.14). Enabled
+# Test-only switches of `lenient` (adversarial certificates, DESIGN.md section 11.10). Enabled
 # only by the trusted checkers' dev-dependencies; never enable it for a binary.
 lenient-admission = []
 

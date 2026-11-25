@@ -1,4 +1,4 @@
-//! Single-table checks for the link-specific AIRs in DESIGN section 10.10.
+//! Single-table checks for the link-specific AIRs in DESIGN section 10.6.
 use super::*;
 use openvm_stark_backend::interaction::debug::{
     generate_logical_interactions, LogicalInteractions,

@@ -63,7 +63,7 @@ pub enum Expr {
 pub enum Mode<'a> {
     /// No block in scope: a `Member` reference panics.
     Plain,
-    /// Section 8.14 operands use addressed constants and structural free variables.
+    /// `DESIGN.md` section 8.14 operands use addressed constants and structural free variables.
     Judgment,
     /// Hashing the content of the block: inductive types become `EXPR_SELF`, other members are an
     /// error (constructor and recursor types cannot mention them).
