@@ -7730,7 +7730,6 @@ Both final profiles used the glibc allocation hint on this host. The PhaseA trac
 | generic / PhaseA | 96.25, 95.34, 93.63 | 0.016, 0.017, 0.017 | 4,182,636, 4,176,692, 4,200,716 |
 | generic / 3949 K | 40.37 | 3.725 | 7,970,304 |
 
-
 ## 11. Witness generation
 
 ```

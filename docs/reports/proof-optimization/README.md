@@ -376,7 +376,7 @@ statement, and atomic rename always publishes a complete proof.
 | B | `613886c` orders bus messages and frames production traces, `6e0dbde` tests canonical ordering at the shared API. | The new digests supersede the historical nondeterministic baseline. Other pinned hash tables use deterministic insertion and hashing. Both identified join mechanisms live upstream. [Design consultation](../reviews/proof-optimization-step3-design.md), [implementation review](../reviews/proof-optimization-step3-b.md). |
 | C | `0798fc1` incremental counts, `51c0ffb` DAG pruning, `ee588af` padding, `57fd48f` FxHash, `eeacfe8` parallel table work. Rejected trials are `2a1ccfc` (deferred writes) and `0cef75c` (reusable keys). | Edited preexisting tables trigger a full recount. Pruning uses the backend DAG's topological order. Exact field sums and sorted request extraction permit parallel counts while provider assignment preserves first-eligible order. [Implementation and timing review](../reviews/proof-optimization-step3-c.md). |
 | D | `9bcf70d` adds opt-in bounded pairs, validation and a failure-drain test. | The run lock, individual hard limits, aggregate hard limit, dependency barriers and final verification were checked. The live limit observation corrects an expired slice sample. [Scheduler review](../reviews/proof-optimization-step3-d.md). |
-| E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Later reporting commits change documentation only. |
+| E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Subsequent commits affect test fixtures and reporting only. |
 
 ## End-to-end comparison
 
@@ -404,4 +404,19 @@ The final harness used three fresh `unit.sh` and `phase.sh` runs per build and o
 
 All six new 3679 recordings matched the retained SHA-256, and all PhaseA certificates and independent verifier outputs matched the plain A3 run byte for byte. All 3949 and 3679 proofs verified against both replayed public commitments. Full-trace hashes and commitments on both units and both PhaseA batches also matched the canonical baseline at 1, 8 and 16 threads.
 
+### Final release workspace suite
 
+`CARGO_BUILD_JOBS=8 CARGO_PROFILE_RELEASE_DEBUG=0 RAYON_NUM_THREADS=16 RUST_TEST_THREADS=2 cargo test --locked --release --workspace` completed in isolation.
+Across 54 targets, **511 passed, 0 failed, 7 ignored**.
+The first invocation stopped compiling the circuit test target because three hand-built
+request maps still used the previous hasher. Test-only commit `babdb7e` corrected
+their type inference before the complete rerun. The all-layer production key pins,
+mutation sweep, lookup order, level-reference rejection, fallback and paired-error
+drain tests all passed. The pins and recorded public commitment files match e4aa96f.
+A separate cross-check verified the first native PhaseA publication with the portable
+verifier and the first portable publication with the native verifier.
+
+The disposable directory for this step is `target/step3/`, including the generic
+build, temporary experiment drivers, logs, certificates and publications. The
+native Cargo outputs under `target/release/` can be retained for reuse. The
+read-only Init export and retained certificates are inputs to these measurements.
