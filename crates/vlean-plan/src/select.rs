@@ -199,6 +199,7 @@ pub(crate) struct Source {
     decls: Vec<Declaration>,
     boundary: Boundary,
     costs: Option<crate::cut::KernelCosts>,
+    cost_model_setup: Duration,
 }
 impl Source {
     #[cfg(test)]
@@ -238,11 +239,19 @@ impl Source {
             decls,
             boundary,
             costs: None,
+            cost_model_setup: Duration::ZERO,
         })
     }
     // A small rule/store count can still generate a large structural trace.
-    fn costs(&mut self) -> &crate::cut::KernelCosts {
-        self.costs.get_or_insert_with(crate::cut::KernelCosts::new)
+    fn costs(&mut self, phase: &mut PhaseTimer) -> &crate::cut::KernelCosts {
+        self.costs.get_or_insert_with(|| {
+            phase.exclude(|| {
+                let start = Instant::now();
+                let costs = crate::cut::KernelCosts::new();
+                self.cost_model_setup += start.elapsed();
+                costs
+            })
+        })
     }
     fn prefix(&mut self, index: usize) {
         if self.next > index {
@@ -684,6 +693,7 @@ fn checked_boundary(
     units: &[Unit],
     group: &[usize],
     budget: Budget,
+    phase: &mut PhaseTimer,
 ) -> Result<MeasuredBoundary> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
@@ -694,7 +704,7 @@ fn checked_boundary(
         cert.stores.expressions.rows.len() as u64,
     );
     ensure!(work.fits(budget), "over budget");
-    budget.check_padded(source.costs().measure(&cert)?.padded_cells)?;
+    budget.check_padded(source.costs(phase).measure(&cert)?.padded_cells)?;
     Ok((checked.imports.iter().map(core).collect(), work))
 }
 
@@ -729,12 +739,14 @@ pub fn plan_selected(
 }
 
 /// Wall-clock durations for the in-memory planning phases.
-#[derive(Debug)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct PlanTimings {
     /// Loading the export and building unit metadata.
     pub export_load: Duration,
-    /// Selecting units and checking singleton boundaries, excluding cut attempts.
+    /// Initial singleton attempts, excluding cost-model setup.
     pub singleton_recording: Duration,
+    /// Initializing the kernel trace cost model.
+    pub cost_model_setup: Duration,
     /// Greedy packing, including speculative probes and ordered batch replay.
     pub packing: Duration,
     /// Re-recording oversized units, cutting them, and checking the glued pieces.
@@ -811,10 +823,35 @@ pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     Ok(serde_json::json!({"estimates":stats}))
 }
 
-fn measure_elapsed<T>(elapsed: &mut Duration, f: impl FnOnce() -> T) -> T {
-    let start = Instant::now();
-    let result = f();
-    *elapsed += start.elapsed();
+struct PhaseTimer {
+    start: Instant,
+    elapsed: Duration,
+}
+
+impl PhaseTimer {
+    fn start() -> Self {
+        Self {
+            start: Instant::now(),
+            elapsed: Duration::ZERO,
+        }
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.elapsed + self.start.elapsed()
+    }
+
+    fn exclude<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        self.elapsed = self.elapsed();
+        let result = f();
+        self.start = Instant::now();
+        result
+    }
+}
+
+fn measure_elapsed<T>(elapsed: &mut Duration, f: impl FnOnce(&mut PhaseTimer) -> T) -> T {
+    let mut timer = PhaseTimer::start();
+    let result = f(&mut timer);
+    *elapsed += timer.elapsed();
     result
 }
 
@@ -841,8 +878,8 @@ fn select(
         }
         None => estimate_units(input, records, budget)?,
     };
-    let singleton_start = Instant::now();
-    let export_load = singleton_start.duration_since(load_start);
+    let export_load = load_start.elapsed();
+    let mut singleton_recording = Duration::ZERO;
     let mut oversized_cuts = Duration::ZERO;
     let names: HashSet<_> = units
         .iter()
@@ -924,14 +961,17 @@ fn select(
         }
         if reason.is_none() {
             if let Some(src) = &mut source {
-                let measured = checked_boundary(src, &units, &[i], budget).or_else(|err| {
+                let measured = measure_elapsed(&mut singleton_recording, |phase| {
+                    checked_boundary(src, &units, &[i], budget, phase)
+                });
+                let measured = measured.or_else(|err| {
                     if !may_split
                         || !(err.to_string() == "over budget"
                             || err.to_string().starts_with("K trace has "))
                     {
                         return Err(err);
                     }
-                    measure_elapsed(&mut oversized_cuts, || {
+                    measure_elapsed(&mut oversized_cuts, |phase| {
                         let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
                         let cert = src.emit(&[u.index], limit).map_err(|e| {
                             if e.to_string() == "over budget" {
@@ -948,7 +988,7 @@ fn select(
                         src.check_exports(&[u.index], checked.exports.iter().map(core))?;
                         let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
                         if imports.iter().all(|k| available.contains(k)) {
-                            let pieces = crate::cut::split(&cert, budget, src.costs())?;
+                            let pieces = crate::cut::split(&cert, budget, src.costs(phase))?;
                             let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
                             let glued = crate::cut::glue(&inputs)
                                 .wrap_err("reassembling cut declaration")?;
@@ -1009,11 +1049,7 @@ fn select(
             available.extend(&u.cores);
         }
     }
-    let packing_start = Instant::now();
-    // Oversized-unit retries run inside the selection loop.
-    let singleton_recording = packing_start
-        .duration_since(singleton_start)
-        .saturating_sub(oversized_cuts);
+    let mut packing_timer = PhaseTimer::start();
     // Keep only the last successful measurement for each starting unit. Speculative
     // extensions neither publish imports nor consume a singleton's checked result.
     let mut measured = HashMap::new();
@@ -1025,7 +1061,7 @@ fn select(
                     .ok_or_eyre("missing replayed unit")?
                     .clone()
             } else {
-                checked_boundary(src, &units, group, budget)?
+                checked_boundary(src, &units, group, budget, &mut packing_timer)?
             };
             let work = boundary.1;
             if confirmed != 0 {
@@ -1064,7 +1100,7 @@ fn select(
                 if let [i] = g {
                     singletons.remove(i).ok_or_eyre("missing replayed unit")
                 } else {
-                    checked_boundary(src, &units, g, budget)
+                    checked_boundary(src, &units, g, budget, &mut packing_timer)
                 }
             })
         } else {
@@ -1107,8 +1143,8 @@ fn select(
         });
         Ok(())
     })?;
+    let packing = packing_timer.elapsed();
     let assembly_start = Instant::now();
-    let packing = assembly_start.duration_since(packing_start);
     let mut retained = Vec::new();
     for (e, reason) in assumptions {
         if needed.remove(&h::to_u32s(&e.core()?)) {
@@ -1127,6 +1163,9 @@ fn select(
     let timings = PlanTimings {
         export_load,
         singleton_recording,
+        cost_model_setup: source
+            .as_ref()
+            .map_or(Duration::ZERO, |src| src.cost_model_setup),
         packing,
         oversized_cuts,
         assembly: assembly_start.elapsed(),

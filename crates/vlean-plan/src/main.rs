@@ -160,6 +160,7 @@ fn run() -> Result<()> {
                     "seconds": {
                         "export_load": timings.export_load.as_secs_f64(),
                         "singleton_recording": timings.singleton_recording.as_secs_f64(),
+                        "cost_model_setup": timings.cost_model_setup.as_secs_f64(),
                         "packing": timings.packing.as_secs_f64(),
                         "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
                         "assembly": assembly.as_secs_f64(),
