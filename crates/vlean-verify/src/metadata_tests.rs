@@ -218,7 +218,6 @@ fn readers_require_one_record_and_strict_table_predecessors() {
     accepted_by_readers(control);
     refused_by_readers("", "missing export header");
     for (extra, reason) in [
-        (r#"{"axiom":{},"inductive":{}}"#, "ambiguous export record"),
         (
             r#"{"in":4,"str":{"pre":0,"str":"B"}}"#,
             "duplicate name index",
@@ -294,4 +293,25 @@ fn readers_check_constructor_membership_field_counts_and_recursor_names() {
             .join("\n");
         refused_by_readers(&source, reason);
     }
+}
+
+#[test]
+fn readers_reject_two_complete_declarations_on_one_row() {
+    accepted_by_readers(SOURCE);
+    let mut rows: Vec<Value> = SOURCE
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    let extra = rows.iter().find_map(|row| row.get("quot")).unwrap().clone();
+    let block = rows
+        .iter_mut()
+        .find(|row| row.get("inductive").is_some())
+        .unwrap();
+    block["quot"] = extra;
+    let source = rows
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    refused_by_readers(&source, "ambiguous export record");
 }
