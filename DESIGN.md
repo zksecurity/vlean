@@ -2475,7 +2475,8 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
 and chunk packing. The serial retry of a failed singleton reloads it.
 Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
 parallelism. Set it to 1 for serial planning or a higher value to cap the
-pools. Host and cgroup memory headroom limit both explicit and default
+pools. A main-thread stack limit below 1 MiB selects serial planning. Host
+and cgroup memory headroom limit both explicit and default
 worker counts. Cuts share a memory reservation with singleton recordings.
 A cut runs alone at the serial Rayon width when no selection pool is active
 or no worker jobs are reserved. If the cut cannot share memory with active

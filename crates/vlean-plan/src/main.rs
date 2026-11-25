@@ -360,6 +360,15 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
     }
     Ok(())
 }
+// A parallel run keeps the original OS thread as the fork supervisor.
+fn supervisor_stack_is_usable() -> bool {
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    (unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) }) == 0 && limit.rlim_cur >= 1 << 20
+}
+
 fn main() -> Result<()> {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("plan")) {
         let workers = match std::env::var("VLEAN_PLAN_WORKERS") {
@@ -375,8 +384,11 @@ fn main() -> Result<()> {
             Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
         };
         if workers.requested > 1 {
-            return std::panic::catch_unwind(|| run(Some(workers)))
-                .map_err(|_| eyre!("planner thread failed"))?;
+            if supervisor_stack_is_usable() {
+                return std::panic::catch_unwind(|| run(Some(workers)))
+                    .map_err(|_| eyre!("planner thread failed"))?;
+            }
+            workers.report(1, "insufficient main-thread stack for the fork supervisor");
         }
     }
     std::thread::Builder::new()
