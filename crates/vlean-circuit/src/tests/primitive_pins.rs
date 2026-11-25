@@ -477,17 +477,24 @@ fn inductive_admission_excludes_macro_scoped_names() {
     let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
     let original = emit(source, &["Box", "Box.mk", "Box.rec"]);
     let m = Mutations::new();
-    for (end, allowed) in [
-        (vec![Str("_hyg".into())], false),
+    let namespace = |suffix: &[vlean_cert::NameComponent]| {
+        let mut name = vec![Str("Box".into()), Str("_@".into()), Str("Module".into())];
+        name.extend_from_slice(suffix);
+        name
+    };
+    let long_numeral = Num("22300745198530623141535718272648361505980416".into());
+    for (name, allowed) in [
+        (namespace(&[Str("_hyg".into())]), false),
         (
-            vec![Str("_hyg".into()), Num("1".into()), Num("2".into())],
+            namespace(&[Str("_hyg".into()), Num("1".into()), long_numeral.clone()]),
             false,
         ),
         (
-            vec![Str("_hyg".into()), Num("1".into()), Str("Container".into())],
+            namespace(&[Str("_hyg".into()), Num("1".into()), Str("Container".into())]),
             true,
         ),
-        (vec![Num("1".into())], true),
+        (namespace(&[Str("_hyh".into()), long_numeral.clone()]), true),
+        (vec![long_numeral], true),
     ] {
         let mut cert = original.clone();
         for row in &mut cert.slots.rows {
@@ -495,12 +502,7 @@ fn inductive_admission_excludes_macro_scoped_names() {
             if parts.first() != Some(&Str("Box".into())) {
                 continue;
             }
-            parts.splice(
-                1..1,
-                [Str("_@".into()), Str("Module".into())]
-                    .into_iter()
-                    .chain(end.clone()),
-            );
+            parts.splice(..1, name.clone());
             let hash = parts.iter().fold(hash::name_anon(), |p, part| match part {
                 Str(s) => hash::name_str(&p, s).unwrap(),
                 Num(n) => hash::name_num(&p, n).unwrap(),

@@ -1241,7 +1241,8 @@ reference. Lean allows the standalone declaration itself. K requires nonanonymou
 inductive names to keep temporary types inside that namespace. It also excludes inductive
 names for which Lean’s `Name.hasMacroScopes` holds. Lean’s `appendIndexAfter`
 modifies the base of a scoped name and then reconstructs its scope components.
-On an unscoped container, it always leaves the index on the final string. At a nested site
+On an unscoped container, the generated name always ends in a string
+`…_<index>`. A numeral-ending container gains a new string component `_<index>`. At a nested site
 K opens the source type and constructor names from their block commitment.
 A copied constructor must extend its owner by one numeral or string component.
 A string containing an underscore cannot end in an ASCII digit. This excludes
