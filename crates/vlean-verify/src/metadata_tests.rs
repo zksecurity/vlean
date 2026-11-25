@@ -386,19 +386,30 @@ fn readers_require_canonical_decimal_naturals() {
             literal(&format!(r#""{n}""#))
         ));
     }
-    for n in ["-0", "00", "+1", "1e0", "1.0"] {
-        for row in [name(n), literal(&format!(r#""{n}""#))] {
-            refused_by_readers(&format!("{header}\n{row}"), "");
-        }
-    }
-    for row in [
-        name(r#""0""#),
-        literal("0"),
-        r#"{"il":5,"imax":[0,-0]}"#.into(),
-        r#"{"ie":1,"sort":0}
-{"ie":2,"lam":{"name":"0","type":1,"body":1}}"#
-            .into(),
+    for (n, reason) in [
+        ("-0", "invalid natural number"),
+        ("00", "invalid number"),
+        ("+1", "expected value"),
+        ("1e0", "invalid natural number"),
+        ("1.0", "invalid natural number"),
     ] {
-        refused_by_readers(&format!("{header}\n{row}"), "");
+        refused_by_readers(&format!("{header}\n{}", name(n)), reason);
+        refused_by_readers(
+            &format!("{header}\n{}", literal(&format!(r#""{n}""#))),
+            "invalid Nat literal",
+        );
+    }
+    for (row, reason) in [
+        (name(r#""0""#), "invalid numeric name"),
+        (literal("0"), "expected a string"),
+        (r#"{"il":5,"imax":[0,-0]}"#.into(), "invalid natural number"),
+        (
+            r#"{"ie":1,"sort":0}
+{"ie":2,"lam":{"name":"0","type":1,"body":1}}"#
+                .into(),
+            "invalid binder name",
+        ),
+    ] {
+        refused_by_readers(&format!("{header}\n{row}"), reason);
     }
 }
