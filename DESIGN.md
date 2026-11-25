@@ -1160,6 +1160,58 @@ inclusions directly. Other inclusions use authenticated prefix and membership fa
 sets. Imported sets can stay unopened wherever the digest checks suffice. Section 11.10
 describes the base-calculus union constraints.
 
+#### Phase D proposal for repeated store records and binary expression rows
+
+Within one catalogue rule, each typed store field initially authenticates its full
+record. A later inspection of the same field currently allocates another payload
+and consumes another copy of the tuple. For the expression, level, both array,
+slot and axiom-set stores, reuse the first record when bus, payload width,
+affine id and gate agree. Compare gates structurally and ids by field offset and
+summed coefficient per tagged cell (local, next or public, and index). Equal
+witness values alone cannot establish identity. Limit the cache to the rule's
+own Spec and to these stores. Each id has a unique providing row by the strictly
+increasing valid prefix in `sequence` and, for Expr, the disjoint arity tags.
+The 28-bit seq bound keeps even four times seq plus tag below the modulus.
+
+On a live lookup, §8.2 implies membership, so all old payloads for the same
+id agree. Project an old witness by using that common payload and subtracting
+one from the store multiplicity per removed active demand. Extend in reverse
+by duplicating the payload and adding one per restored demand. Multiplicities
+are field counts free on valid store rows. An inactive lookup contributes zero.
+Projection on inactive rows needs uses of the payload to be scoped to its
+lookup gate, including downstream uses. The reverse extension always works.
+The honest witness already reads both copies from the same (bus, id) entry. On rule padding the silent witness supplies
+zero counts. The first lookup retains the original boolean count, unit weight
+and affine message. No provider equation changes. Reuse precedes group
+construction, so each remaining slot still belongs to one member and §8.13's
+multiplicity-guard and silent-padding construction checks still apply.
+
+For arity two, `expression_air` tests each legal kind with the gated zero
+test on `kind - tag` and materializes its product with boolean `valid`.
+The zero test enforces `diff * z = 0` and `diff * inv = 1 - z` when valid.
+Hence each selector is exactly the tag indicator on a live row and zero on
+padding. Distinct tags and the constraint that their sum equals valid imply
+exactly one live kind. Write G for the sum of APP, LAM and PI selectors and B
+for the sum of LAM and PI selectors. Both are boolean. Replace the three copies
+of the following operations by one copy under G:
+
+- Check `id - x - 1` and `id - y - 1` with the 28-bit range gadget and
+  authenticate the two full child records a and b on Expr, one lookup per child.
+- Test `b.lbr = 0` under B with the same zero-test equations. Materialize
+  `t = B * (1 - z)` and use `b.lbr - t` as the right lbr input. On APP,
+  t is zero even when the disabled zero-test witness is arbitrary. On LAM and
+  PI this is the old saturating predecessor, including when the body is closed.
+- Constrain the output lbr, fvb and lpb by their three componentwise maxima,
+  and consume `AxiomUnion(out.ax, a.ax, b.ax, 0)` with count G.
+
+Keep each kind's unused-field zeroing, its recognition, and the arity-three
+LET construction. On the selected kind these are the original equations and
+the same messages with count one. Off the three kinds every shared lookup
+has count zero. A witness in either layout extends to the other by computing
+the active gadgets and filling inactive products consistently. Gate sums and
+messages are affine, product definitions quadratic, and gated products at
+most cubic. This sharing takes place within a standalone store AIR.
+
 ### 8.5 Binders and free variables
 
 Decision: locally nameless representation, as in the Lean kernel, with typed and levelled free
@@ -8263,6 +8315,66 @@ recursion verifier's limit of 256; selector groups of the cold-path rules bring 
 198 with the AIRs of the nested seal. The natural-comparison group added one AIR. Removing the placeholder boundary AIR brought the count back to 198 (section 8.13).
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
+#### Phase D proposal for bounded integer gadgets
+
+Let R = 2^28 and P = 2,013,265,921. In the A4 encoding, `max` under a
+boolean gate uses a gated choice bit q. Its two branches check a 28-bit
+difference (a-b or b-a) and set out to the corresponding operand. For bounded
+operands, introduce the product cell p = q(a-b). Enforce q(q-1) = 0 and
+out = b+p on enabled rows and range-check 2p-(a-b) on that gate.
+`maximum` returns the affine expression b+p. Both differences have absolute
+value less than R. Since P > 2R, the residue of a negative difference cannot
+pass the check. At equality either bit gives the same result. Conversely an
+old active witness supplies q and p satisfying all three equations. Inactive
+products can be computed for any input and all consuming uses of the returned
+value must be inactive there. The old returned maximum on a disabled row was
+a. Only enabled rows give the returned affine expression a numeric meaning.
+Witness generation orders the choice bit, product, and split limbs by their
+dependencies. The range split equation is gated linear and
+the gated bit check cubic. The product definition needs degree two.
+
+For `max_by`, use d = ka-kb, p = q*d, and range-check 2p-d-(1-q).
+For q=1 this checks ka-kb and for q=0 it checks kb-ka-1. Its minimum
+possible signed value is -R, still outside the accepted residue interval
+when negative. Select the payload with gated equation q(a-b) = out-b.
+Only the keys need the bounds. Equal keys must select a.
+
+Substitution of either bit gives the same field expression as the old branch
+even for unbounded inputs. The integer-maximum interpretation uses the bounds
+above. Phase D restricts the rewrite to sites with established input bounds.
+
+| Sites | Source of the operand bounds |
+|---|---|
+| Expression child maxima, including LET intermediates | Every Expr provider checks all three numeric attributes. A saturating predecessor and a maximum of bounded attributes stay in range. |
+| Level MAX and IMAX | Every Level provider range-checks lpb. |
+| Array snoc attribute maxima and the family minor bound | The element attributes come from Expr or Level. Array nil forces its attributes to zero. Induction on the strictly decreasing range-checked prefix id proves the bound on every prefix attribute, hence on the maximum at snoc. The family rule reads these attributes from two authenticated expression arrays. |
+| Natural literal reduction and sum completion | The NAT case of the Expr provider checks its digit count, field x. This includes counts read through literal_length. Chaining bounded maxima preserves the bound. |
+| Product-step | Retain both original maximum gadgets for the pair starting with nu+1. The NAT check on nu alone permits nu+1 = R and the second comparison uses the first result. |
+| Explicit and offset level simplification | Both ka and kb are catalogue naturals checked by rule::build. The authenticated LOffset premises continue to bind them to the input levels. |
+
+For the two-lookup range encoding retain the existing witness limbs and gated
+equation value = lo + 65536 hi. Consume lo on Range16 and hi on a fresh
+Range12 bus with the same boolean gate and unit weight. The old Range16
+lookups of hi and 16hi first implied hi ≤ 65535, hence 16hi < P. Their
+intersection is exactly 0 through 4095. Conversely each such hi supplies
+both old lookups. The largest reconstructed value is R-1 < P. On the new
+bus the sole provider counts at value i in row i, enforces first value zero,
+successor +1 on transitions and last value 4095. Allowed trace heights
+are below P, fixing the height at 4096. Its field multiplicities match active
+consumer occurrences as on Range16. Translating witnesses in either direction
+recounts the two tables. All range messages are affine and their count checks
+quadratic. The extra AIR fits the 256-AIR limit (224 at G2). Other uses of
+Range16, including canonical field splits, keep their existing interactions.
+
+[Proposal review](docs/reports/reviews/phase-d-gadget-proposals.md) and
+[specification review](docs/reports/reviews/phase-d-gadget-specification.md).
+The catalogue types both level-offset keys as natural, so rule::build checks
+them directly. The strict payload selection uses one gated product equation
+with an affine target and needs no second product cell. Both product-step
+calls keep their old encoding under the explicit scope restriction above.
+Less-than comparisons and FVAR sharing fall outside this change. Rows 107
+and 108 record coordinator decisions in the requested form.
+
 ### 11.11 Constructor-free inductive admission (C1)
 
 Selected emission via `vlean-certify --export` supports a singleton inductive with a syntactic
@@ -10019,6 +10131,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 104 | Split test of the largest units | Try to split that, clear tmp | User, 2026-11-22 |
 | 105 | Scope of the split test | Wait are you proving? Why? I was just asking what's the lowest ram possible for every term in init, given a rough estimate on row count and split | User, 2026-11-22 |
 | 106 | Scope of the split test | Or I guess not the lowest ram but what's a reasonable ram that works, like 32 or 64 | User, 2026-11-22 |
+| 107 | Phase D integer ranges | Use dedicated 16-bit low and 12-bit high lookup tables for the 28-bit split in §11.10. This revises the single-table choice of row 45. | Coordinator, 2026-11-25 |
+| 108 | Expression store slots | The owner approved sharing the APP, LAM and PI interaction slots inside the standalone expression store. Row 49 continues to forbid sharing interaction slots between members of a selector group. | Coordinator, 2026-11-25 |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
