@@ -150,6 +150,27 @@ fn product_chains_require_exact_endpoints_and_range_checked_witnesses() {
     );
 }
 
+const BINARY_RESULT_RULES: [&str; 18] = [
+    "red-nat-sub",
+    "red-nat-sub-trunc",
+    "red-nat-mul",
+    "red-nat-div",
+    "red-nat-div-zero",
+    "red-nat-mod",
+    "red-nat-mod-zero",
+    "red-nat-gcd-left",
+    "red-nat-gcd-right",
+    "red-nat-land",
+    "red-nat-lor",
+    "red-nat-xor",
+    "red-nat-pow",
+    "red-nat-pow-base",
+    "red-nat-shift-left",
+    "red-nat-shift-left-zero",
+    "red-nat-shift-right",
+    "red-nat-shift-right-zero",
+];
+
 fn binary_literal_certificate() -> Certificate {
     emit(
         NAT_ARITHMETIC,
@@ -195,32 +216,15 @@ fn literal_typing_and_reductions_at_the_word_boundary() {
     let successors = literal_successor_certificate();
     let add = emit(LITERALS, &["computedLiteralIndex"]);
     let binary = binary_literal_certificate();
-    let cases = [
+    let unary_and_add = [
         (&successors, "infer-nat", "e"),
         (&successors, "check-nat", "e"),
         (&successors, "red-nat-succ", "e"),
         (&successors, "red-nat-succ-lit", "e_prime"),
         (&add, "red-nat-add", "e_prime"),
-        (&binary, "red-nat-sub", "e_prime"),
-        (&binary, "red-nat-sub-trunc", "e_prime"),
-        (&binary, "red-nat-mul", "e_prime"),
-        (&binary, "red-nat-div", "e_prime"),
-        (&binary, "red-nat-div-zero", "e_prime"),
-        (&binary, "red-nat-mod", "e_prime"),
-        (&binary, "red-nat-mod-zero", "e_prime"),
-        (&binary, "red-nat-gcd-left", "e_prime"),
-        (&binary, "red-nat-gcd-right", "e_prime"),
-        (&binary, "red-nat-land", "e_prime"),
-        (&binary, "red-nat-lor", "e_prime"),
-        (&binary, "red-nat-xor", "e_prime"),
-        (&binary, "red-nat-pow", "e_prime"),
-        (&binary, "red-nat-pow-base", "e_prime"),
-        (&binary, "red-nat-shift-left", "e_prime"),
-        (&binary, "red-nat-shift-left-zero", "e_prime"),
-        (&binary, "red-nat-shift-right", "e_prime"),
-        (&binary, "red-nat-shift-right-zero", "e_prime"),
     ];
-    for (cert, mode, field) in cases {
+    let binary_cases = BINARY_RESULT_RULES.map(|rule| (&binary, rule, "e_prime"));
+    for (cert, mode, field) in unary_and_add.into_iter().chain(binary_cases) {
         let mut cert = cert.clone();
         let mut row = cert
             .rules
@@ -348,21 +352,13 @@ fn reverse_successor_replay_checks_the_word_limit_before_the_carry_chain() {
 #[test]
 fn binary_result_replay_checks_the_word_limit_before_arithmetic() {
     let mut cert = binary_literal_certificate();
-    let mut rows = std::collections::BTreeMap::new();
-    for r in &cert.rules {
-        if r.rule.starts_with("red-nat-")
-            && r.fields.contains_key("B")
-            && !r.rule.starts_with("red-nat-beq")
-            && !r.rule.starts_with("red-nat-ble")
-        {
-            rows.insert(r.rule.clone(), r.clone());
-        }
-    }
-    assert!(
-        rows.len() >= 18,
-        "missing arithmetic cases: {:?}",
-        rows.keys()
-    );
+    let rows = BINARY_RESULT_RULES.map(|mode| {
+        cert.rules
+            .iter()
+            .find(|r| r.rule == mode)
+            .unwrap_or_else(|| panic!("fixture lacks {mode}"))
+            .clone()
+    });
     let store = &mut cert.stores.expressions;
     let mut literal = store
         .rows
@@ -384,7 +380,7 @@ fn binary_result_replay_checks_the_word_limit_before_arithmetic() {
     *digits.last_mut().unwrap() = 1 << (bits % 24);
     literal.node.node = ExprNode::Nat { digits };
     store.rows.push(literal);
-    for (mode, mut row) in rows {
+    for (mode, mut row) in BINARY_RESULT_RULES.into_iter().zip(rows) {
         row.fields.insert("e_prime".into(), Field::Integer(id));
         cert.rules.push(row);
         let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
