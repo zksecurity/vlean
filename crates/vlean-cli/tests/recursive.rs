@@ -7,7 +7,7 @@ use p3_field::PrimeCharacteristicRing;
 use std::{
     fs::{self, File},
     io::{BufReader, ErrorKind},
-    os::unix::fs::PermissionsExt,
+    os::{fd::AsRawFd, unix::fs::PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -143,7 +143,12 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let input = dir.join("../../tests/lean/PhaseA.ndjson");
     let target = dir.join("../../target/cli/step6");
     fs::create_dir_all(&target)?;
-    let binary = Path::new(env!("CARGO_BIN_EXE_vlean"));
+    let executable = File::open(env!("CARGO_BIN_EXE_vlean"))?;
+    let binary = PathBuf::from(format!(
+        "/proc/{}/fd/{}",
+        std::process::id(),
+        executable.as_raw_fd()
+    ));
     let scope = Command::new("systemd-run")
         .args([
             "--scope",
@@ -167,7 +172,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let publication = run.join("phase.vlean");
     let prove = || {
         cli(
-            binary,
+            &binary,
             &[
                 p("prove"),
                 &input,

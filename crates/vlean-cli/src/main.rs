@@ -320,7 +320,10 @@ fn check_output(output: &Path) -> Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     eyre::ensure!(
-        parent.is_dir() && !output.is_dir(),
+        parent.is_dir()
+            && output.file_name().is_some()
+            && !output.as_os_str().as_encoded_bytes().ends_with(b"/")
+            && !output.is_dir(),
         "expected an output file in an existing directory: {output:?}"
     );
     // Probe creation as the effective user before spending time proving.
