@@ -187,7 +187,7 @@ All test commands used the pinned lockfile, the native release build, `CARGO_PRO
 | Item 2, `cargo test --locked --release -p vlean-join -p vlean-plan` | 46 | 0 | 1 |
 | Item 4, `cargo test --locked --release -p vlean-circuit -p vlean-spike -p vlean-plan` | 206 | 0 | 3 |
 | Item 5, `cargo test --locked --release -p vlean-trace -p vlean-import -p vlean-plan` | 145 | 0 | 1 |
-| Final, `cargo test --locked --release --workspace` | 500 | 0 | 7 |
+| Workspace suite for this step, `cargo test --locked --release --workspace` | 500 | 0 | 7 |
 
 The workspace run took 829.55 s. All enabled tests ran. The seven explicitly ignored cases cover the two G7 Init census checks, the Init export address comparison, the external real-fit link measurement, two production judgment-proof exercises and the large rank-wraparound cycle.
 
@@ -257,11 +257,11 @@ The two pre-implementation reviews cover the equations and the specification. Th
 
 The enabled inductive, nested, judgment-boundary, literal, quotient, string and arithmetic negative suites ran with each change. Rejections cover replay, intake, local equations and bus balance according to the existing oracle for each case. The native K test compares the export root with the importer and the import chain with replay on its batch corpus, including constructor-free and direct inductives. An additional app(24) proof of `eliminateEmpty` verified with 168,508 cells. Four production judgment-entry K proofs (producer, consumer, mixed and open) verified both commitments against replay.
 
-The production split workflow also verified four K proofs and four recursive nodes from the empty before-root. The six pair reports are retained verbatim. Review follow-ups are 6a7f043 (bounded maxima), ed75903 (Range12), 2dd6d74 (record reuse) and 1d2275c (binary expressions). Appendix A rows 104 and 105 use the requested coordinator attribution. The specification review's suggestion to change the attribution of row 105 conflicts with that instruction.
+The production split workflow also verified four K proofs and four recursive nodes from the empty before-root. The six pair reports are retained verbatim. Review follow-ups are 6a7f043 (bounded maxima), ed75903 (Range12), 2dd6d74 (record reuse) and 1d2275c (binary expressions). At this stage, Appendix A rows 104 and 105 used the coordinator attribution. They now use the decision log’s existing Draft label, with the scope of owner approval recorded in row 105.
 
 The existing `vlean-circuit --example replay` AIR debugger evaluated every local equation and checked the bus multisets of both revisions on the same nine certificates. The import-chain and export-root field limbs matched on all nine. The sample includes both Init files, the inductive control, both ordinary PhaseA batches and all four certificates from the judgment-split workflow. [Verified public commitments](kernel-public-values.tsv).
 
-### Final release suite and retained files
+### Phase D release suite and retained files
 
 The isolated `cargo test --locked --release --workspace` run completed in 687.90 s. Across 53 test targets, **506 passed, 0 failed, 7 were ignored**. The production judgment-piece and split-workflow tests also passed in their separate runs above. The other five ignored cases are the two G7 census tests, the pinned Init address comparison, the external-input link measurement and the spike's large rank-cycle exercise.
 
@@ -551,7 +551,7 @@ The final harness used three fresh `unit.sh` and `phase.sh` runs per build and o
 
 All six new 3679 recordings matched the retained SHA-256, and all PhaseA certificates and independent verifier outputs matched the plain A3 run byte for byte. All 3949 and 3679 proofs verified against both replayed public commitments. A final rebuild of the comparison example repeated all twelve checks. At 1, 8 and 16 threads, the complete trace hashes matched 613886c and the logged import and export commitments matched `kernel-public-values.tsv` for all four inputs (`target/step3/audited-traces.log`).
 
-### Final release workspace suite
+### Step 3 release workspace suite
 
 `CARGO_BUILD_JOBS=8 CARGO_PROFILE_RELEASE_DEBUG=0 RAYON_NUM_THREADS=16 RUST_TEST_THREADS=2 cargo test --locked --release --workspace` completed in isolation.
 Across 54 targets, **511 passed, 0 failed, 7 ignored**.
@@ -587,8 +587,8 @@ The PhaseA total comprised 0.22 s planning, 36.35 s running and 1.46 s
 verifying. The 3679 `trace_bytes` stream matched the canonical SHA-256
 `e34d6dc9dbedbfc1cce92db1db0796f50117b009d4d812bc20e39b7393304606`.
 
-The focused negative filter passed 69 tests. The full release workspace suite
-passed 512 tests across 54 targets, with 0 failures and 7 ignored. It includes
+The focused negative filter passed 69 tests. The integration run passed 512
+workspace tests across 54 targets, with 0 failures and 7 ignored. It included
 the two-worker error test and the strengthened mutation sweep. With test-profile
 debug assertions enabled, the canonical-order test, the unprovided-lookup
 negative test and the mutation sweep also passed.
@@ -603,3 +603,15 @@ and the dependency-order assertions. The [final cold read](../reviews/proof-opti
 checked the six raw runs and the code changes. Its remaining requests are
 reflected in the width, cutoff and decision-source wording, the generated bus
 count and the verification results above.
+
+### Independent final verification
+
+Across 54 targets, 513 workspace tests passed, 0 failed and 7 were ignored.
+The additional test since the integration run checks the huge-page policy.
+The SHA-256 hashes of all eight regenerated key files matched the recorded
+values. Units 3679 and 3949 reproduced their trace digests at 1, 8 and 16 threads,
+and a portable verifier accepted a native proof. One quiet-machine run each
+took 8.20 s for the unit 3679 proof and 37.50 s for two-batch PhaseA. Machine
+load prevented three-run timing comparisons and a quiet timing for unit 3949.
+The report records the design findings before the documentation corrections.
+[Archived verification report](../reviews/proof-optimization-final-verification.md)
