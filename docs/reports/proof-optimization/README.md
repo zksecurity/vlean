@@ -119,3 +119,12 @@ for i in 1 2; do
 done
 cmp "$out/1.sha" "$out/2.sha"
 ```
+
+## Moving K traces and certificates
+
+| Item 4, unit 3679 | Wall seconds | Peak RSS KiB |
+|---|---:|---:|
+| Borrowed inputs | 13.67, 13.74 | 3,686,820, 3,687,856 |
+| Owned inputs | 14.32, 14.03 | 3,639,376, 3,639,408 |
+
+The `prove.sh` harness and the production kernel worker now both move the certificate into normalization and the trace matrices and public values into OpenVM's proving context. Both proofs verified with 30,210,046 padded cells and the original replayed public commitments. Peak RSS fell by 47.3 MiB comparing the high-water marks. The measured wall times rose.

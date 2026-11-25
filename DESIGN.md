@@ -7557,6 +7557,10 @@ framed matrices and public values of each of 3679, 3949 and both PhaseA batches.
 Randomized lookup-map iteration supplies witness row order for dependent tables.
 An exact before/after trace comparison requires settling a reproducible baseline first.
 
+Moving the certificate into normalization and the matrices into the K proving context
+reduced peak unit 3679 RSS from 3,687,856 to 3,639,408 KiB. Wall times with ownership
+transfer were 14.32 and 14.03 s versus 13.67 and 13.74 s with borrowed inputs.
+
 ## 11. Witness generation
 
 ```

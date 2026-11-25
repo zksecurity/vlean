@@ -1298,6 +1298,7 @@ fn poseidon_trace(circuit: &KernelCircuit, entries: Vec<Vec<F>>) -> Option<Trace
     })
 }
 
+#[cfg(test)]
 pub(crate) fn build(
     circuit: &KernelCircuit,
     certificate: &Certificate,
@@ -1306,13 +1307,23 @@ pub(crate) fn build(
     build_with(circuit, certificate, vk, |_, _, _| ())
 }
 
+#[cfg(test)]
 pub(crate) fn build_with(
     circuit: &KernelCircuit,
     certificate: &Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
     edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
 ) -> Result<(Traces, interactions::LookupCounts)> {
-    let cert = normalize::certificate(certificate.clone())?;
+    build_with_owned(circuit, certificate.clone(), vk, edit)
+}
+
+pub(crate) fn build_with_owned(
+    circuit: &KernelCircuit,
+    certificate: Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+    edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
+) -> Result<(Traces, interactions::LookupCounts)> {
+    let cert = normalize::certificate(certificate)?;
     let hashes = Hashes::build(&cert)?;
     let mut witness = Witness::default();
     let singletons = witness.axiom_sets(&cert, &hashes)?;

@@ -392,8 +392,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
-                    let ts = k.traces(&cert, &vk)?;
-                    drop(cert);
+                    let ts = k.traces_owned(cert, &vk)?;
                     let cells = ts
                         .iter()
                         .flatten()
@@ -404,7 +403,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                             "K memory preflight failed: {recovery} in this run directory, then run again"
                         )
                     })?;
-                    vlean_spike::kernel::circuit::prove(&e, &pk, &ts)
+                    vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts)
                 },
             )
         }

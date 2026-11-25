@@ -16,7 +16,7 @@ mod witness;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use openvm_poseidon2_air::{Poseidon2Config, Poseidon2SubChip};
 use openvm_stark_backend::{
@@ -181,6 +181,23 @@ impl KernelCircuit {
         certificate: &vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        self.traces_from(Cow::Borrowed(certificate), vk)
+    }
+
+    /// Build K traces while consuming the certificate during normalization.
+    pub fn traces_owned(
+        &self,
+        certificate: vlean_cert::Certificate,
+        vk: &MultiStarkVerifyingKey<SC>,
+    ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        self.traces_from(Cow::Owned(certificate), vk)
+    }
+
+    fn traces_from(
+        &self,
+        certificate: Cow<'_, vlean_cert::Certificate>,
+        vk: &MultiStarkVerifyingKey<SC>,
+    ) -> eyre::Result<vlean_spike::interactions::Traces> {
         certificate.validate_widths()?;
         // A rule the schema marks `reference_only` has no AIR. The mechanism is kept for rules
         // that the reference checker replays before their circuit exists; since the nested seal
@@ -195,7 +212,8 @@ impl KernelCircuit {
                 row.rule
             );
         }
-        let (traces, missing) = witness::build(self, certificate, vk)?;
+        let (traces, missing) =
+            witness::build_with_owned(self, certificate.into_owned(), vk, |_, _, _| ())?;
         eyre::ensure!(
             missing.is_empty(),
             "{} lookup messages are missing a provider; first missing bus {:?}",
