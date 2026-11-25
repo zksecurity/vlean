@@ -190,16 +190,16 @@ The optional scheduler experiment was conditional on completing the witness work
 
 ## Change and review index
 
-All six commits update the measurement report and DESIGN §10.27. The table lists the other files and the review disposition.
+The table identifies the changed components and the review disposition.
 
 | Item | Other changed files | Pair review and disposition |
 |---|---|---|
-| 0. Baseline | `ROADMAP.md`, report scripts `build.sh`, `unit.sh`, `prove.sh`, `phase.sh`, `results.py` | Verified fresh results. Added attribution to the earlier report, distinguished the four-batch fixture from fresh runs, and clarified paths, RSS and scope accounting. |
-| 1. Build | `.cargo/config.toml`, `README.md`, `ROADMAP.md` | Considered explicit AVX2. Retained the measured host-native default for local builds and documented the portable verifier build. Repeated the noisy THP unit trial and reported the allocator trade-offs against native. |
+| 0. Baseline | Report scripts `build.sh`, `unit.sh`, `prove.sh`, `phase.sh`, `results.py` | Verified fresh results. Added attribution to the earlier report, distinguished the four-batch fixture from fresh runs, and clarified paths, RSS and scope accounting. |
+| 1. Build | `.cargo/config.toml`, `README.md` | Considered explicit AVX2. Retained the measured host-native default for local builds and documented the portable verifier build. Repeated the noisy THP unit trial and reported the allocator trade-offs against native. |
 | 2. Keys | `crates/vlean-join/src/{lib,trace}.rs`, `crates/vlean-plan/src/pipeline.rs` | Confirmed flag guards, deterministic locally derived pins, race safety and independent key generation on final publication and consumption. Identified the PhaseA before directories in the report. |
 | 3. Trace identity | Report tool `trace_bytes.rs` | Confirmed the baseline row-order issue and the deferral. Added exact certificate locations and the source of the witness timings. |
 | 4. Ownership | `crates/vlean-circuit/src/{lib,witness}.rs`, `crates/vlean-spike/src/kernel/circuit.rs`, `crates/vlean-plan/src/pipeline.rs`, `crates/vlean-plan/examples/census_prove.rs` | Confirmed the moves, borrowed public APIs and validation. Restored the private borrowed test helper after five test callers failed to compile. The three affected suites passed on retry. |
-| 5. Certificates | `crates/vlean-import/src/lib.rs`, `crates/vlean-trace/src/{env.rs,bin/vlean-certify.rs}`, `crates/vlean-plan/src/{pipeline,select}.rs`, `ROADMAP.md` | Confirmed the byte comparisons, source reuse and atomic resume. Measured the full-export planner worker separately after review identified the longer overlap of live allocations. |
+| 5. Certificates | `crates/vlean-import/src/lib.rs`, `crates/vlean-trace/src/{env.rs,bin/vlean-certify.rs}`, `crates/vlean-plan/src/{pipeline,select}.rs` | Confirmed the byte comparisons, source reuse and atomic resume. Measured the full-export planner worker separately after review identified the longer overlap of live allocations. |
 | 6. Scheduling | None | Design consultation recommended admission by summed hard scope limits, a shared thread budget and draining in-flight jobs under the run lock. Deferred with item 3 outstanding. |
 
 ## Phase D kernel circuit
@@ -235,7 +235,7 @@ For record reuse alone, `inst-app` goes from 88/15 columns/slots to 66/12, `red-
 
 The census used `vlean-plan --example census_cost` on the retained certificate. Lifted slots sum `slots × max(height, 16)` over active AIRs. The per-AIR table aligns the keys by AIR name, includes inactive AIRs at height zero and counts both range tables. Its column sums agree with the two independent census runs. [Per-AIR costs for 3679](3679-air-costs.tsv).
 
-The new production key also verified Init 3949 against both replayed commitments within the 10,240 MiB scope. Its 543,260 rules occupied 88,126,700 padded cells. Wall time was 28.97 s and peak RSS was 8,025,232 KiB. The link's K constraint table takes 126,993 rows, padded to 131,072. Baseline G3 took 153,918 rows, padded to 262,144. G2 used 154,048 before the G3 judgment changes. The all-layer pins, old and new serialized sizes and hashes, inventories, and key-specific security calculations are recorded in DESIGN §10.21. [Production key report](kernel-keys.json), [before and after key files](kernel-key-files.json).
+The new production key also verified Init 3949 against both replayed commitments within the 10,240 MiB scope. Its 543,260 rules occupied 88,126,700 padded cells. Wall time was 28.97 s and peak RSS was 8,025,232 KiB. The link's K constraint table takes 126,993 rows, padded to 131,072. Baseline G3 took 153,918 rows, padded to 262,144. G2 used 154,048 before the G3 judgment changes. The all-layer pins, old and new serialized sizes and hashes, inventories, and key-specific security calculations are in the records below. DESIGN §10.17 summarizes the registered budgets. [Production key report](kernel-keys.json), [before and after key files](kernel-key-files.json).
 
 ### Reviews and equivalence checks
 
@@ -250,7 +250,7 @@ The two pre-implementation reviews cover the equations and the specification. Th
 
 The enabled inductive, nested, judgment-boundary, literal, quotient, string and arithmetic negative suites ran with each change. Rejections cover replay, intake, local equations and bus balance according to the existing oracle for each case. The native K test compares the export root with the importer and the import chain with replay on its batch corpus, including constructor-free and direct inductives. An additional app(24) proof of `eliminateEmpty` verified with 168,508 cells. Four production judgment-entry K proofs (producer, consumer, mixed and open) verified both commitments against replay.
 
-The production split workflow also verified four K proofs and four recursive nodes from the empty before-root. The six pair reports are retained verbatim. Review follow-ups are 6a7f043 (bounded maxima), ed75903 (Range12), 2dd6d74 (record reuse) and 1d2275c (binary expressions). Appendix A rows 107 and 108 use the requested coordinator attribution. The specification review's suggestion to change the attribution of row 108 conflicts with that instruction.
+The production split workflow also verified four K proofs and four recursive nodes from the empty before-root. The six pair reports are retained verbatim. Review follow-ups are 6a7f043 (bounded maxima), ed75903 (Range12), 2dd6d74 (record reuse) and 1d2275c (binary expressions). Appendix A rows 104 and 105 use the requested coordinator attribution. The specification review's suggestion to change the attribution of row 105 conflicts with that instruction.
 
 The existing `vlean-circuit --example replay` AIR debugger evaluated every local equation and checked the bus multisets of both revisions on the same nine certificates. The import-chain and export-root field limbs matched on all nine. The sample includes both Init files, the inductive control, both ordinary PhaseA batches and all four certificates from the judgment-split workflow. [Verified public commitments](kernel-public-values.tsv).
 
@@ -260,7 +260,16 @@ The isolated `cargo test --locked --release --workspace` run completed in 687.90
 
 An earlier workspace attempt stopped at the historical stock link AIR 19 inventory assertion (actual 57/78/101, expected 57/78/100). Range12 is a required K AIR, so the recursive ProofShapeAir adds one child-presence equation. The generated L inventory and layer pins already included it. Commit 6b125ee updates the test and its documented total. The focused inventory test passed before the full rerun.
 
-The worktree's `target/` occupied 5.0 GiB after the run. Disposable Phase D artifacts are `target/phase-d-*`, including the archived baseline, its build, timing directories, serialized keys and test logs, plus `target/g-run/g3/phase-a-workflow-3511960-0` from the separate split-workflow proof. The committed reports contain the measurements, pins, reviews and public commitments. The three deferred fusions and the available layout estimates are in ROADMAP Phase D.
+The worktree's `target/` occupied 5.0 GiB after the run. Disposable Phase D artifacts are `target/phase-d-*`, including the archived baseline, its build, timing directories, serialized keys and test logs, plus `target/g-run/g3/phase-a-workflow-3511960-0` from the separate split-workflow proof. The committed reports contain the measurements, pins, reviews and public commitments.
+
+### Rule fusion estimates
+
+On unit 3679, 69,887 of 95,717 successful premise edges had a single-use provider.
+The following estimates use the circuit before the re-encodings. None of the three fusions is implemented.
+
+- Inlining `inst-skip` into `inst-app` covers 11,633 of 76,950 rule rows. With 12–16 extra columns and four slots per padded application row, the tables pad to 8,192 and 16,384 rows. Estimated savings are 647,168–712,704 cells (2.14–2.36%) and 204,800 lifted slots (2.07%).
+- Fusing `red-app` with the first premise of `red-trans` covers 4,733 disjoint pairs. At 143 columns and 38 slots over 8,192 padded rows, estimated savings are 241,664 cells (0.80%) and 57,344 lifted slots (0.58%).
+- Moving a fresh expression's store row into its producing `inst` row has a coordinator estimate of up to 7% of interactions. The edge study does not derive a layout or quantify the cost of preserving store-ID uniqueness.
 
 ## Worker allocation policy
 
@@ -376,7 +385,7 @@ statement, and atomic rename always publishes a complete proof.
 | B | `613886c` orders bus messages and frames production traces, `6e0dbde` tests canonical ordering at the shared API. | The new digests supersede the historical nondeterministic baseline. Other pinned hash tables use deterministic insertion and hashing. Both identified join mechanisms live upstream. [Design consultation](../reviews/proof-optimization-step3-design.md), [implementation review](../reviews/proof-optimization-step3-b.md). |
 | C | `0798fc1` incremental counts, `51c0ffb` DAG pruning, `ee588af` padding, `57fd48f` FxHash, `eeacfe8` parallel table work. Rejected trials are `2a1ccfc` (deferred writes) and `0cef75c` (reusable keys). | Edited preexisting tables trigger a full recount. Pruning uses the backend DAG's topological order. Exact field sums and sorted request extraction permit parallel counts while provider assignment preserves first-eligible order. [Implementation and timing review](../reviews/proof-optimization-step3-c.md). |
 | D | `9bcf70d` adds opt-in bounded pairs, validation and a failure-drain test. | The run lock, individual hard limits, aggregate hard limit, dependency barriers and final verification were checked. The live limit observation corrects an expired slice sample. [Scheduler review](../reviews/proof-optimization-step3-d.md). |
-| E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Subsequent commits affect test fixtures and reporting only. The complete per-run table is retained in DESIGN §10.27 and here as requested. [Final review](../reviews/proof-optimization-step3-e.md). |
+| E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Subsequent commits affect test fixtures and reporting only. The end-to-end comparison below gives the individual runs. [Final review](../reviews/proof-optimization-step3-e.md). |
 
 ## End-to-end comparison
 

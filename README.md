@@ -22,24 +22,7 @@ The kernel is written as a Plonky3 circuit, based on the [SWIRL](https://openvm.
 
 A declaration is identified by an address: a hash of its name and its value, binding also the addresses of everything it mentions. Checked declarations are inserted as leaves of a Merkle tree. To check a theorem from a VLean proof, a user computes its address from the Lean export, looks at its axiom list, and verifies a Merkle path to the proven root.
 
-Cargo builds in this checkout target the build host's CPU by default. Run these
-binaries, including `vlean-verify`, on CPUs supporting the same features. For a portable build using Rust's
-default target features, use a separate output directory.
-
-```bash
-RUSTFLAGS='' CARGO_TARGET_DIR=target/portable cargo build --locked --release
-```
-
-The planner sets `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` for its worker processes
-when the caller leaves the variable unset. On Linux with supporting glibc and
-transparent huge pages enabled for advised mappings, this asks malloc to use
-`MADV_HUGEPAGE` for eligible allocations. Set `GLIBC_TUNABLES=''` to turn the
-default off. An existing setting is passed through. Proof verification is independent
-of this allocation hint.
-
-To run up to two independent proof workers at once, set `VLEAN_WORKER_SLICE` to
-a systemd slice configured with a finite `MemoryMax`. The scheduler reads that
-aggregate worker budget in MiB. Two 10 GiB workers require a slice with at least
-20 GiB. Each worker also keeps its individual hard memory cap and zero swap.
-Set `RAYON_NUM_THREADS` to the total Rayon thread budget. The scheduler splits it
-between paired workers. The default scheduler runs one worker at a time.
+Cargo targets the build host's CPU. To build portable binaries, use
+`RUSTFLAGS='' CARGO_TARGET_DIR=target/portable cargo build --locked --release`.
+The planner runs workers sequentially by default. The [prover report](docs/reports/proof-optimization/README.md)
+describes parallel workers, allocator settings and measured costs.

@@ -77,7 +77,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (224 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (225 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -934,7 +934,28 @@ carries four attributes computed from its children:
 | `lpb` | one more than the largest universe-parameter index | universe parameters are declared; skipping level instantiation |
 | `ax` | axiom set: the union of the axiom sets of all constants in the term | per-declaration axiom sets |
 
-The first three are maxima of the children's values and cost one range check each.
+For two 28-bit operands `a` and `b`, `maximum` uses a boolean choice q and the
+product t = q(a − b). The result is b + t. One 28-bit check on 2t − (a − b)
+checks a − b when q = 1 and b − a when q = 0. A negative difference wraps
+outside the allowed range in BabyBear, so either choice gives the larger operand,
+including at a tie. This argument holds only under the comparison gate. Every
+caller must establish the operand bounds and consume the result under that gate.
+
+A rule may reuse a store record only within its own row and only for the same
+bus, payload width, gate and identifier polynomial. Equality of witness IDs
+does not suffice. The increasing store sequence and disjoint expression arities
+give each ID one payload on its bus. Removing a repeated active lookup changes
+only the provider multiplicity. Every use of the shared payload must respect
+its lookup gate.
+
+APP, LAM and PI share two child lookups, child-order checks, attribute maxima
+and the axiom union inside the standalone `expression-2` AIR (156 columns and
+39 interaction slots). Only LAM and PI apply the saturating predecessor to the
+body's loose-variable bound. In `expression_air`, a gated zero test identifies
+each kind tag and its indicator is multiplied by boolean validity. Distinct tags
+and the requirement that the selectors sum to validity make them boolean and
+mutually exclusive on every row, all zero on padding. Their sum therefore
+activates exactly one copy of the shared checks (decision 105).
 
 `ax` is an identifier in the axiom-set store. A constant node takes the set of its slot.
 Composite expression rows look up the exact union, with three operand positions to cover
@@ -1275,7 +1296,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 224 AIRs, 32 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 225 AIRs, 31 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1290,7 +1311,7 @@ one AIR per rule, K had 313 AIRs. K therefore compiles the cold-path
 rule AIRs into **selector groups**: n member AIRs become one AIR in which every row belongs to at
 most one member. Every other AIR is unchanged.
 
-**Member form.** Every AIR of K other than the range table and Poseidon2 is a `Spec`: a list of
+**Member form.** Every AIR of K other than the two range tables and Poseidon2 is a `Spec`: a list of
 columns; constraints `gate * (left * right - target) = 0` in which the four operands are affine
 combinations of cells (so each constraint has degree at most 3); and interactions whose message
 fields are affine. An interaction is a lookup (`count_weight` 1, count constrained boolean by the
@@ -1424,7 +1445,7 @@ in a batch that admits an inductive. A test recomputes this from the AIRs' inter
 **Interaction capacity.** The total across active AIRs of interaction slots times effective
 height must be below p = 2,013,265,921 (section 8.12 and section 12, item 1), so an AIR with n interactions
 has at most floor((p−1)/n) rows even before accounting for other tables. The widest group,
-`group-natural-product` (948 interactions), is thereby limited to a power-of-two height of 2^21,
+`group-natural-product` (643 interactions), is thereby limited to a power-of-two height of 2^21,
 and the widest quotient, String and literal tables to 2^22 or 2^23, all below the 2^24 height
 ceiling. The backend includes the global and per-bus bounds in its key and checks the height
 inequalities in the verifier (section 10.2).
@@ -1882,7 +1903,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 224, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 225, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -2401,11 +2422,8 @@ as specified there. A root cannot be L; L alone is accepted only in a standalone
 
 ### 10.8 Link measurements
 
-The generated L key matches the layout of section 10.6 and gives 100.01 bits under the
-VK-specific calculator. A link over a real Init K proof (51 imports at depth 20, one export,
-filled at the root with an empty anchor path) proved and verified; its maximum height was the
-cached expression table at 2^18, below the leaf bound of 2^21.
-[Per-AIR inventory and trace heights](docs/reports/b1-link.json)
+L's cached K constraint table occupies 126,993 rows, padded to 131,072,
+within the leaf height limit of 2^21. Section 10.17 gives the key-specific estimates.
 
 The planner supplies the link witness `vlean_link::Boundary` alongside the K proof: the
 `before` root, the anchor digest and its path from the anchor to `before` (each level a sibling
@@ -2415,7 +2433,7 @@ and the export payload triples in K export order. The link computes the after ro
 ### 10.9 Join measurements
 
 Key generation reproduces J byte for byte when rebuilt over itself, including its pre-hash, and
-the four layer pre-hashes are distinct. The VK-specific calculator gives 100.108 bits for each
+the four layer pre-hashes are distinct. The VK-specific calculator gives 100.107973 bits for each
 join key, limited by WHIR. Over two link children the final-polynomial query table fills the
 internal height ceiling 2^19 (section 10.4), so arity two is the limit for J0 under the internal
 preset; over two join children it has 32,328 rows. All measured cases (binary and
@@ -2431,6 +2449,21 @@ procfs, sufficient physical memory, a writable target, and working systemd cgrou
 memory and swap accounting: a swap-free cgroup enforces the budget during certificate emission
 and K proving, recursive stages use a 10 GiB limit, and planning and execution reject a budget
 above physical machine memory.
+
+The default build targets the host CPU. Its binaries require those CPU features,
+but proofs verify across native and portable builds. Only producers reuse join
+keys across jobs. The native verifier and the final publication check each derive
+the expected keys independently. Kernel lookup requests on each bus are ordered
+by canonical field limbs so dependent tables have reproducible row order. Join
+proof bytes can vary even for identical children because OpenVM's EqBits witness
+uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
+
+Workers request glibc huge pages by default for performance. Correctness is
+independent of allocator settings. The scheduler runs one worker unless a finite
+worker slice is requested. It admits two independent jobs only when their hard
+memory limits together fit the slice budget. If a shared certificate worker fails,
+the planner retries each batch separately, validating completed files before
+regenerating missing or invalid ones.
 
 **Trust model.** The proof producer controls the plan, opening, manifest and proof bytes; the
 consumer's inputs and the checks are those of sections 7.6 and 7.8. `vlean-verify`'s production
@@ -2680,17 +2713,17 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Cached expression rows | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 224 | 27,643 / 12,410 / 10,556 | 153,918 | 100.089831 |
-| L | 47 of 50 | 1,992 of 2,000 / 637 / 2,667 | 25,179 | 100.011720 |
+| K | 225 | 22,495 / 9,206 / 10,268 | 126,993 | 100.089831 |
+| L | 47 of 50 | 1,992 of 2,000 / 637 / 2,668 | 25,168 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
-K's largest individual width, interaction count and scalar constraint count are 868,
-948 and 696. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
+K uses 151 buses. Its largest individual width, interaction count and scalar constraint count are 646,
+643 and 644. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
 reproduced, because the child pins travel as checked metadata. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The four cache/pre-hash pin pairs and the per-AIR inventory and security
-terms are in the [key record](docs/reports/g3-keys.json); the `vlean-join` `keys`
+terms are in the [key record](docs/reports/proof-optimization/kernel-keys.json); the `vlean-join` `keys`
 example regenerates them.
 
 ### 10.18 Cutting an admission into judgment pieces
@@ -2988,9 +3021,11 @@ Hot-path rules have one AIR each and cold-path rules are members of selector-gro
 additional per-constructor digest AIRs. Counts and multiplicities follow section 8.2 and ranks
 section 8.3. Optional judgment premises use a constrained comparison of the actual identifiers.
 
-Identifiers, ranks, and naturals are 28-bit. A single 16-bit table checks a low limb and a high
-limb, with the high limb scaled by 16 in a third lookup to enforce its 12-bit width. The
-resulting bounds also keep differences away from BabyBear wraparound. Expression, level, and
+Identifiers, ranks, and naturals are 28-bit. The gated split reconstructs
+lo + 2^16 hi and looks up each limb under the same gate on its own bus.
+Range16 supplies the low limb. Range12 must supply exactly 0 through 4095:
+its first value is zero, each transition adds one, and its last value is 4095.
+The trace-height bound precludes field wraparound. The resulting bounds also keep differences away from BabyBear wraparound. Expression, level, and
 array store edges decrease within their own identifier spaces. The expression store has four
 providers, one per arity, using `seq * 4 + tag`. The level, array, slot, and axiom-set store
 buses have one provider each. Their principal messages include the following fields.
@@ -3431,6 +3466,19 @@ interpreted declaration-only assumption tree.
     exceptions (section 11.3); they preserve the catalogue, acceptance and
     keys. Owner confirmation of the long-term preference remains open.
 
+17. **Product-step maxima.** Both comparisons keep two branches because the digit
+    count plus one can reach 2^28 and the second comparison consumes the first
+    result. Can the single-check form be justified over that domain?
+    [Gadget analysis](docs/reports/proof-optimization/README.md#reviews-and-equivalence-checks)
+18. **Rule fusion.** Options include inlining `inst-skip` into `inst-app`,
+    fusing `red-app` with the first premise of `red-trans`, and placing a fresh
+    expression's store row in the `inst` row that creates it. The last option
+    requires a store-ID discipline that preserves uniqueness.
+    [Layout estimates](docs/reports/proof-optimization/README.md#rule-fusion-estimates)
+19. **Planner memory budget.** How should section 10.15's memory-per-cell
+    estimate be fitted to this circuit over representative admission sizes?
+    [Measured costs](docs/reports/proof-optimization/README.md#phase-d-kernel-circuit)
+
 ## Appendix A. Decision log
 
 Row numbers are stable; removed rows (superseded, process, or evident from the code) leave
@@ -3499,6 +3547,8 @@ others are drafting choices and can be revisited without that care.
 | 101 | Recorder work | The number of rows should be comparable with the number of steps of the Lean kernel | User |
 | 102 | Equality emission order | Emission follows the kernel's order of comparison. Recorder only; it does not change what is checked | Draft |
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
+| 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). This revises the single-table choice and saves one lookup per 28-bit check. | Coordinator |
+| 105 | Expression store slots | APP, LAM and PI share child checks inside one store AIR (§8.4). The owner approves this sharing when asked. Decision 49 continues to reserve separate slots for each selector-group member. | Coordinator |
 
 ### A.2 Alternatives that were offered and not chosen
 
