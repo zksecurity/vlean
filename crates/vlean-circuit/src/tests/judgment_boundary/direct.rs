@@ -401,3 +401,40 @@ fn anonymous_slot_openings_require_the_anonymous_digest_and_an_allowed_kind() {
         );
     }
 }
+
+#[test]
+fn name_components_bind_macro_scopes_to_the_last_string() {
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let spec = crate::names::component(false, false);
+    let dag = program(&circuit, &vk, &spec);
+    for (numeric, words, parent_scoped, expected) in [
+        (false, b"_hyg".as_slice(), false, true),
+        (false, b"_hygX".as_slice(), true, false),
+        (true, &[1][..], true, true),
+        (true, &[1][..], false, false),
+    ] {
+        for claimed in [false, true] {
+            let mut input = inputs(&[
+                ("valid", 1),
+                ("depth", 2),
+                ("remaining", words.len() as u32),
+                ("numeric", u32::from(numeric)),
+                ("parent-scoped", u32::from(parent_scoped)),
+                ("macro-scoped", u32::from(claimed)),
+            ]);
+            for (i, x) in words.iter().enumerate() {
+                input.insert(format!("word{i}"), F::from_u8(*x));
+            }
+            let row = row(&spec, &input, &Records::default());
+            let values = eval_all(&dag.constraints.nodes, &row, &row, &[], false, false);
+            assert_eq!(
+                dag.constraints
+                    .constraint_idx
+                    .iter()
+                    .all(|&i| values[i] == F::ZERO),
+                claimed == expected
+            );
+        }
+    }
+}
