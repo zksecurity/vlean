@@ -2463,9 +2463,10 @@ by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-The prover defaults to the glibc huge-page hint only for worker workloads where
-measurements predict a performance gain. Correctness is independent of the hint.
-[Worker measurements](docs/reports/proof-optimization/README.md#worker-defaults-by-planned-size)
+The prover enables the glibc huge-page hint by default for link, join and final
+workers and for smaller kernel proofs because measurements show a gain through 67.6
+million padded kernel cells and a slowdown at 88.1 million. Correctness is
+independent of the hint.
 
 Paired scheduling is opt-in, and an enclosing memory limit bounds both worker
 scopes together. If a shared certificate worker fails, each batch gets its own scope.
@@ -2654,7 +2655,6 @@ certificate. The 10,240 MiB default admits up to
 79,953,920 actual padded cells. These reserves are empirical: unit 3949 proves
 inside that limit when run directly, although its 88,126,700 padded cells
 exceed the planner's cutoff (section 13, question 19).
-[Unit costs](docs/reports/proof-optimization/README.md#phase-d-kernel-circuit)
 
 **Packing.** Ready units are placed in dependency order. Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
@@ -2723,9 +2723,10 @@ K uses 151 buses. Its largest individual width, interaction count and scalar con
 643 and 644. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
 reproduced, because the child pins travel as checked metadata. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
-plus one cached, within 512 (its final query table is in section 10.9). The four cache/pre-hash pin pairs and the per-AIR inventory and security
-terms are in the [key record](docs/reports/proof-optimization/kernel-keys.json); the `vlean-join` `keys`
-example regenerates them.
+plus one cached, within 512 (its final query table is in section 10.9). The
+`judgment_boundary_production_key_pins` test in `vlean-join` checks all four
+cache/pre-hash pairs. The crate's `keys` example regenerates the pairs,
+per-AIR inventories and security terms.
 
 ### 10.18 Cutting an admission into judgment pieces
 
@@ -3470,17 +3471,16 @@ interpreted declaration-only assumption tree.
     keys. Owner confirmation of the long-term preference remains open.
 17. **Product-step maxima.** The first comparison can receive a digit count plus
     one equal to 2^28, and its result feeds the second. The equivalence in §8.4
-    also holds at this boundary. Is converting both maxima to the single-check
-    form on this cold rule worth a key change?
-    [Gadget analysis](docs/reports/proof-optimization/README.md#reviews-and-equivalence-checks)
-18. **Rule fusion.** Options include inlining `inst-skip` into `inst-app`,
-    fusing `red-app` with the first premise of `red-trans`, and placing a fresh
-    expression's store row in the `inst` row that creates it. The last option
-    requires a store-ID discipline that preserves uniqueness.
-    [Layout estimates](docs/reports/proof-optimization/README.md#rule-fusion-estimates)
-19. **Planner memory budget.** How should section 10.15's memory-per-cell
-    estimate be fitted to this circuit over representative admission sizes?
-    [Measured costs](docs/reports/proof-optimization/README.md#phase-d-kernel-circuit)
+    also holds at this boundary. Does saving four columns and three interactions per call
+    justify a key change on this cold rule?
+18. **Rule fusion.** Inlining `inst-skip` into `inst-app` removes about 15% of
+    rule rows but only about 1–2% of cells and interactions. Fusing `red-app`
+    with the first premise of `red-trans` saves under 1%. Folding a fresh
+    expression's store row into the creating `inst` row saves up to about 7%
+    of interactions and requires a new store-ID discipline to preserve uniqueness.
+19. **Planner memory budget.** Unit 3949 fits in 10 GiB at 88.1 million padded
+    cells, above the planner's 80.0 million cutoff. How should section 10.15's
+    memory estimate account for differences in table mix across admissions?
 
 ## Appendix A. Decision log
 
