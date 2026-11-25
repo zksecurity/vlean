@@ -287,7 +287,10 @@ section 5.5). Generated fields and proof witnesses have different roles as noted
 | Block-relative constants and derived names | A. A self index identifies the ordered inductive member. Recursor and quotient names follow their roles. Ordinary constant and projection-owner names resolve to named addresses. |
 | Axiom-set order and repeated dependencies | A. The set asserts an upper bound on assumptions; sorting and deduplication preserve membership. |
 
-**Nat literals.** The value in base `2^24`, least significant digit first, without trailing zero
+**Nat literals.** In the export, `natVal` holds a JSON string and a numeric name component
+(`num.i`) holds a JSON number. Both require ASCII decimal digits with no leading zero except
+for zero itself. Signs (including `-0`), exponents, fractions and the opposite JSON type are rejected.
+The value in base `2^24`, least significant digit first, without trailing zero
 digits; zero has `n = 0` digits. Digits are packed as in section 2. A value below `2^144` therefore
 costs one permutation.
 

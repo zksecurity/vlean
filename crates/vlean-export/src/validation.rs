@@ -133,7 +133,7 @@ impl Validation {
         if line
             .nat_val
             .as_ref()
-            .is_some_and(|n| n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()))
+            .is_some_and(|n| !crate::canonical_nat(n))
         {
             return Err("invalid Nat literal");
         }

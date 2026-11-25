@@ -373,3 +373,32 @@ fn readers_reject_reserved_object_keys() {
         "reserved export field",
     );
 }
+
+#[test]
+fn readers_require_canonical_decimal_naturals() {
+    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
+    let name = |n: &str| format!(r#"{{"in":5,"num":{{"pre":0,"i":{n}}}}}"#);
+    let literal = |n: &str| format!(r#"{{"ie":5,"natVal":{n}}}"#);
+    for n in ["0", "184467440737095516170"] {
+        accepted_by_readers(&format!(
+            "{header}\n{}\n{}",
+            name(n),
+            literal(&format!(r#""{n}""#))
+        ));
+    }
+    for n in ["-0", "00", "+1", "1e0", "1.0"] {
+        for row in [name(n), literal(&format!(r#""{n}""#))] {
+            refused_by_readers(&format!("{header}\n{row}"), "");
+        }
+    }
+    for row in [
+        name(r#""0""#),
+        literal("0"),
+        r#"{"il":5,"imax":[0,-0]}"#.into(),
+        r#"{"ie":1,"sort":0}
+{"ie":2,"lam":{"name":"0","type":1,"body":1}}"#
+            .into(),
+    ] {
+        refused_by_readers(&format!("{header}\n{row}"), "");
+    }
+}

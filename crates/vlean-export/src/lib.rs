@@ -276,6 +276,31 @@ fn fields(kind: &str, obj: &Value) -> Result<()> {
     Ok(())
 }
 
+fn canonical_nat(text: &str) -> bool {
+    text == "0"
+        || (!text.is_empty() && !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit()))
+}
+
+// Check number tokens before typed deserialization can normalize their spelling.
+// Every numeric token in the record schema denotes a natural.
+fn check_numbers(value: &Value) -> Result<()> {
+    match value {
+        Value::Number(n) => ensure!(canonical_nat(n.as_str()), "invalid natural number"),
+        Value::Array(items) => {
+            for item in items {
+                check_numbers(item)?;
+            }
+        }
+        Value::Object(fields) => {
+            for child in fields.values() {
+                check_numbers(child)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
     let row = json::parse(text)?;
     let (key, _) = variant(
@@ -305,6 +330,46 @@ pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
     );
     for (kind, obj) in row.as_object().unwrap() {
         fields(kind, obj)?;
+        match kind.as_str() {
+            "meta" => continue,
+            "mdata" => check_numbers(&obj["expr"])?,
+            // Preserve the diagnostic for malformed hints.
+            "def" => {
+                for (field, value) in obj.as_object().unwrap() {
+                    if field == "hints" {
+                        check_numbers(value)
+                            .map_err(|_| eyre::eyre!("invalid reducibility hint"))?;
+                    } else {
+                        check_numbers(value)?;
+                    }
+                }
+            }
+            _ => check_numbers(obj)?,
+        }
+        // These optional fields are erased by Line, but still have schema types.
+        if matches!(kind.as_str(), "lam" | "forallE" | "letE") {
+            if let Some(name) = obj.get("name") {
+                ensure!(
+                    name.as_u64()
+                        .and_then(|id| u32::try_from(id).ok())
+                        .is_some(),
+                    "invalid binder name"
+                );
+            }
+        }
+        if matches!(kind.as_str(), "def" | "thm" | "opaque") {
+            if let Some(all) = obj.get("all") {
+                ensure!(
+                    all.as_array().is_some_and(|ids| ids
+                        .iter()
+                        .all(|id| id.as_u64().and_then(|id| u32::try_from(id).ok()).is_some())),
+                    "invalid declaration name array"
+                );
+            }
+        }
+        if kind == "num" {
+            ensure!(obj["i"].is_number(), "invalid numeric name");
+        }
     }
 
     match key {
