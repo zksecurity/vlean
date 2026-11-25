@@ -9,6 +9,8 @@ export VLEAN_BIN="$CARGO_TARGET_DIR/release"
 # Set an empty flag list for the generic build.
 RUSTFLAGS='' bash "$s/build.sh"
 mkdir -p target/bench
+# Reproduce the original plain-allocator baseline on its source revision.
+export GLIBC_TUNABLES=''
 for i in 1 2; do
     bash "$s/unit.sh" "target/bench/generic-unit-$i"
     bash "$s/phase.sh" "target/bench/generic-phase-$i"
@@ -277,7 +279,7 @@ The following estimates use the circuit before the re-encodings. None of the thr
 
 Three interleaved native repetitions per configuration at 6f0a761 used glibc 2.43
 and host THP mode `madvise`. Each pair ran `prove.sh` and `phase.sh` first with
-the variable unset, then with `GLIBC_TUNABLES=glibc.malloc.hugetlb=1`.
+the variable unset, then with `GLIBC_TUNABLES=glibc.malloc.hugetlb=1`. With the current harness, use `GLIBC_TUNABLES=''` to reproduce the plain configuration for both commands.
 
 | Workload | Plain wall s | THP wall s | Largest RSS KiB, plain / THP | Mean wall reduction |
 |---|---|---|---:|---:|
@@ -341,15 +343,17 @@ Native release build of 444ef44, glibc 2.43, THP mode `madvise`, 16 Rayon thread
 | 39199 | 37,184,632 | 6,580 | 5,672 | −17.4% |
 | 22756 | 57,795,430 | 9,199 | 7,874 | −16.4% |
 | 57896 | 67,631,688 | 10,474 | 8,924 | −12.8% |
-| 3949 | 88,126,700 | 17,908 | 11,113 | +22.0% |
+| 3949 | 88,126,700 | 10,196 | 11,113 | +22.0% |
 
-¹ From the rules and expression rows of the benchmark certificate. ² From the measured cells, using the planner's 1,700 MiB reserve and 112 bytes per cell. Materialized pieces use the latter estimate. The retained 3949 certificate comes from the earlier census.
+¹ From the rules and expression rows of the current recording. For 3949, the ordinary plan records 280,308 rules and 131,596 expressions. The timed, retained certificate instead has 543,260 rules and 249,301 expressions, equivalent to 17,908 MiB under the same estimation formula. Its wall times do not characterize the current recording. [Earlier census rows](../init-row-census/units.ndjson.gz)
+
+² Applying the planner's 1,700 MiB reserve and 112 bytes per cell to the measured trace. Materialized plans apply this formula to the repacked piece's own cell count.
 
 The gain persisted at 67.63M cells. At 88.13M, the hint reduced mean trace generation from 4.058 to 3.672 s but increased the proving call from 13.955 to 19.294 s. The harness does not time operations inside that call. These different declarations bracket the observed change of sign. Table mix matters too. For example, 22756 uses 55% more cells than 39199 but has a similar plain proving time.
 
-At 159c27e a kernel gets the hint when its positive batch estimate is **at most 8,704 MiB**. With the padded-cell model that is at most 65,573,449 cells, below the largest observed gain. Ordinary batches use the saved rule-and-expression estimate, which can overshoot the cell-based estimate. For example, the policy forgoes the gain on ordinary 22756. This conservative choice also leaves near-budget batches on plain malloc even when their common worker scope is 10 GiB. The cutoff is an allocator decision and does not affect admission or verification.
+At 159c27e a kernel gets the hint when its positive batch estimate is **at most 8,704 MiB**. With the padded-cell model that is at most 65,573,449 cells, below the largest observed gain. Ordinary batches use the saved rule-and-expression estimate, which can overshoot the cell-based estimate. For example, the policy forgoes the gain on ordinary 22756. 8.5 GiB is the last half-GiB increment below the 8,924 MiB cell-based estimate of the largest measured gain. At the default 10 GiB budget, batches estimated at 8,705 through 10,240 MiB run plain. The data leave the precise transition within the observed bracket and its behavior at other scope limits open. The cutoff is an allocator decision and does not affect admission or verification.
 
-The PhaseA trials used fixed child files from one two-batch publication. Each worker ran alone and reported `created=true`. Fresh link 0 read the first kernel proof, join 2 read both links, and final 2 checked and published the join. The last column comes from cgroup v2 `memory.peak`.
+The isolated PhaseA trials used the same 444ef44 native binary and fixed child files from one two-batch `phase.sh` publication (`target/worker-thp/seed`). Each worker ran alone and reported `created=true`. Fresh link 0 read the first kernel proof, join 2 read both links, and final 2 checked and published the join. The last column comes from cgroup v2 `memory.peak`.
 
 | PhaseA worker | Hint | Wall s | Peak RSS KiB | Scope peak bytes |
 |---|---|---|---|---|
@@ -360,7 +364,7 @@ The PhaseA trials used fixed child files from one two-batch publication. Each wo
 | final | off | 1.79 / 1.77 / 1.80 | 507,400 / 507,204 / 506,536 | 513,736,704 / 514,195,456 / 514,064,384 |
 | final | on | 1.42 / 1.36 / 1.45 | 540,576 / 540,208 / 540,196 | 548,081,664 / 548,155,392 / 548,028,416 |
 
-Mean wall time fell 11.0% for link, 14.7% for join and 21.1% for final, so all three get the hint. Certificate workers inherit the caller's environment. Every stage preserves an explicit caller setting, including the empty string.
+Mean wall time fell 11.0% for link, 14.7% for join and 21.1% for final, so all three get the hint. The trials did not establish an isolated certificate-recording gain, so certificate workers inherit the caller's environment. Every stage preserves an explicit caller setting, including the empty string.
 
 To reproduce the kernel comparison, read the admission name for each index from `docs/reports/init-row-census/g7/units.ndjson.gz`. Record 39199, 22756 and 57896 with the native recorder. Use the retained files for 3679 and 3949. For each proof choose a fresh output directory.
 
@@ -497,7 +501,7 @@ and preserve the bus multiset exactly when its allow-list predicate holds.
 | Step 3 1ba1153, generic + glibc hint | 20.63, 20.72, 21.06 | 2,304,192 | 96.25, 95.34, 93.63 | 4,200,716 |
 | Step 3 1ba1153, native + glibc hint | 7.77, 7.69, 8.07 | 2,306,232 | 37.63, 37.51, 36.82 | 4,185,520 |
 
-The final harness used three fresh `unit.sh` and `phase.sh` runs per build and one `prove.sh` run for 3949 per build. The native build used the repository default and the generic build used `RUSTFLAGS=''` in a separate target directory. Both used the default allocation hint. PhaseA trace time sums its two fresh kernel workers. Wall time includes independent verification. RSS for a publication is the largest per-process high-water mark.
+The final harness used three fresh `unit.sh` and `phase.sh` runs per build and one `prove.sh` run for 3949 per build. The native build used the repository default and the generic build used `RUSTFLAGS=''` in a separate target directory. Both used the then-default allocation hint. To reproduce those historical rows, set `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` explicitly for all three harness scripts, including the direct 3949 proof and the whole PhaseA command. PhaseA trace time sums its two fresh kernel workers. Wall time includes independent verification. RSS for a publication is the largest per-process high-water mark.
 
 | Final build / workload | Wall s | Trace generation s | Peak RSS KiB by run |
 |---|---|---|---|
