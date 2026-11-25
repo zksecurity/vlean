@@ -653,11 +653,7 @@ impl Resolver<'_> {
 #[cfg(test)]
 mod comparison {
     use super::*;
-    use std::{
-        fs::File,
-        io::BufReader,
-        path::Path,
-    };
+    use std::{fs::File, io::BufReader, path::Path};
 
     #[test]
     #[ignore = "requires the pinned Init export"]

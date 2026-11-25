@@ -536,14 +536,23 @@ impl Group {
 pub(crate) enum Label {
     Selector(usize),
     SelectorSum,
-    Multiplicity { member: usize, column: usize },
-    Member { member: usize, index: usize },
+    Multiplicity {
+        member: usize,
+        column: usize,
+    },
+    Member {
+        member: usize,
+        index: usize,
+    },
     ProductUse {
         member: usize,
         index: usize,
         slot: usize,
     },
-    ProductDefinition { member: usize, slot: usize },
+    ProductDefinition {
+        member: usize,
+        slot: usize,
+    },
 }
 
 #[cfg(test)]

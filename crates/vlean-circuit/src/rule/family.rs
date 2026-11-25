@@ -90,14 +90,12 @@ impl Rule<'_> {
             let constant = slot(&mut self.s, &self.g, id);
             let [_, _, _, arity, ..] = self.ea(args.clone());
             let mut matches = c(0);
-            for (name, count) in vlean_cert::inductive::BINDER_ANNOTATIONS {
-                let digest =
-                    hash::name_str(&hash::name_anon(), name).expect("binder annotation name");
-                let name_matches =
+            for (address, count) in hash::reserved::binder_annotations() {
+                let address_matches =
                     self.s
-                        .digest_equal(&self.g, &constant.name, &digest.map(E::constant));
+                        .digest_equal(&self.g, &constant.address, &address.map(E::constant));
                 let exact_arity = self.s.is_zero(&self.g, arity.clone() - c(count as u32));
-                matches = matches + self.s.and(name_matches, exact_arity);
+                matches = matches + self.s.and(address_matches, exact_arity);
             }
             let strip = form == "step";
             self.eq(matches, c(u32::from(strip)));

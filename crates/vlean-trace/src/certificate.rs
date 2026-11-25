@@ -88,7 +88,14 @@ impl Boundary {
             let Some(interface) = interfaces.remove(&d.name) else {
                 continue;
             };
-            let name = h::to_u32s(&source.name_digest(d.name));
+            let name = source.name_digest(d.name);
+            if h::reserved::reserved_address(&name).is_some_and(|address| address != d.address) {
+                return error(format!(
+                    "reserved kernel name {} at another address",
+                    source.name_string(d.name)
+                ));
+            }
+            let name = h::to_u32s(&name);
             let axioms = source.axiom_sets[d.axioms as usize]
                 .iter()
                 .map(|&i| h::to_u32s(&source.decls[i as usize].address))

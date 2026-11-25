@@ -39,6 +39,10 @@ impl Replay<'_, '_> {
             )?;
             let private = self.stores.slots.get(target)?;
             require(
+                private.role != SlotRole::Imported,
+                "nested block member must be admitted locally",
+            )?;
+            require(
                 private.kind == SlotKind::Inductive
                     && private.ty == out
                     && matches!(self.stores.expressions.get(entry)?.node, ExprNode::Const { slot, .. } if slot == target),

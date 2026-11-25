@@ -502,7 +502,7 @@ impl Structural {
                 premise(tail(body, count - 1, n("tail")))?;
             }
             "annotation-leaf" | "annotation-const" | "annotation-step" => {
-                self.validate_annotation(row, stores)?;
+                self.validate_annotation(row, stores, hashes)?;
             }
             "array-occurs-nil" => require(
                 *array("xs")? == ArrayNode::Nil,

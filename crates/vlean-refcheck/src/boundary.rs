@@ -116,6 +116,12 @@ impl Boundary {
     ) -> Result<CheckedBatch> {
         for (id, slot) in stores.slots.iter() {
             if let SlotRole::Admitted { rank } = slot.role {
+                if let Some(expected) = hash::reserved::reserved_address(&canonical(slot.name)?) {
+                    require(
+                        hashes.address(stores, id)? == expected,
+                        "reserved kernel name at another address",
+                    )?;
+                }
                 require(
                     facts.admitted(id, rank),
                     "admitted slot lacks a valid admission row",

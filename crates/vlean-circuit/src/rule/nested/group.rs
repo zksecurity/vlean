@@ -85,6 +85,7 @@ impl Rule<'_> {
             );
             self.ex(entry, CONST, std::slice::from_ref(&target));
             let private = slot(&mut self.s, &self.g, target);
+            self.lt(c(0), private.rank.clone());
             self.eq(private.kind, c(IND));
             self.eq(private.ty, out);
             self.need(Bus::Get, [templates, position, recipe.clone()]);
