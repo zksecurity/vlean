@@ -1322,6 +1322,10 @@ fn select(
         Planning::Fork(limit) => Some(limit),
         _ => None,
     };
+    let mut replay_base = basecores;
+    for (entry, _) in &assumptions {
+        replay_base.insert(h::to_u32s(&entry.core()?));
+    }
     let packing_chunks::Packing {
         groups,
         mut measured,
@@ -1335,14 +1339,12 @@ fn select(
         budget,
         packing_limit,
         export_private_mib,
+        replay_base.clone(),
     )?;
     let finish = || -> Result<(Plan, PlanTimings)> {
         let replay_start = Instant::now();
         let mut replay_rerecordings = 0;
-        let mut before = basecores.clone();
-        for (e, _) in &assumptions {
-            before.insert(h::to_u32s(&e.core()?));
-        }
+        let mut before = replay_base;
         let mut needed = HashSet::new();
         let mut chosen = Vec::new();
         replay_groups(groups, |g| {

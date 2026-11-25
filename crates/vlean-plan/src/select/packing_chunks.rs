@@ -139,6 +139,9 @@ fn pack_chunk(
             error.wrap_err(diagnostics.join("\n"))
         }
     })?;
+    // Only final groups can contribute a boundary to ordered replay.
+    let final_groups: HashSet<_> = groups.iter().collect();
+    measured.retain(|group, _| final_groups.contains(group));
     Ok(PackedChunk {
         groups,
         measured: measured
@@ -157,9 +160,14 @@ fn validate_chunk(
     singletons: &BoundariesForUnits,
     budget: Budget,
 ) -> Result<()> {
+    // A nonmonotone group may come from the legacy ready-queue preference.
+    // Recover it locally so the serial packing order stays authoritative.
     ensure!(
-        packed.groups.iter().all(|g| !g.is_empty()),
-        "empty packing group"
+        packed
+            .groups
+            .iter()
+            .all(|g| !g.is_empty() && g.windows(2).all(|w| w[0] < w[1])),
+        "packing group is empty or out of export order"
     );
     let mut indices = packed.groups.iter().flatten().copied().collect::<Vec<_>>();
     indices.sort_unstable();
@@ -184,17 +192,13 @@ fn validate_chunk(
         );
         ready.insert(index);
     }
+    let groups: HashSet<_> = packed.groups.iter().collect();
     let mut checked = HashSet::new();
-    let mut keys = HashSet::new();
     for (group, (imports, work), padded) in &packed.measured {
         ensure!(checked.insert(group), "duplicate checked packing group");
-        keys.clear();
         ensure!(
-            !group.is_empty()
-                && group
-                    .iter()
-                    .all(|i| chunk.units.binary_search(i).is_ok() && keys.insert(*i)),
-            "invalid checked packing group"
+            groups.contains(group),
+            "checked boundary is outside the returned packing groups"
         );
         ensure!(
             work.rows > 0 && work.fits(budget),
@@ -216,6 +220,34 @@ fn validate_chunk(
             ensure!(padded > 0, "empty packed trace");
             budget.check_padded(padded)?;
         }
+    }
+    Ok(())
+}
+
+// Check the worker's measured boundaries in replay order before allowing
+// ordinary replay to bisect locally recorded groups. A successful group
+// publishes all of its unit cores, including after local bisection.
+fn verify_worker_imports(
+    packed: &PackedChunk,
+    units: &[Unit],
+    before: &HashSet<super::Words>,
+) -> Result<()> {
+    let measured: HashMap<_, _> = packed
+        .measured
+        .iter()
+        .map(|(group, (imports, _), _)| (group, imports))
+        .collect();
+    let mut within_chunk = HashSet::new();
+    for group in &packed.groups {
+        if let Some(imports) = measured.get(group) {
+            ensure!(
+                imports
+                    .iter()
+                    .all(|core| before.contains(core) || within_chunk.contains(core)),
+                "unavailable external import in packing worker reply"
+            );
+        }
+        within_chunk.extend(group.iter().flat_map(|&i| units[i].cores.iter().copied()));
     }
     Ok(())
 }
@@ -338,6 +370,7 @@ pub(super) struct Packing {
     pub workers: usize,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn pack_selected(
     mut source: Option<&mut Source>,
     units: &[Unit],
@@ -346,6 +379,7 @@ pub(super) fn pack_selected(
     budget: Budget,
     limit: Option<WorkerLimit>,
     export_private_mib: Option<u64>,
+    mut before: HashSet<super::Words>,
 ) -> Result<Packing> {
     let mut results: Vec<Option<PackedChunk>> = (0..chunks.len()).map(|_| None).collect();
     let jobs = chunks.iter().filter(|c| !c.oversized).count();
@@ -418,7 +452,20 @@ pub(super) fn pack_selected(
         timings: Vec::new(),
         workers,
     };
-    for (chunk, result) in chunks.iter().zip(results) {
+    for (index, (chunk, mut result)) in chunks.iter().zip(results).enumerate() {
+        if let Some(packed) = &result {
+            if let Err(error) = verify_worker_imports(packed, units, &before) {
+                eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
+                result = None;
+            }
+        }
+        before.extend(
+            chunk
+                .units
+                .iter()
+                .flat_map(|&i| units[i].cores.iter().copied()),
+        );
+
         let packed = match result {
             Some(packed) => packed,
             None if limit.is_some() => on_planner_stack(|| {

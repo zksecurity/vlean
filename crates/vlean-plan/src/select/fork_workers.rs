@@ -117,6 +117,10 @@ fn serve<R: IndexedReply>(
                     let signal = match signal {
                         "stop" => libc::SIGSTOP,
                         "kill" => libc::SIGKILL,
+                        "malformed" => {
+                            send(socket.get_ref(), &serde_json::json!({"unexpected": true}))?;
+                            return Ok(());
+                        }
                         _ => return Err(eyre!("unknown test worker signal")),
                     };
                     unsafe { libc::raise(signal) };
