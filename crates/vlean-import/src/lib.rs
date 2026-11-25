@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
-pub mod report;
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
