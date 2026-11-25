@@ -1,6 +1,6 @@
 //! The vlean command-line interface.
 use clap::{Parser, Subcommand};
-use eyre::Result;
+use eyre::{Result, WrapErr};
 use std::{
     fs::File,
     path::{Path, PathBuf},
@@ -37,7 +37,7 @@ enum Command {
         export: Option<PathBuf>,
         /// Build and export this module in the project toolchain.
         #[arg(long, value_name = "MOD", required_unless_present = "export")]
-        module: Option<String>,
+        module: Option<vlean_verify::ExportName>,
         /// Lake project directory (default: current directory).
         #[arg(long, value_name = "DIR", requires = "module")]
         project: Option<PathBuf>,
@@ -84,14 +84,18 @@ enum Command {
         base: Vec<PathBuf>,
     },
 }
+fn open_input(path: &Path) -> Result<File> {
+    let file = File::open(path).wrap_err_with(|| path.display().to_string())?;
+    eyre::ensure!(
+        file.metadata()?.is_file(),
+        "expected input file {}",
+        path.display()
+    );
+    Ok(file)
+}
 fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
     for p in paths {
-        let f = File::open(p).map_err(|e| eyre::eyre!("{}: {e}", p.display()))?;
-        eyre::ensure!(
-            f.metadata()?.is_file(),
-            "expected input file {}",
-            p.display()
-        );
+        open_input(p)?;
     }
     Ok(())
 }
@@ -125,7 +129,17 @@ fn main() -> ExitCode {
         eprintln!("{e:#}");
         return 2.into();
     }
-    match run(cli) {
+    // Recursive Lean term and dependency walks can exceed the main thread's stack.
+    let result = std::thread::Builder::new()
+        .stack_size(128 << 20)
+        .spawn(move || run(cli))
+        .wrap_err(vlean_cli::StartupError)
+        .and_then(|thread| {
+            thread
+                .join()
+                .map_err(|_| eyre::eyre!("command thread failed"))?
+        });
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e:#}");
@@ -156,15 +170,12 @@ fn run(cli: Cli) -> Result<()> {
             project,
         } => {
             let data = if let Some(path) = export {
-                use eyre::WrapErr;
-                let file = File::open(&path)
-                    .wrap_err_with(|| path.display().to_string())
-                    .wrap_err(vlean_cli::StartupError)?;
+                let file = open_input(&path).wrap_err(vlean_cli::StartupError)?;
                 vlean_verify::Export::read(std::io::BufReader::new(file))?
             } else {
                 vlean_cli::export_module(
                     project.as_deref().unwrap_or(Path::new(".")),
-                    module.as_deref().unwrap(),
+                    module.as_ref().unwrap(),
                     std::slice::from_ref(&name),
                 )?
             };

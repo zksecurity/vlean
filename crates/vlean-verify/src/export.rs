@@ -2,7 +2,7 @@
 //! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
 use crate::wire::{interface, Declaration, Hex, Preimage};
-use eyre::{bail, ensure, OptionExt, Result};
+use eyre::{bail, ensure, eyre, OptionExt, Result};
 use hash::Missing;
 pub use hash::{DeclarationHash, ExportName};
 use serde_json::Value;
@@ -283,11 +283,7 @@ impl Export {
         Ok(())
     }
     fn name(&self, n: u64) -> Result<Digest> {
-        self.names
-            .get(&n)
-            .copied()
-            .ok_or(Missing("unknown name"))
-            .map_err(Into::into)
+        self.names.get(&n).copied().ok_or_eyre("unknown name")
     }
     pub(super) fn is_axiom(&self, n: Digest) -> bool {
         matches!(self.by_name.get(&n), Some(Decl::Simple(i)) if self.declarations[*i].0 == "axiom")
@@ -483,7 +479,7 @@ impl<'a, 'e> Terms<'a, 'e> {
             return Ok(h);
         }
         let e = self.resolver.export;
-        let row = serde_json::from_str(e.levels.get(&id).ok_or(Missing("unknown level"))?)?;
+        let row = serde_json::from_str(e.levels.get(&id).ok_or_eyre("unknown level")?)?;
         let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
         let mut child = |x: &Value| {
             let n = num(x)?;
@@ -523,7 +519,7 @@ impl<'a, 'e> Terms<'a, 'e> {
         let row = serde_json::from_str(
             e.expressions
                 .get(&id)
-                .ok_or(Missing("unknown expression"))?,
+                .ok_or_else(|| eyre!("unknown expression {id}"))?,
         )?;
         let (key, v) = variant(
             &row,

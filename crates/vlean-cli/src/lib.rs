@@ -17,9 +17,8 @@ impl std::fmt::Display for StartupError {
 impl std::error::Error for StartupError {}
 
 /// Build one module and read the closure of all requested declarations in a single export.
-pub fn export_module(project: &Path, module: &str, names: &[ExportName]) -> Result<Export> {
+pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) -> Result<Export> {
     ensure!(!names.is_empty(), "no names requested");
-    let module_name: ExportName = module.parse()?;
     let lake = || {
         let mut cmd = Command::new("lake");
         cmd.current_dir(project).stderr(Stdio::inherit());
@@ -27,7 +26,7 @@ pub fn export_module(project: &Path, module: &str, names: &[ExportName]) -> Resu
     };
     let build = lake()
         .arg("build")
-        .arg(format!("+{module}"))
+        .arg(format!("+{}", module.spelling()))
         .stdout(stderr())
         .status()
         .wrap_err("start lake build")
@@ -58,7 +57,7 @@ pub fn export_module(project: &Path, module: &str, names: &[ExportName]) -> Resu
     let mut child = lake()
         .arg("env")
         .arg(exporter)
-        .arg(module_name.spelling())
+        .arg(module.spelling())
         .arg("--")
         .args(names.iter().map(ExportName::spelling))
         .stdout(Stdio::piped())
@@ -67,6 +66,11 @@ pub fn export_module(project: &Path, module: &str, names: &[ExportName]) -> Resu
         .wrap_err(StartupError)?;
     let export = Export::read(BufReader::new(child.stdout.take().unwrap()));
     let status = child.wait()?;
-    ensure!(status.success(), "leanexport failed ({status})");
-    export
+    if status.success() {
+        return export;
+    }
+    match export {
+        Err(e) => Err(e).wrap_err_with(|| format!("leanexport failed ({status})")),
+        Ok(_) => eyre::bail!("leanexport failed ({status})"),
+    }
 }

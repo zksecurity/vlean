@@ -225,6 +225,42 @@ mod tests {
     }
 
     #[test]
+    fn opaque_value_contributes_to_address_and_axioms() -> Result<()> {
+        let data = include_str!("../../../../tests/lean/PhaseA.ndjson").replace(
+            r#""thm":{"all":[11]"#,
+            r#""opaque":{"isUnsafe":false,"all":[11]"#,
+        );
+        let mut importer = vlean_import::Import::new();
+        importer.read(data.as_bytes())?;
+        let decl = importer
+            .decls
+            .iter()
+            .find(|d| importer.name_string(d.name) == "useAxiom")
+            .unwrap();
+        let export = Export::read(data.as_bytes())?;
+        let found = DeclarationIndex::new(&export).hash(&"useAxiom".parse()?)?;
+        assert_eq!(found.kind, "opaque");
+        assert_eq!(
+            (found.address, found.info),
+            (decl.address.into(), decl.info.into())
+        );
+        let expected = importer.axiom_sets[decl.axioms as usize]
+            .iter()
+            .map(|&i| importer.decls[i as usize].address)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            found.axioms,
+            Some(
+                h::canonical_axioms(&expected)
+                    .into_iter()
+                    .map(Hex::from)
+                    .collect()
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
     fn structural_names_distinguish_display_collisions() -> Result<()> {
         let data = r#"{"meta":{"format":{"version":"3.1.0"}}}
 {"in":1,"str":{"pre":0,"str":"A"}}
@@ -269,6 +305,7 @@ mod tests {
         }
         for text in [
             data.replace("\"value\":19", "\"value\":false"),
+            data.replace("\"value\":19", "\"value\":9999"),
             data.replace("\"name\":1,\"type\":0", "\"name\":4,\"type\":0"),
             data.replace("\"isUnsafe\":false", "\"isUnsafe\":true"),
         ] {

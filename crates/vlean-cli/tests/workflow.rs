@@ -619,7 +619,7 @@ fn hash_module() -> Result<()> {
     let solution = hash("Solution")?;
     let both = vlean_cli::export_module(
         &dir,
-        "Challenge",
+        &"Challenge".parse()?,
         &["Example.answer".parse()?, "permitted".parse()?],
     )?;
     let mut index = vlean_verify::DeclarationIndex::new(&both);
@@ -693,6 +693,8 @@ fn hash_rejections() -> Result<()> {
         std::process::id()
     ));
     fs::create_dir_all(&dir)?;
+    assert!(invoke(&dir, &["hash", "baseP", "--export", "."], 2)?.is_empty());
+    assert!(invoke(&dir, &["hash", "baseP", "--module", "A..B"], 2)?.is_empty());
     let source = include_str!("../../../tests/lean/PhaseA.ndjson");
     fs::write(
         dir.join("unsafe.ndjson"),
@@ -722,6 +724,7 @@ fn hash_rejections() -> Result<()> {
 case "$1:$2" in
   build:*) exit 0 ;;
   env:lean) pwd ;;
+  env:*) shift; exec "$@" ;;
   *) exit 1 ;;
 esac
 "#,

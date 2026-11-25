@@ -2661,7 +2661,8 @@ cannot occur inside). Thus `A.1`, `A.«1»` and `«A.1»` are distinct. Reject d
 and absent, ambiguous or unaddressable targets. Stdout is the address alone plus LF.
 JSON gives `{kind,address,info,axioms,core}`, with kind one of axiom, definition, theorem, opaque, inductive,
 constructor, recursor, quotient. Compute the section 6.4 list including proof dependencies when available; if
-only that closure is missing, axioms and core are null. The theorem tag, universe-parameter count, name digest
+the statement resolves but a theorem body or a proof dependency declaration is absent, axioms and core are null.
+Present expressions must use valid name, level and expression table indices. The theorem tag, universe-parameter count, name digest
 and type digest (including the addressed statement closure) determine a theorem address. Keep Serde JSON’s arbitrary-precision feature unified across the workspace so numeric Lean name components above u64 remain exact. Replacing a challenge proof containing
 `sorry` leaves that address and info unchanged and may change the axiom bound.
 
