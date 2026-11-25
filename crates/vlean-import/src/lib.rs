@@ -10,207 +10,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
+pub use vlean_export::*;
 pub mod report;
-
-#[derive(Clone, Deserialize, Default)]
-#[serde(default)]
-pub struct Line {
-    #[serde(rename = "in")]
-    pub in_: Option<u32>,
-    pub str: Option<serde_json::Value>,
-    pub num: Option<NumPart>,
-    pub il: Option<u32>,
-    pub succ: Option<u32>,
-    pub max: Option<[u32; 2]>,
-    pub imax: Option<[u32; 2]>,
-    pub param: Option<u32>,
-    pub ie: Option<u32>,
-    pub bvar: Option<u64>,
-    pub sort: Option<u32>,
-    #[serde(rename = "const")]
-    pub const_: Option<ConstPart>,
-    pub app: Option<AppPart>,
-    pub lam: Option<BinderPart>,
-    #[serde(rename = "forallE")]
-    pub forall_e: Option<BinderPart>,
-    #[serde(rename = "letE")]
-    pub let_e: Option<LetPart>,
-    pub proj: Option<ProjPart>,
-    #[serde(rename = "natVal")]
-    pub nat_val: Option<String>,
-    #[serde(rename = "strVal")]
-    pub str_val: Option<String>,
-    pub mdata: Option<MDataPart>,
-    pub axiom: Option<AxiomDecl>,
-    pub def: Option<DefDecl>,
-    pub thm: Option<ThmDecl>,
-    pub opaque: Option<OpaqueDecl>,
-    pub quot: Option<QuotDecl>,
-    pub inductive: Option<InductiveDecl>,
-    pub meta: Option<serde_json::Value>,
-}
-
-#[derive(Clone, Deserialize)]
-pub struct StrPart {
-    pub pre: u32,
-    pub str: String,
-}
-#[derive(Clone, Deserialize)]
-pub struct NumPart {
-    pub pre: u32,
-    pub i: serde_json::Number,
-}
-#[derive(Clone, Deserialize)]
-pub struct ConstPart {
-    pub name: u32,
-    pub us: Vec<u32>,
-}
-#[derive(Clone, Deserialize)]
-pub struct AppPart {
-    #[serde(rename = "fn")]
-    pub f: u32,
-    pub arg: u32,
-}
-#[derive(Clone, Deserialize)]
-pub struct BinderPart {
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub body: u32,
-}
-#[derive(Clone, Deserialize)]
-pub struct LetPart {
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-    pub body: u32,
-}
-#[derive(Clone, Deserialize)]
-pub struct ProjPart {
-    #[serde(rename = "typeName")]
-    pub type_name: u32,
-    pub idx: u64,
-    #[serde(rename = "struct")]
-    pub e: u32,
-}
-#[derive(Clone, Deserialize)]
-pub struct MDataPart {
-    pub expr: u32,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AxiomDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub is_unsafe: bool,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DefDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-    pub safety: String,
-    pub hints: serde_json::Value,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ThmDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OpaqueDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-    pub is_unsafe: bool,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuotDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub kind: String,
-}
-#[derive(Clone, Deserialize)]
-pub struct InductiveDecl {
-    pub types: Vec<IndVal>,
-    pub ctors: Vec<CtorVal>,
-    pub recs: Vec<RecVal>,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndVal {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub num_params: u64,
-    pub num_indices: u64,
-    pub all: Vec<u32>,
-    pub ctors: Vec<u32>,
-    pub num_nested: u64,
-    pub is_rec: bool,
-    pub is_unsafe: bool,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CtorVal {
-    pub name: u32,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub induct: u32,
-    pub cidx: u64,
-    pub num_params: u64,
-    pub num_fields: u64,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RecVal {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub num_params: u64,
-    pub num_indices: u64,
-    pub num_motives: u64,
-    pub num_minors: u64,
-    pub rules: Vec<RuleVal>,
-    pub k: bool,
-    pub all: Vec<u32>,
-}
-#[derive(Clone, Deserialize)]
-pub struct RuleVal {
-    pub ctor: u32,
-    pub nfields: u64,
-    pub rhs: u32,
-}
-
-pub fn parse_line(text: &str) -> Result<Line, serde_json::Error> {
-    serde_json::from_str(text)
-}
-
-#[derive(Clone, Debug)]
-pub enum NameNode {
-    Anon,
-    Str(u32, String),
-    Num(u32, String),
-}
 
 #[derive(Clone, Copy, Debug)]
 pub enum LevelNode {
@@ -282,6 +85,7 @@ pub struct Decl {
 pub struct BlockStats {
     pub address: Digest,
     pub member_specs: Vec<Digest>,
+    pub specifications: Vec<vh::IndSpec>,
     pub universes: u64,
     pub params: u64,
     pub types: usize,
@@ -303,6 +107,7 @@ pub struct Skipped {
 
 #[derive(Default)]
 pub struct Import {
+    validation: Validation,
     pub meta: Option<serde_json::Value>,
     pub names: Vec<NameNode>,
     pub levels: Vec<LevelNode>,
@@ -381,7 +186,14 @@ impl Import {
             }
             self.line(&line)?;
         }
-        Ok(())
+        self.finish()
+    }
+
+    /// Check the end of a stream supplied through `parsed_line`.
+    pub fn finish(&self) -> Result<(), ImportError> {
+        self.validation
+            .finish()
+            .map_err(|e| ImportError::Format(self.lines, e.into()))
     }
 
     fn set<T: Clone>(v: &mut Vec<T>, i: u32, x: T, fill: T) {
@@ -393,14 +205,14 @@ impl Import {
     }
 
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
-        let l: Line =
-            serde_json::from_str(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
+        let l: Line = parse_line(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
         self.parsed_line(l, text)
     }
 
     /// Apply an already decoded export record. The original text supplies error context.
     pub fn parsed_line(&mut self, l: Line, text: &str) -> Result<(), ImportError> {
         let fmt = |m: &str| ImportError::Format(0, m.to_string());
+        let recursor_indices = self.validation.observe(&l).map_err(fmt)?;
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
             if v != "3.1.0" {
@@ -409,7 +221,6 @@ impl Import {
             self.meta = Some(m);
         } else if let Some(i) = l.in_ {
             let node = if let Some(s) = l.str {
-                let s: StrPart = serde_json::from_value(s).map_err(|e| fmt(&e.to_string()))?;
                 NameNode::Str(s.pre, s.str)
             } else if let Some(n) = l.num {
                 NameNode::Num(n.pre, n.i.to_string())
@@ -505,7 +316,7 @@ impl Import {
                     .entry("inductive block")
                     .or_default() += 1;
             } else {
-                self.block(d);
+                self.block(d, recursor_indices);
             }
         } else {
             return Err(fmt(&format!(
@@ -628,29 +439,34 @@ impl Import {
         d
     }
 
-    fn level_digest(&self, l: u32, params: &[u32]) -> Digest {
-        match self.levels[l as usize] {
+    fn level_digest(&self, l: u32, params: &[u32]) -> Result<Digest, Unresolved> {
+        Ok(match self.levels[l as usize] {
             LevelNode::Zero => vh::level_zero(),
-            LevelNode::Succ(a) => vh::level_succ(&self.level_digest(a, params)),
-            LevelNode::Max(a, b) => {
-                vh::level_max(&self.level_digest(a, params), &self.level_digest(b, params))
-            }
-            LevelNode::IMax(a, b) => {
-                vh::level_imax(&self.level_digest(a, params), &self.level_digest(b, params))
-            }
+            LevelNode::Succ(a) => vh::level_succ(&self.level_digest(a, params)?),
+            LevelNode::Max(a, b) => vh::level_max(
+                &self.level_digest(a, params)?,
+                &self.level_digest(b, params)?,
+            ),
+            LevelNode::IMax(a, b) => vh::level_imax(
+                &self.level_digest(a, params)?,
+                &self.level_digest(b, params)?,
+            ),
             LevelNode::Param(name) => {
                 let pos = params
                     .iter()
                     .position(|&p| p == name)
-                    .expect("undeclared universe parameter");
+                    .ok_or(Unresolved(name))?;
                 vh::level_param(pos as u64).unwrap()
             }
-        }
+        })
     }
 
-    fn levels_digest(&self, us: &[u32], params: &[u32]) -> Digest {
-        let ds: Vec<Digest> = us.iter().map(|&u| self.level_digest(u, params)).collect();
-        vh::level_list(&ds).unwrap()
+    fn levels_digest(&self, us: &[u32], params: &[u32]) -> Result<Digest, Unresolved> {
+        let ds = us
+            .iter()
+            .map(|&u| self.level_digest(u, params))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(vh::level_list(&ds).unwrap())
     }
 
     fn context(&mut self, params: &[u32]) -> u32 {
@@ -688,9 +504,9 @@ impl Import {
             };
             let d = match &self.exprs[x as usize] {
                 ExprNode::BVar(i) => vh::expr_bvar(*i).expect("bvar index too large"),
-                ExprNode::Sort(l) => vh::expr_sort(&self.level_digest(*l, params)),
+                ExprNode::Sort(l) => vh::expr_sort(&self.level_digest(*l, params)?),
                 ExprNode::Const(n, us) => {
-                    let lv = self.levels_digest(&self.level_lists[*us as usize], params);
+                    let lv = self.levels_digest(&self.level_lists[*us as usize], params)?;
                     if let Some(i) = selfmap.and_then(|m| m.get(n)) {
                         vh::expr_self(*i, &lv).unwrap()
                     } else {
@@ -973,12 +789,15 @@ impl Import {
             "lift" => vh::quot_kind::LIFT,
             _ => vh::quot_kind::IND,
         };
-        let eq = self
+        let Some(eq) = self
             .by_name
             .iter()
             .find(|(n, _)| self.name_string(**n) == "Eq")
             .map(|(_, &i)| self.decls[i as usize].address)
-            .expect("Eq must precede the quotient declarations");
+        else {
+            self.skipped.unresolved.push((d.name, 0));
+            return;
+        };
         let r = self.digest(d.ty, &d.level_params);
         let Ok(t) = r else {
             self.skipped.unresolved.push((d.name, 0));
@@ -1001,44 +820,13 @@ impl Import {
         });
     }
 
-    /// Puts the recursors in canonical order (`docs/hashing.md` section 5.2): `I_i.rec` at
-    /// position i, then the auxiliary recursors `I_0.rec_k` of nested blocks in order of k. The
-    /// export lists the recursors of mutual blocks in no particular order.
-    fn order_recursors(&mut self, d: &mut InductiveDecl) {
-        let types: Vec<String> = d.types.iter().map(|t| self.name_string(t.name)).collect();
-        let m = types.len() as u64;
-        let key = |s: &Self, r: &RecVal| -> u64 {
-            let n = s.name_string(r.name);
-            if let Some(i) = types.iter().position(|t| n == format!("{t}.rec")) {
-                return i as u64;
-            }
-            if let Some(k) = n
-                .strip_prefix(&format!("{}.rec_", types[0]))
-                .and_then(|k| k.parse::<u64>().ok())
-            {
-                return m + k - 1;
-            }
-            u64::MAX
-        };
-        let keys: Vec<u64> = d.recs.iter().map(|r| key(self, r)).collect();
-        if keys.contains(&u64::MAX) {
-            self.unrecognised_recursors += 1;
-        }
-        let mut idx: Vec<usize> = (0..d.recs.len()).collect();
-        idx.sort_by_key(|&i| keys[i]);
-        if idx.iter().enumerate().any(|(p, &i)| p != i) {
+    fn block(&mut self, mut d: InductiveDecl, recursor_indices: Vec<usize>) {
+        if !recursor_indices.is_sorted() {
             self.reordered_recursor_blocks += 1;
+            let mut indexed: Vec<_> = recursor_indices.into_iter().zip(d.recs).collect();
+            indexed.sort_unstable_by_key(|(index, _)| *index);
+            d.recs = indexed.into_iter().map(|(_, r)| r).collect();
         }
-        let mut recs: Vec<Option<RecVal>> =
-            std::mem::take(&mut d.recs).into_iter().map(Some).collect();
-        d.recs = idx.into_iter().map(|i| recs[i].take().unwrap()).collect();
-        if d.types.iter().map(|t| t.name).collect::<Vec<_>>() != d.types[0].all {
-            self.type_order_mismatches += 1;
-        }
-    }
-
-    fn block(&mut self, mut d: InductiveDecl) {
-        self.order_recursors(&mut d);
         let params = d.types[0].level_params.clone();
         let u = params.len() as u64;
         let num_params = d.types[0].num_params;
@@ -1103,6 +891,7 @@ impl Import {
         self.blocks.push(BlockStats {
             address: block,
             member_specs,
+            specifications: specs,
             universes: u,
             params: num_params,
             types: d.types.len(),

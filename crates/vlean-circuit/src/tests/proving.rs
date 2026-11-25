@@ -225,7 +225,11 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
 
     let mut wrong_rec_name = empty.clone();
     let rec = empty.exports[0] as usize;
-    wrong_rec_name.slots.rows[rec].node.name[0] = 0;
+    let slot = &mut wrong_rec_name.slots.rows[rec].node;
+    // Keep the name opening valid to isolate the generated recursor name constraint.
+    let other_name = "otherRecursor";
+    slot.name_components = vec![vlean_cert::NameComponent::Str(other_name.into())];
+    slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), other_name).unwrap());
     assert!(vlean_refcheck::check(&wrong_rec_name).is_err());
     reject(
         "incorrect generated recursor name",

@@ -51,7 +51,6 @@ fn make_env() -> Env {
         names: vec![],
         prims: Default::default(),
         quot_initialized: false,
-        types_with_mdata: Default::default(),
     }
 }
 fn opts() -> Options {

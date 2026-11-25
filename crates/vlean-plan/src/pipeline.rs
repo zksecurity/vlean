@@ -403,8 +403,11 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     let start = Instant::now();
                     let ts = k.traces_owned(cert, &vk)?;
                     if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
-                        println!("{}", serde_json::json!({"stage":"kernel_trace","index":i,
-                            "trace_seconds":start.elapsed().as_secs_f64()}));
+                        println!(
+                            "{}",
+                            serde_json::json!({"stage":"kernel_trace","index":i,
+                            "trace_seconds":start.elapsed().as_secs_f64()})
+                        );
                     }
                     let cells = ts
                         .iter()
@@ -623,8 +626,8 @@ fn paired_jobs(
     job: impl Fn(usize, Option<usize>) -> Result<()> + Sync,
 ) -> Result<()> {
     if let Some(threads) = pair_threads {
-        let mut pairs = items.chunks_exact(2);
-        for pair in &mut pairs {
+        let (pairs, remainder) = items.as_chunks::<2>();
+        for pair in pairs {
             std::thread::scope(|scope| {
                 let left = scope.spawn(|| job(pair[0], Some(threads / 2)));
                 let right = job(pair[1], Some(threads - threads / 2));
@@ -639,7 +642,7 @@ fn paired_jobs(
                 }
             })?;
         }
-        for &i in pairs.remainder() {
+        for &i in remainder {
             job(i, None)?;
         }
     } else {

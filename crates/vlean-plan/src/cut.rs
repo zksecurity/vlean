@@ -47,6 +47,12 @@ pub struct KernelCosts {
     vk: vlean_join::Vk,
 }
 
+impl Default for KernelCosts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KernelCosts {
     pub fn new() -> Self {
         let circuit = vlean_circuit::KernelCircuit::new();

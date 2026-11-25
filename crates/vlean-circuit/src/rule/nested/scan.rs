@@ -114,6 +114,7 @@ impl Rule<'_> {
             original_ctor.clone(),
         );
         let public = slot(&mut self.s, &active, original_ctor);
+        self.s.lt(&active, c(0), public.rank);
         self.s.eq(active.clone(), public.kind, c(CTOR));
         self.s.eq(active.clone(), public.u, self.n("u"));
         self.s.eq(active.clone(), public.ty, ty);
@@ -225,6 +226,8 @@ impl Rule<'_> {
                     self.ex(original_entry, CONST, std::slice::from_ref(&orig));
                     let parent = slot(&mut self.s, &self.g, parent);
                     let output = slot(&mut self.s, &self.g, orig);
+                    self.lt(c(0), output.rank.clone());
+                    self.lt(c(0), parent.rank.clone());
                     self.eq(output.kind, c(IND));
                     self.eq(output.ty, parent.ty);
                     self.eq(output.u, parent.u);

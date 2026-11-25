@@ -838,3 +838,224 @@ fn rose_box_uses_a_sealed_nested_address() {
         "RoseBox without the Rose seal",
     );
 }
+
+#[test]
+fn nested_specification_requires_a_local_member() {
+    let mut cert = emit(NESTED, ROSE);
+    let list = slot_named(&cert, "List");
+    assert_eq!(
+        cert.slots.rows[list].node.role,
+        vlean_cert::SlotRole::Imported
+    );
+    cert.rules
+        .iter_mut()
+        .find(|r| r.rule == "nested-spec-ctor-nil")
+        .unwrap()
+        .fields
+        .insert("member".into(), Field::Integer(list as u64));
+    assert!(vlean_refcheck::check(&cert)
+        .unwrap_err()
+        .to_string()
+        .contains("nested block member must be admitted locally"));
+    let m = Mutations::new();
+    let traces = m.traces(&cert);
+    reject_trace(&m.engine, &m.circuit, &traces, "imported nested member");
+}
+
+#[test]
+fn nested_rules_range_check_the_selected_members_rank() {
+    use crate::air::Bus;
+    use p3_field::PrimeField32;
+    let cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    crate::witness::build_with(&m.circuit, &cert, &m.vk, |rows, records, _| {
+        for (rule, field) in [
+            ("nested-spec-ctor-nil", "member"),
+            ("nested-spec-ctor-step", "member"),
+            ("nested-visit-step", "original_ctor"),
+            ("nested-scan-original", "c"),
+            ("nested-scan-original", "parent"),
+            ("nested-publish-aux", "c"),
+        ] {
+            let input = rows[rule]
+                .iter()
+                .find(|r| rule != "nested-visit-step" || r["original"] == F::ONE)
+                .unwrap();
+            let slot = (Bus::Slot, input[field]);
+            let rank = crate::store::SLOT_FIELDS
+                .iter()
+                .position(|s| *s == "rank")
+                .unwrap();
+            let original = records[&slot][rank];
+            assert_ne!(original, F::ZERO);
+            let (air, member) = m.circuit.locate(rule).unwrap();
+            let dag = &m.vk.inner.per_air[air].symbolic_constraints;
+            // Use the same member identity, type, and name in both cases. Only its import status changes.
+            let mut probes = Vec::new();
+            for supplied in [
+                original,
+                F::from_u32((1 << 16) + 1),
+                F::from_u32((2 << 16) + 1),
+                F::ZERO,
+            ] {
+                records.get_mut(&slot).unwrap()[rank] = supplied;
+                let witness = |s: &crate::air::Spec| {
+                    s.witness(input, &Default::default(), records, &[], false)
+                };
+                let row = match &m.circuit.tables[air - 2] {
+                    crate::Table::Single(s) => witness(s),
+                    crate::Table::Group(g) => {
+                        let i = member.unwrap();
+                        g.place(i, &witness(&g.members()[i]))
+                    }
+                };
+                let values = vlean_spike::interactions::eval_all(
+                    &dag.constraints.nodes,
+                    &row,
+                    &row,
+                    &[],
+                    false,
+                    false,
+                );
+                assert!(
+                    dag.constraints
+                        .constraint_idx
+                        .iter()
+                        .all(|&i| values[i] == F::ZERO),
+                    "{rule} {field}"
+                );
+                probes.push(values);
+            }
+            // Identify the high-limb range port from two valid ranks before testing zero.
+            let ports = |probe: usize, accepts: &dyn Fn(u32) -> bool| {
+                dag.interactions
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, p)| {
+                        (p.bus_index == Bus::Range12.index()
+                            && probes[probe][p.count] != F::ZERO
+                            && accepts(probes[probe][p.message[0]].as_canonical_u32()))
+                        .then_some(i)
+                    })
+                    .collect::<std::collections::BTreeSet<_>>()
+            };
+            let high = ports(1, &|x| x == 1)
+                .intersection(&ports(2, &|x| x == 2))
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(high.len(), 1, "{rule} {field}");
+            let invalid = |x: u32| x >= 1 << 12;
+            assert!(ports(0, &invalid).is_empty());
+            assert_eq!(ports(3, &invalid), high, "{rule} {field}");
+            records.get_mut(&slot).unwrap()[rank] = original;
+        }
+    })
+    .unwrap();
+}
+
+#[test]
+fn nested_containers_authenticate_constructor_names_across_imports() {
+    use crate::air::Bus;
+    use vlean_cert::NameComponent;
+    let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
+    let renamed = source.replace(r#""pre":1,"str":"mk""#, r#""pre":0,"str":"mkBox""#);
+    assert_ne!(source, renamed);
+    let (plain, importer) = emit_with_importer(&renamed, &["Box", "mkBox", "Box.rec"]);
+    let m = Mutations::new();
+    vlean_refcheck::check(&plain).unwrap();
+    m.honest(&plain);
+    let b = importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == "Box")
+        .unwrap()
+        .block
+        .unwrap();
+    let block = &importer.blocks[b as usize];
+    let nested = ["T", "T.node", "T.rec", "T.rec_1"];
+    let all = [
+        "Box", "Box.mk", "Box.rec", "T", "T.node", "T.rec", "T.rec_1",
+    ];
+    for names in [&nested[..], &all] {
+        let mut cert = emit(source, names);
+        vlean_refcheck::check(&cert).unwrap();
+        m.honest(&cert);
+        let id = slot_named(&cert, "Box.mk");
+        let slot = &mut cert.slots.rows[id].node;
+        slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), "mkBox").unwrap());
+        slot.name_components = vec![NameComponent::Str("mkBox".into())];
+        for row in cert
+            .rules
+            .iter_mut()
+            .filter(|r| r.rule == "nested-copy-ctor" && number(r, "k") == id as u64)
+        {
+            row.fields.insert(
+                "member".into(),
+                Field::Digests(block.specifications[0].opening()),
+            );
+            row.fields.insert(
+                "specs".into(),
+                Field::Digests(block.member_specs.iter().map(hash::to_u32s).collect()),
+            );
+        }
+        cert.rules.retain(|r| r.rule != "digest");
+        assert!(vlean_refcheck::check(&cert).is_err());
+        m.reject(
+            &m.traces(&cert),
+            Expect::Bus(Bus::NestedNameChild),
+            "constructor outside its owner's namespace",
+        );
+    }
+
+    let mut wrong_block = emit(source, &nested);
+    let copy = wrong_block
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "nested-copy-ctor")
+        .unwrap();
+    let Field::Digests(specs) = copy.fields.get_mut("specs").unwrap() else {
+        unreachable!()
+    };
+    specs[0] = [0; 8];
+    assert!(vlean_refcheck::check(&wrong_block)
+        .unwrap_err()
+        .to_string()
+        .contains("wrong nested member specification"));
+    m.reject(
+        &m.traces(&wrong_block),
+        Expect::Air("nested-selected-block"),
+        "constructor from a different member specification",
+    );
+
+    let mut cert = emit(source, &nested);
+    let c = slot_named(&cert, "Box");
+    let k = slot_named(&cert, "Box.mk");
+    let parent = hash::name_str(&hash::name_anon(), "Other").unwrap();
+    cert.slots.rows[c].node.name = hash::to_u32s(&parent);
+    cert.slots.rows[k].node.name = hash::to_u32s(&hash::name_str(&parent, "mk").unwrap());
+    assert!(vlean_refcheck::check(&cert).is_err());
+    m.reject(
+        &m.traces(&cert),
+        Expect::Air("nested-selected-member"),
+        "unbound imported parent and constructor names",
+    );
+}
+
+#[test]
+fn nested_containers_accept_string_and_numeric_constructor_components() {
+    let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
+    let m = Mutations::new();
+    for (component, ctor) in [
+        (
+            r#""str":{"pre":1,"str":"make_a_long_constructor"}"#,
+            "Box.make_a_long_constructor",
+        ),
+        (r#""num":{"i":16777216,"pre":1}"#, "Box.16777216"),
+    ] {
+        let export = source.replace(r#""str":{"pre":1,"str":"mk"}"#, component);
+        let names = ["Box", ctor, "Box.rec", "T", "T.node", "T.rec", "T.rec_1"];
+        let cert = emit(&export, &names);
+        vlean_refcheck::check(&cert).unwrap();
+        m.honest(&cert);
+    }
+}

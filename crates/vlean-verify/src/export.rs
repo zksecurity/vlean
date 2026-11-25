@@ -22,96 +22,7 @@ fn array(v: &Value) -> Result<&[Value]> {
 fn numbers(v: &Value) -> Result<Vec<u64>> {
     array(v)?.iter().map(num).collect()
 }
-fn variant<'a>(v: &'a Value, names: &[&'static str]) -> Result<(&'static str, &'a Value)> {
-    let mut present = names.iter().filter_map(|&n| v.get(n).map(|x| (n, x)));
-    let first = present.next().ok_or_eyre("unknown export record")?;
-    ensure!(present.next().is_none(), "ambiguous export record");
-    Ok(first)
-}
-
-// Check declaration and term objects. Exporter metadata, mdata payloads and
-// reducibility hints do not enter the kernel statement encoding.
-fn fields(kind: &str, obj: &Value) -> Result<()> {
-    let allowed = match kind {
-        "str" => "pre str",
-        "num" => "pre i",
-        "app" => "fn arg",
-        "const" => "name us",
-        "lam" | "forallE" => "name binderInfo type body",
-        "letE" => "name type value body nondep",
-        "proj" => "typeName idx struct",
-        "axiom" => "name type levelParams isUnsafe",
-        "thm" => "name type levelParams value all",
-        "def" => "name type levelParams value all hints safety",
-        "opaque" => "name type levelParams value all isUnsafe",
-        "quot" => "name type levelParams kind",
-        "inductive" => "types ctors recs",
-        "types" => "name type levelParams numParams numIndices all ctors numNested isRec isUnsafe isReflexive",
-        "ctors" => "name type levelParams numParams numFields cidx induct isUnsafe",
-        "recs" => "name type levelParams numParams numIndices numMotives numMinors rules k isUnsafe all",
-        "rules" => "ctor nfields rhs",
-        _ => return Ok(()),
-    };
-    let obj = obj.as_object().ok_or_eyre("expected export object")?;
-    for key in obj.keys() {
-        ensure!(
-            allowed.split_ascii_whitespace().any(|f| key == f),
-            "unexpected {kind} field {key}"
-        );
-    }
-    if matches!(kind, "inductive" | "recs") {
-        for field in ["types", "ctors", "recs", "rules"] {
-            if let Some(rows) = obj.get(field) {
-                for row in array(rows)? {
-                    fields(field, row)?;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Every constructor record has one owner and one place in that owner's list.
-fn constructor_records(block: &Value) -> Result<()> {
-    let mut expected = HashMap::new();
-    for t in array(&block["types"])? {
-        for (i, n) in numbers(&t["ctors"])?.into_iter().enumerate() {
-            ensure!(
-                expected.insert(n, (t, i)).is_none(),
-                "duplicate constructor membership"
-            );
-        }
-    }
-    let mut field_counts = HashMap::new();
-    for c in array(&block["ctors"])? {
-        let n = num(&c["name"])?;
-        let (owner, i) = expected
-            .remove(&n)
-            .ok_or_eyre("duplicate or unlisted constructor")?;
-        ensure!(
-            c["induct"] == owner["name"] && num(&c["cidx"])? == i as u64,
-            "constructor owner or index"
-        );
-        ensure!(
-            c["numParams"] == owner["numParams"] && c["levelParams"] == owner["levelParams"],
-            "constructor parameters"
-        );
-        field_counts.insert(n, num(&c["numFields"])?);
-    }
-    ensure!(expected.is_empty(), "missing constructor record");
-    for rec in array(&block["recs"])? {
-        for rule in array(&rec["rules"])? {
-            if let Some(&count) = field_counts.get(&num(&rule["ctor"])?) {
-                ensure!(
-                    count == num(&rule["nfields"])?,
-                    "constructor rule field count"
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
+use vlean_export::variant;
 #[derive(Clone, Copy)]
 enum Decl {
     Simple(usize),
@@ -132,50 +43,22 @@ impl Export {
         let mut s = Self::default();
         s.names.insert(0, h::name_anon());
         let mut display = HashMap::from([(0, String::new())]);
-        let mut header = false;
+        let mut validation = vlean_export::Validation::default();
         for line in reader.lines() {
             let line = line?;
             if line.trim().is_empty() {
                 continue;
             }
-            serde_json::from_str::<crate::json::UniqueFields>(&line)?;
-            let row: Value = serde_json::from_str(&line)?;
-            let (key, v) = variant(
-                &row,
-                &[
-                    "meta",
-                    "in",
-                    "il",
-                    "ie",
-                    "axiom",
-                    "def",
-                    "thm",
-                    "opaque",
-                    "quot",
-                    "inductive",
-                ],
-            )?;
-            ensure!(key == "meta" || header, "missing export header");
-            let field_count = if matches!(key, "in" | "il" | "ie") {
-                2
-            } else {
-                1
-            };
-            ensure!(
-                row.as_object().is_some_and(|o| o.len() == field_count),
-                "unexpected export row fields"
-            );
-            for (kind, obj) in row.as_object().unwrap() {
-                fields(kind, obj)?;
+            let (key, mut row) = vlean_export::parse_record(&line)?;
+            // A statement-only export can omit the existential theorem witness.
+            if key == "thm" && row[key].get("value").is_none() {
+                row[key]["value"] = row[key]["type"].clone();
             }
+            let parsed: vlean_export::Line = serde::Deserialize::deserialize(&row)?;
+            let recursor_indices = validation.observe(&parsed).map_err(|e| eyre!(e))?;
+            let v = &row[key];
             match key {
-                "meta" => {
-                    ensure!(
-                        !header && row["meta"]["format"]["version"] == "3.1.0",
-                        "export format"
-                    );
-                    header = true;
-                }
+                "meta" => {}
                 "in" => {
                     let (kind, part) = variant(&row, &["str", "num"])?;
                     let prefix = s.name(num(&part["pre"])?)?;
@@ -218,16 +101,6 @@ impl Export {
                     let index = s.declarations.len();
                     if key == "inductive" {
                         let types = array(&v["types"])?;
-                        ensure!(!types.is_empty(), "empty block");
-                        ensure!(
-                            types
-                                .iter()
-                                .all(|t| t["levelParams"] == types[0]["levelParams"]
-                                    && t["numParams"] == types[0]["numParams"]),
-                            "inconsistent mutual block parameters"
-                        );
-                        constructor_records(v)?;
-                        let mut expected = HashMap::new();
                         for (i, t) in types.iter().enumerate() {
                             let name = s.name(num(&t["name"])?)?;
                             s.bind(name, Decl::Member(index, h::role::INDUCTIVE, i as u64, 0))?;
@@ -237,24 +110,14 @@ impl Export {
                                     Decl::Member(index, h::role::CONSTRUCTOR, i as u64, j as u64),
                                 )?;
                             }
-                            expected.insert(h::name_str(&name, "rec")?, i as u64);
                         }
                         let recs = array(&v["recs"])?;
-                        let first = s.name(num(&types[0]["name"])?)?;
-                        for i in types.len()..recs.len() {
-                            expected.insert(
-                                h::name_str(&first, &format!("rec_{}", 1 + i - types.len()))?,
-                                i as u64,
-                            );
+                        for (r, i) in recs.iter().zip(recursor_indices) {
+                            s.bind(
+                                s.name(num(&r["name"])?)?,
+                                Decl::Member(index, h::role::RECURSOR, i as u64, 0),
+                            )?;
                         }
-                        for r in recs {
-                            let name = s.name(num(&r["name"])?)?;
-                            let i = expected
-                                .remove(&name)
-                                .ok_or_eyre("unexpected recursor name")?;
-                            s.bind(name, Decl::Member(index, h::role::RECURSOR, i, 0))?;
-                        }
-                        ensure!(expected.is_empty(), "missing recursor");
                     } else {
                         s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
                     }
@@ -262,7 +125,7 @@ impl Export {
                 }
             }
         }
-        ensure!(header, "missing export header");
+        validation.finish().map_err(|e| eyre!(e))?;
         for (id, spelling) in display {
             let digest = s.name(id)?;
             if s.by_name.contains_key(&digest) {
@@ -653,11 +516,7 @@ impl Resolver<'_> {
 #[cfg(test)]
 mod comparison {
     use super::*;
-    use std::{
-        fs::File,
-        io::BufReader,
-        path::Path,
-    };
+    use std::{fs::File, io::BufReader, path::Path};
 
     #[test]
     #[ignore = "requires the pinned Init export"]

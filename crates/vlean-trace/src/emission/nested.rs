@@ -199,7 +199,7 @@ impl Nested<'_, '_> {
         let schema = vlean_cert::schema::catalog()
             .rule(name)
             .expect("nested proof rule");
-        let fields = self
+        let mut fields: vlean_cert::Fields = self
             .base
             .iter()
             .copied()
@@ -212,6 +212,20 @@ impl Nested<'_, '_> {
                     .map(|(name, value)| (name.to_string(), Field::Digest(*value))),
             )
             .collect();
+        if name == "nested-copy-ctor" {
+            let Field::Integer(parent) = fields["c"] else {
+                unreachable!()
+            };
+            let Field::Integer(index) = fields["i"] else {
+                unreachable!()
+            };
+            let block = self.boundary.block_opening(parent as N)?;
+            fields.insert("specs".into(), Field::Digests(block.specs.to_vec()));
+            fields.insert(
+                "member".into(),
+                Field::Digests(block.specifications[index as usize].clone()),
+            );
+        }
         self.r.push_fields(
             name,
             fields,

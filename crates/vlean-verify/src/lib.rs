@@ -2,7 +2,7 @@
 mod publication;
 pub use publication::Publication;
 mod export;
-mod json;
+
 pub use export::Export;
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;
@@ -357,7 +357,7 @@ mod tests {
         let mut valid: serde_json::Value = serde_json::from_str(row)?;
         let ctor = valid["inductive"]["ctors"][0].clone();
         for (field, reason) in [
-            ("name", "unlisted"),
+            ("name", "unknown name"),
             ("induct", "owner"),
             ("cidx", "index"),
             ("numParams", "parameters"),
@@ -438,3 +438,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod metadata_tests;

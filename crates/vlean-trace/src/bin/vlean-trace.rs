@@ -66,9 +66,9 @@ fn main() {
             let t = Instant::now();
             let (mut env, decls) = match input.as_deref() {
                 None | Some("-") => load(std::io::stdin().lock()),
-                Some(p) => load(BufReader::with_capacity(1 << 20, File::open(p).unwrap())),
+                Some(p) => File::open(p).map_err(|e| format!("{p}: {e}")).and_then(|file| load(BufReader::with_capacity(1 << 20, file))),
             }
-            .unwrap();
+            .unwrap_or_else(|e| { eprintln!("cannot read export: {e}"); std::process::exit(2); });
             eprintln!("loaded {} declarations, {} expressions in {:.1} s", decls.len(), env.store.len(), t.elapsed().as_secs_f64());
             let t = Instant::now();
             let opts=Options {unfold_theorems: !opaque};

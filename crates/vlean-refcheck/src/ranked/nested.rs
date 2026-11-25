@@ -28,6 +28,65 @@ impl Replay<'_, '_> {
             .premise(BlockType(root, [u, np, count, i, ind]))?;
         let source = if ctor {
             let ctor = n("k");
+            let parent = self.stores.slots.get(ind)?;
+            let slot = self.stores.slots.get(ctor)?;
+            let owner = canonical(parent.name)?;
+            let suffix = match slot.name_components.last() {
+                Some(vlean_cert::NameComponent::Num(n)) => hash::name_num(&owner, n)?,
+                Some(vlean_cert::NameComponent::Str(s))
+                    if !(s.contains('_') && s.ends_with(|c: char| c.is_ascii_digit())) =>
+                {
+                    hash::name_str(&owner, s)?
+                }
+                _ => {
+                    return Err(Error(
+                        "nested constructor requires an unambiguous child name".into(),
+                    ))
+                }
+            };
+            require(
+                hash::to_u32s(&suffix) == slot.name,
+                "nested constructor name has another parent",
+            )?;
+            let (vlean_cert::Field::Digests(member), vlean_cert::Field::Digests(specs)) =
+                (&self.row.fields["member"], &self.row.fields["specs"])
+            else {
+                return Err(Error("invalid nested constructor opening".into()));
+            };
+            let (ty, pairs) = member
+                .split_first()
+                .ok_or_else(|| Error("empty member opening".into()))?;
+            let (pairs, rest) = pairs.as_chunks::<2>();
+            require(
+                rest.is_empty()
+                    && pairs
+                        .get(n("j") as usize)
+                        .is_some_and(|p| p[0] == slot.name),
+                "wrong nested constructor at index",
+            )?;
+            let mut digest = hash::hash_tagged(
+                hash::tag::IND_SPEC,
+                &[pairs.len() as u64],
+                &[owner, canonical(*ty)?],
+            )?;
+            for &[name, ty] in pairs {
+                digest =
+                    hash::compress(&hash::compress(&digest, &canonical(name)?), &canonical(ty)?);
+            }
+            require(
+                specs.len() as u64 == count
+                    && specs.get(i as usize) == Some(&hash::to_u32s(&digest)),
+                "wrong nested member specification",
+            )?;
+            let specs = specs
+                .iter()
+                .copied()
+                .map(canonical)
+                .collect::<Result<Vec<_>>>()?;
+            require(
+                hash::to_u32s(&hash::block_address_from_specs(u, np, &specs)?) == root,
+                "wrong nested container root",
+            )?;
             self.structural.premise(CtorOf(ctor, ind, n("j")))?;
             ctor
         } else {

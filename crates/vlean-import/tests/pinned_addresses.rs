@@ -101,3 +101,28 @@ fn quotient_templates_match_the_pinned_export() {
         assert!(importer.axiom_sets[d.axioms as usize].is_empty());
     }
 }
+
+#[test]
+fn reserved_names_match_the_init_exports() {
+    let mut seen = std::collections::HashSet::new();
+    for fixture in [
+        LITERALS,
+        include_str!("../../../tests/lean/NatArithmetic.ndjson"),
+        include_str!("../../../tests/lean/VectorAttach.ndjson"),
+        include_str!("../../../tests/lean/KernelNames.ndjson"),
+    ] {
+        let mut importer = vlean_import::Import::new();
+        importer.read(Cursor::new(fixture)).unwrap();
+        for decl in &importer.decls {
+            let name = importer.name_string(decl.name);
+            if let Some(entry) = hash::reserved::reserved_names()
+                .iter()
+                .find(|e| e.spelling == name)
+            {
+                assert_eq!(entry.address, decl.address, "{name}");
+                seen.insert(name);
+            }
+        }
+    }
+    assert_eq!(seen.len(), hash::reserved::reserved_names().len());
+}

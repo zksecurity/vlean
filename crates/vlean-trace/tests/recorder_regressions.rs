@@ -59,7 +59,6 @@ fn nested_sort_under_binder() {
         names: vec![],
         prims: Default::default(),
         quot_initialized: false,
-        types_with_mdata: Default::default(),
     };
     let u = env.store.levels.param(10);
     let u1 = env.store.levels.param(11);

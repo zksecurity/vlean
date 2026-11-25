@@ -192,7 +192,9 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
         let busy = t
             .matrix
             .values
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .position(|row| row[1] != F::ZERO)
             .unwrap();
         for r in [0, 1, busy, h / 2, h - 2, h - 1] {

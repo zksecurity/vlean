@@ -17,6 +17,7 @@ impl Structural {
         &self,
         row: &RuleInstance,
         stores: &Stores<'_>,
+        hashes: &mut Digests<'_>,
     ) -> Result<()> {
         use vlean_hash as hash;
         let n = |key| number(&row.fields, key);
@@ -34,16 +35,13 @@ impl Structural {
             matches!(head, ExprNode::Const { slot, .. } if *slot == c),
             "annotation head slot mismatch",
         )?;
-        let name = crate::canonical(stores.slots.get(c)?.name)?;
+        let address = hashes.address(stores, c)?;
         let arity = stores.expression_arrays.get(args)?.len;
-        let mut annotation = false;
-        for (keyword, count) in vlean_cert::inductive::BINDER_ANNOTATIONS {
-            annotation |= arity == count && name == hash::name_str(&hash::name_anon(), keyword)?;
-        }
+        let annotation = hash::reserved::binder_annotations().contains(&(address, arity));
         let strip = row.rule == "annotation-step";
         require(
             annotation == strip,
-            "invalid binder annotation arity or name",
+            "invalid binder annotation arity or address",
         )?;
         if strip {
             let inner = n("inner");

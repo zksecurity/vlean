@@ -392,6 +392,69 @@ identifiers as the first `n` Pi binders of `t`, and `tail` is the body under the
 
 #### Inductive applications, uniform occurrences, and binder annotations
 
+Every admitted slot, including a private or unexported block member, must use the
+pinned Init v4.36.0 address if its name digest is reserved (DESIGN §8.10).
+For each positive-rank slot, the slot store opens its name from the anonymous
+prefix. Each component hashes its tagged length, at most six inline digits or
+Unicode scalars, its prefix digest and the remaining packed blocks of eight.
+The component depth and remaining length are range checked. Each completed
+prefix must differ from the digest of the root name `_nested`. Inductive names must have at least one component so generated auxiliary types remain
+under the reserved root. A macro-scoped inductive name requires a syntactic `sort` as the slot
+type. Such a block has no parameters and cannot be a nested container. The
+name is macro-scoped precisely when its last string component, ignoring trailing
+numerals, is `_hyg`. An all-numeral name has no macro scopes. These checks keep
+Lean’s index suffix at the end of every generated auxiliary type name. A later
+component spelled `_nested` is permitted. Imports inherit the restriction from
+the admission of their addressed declarations.
+Annotation recognition reads the slot address authenticated by admission or its
+import core. The nested specification and scan read local public or shadow members at
+positive admission ranks. The group rule can also match an imported target
+through the rank-zero lookup `ConstType(target,u(target),out)`. External constructor types used in
+copying come from a ranked `ConstType` premise.
+
+<details>
+<summary>Reserved Init v4.36.0 addresses in digest limb order (hexadecimal)</summary>
+
+| Name | Address |
+|---|---|
+| `Nat` | `5ea089c4 56e3ecb1 2babbfc2 5e295b60 5a1c25e2 667142be 5326b248 0b6cb4dd` |
+| `Nat.zero` | `0d225a8f 3b627588 73dd17db 5fc04f7b 67442f49 2aca34e0 2184b355 57b07b43` |
+| `Nat.succ` | `30750887 74dbdd25 0ab581b1 3a8ce913 55874f5e 17b5007a 6dcc5a81 68db09d1` |
+| `Bool.true` | `3149a055 37c7d297 6e790b55 01e8a3e7 0143c64d 19921040 568d76ba 48517150` |
+| `Bool.false` | `563f96af 66c2c19f 32a2a5b9 73571038 6eff000f 3d0b093f 18dc18b5 399354ad` |
+| `String` | `1eafea05 2bdfb7e5 756a4ea9 658f9e10 7138b42b 6c6d6112 641af601 353beebd` |
+| `String.ofList` | `0039e921 6d5aa7ec 62f19e3d 27b23da4 3e2d5868 0cac440d 40398dd7 1577d491` |
+| `Char` | `3a687e14 75d33955 6396f56e 2477920f 5c0cb821 1f6ae0a3 5b073ce4 37b14f19` |
+| `Char.ofNat` | `2e6203e3 5eaa7a7c 63157fdf 08c51297 765352ba 2f242e48 52c24612 31626c16` |
+| `List.nil` | `74456b07 73ef985e 2bc9fee9 3b5a3655 469a4a0d 5016c6e4 56e65d3b 3d3ac039` |
+| `List.cons` | `6653277d 38f39a8b 4a46728a 619d0235 2e67ad99 37e39ef7 2f12376f 12bc714c` |
+| `Eq` | `110574c4 34959748 08ff2093 0dde7b10 73de11f4 026d9daa 38c0a269 23b20bd8` |
+| `eagerReduce` | `63dfd1af 0537c320 0a1f7bd5 67ce72fe 075ca100 1043172d 577fba03 6721af47` |
+| `Nat.add` | `1ca95a79 534dec43 6644aea5 2b396363 19113816 6541568e 395708fa 142aa4e6` |
+| `Nat.ble` | `12087644 080b2f6d 36161609 3fcb30af 17cf28e0 4c3f3c3d 6a8a25cf 252a8b11` |
+| `Nat.beq` | `7790d524 47780c36 2d9e95e3 36269ef8 569c8988 0282ac6c 1578370a 0359f4fe` |
+| `Nat.sub` | `67dd01b2 23486960 161592a4 56a6b40b 5e8d73bb 7139fd22 27fd7ccd 3ec35a9a` |
+| `Nat.mul` | `3db2826c 611f5282 47dada4c 604b0aa6 56e0e2a5 59a5029d 42da3ada 22635582` |
+| `Nat.div` | `46931461 08994101 64c87c71 379590a6 5f903f22 47e1a0a6 4890c896 3b9dcc0c` |
+| `Nat.mod` | `76790804 416823ff 164c860e 777a33f5 0522a6f6 3d778057 4e829394 4ba450a6` |
+| `Nat.gcd` | `413baa19 246269cd 5f7dde7d 2cc874ee 23b4581b 512af91b 71842405 0d7297ab` |
+| `Nat.pow` | `72dd3740 0ab6f899 3c97e076 5660662f 5716fe59 06e2c95f 2fbefb20 2953d7cf` |
+| `Nat.land` | `62cc5478 4a64310c 627de04b 54feae5f 58c646d3 05d3d157 73cd0480 3d8074a9` |
+| `Nat.lor` | `6aeb0d6f 25b12299 753f7dcc 559f654c 71d352c4 21277e10 111798d1 485f0bf4` |
+| `Nat.xor` | `02e7376d 07c89a2f 3955b9fe 1c47ff50 193817ac 2d23329e 696d1fec 306913f9` |
+| `Nat.shiftLeft` | `10230f27 6aba1501 2609eb5e 4b4dd563 3c9b865f 6f53f716 1dc97217 034bba7c` |
+| `Nat.shiftRight` | `5adb1d32 300ec29b 680675e3 3f6eef7d 6ac8a602 05bf4fe7 281c6c5f 337fa9f3` |
+| `Quot` | `37d5c2fd 53f7a151 0cb31400 6c870d65 2108c063 0e683782 2a148d69 32941fed` |
+| `Quot.mk` | `1c9c8709 5c23b571 39a55ea9 4f0bf7df 6acbb3f1 65427462 43cb720d 1024ce93` |
+| `Quot.lift` | `03d4e374 0bbe26f2 3002fac0 2328a506 567b9dfa 5bb6d938 2ede6d4f 768caf8e` |
+| `Quot.ind` | `021a076e 43a36c41 062601af 66e27912 56b8ebe1 14df6e45 476c994a 506e8aa7` |
+| `optParam` | `3b89552f 208be067 5edae3c1 5618972f 452f7c97 15e26eec 5386fd57 46a24944` |
+| `autoParam` | `02f171fb 0f0a9129 4cd8c631 008111cd 0034158e 52d00331 60013efe 69330aa0` |
+| `outParam` | `28b43575 60b857f2 14f91261 3c845460 2d0ade01 45e183a0 1376ad8e 31c3f08f` |
+| `semiOutParam` | `50a29911 68c84a90 3f6bc70e 2a1b7a0f 2b5d8055 133d0e60 31272089 3a62b9e3` |
+
+</details>
+
 ```
 ind-args-base      no condition                                                  ==>  IndArgs(params, params, block)
 ind-args-snoc      args = snoc(p, x)    IndArgs(p, params, block)    Occurs(x, block) = 0
@@ -410,14 +473,14 @@ uniform-let        e = let a v b    Uniform(a, …)    Uniform(v, …)    Unifor
 uniform-proj       e = proj(_, _, x)    Uniform(x, …)                            ==>  Uniform(e, block, params, levels)
 
 annotation-leaf    Spine(e) = (h, args)    kind(h) != const                      ==>  Annotation(e) = e
-annotation-const   Spine(e) = (h, args)    h = const(c, _)    (name(c), len(args)) ∉ W
+annotation-const   Spine(e) = (h, args)    h = const(c, _)    (address(c), len(args)) ∉ W
                                                                                  ==>  Annotation(e) = e
-annotation-step    Spine(e) = (h, args)    h = const(c, _)    (name(c), len(args)) ∈ W
+annotation-step    Spine(e) = (h, args)    h = const(c, _)    (address(c), len(args)) ∈ W
                    Get(args, 0) = inner    inner < e    Annotation(inner) = out  ==>  Annotation(e) = out
 ```
 
-`W = {(optParam, 2), (autoParam, 2), (outParam, 1), (semiOutParam, 1)}`, each name a
-single-component name compared by digest. `Annotation(e)` is the kernel's
+`W = {(optParam, 2), (autoParam, 2), (outParam, 1), (semiOutParam, 1)}`, each constant identified by its pinned
+Init v4.36.0 address. `Annotation(e)` is the kernel's
 `consume_type_annotations`, which `mk_local_decl_for` applies to a binder domain before it makes
 a local (`inductive.cpp`); the identifier comparison `inner < e` makes the recursion
 well-founded.
@@ -1114,7 +1177,7 @@ red-nat-zero   e = nat([])    e' = const(c, lnil)
                Address(c) = pinned Nat.zero    ConstType(c) = (0, t) @<r
                ==> Red(e, e') @r
 
-red-nat-succ   e = nat(ds)    pred = nat(ps)    one = nat([1])
+red-nat-succ   e = nat(ds)    W(e) ≤ 2^24    pred = nat(ps)    one = nat([1])
                head = const(c, lnil)    e' = app head pred
                Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
                NatAdd(pred, one, e, max(len(ps), 1, len(ds)), 0)
@@ -1128,7 +1191,7 @@ red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater
 red-nat-sub, red-nat-sub-trunc
                e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.sub
                ConstType(c) = (0,t) @<r    optional DefEq(a,A), DefEq(b,B) @<r
-               ordinary: B + e' = A    truncated: A + gap = B, gap > 0, e' = nat([])
+               W(e') ≤ 2^24    ordinary: B + e' = A    truncated: A + gap = B, gap > 0, e' = nat([])
 
 Every sum in these rules uses NatAdd over all three literal lengths, with zero
 initial and final carries. In B + e' = A, each carry is the borrow in A - B
@@ -1140,14 +1203,14 @@ red-nat-succ-lit
                e = app head a    head = const(c, lnil)
                Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
                optional DefEq(a, pred) @<r    one = nat([1])
-               pred and e' are canonical natural literals
+               pred and e' are canonical natural literals    W(e') ≤ 2^24
                NatAdd(pred, one, e', max(len(pred), 1, len(e')), 0)
                ==> Red(e, e') @r
 
 red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
                Address(c) = the pinned address of Nat.add    ConstType(c) = (0, t) @<r   [2]
                Red(a, A) @<r (optional) [0]    Red(b, B) @<r (optional) [1]
-               kind(A) = kind(B) = kind(e') = nat    n = max(len(A), len(B), len(e'))
+               kind(A) = kind(B) = kind(e') = nat    W(e') ≤ 2^24    n = max(len(A), len(B), len(e'))
                NatAdd(A, B, e', n, 0)                                          ==>  Red(e, e') @r
 ```
 
@@ -1176,8 +1239,17 @@ uses its 30-bit natural field profile and evaluates integer arithmetic directly.
 In both checkers split digits, carries, indices and offsets are nonnegative.
 The pinned 64-bit runtime charges one 8-byte word for a scalar and eight
 bytes per used GMP limb for a large natural. For a canonical value X, let
-W(X)=max(1,ceil(bit_length(X)/64)). Successor evaluation, addition,
-subtraction and multiplication require W(result) ≤ 2^24. A literal header
+W(X)=max(1,ceil(bit_length(X)/64)). Both successor directions require
+`NatBounded` on the successor literal (`e` in the expansion, `e′` in evaluation).
+Every binary Nat primitive with a numeric result requires `NatBounded(e′)`,
+which enforces W(e′) ≤ 2^24. Structural witnesses such as Bézout products can be larger.
+Lean bounds a literal when inferring its type. Its literal-to-constructor expansion
+can rely on the literal already being bounded. K checks the expanded literal explicitly.
+Lean also bounds the actual results of successor, addition,
+subtraction and multiplication. Power and nonzero left shift use the count and
+size estimates below. Division, modulus, gcd, bitwise operations and right shift
+preserve the operand size bound. These guards apply when Lean evaluates the
+operation (DESIGN §5.5). A literal header
 authenticates its high digit and length. Its byte count before word rounding
 is three times the number of lower digits plus the byte length of the high
 digit (one for zero). A remainder in [0,7] ties this count to 8 W(X).
@@ -1351,7 +1423,9 @@ arguments after the major premise. The rule item binds the right-hand side and f
 `k`'s address at its position, and the admission of `r` validated that rule (the computation rule
 of Lean's construction), so `e ≡ e'` by the recursor's computation equation. Because
 `len(fields)` is in the digest, the field split is the rule's. For a natural literal major, the optional reduction premise can end with
-`red-nat-zero` or `red-nat-succ`. A String literal uses the String-specific iota rule below.
+`red-nat-zero` or `red-nat-succ`. A constructor major such as `Nat.succ X` can also be used directly, even if Lean's
+evaluation of the major would hit the numeral limit (DESIGN §5.5).
+A String literal uses the String-specific iota rule below.
 
 `red-iota-k` is the kernel's `to_cnstr_when_K`: for a K recursor (one type in `Prop` with one
 constructor without fields), the major premise is replaced by the constructor applied to the
@@ -1662,7 +1736,7 @@ ctor-field
   kind(c) = inductive    type(c) = sort l_i    LPos(l_i)
   lbr(A) = 0    fvb(A) = 0    lpb(A) <= u(c)    ax(A) ≡ ∅
   self = const(c, _)    block = snoc(_, self)    len(block) = 1    Occurs(A, block) = 0
-  sort_a = sort l_a
+  Annotation(A) = A    sort_a = sort l_a
   Check(A, S) @<r [0]    Red(S, sort_a) @<r (optional) [1]    LvlLeq(l_a, 0, l_i, 0) @<r [2]
   ------------------------------------------------------------------------------
   CtorField(c, k, A) @r
@@ -2098,10 +2172,21 @@ nested-copy-type
   NestedCopy(c, c, us, args, params, out) @r
 
 nested-copy-ctor
+  The member opening contains the relative type and the ordered constructor name/type pairs.
+  Bind name(c) in its header and name(k) at constructor index j. Bind the resulting
+  spec at index i in specs and fold all count specs to root. name(k) extends name(c)
+  by one numeral or one string. A string with an underscore must end in a non-digit.
   as nested-copy-type with source k: CtorOf(k, c, j) and ConstType(k) = (u, t) @<r [0]
   ------------------------------------------------------------------------------
   NestedCopy(c, k, us, args, params, out) @r
 ```
+
+The constructor check opens the actual names in the block commitment even for imported
+containers. Each generated constructor then has its generated type as its immediate parent.
+Its last component cannot equal a generated type suffix ending in an underscore followed by
+decimal digits. The source block already excludes its own recursor name. This keeps the
+translated constructors, types and recursors distinct. Standalone inductives may have a
+private constructor or a constructor in another namespace.
 
 The universe instantiation is the simplifying `LInstS` of section 3.10, which reproduces the
 kernel's `instantiate_lparams`; `PiTail` removes the `np` parameter binders syntactically, as
@@ -2227,6 +2312,7 @@ nested-group-step
   BlockType(root, u, np, count, i, source)
   NestedCopy(source, source, us, args, params, out) @<r              [1]
   Get(shadows, len(block) + start + i) = entry = const(target, _)    kind(target) = inductive    type(target) = out
+  if rank(target) = 0: ConstType(target, u(target), out) @0
   Get(templates, start + i) = recipe    head = const(source, us)    Apps(head, args) = app
   CloseLam(app, params) = recipe
   ------------------------------------------------------------------------------
@@ -2278,7 +2364,7 @@ nested-visit-step
   ClosePi(body, params) = ty    ClosePi(out, params) = new_ty
   original = 1
     Get(public_ctors, offset + j) = entry = const(original_ctor, _)
-    kind(original_ctor) = constructor    u(original_ctor) = u    type(original_ctor) = ty
+    rank(original_ctor) > 0    kind(original_ctor) = constructor    u(original_ctor) = u    type(original_ctor) = ty
     Uniform(body, block, params, levels)
   original = 0
     shadow_offset >= offset    position = shadow_offset - offset + j
@@ -2299,7 +2385,7 @@ nested-scan-original
   len(raw) = count
   NestedVisit(N, parent, raw, before, offset, 1, shadow_offset, 0, 0, count, after) @<r   [2]
   Get(block, i) = original_entry = const(c, _)    kind(c) = inductive
-  type(c) = type(parent)    u(c) = u(parent)
+  rank(c) > 0    rank(parent) > 0    type(c) = type(parent)    u(c) = u(parent)
   ------------------------------------------------------------------------------
   NestedScan(N, i + 1, after, offset + count, shadow_offset + count) @r
 
@@ -2487,7 +2573,7 @@ nested-spec-nil
   NestedBlockSpec(N, 0, 0, H(52, len(levels), np, len(block)), ∅) @r
 
 nested-spec-ctor-nil
-  Get(block, i) = entry   entry = const parent _   parent = member   member is an inductive
+  Get(block, i) = entry   entry = const parent _   parent = member   rank(member) > 0   member is an inductive
   BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = A
   ------------------------------------------------------------------------------
   NestedCtorSpec(N, i, offset, n, 0, hash(IND_SPEC [n]; name(member), rel), A) @r
@@ -2495,7 +2581,7 @@ nested-spec-ctor-nil
 nested-spec-ctor-step
   NestedCtorSpec(N, i, offset, n, j, previous, A) @<r
   Get(block, i) = entry   entry = const parent _
-  Get(public_ctors, offset + j) = ctor_entry   ctor_entry = const member _   member is a constructor
+  Get(public_ctors, offset + j) = ctor_entry   ctor_entry = const member _   rank(member) > 0   member is a constructor
   BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = B
   AxiomUnion(A', A, B)
   ------------------------------------------------------------------------------
@@ -2567,7 +2653,7 @@ nested-publish-aux
   looks up      NestedOuter(C, i, offset, total, spec)     NestedInner(C, i, n, offset, rules)
   NestedRecType(M, i, r, ni, n) @<q
   len(block) <= i    k = i - len(block) + 1 <= 99    Get(block, 0) = entry    entry = const c []
-  name(r) = name(c).rec_k  (k in decimal, without a leading zero)
+  rank(c) > 0    name(r) = name(c).rec_k  (k in decimal, without a leading zero)
   publishes r, rules, as (2, i, 0)
   ------------------------------------------------------------------------------
   provides once NestedOuter(C, i+1, offset, total+n, spec)
@@ -2605,7 +2691,8 @@ auxiliary constructor (section 9.3 above). The info of a recursor is
 `hash(INFO_REC [..]; H(type(r)), rule_0, ..., rule_(n-1))`, which is the completed inner chain. `K` is false for every member of a nested block, because the
 auxiliary block has at least two types. The auxiliary name check spells `k` with one or two
 decimal digits (witness columns, each range-checked to `0..=9`), so a block with more than 99
-auxiliary recursors is rejected by both checkers; Lean's `I.rec_k` names are decimal numerals.
+auxiliary recursors is rejected by both checkers; Lean spells the suffix of `I.rec_k` in decimal. A constructor may
+use that name when the block publishes no auxiliary recursor at index `k`.
 
 **Ranks.** The outer chain, the inner chains, and every published fact are at rank `q`; every
 judgment and constant premise is at a smaller rank (`FamilyType` at `first`, the restoration
@@ -2856,7 +2943,7 @@ rule of the theory and vlean needs none.
 | `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
-| `mdata` | stripped at import |
+| `mdata` | permitted wrappers erased after the export position check (hashing section 4) |
 
 Every kernel step without a rule here is search, or is one of the uncovered steps of section 13.
 lean4lean's `IsDefEq` constructors map as follows: `bvar` to `check-fvar`; `symm` to `defeq-symm`;
@@ -3236,7 +3323,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | Rule | Fields | Conclusion | Earlier premises |
 |---|---|---|---|
 | `nested-copy-type` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
-| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c, k`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
+| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c, k`; N: `count, i, j, np, u`; D: `root`; Ds: `member, specs` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
 | `nested-expand-leaf` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
 | `nested-expand-const` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
 | `nested-expand-shadow` | E: `e, entry, out, replacement`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c, target`; N: `after, before, i` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |

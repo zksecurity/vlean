@@ -36,7 +36,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let one = env.store.levels.one();
         let type_ = env.store.sort(one);
         let ty = declare(&mut env, "T", type_, ConstKind::Axiom);

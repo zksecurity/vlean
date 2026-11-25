@@ -25,7 +25,6 @@ fn crate_env() -> Env {
             .collect(),
         prims: Prims::default(),
         quot_initialized: false,
-        types_with_mdata: Default::default(),
     }
 }
 fn opts() -> Options {
@@ -476,14 +475,10 @@ fn a_quotient_type_with_mdata_is_not_the_kernel_type() {
         "{\"ie\":100000,\"mdata\":{\"expr\":83,\"data\":{}}}\n\
          {\"quot\":{\"kind\":\"type\",\"levelParams\":[6],\"name\":27,\"type\":100000}}",
     );
-    let (mut env, mut decls) = vlean_trace::env::load(text.as_bytes()).unwrap();
-    let i = position(&env, &decls, "Quot");
-    decls.truncate(i + 1);
-    let report = check_all(&mut env, decls, opts());
-    assert_eq!(
-        failures(&report),
-        [("Quot", "quotient constant has an unexpected type")]
-    );
+    assert!(vlean_trace::env::load(text.as_bytes())
+        .err()
+        .unwrap()
+        .contains("mdata"));
 }
 
 #[test]
@@ -626,6 +621,7 @@ fn literal_expansion_and_nat_offset_comparison_counters_follow_execution() {
 fn cli_writes_deterministic_report_and_keeps_kernel_failure_exit_status() {
     let path = std::env::temp_dir().join(format!("vlean-fragment-{}.json", std::process::id()));
     let fixture=concat!(
+        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
         "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"P\"}}\n",
         "{\"in\":2,\"str\":{\"pre\":0,\"str\":\"bad\"}}\n",
         "{\"il\":1,\"succ\":0}\n",
@@ -706,6 +702,10 @@ fn cli_writes_deterministic_report_and_keeps_kernel_failure_exit_status() {
     #[cfg(target_os = "linux")]
     {
         let output = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/lean/PhaseA.ndjson"
+            ))
             .args(["--unsupported-report", "/dev/full"])
             .stdin(Stdio::null())
             .output()

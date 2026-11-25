@@ -7,13 +7,13 @@ impl Replay<'_, '_> {
         let forward = self.row.rule == "red-nat-succ-lit";
         let literal = if forward { out } else { e };
         let digits = nat_digits(self.stores, literal)?;
-        if forward {
+        let successor = self.row.rule == "red-nat-succ";
+        if successor || forward {
             require(
                 hash::nat_words(digits) <= u64::from(hash::NAT_MAX_WORDS),
                 "successor exceeds numeral limit",
             )?;
         }
-        let successor = self.row.rule == "red-nat-succ";
         let head = if successor || forward {
             let [head, pred, one] = ["head", "pred", "one"].map(|k| self.n(k));
             let argument = if forward {
@@ -134,10 +134,7 @@ impl Replay<'_, '_> {
         };
         let add = self.row.rule == "red-nat-add";
         let rule = self.row.rule.as_str();
-        if matches!(
-            rule,
-            "red-nat-add" | "red-nat-sub" | "red-nat-sub-trunc" | "red-nat-mul"
-        ) {
+        if !rule.starts_with("red-nat-beq-") && !rule.starts_with("red-nat-ble-") {
             require(
                 hash::nat_words(nat_digits(self.stores, out)?) <= u64::from(hash::NAT_MAX_WORDS),
                 "result exceeds numeral limit",

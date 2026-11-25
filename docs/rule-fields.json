@@ -4689,6 +4689,8 @@
     {
       "rule": "nested-copy-ctor",
       "fields": {
+        "specs": "digests",
+        "member": "digests",
         "c": "slot",
         "k": "slot",
         "j": "natural",

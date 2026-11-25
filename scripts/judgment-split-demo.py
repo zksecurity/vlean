@@ -41,10 +41,9 @@ def machine_slot():
 
 
 def expected_key_record():
-    raw = (ROOT/"docs/reports/g3-keys.json").read_bytes()
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest!=read(REPORT/"inputs.json")["pins"]["sha256"]:
-        raise ValueError("key record differs from the measured production keys")
+    digest = hashlib.sha256((ROOT/"crates/vlean-join/src/tests/production_key_pins.json").read_bytes()).hexdigest()
+    if digest != "efe00b749bc372652e320617df4de483c1c4904e26682cef062210895598a627":
+        raise ValueError("key record differs from the current production keys")
     return digest
 
 
@@ -1007,7 +1006,11 @@ def count_strict(check=False, historical=False):
             repeat_ids.update(draws)
         repeat_ids.update(first_pass["sample"])
         assert repeat_ids==set(map(int,repeats)), "incomplete G6 screen"
-    key_record = expected_key_record()
+    pins = read(REPORT/"inputs.json")["pins"]
+    recorded_key = ROOT/pins["path"]
+    key_record = hashlib.sha256(recorded_key.read_bytes()).hexdigest()
+    if key_record != pins["sha256"]:
+        raise ValueError("key record differs from the measured production keys")
     for o in outcomes.values():
         if o.get("native") and o.get("expected_key_record_sha256")!=key_record:
             raise ValueError("unexpected key-record label for a fitted unit")
@@ -1393,7 +1396,7 @@ def count_strict(check=False, historical=False):
         temporary = index_path.with_suffix(".tmp")
         temporary.write_bytes(encoded_index.getvalue())
         temporary.replace(index_path)
-    inputs = {UNITS,GRAPH,REPORT/"inputs.json",ROOT/"docs/reports/g3-keys.json",REPORT/"sampling.json",REPORT/"sample.json.gz",
+    inputs = {UNITS,GRAPH,REPORT/"inputs.json",recorded_key,REPORT/"sampling.json",REPORT/"sample.json.gz",
               REPORT/"prefix.json",REPORT/"planning-300.json",REPORT/"importer-interfaces.json.gz"}
     inputs.update(REPORT.glob("unit-*.json"))
     inputs.add(REPORT/"g4-evidence-index.ndjson.gz")

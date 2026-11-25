@@ -38,6 +38,14 @@ impl Replay<'_, '_> {
                 },
             )?;
             let private = self.stores.slots.get(target)?;
+            if private.role == SlotRole::Imported {
+                require(
+                    self.facts
+                        .judgments
+                        .contains(&(Fact::ConstType(target, private.u, private.ty), 0)),
+                    "nested group requires an authenticated imported type",
+                )?;
+            }
             require(
                 private.kind == SlotKind::Inductive
                     && private.ty == out

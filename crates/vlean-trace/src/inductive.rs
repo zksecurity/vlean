@@ -674,6 +674,17 @@ pub fn add_inductive(
     }
     let mut names = HashSet::new();
     for c in types.iter().chain(&ctors).chain(&recs) {
+        if matches!(c.kind, ConstKind::Induct { .. })
+            && nested::has_macro_scopes(&env.names, c.name)
+            && !matches!(env.store.node(c.ty), ExprNode::Sort(_))
+        {
+            return err("macro-scoped inductive name");
+        }
+        if nested::reserved(&env.names, c.name)
+            || (c.name == 0 && matches!(c.kind, ConstKind::Induct { .. }))
+        {
+            return err("inductive block has a reserved or anonymous member name");
+        }
         if (!names.insert(c.name) || env.get(c.name).is_some()) && !lenient::skip(Check::FreshNames)
         {
             return err(format!("already declared: '{}'", env.name_string(c.name)));
