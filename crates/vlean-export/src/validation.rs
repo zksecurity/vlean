@@ -196,14 +196,6 @@ impl Validation {
             }
             return Ok(());
         }
-        if line.quot.is_some()
-            && !self
-                .components
-                .get(&NameNode::Str(0, "Eq".into()))
-                .is_some_and(|eq| self.declared.contains(eq))
-        {
-            return Err("Eq must precede quotient declarations");
-        }
         let mut declare = |n| {
             let canonical = self.name(n)?;
             if !self.declared.insert(canonical) {
