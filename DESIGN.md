@@ -2461,10 +2461,8 @@ by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-Workers request glibc huge pages only for performance. The hint slows a direct
-proof of unit 3949 in a 10 GiB scope, above the planner's cell cutoff (§10.15),
-and can be disabled with `GLIBC_TUNABLES=''`.
-[Worker measurements](docs/reports/proof-optimization/README.md#unit-3949-in-a-10-gib-scope)
+When the caller leaves `GLIBC_TUNABLES` unset, link, join and final workers request glibc huge pages, as do kernel workers with a positive batch estimate of at most 8,704 MiB.
+This affects only prover performance. [Worker measurements](docs/reports/proof-optimization/README.md#worker-defaults-by-planned-size)
 
 The scheduler runs one worker by default.
 `VLEAN_WORKER_SLICE` names a systemd slice with a finite `MemoryMax`. Each

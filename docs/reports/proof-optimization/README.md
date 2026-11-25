@@ -15,7 +15,7 @@ for i in 1 2; do
 done
 ```
 
-Set `VLEAN_INPUTS` to the directory containing the pinned `c3-native-init.ndjson` export and `g7/closing/3679.bin` to override the default `/root/vlean/target`. Recording checks the certificate against the retained SHA-256. For just the proof run, use `bash "$s/prove.sh" target/bench/proof-1`. The PhaseA benchmark checks a fixed expected root, theorem and axiom policy with a separately invoked verifier. Set `VLEAN_ROWS=48` for the four-batch fixture. Set `VLEAN_BIN` to select another build's release directory.
+Set `VLEAN_INPUTS` to the directory containing the pinned `c3-native-init.ndjson` export and `g7/closing/3679.bin` to override the default `/root/vlean/target`. Recording checks the certificate against the retained SHA-256. For just the proof run with the historical small-unit setting, set `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` and use `bash "$s/prove.sh" target/bench/proof-1`. The PhaseA benchmark checks a fixed expected root, theorem and axiom policy with a separately invoked verifier. Set `VLEAN_ROWS=48` for the four-batch fixture. Set `VLEAN_BIN` to select another build's release directory.
 
 | Source/configuration | Unit 3679 wall (s) | Peak RSS (KiB) | Record (s) | PhaseA two batches (s) |
 |---|---:|---:|---:|---:|
@@ -284,8 +284,7 @@ the variable unset, then with `GLIBC_TUNABLES=glibc.malloc.hugetlb=1`.
 | 3679 | 11.17, 11.11, 11.27 | 9.13, 9.11, 8.75 | 2,284,956 / 2,323,212 | 19.6% |
 | PhaseA | 44.97, 45.09, 45.46 | 36.62, 37.26, 38.85 | 4,220,204 / 4,186,824 | 16.8% |
 
-The planner sets `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` for its worker processes
-when the caller leaves the variable unset. On Linux with supporting glibc and
+The original planner default set `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` on every worker when the caller left the variable unset. On Linux with supporting glibc and
 transparent huge pages enabled for advised mappings, this asks malloc to use
 `MADV_HUGEPAGE` for eligible allocations. Set `GLIBC_TUNABLES=''` to turn the
 default off. An existing setting is passed through. Proof verification is independent
@@ -297,8 +296,7 @@ of this allocation hint.
 
 The preliminary workspace test build was stopped before the first run. No other
 build or proof ran concurrently. Six native runs used the same retained certificate and binary, 16 Rayon threads
-and a fresh 10,240 MiB, zero-swap scope per proof. Each pair ran with the default
-hint first and with `GLIBC_TUNABLES=''` second. Run
+and a fresh 10,240 MiB, zero-swap scope per proof. Each pair ran with `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` first and with `GLIBC_TUNABLES=''` second. Run
 `bash docs/reports/proof-optimization/prove.sh "$out" /root/vlean/target/g7/closing/3949.bin`
 with a fresh output directory and the corresponding environment for each trial.
 All six proofs verified against replay.
@@ -318,8 +316,68 @@ mean wall time from 20.54 to 25.53 seconds (24.3%). Peak RSS stayed within
 alone averaged 20.12 seconds with the hint and 14.25 seconds without it. System
 CPU time ranged from 14.63 to 15.46 seconds with the hint and 8.60 to 9.32
 seconds without it. The experiment does not isolate the cause. The smaller workloads above benefit from the
-hint. The planner keeps its default and caller override: these measurements on
-one large certificate do not establish a size or memory-budget threshold.
+hint. This comparison motivated the intermediate-size measurements below.
+
+### Worker defaults by planned size
+
+Native release build of 444ef44, glibc 2.43, THP mode `madvise`, 16 Rayon threads. Each proof ran alone in a fresh 10,240 MiB systemd scope with zero swap. Off sets `GLIBC_TUNABLES=''`. On sets `GLIBC_TUNABLES=glibc.malloc.hugetlb=1`. Each workload alternated off and on three times. All 30 kernel proofs verified against both replayed commitments. Each column lists the runs in order. GNU time measured process wall and peak RSS. The four phase columns come from `census_prove`. Wall also includes certificate loading, replay, serialization and process overhead.
+
+| Init unit | Hint | Wall s | Keygen s | Trace s | Prove s | Verify s | Peak RSS KiB (runs 1 / 2 / 3) |
+|---|---|---|---|---|---|---|---|
+| 3679 | off | 9.49 / 9.36 / 9.51 | 0.118 / 0.124 / 0.139 | 0.705 / 0.686 / 0.688 | 8.375 / 8.246 / 8.380 | 0.036 / 0.037 / 0.036 | 2,297,064 / 2,296,192 / 2,295,432 |
+| 3679 | on | 7.83 / 7.85 / 7.52 | 0.120 / 0.123 / 0.117 | 0.654 / 0.617 / 0.635 | 6.812 / 6.837 / 6.488 | 0.038 / 0.036 / 0.037 | 2,301,008 / 2,302,296 / 2,301,388 |
+| 39199 | off | 12.45 / 12.59 / 12.35 | 0.147 / 0.121 / 0.140 | 1.331 / 1.369 / 1.365 | 10.379 / 10.494 / 10.213 | 0.039 / 0.041 / 0.038 | 3,808,932 / 3,809,904 / 3,822,400 |
+| 39199 | on | 10.34 / 10.19 / 10.36 | 0.119 / 0.116 / 0.114 | 1.181 / 1.137 / 1.259 | 8.551 / 8.494 / 8.506 | 0.037 / 0.037 / 0.038 | 3,809,192 / 3,960,132 / 3,941,696 |
+| 22756 | off | 13.29 / 13.15 / 13.11 | 0.131 / 0.125 / 0.126 | 2.008 / 2.029 / 1.942 | 10.423 / 10.260 / 10.252 | 0.031 / 0.031 / 0.032 | 4,216,872 / 4,220,076 / 4,223,824 |
+| 22756 | on | 10.88 / 11.29 / 10.89 | 0.126 / 0.111 / 0.135 | 1.686 / 1.713 / 1.693 | 8.486 / 8.898 / 8.500 | 0.031 / 0.030 / 0.031 | 4,251,924 / 4,243,372 / 4,242,052 |
+| 57896 | off | 14.98 / 14.46 / 14.65 | 0.121 / 0.133 / 0.128 | 2.559 / 2.518 / 2.443 | 11.204 / 10.712 / 11.028 | 0.037 / 0.037 / 0.038 | 4,619,216 / 4,618,776 / 4,612,460 |
+| 57896 | on | 12.70 / 13.11 / 12.63 | 0.109 / 0.114 / 0.116 | 2.106 / 2.112 / 2.142 | 9.661 / 9.975 / 9.467 | 0.037 / 0.038 / 0.037 | 4,651,996 / 4,661,600 / 4,639,384 |
+| 3949 | off | 20.39 / 20.20 / 19.83 | 0.121 / 0.133 / 0.139 | 4.081 / 4.064 / 4.029 | 14.277 / 13.881 / 13.709 | 0.038 / 0.038 / 0.037 | 7,954,552 / 7,944,332 / 7,951,744 |
+| 3949 | on | 23.82 / 24.61 / 25.31 | 0.117 / 0.116 / 0.110 | 3.623 / 3.727 / 3.665 | 18.564 / 19.252 / 20.067 | 0.038 / 0.039 / 0.037 | 7,955,084 / 7,970,304 / 7,957,496 |
+
+| Init unit | Actual padded cells | Ordinary batch estimate MiB¹ | Padded-cell estimate MiB² | Mean wall change |
+|---|---:|---:|---:|---:|
+| 3679 | 21,585,428 | 4,180 | 4,006 | −18.2% |
+| 39199 | 37,184,632 | 6,580 | 5,672 | −17.4% |
+| 22756 | 57,795,430 | 9,199 | 7,874 | −16.4% |
+| 57896 | 67,631,688 | 10,474 | 8,924 | −12.8% |
+| 3949 | 88,126,700 | 17,908 | 11,113 | +22.0% |
+
+¹ From the rules and expression rows of the benchmark certificate. ² From the measured cells, using the planner's 1,700 MiB reserve and 112 bytes per cell. Materialized pieces use the latter estimate. The retained 3949 certificate comes from the earlier census.
+
+The gain persisted at 67.63M cells. At 88.13M, the hint reduced mean trace generation from 4.058 to 3.672 s but increased the proving call from 13.955 to 19.294 s. The harness does not time operations inside that call. These different declarations bracket the observed change of sign. Table mix matters too. For example, 22756 uses 55% more cells than 39199 but has a similar plain proving time.
+
+At 159c27e a kernel gets the hint when its positive batch estimate is **at most 8,704 MiB**. With the padded-cell model that is at most 65,573,449 cells, below the largest observed gain. Ordinary batches use the saved rule-and-expression estimate, which can overshoot the cell-based estimate. For example, the policy forgoes the gain on ordinary 22756. This conservative choice also leaves near-budget batches on plain malloc even when their common worker scope is 10 GiB. The cutoff is an allocator decision and does not affect admission or verification.
+
+The PhaseA trials used fixed child files from one two-batch publication. Each worker ran alone and reported `created=true`. Fresh link 0 read the first kernel proof, join 2 read both links, and final 2 checked and published the join. The last column comes from cgroup v2 `memory.peak`.
+
+| PhaseA worker | Hint | Wall s | Peak RSS KiB | Scope peak bytes |
+|---|---|---|---|---|
+| link | off | 7.26 / 7.06 / 7.37 | 2,142,428 / 2,127,044 / 2,125,044 | 2,190,139,392 / 2,174,013,440 / 2,171,772,928 |
+| link | on | 6.44 / 5.98 / 6.89 | 2,149,188 / 2,142,808 / 2,144,720 | 2,198,380,544 / 2,189,295,616 / 2,191,642,624 |
+| join | off | 10.72 / 10.80 / 11.38 | 4,218,644 / 4,172,064 / 4,214,536 | 4,318,363,648 / 4,270,604,288 / 4,313,989,120 |
+| join | on | 9.18 / 9.51 / 9.38 | 4,180,688 / 4,182,652 / 4,192,628 | 4,279,898,112 / 4,281,585,664 / 4,291,657,728 |
+| final | off | 1.79 / 1.77 / 1.80 | 507,400 / 507,204 / 506,536 | 513,736,704 / 514,195,456 / 514,064,384 |
+| final | on | 1.42 / 1.36 / 1.45 | 540,576 / 540,208 / 540,196 | 548,081,664 / 548,155,392 / 548,028,416 |
+
+Mean wall time fell 11.0% for link, 14.7% for join and 21.1% for final, so all three get the hint. Certificate workers inherit the caller's environment. Every stage preserves an explicit caller setting, including the empty string.
+
+To reproduce the kernel comparison, read the admission name for each index from `docs/reports/init-row-census/g7/units.ndjson.gz`. Record 39199, 22756 and 57896 with the native recorder. Use the retained files for 3679 and 3949. For each proof choose a fresh output directory.
+
+```bash
+"$VLEAN_BIN/vlean-certify" /root/vlean/target/c3-native-init.ndjson "$cert" --bincode --export "$name"
+GLIBC_TUNABLES='' bash docs/reports/proof-optimization/prove.sh "$off_dir" "$cert"
+GLIBC_TUNABLES=glibc.malloc.hugetlb=1 bash docs/reports/proof-optimization/prove.sh "$on_dir" "$cert"
+```
+
+To reproduce an isolated worker, copy the seed run's `plan.json` and its `kernel/`, `links/` or `joins/` input directory into a fresh run directory. Run each allocator configuration as above around this command.
+
+```bash
+RAYON_NUM_THREADS=16 systemd-run --scope -q -p MemoryMax=10240M -p MemorySwapMax=0 \
+    /usr/bin/time -f '%e %M' timeout -k 5 590 "$VLEAN_BIN/vlean-plan" worker \
+    tests/lean/PhaseA.ndjson "$out" "$stage" "$index"
+```
+
 
 ## Canonical kernel traces
 
