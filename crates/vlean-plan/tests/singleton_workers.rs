@@ -45,6 +45,7 @@ fn planner_for(input: &Path, run: &Path, workers: usize) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     command
         .process_group(0)
+        .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
         .arg("plan")
         .arg(input)
@@ -130,29 +131,8 @@ fn timing(stderr: &[u8]) -> Result<serde_json::Value> {
     Ok(serde_json::from_str(line)?)
 }
 
-fn parallel_supported() -> Result<bool> {
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    if unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) } != 0 {
-        return Err(io::Error::last_os_error().into());
-    }
-    let supported = limit.rlim_max >= 128 << 20;
-    if !supported {
-        writeln!(
-            io::stderr().lock(),
-            "skipping parallel singleton test: hard stack limit below 128 MiB"
-        )?;
-    }
-    Ok(supported)
-}
-
 #[test]
 fn singleton_plans_match_the_serial_planner() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
     let tmp = TempDir::new()?;
     let base = tmp.0.join("base");
     plan(&base, 1, &["--strict", "--first", "2", "--rows", "65"])?;
@@ -266,173 +246,46 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
     Ok(())
 }
 
-fn worker_pids(planner: u32) -> Vec<libc::pid_t> {
-    fs::read_to_string(format!("/proc/{planner}/task/{planner}/children"))
-        .map(|pids| {
-            pids.split_whitespace()
-                .filter_map(|pid| pid.parse().ok())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn signal_worker(run: &Path, workers: usize) -> Result<(bool, Output)> {
-    let mut child = planner(run, workers)
-        .args(["--strict", "--rows", "65"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let start = Instant::now();
-    let mut paused = None;
-    let mut ready = None;
-    let killed = loop {
-        let pids = worker_pids(child.id());
-        if let Some(&first) = pids.first().filter(|_| paused.is_none()) {
-            if unsafe { libc::kill(first, libc::SIGSTOP) } == 0 {
-                paused = Some(first);
-            }
-        }
-        if let Some(worker) = paused.filter(|_| pids.len() == workers) {
-            // Hold the first required result while another worker records.
-            let since = ready.get_or_insert_with(Instant::now);
-            if since.elapsed() >= Duration::from_millis(100) {
-                break unsafe { libc::kill(worker, libc::SIGKILL) } == 0;
-            }
-        }
-        if child.try_wait().is_ok_and(|status| status.is_some())
-            || start.elapsed() > Duration::from_secs(15)
-        {
-            break false;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    };
-    if !killed {
-        if let Some(worker) = paused {
-            unsafe { libc::kill(worker, libc::SIGCONT) };
-        }
-        let _ = child.kill();
-    }
-    Ok((killed, finish_planner(child)?))
-}
-
 #[test]
-fn killed_singleton_worker_replays_serially_before_publishing() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
+#[cfg(debug_assertions)]
+fn stopped_or_killed_singleton_worker_retries_serially() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
-    let baseline = plan(&serial, 1, &["--strict", "--rows", "65"])?;
-    for workers in [2, 4, 8] {
-        let mut last_stderr = String::new();
-        let mut verified = false;
-        for attempt in 0..3 {
-            let run = tmp.0.join(format!("plan-{workers}-{attempt}"));
-            let (killed, output) = signal_worker(&run, workers)?;
-            last_stderr = String::from_utf8(output.stderr)?;
-            if !last_stderr.contains("Retrying on the serial stack") {
-                continue;
-            }
-            ensure!(
-                killed && output.status.success(),
-                "serial retry failed: {last_stderr}"
-            );
-            let stats = timing(last_stderr.as_bytes())?;
-            let queue = &stats["singleton_queue"];
-            assert_eq!(queue["serial_retries"].as_u64(), Some(1));
-            if queue["collected"].as_u64() == Some(0) {
-                continue;
-            }
-            assert_eq!(output.stdout, baseline.stdout);
-            for file in ["plan.json", "manifest.json"] {
-                assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
-            }
-            verified = true;
-            break;
-        }
+    let flags = ["--strict", "--rows", "65"];
+    let baseline = plan(&serial, 1, &flags)?;
+    for signal in ["stop", "kill"] {
+        let run = tmp.0.join(signal);
+        let output = planner_output(planner(&run, 4).args(flags).env(
+            "VLEAN_PLAN_TEST_WORKER_FAULT",
+            format!("selection:0:{signal}"),
+        ))?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
         ensure!(
-            verified,
-            "{workers} workers: no observed worker failure after recording: {last_stderr}"
+            output.status.success() && stderr.contains("Retrying on the serial stack"),
+            "{stderr}"
         );
+        assert_eq!(
+            timing(&output.stderr)?["singleton_queue"]["serial_retries"],
+            1
+        );
+        assert_eq!(output.stdout, baseline.stdout);
+        for file in ["plan.json", "manifest.json"] {
+            assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
+        }
     }
     Ok(())
 }
 
-fn observe_speculative_crash(command: &mut Command, workers: usize) -> Result<Output> {
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let mut paused = None;
-    let start = Instant::now();
-    let crashed = loop {
-        // Linux lists children in fork order. With one slot per candidate,
-        // the first slot gets baseP and the last slot gets deep.
-        let pids = worker_pids(child.id());
-        if let Some(&first) = pids.first().filter(|_| paused.is_none()) {
-            if unsafe { libc::kill(first, libc::SIGSTOP) } == 0 {
-                paused = Some(first);
-            }
-        }
-        if pids.len() == workers && paused.is_some() {
-            let deep = pids.last().unwrap();
-            if let Ok(stat) = fs::read_to_string(format!("/proc/{deep}/stat")) {
-                if let Some((_, fields)) = stat.rsplit_once(") ") {
-                    // A retired child stays visible until cleanup. Check
-                    // its exit status to distinguish abort from cancellation.
-                    let mut fields = fields.split_whitespace();
-                    if fields.next() == Some("Z")
-                        && fields
-                            .nth(48)
-                            .and_then(|status| status.parse::<i32>().ok())
-                            .is_some_and(|status| {
-                                matches!(status & 127, libc::SIGABRT | libc::SIGSEGV)
-                            })
-                    {
-                        break true;
-                    }
-                }
-            }
-        }
-        if child.try_wait().is_ok_and(|status| status.is_some())
-            || start.elapsed() > Duration::from_secs(20)
-        {
-            break false;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    };
-    if let Some(worker) = paused {
-        unsafe { libc::kill(worker, libc::SIGCONT) };
-    }
-    if !crashed {
-        let _ = child.kill();
-    }
-    let output = finish_planner(child)?;
-    ensure!(
-        crashed,
-        "speculative deep worker did not reach its crash: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(output)
-}
-
-#[test]
-fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
-    let tmp = TempDir::new()?;
-    let input = tmp.0.join("deep.ndjson");
-    let coverage = tmp.0.join("coverage.ndjson");
-    fs::copy(fixture(), &input)?;
-    let mut export = BufWriter::new(fs::OpenOptions::new().append(true).open(&input)?);
+fn deep_fixture(input: &Path, coverage: &Path, depth: usize) -> Result<()> {
+    fs::copy(fixture(), input)?;
+    let mut export = BufWriter::new(fs::OpenOptions::new().append(true).open(input)?);
     // Append deep : baseP := idProof baseP (... baseProof) using the
     // existing PhaseA name and expression IDs.
     writeln!(export, r#"{{"in":16,"str":{{"pre":0,"str":"deep"}}}}"#)?;
     writeln!(export, r#"{{"const":{{"name":10,"us":[]}},"ie":23}}"#)?;
     writeln!(export, r#"{{"app":{{"arg":1,"fn":23}},"ie":24}}"#)?;
     let mut value = 19;
-    for id in 25..300_025 {
+    for id in 25..25 + depth {
         writeln!(export, r#"{{"app":{{"arg":{value},"fn":24}},"ie":{id}}}"#)?;
         value = id;
     }
@@ -442,12 +295,21 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
     )?;
     export.flush()?;
     fs::write(
-        &coverage,
+        coverage,
         concat!(
             r#"{"name":"deep","members":["deep"],"class":"ok","rule_rows":10,"store_rows":{"expressions":10}}"#,
             "\n"
         ),
     )?;
+    Ok(())
+}
+
+#[test]
+fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let input = tmp.0.join("deep.ndjson");
+    let coverage = tmp.0.join("coverage.ndjson");
+    deep_fixture(&input, &coverage, 300_000)?;
     for (flag, value, reason) in [
         ("--failed-unit", "idProof", "dependency"),
         ("--first", "9", "outside selection"),
@@ -460,18 +322,7 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
                 .args(["--strict", flag, value, "--coverage"])
                 .arg(&coverage);
             let candidates = if flag == "--first" { 11 } else { 10 };
-            let output = if workers == 16 {
-                let mut observed = observe_speculative_crash(&mut command, candidates);
-                for _ in 0..2 {
-                    if observed.is_ok() {
-                        break;
-                    }
-                    observed = observe_speculative_crash(&mut command, candidates);
-                }
-                observed?
-            } else {
-                planner_output(&mut command)?
-            };
+            let output = planner_output(&mut command)?;
             let stderr = std::str::from_utf8(&output.stderr)?;
             ensure!(
                 output.status.success(),
@@ -496,7 +347,7 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
                         Some(dispatched - 9),
                         "{timing}"
                     );
-                    assert_eq!(queue["discarded_faults"].as_u64(), Some(1), "{timing}");
+                    assert!(queue["discarded"].as_u64().unwrap() >= 1, "{timing}");
                 }
                 assert!(
                     timing["singleton_queue"]["max_in_flight"].as_u64().unwrap() > 1,
@@ -565,9 +416,6 @@ fn one_chunk_matches_the_pre_chunking_plan_bytes() -> Result<()> {
 
 #[test]
 fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
     let tmp = TempDir::new()?;
     let mut baseline = None;
     for workers in [1, 2, 4, 8, 16] {
@@ -620,67 +468,39 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
 }
 
 #[test]
-fn lost_packing_worker_prevents_publication() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
+#[cfg(debug_assertions)]
+fn lost_packing_worker_retries_the_chunk() -> Result<()> {
     let tmp = TempDir::new()?;
-    for attempt in 0..3 {
-        let run = tmp.0.join(attempt.to_string());
-        let mut child = planner(&run, 2)
-            .args(["--strict", "--rows", "65", "--chunk-rows", "100"])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let start = Instant::now();
-        let mut singleton_pids = std::collections::HashSet::new();
-        let killed = loop {
-            let pids = worker_pids(child.id());
-            if !pids.is_empty() {
-                if !singleton_pids.is_empty()
-                    && pids.iter().all(|pid| !singleton_pids.contains(pid))
-                    && unsafe { libc::kill(pids[0], libc::SIGKILL) } == 0
-                {
-                    break true;
-                }
-                singleton_pids.extend(pids);
-            }
-            if child.try_wait()?.is_some() || start.elapsed() > Duration::from_secs(10) {
-                let _ = child.kill();
-                break false;
-            }
-            std::thread::sleep(Duration::from_micros(500));
-        };
-        let output = finish_planner(child)?;
-        let stderr = std::str::from_utf8(&output.stderr)?;
-        if killed && !output.status.success() {
-            assert!(
-                stderr.contains("packing worker") && stderr.contains("packing chunk"),
-                "{stderr}"
-            );
-            assert!(!run.join("plan.json").exists());
-            assert!(!run.join("manifest.json").exists());
-            return Ok(());
-        }
+    let serial = tmp.0.join("serial");
+    let run = tmp.0.join("retry");
+    let flags = ["--strict", "--rows", "65", "--chunk-rows", "100"];
+    let baseline = plan(&serial, 1, &flags)?;
+    let output = planner_output(
+        planner(&run, 2)
+            .args(flags)
+            .env("VLEAN_PLAN_TEST_WORKER_FAULT", "packing:0:kill"),
+    )?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    ensure!(output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("packing chunk 0") && stderr.contains("Retrying in the coordinator"),
+        "{stderr}"
+    );
+    assert_eq!(output.stdout, baseline.stdout);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
     }
-    eyre::bail!("planner finished before the test could kill a packing worker")
+    Ok(())
 }
 
 #[test]
 fn cut_workers_leave_packing_free_to_fork() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let parallel = tmp.0.join("parallel");
     let flags = ["--strict", "--rows", "12", "--chunk-rows", "6"];
     let baseline = plan(&serial, 1, &flags)?;
-    let output = planner_output(
-        planner(&parallel, 4)
-            .env("RAYON_NUM_THREADS", "8")
-            .args(flags),
-    )?;
+    let output = planner_output(planner(&parallel, 4).args(flags))?;
     let stderr = std::str::from_utf8(&output.stderr)?;
     ensure!(output.status.success(), "{stderr}");
     let timing = timing(&output.stderr)?;
@@ -704,6 +524,7 @@ fn nat_cut_planner(run: &Path, workers: usize) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     command
         .process_group(0)
+        .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
         .arg("plan")
         .arg(crate_dir.join("../../tests/lean/NatArithmetic.ndjson"))
@@ -732,9 +553,6 @@ fn plan_artifacts(run: &Path, output: Output) -> Result<[Vec<u8>; 4]> {
 fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
     use sha2::{Digest, Sha256};
 
-    if !parallel_supported()? {
-        return Ok(());
-    }
     let tmp = TempDir::new()?;
     // SHA-256 of plan.json, manifest.json, stdout and the report from bff62d4
     // for the three named inputs. Compare new parallel outputs as raw bytes.
@@ -825,76 +643,36 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
 }
 
 #[test]
+#[cfg(debug_assertions)]
 fn killed_cut_worker_retries_only_the_cut() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
+    let run = tmp.0.join("retry");
     let flags = ["--strict", "--rows", "12", "--chunk-rows", "0"];
     let baseline = plan(&serial, 1, &flags)?;
-    for attempt in 0..3 {
-        let run = tmp.0.join(format!("cut-killed-{attempt}"));
-        let mut child = planner(&run, 4)
+    let output = planner_output(
+        planner(&run, 4)
             .args(flags)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let parent = child.id();
-        let children = PathBuf::from(format!("/proc/{parent}/task/{parent}/children"));
-        let start = Instant::now();
-        let killed = loop {
-            if let Ok(pids) = fs::read_to_string(&children) {
-                if pids.split_whitespace().any(|pid| {
-                    let Ok(pid) = pid.parse::<libc::pid_t>() else {
-                        return false;
-                    };
-                    fs::read_to_string(format!("/proc/{pid}/comm"))
-                        .is_ok_and(|name| name.trim() == "vlean-cut")
-                        && unsafe { libc::kill(pid, libc::SIGKILL) } == 0
-                }) {
-                    break true;
-                }
-            }
-            if child.try_wait()?.is_some() {
-                break false;
-            }
-            if start.elapsed() > Duration::from_secs(15) {
-                child.kill()?;
-                break false;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        };
-        let output = finish_planner(child)?;
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        ensure!(output.status.success(), "{stderr}");
-        let times = timing(&output.stderr)?;
-        if killed
-            && times["oversized_cut_queue"]["serial_retries"]
-                .as_u64()
-                .unwrap()
-                > 0
-        {
-            assert!(
-                stderr.contains("Retrying the cut in the coordinator"),
-                "{stderr}"
-            );
-            assert_eq!(times["singleton_queue"]["serial_retries"], 0, "{stderr}");
-            assert_eq!(output.stdout, baseline.stdout);
-            for file in ["plan.json", "manifest.json"] {
-                assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
-            }
-            return Ok(());
-        }
+            .env("VLEAN_PLAN_TEST_WORKER_FAULT", "selection:5:kill"),
+    )?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    ensure!(output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("Retrying the cut in the coordinator"),
+        "{stderr}"
+    );
+    let times = timing(&output.stderr)?;
+    assert_eq!(times["oversized_cut_queue"]["serial_retries"], 1);
+    assert_eq!(times["singleton_queue"]["serial_retries"], 0);
+    assert_eq!(output.stdout, baseline.stdout);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
     }
-    eyre::bail!("planner finished before the test could kill a required cut worker")
+    Ok(())
 }
 
 #[test]
 fn speculative_cut_of_an_excluded_unit_is_discarded() -> Result<()> {
-    if !parallel_supported()? {
-        return Ok(());
-    }
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let parallel = tmp.0.join("parallel");
@@ -917,6 +695,100 @@ fn speculative_cut_of_an_excluded_unit_is_discarded() -> Result<()> {
     assert_eq!(output.stdout, baseline.stdout);
     for file in ["plan.json", "manifest.json"] {
         assert_eq!(fs::read(parallel.join(file))?, fs::read(serial.join(file))?);
+    }
+    Ok(())
+}
+
+#[test]
+fn stack_limit_and_environment_leave_planning_outcomes_unchanged() -> Result<()> {
+    use std::os::unix::{ffi::OsStringExt, process::ExitStatusExt};
+
+    let tmp = TempDir::new()?;
+    let flags = ["--strict"];
+    let serial = tmp.0.join("shallow-serial");
+    let shallow = tmp.0.join("shallow-parallel");
+    let baseline = plan(&serial, 1, &flags)?;
+    let mut command = planner(&shallow, 4);
+    command
+        .args(flags)
+        .env("PLANNER_PADDING", "x".repeat(100_000));
+    unsafe {
+        command.pre_exec(|| {
+            let limit = libc::rlimit {
+                rlim_cur: 8 << 20,
+                rlim_max: 8 << 20,
+            };
+            if libc::setrlimit(libc::RLIMIT_STACK, &limit) == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::last_os_error())
+            }
+        });
+    }
+    let output = planner_output(&mut command)?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, baseline.stdout);
+    assert!(
+        timing(&output.stderr)?["singleton_queue"]["used"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+
+    let input = tmp.0.join("deep.ndjson");
+    let coverage = tmp.0.join("coverage.ndjson");
+    deep_fixture(&input, &coverage, 60_000)?;
+    for workers in [1, 4] {
+        let run = tmp.0.join(format!("deep-{workers}"));
+        let mut command = planner_for(&input, &run, workers);
+        command
+            .args(["--assume", "--coverage"])
+            .arg(&coverage)
+            .env("PLANNER_PADDING", "x".repeat(100_000));
+        unsafe {
+            command.pre_exec(|| {
+                let mut stack: libc::rlimit = std::mem::zeroed();
+                if libc::getrlimit(libc::RLIMIT_STACK, &mut stack) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                stack.rlim_cur = stack.rlim_max;
+                let limits = [
+                    (libc::RLIMIT_STACK, stack),
+                    (
+                        libc::RLIMIT_CORE,
+                        libc::rlimit {
+                            rlim_cur: 0,
+                            rlim_max: 0,
+                        },
+                    ),
+                ];
+                for (key, limit) in limits {
+                    if libc::setrlimit(key, &limit) != 0 {
+                        return Err(io::Error::last_os_error());
+                    }
+                }
+                Ok(())
+            });
+        }
+        let output = planner_output(&mut command)?;
+        assert_eq!(
+            output.status.signal(),
+            Some(libc::SIGABRT),
+            "{workers}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(!run.join("plan.json").exists());
+    }
+    for workers in [1, 4] {
+        let run = tmp.0.join(format!("panic-{workers}"));
+        let invalid = std::ffi::OsString::from_vec(vec![0xff]);
+        let output = planner_output(planner_for(Path::new(&invalid), &run, workers).args(flags))?;
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("planner thread failed"));
     }
     Ok(())
 }

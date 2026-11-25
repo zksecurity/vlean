@@ -193,6 +193,10 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "assembly": assembly.as_secs_f64(),
                     },
                     "worker_seconds": {
+                        "singleton_recording": queue.usage.cpu.as_secs_f64(),
+                        "oversized_cuts": cuts.usage.cpu.as_secs_f64(),
+                    },
+                    "worker_elapsed_seconds": {
                         "singleton_recording": timings.singleton_worker_recording.as_secs_f64(),
                         "oversized_cuts": cuts.recording.as_secs_f64(),
                     },
@@ -202,7 +206,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "chunks": timings.packing_chunks.iter().map(|chunk| serde_json::json!({
                             "units": chunk.units,
                             "singleton_rows": chunk.singleton_rows,
-                            "batches": chunk.batches,
+                            "pre_replay_batches": chunk.batches,
                             "seconds": chunk.elapsed.as_secs_f64(),
                         })).collect::<Vec<_>>(),
                         "replay_rerecordings": timings.replay_rerecordings,
@@ -221,6 +225,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                             "unit": cut.unit,
                             "seconds": cut.elapsed.as_secs_f64(),
                             "worker": cut.worker,
+                            "used": cut.used,
                         })).collect::<Vec<_>>(),
                     },
                     "singleton_queue": {
@@ -236,6 +241,10 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "serial_retries": queue.serial_retries,
                         "busy_seconds": queue.busy.as_secs_f64(),
                         "wall_seconds": queue.wall.as_secs_f64(),
+                        "lookahead_idle_seconds": queue.lookahead_idle.as_secs_f64(),
+                        "prefix_seconds": queue.prefix_time.as_secs_f64(),
+                        "minor_faults": queue.usage.minor_faults,
+                        "major_faults": queue.usage.major_faults,
                     },
                 })
             );

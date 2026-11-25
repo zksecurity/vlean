@@ -486,6 +486,43 @@ mod tests {
     }
 
     #[test]
+    fn checked_chunk_work_has_to_fit_both_budgets() -> Result<()> {
+        use super::super::Work;
+        let units = (0..2)
+            .map(|index| Unit {
+                index,
+                entries: vec![],
+                cores: vec![],
+                deps: vec![],
+                work: Work::new(6, 2),
+                reason: None,
+            })
+            .collect::<Vec<_>>();
+        let chunk = Chunk {
+            units: &[0, 1],
+            oversized: false,
+        };
+        let budget = Budget {
+            rows: 12,
+            memory_mib: 2048,
+        };
+        let mut packed = PackedChunk {
+            groups: vec![vec![0, 1]],
+            diagnostics: vec![],
+            elapsed: Duration::ZERO,
+            measured: vec![(vec![0, 1], (vec![], Work::new(12, 3)), Some(12))],
+        };
+        let singletons = HashMap::new();
+        validate_chunk(&chunk, &packed, &units, &singletons, budget)?;
+        packed.measured[0].1 .1.rows = 999_999_999;
+        assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
+        packed.measured[0].1 .1.rows = 12;
+        packed.measured[0].2 = Some(999_999_999);
+        assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn packed_certificate_is_independent_of_earlier_emissions() -> Result<()> {
         let input =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");

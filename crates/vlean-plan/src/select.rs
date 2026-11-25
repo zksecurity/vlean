@@ -221,6 +221,7 @@ pub(crate) struct Source {
     boundary: Boundary,
     costs: Option<crate::cut::KernelCosts>,
     cost_model_setup: Duration,
+    prefix_time: Duration,
 }
 impl Source {
     #[cfg(test)]
@@ -261,6 +262,7 @@ impl Source {
             boundary,
             costs: None,
             cost_model_setup: Duration::ZERO,
+            prefix_time: Duration::ZERO,
         })
     }
     // A small rule/store count can still generate a large structural trace.
@@ -275,6 +277,7 @@ impl Source {
         })
     }
     fn prefix(&mut self, index: usize) {
+        let start = Instant::now();
         if self.next > index {
             self.env.consts.clear();
             self.env.quot_initialized = false;
@@ -286,6 +289,7 @@ impl Source {
             }
         }
         self.next = index;
+        self.prefix_time += start.elapsed();
     }
     /// K permits a subset of its admissions as exports. A planned unit
     /// always publishes all its public members, including auxiliary recursors.
@@ -1019,6 +1023,7 @@ fn measure_elapsed_cut<T>(
         unit,
         elapsed: phase.elapsed().saturating_sub(start),
         worker: false,
+        used: true,
     });
     result
 }
@@ -1210,7 +1215,7 @@ fn select(
                             } else if matches!(planning, Planning::Fork(_)) {
                                 exclusive = true;
                             }
-                            let mut run = || measure_elapsed_cut(phase, i, &mut inline_cuts, |phase| {
+                            let mut run = || measure_elapsed_cut(phase, u.index, &mut inline_cuts, |phase| {
                                 let prepared = cut_jobs::PreparedCut::record(src, u, limit)?;
                                 if prepared.boundary.0.iter().all(|c| available.contains(c)) {
                                     splits.insert(u.index, prepared.split(src, u, budget, phase)?);

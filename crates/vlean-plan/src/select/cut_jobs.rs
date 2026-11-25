@@ -162,10 +162,11 @@ pub(super) fn checked_pieces(
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CutTiming {
-    /// Index in the ordered planner unit list.
+    /// Index in the export.
     pub unit: usize,
     pub elapsed: Duration,
     pub worker: bool,
+    pub used: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -180,5 +181,6 @@ pub struct CutQueueStats {
     pub serial_retries: usize,
     pub busy: Duration,
     pub recording: Duration,
+    pub usage: super::fork_workers::WorkerUsage,
     pub cuts: Vec<CutTiming>,
 }

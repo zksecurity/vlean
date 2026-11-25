@@ -1,5 +1,5 @@
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     fs,
     io::{self, BufRead, BufReader, Read, Write},
@@ -10,6 +10,45 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+pub struct WorkerUsage {
+    pub cpu: Duration,
+    pub minor_faults: u64,
+    pub major_faults: u64,
+}
+
+impl WorkerUsage {
+    pub(super) fn read() -> Self {
+        // RUSAGE_SELF includes the recorder thread spawned by this process.
+        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+        if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
+            return Self::default();
+        }
+        let time = |t: libc::timeval| {
+            Duration::from_secs(t.tv_sec as u64) + Duration::from_micros(t.tv_usec as u64)
+        };
+        Self {
+            cpu: time(usage.ru_utime) + time(usage.ru_stime),
+            minor_faults: usage.ru_minflt as u64,
+            major_faults: usage.ru_majflt as u64,
+        }
+    }
+
+    pub(super) fn since(self, before: Self) -> Self {
+        Self {
+            cpu: self.cpu.saturating_sub(before.cpu),
+            minor_faults: self.minor_faults.saturating_sub(before.minor_faults),
+            major_faults: self.major_faults.saturating_sub(before.major_faults),
+        }
+    }
+
+    pub(super) fn add(&mut self, other: Self) {
+        self.cpu += other.cpu;
+        self.minor_faults += other.minor_faults;
+        self.major_faults += other.major_faults;
+    }
+}
 
 pub(super) trait IndexedReply: DeserializeOwned + Serialize + Send + 'static {
     fn index(&self) -> usize;
@@ -45,6 +84,7 @@ pub(super) fn receive<T: DeserializeOwned>(
 }
 
 fn serve<R: IndexedReply>(
+    _label: &'static str,
     parent: libc::pid_t,
     socket: UnixStream,
     run: &mut (impl FnMut(usize, &UnixStream) -> Result<R> + Send),
@@ -68,7 +108,20 @@ fn serve<R: IndexedReply>(
             .use_current_thread()
             .build_global()?;
         let mut socket = BufReader::new(socket);
+        #[cfg(debug_assertions)]
+        let fault = std::env::var("VLEAN_PLAN_TEST_WORKER_FAULT").ok();
         while let Some(index) = receive::<usize>(&mut socket)? {
+            #[cfg(debug_assertions)]
+            if let Some((job, signal)) = fault.as_deref().and_then(|spec| spec.rsplit_once(':')) {
+                if job == format!("{_label}:{index}") {
+                    let signal = match signal {
+                        "stop" => libc::SIGSTOP,
+                        "kill" => libc::SIGKILL,
+                        _ => return Err(eyre!("unknown test worker signal")),
+                    };
+                    unsafe { libc::raise(signal) };
+                }
+            }
             send(socket.get_ref(), &run(index, socket.get_ref())?)?;
         }
         Ok(())
@@ -252,7 +305,7 @@ impl<R: IndexedReply> ProcessPool<R> {
                     unsafe { libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO) };
                 }
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    serve(parent, child, &mut run)
+                    serve(label, parent, child, &mut run)
                 }));
                 if let Ok(Err(err)) = &result {
                     let _ = writeln!(io::stderr().lock(), "{label} worker: {err:#}");
@@ -327,6 +380,11 @@ pub(super) fn private_memory_mib() -> Result<u64> {
 }
 
 pub(super) fn memory_headroom_mib() -> Result<u64> {
+    // Fixed admission budget for small integration fixtures.
+    #[cfg(debug_assertions)]
+    if let Ok(mib) = std::env::var("VLEAN_PLAN_TEST_HEADROOM_MIB") {
+        return Ok(mib.parse()?);
+    }
     let meminfo = fs::read_to_string("/proc/meminfo")?;
     let available = meminfo
         .lines()

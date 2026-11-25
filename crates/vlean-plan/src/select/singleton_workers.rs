@@ -1,6 +1,6 @@
 use super::cut_jobs::{self, CutPiece, CutQueueStats, CutTiming, PreparedCut};
 use super::fork_workers::{
-    memory_headroom_mib, send, single_threaded, Completion, Job, ProcessPool,
+    memory_headroom_mib, send, single_threaded, Completion, Job, ProcessPool, WorkerUsage,
 };
 use super::{
     checked_boundary, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Words, Work,
@@ -40,6 +40,8 @@ pub(super) enum CutReply {
 struct Reply {
     id: usize,
     elapsed: Duration,
+    usage: WorkerUsage,
+    prefix_time: Duration,
     result: ReplyResult,
 }
 
@@ -114,12 +116,16 @@ pub struct SingletonQueueStats {
     pub busy: Duration,
     pub wall: Duration,
     pub recording: Duration,
+    pub prefix_time: Duration,
+    pub lookahead_idle: Duration,
+    pub usage: WorkerUsage,
 }
 
 pub(super) struct SingletonWorkers {
     processes: ProcessPool<Reply>,
     candidates: Vec<usize>,
     can_cut: Vec<bool>,
+    export_indices: Vec<usize>,
     pending_cuts: BTreeSet<usize>,
     distant_candidates: Vec<usize>,
     prefetched: Option<usize>,
@@ -231,6 +237,8 @@ impl SingletonWorkers {
             let index = id / 2;
             ensure!(index < units.len(), "invalid selection index {index}");
             let mut phase = PhaseTimer::start();
+            let usage = WorkerUsage::read();
+            let prefix_time = source.prefix_time;
             let result = match SelectionJob::from_id(id) {
                 SelectionJob::Record(_) => ReplyResult::Recorded(
                     checked_boundary(source, units, &[index], budget, &mut phase)
@@ -247,6 +255,8 @@ impl SingletonWorkers {
                                 &Reply {
                                     id,
                                     elapsed: phase.elapsed(),
+                                    usage: WorkerUsage::default(),
+                                    prefix_time: Duration::ZERO,
                                     result: ReplyResult::Prepared(prepared.boundary.clone()),
                                 },
                             )?;
@@ -265,6 +275,8 @@ impl SingletonWorkers {
             Ok(Reply {
                 id,
                 elapsed: phase.elapsed(),
+                usage: WorkerUsage::read().since(usage),
+                prefix_time: source.prefix_time - prefix_time,
                 result,
             })
         }) {
@@ -278,6 +290,7 @@ impl SingletonWorkers {
             processes,
             candidates,
             can_cut,
+            export_indices: units.iter().map(|unit| unit.index).collect(),
             pending_cuts: BTreeSet::new(),
             distant_candidates,
             prefetched: None,
@@ -353,7 +366,21 @@ impl SingletonWorkers {
         {
             // Real recordings can legitimately take many minutes. Detect a
             // kernel-stopped process without setting a deadline on computation.
-            let event = match self.processes.complete.recv_timeout(Duration::from_secs(2)) {
+            let frontier = self.candidates.partition_point(|&i| i < self.cursor);
+            let horizon = (frontier + self.processes.workers.len() * 2).min(self.candidates.len());
+            let idle = if self.next >= horizon && horizon < self.candidates.len() {
+                self.processes
+                    .workers
+                    .iter()
+                    .filter(|w| w.job.is_none() && w.dispatch.is_some())
+                    .count()
+            } else {
+                0
+            };
+            let wait = Instant::now();
+            let event = self.processes.complete.recv_timeout(Duration::from_secs(2));
+            self.stats.lookahead_idle += wait.elapsed() * idle as u32;
+            let event = match event {
                 Ok(event) => event,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     let stopped = self
@@ -449,7 +476,7 @@ impl SingletonWorkers {
             let ReplyResult::Cut(pieces) = result else {
                 return Err(eyre!("unexpected terminal reply for cut {index}"));
             };
-            self.cuts.used += 1;
+            self.mark_cut_used(index);
             return Ok(Some(match pieces {
                 Ok(pieces) => CutReply::Finished(boundary, pieces),
                 Err(error) => CutReply::Rejected(error),
@@ -459,10 +486,24 @@ impl SingletonWorkers {
             let ReplyResult::CutRejected(error) = result? else {
                 return Err(eyre!("cut {index} completed without recording metadata"));
             };
-            self.cuts.used += 1;
+            self.mark_cut_used(index);
             return Ok(Some(CutReply::Rejected(error)));
         }
         Ok(None)
+    }
+
+    fn mark_cut_used(&mut self, index: usize) {
+        self.cuts.used += 1;
+        let unit = self.export_indices[index];
+        if let Some(timing) = self
+            .cuts
+            .cuts
+            .iter_mut()
+            .rev()
+            .find(|timing| timing.unit == unit)
+        {
+            timing.used = true;
+        }
     }
 
     pub(super) fn note_cut_retry(&mut self) {
@@ -514,14 +555,18 @@ impl SingletonWorkers {
             );
             if cut {
                 self.cuts.recording += reply.elapsed;
+                self.cuts.usage.add(reply.usage);
                 self.cuts.cuts.push(CutTiming {
-                    unit: index,
+                    unit: self.export_indices[index],
                     elapsed: reply.elapsed,
                     worker: true,
+                    used: false,
                 });
             } else {
                 self.stats.collected += 1;
                 self.stats.recording += reply.elapsed;
+                self.stats.usage.add(reply.usage);
+                self.stats.prefix_time += reply.prefix_time;
             }
             Ok(reply.result)
         });
@@ -666,7 +711,8 @@ impl SingletonWorkers {
                 // can do it inline if ordered selection asks for it.
                 worker.terminate();
                 live -= 1;
-                self.limit.report_for("selection", live, "worker dispatch failed");
+                self.limit
+                    .report_for("selection", live, "worker dispatch failed");
                 continue;
             }
             worker.job = Some(Job {
@@ -885,6 +931,7 @@ mod tests {
             },
             candidates: vec![0, 1],
             can_cut: vec![false; 2],
+            export_indices: vec![0, 1],
             pending_cuts: BTreeSet::new(),
             distant_candidates: Vec::new(),
             prefetched: None,
@@ -941,6 +988,8 @@ mod tests {
             &Reply {
                 id: SelectionJob::Record(index).id(),
                 elapsed: Duration::from_millis(1),
+                usage: WorkerUsage::default(),
+                prefix_time: Duration::ZERO,
                 result: ReplyResult::Recorded(Ok((vec![], Work::default()))),
             },
         )
@@ -1000,6 +1049,8 @@ mod tests {
             &Reply {
                 id: SelectionJob::Cut(index).id(),
                 elapsed: Duration::from_millis(1),
+                usage: WorkerUsage::default(),
+                prefix_time: Duration::ZERO,
                 result,
             },
         )
@@ -1020,6 +1071,7 @@ mod tests {
             .collect::<Vec<_>>();
         pool.candidates = (0..6).collect();
         pool.can_cut = vec![true; 6];
+        pool.export_indices = (0..6).collect();
         pool.distant_candidates = vec![5];
         pool.next = 4; // The ordinary two-worker lookahead is already assigned.
         pool.fill(&units);
@@ -1031,6 +1083,8 @@ mod tests {
             &Reply {
                 id: far_record,
                 elapsed: Duration::from_millis(1),
+                usage: WorkerUsage::default(),
+                prefix_time: Duration::ZERO,
                 result: ReplyResult::Recorded(Err("over budget".into())),
             },
         )?;
@@ -1093,6 +1147,48 @@ mod tests {
             Some(SelectionJob::Cut(1).id())
         );
         assert_eq!(pool.stop().1.max_in_flight, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_later_cut_can_fit_while_an_earlier_cut_waits() -> Result<()> {
+        let (mut pool, mut sockets, mut units) = socket_pool(2)?;
+        pool.memory_available = || Ok(400);
+        pool.record_limit = 100_000;
+        units[0].work = Work::new(100_000, 30_000);
+        units[1].work = Work::new(20, 10);
+        pool.next = 2;
+        pool.pending_cuts.extend([0, 1]);
+        pool.fill(&units);
+        assert_eq!(
+            receive::<usize>(&mut sockets[0])?,
+            Some(SelectionJob::Cut(1).id())
+        );
+        assert!(pool.pending_cuts.contains(&0));
+        Ok(())
+    }
+
+    #[test]
+    fn an_exclusive_cut_drains_healthy_workers_without_retiring_them() -> Result<()> {
+        let (mut pool, mut sockets, units) = socket_pool(2)?;
+        pool.memory_available = || Ok(400);
+        pool.advance(0, &units, true);
+        for (index, socket) in sockets.iter_mut().enumerate() {
+            assert_eq!(
+                receive::<usize>(socket)?,
+                Some(SelectionJob::Record(index).id())
+            );
+            reply(socket.get_ref(), index)?;
+        }
+        assert!(pool.reserve_for_coordinator(800, true));
+        assert!(pool
+            .processes
+            .workers
+            .iter()
+            .all(|worker| worker.dispatch.is_some() && worker.job.is_none()));
+        assert!(pool.record(0, &units)?.unwrap().is_ok());
+        assert!(pool.record(1, &units)?.unwrap().is_ok());
+        assert_eq!(pool.stop().0.cancelled, 0);
         Ok(())
     }
 
