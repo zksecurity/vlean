@@ -1,5 +1,3 @@
-//! The step 3 report.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{json, Value};
@@ -52,7 +50,6 @@ pub fn report(im: &mut Import) -> Value {
         digests.insert(vlean_hash::to_u32s(d));
     }
 
-    // Axiom sets.
     let mut usage: HashMap<u32, u64> = HashMap::new();
     for d in &im.decls {
         *usage.entry(d.axioms).or_default() += 1;
