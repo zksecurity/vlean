@@ -301,7 +301,12 @@ fn load_inner(
                 .parsed_line(l.clone(), &line)
                 .map_err(|e| e.to_string())?;
         }
-        let ln = |v: &Vec<u32>, i: u32| v[i as usize];
+        let level = |i: u32| {
+            lv.get(i as usize)
+                .copied()
+                .filter(|&id| id != u32::MAX)
+                .ok_or_else(|| format!("line {lineno}: unknown level {i}"))
+        };
         if l.meta.is_some() {
             continue;
         } else if let Some(i) = l.in_ {
@@ -321,11 +326,11 @@ fn load_inner(
             names[i] = node;
         } else if let Some(i) = l.il {
             let node = if let Some(x) = l.succ {
-                LevelNode::Succ(ln(&lv, x))
+                LevelNode::Succ(level(x)?)
             } else if let Some([a, b]) = l.max {
-                LevelNode::Max(ln(&lv, a), ln(&lv, b))
+                LevelNode::Max(level(a)?, level(b)?)
             } else if let Some([a, b]) = l.imax {
-                LevelNode::IMax(ln(&lv, a), ln(&lv, b))
+                LevelNode::IMax(level(a)?, level(b)?)
             } else {
                 LevelNode::Param(l.param.unwrap())
             };
@@ -352,9 +357,9 @@ fn load_inner(
             let node = if let Some(x) = l.bvar {
                 ExprNode::BVar(x as u32)
             } else if let Some(x) = l.sort {
-                ExprNode::Sort(ln(&lv, x))
+                ExprNode::Sort(level(x)?)
             } else if let Some(c) = l.const_ {
-                let us: Vec<L> = c.us.iter().map(|&u| ln(&lv, u)).collect();
+                let us: Vec<L> = c.us.iter().map(|&u| level(u)).collect::<Result<_, _>>()?;
                 let ll = store.mk_llist(&us);
                 ExprNode::Const(c.name, ll)
             } else if let Some(a) = l.app {
@@ -630,6 +635,25 @@ pub(crate) fn name_string(names: &[NameNode], n: N) -> String {
             } else {
                 format!("{pre}.{s}")
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod loader_tests {
+    use super::*;
+
+    #[test]
+    fn reject_forward_and_missing_level_references() {
+        for input in [
+            r#"{"il":7,"succ":99}
+{"unknown":1}"#,
+            r#"{"il":7,"succ":0}
+{"il":8,"max":[0,3]}"#,
+        ] {
+            assert!(
+                matches!(load_with_import(input.as_bytes()), Err(e) if e.contains("unknown level"))
+            );
         }
     }
 }
