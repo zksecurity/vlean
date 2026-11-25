@@ -1,6 +1,7 @@
 use super::cut_jobs::{self, CutPiece, CutQueueStats, CutTiming, PreparedCut};
 use super::fork_workers::{
-    memory_headroom_mib, send, single_threaded, Completion, Job, ProcessPool, WorkerUsage,
+    memory_headroom_mib, send, wait_for_coordinator_threads, Completion, Job, ProcessPool,
+    WorkerUsage,
 };
 use super::{
     checked_boundary, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Words, Work,
@@ -223,12 +224,18 @@ impl SingletonWorkers {
 
         // The pinned kernel keygen is serial. Share its model before any fork.
         let mut phase = PhaseTimer::start();
-        if !super::fork_workers::wait_for_coordinator_threads() {
+        if !wait_for_coordinator_threads() {
             limit.report(1, "cannot verify a single-threaded loader");
             return None;
         }
-        source.costs(&mut phase);
-        if !single_threaded() {
+        if let Err(error) = super::on_planner_stack(|| {
+            source.costs(&mut phase);
+            Ok(())
+        }) {
+            limit.report(1, &format!("cannot prepare worker costs: {error:#}"));
+            return None;
+        }
+        if !wait_for_coordinator_threads() {
             limit.report(1, "cost-model setup left a multithreaded loader");
             return None;
         }
@@ -1151,7 +1158,7 @@ mod tests {
     #[test]
     fn an_exclusive_cut_drains_healthy_workers_without_retiring_them() -> Result<()> {
         let (mut pool, mut sockets, units) = socket_pool(2)?;
-        pool.memory_available = || Ok(400);
+        pool.memory_available = || Ok(600);
         pool.advance(0, &units, true);
         for (index, socket) in sockets.iter_mut().enumerate() {
             assert_eq!(
