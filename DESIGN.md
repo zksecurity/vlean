@@ -275,7 +275,7 @@ The trusted base includes the rule catalog and its DSL compiler, the hand-writte
 hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursion circuit
 and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
 `UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
-records, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
+records with `serde_json` in arbitrary-precision mode, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
 Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`.
@@ -291,7 +291,9 @@ statement means what they intended. Every external kernel checker shares this.
 
 Not trusted: the importer, planner, tracer, and prover. If they misbehave, proving fails or yields
 a proof about different addresses than the user expects, which the user's own address calculation
-detects. The importer and verifier share `vlean-export` and `vlean-hash`.
+detects. The importer, tracer and verifier share `vlean-export` and `vlean-hash`. The trusted
+statement calculation uses those libraries on the verifier side. Independent address calculation
+cannot detect a shared parsing or encoding error.
 
 ### 5.5 Reference and intended divergences
 
@@ -2838,7 +2840,7 @@ rejected. Its divergences from the C++ kernel are listed in `crates/vlean-trace/
 infos, and axiom sets without type checking. Reports for the `Init`, `Std`, `Lean` and `Mathlib`
 exports are in `docs/reports/import-*.json`. Use the default lean4export settings. They remove `mdata` and normalize
 let `nondep` flags to false. With `--export-mdata`, readers reject the whole file if any
-declaration violates the metadata position rule in `docs/hashing.md`, even when a user selects
+addressable declaration violates the metadata position rule in `docs/hashing.md`, even when a user selects
 a different declaration. The pinned Init export with that option contained 8,610 metadata
 rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated the position
 rule. The default export had no metadata rows or true flags.

@@ -8,7 +8,7 @@ use crate::Line;
 pub struct Validation {
     header: bool,
     declared: HashSet<u32>,
-    names: HashMap<u32, u32>,
+    names: HashSet<u32>,
     components: HashMap<NameNode, u32>,
     levels: HashSet<u32>,
     prefix: u64,
@@ -76,7 +76,7 @@ impl Validation {
         self.finish()?;
         let contains = |id| self.wrapped.contains(&id) || self.nested.contains(&id);
         if let Some(id) = line.in_ {
-            if id == 0 || self.names.contains_key(&id) {
+            if id == 0 || self.names.contains(&id) {
                 return Err("duplicate name index");
             }
             let parent = |p| {
@@ -95,8 +95,11 @@ impl Validation {
                 }
                 NameNode::Num(parent(n.pre)?, part)
             };
-            self.names
-                .insert(id, *self.components.entry(node).or_insert(id));
+            if self.components.contains_key(&node) {
+                return Err("duplicate structural name");
+            }
+            self.components.insert(node, id);
+            self.names.insert(id);
             return Ok(());
         }
         let known_level = |l| l == 0 || self.levels.contains(&l);
@@ -282,10 +285,10 @@ impl Validation {
     }
 
     fn name(&self, id: u32) -> Result<u32, &'static str> {
-        if id == 0 {
-            Ok(0)
+        if id == 0 || self.names.contains(&id) {
+            Ok(id)
         } else {
-            self.names.get(&id).copied().ok_or("unknown name")
+            Err("unknown name")
         }
     }
 

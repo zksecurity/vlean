@@ -11,13 +11,7 @@ use crate::{
     level::{LevelNode, L},
 };
 
-/// `reducibility_hints`
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hints {
-    Opaque,
-    Abbrev,
-    Regular(u32),
-}
+pub use vlean_export::Hints;
 
 /// `compare(reducibility_hints, reducibility_hints)`: negative means unfold the first.
 pub fn compare_hints(h1: Hints, h2: Hints) -> i32 {
@@ -372,18 +366,13 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                 if d.safety != "safe" {
                     continue;
                 }
-                let hints = match &d.hints {
-                    serde_json::Value::String(s) if s == "opaque" => Hints::Opaque,
-                    serde_json::Value::String(s) if s == "abbrev" => Hints::Abbrev,
-                    v => Hints::Regular(v["regular"].as_u64().unwrap_or(0) as u32),
-                };
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
                     lparams: d.level_params,
                     ty: e(d.ty),
                     kind: ConstKind::Def {
                         value: e(d.value),
-                        hints,
+                        hints: d.hints,
                     },
                 }));
             } else if let Some(d) = l.thm {

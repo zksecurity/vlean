@@ -315,3 +315,41 @@ fn readers_reject_two_complete_declarations_on_one_row() {
         .join("\n");
     refused_by_readers(&source, "ambiguous export record");
 }
+
+#[test]
+fn readers_require_interned_names_and_well_formed_reducibility_hints() {
+    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
+    let prefix = format!("{header}\n{}", r#"{"in":1,"str":{"pre":0,"str":"f"}}"#);
+    refused_by_readers(
+        &format!("{prefix}\n{}", r#"{"in":2,"str":{"pre":0,"str":"f"}}"#),
+        "duplicate structural name",
+    );
+    let mut def = json!({"def":{"name":1,"levelParams":[],"type":0,"value":0,"safety":"safe","hints":"opaque"}});
+    for hint in [
+        json!("other"),
+        json!(7),
+        json!({"regular":-1}),
+        json!({"regular":4294967297_u64}),
+        json!({"regular":1,"extra":0}),
+    ] {
+        def["def"]["hints"] = hint;
+        refused_by_readers(
+            &format!("{prefix}\n{}\n{def}", r#"{"ie":0,"sort":0}"#),
+            "invalid reducibility hint",
+        );
+    }
+}
+
+#[test]
+fn importer_leaves_an_unbound_universe_unaddressed() {
+    let source = r#"{"meta":{"format":{"version":"3.1.0"}}}
+{"in":1,"str":{"pre":0,"str":"u"}}
+{"in":2,"str":{"pre":0,"str":"A"}}
+{"il":1,"param":1}
+{"ie":0,"sort":1}
+{"axiom":{"name":2,"levelParams":[],"type":0,"isUnsafe":false}}"#;
+    let mut importer = vlean_import::Import::new();
+    importer.read(Cursor::new(source)).unwrap();
+    assert!(importer.decls.is_empty());
+    assert_eq!(importer.skipped.unresolved, [(2, 1)]);
+}

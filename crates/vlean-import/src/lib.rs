@@ -429,29 +429,34 @@ impl Import {
         d
     }
 
-    fn level_digest(&self, l: u32, params: &[u32]) -> Digest {
-        match self.levels[l as usize] {
+    fn level_digest(&self, l: u32, params: &[u32]) -> Result<Digest, Unresolved> {
+        Ok(match self.levels[l as usize] {
             LevelNode::Zero => vh::level_zero(),
-            LevelNode::Succ(a) => vh::level_succ(&self.level_digest(a, params)),
-            LevelNode::Max(a, b) => {
-                vh::level_max(&self.level_digest(a, params), &self.level_digest(b, params))
-            }
-            LevelNode::IMax(a, b) => {
-                vh::level_imax(&self.level_digest(a, params), &self.level_digest(b, params))
-            }
+            LevelNode::Succ(a) => vh::level_succ(&self.level_digest(a, params)?),
+            LevelNode::Max(a, b) => vh::level_max(
+                &self.level_digest(a, params)?,
+                &self.level_digest(b, params)?,
+            ),
+            LevelNode::IMax(a, b) => vh::level_imax(
+                &self.level_digest(a, params)?,
+                &self.level_digest(b, params)?,
+            ),
             LevelNode::Param(name) => {
                 let pos = params
                     .iter()
                     .position(|&p| p == name)
-                    .expect("undeclared universe parameter");
+                    .ok_or(Unresolved(name))?;
                 vh::level_param(pos as u64).unwrap()
             }
-        }
+        })
     }
 
-    fn levels_digest(&self, us: &[u32], params: &[u32]) -> Digest {
-        let ds: Vec<Digest> = us.iter().map(|&u| self.level_digest(u, params)).collect();
-        vh::level_list(&ds).unwrap()
+    fn levels_digest(&self, us: &[u32], params: &[u32]) -> Result<Digest, Unresolved> {
+        let ds = us
+            .iter()
+            .map(|&u| self.level_digest(u, params))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(vh::level_list(&ds).unwrap())
     }
 
     fn context(&mut self, params: &[u32]) -> u32 {
@@ -489,9 +494,9 @@ impl Import {
             };
             let d = match &self.exprs[x as usize] {
                 ExprNode::BVar(i) => vh::expr_bvar(*i).expect("bvar index too large"),
-                ExprNode::Sort(l) => vh::expr_sort(&self.level_digest(*l, params)),
+                ExprNode::Sort(l) => vh::expr_sort(&self.level_digest(*l, params)?),
                 ExprNode::Const(n, us) => {
-                    let lv = self.levels_digest(&self.level_lists[*us as usize], params);
+                    let lv = self.levels_digest(&self.level_lists[*us as usize], params)?;
                     if let Some(i) = selfmap.and_then(|m| m.get(n)) {
                         vh::expr_self(*i, &lv).unwrap()
                     } else {

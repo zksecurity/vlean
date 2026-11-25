@@ -98,6 +98,29 @@ pub struct AxiomDecl {
     pub ty: u32,
     pub is_unsafe: bool,
 }
+/// `reducibility_hints`
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hints {
+    Opaque,
+    Abbrev,
+    Regular(u32),
+}
+
+fn parse_hints<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<Hints, D::Error> {
+    let value = Value::deserialize(de)?;
+    match &value {
+        Value::String(s) if s == "opaque" => Ok(Hints::Opaque),
+        Value::String(s) if s == "abbrev" => Ok(Hints::Abbrev),
+        Value::Object(fields) if fields.len() == 1 => fields
+            .get("regular")
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Hints::Regular)
+            .ok_or_else(|| serde::de::Error::custom("invalid reducibility hint")),
+        _ => Err(serde::de::Error::custom("invalid reducibility hint")),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefDecl {
@@ -107,7 +130,8 @@ pub struct DefDecl {
     pub ty: u32,
     pub value: u32,
     pub safety: String,
-    pub hints: serde_json::Value,
+    #[serde(deserialize_with = "parse_hints")]
+    pub hints: Hints,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
