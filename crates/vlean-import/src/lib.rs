@@ -10,214 +10,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
-mod metadata;
-pub use metadata::{check_name_node, check_parameters, quotient_parameters, Metadata};
+pub use vlean_export::*;
 pub mod report;
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-pub struct Line {
-    #[serde(rename = "in")]
-    pub in_: Option<u32>,
-    pub str: Option<serde_json::Value>,
-    pub num: Option<NumPart>,
-    pub il: Option<u32>,
-    pub succ: Option<u32>,
-    pub max: Option<[u32; 2]>,
-    pub imax: Option<[u32; 2]>,
-    pub param: Option<u32>,
-    pub ie: Option<u32>,
-    pub bvar: Option<u64>,
-    pub sort: Option<u32>,
-    #[serde(rename = "const")]
-    pub const_: Option<ConstPart>,
-    pub app: Option<AppPart>,
-    pub lam: Option<BinderPart>,
-    #[serde(rename = "forallE")]
-    pub forall_e: Option<BinderPart>,
-    #[serde(rename = "letE")]
-    pub let_e: Option<LetPart>,
-    pub proj: Option<ProjPart>,
-    #[serde(rename = "natVal")]
-    pub nat_val: Option<String>,
-    #[serde(rename = "strVal")]
-    pub str_val: Option<String>,
-    pub mdata: Option<MDataPart>,
-    pub axiom: Option<AxiomDecl>,
-    pub def: Option<DefDecl>,
-    pub thm: Option<ThmDecl>,
-    pub opaque: Option<OpaqueDecl>,
-    pub quot: Option<QuotDecl>,
-    pub inductive: Option<InductiveDecl>,
-    pub meta: Option<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-pub struct StrPart {
-    pub pre: u32,
-    pub str: String,
-}
-#[derive(Deserialize)]
-pub struct NumPart {
-    pub pre: u32,
-    pub i: serde_json::Number,
-}
-#[derive(Deserialize)]
-pub struct ConstPart {
-    pub name: u32,
-    pub us: Vec<u32>,
-}
-#[derive(Deserialize)]
-pub struct AppPart {
-    #[serde(rename = "fn")]
-    pub f: u32,
-    pub arg: u32,
-}
-#[derive(Deserialize)]
-pub struct BinderPart {
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub body: u32,
-}
-#[derive(Deserialize)]
-pub struct LetPart {
-    #[serde(default)]
-    pub nondep: bool,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-    pub body: u32,
-}
-#[derive(Deserialize)]
-pub struct ProjPart {
-    #[serde(rename = "typeName")]
-    pub type_name: u32,
-    pub idx: u64,
-    #[serde(rename = "struct")]
-    pub e: u32,
-}
-#[derive(Deserialize)]
-pub struct MDataPart {
-    pub expr: u32,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AxiomDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub is_unsafe: bool,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DefDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-    pub safety: String,
-    pub hints: serde_json::Value,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ThmDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OpaqueDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub value: u32,
-    pub is_unsafe: bool,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuotDecl {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub kind: String,
-}
-#[derive(Deserialize)]
-pub struct InductiveDecl {
-    pub types: Vec<IndVal>,
-    pub ctors: Vec<CtorVal>,
-    pub recs: Vec<RecVal>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndVal {
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub num_params: u64,
-    pub num_indices: u64,
-    pub all: Vec<u32>,
-    pub ctors: Vec<u32>,
-    pub num_nested: u64,
-    pub is_rec: bool,
-    pub is_unsafe: bool,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CtorVal {
-    pub level_params: Vec<u32>,
-    pub is_unsafe: bool,
-    pub name: u32,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub induct: u32,
-    pub cidx: u64,
-    pub num_params: u64,
-    pub num_fields: u64,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RecVal {
-    pub is_unsafe: bool,
-    pub name: u32,
-    pub level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    pub ty: u32,
-    pub num_params: u64,
-    pub num_indices: u64,
-    pub num_motives: u64,
-    pub num_minors: u64,
-    pub rules: Vec<RuleVal>,
-    pub k: bool,
-    pub all: Vec<u32>,
-}
-#[derive(Deserialize)]
-pub struct RuleVal {
-    pub ctor: u32,
-    pub nfields: u64,
-    pub rhs: u32,
-}
-
-pub fn parse_line(text: &str) -> Result<Line, serde_json::Error> {
-    serde_json::from_str(text)
-}
-
-#[derive(Clone, Debug)]
-pub enum NameNode {
-    Anon,
-    Str(u32, String),
-    Num(u32, String),
-}
 
 #[derive(Clone, Copy, Debug)]
 pub enum LevelNode {
@@ -390,7 +186,9 @@ impl Import {
             }
             self.line(&line)?;
         }
-        Ok(())
+        self.metadata
+            .finish()
+            .map_err(|e| ImportError::Format(self.lines, e.into()))
     }
 
     fn set<T: Clone>(v: &mut Vec<T>, i: u32, x: T, fill: T) {
@@ -402,11 +200,9 @@ impl Import {
     }
 
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
-        let l: Line =
-            serde_json::from_str(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
+        let l: Line = parse_line(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
         let fmt = |m: &str| ImportError::Format(0, m.to_string());
         self.metadata.observe(&l).map_err(fmt)?;
-        check_parameters(&l, &self.names).map_err(fmt)?;
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
             if v != "3.1.0" {
@@ -415,14 +211,12 @@ impl Import {
             self.meta = Some(m);
         } else if let Some(i) = l.in_ {
             let node = if let Some(s) = l.str {
-                let s: StrPart = serde_json::from_value(s).map_err(|e| fmt(&e.to_string()))?;
                 NameNode::Str(s.pre, s.str)
             } else if let Some(n) = l.num {
                 NameNode::Num(n.pre, n.i.to_string())
             } else {
                 return Err(fmt("bad name"));
             };
-            check_name_node(&self.names, i, &node).map_err(fmt)?;
             Self::set(&mut self.names, i, node, NameNode::Anon);
         } else if let Some(i) = l.il {
             let node = if let Some(x) = l.succ {

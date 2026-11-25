@@ -2,7 +2,7 @@
 mod publication;
 pub use publication::Publication;
 mod export;
-mod json;
+
 pub use export::Export;
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;

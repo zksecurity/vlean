@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use num_bigint::BigUint;
-use vlean_import::{parse_line, InductiveDecl, NameNode};
+use vlean_export::{parse_line, InductiveDecl, NameNode};
 
 use crate::{
     expr::{ExprNode, Store, E, N},
@@ -254,7 +254,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
     // export index -> arena id
     let mut lv: Vec<L> = vec![crate::level::ZERO];
     let mut ex: Vec<E> = vec![];
-    let mut metadata = vlean_import::Metadata::default();
+    let mut metadata = vlean_export::Metadata::default();
     let mut decls = vec![];
     let set = |v: &mut Vec<u32>, i: u32, x: u32| {
         let i = i as usize;
@@ -269,7 +269,6 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             continue;
         }
         let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
-        vlean_import::check_parameters(&l, &names).map_err(|e| format!("line {lineno}: {e}"))?;
         metadata
             .observe(&l)
             .map_err(|e| format!("line {lineno}: {e}"))?;
@@ -278,16 +277,11 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             continue;
         } else if let Some(i) = l.in_ {
             let node = if let Some(s) = l.str {
-                NameNode::Str(
-                    s["pre"].as_u64().unwrap() as u32,
-                    s["str"].as_str().unwrap().to_string(),
-                )
+                NameNode::Str(s.pre, s.str)
             } else {
                 let n = l.num.unwrap();
                 NameNode::Num(n.pre, n.i.to_string())
             };
-            vlean_import::check_name_node(&names, i, &node)
-                .map_err(|e| format!("line {lineno}: {e}"))?;
             let i = i as usize;
             if names.len() <= i {
                 names.resize(i + 1, NameNode::Anon);
@@ -413,6 +407,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             }
         }
     }
+    metadata.finish()?;
     let mut env = Env {
         store,
         consts: HashMap::new(),
