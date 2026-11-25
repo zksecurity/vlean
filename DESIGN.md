@@ -304,7 +304,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Divergence | Effect |
 |---|---|
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
-| C++ evaluation guards depend on the search path. For example, Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` when it evaluates the power. | K certifies derivability in the reference theory. Congruence, unfolding a definition, or constructor iota can establish a true equation even when Lean's search hits the 32-bit count guard for power or nonzero left shift, the numeral size budget during evaluation, or a recursion depth or heartbeat limit. A proof gives no guarantee that C++ search succeeds within those limits. |
+| C++ evaluation guards depend on the search path. For example, Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` when it evaluates the power. Unhashed reducibility hints influence that choice: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K certifies derivability in the reference theory. Congruence, unfolding a definition, or constructor iota can establish a true equation even when Lean's search hits the 32-bit count guard for power or nonzero left shift, the numeral size budget during evaluation, or a recursion depth or heartbeat limit. A proof gives no guarantee that C++ search succeeds within those limits. |
 | Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
 | Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | A custom prelude can define a different constant at a reserved name in Lean. K excludes such environments. Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
@@ -3167,9 +3167,10 @@ whole GMP limbs: in the pinned x86-64 release (commit 611c117b), `lean_nat_size_
 limb count shifted left by three. Literal typing and accelerated results and guards use this size
 measure in the places specified in rules sections 6.1 and 7.1.
 
-Two certificate conditions are stricter than kernel evaluation. The general `red-nat-pow` rule
+Three certificate conditions are stricter than kernel evaluation. The general `red-nat-pow` rule
 charges the word budget even for base zero or one; the separate `red-nat-pow-base` rule covers
-these bases. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
+these bases. The general `red-nat-shift-left` rule also charges its shift budget for a zero value;
+`red-nat-shift-left-zero` covers zero at every shift count. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
 exactly `max(len(pred), 1, len(result))` steps, where the kernel computes the successor directly.
 
 **Argued.** The operand premises use identical expression identifiers or a lower-rank `DefEq`
