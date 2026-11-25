@@ -279,7 +279,10 @@ and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J 
 `UnsetPvsAir`. The native verifier trusts `vlean-verify` and `vlean-hash`, which bind
 the exported kernel statement, its axiom bound and the accepted before tree
 to the authenticated public roots. Local verifier key generation relies on the circuit
-definitions in `vlean-circuit`, `vlean-link` and `vlean-join`.
+definitions in `vlean-circuit`, `vlean-link` and `vlean-join`. Consumer checks also trust the
+`vlean-cli` argument, dispatch, policy and result handling that `verify`, `hash` and `comparator` execute,
+including the Lake adapter for module input and the comparator configuration and statement checks.
+The dependency check covers the `vlean-verify` library. The binary also links the planner and recorder for its producer commands.
 
 The recursion trust boundary includes the five bus properties in section 10.12.
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
@@ -2436,6 +2439,22 @@ vlean verify CLAIM --strict-publication PUB --export FILE [address and axiom opt
 vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
 
+From the repository root, using the small PhaseA fixtures:
+
+```sh
+cargo build --release --bin vlean                                     # Build the seven-command CLI.
+v=target/release/vlean; f=tests/lean; d=target/phase-example
+mkdir -p "$d"
+"$v" plan "$f/PhaseBase.ndjson" --work-dir "$d/base.work"             # Inspect the batches and pin the planned root.
+"$v" prove "$f/PhaseBase.ndjson" --work-dir "$d/base.work" -o "$d/base.vlean"  # Prove the base from the empty accumulator.
+"$v" prove "$f/PhaseA.ndjson" --initial "$d/base.vlean" --work-dir "$d/ext.work" -o "$d/ext.vlean"  # Prove the extension conditional on the base.
+"$v" aggregate "$d/base.vlean" "$d/ext.vlean" -o "$d/closed.vlean"    # Discharge the base premises.
+"$v" open "$d/closed.vlean" useAxiom -o "$d/theorem.vclaim"          # Extract the theorem opening.
+"$v" hash useAxiom --export "$f/PhaseA.ndjson"                       # Compute its address independently.
+"$v" verify "$d/theorem.vclaim"                                      # Read the proven address, axiom bound and trust basis.
+"$v" comparator --config "$f/PhaseA.comparator.json" --challenge-from-export "$f/PhaseA.ndjson" --claim "$d/theorem.vclaim"  # Check the statement and permitted axioms.
+```
+
 All commands accept `--json`. With this flag the result is one UTF-8 JSON object followed by LF on stdout.
 Otherwise stdout carries the human result. Progress, child process output and diagnostics go to stderr. Exit 0
 means success, 1 means a rejected input, failed check or failed operation, 2 means bad invocation or inability
@@ -2560,7 +2579,7 @@ original base and prove the remainder. Successful partial publication exits 0 an
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
 limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
-Budgets are positive. Memory below the fixed K floor (1807 MiB, a 1700 MiB reserve plus 1,000,000 estimated cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. Bind the plan and recording cache to the export
+Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
 content, base tree, budgets and software/key versions. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
 internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded
@@ -2665,6 +2684,7 @@ and absent, ambiguous or unaddressable targets. Stdout is the address alone plus
 JSON gives `{kind,address,info,axioms,core}`, with kind one of axiom, definition, theorem, opaque, inductive,
 constructor, recursor, quotient. Compute the section 6.4 list including proof dependencies when available; if
 the statement resolves but a theorem body or a proof dependency declaration is absent, axioms and core are null.
+The consumer-side resolver agrees with the importer on the address and info digest of all 59,979 declarations in the [pinned Init export](docs/reports/b4-checks.json).
 Consumer hashing traverses term, universe and declaration dependencies iteratively and rejects cycles. A dangling name, level or expression table index encountered in either calculation is an export error. The theorem tag, universe-parameter count, name digest
 and type digest (including the addressed statement closure) determine a theorem address. Keep Serde JSON’s arbitrary-precision feature unified across the workspace so numeric Lean name components above u64 remain exact. Replacing a challenge proof containing
 `sorry` leaves that address and info unchanged and may change the axiom bound.
@@ -2672,7 +2692,7 @@ and type digest (including the addressed statement closure) determine a theorem 
 `comparator` uses the current project and Lean 4.36's `comparator.json` (or `--config FILE`). Require string
 challenge_module and solution_module, a nonempty theorem_names string array, and an explicit permitted_axioms
 string array (possibly empty). Treat null optional fields as omitted. Accept omitted or empty definition_names. Nonempty definition_names is an unsupported request (2).
-Read solution_module. Unquoted numeric name components denote numeric Lean name components in vlean. Lake’s `String.toName` reads them as string components. Unsupported checker requests (nonempty external_kernels,
+Require `solution_module` as a module name. Never read or build that module. Warn about unknown configuration keys on stderr. Unquoted numeric name components denote numeric Lean name components in vlean. Lake’s `String.toName` reads them as string components. Unsupported checker requests (nonempty external_kernels,
 enable_nanoda=true or `--paranoid`) are startup errors (2). The options `--solution-from-export` and `--inadvisably-no-sandbox` are unavailable. On every build report `Challenge build sandbox:
 disabled` on stderr.
 
@@ -2703,7 +2723,7 @@ link against a stale duplicate root that reuses the validated K proof and certif
 duplicate base Rearrange removes. Attaching the closed stale-root proof and rearranging yields
 the same root as extending directly; a mixed before tree shows conditional composition on a
 single premise. The native verifier accepted every theorem opening, unconditional or conditional
-on its prescribed basis, and rejected a conditional proof without opt-in, an incorrect expected
+on its prescribed basis, and rejected a conditional proof under an unconditional policy, an incorrect expected
 root and an incorrect before tree
 ([demonstrations and consumer checks](docs/reports/s1-demonstrations.json)).
 
