@@ -30,8 +30,16 @@ fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Docu
         }
         Ok(None)
     };
+    let mut invalid = None;
+    let mut validated = |p: &Path| match candidate(p) {
+        Ok(doc) => doc,
+        Err(e) => {
+            invalid.get_or_insert_with(|| e.wrap_err(format!("candidate {}", p.display())));
+            None
+        }
+    };
     for p in bases {
-        if let Some(doc) = candidate(p)? {
+        if let Some(doc) = validated(p) {
             return Ok((p.clone(), doc));
         }
     }
@@ -47,14 +55,9 @@ fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Docu
         }
     }
     siblings.sort();
-    let mut invalid = None;
     for p in siblings {
-        match candidate(&p) {
-            Ok(Some(doc)) => return Ok((p, doc)),
-            Ok(None) => {}
-            Err(e) => {
-                invalid.get_or_insert_with(|| e.wrap_err(format!("candidate {}", p.display())));
-            }
+        if let Some(doc) = validated(&p) {
+            return Ok((p, doc));
         }
     }
     if let Some(cause) = invalid {

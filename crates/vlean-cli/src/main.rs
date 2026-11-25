@@ -171,34 +171,7 @@ fn run(cli: Cli) -> Result<()> {
             if cli.json {
                 println!("{}", serde_json::to_string(&v)?)
             } else {
-                if v.initial.basis == "empty" {
-                    println!("Initial: empty accumulator ({})", v.before)
-                } else {
-                    println!(
-                        "Initial: {} trusted declarations ({})",
-                        v.initial.trusted.len(),
-                        v.before
-                    )
-                }
-                if !v.assumed_axioms_missing_self.is_empty() {
-                    println!(
-                        "Trusted axioms missing self: [{}]",
-                        addresses(&v.assumed_axioms_missing_self)
-                    );
-                }
-                println!("Proven root: {}", v.after);
-                for p in v.proven {
-                    let axioms = addresses(&p.axioms);
-                    println!("Proven: {} axioms=[{axioms}]", p.address)
-                }
-                if v.conditional {
-                    println!(
-                        "Result: accepted (conditional on {} trusted declarations)",
-                        v.initial.trusted.len()
-                    );
-                } else {
-                    println!("Result: accepted")
-                }
+                write_human(&v, std::io::stdout().lock())?;
             }
         }
     }
@@ -211,4 +184,69 @@ fn addresses(items: &[Hex]) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join(",")
+}
+
+fn write_human(v: &wire::Verdict, mut out: impl std::io::Write) -> Result<()> {
+    if !v.conditional {
+        writeln!(out, "Initial: empty accumulator ({})", v.before)?
+    } else {
+        writeln!(
+            out,
+            "Initial: {} trusted declarations ({})",
+            v.initial.trusted.len(),
+            v.before
+        )?
+    }
+    if !v.assumed_axioms_missing_self.is_empty() {
+        writeln!(
+            out,
+            "Trusted axioms missing self: [{}]",
+            addresses(&v.assumed_axioms_missing_self)
+        )?;
+    }
+    writeln!(out, "Proven root: {}", v.after)?;
+    for p in &v.proven {
+        let axioms = addresses(&p.axioms);
+        writeln!(out, "Proven: {} axioms=[{axioms}]", p.address)?
+    }
+    if v.conditional {
+        writeln!(
+            out,
+            "Result: accepted (conditional on {} trusted declarations)",
+            v.initial.trusted.len()
+        )?;
+    } else {
+        writeln!(out, "Result: accepted")?
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn missing_self_line_names_the_premise_before_proven_entries() -> Result<()> {
+        let h: Hex = "00000001".repeat(8).parse()?;
+        let premise = || wire::Premise {
+            address: h,
+            info: h,
+            axioms: Vec::new(),
+        };
+        let verdict = wire::Verdict {
+            result: "accepted",
+            conditional: true,
+            before: h,
+            after: h,
+            initial: wire::Initial {
+                basis: "trusted",
+                trusted: vec![premise()],
+            },
+            assumed_axioms_missing_self: vec![h],
+            proven: vec![premise()],
+        };
+        let mut out = Vec::new();
+        write_human(&verdict, &mut out)?;
+        assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{h}]\nProven root: {h}\nProven: {h} axioms=[]\nResult: accepted (conditional on 1 trusted declarations)\n"));
+        Ok(())
+    }
 }

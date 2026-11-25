@@ -13,6 +13,9 @@ use vlean_verify::{
 };
 
 fn invoke(dir: &Path, args: &[&str], code: i32) -> Result<String> {
+    Ok(invoke_output(dir, args, code)?.0)
+}
+fn invoke_output(dir: &Path, args: &[&str], code: i32) -> Result<(String, String)> {
     let out = Command::new(env!("CARGO_BIN_EXE_vlean"))
         .current_dir(dir)
         .args(args)
@@ -35,7 +38,7 @@ fn invoke(dir: &Path, args: &[&str], code: i32) -> Result<String> {
         );
         assert!(!out.stderr.is_empty());
     }
-    Ok(stdout)
+    Ok((stdout, String::from_utf8(out.stderr)?))
 }
 #[test]
 fn arguments() -> Result<()> {
@@ -460,20 +463,73 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
         rows(&dir.join("repeated.vclaim"))?[2]["path"],
         json!([[0, Hex::from(digest)]])
     );
+    let mut variants = duplicate.to_vec();
+    variants[3]["set"] = json!(1);
+    variants.insert(3, json!({"k":"set","id":1,"axioms":[]}));
+    let [a, i, _] = entry.payload()?;
+    let second = vlean_hash::leaf(&vlean_hash::core(&a, &i, &vlean_hash::axiom_set(&[])?));
+    variants[0]["after"] = json!(Hex::from(vlean_hash::node(&digest, &second)));
+    save_rows(&dir.join("variants.vlean"), &variants)?;
+    let args = [
+        "open",
+        "variants.vlean",
+        &format!("address={}", hex(entry.address)),
+        "-o",
+        "unused",
+    ];
+    assert!(invoke_output(dir, &args, 1)?
+        .1
+        .contains("ambiguous selector"));
+    let mut shadow = rows(&dir.join("extension.vlean"))?;
+    for r in &mut shadow {
+        if r["k"] == "leaf" {
+            r["name"] = json!("useAxiom");
+        }
+    }
+    save_rows(&dir.join("shadow.vlean"), &shadow)?;
+    invoke(
+        dir,
+        &["open", "shadow.vlean", "useAxiom", "-o", "shadow.vclaim"],
+        0,
+    )?;
+    assert_eq!(
+        fs::read(dir.join("shadow.vclaim"))?,
+        fs::read(dir.join("idProof.vclaim"))?
+    );
+    assert!(invoke_output(
+        dir,
+        &["open", "extension.vlean", "absent", "-o", "unused"],
+        1
+    )?
+    .1
+    .contains("missing selector"));
     Ok(())
 }
 fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
     let mut wrong = rows(&dir.join("phase-a.vlean"))?;
     *wrong.last_mut().unwrap() = rows(&dir.join("base.vlean"))?.pop().unwrap();
     save_rows(&dir.join("wrong-proof.vlean"), &wrong)?;
-    let mismatch = fs::read_to_string(export)?.replace("\"deltaId\"", "\"renamed\"");
-    fs::write(dir.join("different.ndjson"), mismatch)?;
-    for (claim, pub_file, input) in [
-        (claim, "wrong-proof.vlean", export.to_str().unwrap()),
-        (claim, "extension.vlean", export.to_str().unwrap()),
-        (claim, "phase-a.vlean", "different.ndjson"),
+    let mut declarations = rows(export)?;
+    let def = declarations
+        .iter_mut()
+        .find(|row| row["def"]["name"] == 7)
+        .expect("deltaId definition");
+    def["def"]["value"] = def["def"]["type"].clone();
+    save_rows(&dir.join("different.ndjson"), &declarations)?;
+    for (pub_file, input, reason) in [
+        (
+            "wrong-proof.vlean",
+            export.to_str().unwrap(),
+            "strict publication proof or roots mismatch",
+        ),
+        (
+            "extension.vlean",
+            export.to_str().unwrap(),
+            "strict publication proof or roots mismatch",
+        ),
+        ("phase-a.vlean", "different.ndjson", "interface mismatch"),
     ] {
-        invoke(
+        let (_, stderr) = invoke_output(
             dir,
             &[
                 "verify",
@@ -485,6 +541,7 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
             ],
             1,
         )?;
+        assert!(stderr.contains(reason), "{stderr}");
     }
     Ok(())
 }
