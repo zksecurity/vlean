@@ -3150,7 +3150,7 @@ unit records are the planner's input. Resource-limit outcomes depend on the caps
 load: a live-row cap bounds recording and a deadline bounds search, and either can precede a
 smaller successful derivation.
 
-**Mathlib coverage.** The Mathlib native survey predates the name-admission restrictions in section 8.10.
+**Mathlib coverage.** The Mathlib native survey predates the name-admission restrictions in section 8.10 and the export erasure checks in hashing section 4.
 It accepted all 739,452 declarations with opaque theorems and zero theorem unfolds (`docs/reports/coverage-mathlib-native.json`). On
 Mathlib shard 0/50 at default caps the recorder replayed 12,765 of 14,783 declarations and the
 other 2,018 hit resource limits, with no uncovered step and no replay rejection

@@ -38,3 +38,4 @@ lean tests/lean/NestedConstructorNames.lean -o tests/lean/NestedConstructorNames
 lean tests/lean/MetadataPositions.lean -o tests/lean/MetadataPositions.olean
 "$exporter" MetadataPositions -- MetadataUnit metadataValue MetadataField Eq Quot > tests/lean/MetadataPositions.ndjson
 lean tests/lean/MetadataAnnotation.lean
+lean tests/lean/ReducibilityHints.lean
