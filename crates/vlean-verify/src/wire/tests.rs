@@ -1,0 +1,155 @@
+use super::*;
+use crate::{DeclarationIndex, Export};
+use serde_json::{json, Value};
+
+const EXAMPLE: [&str; 6] = [
+    "2172e2e8656e69711cc2878d1a197aae64e9e3f64a5f02705d24900619dce2a4",
+    "04155ec228f7eb617547ade077fc6fa01fe325874867d88b1e88a49e5a13425f",
+    "2a7f995b30aa5a75348f53796ddee7321cd2db943123d298463226445c806184",
+    "11f33248111cb01930ab7b9329d24a1843373da118483f4d46d4dc95704cbf9c",
+    "2ab2d45b430439b73ac1400e1275da8f2973ec365f4ac3fe58c3a4740b49fb70",
+    "5cf0b76140001cc8528d1cbd2942ff1d5a67bec65a60a0996e8d72cc1ae8467a",
+];
+#[test]
+fn one_leaf_export() -> Result<()> {
+    let first = include_str!("../../../../tests/lean/PhaseA.ndjson")
+        .lines()
+        .take(4)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let export = Export::read(first.as_bytes())?;
+    let ai = export.interpreted(h::name_str(&h::name_anon(), "baseP")?)?;
+    let [a, _] =
+        DeclarationIndex::new(&export).opening("baseP", ai.address.into(), ai.info.into())?;
+    let leaf = h::leaf(&h::core(
+        &ai.address,
+        &ai.info,
+        &h::axiom_set(&[ai.address])?,
+    ));
+    assert_eq!(
+        [
+            Hex::empty(),
+            leaf.into(),
+            ai.address.into(),
+            ai.info.into(),
+            a.2[0],
+            a.2[1]
+        ]
+        .map(|x| x.to_string()),
+        EXAMPLE
+    );
+    Ok(())
+}
+fn lines(kind: &str) -> Vec<Value> {
+    let [e, l, a, i, n, t] = EXAMPLE;
+    let mut leaf =
+        json!({"k":"leaf","address":a,"info":i,"decl":[[48,[0],[n,t]],[64,[0],[t]]],"set":0});
+    if kind == "claim" {
+        leaf["k"] = json!("opening");
+        leaf["path"] = json!([])
+    } else {
+        leaf["name"] = json!("baseP")
+    }
+    let mut rows = vec![
+        json!({"k":"header","format":"vlean","version":1,"hash_version":3,"kind":kind,"before":e,"after":l}),
+        json!({"k":"set","id":0,"axioms":[a]}),
+        leaf,
+    ];
+    if kind != "list" {
+        rows.push(json!({"k":"proof","codec":CODEC,"data":"AQ=="}))
+    }
+    rows
+}
+fn encode(rows: &[Value]) -> String {
+    rows.iter().map(|v| format!("{v}\n")).collect()
+}
+fn reject(s: String) {
+    assert!(Document::read(s.as_bytes()).is_err(), "accepted {s}")
+}
+#[test]
+fn roundtrip() -> Result<()> {
+    for k in ["claim", "list", "publication"] {
+        let doc = Document::read(encode(&lines(k)).as_bytes())?;
+        let mut out = vec![];
+        doc.write(&mut out)?;
+        let mut twice = vec![];
+        Document::read(out.as_slice())?.write(&mut twice)?;
+        assert_eq!(out, twice)
+    }
+    Ok(())
+}
+#[test]
+fn malformed_records() {
+    for (idx, key, value) in [
+        (0, "version", json!(2)),
+        (0, "hash_version", json!(4)),
+        (0, "kind", json!("other")),
+        (0, "format", json!("vlean1")),
+        (3, "codec", json!("unknown")),
+        (2, "k", json!("surprise")),
+        (2, "extra", json!(1)),
+        (1, "id", json!("0")),
+        (1, "id", json!(1)),
+        (2, "set", json!(1)),
+        (2, "decl", json!([])),
+        (2, "decl", json!([[48, [0], []], [64, [0], []]])),
+        (2, "address", json!(EXAMPLE[2].to_uppercase())),
+        (2, "address", json!("aaaa")),
+        (2, "info", json!(format!("78000001{}", &EXAMPLE[3][8..]))),
+        (1, "axioms", json!([EXAMPLE[2], EXAMPLE[2]])),
+        (1, "axioms", json!([EXAMPLE[2], EXAMPLE[1]])),
+        (3, "data", json!("AQ")),
+        (3, "data", json!("AR==")),
+        (3, "data", json!("AQ== ")),
+        (3, "data", json!("-_==")),
+    ] {
+        let mut r = lines("publication");
+        r[idx][key] = value;
+        reject(encode(&r))
+    }
+    let mut r = lines("publication");
+    r[2].as_object_mut().unwrap().remove("set");
+    reject(encode(&r));
+    for (at, rec) in [
+        (2, json!({"k":"set","id":0,"axioms":[]})),
+        (2, json!({"k":"set","id":1,"axioms":[]})),
+        (2, json!({"k":"set","id":1,"axioms":[EXAMPLE[2]]})),
+        (3, json!({"k":"empty"})),
+        (1, json!({"k":"node"})),
+        (4, json!({"k":"empty"})),
+        (1, lines("publication")[0].clone()),
+    ] {
+        let mut r = lines("publication");
+        r.insert(at, rec);
+        reject(encode(&r))
+    }
+    let src = encode(&lines("publication"));
+    for s in [
+        src.replace("\"version\":1", "\"version\":1,\"version\":1"),
+        src.replace("\"set\":0", "\"set\":{\"x\":1,\"x\":1}"),
+        src.replace("\"id\":0", "\"id\":1e0"),
+        src.replace("\"id\":0", "\"id\":-0"),
+        src.replace("\"id\":0", "\"id\":18446744073709551616"),
+        src.replace("\"id\":0", "\"id\":0.0"),
+        src.replace('\n', "\n\n"),
+        src.trim_end().to_owned(),
+    ] {
+        reject(s)
+    }
+}
+#[test]
+fn lists_preserve_explicit_subtrees() -> Result<()> {
+    let mut r = lines("list");
+    let leaf = r[2].clone();
+    let l = EXAMPLE[1].parse::<Hex>()?.digest();
+    let e = h::empty();
+    r.extend([
+        json!({"k":"empty"}),
+        json!({"k":"node"}),
+        leaf.clone(),
+        leaf,
+    ]);
+    r[0]["after"] = json!(Hex::from(h::node(&h::node(&h::node(&l, &e), &l), &l)));
+    Document::read(encode(&r).as_bytes())?;
+    Ok(())
+}

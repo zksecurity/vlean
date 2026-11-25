@@ -18,7 +18,7 @@ use openvm_stark_backend::{
 };
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
-pub use root::{verify_root, AuthenticatedRoots, Before, BeforeBasis};
+pub use root::{verify_claimed_roots, verify_root, AuthenticatedRoots, Before, BeforeBasis};
 /// Transition-level operations on independently interpreted digests. The caller
 /// supplies the meaning of every assumed triple and enforces its axiom policy.
 /// The vlean-verify crate supplies the consumer's export-level verification API.

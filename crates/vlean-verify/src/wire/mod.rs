@@ -1,0 +1,309 @@
+//! Version 1 JSON Lines publications, claims and assumption lists.
+mod types;
+pub use types::*;
+mod layers;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use eyre::{bail, ensure, OptionExt, Result, WrapErr};
+pub use layers::{open, verify, Initial, Options, Premise, Selector, Verdict};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+};
+use vlean_hash as h;
+const CODEC: &str = "openvm-stark-v1";
+
+#[derive(Default)]
+pub struct Sets(HashMap<Vec<Hex>, usize>);
+impl Sets {
+    pub fn intern(&mut self, axioms: &[Hex], records: &mut Vec<Record>) -> usize {
+        if let Some(&id) = self.0.get(axioms) {
+            return id;
+        }
+        let id = self.0.len();
+        self.0.insert(axioms.to_vec(), id);
+        records.push(Record::Set {
+            id,
+            axioms: axioms.to_vec(),
+        });
+        id
+    }
+}
+
+struct Node {
+    hash: Hex,
+    parent: Option<(usize, PathStep)>,
+}
+#[derive(Default)]
+struct Layout {
+    nodes: Vec<Node>,
+    base: Option<usize>,
+    leaves: Vec<(usize, usize, Hex)>,
+}
+impl Layout {
+    fn push(&mut self, hash: Hex) -> usize {
+        let id = self.nodes.len();
+        self.nodes.push(Node { hash, parent: None });
+        id
+    }
+    fn branch(&mut self, l: usize, r: usize) -> usize {
+        let left = self.nodes[l].hash;
+        let right = self.nodes[r].hash;
+        let id = self.push(h::node(&left.digest(), &right.digest()).into());
+        for (child, step) in [(l, (0, right)), (r, (1, left))] {
+            self.nodes[child].parent = Some((id, step))
+        }
+        id
+    }
+    fn canonical(&mut self, ids: &[usize]) -> usize {
+        match ids {
+            [] => self.push(Hex::empty()),
+            [id] => *id,
+            _ => {
+                let (l, r) = ids.split_at(h::largest_power_of_two_below(ids.len()));
+                let l = self.canonical(l);
+                let r = self.canonical(r);
+                self.branch(l, r)
+            }
+        }
+    }
+    fn path(&self, mut id: usize) -> Vec<PathStep> {
+        let mut p = vec![];
+        while let Some((parent, step)) = self.nodes[id].parent {
+            p.push(step);
+            id = parent
+        }
+        p
+    }
+}
+pub struct Document {
+    pub kind: Kind,
+    pub before: Hex,
+    pub after: Hex,
+    records: Vec<Record>,
+    sets: Vec<usize>,
+    proof: Option<Vec<u8>>,
+    layout: Layout,
+}
+impl Document {
+    pub fn records(&self) -> &[Record] {
+        &self.records
+    }
+    pub fn read(mut input: impl BufRead) -> Result<Self> {
+        Self::parse(&mut input, true)
+    }
+    fn parse(input: &mut impl BufRead, check_paths: bool) -> Result<Self> {
+        let mut records = Vec::new();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if input.read_line(&mut line)? == 0 {
+                break;
+            }
+            ensure!(line.ends_with('\n'), "missing LF");
+            let record = (|| -> Result<_> {
+                serde_json::from_str::<crate::json::UniqueFields<true>>(&line)?;
+                Ok(serde_json::from_str::<Record>(&line)?)
+            })()
+            .wrap_err_with(|| format!("invalid record on line {}", records.len() + 1))?;
+            records.push(record)
+        }
+        Self::validate(records, check_paths)
+    }
+    pub fn from_records(records: Vec<Record>) -> Result<Self> {
+        Self::validate(records, true)
+    }
+    fn validate(records: Vec<Record>, check_paths: bool) -> Result<Self> {
+        let Some(Record::Header {
+            format,
+            version: 1,
+            hash_version: 3,
+            kind,
+            before,
+            after,
+        }) = records.first()
+        else {
+            bail!("missing or unsupported vlean header")
+        };
+        ensure!(format == "vlean", "unknown format");
+        let (mut layout, mut stack) = (Layout::default(), Vec::new());
+        let mut proof = None;
+        let mut sets = vec![];
+        let mut distinct = HashSet::new();
+        let mut used = HashSet::new();
+        let mut openings = 0;
+        let mut hashes = vec![];
+        for (idx, rec) in records.iter().enumerate().skip(1) {
+            ensure!(proof.is_none(), "data after proof");
+            match rec {
+                Record::Set { id, axioms } => {
+                    ensure!(
+                        *id == sets.len() && distinct.insert(axioms),
+                        "duplicate or out-of-order set"
+                    );
+                    ensure!(axioms.windows(2).all(|p| p[0] < p[1]), "axiom order");
+                    hashes.push(h::axiom_set(
+                        &axioms.iter().map(|v| v.digest()).collect::<Vec<_>>(),
+                    )?);
+                    sets.push(idx)
+                }
+                Record::Opening {
+                    address,
+                    info,
+                    decl,
+                    set,
+                    ..
+                }
+                | Record::Leaf {
+                    address,
+                    info,
+                    decl,
+                    set,
+                    ..
+                } => {
+                    let is_open = matches!(rec, Record::Opening { .. });
+                    ensure!(is_open == (*kind == Kind::Claim), "unexpected entry kind");
+                    let set_hash = hashes.get(*set).ok_or_eyre("undefined set")?;
+                    used.insert(*set);
+                    let core = h::core(&address.digest(), &info.digest(), set_hash);
+                    if !is_open || check_paths {
+                        check_entry(rec, decl, *address, *info, core, *after)?
+                    }
+                    if is_open {
+                        openings += 1
+                    } else {
+                        let id = layout.push(h::leaf(&core).into());
+                        layout.leaves.push((idx, id, core.into()));
+                        stack.push(id)
+                    }
+                }
+                Record::Empty {} if *kind != Kind::Claim => stack.push(layout.push(Hex::empty())),
+                Record::Base { root } if *kind == Kind::Publication => {
+                    ensure!(
+                        *root != Hex::empty() && layout.base.is_none(),
+                        "invalid base"
+                    );
+                    let id = layout.push(*root);
+                    layout.base = Some(id);
+                    stack.push(id)
+                }
+                Record::Node {} if *kind != Kind::Claim => {
+                    let right = stack.pop().ok_or_eyre("node underflow")?;
+                    let left = stack.pop().ok_or_eyre("node underflow")?;
+                    stack.push(layout.branch(left, right))
+                }
+                Record::Proof { codec, data } if *kind != Kind::List => {
+                    ensure!(codec == CODEC, "unknown proof codec");
+                    proof = Some(STANDARD.decode(data)?)
+                }
+                _ => bail!("unexpected record for {kind:?}"),
+            }
+        }
+        ensure!(sets.len() == used.len(), "unused set");
+        ensure!(proof.is_some() == (*kind != Kind::List), "missing proof");
+        match kind {
+            Kind::Claim => ensure!(openings > 0, "empty claim"),
+            _ => {
+                let root = if *kind == Kind::List {
+                    ensure!(*before == Hex::empty(), "list must start at E");
+                    layout.canonical(&stack)
+                } else {
+                    ensure!(
+                        stack.len() == 1 && !layout.leaves.is_empty(),
+                        "incomplete publication"
+                    );
+                    stack[0]
+                };
+                if let Some(id) = layout.base {
+                    ensure!(
+                        matches!(layout.nodes[id].parent, Some((parent,(0,_))) if parent==root),
+                        "base must be left child of root"
+                    )
+                }
+                ensure!(layout.nodes[root].hash == *after, "layout root mismatch")
+            }
+        }
+        Ok(Self {
+            kind: *kind,
+            before: *before,
+            after: *after,
+            records,
+            sets,
+            layout,
+            proof,
+        })
+    }
+    pub fn load(path: &Path) -> Result<Self> {
+        Self::read(BufReader::new(fs::File::open(path)?))
+            .wrap_err_with(|| format!("read {}", path.display()))
+    }
+    fn axioms(&self, id: usize) -> &[Hex] {
+        let Record::Set { axioms, .. } = &self.records[self.sets[id]] else {
+            unreachable!()
+        };
+        axioms
+    }
+    pub fn write(&self, mut out: impl Write) -> Result<()> {
+        for r in &self.records {
+            serde_json::to_writer(&mut out, r)?;
+            out.write_all(b"\n")?;
+        }
+        out.flush()?;
+        Ok(())
+    }
+    pub fn save(&self, path: &Path) -> Result<()> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let tmp = path.with_file_name(format!(
+                ".vlean-{}-{}.tmp",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            if tmp == path {
+                continue;
+            }
+            let file = match fs::File::create_new(&tmp) {
+                Ok(f) => f,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.into()),
+            };
+            let result = self
+                .write(std::io::BufWriter::new(file))
+                .and_then(|_| Ok(fs::rename(&tmp, path)?));
+            if result.is_err() {
+                let _ = fs::remove_file(tmp);
+            }
+            return result;
+        }
+    }
+}
+fn check_entry(
+    rec: &Record,
+    decl: &Declaration,
+    address: Hex,
+    info: Hex,
+    core: h::Digest,
+    after: Hex,
+) -> Result<()> {
+    ensure!(
+        interface(decl)? == (address, info),
+        "declaration preimage mismatch"
+    );
+    if let Record::Opening { path, .. } = rec {
+        let mut value = h::leaf(&core);
+        for &(dir, s) in path {
+            value = match dir {
+                0 => h::node(&value, &s.digest()),
+                1 => h::node(&s.digest(), &value),
+                _ => bail!("invalid path direction"),
+            }
+        }
+        ensure!(value == after.digest(), "opening root mismatch");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,5 +1,6 @@
 //! Address calculation from the user's kernel export. Only the selected statement's
 //! address closure is visited, so theorem proof terms need no declarations.
+use crate::wire::{interface, Declaration, Hex, Preimage};
 use eyre::{bail, ensure, eyre, OptionExt, Result};
 use serde_json::Value;
 use std::{
@@ -340,25 +341,37 @@ impl<'a> Resolver<'a> {
         Ok(addr)
     }
     fn simple(&mut self, i: usize) -> Result<h::AddrInfo> {
+        as_info(&self.simple_preimages(i)?)
+    }
+    fn simple_preimages(&mut self, i: usize) -> Result<Declaration> {
         let (kind, d) = &self.export.declarations[i];
         let name = self.export.name(num(&d["name"])?)?;
         let params = numbers(&d["levelParams"])?;
         let u = params.len() as u64;
         let mut terms = Terms::new(self, params, HashMap::new())?;
         let ty = terms.expr(num(&d["type"])?)?;
+        let pair = |a, i, extra: Option<Digest>| {
+            let mut ap = vec![name, ty];
+            ap.extend(extra);
+            let mut ip = vec![ty];
+            if a == 49 {
+                ip.extend(extra)
+            }
+            [Preimage::new(a, &[u], &ap), Preimage::new(i, &[u], &ip)]
+        };
         Ok(match kind.as_str() {
-            "thm" => h::theorem(u, &name, &ty)?,
+            "thm" => pair(50, 66, None),
             "axiom" => {
                 ensure!(d["isUnsafe"] == false, "unsafe axiom");
-                h::axiom(u, &name, &ty)?
+                pair(48, 64, None)
             }
             "def" => {
                 ensure!(d["safety"] == "safe", "unsafe or partial definition");
-                h::definition(u, &name, &ty, &terms.expr(num(&d["value"])?)?)?
+                pair(49, 65, Some(terms.expr(num(&d["value"])?)?))
             }
             "opaque" => {
                 ensure!(d["isUnsafe"] == false, "unsafe opaque");
-                h::opaque(u, &name, &ty, &terms.expr(num(&d["value"])?)?)?
+                pair(51, 67, Some(terms.expr(num(&d["value"])?)?))
             }
             "quot" => {
                 let pkg = h::quotient::package();
@@ -378,7 +391,10 @@ impl<'a> Resolver<'a> {
                     name == m.name && u == m.universes && ty == m.ty,
                     "quotient signature"
                 );
-                m.hashes
+                [
+                    Preimage::new(56, &[k as u64], &[h::quot_package(&pkg.eq)]),
+                    Preimage::new(72, &[u], &[ty]),
+                ]
             }
             _ => bail!("unsupported declaration kind"),
         })
@@ -556,16 +572,22 @@ impl Resolver<'_> {
         address: Digest,
         info: Digest,
     ) -> Result<()> {
+        self.match_preimages(spelling, address.into(), info.into())
+            .map(|_| ())
+    }
+    fn match_preimages(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {
         let names = self
             .export
             .display_names
             .get(spelling)
             .ok_or_eyre("missing publication declaration")?;
-        for name in names {
-            let result = self.interpreted(*name);
+        for &name in names {
+            let result = self.preimages(name);
             self.active.clear();
-            if result.is_ok_and(|ai| ai.address == address && ai.info == info) {
-                return Ok(());
+            if let Ok(decl) = result {
+                if interface(&decl)? == (address, info) {
+                    return Ok(decl);
+                }
             }
         }
         bail!("publication declaration interface mismatch for {spelling}")
@@ -578,19 +600,22 @@ impl Export {
 }
 impl Resolver<'_> {
     fn interpreted(&mut self, name: Digest) -> Result<h::AddrInfo> {
+        as_info(&self.preimages(name)?)
+    }
+    fn preimages(&mut self, name: Digest) -> Result<Declaration> {
         let export = self.export;
         let decl = *export
             .by_name
             .get(&name)
             .ok_or_eyre("unknown assumed declaration")?;
 
-        let Decl::Member(i, role, _, _) = decl else {
+        let Decl::Member(i, role, pos, j) = decl else {
             let Decl::Simple(i) = decl else {
                 unreachable!()
             };
-            return self.simple(i);
+            return self.simple_preimages(i);
         };
-        let address = self.address(name)?;
+        let address = Preimage::new(54, &[role, pos, j], &[self.block(i)?]);
         let d = &export.declarations[i].1;
         let group = match role {
             h::role::INDUCTIVE => "types",
@@ -616,15 +641,18 @@ impl Resolver<'_> {
         let ty = terms.expr(num(&m["type"])?)?;
         let np = num(&m["numParams"])?;
         let info = match role {
-            h::role::INDUCTIVE => h::inductive_info(
-                u,
-                np,
-                num(&m["numIndices"])?,
-                array(&m["ctors"])?.len() as u64,
-                m["isRec"].as_bool().ok_or_eyre("isRec")?,
-                &ty,
-            )?,
-            h::role::CONSTRUCTOR => h::constructor_info(u, np, num(&m["numFields"])?, &ty)?,
+            h::role::INDUCTIVE => Preimage::new(
+                68,
+                &[
+                    u,
+                    np,
+                    num(&m["numIndices"])?,
+                    array(&m["ctors"])?.len() as u64,
+                    m["isRec"].as_bool().ok_or_eyre("isRec")? as u64,
+                ],
+                &[ty],
+            ),
+            h::role::CONSTRUCTOR => Preimage::new(69, &[u, np, num(&m["numFields"])?], &[ty]),
             _ => {
                 let mut rules = vec![];
                 for rule in array(&m["rules"])? {
@@ -634,30 +662,33 @@ impl Resolver<'_> {
                         rhs: terms.expr(num(&rule["rhs"])?)?,
                     });
                 }
-                h::recursor_info(&h::RecursorInfo {
-                    u,
-                    num_params: np,
-                    num_indices: num(&m["numIndices"])?,
-                    num_motives: num(&m["numMotives"])?,
-                    num_minors: num(&m["numMinors"])?,
-                    k: m["k"].as_bool().ok_or_eyre("recursor flag")?,
-                    ty,
-                    rules,
-                })?
+                let mut payload = vec![ty];
+                for r in &rules {
+                    payload.push(h::rec_rule(r)?)
+                }
+                Preimage::new(
+                    70,
+                    &[
+                        u,
+                        np,
+                        num(&m["numIndices"])?,
+                        num(&m["numMotives"])?,
+                        num(&m["numMinors"])?,
+                        m["k"].as_bool().ok_or_eyre("recursor flag")? as u64,
+                        rules.len() as u64,
+                    ],
+                    &payload,
+                )
             }
         };
-        Ok(h::AddrInfo { address, info })
+        Ok([address, info])
     }
 }
 
 #[cfg(test)]
 mod comparison {
     use super::*;
-    use std::{
-        fs::File,
-        io::BufReader,
-        path::Path,
-    };
+    use std::{fs::File, io::BufReader, path::Path};
 
     #[test]
     #[ignore = "requires the pinned Init export"]
@@ -707,5 +738,24 @@ mod comparison {
             resolver.addresses.insert(name, actual.address);
         }
         Ok(())
+    }
+}
+
+fn as_info(decl: &Declaration) -> Result<h::AddrInfo> {
+    let (a, i) = interface(decl)?;
+    Ok(h::AddrInfo {
+        address: a.digest(),
+        info: i.digest(),
+    })
+}
+
+/// Resolves display hints against both digests, sharing dependency hashes across a publication.
+pub struct DeclarationIndex<'a>(Resolver<'a>);
+impl<'a> DeclarationIndex<'a> {
+    pub fn new(export: &'a Export) -> Self {
+        Self(Resolver::new(export))
+    }
+    pub fn opening(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {
+        self.0.match_preimages(spelling, address, info)
     }
 }
