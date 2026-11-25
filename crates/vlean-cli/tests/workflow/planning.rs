@@ -124,6 +124,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .iter()
         .all(|v| v["name"] != "baseProof" && v["name"] != "baseP"));
     aggregate_layers(&d, &publication)?;
+    fs::write(dir.join("blocked.vlean"), b"previous")?;
     let (_, err) = d.command(
         "prove",
         "PhaseA",
@@ -138,7 +139,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         ],
         1,
     )?;
-    assert!(err.contains("different") && !dir.join("blocked.vlean").exists());
+    assert!(err.contains("different") && fs::read(dir.join("blocked.vlean"))? == b"previous");
     let claim = "layer.vclaim";
     invoke(dir, &["open", "ext.vlean", "useAxiom", "-o", claim], 0)?;
     fs::write(dir.join("phase-config.json"),json!({"challenge_module":"PhaseA","solution_module":"PhaseA","theorem_names":["useAxiom"],"permitted_axioms":["baseP","baseProof"]}).to_string())?;
@@ -523,6 +524,8 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         })
     };
     let join = |a, b, c| run(&["aggregate", a, b, "--output", c, "--json"], 0);
+    let agg_args = ["aggregate", "base.vlean", "ext.vlean", "-o", "closed.vlean"];
+    kill_worker(d.dir, &agg_args, b"aggregate")?;
     join("base.vlean", "ext.vlean", "closed.vlean")?;
     let closed = rows(&d.dir.join("closed.vlean"))?;
     assert_eq!(&closed[1..closed.len() - 1], &ext[1..ext.len() - 1]);
@@ -590,12 +593,25 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         let p: Plan = serde_json::from_slice(&fs::read(d.dir.join(name).join("plan.json"))?)?;
         assert_eq!(p.nodes.last().unwrap().layer, 1);
     }
+    assert!(run(
+        &[
+            "aggregate",
+            "closed.vlean",
+            "third.vlean",
+            "-o",
+            "base.vlean"
+        ],
+        2
+    )?
+    .contains("is input"));
+    assert_eq!(fs::read(d.dir.join("base.vlean"))?, base_bytes);
     join("closed.vlean", "third.vlean", "left.vlean")?;
     join("ext.vlean", "third.vlean", "bc.vlean")?;
     let cached = fs::read_dir(d.dir.join("closed.vlean.work"))?
-        .next()
-        .unwrap()?
-        .path()
+        .filter_map(|entry| entry.ok())
+        .map(|e| e.path())
+        .find(|p| p.is_dir())
+        .unwrap()
         .join("aggregate.proof");
     let other = Document::load(&d.dir.join("bc.vlean"))?;
     for replacement in [other.proof_bytes()?, b"broken"] {
@@ -668,7 +684,26 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     save_rows(&d.dir.join("proof.vlean"), &wrong_proof)?;
     bad[0]["after"] = bad[0]["before"].clone();
     save_rows(&d.dir.join("layout.vlean"), &bad)?;
+    let mut first = rows(&d.dir.join("base.vlean"))?;
+    *first.last_mut().unwrap() = ext.last().unwrap().clone();
+    save_rows(&d.dir.join("first-proof.vlean"), &first)?;
+    first[0]["after"] = json!(Hex::empty());
+    save_rows(&d.dir.join("first-layout.vlean"), &first)?;
+    // Substitute the complete base layout and its valid after root under SECOND's proof.
+    let mut swapped = rows(&d.dir.join("base.vlean"))?;
+    swapped[0]["before"] = ext[0]["before"].clone();
+    *swapped.last_mut().unwrap() = ext.last().unwrap().clone();
+    save_rows(&d.dir.join("second-layout.vlean"), &swapped)?;
     for (a, b, reason) in [
+        ("first-proof.vlean", "ext.vlean", "root mismatch"),
+        ("first-layout.vlean", "ext.vlean", "layout root"),
+        ("base.vlean", "second-layout.vlean", "after root mismatch"),
+        (
+            "base.vlean",
+            "base.work/after.vlist",
+            "expected publication",
+        ),
+        ("base.vlean", "base.vlean", "differs"),
         ("base.vlean", "third.vlean", "differs"),
         ("ext.vlean", "base.vlean", "differs"),
         ("base.vlean", "proof.vlean", "before root mismatch"),
@@ -689,10 +724,6 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
 
 #[test]
 fn preflight_and_worker_lifetime() -> Result<()> {
-    use std::{
-        thread,
-        time::{Duration, Instant},
-    };
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
@@ -723,7 +754,7 @@ fn preflight_and_worker_lifetime() -> Result<()> {
             .contains("input")
     );
     assert!(
-        invoke_output(&dir, &["prove", "in.ndjson", "-o", "absent/out.vlean"], 1)?
+        invoke_output(&dir, &["prove", "in.ndjson", "-o", "absent/out.vlean"], 2)?
             .1
             .contains("absent")
     );
@@ -731,9 +762,43 @@ fn preflight_and_worker_lifetime() -> Result<()> {
     assert!(invoke_output(&dir, &["plan", "broken.ndjson"], 1)?
         .1
         .contains("broken.ndjson"));
+    for args in [
+        vec!["open", "in.ndjson", "baseP", "-o", "absent/out"],
+        vec!["aggregate", "in.ndjson", "in.ndjson", "-o", "absent/out"],
+    ] {
+        assert!(invoke_output(&dir, &args, 2)?.1.contains("absent"));
+    }
+    fs::create_dir(dir.join("busy"))?;
+    let lock = fs::File::create(dir.join("busy/run.lock"))?;
+    lock.lock()?;
+    assert!(invoke_output(
+        &dir,
+        &[
+            "aggregate",
+            "in.ndjson",
+            "in.ndjson",
+            "-o",
+            "unused",
+            "--work-dir",
+            "busy"
+        ],
+        1
+    )?
+    .1
+    .contains("already active"));
+    kill_worker(&dir, &["prove", "in.ndjson", "-o", "out.vlean"], b"kernel")?;
+    invoke(&dir, &["plan", "in.ndjson"], 0)?;
+    Ok(())
+}
+
+fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
     let mut parent = Command::new(env!("CARGO_BIN_EXE_vlean"))
-        .current_dir(&dir)
-        .args(["prove", "in.ndjson", "-o", "out.vlean"])
+        .current_dir(dir)
+        .args(args)
         .spawn()?;
     let deadline = Instant::now() + Duration::from_secs(120);
     let pid = loop {
@@ -742,7 +807,10 @@ fn preflight_and_worker_lifetime() -> Result<()> {
             let children = fs::read_to_string(task?.path().join("children")).unwrap_or_default();
             for pid in children.split_whitespace() {
                 let args = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-                if args.split(|&b| b == 0).any(|a| a == b"kernel") {
+                if args.split(|&b| b == 0).any(|a| a == stage)
+                    && fs::read_link(format!("/proc/{pid}/exe")).ok()
+                        == fs::read_link(format!("/proc/{}/exe", parent.id())).ok()
+                {
                     worker = Some(pid.to_owned());
                 }
             }
@@ -752,7 +820,7 @@ fn preflight_and_worker_lifetime() -> Result<()> {
         }
         ensure!(
             parent.try_wait()?.is_none() && Instant::now() < deadline,
-            "kernel worker did not start"
+            "worker for {args:?} did not start"
         );
         thread::sleep(Duration::from_millis(30));
     };
@@ -770,6 +838,5 @@ fn preflight_and_worker_lifetime() -> Result<()> {
         );
         thread::sleep(Duration::from_millis(20));
     }
-    invoke(&dir, &["plan", "in.ndjson"], 0)?;
     Ok(())
 }

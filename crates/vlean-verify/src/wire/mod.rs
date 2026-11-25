@@ -5,8 +5,8 @@ mod layers;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
-    expanded_list, expanded_list_for_output, open, open_for_output, verify, Initial, Options,
-    Premise, Selector, Verdict,
+    expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify, Initial,
+    Options, Premise, Selector, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -214,8 +214,7 @@ impl Document {
                 line.ends_with('\n') && !line.ends_with("\r\n"),
                 "invalid record terminator"
             );
-            serde_json::from_str::<crate::json::UniqueFields>(&line)?;
-            let mut record: Record = serde_json::from_str(&line)?;
+            let mut record = Self::parse_record(&line, records.len() + 1)?;
             if let Record::Proof { data, .. } = &mut record {
                 let mut check = Base64Check::default();
                 check.chunk(data.as_bytes())?;
@@ -231,6 +230,20 @@ impl Document {
             "initial must be a publication or list"
         );
         Ok(doc)
+    }
+    fn parse_record(line: &str, number: usize) -> Result<Record> {
+        serde_json::from_str::<crate::json::UniqueFields>(line)
+            .and_then(|_| serde_json::from_str(line))
+            .map_err(|error| {
+                let detail = error.to_string();
+                let reason = detail
+                    .rsplit_once(" at line ")
+                    .map_or(detail.as_str(), |(message, _)| message);
+                eyre::eyre!(
+                    "invalid record on line {number}, column {}: {reason}",
+                    error.column()
+                )
+            })
     }
     fn parse(input: &mut impl BufRead) -> Result<Self> {
         let mut records = Vec::new();
@@ -250,11 +263,7 @@ impl Document {
                 "line {}: unexpected CR before LF",
                 records.len() + 1
             );
-            let record = (|| -> Result<_> {
-                serde_json::from_str::<crate::json::UniqueFields>(&line)?;
-                Ok(serde_json::from_str::<Record>(&line)?)
-            })()
-            .wrap_err_with(|| format!("invalid record on line {}", records.len() + 1))?;
+            let record = Self::parse_record(&line, records.len() + 1)?;
             records.push(record)
         }
         Self::from_records(records)

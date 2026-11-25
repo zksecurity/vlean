@@ -439,8 +439,14 @@ fn layout_records(
     Ok(records)
 }
 
-/// Compose adjacent wire publications without expanding their referenced subtrees.
-pub fn aggregate(first: &Path, second: &Path, work: &Path) -> Result<vlean_verify::wire::Document> {
+/// Compose adjacent wire publications and protect the layouts retained by the result.
+pub fn aggregate(
+    first: &Path,
+    second: &Path,
+    work: &Path,
+    bases: &[std::path::PathBuf],
+    output: &Path,
+) -> Result<vlean_verify::wire::Document> {
     use sha2::{Digest as _, Sha256};
     use vlean_verify::wire::{Document, Kind, Record};
     let load = |path: &Path| -> Result<Document> {
@@ -453,6 +459,7 @@ pub fn aggregate(first: &Path, second: &Path, work: &Path) -> Result<vlean_verif
         );
         Ok(doc)
     };
+    let _lock = crate::pipeline::lock_run(work)?;
     let a = load(first)?;
     let b = load(second)?;
     ensure!(
@@ -463,6 +470,12 @@ pub fn aggregate(first: &Path, second: &Path, work: &Path) -> Result<vlean_verif
         second.display(),
         b.before
     );
+    let sources: Vec<_> = bases
+        .iter()
+        .cloned()
+        .chain(std::iter::once(first.to_owned()))
+        .collect();
+    let b = vlean_verify::wire::protect_bases(second, b, &sources, output)?;
     crate::Budget {
         rows: 1,
         memory_mib: 10240,
@@ -480,8 +493,7 @@ pub fn aggregate(first: &Path, second: &Path, work: &Path) -> Result<vlean_verif
         hash.update(Sha256::digest(doc.proof_bytes()?));
     }
     let run = work.join(format!("{:x}", hash.finalize()));
-    let _lock =
-        crate::pipeline::lock_run(&run).wrap_err_with(|| format!("lock {}", run.display()))?;
+    fs::create_dir_all(&run)?;
     let result = run.join("aggregate.proof");
     let assemble = || -> Result<Document> {
         let mut records = b.records().to_vec();

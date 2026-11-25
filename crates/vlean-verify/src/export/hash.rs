@@ -159,7 +159,9 @@ impl Resolver<'_> {
                 done.insert(i);
                 continue;
             }
-            let (deps, known) = self.proof_dependencies(i)?;
+            let (deps, known) = self.proof_dependencies(i).wrap_err_with(|| {
+                format!("declaration on export line {}", e.declaration_lines[i])
+            })?;
             complete &= known;
             if e.declarations[i].0 == "axiom" {
                 match self.address(name) {
@@ -376,8 +378,8 @@ mod tests {
                 .hash(&"test".parse()?)
                 .err()
                 .unwrap()
-                .to_string()
-                .contains("cyclic"));
+                .chain()
+                .any(|error| error.to_string().contains("cyclic")));
         }
         Ok(())
     }
@@ -399,14 +401,12 @@ mod tests {
 {{"thm":{{"name":2,"type":{ty_b},"value":2,"levelParams":[]}}}}"#
             );
             let export = Export::read(text.as_bytes())?;
-            assert_eq!(
-                DeclarationIndex::new(&export)
-                    .hash(&"A".parse()?)
-                    .err()
-                    .unwrap()
-                    .to_string(),
-                expected
-            );
+            assert!(DeclarationIndex::new(&export)
+                .hash(&"A".parse()?)
+                .err()
+                .unwrap()
+                .chain()
+                .any(|error| error.to_string().contains(expected)));
         }
         Ok(())
     }
@@ -490,7 +490,8 @@ mod tests {
             .err()
             .unwrap();
         assert!(
-            err.to_string().contains("expected unsigned integer"),
+            format!("{err:#}").contains("expected unsigned integer")
+                && err.to_string().contains("export line"),
             "{err}"
         );
         Ok(())

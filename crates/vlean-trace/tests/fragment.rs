@@ -635,7 +635,6 @@ fn report_preserves_kernel_rejection_and_declaration_order() {
     assert_eq!(report.declarations[0].name, "P");
     assert_eq!(report.declarations[0].status, Status::Candidate);
     assert_eq!(report.declarations[1].status, Status::Rejected);
-
 }
 
 #[test]

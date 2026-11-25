@@ -2,7 +2,7 @@
 //! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
 use crate::wire::{interface, Declaration, Hex, Preimage};
-use eyre::{bail, ensure, eyre, OptionExt, Result};
+use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use hash::Missing;
 pub use hash::{DeclarationHash, ExportName};
 use serde_json::Value;
@@ -127,6 +127,7 @@ pub struct Export {
     levels: Table,
     expressions: Table,
     declarations: Vec<(String, Value)>,
+    declaration_lines: Vec<usize>,
     by_name: HashMap<Digest, Decl>,
     display_names: HashMap<String, Vec<Digest>>,
 }
@@ -270,6 +271,7 @@ impl Export {
                         } else {
                             s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
                         }
+                        s.declaration_lines.push(line_num + 1);
                         s.declarations.push((key.into(), v.clone()));
                     }
                 }
@@ -373,7 +375,12 @@ impl<'a> Resolver<'a> {
                     .and_then(|b| Ok(h::member_address(&b, r, k, j)?)),
             };
             let deps = self.pending.take().unwrap();
-            let addr = value?;
+            let addr = value.wrap_err_with(|| {
+                format!(
+                    "declaration on export line {}",
+                    self.export.declaration_lines[i]
+                )
+            })?;
             if deps.is_empty() {
                 self.addresses.insert(n, addr);
                 active.remove(&i);
@@ -551,7 +558,7 @@ impl<'a, 'e> Terms<'a, 'e> {
                         .export
                         .levels
                         .get(&id)
-                        .ok_or_eyre("unknown level")?,
+                        .ok_or_else(|| eyre!("unknown level {id}"))?,
                 )?,
             };
             let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
@@ -723,6 +730,14 @@ impl Resolver<'_> {
             .get(&name)
             .ok_or_eyre("unknown declaration name")?;
 
+        let i = match decl {
+            Decl::Simple(i) | Decl::Member(i, ..) => i,
+        };
+        self.decl_preimages(name, decl)
+            .wrap_err_with(|| format!("declaration on export line {}", export.declaration_lines[i]))
+    }
+    fn decl_preimages(&mut self, name: Digest, decl: Decl) -> Result<Declaration> {
+        let export = self.export;
         let Decl::Member(i, role, pos, j) = decl else {
             let Decl::Simple(i) = decl else {
                 unreachable!()

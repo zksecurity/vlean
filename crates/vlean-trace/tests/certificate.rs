@@ -236,7 +236,13 @@ fn selected_certificate_round_trips_through_bincode() {
     let cert = emit_selected(env, ds, boundary, &["idProof".into()]).unwrap();
     let mut bytes = Vec::new();
     cert.write(&mut bytes, Format::Bincode).unwrap();
-    assert_eq!(Certificate::read(bytes.as_slice(), Format::Bincode, 100_000_000).unwrap().exports.len(), 1);
+    assert_eq!(
+        Certificate::read(bytes.as_slice(), Format::Bincode, 100_000_000)
+            .unwrap()
+            .exports
+            .len(),
+        1
+    );
 }
 
 #[test]

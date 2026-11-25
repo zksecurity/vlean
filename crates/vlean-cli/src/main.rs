@@ -292,36 +292,38 @@ fn main() -> ExitCode {
         }
     }
 }
+fn check_output(output: &Path) -> Result<()> {
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    eyre::ensure!(
+        parent.is_dir() && !output.is_dir(),
+        "expected an output file in an existing directory: {output:?}"
+    );
+    // Probe creation as the effective user before spending time proving.
+    for seq in 0u64.. {
+        let tmp = parent.join(format!(".vlean-probe-{}-{seq}", std::process::id()));
+        if tmp == output {
+            continue;
+        }
+        match std::fs::File::create_new(&tmp) {
+            Ok(_file) => {
+                std::fs::remove_file(tmp)?;
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e).wrap_err_with(|| format!("probe output directory {parent:?}")),
+        }
+    }
+    Ok(())
+}
 fn run(cli: Cli) -> Result<()> {
     if let Command::Open { output, .. }
     | Command::Prove { output, .. }
     | Command::Aggregate { output, .. } = &cli.command
     {
-        let parent = output
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        eyre::ensure!(
-            parent.is_dir() && !output.is_dir(),
-            "expected an output file in an existing directory: {output:?}"
-        );
-        // Probe creation as the effective user before spending time proving.
-        for seq in 0u64.. {
-            let tmp = parent.join(format!(".vlean-probe-{}-{seq}", std::process::id()));
-            if tmp == *output {
-                continue;
-            }
-            match std::fs::File::create_new(&tmp) {
-                Ok(_file) => {
-                    std::fs::remove_file(tmp)?;
-                    break;
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => {
-                    return Err(e).wrap_err_with(|| format!("probe output directory {parent:?}"))
-                }
-            }
-        }
+        check_output(output).wrap_err(vlean_cli::StartupError)?;
     }
     match cli.command {
         Command::Comparator {
@@ -361,7 +363,7 @@ fn run(cli: Cli) -> Result<()> {
             second,
             output,
             work_dir,
-            ..
+            base,
         } => {
             let work = work_dir.unwrap_or_else(|| {
                 let mut path = output.as_os_str().to_owned();
@@ -369,7 +371,7 @@ fn run(cli: Cli) -> Result<()> {
                 path.into()
             });
             written(
-                vlean_plan::publication::aggregate(&first, &second, &work)?,
+                vlean_plan::publication::aggregate(&first, &second, &work, &base, &output)?,
                 &output,
                 cli.json,
             )?;

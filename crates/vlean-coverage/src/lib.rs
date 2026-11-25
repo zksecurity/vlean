@@ -498,10 +498,23 @@ mod tests {
         assert_eq!(selected.len(), names.len());
         change(&mut scan, selected[0]);
         let mut observations = Vec::new();
-        scan.measure(&mut 0, selected.into_iter().map(Ok), &mut observations,
-            MeasureOptions {max_rows: cap, keep: None, air: false, native_only: false}).unwrap();
-        observations.lines().map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap())
-            .filter(|row| row.get("class").is_some()).collect()
+        scan.measure(
+            &mut 0,
+            selected.into_iter().map(Ok),
+            &mut observations,
+            MeasureOptions {
+                max_rows: cap,
+                keep: None,
+                air: false,
+                native_only: false,
+            },
+        )
+        .unwrap();
+        observations
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap())
+            .filter(|row| row.get("class").is_some())
+            .collect()
     }
 
     #[test]

@@ -2436,7 +2436,7 @@ vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [-
 All commands accept `--json`. With this flag the result is one UTF-8 JSON object followed by LF on stdout.
 Otherwise stdout carries the human result. Progress, child process output and diagnostics go to stderr. Exit 0
 means success, 1 means a rejected input, failed check or failed operation, 2 means bad invocation or inability
-to start (including an explicitly named input path that cannot be opened, or a missing tool). Missing or invalid
+to start (including an unreadable explicit input, an unusable output path, or a missing tool). Missing or invalid
 data discovered during checking, including an unresolved base or an absent required initial set, exits 1. Failed
 verification prints only `Result: rejected` or `{"result":"rejected"}` on stdout and the reason on stderr. Other
 failures leave stdout empty except for a completed planning report or comparator verdict. File-producing
@@ -2587,7 +2587,7 @@ name.
 layout, and requires FIRST.after = SECOND.before. Apply unary empty-path Replace lifts to the lower layer until
 child layer flags match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
 SECOND.after before writing it. Copy SECOND's after layout, including its base reference, with the composed proof and new
-before root. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
+before root. Resolve its retained base chain using `--base` files, FIRST and then siblings, and reject an output that aliases any resolved layer. Lock the work directory before reading either publication. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
 the file. General subtree embedding and user-directed rearrangement are outside version 1. Internal pruning of
 split batches follows section 8.14.
 
@@ -2601,18 +2601,18 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
 
 #### What verification establishes
 
-1. Parse the claim, supplied initial data and options under the format rules.
-2. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
-   layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
-   Match both authenticated public roots to the header.
-3. For E accept the empty accumulator. If an initial file was supplied require its fully expanded root to equal
+1. Parse the claim, supplied initial data and options under the format rules. For each opening check the declaration preimages, hash its sorted axiom list, core and leaf, and fold its directed path to the declared after root.
+2. For E accept the empty accumulator. If an initial file was supplied require its fully expanded root to equal
    E as well. For P ≠ E require `--initial` naming a publication or list. Expand and hash every initial leaf
    occurrence, set and branch, compare the result to P and retain all premises. A missing file argument, opaque
    subtree or mismatch rejects. An initial publication supplies trusted interfaces and bounds even when it
    carries a proof. The verifier checks the committed digests without interpreting initial leaves against an
    export. Their meaning is whatever the consumer established, for example by independently running `vlean hash`.
-4. For each opening check the declaration preimages, hash its sorted axiom list, core and leaf, then fold its
-   directed path to authenticated R. Require every requested `--address` among these openings. When any
+3. In strict mode, audit the complete publication against the supplied export as described below.
+4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
+   layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
+   Match both authenticated public roots to the header.
+5. Require every requested `--address` among these openings. When any
    `--allow-axiom` is given, every opening's bound must be a subset of the supplied addresses. `--no-axioms`
    selects an explicitly empty allowlist and conflicts with `--allow-axiom`. Without either option report the
    bounds unfiltered.

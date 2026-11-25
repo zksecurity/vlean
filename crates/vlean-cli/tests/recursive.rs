@@ -165,7 +165,21 @@ fn verify_and_resume_phase_a() -> Result<()> {
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let p = Path::new;
     let publication = run.join("phase.vlean");
-    let prove = || cli(binary, &[p("prove"), &input, p("--work-dir"), &run, p("--rows"), p("65"), p("-o"), &publication]);
+    let prove = || {
+        cli(
+            binary,
+            &[
+                p("prove"),
+                &input,
+                p("--work-dir"),
+                &run,
+                p("--rows"),
+                p("65"),
+                p("-o"),
+                &publication,
+            ],
+        )
+    };
     prove()?;
     let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
     let readproof = || fs::read(run.join("final.proof"));
@@ -346,15 +360,38 @@ fn judgment_split_e2e() -> Result<()> {
     let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
     let p = Path::new;
     let publication = run.join("split.vlean");
-    let args = [p("prove"), &input, p("--work-dir"), &run, p("--rows"), p("12"), p("-o"), &publication];
+    let args = [
+        p("prove"),
+        &input,
+        p("--work-dir"),
+        &run,
+        p("--rows"),
+        p("12"),
+        p("-o"),
+        &publication,
+    ];
     // Interrupt the production pipeline immediately after certificate zero.
     let wrapper = run.join("systemd-run");
-    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = certificate:1 ]; then exit 75; fi\nexec /usr/bin/systemd-run \"$@\"\n")?;
+    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = certificate:1 ]; then exit 75; fi\nexec \"$SYSTEMD_RUN\" \"$@\"\n")?;
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
     let path = std::env::var_os("PATH").unwrap();
-    let path = std::env::join_paths(std::iter::once(run.clone()).chain(std::env::split_paths(&path)))?;
-    let interrupted = Command::new(bin).args(args).env("PATH", path).output()?;
-    ensure!(!interrupted.status.success() && String::from_utf8_lossy(&interrupted.stderr).contains("certificate worker 1"), "unexpected interruption: {}", String::from_utf8_lossy(&interrupted.stderr));
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("systemd-run"))
+        .find(|p| p.is_file())
+        .expect("systemd-run on PATH");
+    let path =
+        std::env::join_paths(std::iter::once(run.clone()).chain(std::env::split_paths(&path)))?;
+    let interrupted = Command::new(bin)
+        .args(args)
+        .env("PATH", path)
+        .env("SYSTEMD_RUN", real)
+        .output()?;
+    ensure!(
+        !interrupted.status.success()
+            && String::from_utf8_lossy(&interrupted.stderr).contains("certificate worker 1"),
+        "unexpected interruption: {}",
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
     let plan: Plan = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
     ensure!(
         plan.pieces.len() > 1 && plan.prunes.len() == 1,

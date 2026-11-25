@@ -136,6 +136,19 @@ impl<'a> LayerChain<'a> {
         Ok(())
     }
 }
+/// Resolve the retained layouts before a publication replaces an existing file.
+pub fn protect_bases(
+    path: &Path,
+    doc: Document,
+    bases: &[PathBuf],
+    output: &Path,
+) -> Result<Document> {
+    let mut chain = LayerChain::new(path, doc, bases);
+    chain.layout_only = true;
+    chain.output = Some(output);
+    while chain.extend()? {}
+    Ok(chain.layers.swap_remove(0).1)
+}
 /// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
 pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
     expanded_list_for_output(path, bases, None)

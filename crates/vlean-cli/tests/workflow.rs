@@ -474,7 +474,7 @@ fn phase_a_claims() -> Result<()> {
     )?;
     assert!(warn.contains("invalid-base"));
     let mut decoy = rows(&dir.join("base.vlean"))?;
-    decoy[1] = json!({"k":"node"});
+    decoy[1] = json!({"k":"unknown"});
     save_rows(&dir.join("invalid-base"), &decoy)?;
     fs::copy(dir.join("invalid-base"), dir.join("00-decoy.vlean"))?;
     let (_, warn) = invoke_output(
@@ -490,7 +490,12 @@ fn phase_a_claims() -> Result<()> {
         ],
         0,
     )?;
-    assert!(warn.contains("warning") && warn.contains("invalid-base"));
+    assert!(
+        warn.contains("warning")
+            && warn.contains("invalid-base")
+            && warn.contains("line 2, column")
+            && !warn.contains("at line 1 column")
+    );
     let id = "idProof.vclaim";
     cli(&["verify", id], 1)?;
     let result = cli(
