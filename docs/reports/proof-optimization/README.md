@@ -1,6 +1,6 @@
 # Proving performance
 
-Run these commands from the repository root. The measurements use the pinned release toolchain, debug information disabled, 16 Rayon threads and an AMD EPYC Rome with AVX2 on Linux. GNU time records elapsed seconds, maximum RSS in KiB, user seconds and system seconds. The pipeline total is the sum of plan, scheduler and independent verification wall times. Runs use fresh directories. K and the scheduler workers run in systemd scopes with cgroup v2 memory accounting.
+Run these commands from the repository root. The measurements use the pinned release toolchain, debug information disabled, 16 Rayon threads and an AMD EPYC Rome with AVX2 on Linux. GNU time records elapsed seconds, maximum RSS in KiB, user seconds and system seconds. The final native and portable measurements are in the [end-to-end comparison](#end-to-end-comparison). The pipeline total is the sum of plan, scheduler and independent verification wall times. Runs use fresh directories. K and the scheduler workers run in systemd scopes with cgroup v2 memory accounting.
 
 ```bash
 s=docs/reports/proof-optimization
@@ -21,6 +21,8 @@ Set `VLEAN_INPUTS` to the directory containing the pinned `c3-native-init.ndjson
 |---|---:|---:|---:|---:|
 | Earlier engineer’s measurement (see below), 79c9f3f | 28.44, 28.50 | 3,687,192–3,689,204 | 15.66 | 118.13 |
 | 0. Fresh generic, 79c9f3f | 27.39, 27.34 | 3,687,800, 3,687,736 | 15.38, 15.56 | 122.00, 113.95 |
+| Final 1ba1153, generic + THP | 20.63, 20.72, 21.06 | 2,304,192 | 12.93, 13.34, 13.07 | 96.25, 95.34, 93.63 |
+| Final 1ba1153, native + THP | 7.77, 7.69, 8.07 | 2,306,232 | 10.88, 11.22, 11.40 | 37.63, 37.51, 36.82 |
 
 Use `python3 "$s/results.py" target/bench/generic-{unit,phase}-{1,2}` to summarize the runs. Machine RSS and systemd scope peaks use different accounting. The pipeline's `run.log` records each worker's cgroup peak in bytes.
 
@@ -148,7 +150,9 @@ byte for byte. Both sets of PhaseA files matched the generic baseline with
 The recorder and planner feed one decoded line to both the importer and the kernel environment.
 For ordinary multi-batch plans a single bounded worker reuses the source and publishes each
 certificate atomically. Its first batch time includes loading the source. Its per-batch cgroup
-peaks are cumulative within that scope.
+peaks are cumulative within that scope. On any shared failure the scheduler retries each batch
+in a fresh process. Each retry reloads the export and validates its source and any published
+certificate. A failing isolated worker reports the batch and its recovery command.
 
 The bounded planner worker has a larger memory trade-off than the standalone recorder.
 On the full pinned export with an existing G8 extension certificate, validation took
@@ -276,7 +280,7 @@ transparent huge pages enabled for advised mappings, this asks malloc to use
 default off. An existing setting is passed through. Proof verification is independent
 of this allocation hint.
 
-If the shared ordinary certificate worker fails, fresh per-batch scopes validate the published prefix and resume recording. A failing isolated worker reports its batch-specific recovery command.
+
 
 ## Canonical kernel traces
 
@@ -298,7 +302,7 @@ under `set -o pipefail`. The example writes generation time and commitments to s
 Join proofs have two independent sources of byte variation with fixed child files.
 The pinned OpenVM recursion EqBits witness generator traverses a randomly seeded
 map of evaluations when writing its main trace (`df4e8c5:crates/recursion/src/stacking/eq_bits/trace.rs`,
-lines 41 and 121–126). The production duplex sponge also grinds with Rayon's
+lines 41 and 121–127). The production duplex sponge also grinds with Rayon's
 `find_any` in `a6b4761:crates/stark-backend/src/transcript/traits.rs`, lines 74–88.
 Any valid nonce can win, enters the proof and affects subsequent challenges.
 Both mechanisms live in dependencies. Independent verification and replay
@@ -373,3 +377,31 @@ statement, and atomic rename always publishes a complete proof.
 | C | `0798fc1` incremental counts, `51c0ffb` DAG pruning, `ee588af` padding, `57fd48f` FxHash, `eeacfe8` parallel table work. Rejected trials are `2a1ccfc` (deferred writes) and `0cef75c` (reusable keys). | Edited preexisting tables trigger a full recount. Pruning uses the backend DAG's topological order. Exact field sums and sorted request extraction permit parallel counts while provider assignment preserves first-eligible order. [Implementation and timing review](../reviews/proof-optimization-step3-c.md). |
 | D | `9bcf70d` adds opt-in bounded pairs, validation and a failure-drain test. | The run lock, individual hard limits, aggregate hard limit, dependency barriers and final verification were checked. The live limit observation corrects an expired slice sample. [Scheduler review](../reviews/proof-optimization-step3-d.md). |
 | E | `1ba1153` adds optional trace timing to the pipeline benchmark. | The final measurements use this production source. Later reporting commits change documentation only. |
+
+## End-to-end comparison
+
+| Source and configuration | 3679 proof wall s | 3679 maximum KiB | PhaseA two batches wall s | PhaseA maximum KiB |
+|---|---|---:|---|---:|
+| Original 79c9f3f, generic | 27.39, 27.34 | 3,687,800 | 122.00, 113.95 | 4,202,096 |
+| Step 1 398f744, generic (independent verification) | 29.70, 29.85 | 3,644,660 | 119.38, 117.89 | 4,179,056 |
+| Step 1 398f744, native (independent verification) | 14.30, 14.67 | 3,639,976 | 54.11, 54.20 | 4,175,676 |
+| Step 2 ecd4b02, native | 11.65, 11.32 | 2,285,044 | 45.48, 44.57 | 4,219,988 |
+| Step 3 1ba1153, generic + THP | 20.63, 20.72, 21.06 | 2,304,192 | 96.25, 95.34, 93.63 | 4,200,716 |
+| Step 3 1ba1153, native + THP | 7.77, 7.69, 8.07 | 2,306,232 | 37.63, 37.51, 36.82 | 4,185,520 |
+
+The final harness used three fresh `unit.sh` and `phase.sh` runs per build and one `prove.sh` run for 3949 per build. The native build used the repository default and the generic build used `RUSTFLAGS=''` in a separate target directory. Both used the default allocation hint. PhaseA trace time sums its two fresh kernel workers. Wall time includes independent verification. RSS for a publication is the largest per-process high-water mark.
+
+| Final build / workload | Wall s | Trace generation s | Peak RSS KiB by run |
+|---|---|---|---|
+| native / 3679 K | 7.77, 7.69, 8.07 | 0.624, 0.593, 0.624 | 2,306,232, 2,302,560, 2,303,252 |
+| native / 3679 record | 10.88, 11.22, 11.40 | — | 707,304, 708,252, 706,188 |
+| native / PhaseA | 37.63, 37.51, 36.82 | 0.016, 0.015, 0.017 | 4,185,520, 4,179,264, 4,181,912 |
+| native / 3949 K | 26.43 | 3.606 | 7,958,896 |
+| generic / 3679 K | 20.63, 20.72, 21.06 | 0.625, 0.644, 0.642 | 2,304,192, 2,303,368, 2,304,048 |
+| generic / 3679 record | 12.93, 13.34, 13.07 | — | 710,076, 713,964, 712,244 |
+| generic / PhaseA | 96.25, 95.34, 93.63 | 0.016, 0.017, 0.017 | 4,182,636, 4,176,692, 4,200,716 |
+| generic / 3949 K | 40.37 | 3.725 | 7,970,304 |
+
+All six new 3679 recordings matched the retained SHA-256, and all PhaseA certificates and independent verifier outputs matched the plain A3 run byte for byte. All 3949 and 3679 proofs verified against both replayed public commitments. Full-trace hashes and commitments on both units and both PhaseA batches also matched the canonical baseline at 1, 8 and 16 threads.
+
+

@@ -7706,6 +7706,31 @@ malloc allocations on systems that support `MADV_HUGEPAGE`. Set `GLIBC_TUNABLES=
 to disable the hint. The planner preserves any value the caller supplies.
 See the three interleaved runs per workload in the [benchmark report](docs/reports/proof-optimization/README.md#worker-allocation-policy).
 
+#### End-to-end comparison
+
+| Source and configuration | 3679 proof wall s | 3679 maximum KiB | PhaseA two batches wall s | PhaseA maximum KiB |
+|---|---|---:|---|---:|
+| Original 79c9f3f, generic | 27.39, 27.34 | 3,687,800 | 122.00, 113.95 | 4,202,096 |
+| Step 1 398f744, generic (independent verification) | 29.70, 29.85 | 3,644,660 | 119.38, 117.89 | 4,179,056 |
+| Step 1 398f744, native (independent verification) | 14.30, 14.67 | 3,639,976 | 54.11, 54.20 | 4,175,676 |
+| Step 2 ecd4b02, native | 11.65, 11.32 | 2,285,044 | 45.48, 44.57 | 4,219,988 |
+| Step 3 1ba1153, generic + THP | 20.63, 20.72, 21.06 | 2,304,192 | 96.25, 95.34, 93.63 | 4,200,716 |
+| Step 3 1ba1153, native + THP | 7.77, 7.69, 8.07 | 2,306,232 | 37.63, 37.51, 36.82 | 4,185,520 |
+
+Both final profiles used the glibc allocation hint on this host. The PhaseA trace column sums its two kernel workers per publication.
+
+| Final build / workload | Wall s | Trace generation s | Peak RSS KiB by run |
+|---|---|---|---|
+| native / 3679 K | 7.77, 7.69, 8.07 | 0.624, 0.593, 0.624 | 2,306,232, 2,302,560, 2,303,252 |
+| native / 3679 record | 10.88, 11.22, 11.40 | — | 707,304, 708,252, 706,188 |
+| native / PhaseA | 37.63, 37.51, 36.82 | 0.016, 0.015, 0.017 | 4,185,520, 4,179,264, 4,181,912 |
+| native / 3949 K | 26.43 | 3.606 | 7,958,896 |
+| generic / 3679 K | 20.63, 20.72, 21.06 | 0.625, 0.644, 0.642 | 2,304,192, 2,303,368, 2,304,048 |
+| generic / 3679 record | 12.93, 13.34, 13.07 | — | 710,076, 713,964, 712,244 |
+| generic / PhaseA | 96.25, 95.34, 93.63 | 0.016, 0.017, 0.017 | 4,182,636, 4,176,692, 4,200,716 |
+| generic / 3949 K | 40.37 | 3.725 | 7,970,304 |
+
+
 ## 11. Witness generation
 
 ```
