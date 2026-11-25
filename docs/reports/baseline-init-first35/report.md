@@ -65,9 +65,9 @@ Replayed rule rows per batch range from 11 to 699, with 6,629 in total. Every K 
 
 ```sh
 cd /root/vlean; B=docs/reports/baseline-init-first35; . $B/cov.sh   # COV = 15 x --coverage <scan>/units.ndjson
-$B/bin/vlean-plan estimate target/c3-native-init.ndjson $B/est/s135k-first35 --strict --rows 135000 --first 35 $COV
+$B/bin/vlean-plan estimate target/c3-native-init.ndjson $B/est/s135k-first35 --strict --rows 135000 --chunk-rows 0 --first 35 $COV
 systemd-run --scope -q -p MemoryMax=24G -p MemorySwapMax=0 /usr/bin/time -f "%e %M %U %S" \
-  $B/bin/vlean-plan plan target/c3-native-init.ndjson $B/run --strict --rows 135000 --first 35 $COV
+  $B/bin/vlean-plan plan target/c3-native-init.ndjson $B/run --strict --rows 135000 --chunk-rows 0 --first 35 $COV
 systemd-run --scope -q --unit=vlean-baseline-run -p MemoryMax=24G -p MemorySwapMax=0 /usr/bin/time -f "%e %M %U %S" \
   $B/bin/vlean-plan run target/c3-native-init.ndjson $B/run      # wrapper: $B/logs/run.sh
 ```

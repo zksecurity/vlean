@@ -361,7 +361,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
     Ok(())
 }
 fn main() -> Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("plan") {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("plan")) {
         let workers = match std::env::var("VLEAN_PLAN_WORKERS") {
             Ok(value) => WorkerLimit {
                 requested: value

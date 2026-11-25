@@ -79,7 +79,12 @@ fn finish_planner(mut child: Child) -> Result<Output> {
         let start = Instant::now();
         let status = loop {
             match child.try_wait() {
-                Ok(Some(status)) => break Ok(status),
+                Ok(Some(status)) => {
+                    // Descendants must not keep capture pipes open if the
+                    // planner has exited unexpectedly.
+                    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+                    break Ok(status);
+                }
                 Ok(None) if start.elapsed() < PLAN_DEADLINE => {
                     std::thread::sleep(Duration::from_millis(10));
                 }

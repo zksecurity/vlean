@@ -140,10 +140,10 @@ for scan in init-full raised-budget-coverage probes coverage; do
 done
 for count in 35 3450; do
   run="target/s2-reproduce/init-$count"
-  target/release/vlean-plan plan "$input" "$run" --strict --first "$count" "${coverage[@]}"
+  target/release/vlean-plan plan "$input" "$run" --strict --chunk-rows 0 --first "$count" "${coverage[@]}"
   target/release/vlean-plan run "$input" "$run"
 done
-target/release/vlean-plan estimate "$input" target/s2-reproduce/estimate --strict "${coverage[@]}"
+target/release/vlean-plan estimate "$input" target/s2-reproduce/estimate --strict --chunk-rows 0 "${coverage[@]}"
 pub=docs/reports/greedy-init-s2/theorems
 for theorem in Nat.add_assoc Array.ext Bool.and_assoc; do
   target/release/vlean-verify "$input" "$pub/$theorem.policy.json" \
