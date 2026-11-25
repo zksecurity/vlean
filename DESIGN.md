@@ -2557,7 +2557,7 @@ original base and prove the remainder. Successful partial publication exits 0 an
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
 limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
-Budgets are positive. Memory below the fixed K floor or above physical memory is a startup error (2). Lock the work directory during updates. Bind the plan and recording cache to the export
+Budgets are positive. Memory below the fixed K floor (1807 MiB, before declaration-specific work) or above physical memory is a startup error (2). Lock the work directory during updates. Bind the plan and recording cache to the export
 content, base tree, budgets and software/key versions. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
 internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded

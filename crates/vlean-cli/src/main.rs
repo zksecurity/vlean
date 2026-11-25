@@ -27,7 +27,7 @@ enum Command {
         /// Claim containing an opening for each configured theorem.
         #[arg(long)]
         claim: PathBuf,
-        /// Lake comparator configuration: challenge_module, solution_module, theorem_names and permitted_axioms.
+        /// Lake comparator configuration for the current project directory: challenge_module, solution_module, theorem_names and permitted_axioms.
         #[arg(long, default_value = "comparator.json", value_name = "FILE")]
         config: PathBuf,
         /// Trust this export as the challenge instead of building the project.

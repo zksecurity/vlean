@@ -22,7 +22,12 @@ impl std::fmt::Display for BudgetLimit {
 impl std::error::Error for BudgetLimit {}
 
 fn declaration_refusal(error: &eyre::Report) -> bool {
-    error.is::<BudgetLimit>() || error.is::<vlean_trace::tc::KernelError>()
+    // Recording already checked this declaration. Only identified unsupported
+    // rules may fail again during emission; an emitter invariant aborts the run.
+    error.is::<BudgetLimit>()
+        || error
+            .downcast_ref::<vlean_trace::tc::KernelError>()
+            .is_some_and(|e| e.refusal().uncovered())
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -1209,6 +1214,10 @@ mod tests {
         })
         .unwrap_err();
         assert!(!declaration_refusal(&err));
+        let emitter_error = eyre!(vlean_trace::tc::KernelError::operational(
+            "missing source parameter scope".into()
+        ));
+        assert!(!declaration_refusal(&emitter_error));
         assert_eq!(calls, 1);
     }
 

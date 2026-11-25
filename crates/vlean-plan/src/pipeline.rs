@@ -636,6 +636,29 @@ pub fn attach_worker() -> Result<()> {
     Ok(())
 }
 
+// Relay live diagnostics and retain only their tail for a durable unit refusal.
+fn relay_diagnostics(reader: impl std::io::Read, mut output: impl Write) -> Result<String> {
+    use std::io::BufRead;
+    let mut reader = BufReader::new(reader);
+    const LIMIT: usize = 4096;
+    let mut tail = std::collections::VecDeque::with_capacity(LIMIT);
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            break;
+        }
+        output.write_all(chunk)?;
+        let suffix = &chunk[chunk.len().saturating_sub(LIMIT)..];
+        tail.drain(..(tail.len() + suffix.len()).saturating_sub(LIMIT));
+        tail.extend(suffix);
+        let count = chunk.len();
+        reader.consume(count);
+    }
+    Ok(String::from_utf8_lossy(tail.make_contiguous())
+        .trim_end()
+        .to_string())
+}
+
 pub(crate) fn scoped(
     bin: &Path,
     input: &Path,
@@ -667,14 +690,12 @@ pub(crate) fn scoped(
             std::process::Stdio::inherit()
         });
     let (status, diagnostic) = if kind == "kernel" {
-        let result = cmd
+        let mut child = cmd
             .stderr(std::process::Stdio::piped())
             .spawn()
-            .wrap_err(WorkerStartup)?
-            .wait_with_output()?;
-        let message = String::from_utf8_lossy(&result.stderr).into_owned();
-        eprint!("{message}");
-        (result.status, message)
+            .wrap_err(WorkerStartup)?;
+        let log = relay_diagnostics(child.stderr.take().unwrap(), std::io::stderr().lock());
+        (child.wait()?, log?)
     } else {
         (cmd.status().wrap_err(WorkerStartup)?, String::new())
     };
@@ -771,6 +792,15 @@ mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
 
+    #[test]
+    fn kernel_log_is_relayed_but_only_the_tail_is_saved() -> Result<()> {
+        let log = "first line\n".repeat(2000) + "trace rejection";
+        let mut out = vec![];
+        let tail = relay_diagnostics(log.as_bytes(), &mut out)?;
+        assert_eq!(out, log.as_bytes());
+        assert!(tail.ends_with("trace rejection") && tail.len() <= 4096);
+        Ok(())
+    }
     #[test]
     fn kernel_trace_rejection_and_memory_preflight_are_distinct() -> Result<()> {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");

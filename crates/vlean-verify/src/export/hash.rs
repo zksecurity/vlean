@@ -223,12 +223,17 @@ impl Export {
         Ok(self.axiom(name.digest)?.into())
     }
     pub fn axiom_label(&self, address: Hex) -> Option<String> {
-        self.display_names.iter().find_map(|(label, names)| {
-            names
-                .iter()
-                .any(|&n| self.is_axiom(n) && self.axiom(n).ok() == Some(address.digest()))
-                .then(|| label.clone())
-        })
+        let mut resolver = Resolver::new(self);
+        self.display_names
+            .iter()
+            .filter(|(_, names)| {
+                names.iter().any(|&n| {
+                    self.is_axiom(n) && resolver.address(n).ok() == Some(address.digest())
+                })
+            })
+            .map(|(label, _)| label)
+            .min()
+            .cloned()
     }
 }
 
@@ -377,6 +382,34 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn mutually_dependent_statements_and_proofs_are_rejected() -> Result<()> {
+        for (ty_a, ty_b, expected) in [
+            (1, 2, "cyclic declaration address"),
+            (0, 0, "cyclic proof dependency"),
+        ] {
+            let text = format!(
+                r#"{{"meta":{{"format":{{"version":"3.1.0"}}}}}}
+{{"in":1,"str":{{"pre":0,"str":"A"}}}}
+{{"in":2,"str":{{"pre":0,"str":"B"}}}}
+{{"ie":0,"sort":0}}
+{{"ie":1,"const":{{"name":2,"us":[]}}}}
+{{"ie":2,"const":{{"name":1,"us":[]}}}}
+{{"thm":{{"name":1,"type":{ty_a},"value":1,"levelParams":[]}}}}
+{{"thm":{{"name":2,"type":{ty_b},"value":2,"levelParams":[]}}}}"#
+            );
+            let export = Export::read(text.as_bytes())?;
+            assert_eq!(
+                DeclarationIndex::new(&export)
+                    .hash(&"A".parse()?)
+                    .err()
+                    .unwrap()
+                    .to_string(),
+                expected
+            );
+        }
+        Ok(())
+    }
     #[test]
     fn opaque_value_contributes_to_address_and_axioms() -> Result<()> {
         let data = include_str!("../../../../tests/lean/PhaseA.ndjson").replace(
