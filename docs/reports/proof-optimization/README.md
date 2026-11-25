@@ -321,3 +321,17 @@ both public commitments on each input.
 | Hash lookup messages with FxHash | 0.888 / 5.667 | 0.745 / 4.896 | Keep |
 | Reuse message buffers for lookup hits and provider probes | 0.745 / 4.896 | 0.753 / 4.793 | Drop |
 | Build independent kernel tables and count lookups in parallel | 0.745 / 4.896 | 0.655 / 3.856 | Keep |
+
+Each prior entry is the preceding retained implementation's measurement. The
+selection rule used the unweighted mean percentage reduction across the two
+Init inputs, requiring at least 1% and allowing at most 3% regression on either
+input. Each mean uses two runs. Padding's 3679 trial ranged from 0.833 to 0.942 s,
+so its estimated gain on that input is imprecise. Reusable buffers gained 2.1%
+on 3949 but missed the combined threshold. Logs label the buffer experiment
+`hash` and the FxHash implementation `hasher`.
+
+At eeacfe8, all 12 final comparisons (four certificates × 1, 8 and 16 threads)
+matched both public commitments and the B trace digests. The production prover
+verified 3679 and 3949, and the independently verified PhaseA publication matched
+the preceding plain build. The provider assignment still takes a zeroed trace
+snapshot so that eligibility and wrap-around reads see the original rows.
