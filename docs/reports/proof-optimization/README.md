@@ -356,3 +356,9 @@ parallel jobs is a per-process statistic. During the paired run the live slice's
 21,474,836,480 bytes and both child scopes had `memory.max` 10,737,418,240 bytes.
 Both workers held the run lock on file descriptor 0. The aggregate peak sample
 came after the transient slice exited, so no aggregate peak RSS is reported.
+
+Admission uses the slice's own configured limit and the jobs in the current run.
+Use a slice sized within its ancestor limits. Two runs sharing the slice may
+trigger a cgroup memory kill if their combined charge reaches the limit. There
+is no cross-run queue. Duplicate boundary paths carry the same verified
+statement, and atomic rename always publishes a complete proof.
