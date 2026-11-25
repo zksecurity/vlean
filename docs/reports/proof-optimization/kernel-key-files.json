@@ -1,0 +1,82 @@
+{
+  "J.pk": {
+    "before": {
+      "bytes": 549142,
+      "sha256": "da3dc6e22bd8b3a82a71bf80136c24c2277ae6c5a9e7065f14bb4bb982ed70a5"
+    },
+    "after": {
+      "bytes": 549142,
+      "sha256": "da3dc6e22bd8b3a82a71bf80136c24c2277ae6c5a9e7065f14bb4bb982ed70a5"
+    }
+  },
+  "J.vk": {
+    "before": {
+      "bytes": 548021,
+      "sha256": "f793091b781457870ae9c3a9a4ca63b6372ce29be416a641a77634f125882780"
+    },
+    "after": {
+      "bytes": 548021,
+      "sha256": "f793091b781457870ae9c3a9a4ca63b6372ce29be416a641a77634f125882780"
+    }
+  },
+  "J0.pk": {
+    "before": {
+      "bytes": 549794,
+      "sha256": "cc8bccf5964033e13da62d4c142c97f3345d536dd87750258078d82ee68dec18"
+    },
+    "after": {
+      "bytes": 549794,
+      "sha256": "cc8bccf5964033e13da62d4c142c97f3345d536dd87750258078d82ee68dec18"
+    }
+  },
+  "J0.vk": {
+    "before": {
+      "bytes": 548673,
+      "sha256": "1e77cedad79e4c1cca4db8b2ea9a2aaf426a013cd2de44c57c62d86a7a6e4d7e"
+    },
+    "after": {
+      "bytes": 548673,
+      "sha256": "1e77cedad79e4c1cca4db8b2ea9a2aaf426a013cd2de44c57c62d86a7a6e4d7e"
+    }
+  },
+  "K.pk": {
+    "before": {
+      "bytes": 2779838,
+      "sha256": "09260c40e562b84d1da5e37ec719c818e212e528a4e454b1a4a8e695ec1b173b"
+    },
+    "after": {
+      "bytes": 2367744,
+      "sha256": "f4e8cedc9c74a712206ae5d860793d37e47bf25f7fe1e320671822d171b4c565"
+    }
+  },
+  "K.vk": {
+    "before": {
+      "bytes": 2776852,
+      "sha256": "6133c6cba90a69245b7e1c4bb8b7a32bf25a999f7ea712a773b2a46210ab4d2a"
+    },
+    "after": {
+      "bytes": 2364741,
+      "sha256": "dad7f5ea575691b21c82d9aeebaee514fe82e58b651d38e711a1090df4a43205"
+    }
+  },
+  "L.pk": {
+    "before": {
+      "bytes": 621390,
+      "sha256": "43f8d79e8bf03261d14bfd9a35017d70807b6d95e77954ea3075c6e76239988f"
+    },
+    "after": {
+      "bytes": 621290,
+      "sha256": "556a3dfb28099da3755898316771e42a18bd0d47c7f42256aa9747726ea46d01"
+    }
+  },
+  "L.vk": {
+    "before": {
+      "bytes": 620225,
+      "sha256": "e160911ad85b031210aeb1e01cc359e7974aed0536500492b5fdf744d52ceede"
+    },
+    "after": {
+      "bytes": 620125,
+      "sha256": "47958d68a4b316129df2901a4ec2299d6e2b57c0de394280ea2b508452a920f9"
+    }
+  }
+}

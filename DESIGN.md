@@ -1160,11 +1160,11 @@ inclusions directly. Other inclusions use authenticated prefix and membership fa
 sets. Imported sets can stay unopened wherever the digest checks suffice. Section 11.10
 describes the base-calculus union constraints.
 
-#### Phase D proposal for repeated store records and binary expression rows
+#### Repeated store records and binary expression rows
 
 Within one catalogue rule, each typed store field initially authenticates its full
-record. A later inspection of the same field currently allocates another payload
-and consumes another copy of the tuple. For the expression, level, both array,
+record. Before Phase D, a later inspection allocated another payload
+and consumed another copy of the tuple. For the expression, level, both array,
 slot and axiom-set stores, reuse the first record when bus, payload width,
 affine id and gate agree. Compare gates structurally and ids by field offset and
 summed coefficient per tagged cell (local, next or public, and index). Equal
@@ -1818,40 +1818,40 @@ rules consume, form `group-reduction-helpers` (until 2026-11-18 they were member
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, and the admission rules of axioms, definitions, theorems, and opaque
 constants. The original iota, projection and structure eta rules stay standalone.
-The two reductions with a String major belong to the cold String group. The largest arithmetic group has 948 interactions. Each group preserves its members' messages.
+The two reductions with a String major belong to the cold String group. The largest arithmetic group has 643 interactions. Each group preserves its members' messages.
 
 | Group | Members | Columns | Interactions | Constraints |
 |---|---|---:|---:|---:|
-| `group-quotient` | four quotient admissions, two reductions and four import openings | 405 | 317 | 556 |
-| `group-string` | two list suffix rules, expansion, equality, projection and iota | 412 | 280 | 139 |
-| `group-family-member` | `adm-family`, `family-ctor` | 886 | 336 | 235 |
-| `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 316 |
-| `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-field` | 543 | 214 | 458 |
-| `group-family-hyps` | `family-hyps-nil`, `-plain`, `-rec`, `-erased` | 374 | 200 | 86 |
-| `group-telescope` | `open-tele-nil`, `open-tele-snoc` | 266 | 95 | 60 |
-| `group-structural` | `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (16) | 177 | 171 | 117 |
-| `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 306 | 208 | 471 |
-| `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `block-type`, `ind-args-*`, `ind-app` (12) | 136 | 129 | 78 |
-| `group-natural-comparison` | `red-nat-ble-*`, `red-nat-zero`, `red-nat-succ`, `red-nat-succ-lit` | 286 | 250 | 176 |
-| `group-natural-difference` | ranked sub, beq, shifts and bitwise operations (12) | 310 | 805 | 675 |
-| `group-natural-product` | schoolbook product, division, modulus, gcd, square-and-multiply (18) | 329 | 948 | 696 |
-| `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
-| `group-nat-logic-shift` | `nat-logic-*`, `nat-shift-*` (5) | 182 | 248 | 360 |
-| `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
+| `group-quotient` | four quotient admissions, two reductions and four import openings | 296 | 255 | 556 |
+| `group-string` | two list suffix rules, expansion, equality, projection and iota | 297 | 213 | 139 |
+| `group-family-member` | `adm-family`, `family-ctor` | 646 | 263 | 213 |
+| `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 367 | 234 | 314 |
+| `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-field` | 544 | 196 | 458 |
+| `group-family-hyps` | `family-hyps-nil`, `-plain`, `-rec`, `-erased` | 304 | 155 | 86 |
+| `group-telescope` | `open-tele-nil`, `open-tele-snoc` | 182 | 63 | 59 |
+| `group-structural` | `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (16) | 119 | 118 | 115 |
+| `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 269 | 171 | 471 |
+| `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `block-type`, `ind-args-*`, `ind-app` (12) | 110 | 102 | 101 |
+| `group-natural-comparison` | `red-nat-ble-*`, `red-nat-zero`, `red-nat-succ`, `red-nat-succ-lit` | 200 | 162 | 151 |
+| `group-natural-difference` | ranked sub, beq, shifts and bitwise operations (12) | 246 | 529 | 616 |
+| `group-natural-product` | schoolbook product, division, modulus, gcd, square-and-multiply (18) | 257 | 643 | 644 |
+| `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 70 | 36 | 47 |
+| `group-nat-logic-shift` | `nat-logic-*`, `nat-shift-*` (5) | 158 | 171 | 360 |
+| `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 88 | 33 | 29 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
-| `group-family-fields` | `family-fields-*` (3), `nested-ctors-*` (3), `template-absent-*` (2), `nested-template-*` (2) | 196 | 250 | 150 |
-| `group-nested-site` | `nested-copy-type`, `-ctor`, `nested-miss-head`, `-constant`, `nested-site-short`, `-clear`, `-replace` | 176 | 230 | 83 |
-| `group-nested-expand-a` | `nested-expand-leaf`, `-const`, `-shadow`, `-app`, `-lam`, `-pi` | 186 | 235 | 105 |
-| `group-nested-expand-b` | `nested-expand-let`, `-proj`, `-reuse`, `-new` | 303 | 239 | 85 |
-| `group-nested-visit` | `nested-visit-nil`, `-step`, `nested-group-nil`, `-step` | 325 | 199 | 72 |
-| `group-nested-scan` | `nested-scan-nil`, `-original`, `-aux`, `-finish` | 245 | 193 | 63 |
-| `group-nested-restore-a` | `nested-restore-plain`, `-alias`, `-type`, `-ctor`, `-rec`, `-rule` | 325 | 216 | 60 |
-| `group-nested-restore-b` | `nested-restore-app`, `-lam`, `-pi`, `-let`, `-proj` | 204 | 171 | 71 |
-| `group-nested-recursor` | `nested-recursor-type`, `-rule`, `nested-map-seal` | 523 | 301 | 105 |
-| `group-nested-spec` | `nested-spec-nil`, `-ctor-nil`, `-ctor-step`, `-member`, `-root` | 225 | 182 | 71 |
-| `group-nested-seal` | `adm-nested-block`, `nested-publish-type`, `-aux` | 548 | 305 | 188 |
-| `group-nested-publish` | `nested-publish-ctor`, `-rule` | 431 | 184 | 65 |
-| `group-level-simplify` | `linsts-*` (8), `linstls-*` (5), `linstas-*` (2), `loffset-*` (2), `lmax-*` (8), `limax-*` (6) | 164 | 266 | 191 |
+| `group-family-fields` | `family-fields-*` (3), `nested-ctors-*` (3), `template-absent-*` (2), `nested-template-*` (2) | 157 | 186 | 150 |
+| `group-nested-site` | `nested-copy-type`, `-ctor`, `nested-miss-head`, `-constant`, `nested-site-short`, `-clear`, `-replace` | 165 | 171 | 83 |
+| `group-nested-expand-a` | `nested-expand-leaf`, `-const`, `-shadow`, `-app`, `-lam`, `-pi` | 148 | 170 | 105 |
+| `group-nested-expand-b` | `nested-expand-let`, `-proj`, `-reuse`, `-new` | 261 | 180 | 85 |
+| `group-nested-visit` | `nested-visit-nil`, `-step`, `nested-group-nil`, `-step` | 306 | 155 | 72 |
+| `group-nested-scan` | `nested-scan-nil`, `-original`, `-aux`, `-finish` | 177 | 138 | 63 |
+| `group-nested-restore-a` | `nested-restore-plain`, `-alias`, `-type`, `-ctor`, `-rec`, `-rule` | 273 | 180 | 60 |
+| `group-nested-restore-b` | `nested-restore-app`, `-lam`, `-pi`, `-let`, `-proj` | 180 | 139 | 71 |
+| `group-nested-recursor` | `nested-recursor-type`, `-rule`, `nested-map-seal` | 417 | 225 | 105 |
+| `group-nested-spec` | `nested-spec-nil`, `-ctor-nil`, `-ctor-step`, `-member`, `-root` | 189 | 143 | 55 |
+| `group-nested-seal` | `adm-nested-block`, `nested-publish-type`, `-aux` | 442 | 239 | 170 |
+| `group-nested-publish` | `nested-publish-ctor`, `-rule` | 376 | 145 | 65 |
+| `group-level-simplify` | `linsts-*` (8), `linstls-*` (5), `linstas-*` (2), `loffset-*` (2), `lmax-*` (8), `limax-*` (6) | 140 | 203 | 181 |
 
 Columns include selectors, multiplicity columns, and product slots. The `inventory` example of
 `vlean-circuit` prints this table from the verifying key.
@@ -1899,7 +1899,7 @@ that admits an inductive. The test `standalone_consumers_activate_only_hot_path_
 bus that a standalone AIR looks up and only group members provide must be provided by
 `group-nat-add` or `group-reduction-helpers`.
 
-**Inventory, measured with app(24).** G2 has 224 AIRs (194 standalone and 30 selector groups). §10.21 gives the current widths, interactions, security level and recursion fit. The earlier B5 K had 203 AIRs (173 standalone,
+**Inventory, measured with app(24).** G2 has 224 AIRs (194 standalone and 30 selector groups). §10.21 gives the Phase D widths, interactions, security level and recursion fit alongside the earlier key inventories. The earlier B5 K had 203 AIRs (173 standalone,
 30 groups with 231 members), 26,285 main columns, 12,045 interactions and
 10,428 constraints. After quotients and before Strings the counts were
 202 AIRs, 29 groups, 25,859 columns, 11,751 interactions and 10,275 constraints.
@@ -1917,7 +1917,7 @@ specification fold and the seal are three new groups (`group-nested-spec`, `grou
 `adm-family-type` gained a boolean column for the kind of its completion (one constraint in
 `group-admission`). Every nested rule has an AIR; no rule of the catalogue is reference-only.
 The simplification rules are consumed only by
-`nested-copy-*`, a member of `group-nested-site`, so `group-level-simplify` (266 interactions
+`nested-copy-*`, a member of `group-nested-site`, so `group-level-simplify` (203 interactions
 per row) is active only in batches that admit a nested inductive, as are the
 three seal groups, whose facts only nested admission consumes.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
@@ -1999,12 +1999,12 @@ assertions and every registered interaction once.
 of interaction slots times effective height must be below the BabyBear order
 p = 2,013,265,921 (sections 8.12 and 12.1). Thus an AIR with n interactions
 has at most floor((p−1)/n) rows even before accounting for other tables.
-At its measured width of 948 slots, `group-natural-product` has a maximum
-power-of-two height of 2^21 under this bound.
-For the two largest standalone tables by interaction count, `literal-chunk`
-(206) and `literal-hash` (183), the corresponding height is 2^23. For `group-string` (280) and `group-quotient` (317) the height is 2^22. For
-`expression-2` (116) it is 2^24. The natural-product, literal, quotient and String tables all have interaction bounds below
-the leaf preset's 2^24 height ceiling. Other active tables share the same budget.
+With 643 slots, `group-natural-product` has a maximum power-of-two height
+of 2^21 under this bound. For `literal-chunk` (144), `literal-hash` (129),
+`group-string` (213) and `group-quotient` (255), the corresponding heights
+are 2^23, 2^23, 2^23 and 2^22. The interaction bound alone gives 2^25 for
+`expression-2` (39). The leaf preset caps that table at 2^24. Other active
+tables share the same budget.
 The backend includes the global and per-bus bounds in its key and checks the
 height inequalities in the verifier as described in section 10.2 (`stark-backend/src/keygen/mod.rs` and
 `stark-backend/src/verifier/mod.rs`).
@@ -6597,6 +6597,45 @@ levels follow. [Per-AIR key and security record](docs/reports/g3-keys.json).
 | J0 | `[1718166424, 1687492513, 1253794183, 1383800397, 1194759339, 706531949, 1519843813, 485424261]` | `[622562332, 855038905, 1670662613, 868394345, 1854867981, 268845133, 1360643289, 1920647462]` | 100.107973 |
 | J | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` | 100.107973 |
 
+**Phase D kernel key regeneration.** The preceding G3 table is the baseline at
+398f744. Range12 adds one required AIR and one bus. Changes to the kernel
+constraints, slots, widths and AIR registration order change both K pins.
+L embeds the revised K verifier. Its cached trace and verifier constraints
+change, including the K AIR inventory. J0 and J carry the child identities
+in checked metadata and regenerate the same pin pairs. The table gives the
+new values from the production key generators.
+
+| Layer | Cached commitment | VK pre-hash | Security bits |
+|---|---|---|---:|
+| K | `[475510563, 1781757666, 1989349967, 125046419, 146995169, 1656310436, 1956337410, 1248561870]` | `[1213414517, 269026539, 1873130320, 591077940, 1605181792, 1951925831, 1350905939, 1076275516]` | 100.089831 |
+| L | `[29086034, 1843489241, 1458076422, 606888742, 1629374792, 741927117, 56027956, 221831414]` | `[1909223477, 703610261, 1884761323, 817198431, 1932279477, 1731282206, 1236023835, 562826723]` | 100.011720 |
+| J0 | `[1718166424, 1687492513, 1253794183, 1383800397, 1194759339, 706531949, 1519843813, 485424261]` | `[622562332, 855038905, 1670662613, 868394345, 1854867981, 268845133, 1360643289, 1920647462]` | 100.107973 |
+| J | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` | 100.107973 |
+
+K registers 225 AIRs (195 standalone and 30 groups) and 151 distinct bus
+indices, previously 224 AIRs and 150 buses. Its 22,495 main columns, 9,206
+interaction slots and 10,268 scalar constraints (per-AIR maxima of 646 columns,
+643 slots and 644 scalar constraints) give 126,993 cached expression
+rows in L. The G3 count was 153,918 and the earlier G2 count was 154,048.
+The padded height falls from 262,144 to 131,072. With production app(24),
+the VK-specific calculator gives 100.089831 bits for K, limited by WHIR.
+L, J0 and J also clear the 100-bit floor. The serialized byte counts follow.
+
+| Key file | Before bytes | Phase D bytes |
+|---|---:|---:|
+| J.pk | 549,142 | 549,142 |
+| J.vk | 548,021 | 548,021 |
+| J0.pk | 549,794 | 549,794 |
+| J0.vk | 548,673 | 548,673 |
+| K.pk | 2,779,838 | 2,367,744 |
+| K.vk | 2,776,852 | 2,364,741 |
+| L.pk | 621,390 | 621,290 |
+| L.vk | 620,225 | 620,125 |
+
+The artifacts contain the inventory for each AIR, every security term and all
+eight before/after SHA-256 pairs. [Generated key record](docs/reports/proof-optimization/kernel-keys.json),
+[serialized key digests](docs/reports/proof-optimization/kernel-key-files.json).
+
 The current open-expression widths in BVAR, FVAR, SORT, CONST, APP, LAM,
 PI, LET, PROJ, NAT, STR order are 22, 33, 22, 71, 52, 52, 52, 71, 74, 22,
 22. Expression opening widths are 91 on import and 96 on export. LvlLeq
@@ -8326,7 +8365,7 @@ recursion verifier's limit of 256; selector groups of the cold-path rules bring 
 198 with the AIRs of the nested seal. The natural-comparison group added one AIR. Removing the placeholder boundary AIR brought the count back to 198 (section 8.13).
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
-#### Phase D proposal for bounded integer gadgets
+#### Bounded integer gadgets in Phase D
 
 Let R = 2^28 and P = 2,013,265,921. In the A4 encoding, `max` under a
 boolean gate uses a gated choice bit q. Its two branches check a 28-bit
@@ -9657,7 +9696,7 @@ Items a reviewer should verify for every AIR and every rule.
     each member with `sel_i` as its validity flag. On an unselected row the shared columns are
     unconstrained and every multiplicity is zero. The test that the key keeps the interaction
     order protects completeness only. The kernel key stays within the recursion verifier's 256
-    AIRs. The G2 inventory test bounds K at 224 AIRs.
+    AIRs. The Phase D inventory has 225 AIRs.
 16. **Adversarial coverage.** A new admission check in the port gets a case in section 11.14: a
     declaration that only this check rejects, the lenient switch that skips it, and the reason
     each trusted checker gives for rejecting the resulting or forged certificate.
