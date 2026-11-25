@@ -288,8 +288,6 @@ impl Builder {
         self.exports.push(fact);
     }
 
-    // ---- raw rows for negative tests ----
-
     pub fn trans_raw(&mut self, fact: RedFact, mid: u32, q1: u32, q2: u32) {
         self.step.push(StepRow::Trans { fact, mid, q1, q2 });
     }
@@ -297,8 +295,6 @@ impl Builder {
     pub fn beta_raw(&mut self, valid: bool, fact: RedFact) {
         self.beta.push(BetaRow { valid, fact });
     }
-
-    // ---- trace generation ----
 
     /// Fills every column except multiplicities, runs `hook` (negative tests tamper with the
     /// traces here), then builds the Poseidon2 table from the looked-up compressions and assigns

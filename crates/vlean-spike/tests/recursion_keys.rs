@@ -1,4 +1,4 @@
-//! Which child keys `VerifierSubCircuit::new` accepts (ROADMAP step 1, second question).
+//! Which child keys `VerifierSubCircuit::new` accepts.
 //!
 //! The recursive verifier enforces only `sum_i interactions_i * height_i < max_interaction_count`.
 //! Keygen derives, per bus, `sum_i weight_i(bus) * height_i < p`, where `weight_i(bus)` is the

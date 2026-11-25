@@ -58,7 +58,6 @@ use crate::{
     Engine, F, SC,
 };
 
-/// Children per aggregation node.
 pub const MAX_CHILDREN: usize = 2;
 pub type SubCircuit = VerifierSubCircuit<MAX_CHILDREN>;
 type PB = CpuBackend<SC>;

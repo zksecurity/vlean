@@ -40,10 +40,6 @@ pub fn kernel_poseidon2_air<F: Field>(subair: Arc<Poseidon2SubAir<F, 1>>) -> Ker
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// Helpers
-// ------------------------------------------------------------------------------------------------
-
 fn lookup<AB: InteractionBuilder>(
     builder: &mut AB,
     bus: BusIndex,
@@ -120,10 +116,6 @@ macro_rules! air_traits {
     };
 }
 
-// ------------------------------------------------------------------------------------------------
-// Range table
-// ------------------------------------------------------------------------------------------------
-
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
 pub struct RangeCols<T> {
@@ -155,9 +147,7 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
     }
 }
 
-// ------------------------------------------------------------------------------------------------
 // Chained hash shared by the import and export AIRs (section 8.11)
-// ------------------------------------------------------------------------------------------------
 
 /// `acc = compress(prev, core)` on a valid row, `acc = prev` on an invalid row, `prev` of the first
 /// row is zero, `prev` of each next row is `acc`, and the last `acc` is the public value. Every
@@ -283,9 +273,7 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
     }
 }
 
-// ------------------------------------------------------------------------------------------------
 // Expression store: two AIRs providing on one bus (section 8.4)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
@@ -418,9 +406,7 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
     }
 }
 
-// ------------------------------------------------------------------------------------------------
 // Structural function Inst for a single variable (section 8.6)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
@@ -519,9 +505,7 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
     }
 }
 
-// ------------------------------------------------------------------------------------------------
 // Ranked judgment Red: two provider AIRs on one bus (section 8.2)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]
@@ -633,9 +617,8 @@ pub struct RedStepCols<T> {
 /// Every premise has a strictly smaller rank, and the conclusion's rank is range-checked, so that
 /// every rank on the `Red` bus is a small integer and the gap checks compare integers (section 8.3,
 /// checklist item 6). Without the width check, a cycle of about `p / 2^RANGE_BITS` rows whose rank
-/// gaps sum to `p` would balance. `check_ranks = false` and `check_rank_width = false` are
-/// deliberately broken
-/// variant used only to show that the circularity test exercises the rank check.
+/// gaps sum to `p` would balance. `check_ranks = false` and `check_rank_width = false` build
+/// deliberately broken variants used only to show that the circularity test exercises the rank check.
 #[derive(Clone, Copy, Debug)]
 pub struct RedStepAir {
     pub check_ranks: bool,
@@ -724,10 +707,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         );
     }
 }
-
-// ------------------------------------------------------------------------------------------------
-// Padding AIRs (measurement only)
-// ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
 #[derive(AlignedBorrow, Clone, Copy, Debug, Default)]

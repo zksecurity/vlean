@@ -7,8 +7,8 @@
 //!
 //! In both cases `S = compress(S_0, S_1)` with `S_1 = EMPTY` (all zeros) for a missing second
 //! child, and all children must have the same C, which becomes the node's C. This is a toy version
-//! of `Cov(H(S1, S2), C)` (DESIGN.md section 7.3); the real link layer would build leaves and
-//! check Merkle paths instead of passing K's digests through.
+//! of `Cov(H(S1, S2), C)` (DESIGN.md section 7.3); `vlean-link` builds leaves and checks
+//! Merkle paths instead of passing K's digests through.
 //!
 //! The layer is detected from `has_verifier_pvs`, which `VerifierPvsAir` pins through the
 //! consistency bus, and selects the AIR and public-value indices to read from the child, as

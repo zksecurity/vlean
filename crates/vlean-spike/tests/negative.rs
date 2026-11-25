@@ -1,4 +1,4 @@
-//! Negative tests of ROADMAP step 1. Each tampered derivation must be rejected by `engine.debug`
+//! Negative tests of the toy kernel. Each tampered derivation must be rejected by `engine.debug`
 //! and by a real proof (the prover fails, or the proof does not verify).
 
 use std::{

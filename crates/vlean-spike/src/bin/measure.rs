@@ -1,4 +1,4 @@
-//! Measurements for ROADMAP step 1 with the production parameter presets.
+//! Measurements of the spike circuits with the production parameter presets.
 //!
 //! `measure [PADS]`: K is padded with PADS padding AIRs (K has 9 AIRs of its own). Prints, per
 //! layer, the key statistics that the presets' soundness assumptions bound, then proves one node
