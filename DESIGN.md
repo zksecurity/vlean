@@ -880,7 +880,7 @@ integer. Checking only the gaps to the premises is unsound: a cycle of about p /
 gaps, each below 2^w, sum to p balances the bus and proves any fact. Ranks are part of the fact's
 message. Ranks and admission ranks share one scale. Rank 0 is reserved for imports, of declaration
 interfaces and of judgments (section 8.14). Every locally derived judgment has rank at least 1.
-The bit width is a parameter (Appendix E).
+The production key fixes the rank width at 28 bits (§11.7).
 
 Digest facts are the one family with no enforced order across declarations: the digest of a
 constant node needs the address of its slot, which needs the digest of that declaration's type. No
@@ -897,7 +897,7 @@ Because the constraint links adjacent rows only, the valid rows of a store AIR m
 comparison. `seq` itself is range-checked on every valid row, so all values are small integers.
 Identifiers are therefore unique by construction and each denotes exactly one object. The gaps let
 every AIR place its nodes anywhere in the common order, so the rule "children have smaller ids"
-does not tie the heights of the store AIRs together. Bit widths are parameters (Appendix E). A
+does not tie the heights of the store AIRs together. The production key bounds sequence numbers and identifiers to 28 bits (§11.7). A
 depth attribute is the alternative (open question 5).
 
 The prover is not required to deduplicate: two identifiers for the same term are harmless, because
@@ -916,7 +916,7 @@ needs care:
 
 | Store | Contents |
 |---|---|
-| Expression | node kind and up to three fields; split by arity tag (0 through 3). Kinds: bound variable, free variable, sort, constant (a slot and a level list), application, lambda, pi, let, projection, Nat literal, String literal |
+| Expression | Four arity tags select the store AIR. Tag 0 holds BVAR, 1 holds SORT/NAT/STR, 2 holds FVAR/CONST/APP/LAM/PI, and 3 holds LET/PROJ. A constant carries a slot and a level list. |
 | Level | universe level nodes |
 | Arrays | immutable arrays of expressions or levels with indexed lookup: substitutions, argument spines, telescopes, level lists |
 | Nat | naturals as limb arrays, with a one-row fast path for small values |
@@ -934,12 +934,16 @@ carries four attributes computed from its children:
 | `lpb` | one more than the largest universe-parameter index | universe parameters are declared; skipping level instantiation |
 | `ax` | axiom set: the union of the axiom sets of all constants in the term | per-declaration axiom sets |
 
+Composite expression rows take the componentwise maximum of their children's
+`lbr`, `fvb` and `lpb`, after accounting for any binder in the body.
 For two 28-bit operands `a` and `b`, `maximum` uses a boolean choice q and the
 product t = q(a − b). The result is b + t. One 28-bit check on 2t − (a − b)
 checks a − b when q = 1 and b − a when q = 0. A negative difference wraps
 outside the allowed range in BabyBear, so either choice gives the larger operand,
-including at a tie. This argument holds only under the comparison gate. Every
-caller must establish the operand bounds and consume the result under that gate.
+including at a tie. This argument holds only when the gadget's gate is active.
+Every caller must establish the operand bounds and consume the result under that
+gate. Product-step uses a separate maximum with a gated order check on each
+branch because its operands can reach 2^28 (section 13, question 17).
 
 A rule may reuse a store record only within its own row and only for the same
 bus, payload width, gate and identifier polynomial. Equality of witness IDs
@@ -1306,8 +1310,7 @@ check their own keys the same way. The VK-specific estimates are in section 10.1
 
 ### 8.13 Selector groups of row-local rule AIRs
 
-`VerifierSubCircuit` refuses a child verifying key with more than 256 AIRs (section 10.2). With
-one AIR per rule, K had 313 AIRs. K therefore compiles the cold-path
+`VerifierSubCircuit` refuses a child verifying key with more than 256 AIRs (section 10.2). One AIR per rule can exceed this limit (decision 49). K compiles the cold-path
 rule AIRs into **selector groups**: n member AIRs become one AIR in which every row belongs to at
 most one member. Every other AIR is unchanged.
 
@@ -1992,8 +1995,8 @@ expected key commitments.
    `MerkleTreeSubAir` builds one complete tree from consecutive rows. vlean needs many paths per
    AIR, of variable length, in a positionless tree of arbitrary shape, so it writes its own path
    AIR on the same Poseidon2 bus.
-9. **Toy parameters.** Every range check in the toy used one 10-bit table. Real widths and
-   layouts are decided separately (Appendix E).
+9. **Toy parameters.** Every range check in the toy uses one 10-bit table. Section 11.7 gives
+   the production kernel's widths and tables.
 
 ### 10.4 Recursive verification of real Init proofs
 
@@ -2459,9 +2462,10 @@ proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
 Workers request glibc huge pages by default for performance. Correctness is
-independent of allocator settings. The scheduler runs one worker unless a finite
-worker slice is requested. It admits two independent jobs only when their hard
-memory limits together fit the slice budget. If a shared certificate worker fails,
+independent of allocator settings. The scheduler runs one worker by default.
+`VLEAN_WORKER_SLICE` names a systemd slice with a finite `MemoryMax`. Each
+worker's hard limit must fit that slice, and a pair of independent jobs may
+run together only if their combined limits fit. If a shared certificate worker fails,
 the planner retries each batch separately, validating completed files before
 regenerating missing or invalid ones.
 
@@ -2707,7 +2711,7 @@ the internal preset. Each key must meet the VK-specific 100-bit floor (section 8
 it is checked); WHIR is the limiting term for all four keys. The default app preset's 100-AIR inventory
 assumption is exceeded (section 8.12). Registered budgets:
 
-| Key | AIRs | Registered columns / interaction slots / scalar constraints | Cached expression rows | VK-specific bits |
+| Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
 | K | 225 | 22,495 / 9,206 / 10,268 | 126,993 | 100.089831 |
 | L | 47 of 50 | 1,992 of 2,000 / 637 / 2,668 | 25,168 | 100.011720 |
@@ -2903,8 +2907,8 @@ orders are the hashing orders of `docs/hashing.md`.
   names, wire types, and rank presence; it does not check derivations.
 
 Integers and ids are `u64` on the wire; only provider counts and tags are `u32`. Digests are
-eight canonical BabyBear `u32` limbs. Wire widths do not fix the circuit range-check widths
-(Appendix E); intake bounds them as in section 11.14.
+eight canonical BabyBear `u32` limbs. The circuit bounds identifiers, ranks and naturals as in section 11.7,
+and intake checks wire values as in section 11.14.
 
 JSON is serde's pretty representation (unknown struct fields rejected); bincode is 1.3 with
 fixed-width little-endian integers and trailing bytes rejected. Field maps accept arbitrary key
@@ -3021,8 +3025,8 @@ Identifiers, ranks, and naturals are 28-bit. The gated split reconstructs
 lo + 2^16 hi and looks up each limb under the same gate on its own bus.
 Range16 supplies the low limb. Range12 must supply exactly 0 through 4095.
 Its first value is zero, each transition adds one, and its last value is 4095.
-The trace-height bound keeps the counter from wrapping. With both operands
-bounded, a negative difference wraps outside the 28-bit range. Expression,
+The trace-height bound keeps the counter from wrapping. In an order comparison of two
+28-bit values, a negative difference wraps outside the allowed range. Expression,
 level, and array store edges decrease within their own identifier spaces. The expression store has four
 providers, one per arity, using `seq * 4 + tag`. The level, array, slot, and axiom-set store
 buses have one provider each. Their principal messages include the following fields.
@@ -3462,10 +3466,10 @@ interpreted declaration-only assumption tree.
     reduction rule changes its route? Decision 103 lists the current
     exceptions (section 11.3); they preserve the catalogue, acceptance and
     keys. Owner confirmation of the long-term preference remains open.
-17. **Product-step maxima.** Both comparisons keep two branches: the first can
-    receive a digit count plus one equal to 2^28, and its result feeds the second.
-    The single-check encoding tests the same field difference on each branch even
-    at that boundary. Is the saving on this cold rule worth a key change?
+17. **Product-step maxima.** The first comparison can receive a digit count plus
+    one equal to 2^28, and its result feeds the second. Since the single-check
+    form in §8.4 tests the same field difference on each branch even at this
+    boundary, is the saving on this cold rule worth a key change?
     [Gadget analysis](docs/reports/proof-optimization/README.md#reviews-and-equivalence-checks)
 18. **Rule fusion.** Options include inlining `inst-skip` into `inst-app`,
     fusing `red-app` with the first premise of `red-trans`, and placing a fresh
@@ -3479,8 +3483,9 @@ interpreted declaration-only assumption tree.
 ## Appendix A. Decision log
 
 Row numbers are stable; removed rows (superseded, process, or evident from the code) leave
-gaps. Rows marked "User" are the owner's decisions: do not reopen them without asking. The
-others are drafting choices and can be revisited without that care.
+gaps. Rows marked "User" are the owner's decisions: do not reopen them without asking.
+"Coordinator" identifies who records the choice. Where the text explicitly records
+owner approval, it applies within the stated scope. Draft choices remain open.
 
 | # | Decision | Chosen, and why | By |
 |---|---|---|---|
@@ -3544,8 +3549,8 @@ others are drafting choices and can be revisited without that care.
 | 101 | Recorder work | The number of rows should be comparable with the number of steps of the Lean kernel | User |
 | 102 | Equality emission order | Emission follows the kernel's order of comparison. Recorder only; it does not change what is checked | Draft |
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry (§11.3, question 16) | Draft, pending owner confirmation |
-| 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). This revises the single-table choice and saves one lookup per 28-bit check. | Coordinator |
-| 105 | Expression store slots | The owner approved sharing APP, LAM and PI child-check slots inside the standalone `expression-2` AIR (§8.4). Decision 49 continues to reserve separate slots for each selector-group member. | Coordinator |
+| 104 | Integer ranges | Use a dedicated 12-bit high-limb table with the 16-bit low-limb table (§11.7). Compared with checking the high limb and its scaled value on a single 16-bit table, the split saves one lookup per 28-bit check. | Coordinator |
+| 105 | Expression store slots | The owner approved sharing APP, LAM and PI child-check slots inside the standalone `expression-2` AIR (§8.4). Decision 49 reserves separate slots for each selector-group member. | Coordinator |
 
 ### A.2 Alternatives that were offered and not chosen
 
@@ -3754,7 +3759,7 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Item | Status |
 |---|---|
 | Confirmation of the nested block encoding (`docs/hashing.md` section 8, Appendix A rows 38 and 52) | left open by the user, assumed meanwhile (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
-| Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | parameters; circuit paths have 0 to 256 levels (section 7.1) |
+| Bit widths in future kernel profiles | The production key uses the 28-bit checks of section 11.7. |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
 | Full `Init` proof | not yet run; the full-export planning numbers are estimates |

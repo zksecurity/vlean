@@ -211,7 +211,7 @@ The same host ran native release builds of 398f744 and ecd4b02. Each timing used
 | Init 3679, 76,950 rules | 14.05, 13.87 | 11.65, 11.32 | 3,639,800, 3,639,624 | 2,285,044, 2,284,532 |
 | PhaseA, two batches | 54.42, 54.20 | 45.48, 44.57 | 4,159,436, 4,157,480 | 4,185,896, 4,219,988 |
 
-Mean wall time fell 17.7% for 3679 and 17.1% for PhaseA. The largest 3679 RSS fell 37.2%. The largest PhaseA RSS rose 1.5%. The four independent PhaseA verifier outputs were identical, including the root, theorem address, info and allowed axiom set. Each accepted an unconditional publication of `useAxiom`. Row order in the dependent lookup tables can vary between runs. Equivalence here uses replayed public values and verification.
+Mean wall time fell 17.7% for 3679 and 17.1% for PhaseA. The largest 3679 RSS fell 37.2%. The largest PhaseA RSS rose 1.5%. The four independent PhaseA verifier outputs were identical, including the root, theorem address, info and allowed axiom set. Each accepted an unconditional publication of `useAxiom`. In these runs, before canonical lookup ordering, dependent tables could vary in row order. Equivalence here uses replayed public values and verification.
 
 | Registered K inventory | AIRs | Columns | Interaction slots | Scalar constraints | expression-2 columns / slots |
 |---|---:|---:|---:|---:|---:|
