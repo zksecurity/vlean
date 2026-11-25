@@ -175,6 +175,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
             let save_start = Instant::now();
             vlean_plan::pipeline::save_plan(&run, &plan)?;
             let assembly = timings.assembly + save_start.elapsed();
+            let queue = &timings.singleton_queue;
             eprintln!(
                 "{}",
                 serde_json::json!({
@@ -191,10 +192,19 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                     "worker_seconds": {
                         "singleton_recording": timings.singleton_worker_recording.as_secs_f64(),
                     },
-                    "singleton_windows": {
-                        "count": timings.singleton_windows,
-                        "requests": timings.singleton_requests,
-                        "max_width": timings.singleton_max_window,
+                    "singleton_queue": {
+                        "workers": queue.workers,
+                        "dispatched": queue.dispatched,
+                        "collected": queue.collected,
+                        "used": queue.used,
+                        "discarded": queue.discarded,
+                        "discarded_faults": queue.discarded_faults,
+                        "cancelled": queue.cancelled,
+                        "max_in_flight": queue.max_in_flight,
+                        "coordinator_recordings": queue.coordinator_recordings,
+                        "serial_retries": queue.serial_retries,
+                        "busy_seconds": queue.busy.as_secs_f64(),
+                        "wall_seconds": queue.wall.as_secs_f64(),
                     },
                 })
             );

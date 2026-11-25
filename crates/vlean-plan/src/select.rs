@@ -14,7 +14,8 @@ use vlean_trace::{
 };
 
 mod singleton_workers;
-use singleton_workers::SingletonWorkers;
+pub use singleton_workers::SingletonQueueStats;
+use singleton_workers::{recording_mib, SingletonWorkers, WorkerFailure};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
@@ -750,9 +751,7 @@ pub struct PlanTimings {
     pub singleton_recording: Duration,
     /// Sum of child recording durations, including speculative attempts.
     pub singleton_worker_recording: Duration,
-    pub singleton_windows: usize,
-    pub singleton_requests: usize,
-    pub singleton_max_window: usize,
+    pub singleton_queue: SingletonQueueStats,
     /// Preparing the export for copy-on-write and starting worker processes.
     pub singleton_worker_startup: Duration,
     /// Initializing the kernel trace cost model.
@@ -809,9 +808,9 @@ pub unsafe fn plan_selected_forked(
         Planning::Fork(workers),
     );
     if let Err(error) = &planned {
-        if error.is::<singleton_workers::WorkerFailure>() {
+        if let Some(failure) = error.downcast_ref::<WorkerFailure>() {
             workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
-            return std::thread::scope(|scope| {
+            let (plan, mut timings) = std::thread::scope(|scope| {
                 std::thread::Builder::new()
                     .stack_size(128 << 20)
                     .spawn_scoped(scope, || {
@@ -819,7 +818,11 @@ pub unsafe fn plan_selected_forked(
                     })?
                     .join()
                     .map_err(|_| eyre!("planner thread failed"))?
-            });
+            })?;
+            timings.singleton_queue = failure.1;
+            timings.singleton_queue.serial_retries = 1;
+            timings.singleton_worker_recording = failure.1.recording;
+            return Ok((plan, timings));
         }
     }
     planned
@@ -945,6 +948,17 @@ fn measure_elapsed<T>(elapsed: &mut Duration, f: impl FnOnce(&mut PhaseTimer) ->
     result
 }
 
+fn pause_singletons<T>(
+    workers: &mut Option<SingletonWorkers>,
+    work: Work,
+    f: impl FnOnce() -> T,
+) -> T {
+    match workers {
+        Some(workers) => workers.pause_for(recording_mib(work), f),
+        None => f(),
+    }
+}
+
 fn select(
     input: &Path,
     records: &Coverage,
@@ -1023,7 +1037,6 @@ fn select(
     let mut singletons = HashMap::new();
     let mut splits = std::collections::BTreeMap::new();
     let mut singleton_worker_startup = Duration::ZERO;
-    let mut singleton_worker_recording = Duration::ZERO;
     let mut workers = if let (Planning::Fork(limit), Some(src)) = (planning, &mut source) {
         SingletonWorkers::start(
             src,
@@ -1040,6 +1053,12 @@ fn select(
     // Select on the original export prefix. Its dependencies are earlier Lean
     // declarations; single-unit replay exposes the additional kernel imports.
     for i in 0..units.len() {
+        if let Some(workers) = &mut workers {
+            let speculate = selection.first.is_none_or(|first| selected.len() < first);
+            measure_elapsed(&mut singleton_recording, |_| {
+                workers.advance(i, &units, speculate)
+            });
+        }
         let u = &units[i];
         if u.cores.iter().all(|c| basecores.contains(c)) {
             continue;
@@ -1068,23 +1087,16 @@ fn select(
         }
         if reason.is_none() {
             if let Some(src) = &mut source {
-                let measured = match &mut workers {
-                    Some(workers) if u.reason.is_none() => {
-                        measure_elapsed(&mut singleton_recording, |_| {
-                            workers.record(
-                                i,
-                                &units,
-                                mode,
-                                &available,
-                                selection.first.map(|first| first - selected.len()),
-                                &mut singleton_worker_recording,
-                            )
-                        })?
+                let measured = measure_elapsed(&mut singleton_recording, |phase| {
+                    if let Some(pool) = workers.as_mut().filter(|_| u.reason.is_none()) {
+                        if let Some(reply) = pool.record(i, &units)? {
+                            return Ok(reply);
+                        }
                     }
-                    _ => measure_elapsed(&mut singleton_recording, |phase| {
+                    Ok::<_, eyre::Report>(pause_singletons(&mut workers, u.work, || {
                         checked_boundary(src, &units, &[i], budget, phase)
-                    }),
-                };
+                    }))
+                })?;
                 let measured = measured.or_else(|err| {
                     if !may_split
                         || !(err.to_string() == "over budget"
@@ -1092,43 +1104,46 @@ fn select(
                     {
                         return Err(err);
                     }
+                    let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
                     measure_elapsed(&mut oversized_cuts, |phase| {
-                        let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
-                        let cert = src.emit(&[u.index], limit).map_err(|e| {
-                            if e.to_string() == "over budget" {
-                                eyre!(
-                                    "whole derivation of {} exceeded the recording limit of \
+                        pause_singletons(&mut workers, Work::new(limit, limit / 2), || {
+                            let cert = src.emit(&[u.index], limit).map_err(|e| {
+                                if e.to_string() == "over budget" {
+                                    eyre!(
+                                        "whole derivation of {} exceeded the recording limit of \
                                      {limit} rule rows before cutting",
-                                    u.entries[0].name
-                                )
-                            } else {
-                                e
+                                        u.entries[0].name
+                                    )
+                                } else {
+                                    e
+                                }
+                            })?;
+                            let checked = vlean_refcheck::check(&cert)?;
+                            src.check_exports(&[u.index], checked.exports.iter().map(core))?;
+                            let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
+                            if imports.iter().all(|k| available.contains(k)) {
+                                let pieces = crate::cut::split(&cert, budget, src.costs(phase))?;
+                                let inputs =
+                                    pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+                                let glued = crate::cut::glue(&inputs)
+                                    .wrap_err("reassembling cut declaration")?;
+                                let replay = vlean_refcheck::check(&glued)
+                                    .wrap_err("replaying reassembled declaration")?;
+                                ensure!(
+                                    replay.exports == checked.exports,
+                                    "reassembled declaration changed its triple"
+                                );
+                                src.check_exports(&[u.index], replay.exports.iter().map(core))?;
+                                splits.insert(u.index, pieces);
                             }
-                        })?;
-                        let checked = vlean_refcheck::check(&cert)?;
-                        src.check_exports(&[u.index], checked.exports.iter().map(core))?;
-                        let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
-                        if imports.iter().all(|k| available.contains(k)) {
-                            let pieces = crate::cut::split(&cert, budget, src.costs(phase))?;
-                            let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
-                            let glued = crate::cut::glue(&inputs)
-                                .wrap_err("reassembling cut declaration")?;
-                            let replay = vlean_refcheck::check(&glued)
-                                .wrap_err("replaying reassembled declaration")?;
-                            ensure!(
-                                replay.exports == checked.exports,
-                                "reassembled declaration changed its triple"
-                            );
-                            src.check_exports(&[u.index], replay.exports.iter().map(core))?;
-                            splits.insert(u.index, pieces);
-                        }
-                        Ok((
-                            imports,
-                            Work::new(
-                                cert.rules.len() as u64,
-                                cert.stores.expressions.rows.len() as u64,
-                            ),
-                        ))
+                            Ok((
+                                imports,
+                                Work::new(
+                                    cert.rules.len() as u64,
+                                    cert.stores.expressions.rows.len() as u64,
+                                ),
+                            ))
+                        })
                     })
                 });
                 match measured {
@@ -1170,13 +1185,11 @@ fn select(
             available.extend(&u.cores);
         }
     }
-    let (singleton_windows, singleton_requests, singleton_max_window) =
-        workers.as_ref().map_or((0, 0, 0), |workers| {
-            (workers.windows, workers.requests, workers.max_window)
+    let singleton_queue = workers
+        .take()
+        .map_or_else(SingletonQueueStats::default, |mut pool| {
+            measure_elapsed(&mut singleton_recording, |_| pool.stop())
         });
-    if let Some(workers) = workers {
-        measure_elapsed(&mut singleton_recording, |_| workers.finish())?;
-    }
     let mut packing_timer = PhaseTimer::start();
     // Keep only the last successful measurement for each starting unit. Speculative
     // extensions neither publish imports nor consume a singleton's checked result.
@@ -1291,10 +1304,8 @@ fn select(
     let timings = PlanTimings {
         export_load,
         singleton_recording,
-        singleton_worker_recording,
-        singleton_windows,
-        singleton_requests,
-        singleton_max_window,
+        singleton_worker_recording: singleton_queue.recording,
+        singleton_queue,
         singleton_worker_startup,
         cost_model_setup: source
             .as_ref()

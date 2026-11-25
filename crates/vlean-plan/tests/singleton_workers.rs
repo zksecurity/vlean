@@ -131,6 +131,10 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
                 "12",
                 "--record-rows",
                 "5",
+                "--name",
+                "baseP",
+                "--name",
+                "idProof",
                 "--coverage",
                 optimistic,
             ],
@@ -156,7 +160,7 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
             let child_time = timing["worker_seconds"]["singleton_recording"]
                 .as_f64()
                 .unwrap();
-            let width = timing["singleton_windows"]["max_width"].as_u64().unwrap();
+            let width = timing["singleton_queue"]["max_in_flight"].as_u64().unwrap();
             if workers == 1 {
                 assert_eq!(child_time, 0.0, "{name}");
             } else {
@@ -252,6 +256,9 @@ fn killed_singleton_worker_replays_serially_before_publishing() -> Result<()> {
             "serial retry failed: {stderr}"
         );
         assert!(stderr.contains("singleton worker"), "{stderr}");
+        let stats = timing(stderr.as_bytes())?;
+        assert_eq!(stats["singleton_queue"]["serial_retries"].as_u64(), Some(1));
+        assert!(stats["singleton_queue"]["dispatched"].as_u64().unwrap() > 0);
         assert_eq!(output.stdout, baseline.stdout);
         for file in ["plan.json", "manifest.json"] {
             assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
@@ -261,8 +268,73 @@ fn killed_singleton_worker_replays_serially_before_publishing() -> Result<()> {
     eyre::bail!("planner completed before a worker failure could be observed: {stderr}")
 }
 
+fn observe_speculative_crash(command: &mut Command, workers: usize) -> Result<Output> {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let pid = child.id();
+    let children = format!("/proc/{pid}/task/{pid}/children");
+    let mut paused = None;
+    let start = Instant::now();
+    let crashed = loop {
+        if let Ok(pids) = fs::read_to_string(&children) {
+            // Linux lists children in fork order. With one slot per candidate,
+            // the first slot gets baseP and the last slot gets deep.
+            let pids: Vec<_> = pids
+                .split_whitespace()
+                .filter_map(|pid| pid.parse::<libc::pid_t>().ok())
+                .collect();
+            if let Some(&first) = pids.first().filter(|_| paused.is_none()) {
+                if unsafe { libc::kill(first, libc::SIGSTOP) } == 0 {
+                    paused = Some(first);
+                }
+            }
+            if pids.len() == workers && paused.is_some() {
+                let deep = pids.last().unwrap();
+                if let Ok(stat) = fs::read_to_string(format!("/proc/{deep}/stat")) {
+                    if let Some((_, fields)) = stat.rsplit_once(") ") {
+                        // A retired child stays visible until cleanup. Check
+                        // its exit status to distinguish abort from cancellation.
+                        let mut fields = fields.split_whitespace();
+                        if fields.next() == Some("Z")
+                            && fields
+                                .nth(48)
+                                .and_then(|status| status.parse::<i32>().ok())
+                                .is_some_and(|status| {
+                                    matches!(status & 127, libc::SIGABRT | libc::SIGSEGV)
+                                })
+                        {
+                            break true;
+                        }
+                    }
+                }
+            }
+        }
+        if child.try_wait().is_ok_and(|status| status.is_some())
+            || start.elapsed() > Duration::from_secs(20)
+        {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    if let Some(worker) = paused {
+        unsafe { libc::kill(worker, libc::SIGCONT) };
+    }
+    if !crashed {
+        let _ = child.kill();
+    }
+    let output = child.wait_with_output()?;
+    ensure!(
+        crashed,
+        "speculative deep worker did not reach its crash: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(output)
+}
+
 #[test]
-fn skipped_deep_singleton_is_never_sent_to_a_worker() -> Result<()> {
+fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
     if !parallel_supported()? {
         return Ok(());
     }
@@ -298,12 +370,18 @@ fn skipped_deep_singleton_is_never_sent_to_a_worker() -> Result<()> {
         ("--first", "9", "outside selection"),
     ] {
         let mut baseline = None;
-        for workers in [1, 2, 4, 8] {
+        for workers in [1, 2, 4, 8, 16] {
             let run = tmp.0.join(format!("{value}-{workers}"));
-            let output = planner_for(&input, &run, workers)
+            let mut command = planner_for(&input, &run, workers);
+            command
                 .args(["--strict", flag, value, "--coverage"])
-                .arg(&coverage)
-                .output()?;
+                .arg(&coverage);
+            let candidates = if flag == "--first" { 11 } else { 10 };
+            let output = if workers == 16 {
+                observe_speculative_crash(&mut command, candidates)?
+            } else {
+                command.output()?
+            };
             let stderr = std::str::from_utf8(&output.stderr)?;
             ensure!(
                 output.status.success(),
@@ -312,9 +390,26 @@ fn skipped_deep_singleton_is_never_sent_to_a_worker() -> Result<()> {
             assert!(!stderr.contains("Retrying on the serial stack"), "{stderr}");
             if workers > 1 {
                 let timing = timing(&output.stderr)?;
-                assert_eq!(timing["singleton_windows"]["requests"].as_u64(), Some(9));
                 assert!(
-                    timing["singleton_windows"]["max_width"].as_u64().unwrap() > 1,
+                    timing["worker_seconds"]["singleton_recording"]
+                        .as_f64()
+                        .unwrap()
+                        > 0.0
+                );
+                if workers == 16 {
+                    let queue = &timing["singleton_queue"];
+                    // Every candidate fits in the initial pool, including deep.
+                    let dispatched = candidates as u64;
+                    assert_eq!(queue["dispatched"].as_u64(), Some(dispatched), "{timing}");
+                    assert_eq!(
+                        queue["discarded"].as_u64(),
+                        Some(dispatched - 9),
+                        "{timing}"
+                    );
+                    assert_eq!(queue["discarded_faults"].as_u64(), Some(1), "{timing}");
+                }
+                assert!(
+                    timing["singleton_queue"]["max_in_flight"].as_u64().unwrap() > 1,
                     "{timing}"
                 );
             }
