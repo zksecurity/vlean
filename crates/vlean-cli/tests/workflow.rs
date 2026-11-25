@@ -1,6 +1,7 @@
 //! One three-batch run supplies both child transitions and their composed proof.
 #[path = "workflow/planning.rs"]
 mod planning;
+mod support;
 use eyre::{ensure, Result};
 use serde_json::{json, Value};
 use std::{
@@ -110,11 +111,7 @@ fn arguments() -> Result<()> {
         }
         invoke(Path::new("."), &args, 2)?;
     }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-        "../../target/cli/step4/args-{}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir)?;
+    let dir = support::scratch()?;
     ensure!(
         Command::new("mkfifo")
             .arg(dir.join("pipe"))
@@ -168,6 +165,7 @@ fn arguments() -> Result<()> {
             .contains("output file")
     );
     assert!(!invoke(Path::new("."), &["--help"], 0)?.contains("worker"));
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
@@ -192,51 +190,10 @@ fn phase_a_claims() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let parent = root.join("target/cli/step3");
-    fs::create_dir_all(&parent)?;
-    let mut seq = 0;
-    let dir = loop {
-        let path = parent.join(format!("workflow-{}-{seq}", std::process::id()));
-        match fs::create_dir(&path) {
-            Ok(()) => break path,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => seq += 1,
-            Err(e) => return Err(e.into()),
-        }
-    };
+    let dir = support::scratch()?;
     eprintln!("CLI workflow artifacts: {}", dir.display());
     let input = root.join("tests/lean/PhaseA.ndjson");
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_vlean"));
-    // Copy cached work trees when supplied. All proof commands still run and verify the artifacts.
-    if let Some(cache) = std::env::var_os("VLEAN_CLI_STEP3_CACHE") {
-        for name in [
-            "empty.work",
-            "base.work",
-            "ext.work",
-            "third.work",
-            "missing-self.work",
-            "excluded.work",
-            "quot.work",
-        ] {
-            let src = Path::new(&cache).join(name);
-            if src.exists() {
-                let dest = dir.join(name);
-                fs::create_dir_all(&dest)?;
-                for entry in ["certificates", "kernel", "links", "joins", "final.proof"] {
-                    if src.join(entry).exists() {
-                        ensure!(
-                            Command::new("cp")
-                                .arg("-a")
-                                .arg(src.join(entry))
-                                .arg(&dest)
-                                .status()?
-                                .success(),
-                            "copy verified fixture artifacts"
-                        );
-                    }
-                }
-            }
-        }
-    }
     let run = planning::empty(&root, &dir, &bin)?;
     planning::layers(&root, &dir, &bin)?;
     let p: Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
@@ -692,6 +649,7 @@ fn phase_a_claims() -> Result<()> {
         };
         assert!(err.contains(reason), "{mutation}: {err}");
     }
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
@@ -917,9 +875,28 @@ fn hash_export() -> Result<()> {
     Ok(())
 }
 
+fn copy_project(dir: &Path) -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    let fixture = root.join("tests/lean/ComparatorFixture");
+    for file in [
+        "lakefile.toml",
+        "lean-toolchain",
+        "lake-manifest.json",
+        "comparator.json",
+        "Challenge.lean",
+        "Solution.lean",
+    ] {
+        fs::copy(fixture.join(file), dir.join(file))?;
+    }
+    Ok(())
+}
+
 #[test]
 fn hash_module() -> Result<()> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/ComparatorFixture");
+    let dir = support::scratch()?;
+    copy_project(&dir)?;
     let lake = |args: &[&str]| Command::new("lake").current_dir(&dir).args(args).output();
     let ver = lake(&["--version"])
         .map_err(|e| eyre::eyre!("module test requires lake and Lean 4.36.0: {e}"))?;
@@ -985,10 +962,7 @@ fn hash_module() -> Result<()> {
         "Lean 4.36.0 bundled leanexport required: {}",
         String::from_utf8_lossy(&data.stderr)
     );
-    let path = dir
-        .join("../../../target/cli/step2")
-        .join(format!("challenge-{}.ndjson", std::process::id()));
-    fs::create_dir_all(path.parent().unwrap())?;
+    let path = dir.join("challenge.ndjson");
     fs::write(&path, data.stdout)?;
     assert_eq!(
         challenge,
@@ -1010,20 +984,14 @@ fn hash_module() -> Result<()> {
         1
     )?
     .is_empty());
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
 #[test]
 fn hash_rejections() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()?;
-    let dir = root.join(format!(
-        "target/cli/step2/rejections-{}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir)?;
+    let dir = support::scratch()?;
     assert!(invoke(&dir, &["hash", "baseP", "--export", "."], 2)?.is_empty());
     assert!(invoke(&dir, &["hash", "baseP", "--module", "A..B"], 2)?.is_empty());
     let source = include_str!("../../../tests/lean/PhaseA.ndjson");
@@ -1146,30 +1114,14 @@ esac
         fs::Permissions::from_mode(0o755),
     )?;
     test_module(1)?;
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
 #[test]
 fn comparator_challenge() -> Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()?;
-    let fixture = root.join("tests/lean/ComparatorFixture");
-    let dir = root.join(format!(
-        "target/cli/step5/comparator-{}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir)?;
-    for file in [
-        "lakefile.toml",
-        "lean-toolchain",
-        "lake-manifest.json",
-        "comparator.json",
-        "Challenge.lean",
-        "Solution.lean",
-    ] {
-        fs::copy(fixture.join(file), dir.join(file))?;
-    }
+    let dir = support::scratch()?;
+    copy_project(&dir)?;
     let config: Value = serde_json::from_slice(&fs::read(dir.join("comparator.json"))?)?;
     let compare = |args: &[&str], code| {
         let mut cmd = vec!["comparator", "--claim", "solution.vclaim"];
@@ -1456,5 +1408,6 @@ fn comparator_challenge() -> Result<()> {
             );
         }
     }
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }

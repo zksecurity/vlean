@@ -1,7 +1,6 @@
 use super::*;
 use vlean_hash as h;
 
-// A precomputed run only supplies resumable artifacts. Each prove below still checks them.
 struct Driver<'a> {
     binary: &'a Path,
     root: &'a Path,
@@ -405,8 +404,7 @@ fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let dir = root.join(format!("target/cli/step3/recovery-{}", std::process::id()));
-    fs::create_dir_all(&dir)?;
+    let dir = support::scratch()?;
     let wrapper = dir.join("systemd-run");
     // Inject worker exit statuses only. The scanner, planner, scoped certificate
     // workers, retry logic and dependency propagation run through the normal CLI.
@@ -500,6 +498,7 @@ exec "$SYSTEMD_RUN" "$@"
     let state: Value = serde_json::from_slice(&fs::read(dir.join("resume/plan.sha256"))?)?;
     assert_eq!(state["recovery"]["isolated"].as_array().unwrap().len(), 2);
     assert!(!dir.join("unexpected.vlean").exists());
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
@@ -729,8 +728,7 @@ fn preflight_and_worker_lifetime() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let dir = root.join(format!("target/cli/step5/lifetime-{}", std::process::id()));
-    fs::create_dir_all(&dir)?;
+    let dir = support::scratch()?;
     fs::copy(
         root.join("tests/lean/PhaseBase.ndjson"),
         dir.join("in.ndjson"),
@@ -804,6 +802,7 @@ fn preflight_and_worker_lifetime() -> Result<()> {
     .contains("already active"));
     kill_worker(&dir, &["prove", "in.ndjson", "-o", "out.vlean"], b"kernel")?;
     invoke(&dir, &["plan", "in.ndjson"], 0)?;
+    fs::remove_dir_all(&dir)?;
     Ok(())
 }
 

@@ -1,4 +1,5 @@
 //! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
+mod support;
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
@@ -6,7 +7,7 @@ use openvm_stark_backend::{
 use p3_field::PrimeCharacteristicRing;
 use std::{
     fs::{self, File},
-    io::{BufReader, ErrorKind},
+    io::BufReader,
     os::{fd::AsRawFd, unix::fs::PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
@@ -23,10 +24,10 @@ fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
     let o = Command::new(binary)
         .args(args)
         .output()
-        .wrap_err_with(|| format!("launch planner {binary:?} {args:?}"))?;
+        .wrap_err_with(|| format!("launch vlean {binary:?} {args:?}"))?;
     ensure!(
         o.status.success(),
-        "planner {args:?} exited with {}\n{}\n{}",
+        "vlean {args:?} exited with {}\n{}\n{}",
         o.status,
         String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
@@ -34,17 +35,6 @@ fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
     Ok(String::from_utf8(o.stderr)?)
 }
 
-fn fresh_run(target: &Path) -> Result<PathBuf> {
-    for n in 0.. {
-        let run = target.join(format!("phase-a-workflow-{}-{n}", std::process::id()));
-        match fs::create_dir(&run) {
-            Ok(()) => return Ok(run),
-            Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
-            Err(err) => return Err(err).wrap_err_with(|| format!("create test directory {run:?}")),
-        }
-    }
-    unreachable!()
-}
 fn opening(m: &Manifest, b: usize, i: usize) -> Result<Opening> {
     let e = &m.batches[b][i];
     Ok(Opening {
@@ -141,8 +131,6 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
 fn verify_and_resume_phase_a() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/PhaseA.ndjson");
-    let target = dir.join("../../target/cli/step6");
-    fs::create_dir_all(&target)?;
     let executable = File::open(env!("CARGO_BIN_EXE_vlean"))?;
     let binary = PathBuf::from(format!(
         "/proc/{}/fd/{}",
@@ -166,7 +154,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
         "workflow requires permission to start a memory-limited systemd scope: {}",
         String::from_utf8_lossy(&scope.stderr)
     );
-    let run = fresh_run(&target)?;
+    let run = support::scratch()?;
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let p = Path::new;
     let publication = run.join("phase.vlean");
@@ -343,7 +331,9 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let report = prove()?;
     let created = report
         .lines()
-        .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .map(serde_json::from_str::<serde_json::Value>)
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
     assert_eq!(created.len(), 1);
@@ -359,9 +349,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
 fn judgment_split_e2e() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/IdProof.ndjson");
-    let target = dir.join("../../target/cli/step6");
-    fs::create_dir_all(&target)?;
-    let run = fresh_run(&target)?;
+    let run = support::scratch()?;
     let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
     let p = Path::new;
     let publication = run.join("split.vlean");
@@ -411,7 +399,7 @@ fn judgment_split_e2e() -> Result<()> {
         plan.pieces[&1]
             .certificate
             .as_ref()
-            .expect("PhaseA embeds its pieces"),
+            .expect("IdProof embeds its pieces"),
     )?;
     let key = h::to_u32s(&h::compress(
         &h::from_u32s(expected.import_chain),
@@ -423,7 +411,7 @@ fn judgment_split_e2e() -> Result<()> {
     plan.pieces[&0]
         .certificate
         .as_ref()
-        .expect("PhaseA embeds its pieces")
+        .expect("IdProof embeds its pieces")
         .write(File::create(&stale)?, vlean_cert::Format::Bincode)?;
     let output = cli(bin, &args)?;
     fs::write(run.join("jobs.log"), &output)?;
@@ -642,5 +630,6 @@ fn judgment_split_e2e() -> Result<()> {
         plan.manifest.after_root,
         run.display()
     );
+    fs::remove_dir_all(&run)?;
     Ok(())
 }
