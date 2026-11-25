@@ -158,8 +158,8 @@ fn validate_chunk(
     singletons: &BoundariesForUnits,
     budget: Budget,
 ) -> Result<()> {
-    // A nonmonotone group may come from the legacy ready-queue preference.
-    // Recover it locally so the serial packing order stays authoritative.
+    // The ready queue can prefer a newly released unit. Run such chunks
+    // locally to preserve the serial order.
     ensure!(
         packed
             .groups
@@ -498,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn checked_chunk_work_has_to_fit_both_budgets() -> Result<()> {
+    fn checked_chunk_reply_has_to_match_the_replay_contract() -> Result<()> {
         use super::super::Work;
         let units = (0..2)
             .map(|index| Unit {
@@ -526,6 +526,18 @@ mod tests {
         };
         let singletons = HashMap::new();
         validate_chunk(&chunk, &packed, &units, &singletons, budget)?;
+        packed.groups[0].reverse();
+        assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
+        packed.groups[0].reverse();
+        packed.measured[0].0 = vec![0];
+        assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
+        packed.measured[0].0 = vec![0, 1];
+
+        let import = [7; 8];
+        packed.measured[0].1 .0.push(import);
+        assert!(verify_worker_imports(&packed, &units, &HashSet::new()).is_err());
+        verify_worker_imports(&packed, &units, &HashSet::from([import]))?;
+
         packed.measured[0].1 .1.rows = 999_999_999;
         assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
         packed.measured[0].1 .1.rows = 12;

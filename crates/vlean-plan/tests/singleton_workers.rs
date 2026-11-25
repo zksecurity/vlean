@@ -572,6 +572,11 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
                     .arg("--report")
                     .arg(run.join("report.json")),
             )?;
+            ensure!(
+                output.status.success(),
+                "{label}, {count}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
             let times = timing(&output.stderr)?;
             assert_eq!(
                 times["oversized_cut_queue"]["serial_retries"], 0,
@@ -588,7 +593,10 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
                     "oversized_cut_queue"
                 };
                 if label == "nat" && times["singleton_queue"]["workers"] == 0 {
-                    eprintln!("{label}, {count}: memory prevented worker coverage");
+                    writeln!(
+                        io::stderr().lock(),
+                        "{label}, {count}: memory prevented worker coverage"
+                    )?;
                 } else {
                     assert!(
                         times[queue]["used"].as_u64().unwrap() > 0,
