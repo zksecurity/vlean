@@ -36,7 +36,7 @@ enum Command {
     },
     /// Plan all declarations. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
     Plan(Planning),
-    /// Prove all new declarations. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
+    /// Prove all new declarations in systemd memory scopes. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
     Prove {
         #[command(flatten)]
         planning: Planning,
@@ -148,7 +148,7 @@ struct Planning {
     /// Memory limit for recording and K workers in MiB.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
-    /// Locked work directory (default EXPORT.work).
+    /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
 }
@@ -163,6 +163,12 @@ fn main() -> ExitCode {
     let json = cli.json;
     let comparator = matches!(cli.command, Command::Comparator { .. });
     let worker = matches!(cli.command, Command::Worker { .. });
+    if worker {
+        if let Err(e) = vlean_plan::pipeline::attach_worker() {
+            eprintln!("{e:#}");
+            return 2.into();
+        }
+    }
     let (prereq, verify) = match &cli.command {
         Command::Aggregate {
             first,
@@ -299,6 +305,23 @@ fn run(cli: Cli) -> Result<()> {
             parent.is_dir() && !output.is_dir(),
             "expected an output file in an existing directory: {output:?}"
         );
+        // Probe creation as the effective user before spending time proving.
+        for seq in 0u64.. {
+            let tmp = parent.join(format!(".vlean-probe-{}-{seq}", std::process::id()));
+            if tmp == *output {
+                continue;
+            }
+            match std::fs::File::create_new(&tmp) {
+                Ok(_file) => {
+                    std::fs::remove_file(tmp)?;
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => {
+                    return Err(e).wrap_err_with(|| format!("probe output directory {parent:?}"))
+                }
+            }
+        }
     }
     match cli.command {
         Command::Comparator {
@@ -457,14 +480,16 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         path.push(".work");
         path.into()
     });
+    let budget = vlean_plan::Budget {
+        rows: p.rows,
+        memory_mib: p.memory_mib,
+    };
+    budget.validate().wrap_err(vlean_cli::StartupError)?;
     let (plan, accepted) = vlean_plan::workflow::run(vlean_plan::workflow::Request {
         input: &p.export,
         initial: p.initial.as_deref(),
         bases: &p.base,
-        budget: vlean_plan::Budget {
-            rows: p.rows,
-            memory_mib: p.memory_mib,
-        },
+        budget,
         work: &work,
         output: output.as_deref(),
         partial,
@@ -474,8 +499,19 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         println!("{}", serde_json::to_string(&report)?);
     } else {
         println!("Before: {}\nAfter: {}", report.before, report.after);
-        println!("Covered: {}", names(&plan.inventory.covered));
-        println!("Skipped: {}", names(&plan.inventory.skipped));
+        println!(
+            "{}: {}",
+            if output.is_none() {
+                "To prove"
+            } else {
+                "Covered"
+            },
+            names(&plan.inventory.covered)
+        );
+        println!(
+            "Already in the initial set: {}",
+            names(&plan.inventory.skipped)
+        );
         println!("Excluded: {}", plan.inventory.excluded.len());
         for unit in &plan.inventory.excluded {
             println!(
@@ -495,6 +531,17 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
                 batch.estimate_mib
             );
         }
+    }
+    if output.is_none() && !json {
+        if plan.inventory.excluded.is_empty() {
+            println!(
+                "Wrote pinned plan to {}",
+                work.join("after.vlist").display()
+            );
+        } else {
+            println!("Exclusions prevent writing after.vlist");
+        }
+        println!("Plan only. Nothing was proved.");
     }
     if !accepted {
         if plan.batches.is_empty() {

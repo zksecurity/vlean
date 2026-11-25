@@ -89,6 +89,9 @@ pub(crate) fn publish(
     let mut w = BufWriter::new(file);
     f(&mut w).wrap_err_with(|| format!("write {dest:?}"))?;
     w.flush().wrap_err_with(|| format!("flush {tmp:?}"))?;
+    w.get_ref()
+        .sync_all()
+        .wrap_err_with(|| format!("sync {tmp:?}"))?;
     drop(w);
     fs::rename(&tmp, dest).wrap_err_with(|| format!("publish {dest:?}"))
 }
@@ -315,14 +318,6 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
         },
     )
 }
-fn memory_recovery(b: &Batch) -> String {
-    match b.units.as_slice() {
-        [unit] => {
-            format!("repeat plan with --failed-unit {unit:?} to exclude every unit with this display name and, in strict mode, their dependents")
-        }
-        _ => "repeat plan with the same selection and a smaller --rows".into(),
-    }
-}
 
 fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
     if let Some(piece) = p.pieces.get(&i) {
@@ -405,7 +400,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     let cert = read_cert(&path(&plan, run, "certificate", i)?)?;
                     check_cert(&plan, i, &cert)?;
                     let budget = plan.budget;
-                    let recovery = memory_recovery(&plan.batches[i]);
+
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
@@ -416,11 +411,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                         .flatten()
                         .map(|t| t.matrix.values.len() as u64)
                         .sum();
-                    budget.check_padded(cells).wrap_err_with(|| {
-                        format!(
-                            "K memory preflight failed: {recovery} in this run directory, then run again"
-                        )
-                    })?;
+                    budget.check_padded(cells).wrap_err("K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows")?;
                     vlean_spike::kernel::circuit::prove(&e, &pk, &ts).wrap_err(KernelFailure(i))
                 },
             )
@@ -540,7 +531,9 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
         "expected regular lock file {:?}",
         run.join("run.lock")
     );
-    lock.try_lock().wrap_err("run already active")?;
+    lock.try_lock().wrap_err_with(|| {
+        format!("run already active in {run:?}; check for a surviving process")
+    })?;
     Ok(lock)
 }
 pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
@@ -612,6 +605,25 @@ impl std::fmt::Display for WorkerStartup {
 }
 impl std::error::Error for WorkerStartup {}
 
+/// Scope mode execs the worker in the parent process's direct child.
+pub fn attach_worker() -> Result<()> {
+    let parent: libc::pid_t = std::env::var("VLEAN_WORKER_PARENT")
+        .wrap_err("internal worker must be started by vlean")?
+        .parse()?;
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    ensure!(unsafe { libc::getppid() } == parent, "worker parent exited");
+    use std::os::unix::fs::MetadataExt;
+    let exe = fs::metadata("/proc/self/exe")?;
+    let caller = fs::metadata(format!("/proc/{parent}/exe"))?;
+    ensure!(
+        (exe.dev(), exe.ino()) == (caller.dev(), caller.ino()),
+        "internal worker must be started by vlean"
+    );
+    Ok(())
+}
+
 pub(crate) fn scoped(
     bin: &Path,
     input: &Path,
@@ -621,7 +633,8 @@ pub(crate) fn scoped(
     mib: u64,
     diagnostics: bool,
 ) -> Result<()> {
-    let status = Command::new("systemd-run")
+    let mut cmd = Command::new("systemd-run");
+    cmd.env("VLEAN_WORKER_PARENT", std::process::id().to_string())
         .args([
             "--scope",
             "-q",
@@ -640,11 +653,22 @@ pub(crate) fn scoped(
             std::process::Stdio::from(std::io::stderr())
         } else {
             std::process::Stdio::inherit()
-        })
-        .status()
-        .wrap_err(WorkerStartup)?;
+        });
+    let (status, diagnostic) = if kind == "kernel" {
+        let result = cmd
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .wrap_err(WorkerStartup)?
+            .wait_with_output()?;
+        let message = String::from_utf8_lossy(&result.stderr).into_owned();
+        eprint!("{message}");
+        (result.status, message)
+    } else {
+        (cmd.status().wrap_err(WorkerStartup)?, String::new())
+    };
+
     if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
-        return Err(KernelFailure(i).into());
+        return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(KernelFailure(i));
     }
     ensure!(status.success(), "{kind} worker {i} failed ({status})");
     Ok(())

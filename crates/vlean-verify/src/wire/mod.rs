@@ -444,7 +444,8 @@ impl Document {
                 Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),
             };
             let result = self
-                .write(std::io::BufWriter::new(file))
+                .write(std::io::BufWriter::new(&file))
+                .and_then(|_| Ok(file.sync_all()?))
                 .and_then(|_| Ok(fs::rename(&tmp, path)?));
             if result.is_err() {
                 let _ = fs::remove_file(tmp);

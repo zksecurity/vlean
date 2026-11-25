@@ -12,6 +12,15 @@ use vlean_trace::{
     env::{self, ConstInfo, Declaration, Env},
 };
 
+#[derive(Debug)]
+pub(crate) struct BudgetLimit(pub(crate) String);
+impl std::fmt::Display for BudgetLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for BudgetLimit {}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
     pub rows: u64,
@@ -28,15 +37,21 @@ impl Budget {
     }
     pub(crate) fn check_padded(self, cells: u64) -> Result<()> {
         let reserve = Self::padded_mib(cells);
-        ensure!(reserve <= self.memory_mib,
-            "K trace has {cells} padded cells and needs an estimated {reserve} MiB within a {} MiB budget", self.memory_mib);
+        if reserve > self.memory_mib {
+            return Err(BudgetLimit(format!("K trace has {cells} padded cells and needs an estimated {reserve} MiB within a {} MiB budget", self.memory_mib)).into());
+        }
         Ok(())
     }
 
-    pub(crate) fn validate(self) -> Result<()> {
+    pub fn validate(self) -> Result<()> {
         ensure!(
             self.rows > 0 && self.memory_mib > 0,
             "invalid proving budget"
+        );
+        let minimum = Work::default().mib();
+        ensure!(
+            self.memory_mib >= minimum,
+            "minimum K memory budget is {minimum} MiB"
         );
         let meminfo = std::fs::read_to_string("/proc/meminfo")?;
         let total_kib = meminfo
@@ -340,8 +355,13 @@ impl Source {
                 self.env.add(c.clone());
             }
         }
-        let mut cert =
-            result.map_err(|(e, hit)| if hit { eyre!("over budget") } else { eyre!(e) })?;
+        let mut cert = result.map_err(|(e, hit)| {
+            if hit {
+                BudgetLimit(format!("recording exceeds {max_rows} rule rows")).into()
+            } else {
+                eyre!(e)
+            }
+        })?;
         if !self.present.is_empty() {
             let public = indices
                 .iter()
@@ -515,7 +535,15 @@ fn units(
             Some(r) if r.class != "ok" => Some(r.class.clone()),
             _ if rows == 0 => Some("missing row count".into()),
             _ if expressions.is_none() => Some("missing store row count".into()),
-            _ if !work.fits(budget) => Some("over budget".into()),
+            _ if work.rows > budget.rows => Some(format!(
+                "row budget exceeded: {} > {}",
+                work.rows, budget.rows
+            )),
+            _ if work.mib() > budget.memory_mib => Some(format!(
+                "memory budget exceeded: {} > {} MiB",
+                work.mib(),
+                budget.memory_mib
+            )),
             _ => None,
         };
         units.push(Unit {
@@ -726,7 +754,16 @@ fn checked_boundary(
         cert.rules.len() as u64,
         cert.stores.expressions.rows.len() as u64,
     );
-    ensure!(work.fits(budget), "over budget");
+    if !work.fits(budget) {
+        return Err(BudgetLimit(format!(
+            "certificate needs {} rows and {} MiB; budget {} rows and {} MiB",
+            work.rows,
+            work.mib(),
+            budget.rows,
+            budget.memory_mib
+        ))
+        .into());
+    }
     budget.check_padded(source.costs().measure(&cert)?.padded_cells)?;
     Ok((checked.imports.iter().map(core).collect(), work))
 }
@@ -746,7 +783,7 @@ pub struct Selection {
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
     pub isolated: HashSet<usize>,
-    pub failed: HashSet<usize>,
+    pub failed: HashMap<usize, String>,
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
@@ -872,21 +909,16 @@ fn select(
                 .zip(u.entries.iter().map(|e| e.name.clone()))
         })
         .collect();
-    let report_missing = |imports: &[Words], available: &HashSet<Words>| {
-        if !selection.names.is_empty() {
-            let missing = imports
-                .iter()
-                .filter(|c| !available.contains(*c))
-                .filter_map(|c| names_by_core.get(c))
-                .collect::<BTreeSet<_>>();
-            if !missing.is_empty() {
-                eprintln!(
-                    "missing selected prerequisites {}",
-                    serde_json::to_string(&missing)?
-                );
-            }
-        }
-        Ok::<_, eyre::Report>(())
+    let missing_dependency = |imports: &[Words], available: &HashSet<Words>| {
+        imports.iter().find(|c| !available.contains(*c)).map(|c| {
+            format!(
+                "dependency: {}",
+                names_by_core
+                    .get(c)
+                    .cloned()
+                    .unwrap_or_else(|| format!("{c:?}"))
+            )
+        })
     };
     let mut inventory = Inventory::default();
     if let Some(src) = &source {
@@ -924,36 +956,34 @@ fn select(
             .clone()
             .filter(|r| {
                 !(may_split
-                    && (r == "over budget"
+                    && (r.starts_with("row budget exceeded")
+                        || r.starts_with("memory budget exceeded")
                         || (selection.record_rows.is_some() && r == "resource-limit")))
             })
             .or_else(|| {
                 selection
                     .failed
-                    .contains(&u.index)
-                    .then(|| "reproducible singleton K proof failure".into())
+                    .get(&u.index)
+                    .map(|reason| format!("reproducible singleton K proof failure: {reason}"))
             })
             .or_else(|| outside.then(|| "outside selection".into()))
             .or_else(|| {
-                (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
-                    .then(|| "dependency".into())
+                (mode == Mode::Strict)
+                    .then(|| missing_dependency(&u.deps, &available))
+                    .flatten()
             });
-        if !outside && reason.as_deref() == Some("dependency") {
-            report_missing(&u.deps, &available)?;
-        }
         if reason.is_none() {
             if let Some(src) = &mut source {
                 let measured = checked_boundary(src, &units, &[i], budget).or_else(|err| {
                     if !may_split
-                        || !(err.to_string() == "over budget"
-                            || err.to_string().starts_with("K trace has "))
+                        || !err.is::<BudgetLimit>()
                     {
                         return Err(err);
                     }
                     let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
                     let cert = src.emit(&[u.index], limit).map_err(|e| {
-                        if e.to_string() == "over budget" {
-                            eyre!("whole derivation of {} exceeded the recording limit of {limit} rule rows before cutting", u.entries[0].name)
+                        if e.is::<BudgetLimit>() {
+                            BudgetLimit(format!("whole derivation of {} exceeded the recording limit of {limit} rule rows before cutting", u.entries[0].name)).into()
                         } else {
                             e
                         }
@@ -989,8 +1019,7 @@ fn select(
                 });
                 match measured {
                     Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
-                        report_missing(&imports, &available)?;
-                        reason = Some("dependency".into());
+                        reason = missing_dependency(&imports, &available);
                     }
                     Ok((imports, work)) => {
                         let u = &mut units[i];
@@ -1000,7 +1029,14 @@ fn select(
                         u.work = work;
                         singletons.insert(i, (imports, work));
                     }
-                    Err(e) => reason = Some(format!("certificate: {e}")),
+                    Err(e) if e.is::<BudgetLimit>() || e.is::<vlean_trace::tc::KernelError>() => {
+                        reason = Some(format!("certificate: {e:#}"))
+                    }
+                    Err(e) => {
+                        return Err(e).wrap_err_with(|| {
+                            format!("planning declaration {:?}", u.entries[0].name)
+                        })
+                    }
                 }
             }
         }
@@ -1407,7 +1443,7 @@ mod tests {
         assert!(strict
             .excluded
             .iter()
-            .any(|e| e.name == "useAxiom" && e.reason == "dependency"));
+            .any(|e| e.name == "useAxiom" && e.reason.starts_with("dependency: ")));
         assert!(strict.assumed.is_empty());
         let assumed = plan(&src, &r, budget, Mode::Assume, None)?;
         assert_eq!(assumed.assumed.len(), 1);

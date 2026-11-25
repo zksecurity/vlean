@@ -2440,7 +2440,7 @@ to start (including an explicitly named input path that cannot be opened, or a m
 data discovered during checking, including an unresolved base or an absent required initial set, exits 1. Failed
 verification prints only `Result: rejected` or `{"result":"rejected"}` on stdout and the reason on stderr. Other
 failures leave stdout empty except for a completed planning report or comparator verdict. File-producing
-commands atomically replace the file named by `-o` (also `--output`) on success. An output aliasing an input, including a resolved base, is a bad invocation (2). Failure preserves the previous file.
+commands sync the staged file before atomically replacing the file named by `-o` (also `--output`) on success. An output aliasing an input, including a resolved base, is a bad invocation (2). Failure preserves the previous file.
 Repeatable `--base FILE` supplies a subtree source to any command that reads a layout, including references inside `--initial`. See “Layers and openings”
 below.
 
@@ -2552,16 +2552,16 @@ executable. The commands have no script runtime dependency. Users supply neither
 excluded unit, its members and reason, including exclusions propagated to dependents with missing prerequisites.
 No exclusion ever creates a premise. With exclusions `prove` fails before publishing unless `--partial` is
 given. In partial mode, isolate reproducible unit failures, exclude them and their dependents, replan from the
-original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. A reproducible per-unit recorder row cap is a reported budget exclusion. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
+original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. Exclusions name unsupported or unaddressable inputs, kernel or declaration replay rejections, per-unit row or memory limits, reproducible singleton K failures, or missing prerequisites. Internal errors abort planning. Without `--partial` the first failed K batch stops proving. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
 limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
-Budgets are positive. Lock the work directory during updates. Bind the plan and recording cache to the export
+Budgets are positive. Memory below the fixed K floor or above physical memory is a startup error (2). Lock the work directory during updates. Bind the plan and recording cache to the export
 content, base tree, budgets and software/key versions. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
 internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded
-after layout to `DIR/after.vlist`. In a work directory holding such a plan, `prove` produces exactly that
+after layout to `DIR/after.vlist`. A changed planning configuration moves the old pin to `previous-after.vlist` and reports its replacement, even when exclusions prevent a new pin. In a work directory holding such a plan, `prove` produces exactly that
 root or fails without replanning. A publication built on a nonempty list stays conditional until aggregation
 with the proof from E of the initial layer.
 

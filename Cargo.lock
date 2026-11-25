@@ -2574,6 +2574,7 @@ name = "vlean-plan"
 version = "0.0.0"
 dependencies = [
  "eyre",
+ "libc",
  "openvm-stark-backend",
  "openvm-stark-sdk",
  "p3-field",

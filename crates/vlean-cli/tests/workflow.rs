@@ -187,7 +187,7 @@ fn phase_a_claims() -> Result<()> {
     };
     eprintln!("CLI workflow artifacts: {}", dir.display());
     let input = root.join("tests/lean/PhaseA.ndjson");
-    let bin = planning::release(&root)?;
+    let bin = PathBuf::from(env!("CARGO_BIN_EXE_vlean"));
     // Copy cached work trees when supplied. All proof commands still run and verify the artifacts.
     if let Some(cache) = std::env::var_os("VLEAN_CLI_STEP3_CACHE") {
         for name in [
@@ -219,11 +219,7 @@ fn phase_a_claims() -> Result<()> {
             }
         }
     }
-    let run = if let Some(run) = std::env::var_os("VLEAN_PHASE_A_RUN") {
-        PathBuf::from(run)
-    } else {
-        planning::empty(&root, &dir, &bin)?
-    };
+    let run = planning::empty(&root, &dir, &bin)?;
     planning::layers(&root, &dir, &bin)?;
     let p: Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
     let export = Export::read(fs::read(&input)?.as_slice())?;
@@ -1106,5 +1102,215 @@ esac
         fs::Permissions::from_mode(0o755),
     )?;
     test_module(1)?;
+    Ok(())
+}
+
+#[test]
+fn comparator_challenge() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    let fixture = root.join("tests/lean/ComparatorFixture");
+    let dir = root.join(format!(
+        "target/cli/step5/comparator-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir)?;
+    for file in [
+        "lakefile.toml",
+        "lean-toolchain",
+        "lake-manifest.json",
+        "comparator.json",
+        "Challenge.lean",
+        "Solution.lean",
+    ] {
+        fs::copy(fixture.join(file), dir.join(file))?;
+    }
+    let config: Value = serde_json::from_slice(&fs::read(dir.join("comparator.json"))?)?;
+    let compare = |args: &[&str], code| {
+        let mut cmd = vec!["comparator", "--claim", "solution.vclaim"];
+        cmd.extend_from_slice(args);
+        invoke_output(&dir, &cmd, code)
+    };
+    compare(&[], 2)?;
+    fs::write(dir.join("solution.vclaim"), "")?;
+    for (key, value) in [
+        ("permitted_axioms", Value::Null),
+        ("challenge_module", Value::Null),
+        ("external_kernels", json!({"nanoda":["nanoda"]})),
+        ("enable_nanoda", json!(true)),
+        ("definition_names", json!(["hole"])),
+    ] {
+        let mut bad = config.clone();
+        if value.is_null() {
+            bad.as_object_mut().unwrap().remove(key);
+        } else {
+            bad[key] = value;
+        }
+        fs::write(dir.join("bad.json"), bad.to_string())?;
+        assert!(compare(&["--config", "bad.json"], 2)?.1.contains(key));
+    }
+    for arg in ["missing.json", "bad.json"] {
+        fs::write(dir.join("bad.json"), "{")?;
+        compare(&["--config", arg], 2)?;
+    }
+    compare(&["--paranoid"], 2)?;
+    fs::rename(dir.join("lake-manifest.json"), dir.join("manifest"))?;
+    assert!(compare(&[], 2)?.1.contains("lake-manifest"));
+    fs::rename(dir.join("manifest"), dir.join("lake-manifest.json"))?;
+    let missing_lake = Command::new(env!("CARGO_BIN_EXE_vlean"))
+        .current_dir(&dir)
+        .env("PATH", "")
+        .args(["comparator", "--claim", "solution.vclaim"])
+        .output()?;
+    assert_eq!(missing_lake.status.code(), Some(2));
+    fs::write(dir.join("bad.json"),json!({"challenge_module":"Absent","solution_module":"Solution","theorem_names":["Example.answer"],"permitted_axioms":[]}).to_string())?;
+    let (out, err) = compare(&["--config", "bad.json"], 1)?;
+    assert!(out.contains("rejected") && err.contains("lake build failed"));
+
+    // Include an unrelated axiom so a second opening exercises the whole-claim allowlist.
+    let mut sol = fs::read_to_string(dir.join("Solution.lean"))?;
+    sol.push_str("\naxiom extra : True\n");
+    fs::write(dir.join("Solution.lean"), sol)?;
+    ensure!(
+        Command::new("lake")
+            .current_dir(&dir)
+            .args(["build", "+Solution"])
+            .status()?
+            .success(),
+        "build solution"
+    );
+    let prefix = Command::new("lake")
+        .current_dir(&dir)
+        .args(["env", "lean", "--print-prefix"])
+        .output()?;
+    let exporter = Path::new(std::str::from_utf8(&prefix.stdout)?.trim()).join("bin/leanexport");
+    let data = Command::new("lake")
+        .current_dir(&dir)
+        .arg("env")
+        .arg(exporter)
+        .args(["Solution", "--", "Example.answer", "permitted", "extra"])
+        .output()?;
+    ensure!(data.status.success(), "export solution");
+    fs::write(dir.join("export.ndjson"), &data.stdout)?;
+    let proof = Command::new("timeout")
+        .current_dir(&dir)
+        .args([
+            "900",
+            env!("CARGO_BIN_EXE_vlean"),
+            "prove",
+            "export.ndjson",
+            "-o",
+            "solution.vlean",
+        ])
+        .output()?;
+    ensure!(
+        proof.status.success(),
+        "prove solution: {}",
+        String::from_utf8_lossy(&proof.stderr)
+    );
+    invoke(
+        &dir,
+        &[
+            "open",
+            "solution.vlean",
+            "Example.answer",
+            "-o",
+            "solution.vclaim",
+        ],
+        0,
+    )?;
+    let (out, err) = compare(&[], 0)?;
+    assert!(
+        out.contains("Example.answer")
+            && out.contains("axioms=[permitted]")
+            && err.contains("Challenge build sandbox: disabled")
+    );
+    let from = ["--challenge-from-export", "export.ndjson", "--json"];
+    assert_eq!(compare(&from, 0)?.0, "{\"result\":\"accepted\"}\n");
+    let alternate = |target: &str, axioms: Value| -> Result<()> {
+        let mut alt = config.clone();
+        alt["theorem_names"] = json!([target]);
+        alt["permitted_axioms"] = axioms;
+        fs::write(dir.join("bad.json"), alt.to_string())?;
+        Ok(())
+    };
+    let bad = [
+        "--challenge-from-export",
+        "export.ndjson",
+        "--config",
+        "bad.json",
+    ];
+    alternate("permitted", json!([]))?;
+    assert!(compare(&bad, 1)?.1.contains("theorem"));
+    alternate("Example.answer", json!(["True.intro"]))?;
+    assert!(compare(&bad, 1)?.1.contains("axiom"));
+    alternate("Example.answer", json!([]))?;
+    assert!(compare(&bad, 1)?.1.contains("permitted"));
+    let data = String::from_utf8(data.stdout)?;
+    let perm = rows(&dir.join("export.ndjson"))?
+        .into_iter()
+        .find(|r| r["str"]["str"] == "permitted")
+        .unwrap()["in"]
+        .clone();
+    let mut records = rows(&dir.join("export.ndjson"))?;
+    for r in &mut records {
+        if r["axiom"]["name"] == perm {
+            r["axiom"]["type"] = 0.into();
+        }
+    }
+    save_rows(&dir.join("other.ndjson"), &records)?;
+    assert!(compare(&["--challenge-from-export", "other.ndjson"], 1)?
+        .1
+        .contains("outside permitted_axioms"));
+    let mut records = rows(&dir.join("export.ndjson"))?;
+    let thm = records.iter_mut().find(|r| r.get("thm").is_some()).unwrap();
+    thm["thm"]["type"] = 0.into();
+    save_rows(&dir.join("other.ndjson"), &records)?;
+    assert!(compare(&["--challenge-from-export", "other.ndjson"], 1)?
+        .1
+        .contains("statement of \"Example.answer\""));
+    let mut several = config.clone();
+    several["theorem_names"] = json!(["Example.answer", "Other"]);
+    fs::write(dir.join("bad.json"), several.to_string())?;
+    fs::write(
+        dir.join("other.ndjson"),
+        data + r#"{"in":10000,"str":{"pre":0,"str":"Other"}}
+{"thm":{"name":10000,"type":0,"levelParams":[]}}
+"#,
+    )?;
+    assert!(compare(
+        &[
+            "--challenge-from-export",
+            "other.ndjson",
+            "--config",
+            "bad.json"
+        ],
+        1
+    )?
+    .1
+    .contains("statement of \"Other\""));
+    invoke(
+        &dir,
+        &[
+            "open",
+            "solution.vlean",
+            "Example.answer",
+            "extra",
+            "-o",
+            "solution.vclaim",
+        ],
+        0,
+    )?;
+    assert!(compare(&from, 1)?.1.contains("extra"));
+    let mut records = rows(&dir.join("solution.vclaim"))?;
+    let before = records[0]["before"].clone();
+    records[0]["before"] = records[0]["after"].clone();
+    save_rows(&dir.join("solution.vclaim"), &records)?;
+    assert!(compare(&from, 1)?.1.contains("nonempty initial root"));
+    records[0]["before"] = before;
+    records.last_mut().unwrap()["data"] = json!("AAAA");
+    save_rows(&dir.join("solution.vclaim"), &records)?;
+    assert!(compare(&from, 1)?.1.contains("proof"));
     Ok(())
 }

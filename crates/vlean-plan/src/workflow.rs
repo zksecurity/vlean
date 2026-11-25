@@ -78,7 +78,7 @@ fn base_manifest(doc: &Document) -> Result<Manifest> {
 #[derive(Clone, Default, Deserialize, Serialize)]
 struct Recovery {
     isolated: std::collections::HashSet<usize>,
-    failed: std::collections::HashSet<usize>,
+    failed: std::collections::HashMap<usize, String>,
 }
 #[derive(Deserialize, Serialize)]
 struct PlanStamp {
@@ -259,15 +259,23 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         let previous = previous.wrap_err_with(|| {
             format!("pinned {after:?} has an unreadable binding {binding_path:?}")
         })?;
-        eyre::bail!(
-            "pinned {after:?} has a different binding: expected {}, found {}",
-            serde_json::to_string(&binding)?,
-            serde_json::to_string(&previous)?
-        );
+        let differences = [
+            (binding.software != previous.software, "executable"),
+            (binding.export != previous.export, "export"),
+            (binding.initial != previous.initial, "initial tree"),
+            (binding.rows != previous.rows, "row budget"),
+            (binding.memory_mib != previous.memory_mib, "memory budget"),
+        ]
+        .into_iter()
+        .filter_map(|(diff, name)| diff.then_some(name))
+        .collect::<Vec<_>>()
+        .join(", ");
+        eyre::bail!("pinned {after:?} has a different {differences}; repeat plan with the new options or choose another --work-dir");
     }
     if !same {
         if after.try_exists()? {
             fs::rename(&after, work.join("previous-after.vlist"))?;
+            eprintln!("Replaced pinned plan {after:?}; previous layout is in previous-after.vlist");
         }
         // Invalidating both stamps before installing the new binding survives interruption.
         for stage in ["record", "plan"] {
@@ -297,12 +305,14 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             "export changed during snapshot"
         );
     }
+    let original_input = input;
     let input = snapshot.as_path();
     let records = work.join("records.ndjson");
     let record_stamp = work.join("record.sha256");
     let recorded = checksum(&records).ok();
     if !same || recorded.is_none() || recorded != stamp(&record_stamp).ok() {
-        pipeline::scoped(&exe, input, work, "record", 0, budget.memory_mib, true)?;
+        pipeline::scoped(&exe, input, work, "record", 0, budget.memory_mib, true)
+            .wrap_err_with(|| format!("record export {original_input:?}"))?;
         pipeline::publish(&record_stamp, |w| {
             Ok(io::Write::write_all(w, checksum(&records)?.as_bytes())?)
         })?;
@@ -329,7 +339,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     if valid {
         recovery = stamp.unwrap().recovery;
     } else {
-        ensure!(!pinned, "pinned plan is absent or stale");
+        ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
         pipeline::scoped(&exe, input, work, "plan", 0, budget.memory_mib, true)?;
         save_state(&recovery)?;
     }
@@ -369,6 +379,14 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
                 };
+                if !partial {
+                    return Err(error).wrap_err_with(|| {
+                        format!(
+                            "batch {:?} failed; --partial isolates the failing declaration",
+                            p.batches[i].units
+                        )
+                    });
+                }
                 if pinned {
                     return Err(error);
                 }
@@ -381,7 +399,10 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                         Ok(()) => continue,
                         Err(e) if e.is::<pipeline::KernelFailure>() => {
                             ensure!(
-                                recovery.failed.insert(indices[0]),
+                                recovery
+                                    .failed
+                                    .insert(indices[0], format!("{e:#}"))
+                                    .is_none(),
                                 "failed unit was selected again"
                             );
                         }

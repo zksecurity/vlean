@@ -460,6 +460,13 @@ pub fn record(
             .transpose()?
             .ok_or_else(|| eyre::eyre!("missing recording result"))?;
         let result: Value = serde_json::from_str(&last)?;
+        ensure!(
+            result["class"] != "recorder-defect"
+                && result["sub_class"] != "importer-commitment"
+                && result["sub_class"] != "reference-panic",
+            "recording {} in {input:?} failed: {result}",
+            unit["name"]
+        );
         unit.as_object_mut()
             .unwrap()
             .extend(result.as_object().unwrap().clone());
@@ -468,8 +475,11 @@ pub fn record(
             unit["class"] = format!(
                 "{}: {}: {}",
                 unit["class"].as_str().unwrap(),
-                unit["sub_class"],
+                unit["sub_class"].as_str().unwrap_or("unknown"),
                 unit["reason"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| unit["reason"].to_string())
             )
             .into();
         }

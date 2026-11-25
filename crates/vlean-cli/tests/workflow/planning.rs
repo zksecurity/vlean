@@ -1,18 +1,6 @@
 use super::*;
 use vlean_hash as h;
 
-pub(super) fn release(root: &Path) -> Result<PathBuf> {
-    let status = Command::new(env!("CARGO"))
-        .current_dir(root)
-        .args(["build", "--release", "--bin", "vlean"])
-        .status()?;
-    ensure!(status.success(), "build release proof worker");
-    Ok(std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("target"))
-        .join("release/vlean"))
-}
-
 // A precomputed run only supplies resumable artifacts. Each prove below still checks them.
 struct Driver<'a> {
     binary: &'a Path,
@@ -98,8 +86,8 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
     for field in [
         "Before:",
         "After:",
-        "Covered:",
-        "Skipped:",
+        "To prove:",
+        "Already in the initial set:",
         "Excluded:",
         "Batches:",
     ] {
@@ -210,6 +198,13 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         assert_eq!(zero["batches"], json!([]));
         assert!(!dir.join("nothing.vlean").exists());
     }
+    d.command("plan", "PhaseBase", "pin-change.work", 260, &[], 0)?;
+    let (_, msg) = d.command("plan", "Excluded", "pin-change.work", 260, &[], 0)?;
+    assert!(
+        msg.contains("Replaced pinned plan")
+            && d.dir.join("pin-change.work/previous-after.vlist").is_file()
+            && !d.dir.join("pin-change.work/after.vlist").exists()
+    );
     // A theorem at the same address and interface with an empty bound is another core.
     let mut leaf = publication
         .iter()
@@ -244,6 +239,19 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .as_array()
         .unwrap()
         .contains(&json!("useAxiom")));
+    // Renaming the display hint of that initial entry cannot supply baseP's core.
+    let mut renamed = super::rows(&dir.join("different.vlist"))?;
+    renamed[2]["name"] = json!("baseP");
+    save_rows(&dir.join("same-name.vlist"), &renamed)?;
+    let (named, _) = d.command(
+        "plan",
+        "PhaseBase",
+        "same-name.work",
+        256,
+        &["--initial", "same-name.vlist"],
+        0,
+    )?;
+    assert_eq!(named["skipped"], json!([]));
     let (planned, _) = d.command("plan", "Excluded", "excluded.work", 260, &[], 0)?;
     assert!(!dir.join("excluded.work/after.vlist").exists());
     fs::write(dir.join("refused.vlean"), "old")?;
@@ -267,12 +275,13 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     )?;
     assert_eq!(partial, planned);
     let excl = partial["excluded"].as_array().unwrap();
-    assert!(excl
-        .iter()
-        .any(|u| u["unit"] == "OfNat" && u["reason"] == "over budget"));
-    assert!(excl
-        .iter()
-        .any(|u| u["unit"] == "hiddenLiteral" && u["reason"] == "dependency"));
+    assert!(excl.iter().any(|u| u["unit"] == "OfNat"
+        && u["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("row budget exceeded")));
+    assert!(excl.iter().any(|u| u["unit"] == "hiddenLiteral"
+        && u["reason"].as_str().unwrap().starts_with("dependency: ")));
     let kept = rows(&dir.join("partial.vlean"))?;
     for u in excl {
         for name in u["members"].as_array().unwrap() {
@@ -352,6 +361,24 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     for name in ["Eq", "Eq.refl", "Eq.rec"] {
         assert_eq!(planned.iter().filter(|r| r["name"] == name).count(), 1);
     }
+    d.command(
+        "prove",
+        "QuotBase",
+        "subset.work",
+        4096,
+        &["--initial", "eq.vlist", "-o", "subset.vlean"],
+        0,
+    )?;
+    invoke(
+        dir,
+        &["open", "subset.vlean", "Eq.refl", "-o", "subset.vclaim"],
+        0,
+    )?;
+    invoke(
+        dir,
+        &["verify", "subset.vclaim", "--initial", "eq.vlist"],
+        0,
+    )?;
     Ok(())
 }
 
@@ -375,6 +402,8 @@ for arg do
 done
 if [ "$stage" = kernel ]; then
     echo "$last" >> "$KERNEL_LOG"
+    if [ -e "$SIGNAL" ]; then kill -TERM $$; fi
+    echo "witness failed" >&2
     if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
     exit 71
 fi
@@ -396,11 +425,15 @@ exec "$SYSTEMD_RUN" "$@"
             .env("SYSTEMD_RUN", &real)
             .env("KERNEL_LOG", dir.join(log))
             .env("INTERRUPT", dir.join("interrupt"))
+            .env("SIGNAL", dir.join("signal"))
             .arg(action)
             .arg(root.join("tests/lean/PhaseBase.ndjson"))
             .args(["--work-dir", work, "--json", "--memory-mib", "4096"]);
         if action == "prove" {
-            cmd.args(["--partial", "-o", "unexpected.vlean"]);
+            if work != "strict" {
+                cmd.arg("--partial");
+            }
+            cmd.args(["-o", "unexpected.vlean"]);
         }
         Ok(cmd.output()?)
     };
@@ -415,6 +448,22 @@ exec "$SYSTEMD_RUN" "$@"
         fs::read_to_string(dir.join("pinned.log"))?.lines().count(),
         1
     );
+    let strict = call("prove", "strict", "strict.log")?;
+    let err = String::from_utf8(strict.stderr)?;
+    assert_eq!(strict.status.code(), Some(1));
+    assert!(
+        err.contains("--partial") && err.contains("baseProof") && err.contains("witness failed")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("strict.log"))?.lines().count(),
+        1
+    );
+    fs::write(dir.join("signal"), "")?;
+    let signaled = call("prove", "signal.work", "signal.log")?;
+    assert_eq!(signaled.status.code(), Some(1));
+    assert!(String::from_utf8(signaled.stderr)?.contains("signal"));
+    assert!(!dir.join("signal.work/recovery.json").exists());
+    fs::rename(dir.join("signal"), dir.join("signal.done"))?;
     fs::write(dir.join("interrupt"), "")?;
     let interrupted = call("prove", "resume", "kernel.log")?;
     assert_eq!(interrupted.status.code(), Some(1));
@@ -427,10 +476,10 @@ exec "$SYSTEMD_RUN" "$@"
     let failures = report["excluded"].as_array().unwrap();
     assert!(failures
         .iter()
-        .any(|x| x["unit"] == "baseP" && x["reason"].as_str().unwrap().contains("singleton")));
+        .any(|x| x["unit"] == "baseP" && x["reason"].as_str().unwrap().contains("witness failed")));
     assert!(failures
         .iter()
-        .any(|x| x["unit"] == "baseProof" && x["reason"] == "dependency"));
+        .any(|x| x["unit"] == "baseProof" && x["reason"] == "dependency: baseP"));
     let state: Value = serde_json::from_slice(&fs::read(dir.join("resume/plan.sha256"))?)?;
     assert_eq!(state["recovery"]["isolated"].as_array().unwrap().len(), 2);
     assert!(!dir.join("unexpected.vlean").exists());
@@ -619,5 +668,92 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         2
     )?
     .contains("is input"));
+    Ok(())
+}
+
+#[test]
+fn preflight_and_worker_lifetime() -> Result<()> {
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    let dir = root.join(format!("target/cli/step5/lifetime-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    fs::copy(
+        root.join("tests/lean/PhaseBase.ndjson"),
+        dir.join("in.ndjson"),
+    )?;
+    for (mib, reason) in [
+        ("1024", "minimum"),
+        ("18446744073709551615", "machine memory"),
+    ] {
+        assert!(
+            invoke_output(&dir, &["plan", "in.ndjson", "--memory-mib", mib], 2)?
+                .1
+                .contains(reason)
+        );
+    }
+    assert!(
+        invoke_output(&dir, &["worker", "in.ndjson", "work", "kernel", "0"], 2)?
+            .1
+            .contains("started by vlean")
+    );
+    assert!(
+        invoke_output(&dir, &["prove", "in.ndjson", "-o", "in.ndjson"], 2)?
+            .1
+            .contains("input")
+    );
+    assert!(
+        invoke_output(&dir, &["prove", "in.ndjson", "-o", "absent/out.vlean"], 1)?
+            .1
+            .contains("absent")
+    );
+    fs::write(dir.join("broken.ndjson"), "broken")?;
+    assert!(invoke_output(&dir, &["plan", "broken.ndjson"], 1)?
+        .1
+        .contains("broken.ndjson"));
+    let mut parent = Command::new(env!("CARGO_BIN_EXE_vlean"))
+        .current_dir(&dir)
+        .args(["prove", "in.ndjson", "-o", "out.vlean"])
+        .spawn()?;
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let pid = loop {
+        let mut worker = None;
+        for task in fs::read_dir(format!("/proc/{}/task", parent.id()))? {
+            let children = fs::read_to_string(task?.path().join("children")).unwrap_or_default();
+            for pid in children.split_whitespace() {
+                let args = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+                if args.split(|&b| b == 0).any(|a| a == b"kernel") {
+                    worker = Some(pid.to_owned());
+                }
+            }
+        }
+        if let Some(pid) = worker {
+            break pid;
+        }
+        ensure!(
+            parent.try_wait()?.is_none() && Instant::now() < deadline,
+            "kernel worker did not start"
+        );
+        thread::sleep(Duration::from_millis(30));
+    };
+    parent.kill()?;
+    parent.wait()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        if stat.is_empty() || stat.contains(") Z ") {
+            break;
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "worker {pid} survived its parent"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    invoke(&dir, &["plan", "in.ndjson"], 0)?;
     Ok(())
 }

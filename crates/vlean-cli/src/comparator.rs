@@ -95,13 +95,17 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
     for p in &verified.proven {
         for ax in &p.axioms {
             if !allowed.contains_key(ax) {
-                let name = export.axiom_label(*ax).unwrap_or_default();
+                let name = export
+                    .axiom_label(*ax)
+                    .map(|name| format!("{name:?} "))
+                    .unwrap_or_default();
                 let target = targets
                     .iter()
                     .find(|(_, a, i)| (*a, *i) == (p.address, p.info))
-                    .map_or("", |(name, _, _)| name.as_str());
+                    .map(|(name, _, _)| format!("{name:?} "))
+                    .unwrap_or_default();
                 eyre::bail!(
-                    "opening {target:?} {} uses axiom {name:?} {ax} outside permitted_axioms",
+                    "opening {target}{} uses axiom {name}{ax} outside permitted_axioms",
                     p.address
                 );
             }
