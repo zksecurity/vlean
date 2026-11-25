@@ -1,8 +1,8 @@
 //! Shared lean4export record format and intake checks.
 use serde::Deserialize;
 mod json;
-mod metadata;
-pub use metadata::Metadata;
+mod validation;
+pub use validation::Validation;
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Line {

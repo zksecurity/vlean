@@ -1,11 +1,11 @@
-//! Admission of metadata before converting export expressions to their erased representation.
+//! Validate stream references and declaration records before readers erase export fields.
 use crate::NameNode;
 use std::collections::{HashMap, HashSet};
 
 use crate::Line;
 
 #[derive(Default)]
-pub struct Metadata {
+pub struct Validation {
     header: bool,
     declared: HashSet<u32>,
     names: HashMap<u32, u32>,
@@ -17,7 +17,7 @@ pub struct Metadata {
     nested: HashSet<u32>,
 }
 
-impl Metadata {
+impl Validation {
     fn known(&self, id: u32) -> bool {
         u64::from(id) < self.prefix || self.sparse.contains(&id)
     }
@@ -127,6 +127,20 @@ impl Metadata {
         {
             return Err("unknown expression level");
         }
+        if line
+            .nat_val
+            .as_ref()
+            .is_some_and(|n| n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()))
+        {
+            return Err("invalid Nat literal");
+        }
+        if line
+            .bvar
+            .or_else(|| line.proj.as_ref().map(|p| p.idx))
+            .is_some_and(|n| n >= u64::from(vlean_hash::SMALL_LIMIT))
+        {
+            return Err("expression index exceeds hash field");
+        }
         if let Some(c) = &line.const_ {
             self.name(c.name)?;
         }
@@ -181,6 +195,14 @@ impl Metadata {
                 self.sparse.insert(id);
             }
             return Ok(());
+        }
+        if line.quot.is_some()
+            && !self
+                .components
+                .get(&NameNode::Str(0, "Eq".into()))
+                .is_some_and(|eq| self.declared.contains(eq))
+        {
+            return Err("Eq must precede quotient declarations");
         }
         let mut declare = |n| {
             let canonical = self.name(n)?;
@@ -322,7 +344,11 @@ impl Metadata {
                 check(&r.level_params)?;
             }
         } else if let Some(d) = &line.quot {
-            let expected = quotient_parameters(&d.kind);
+            let expected: &[&str] = match d.kind.as_str() {
+                "lift" => &["u", "v"],
+                "type" | "ctor" | "ind" => &["u"],
+                _ => return Err("unknown quotient kind"),
+            };
             if d.level_params.len() != expected.len()
                 || !d.level_params.iter().zip(expected).all(|(&p, &s)| {
                     self.name(p)
@@ -344,16 +370,21 @@ impl Metadata {
     }
 }
 
-fn quotient_parameters(kind: &str) -> &'static [&'static str] {
-    if kind == "lift" {
-        &["u", "v"]
-    } else {
-        &["u"]
-    }
-}
-
 impl crate::InductiveDecl {
     pub fn check_layout(&self) -> Result<(), &'static str> {
+        let limit = u64::from(vlean_hash::SMALL_LIMIT);
+        if self.types.iter().any(|t| {
+            t.num_params >= limit || t.num_indices >= limit || t.num_nested > u64::from(u32::MAX)
+        }) || self.ctors.iter().any(|c| c.num_fields >= limit)
+            || self.recs.iter().any(|r| {
+                [r.num_params, r.num_indices, r.num_motives, r.num_minors]
+                    .into_iter()
+                    .any(|v| v >= limit)
+                    || r.rules.iter().any(|rule| rule.nfields >= limit)
+            })
+        {
+            return Err("inductive metadata out of range");
+        }
         let first = self.types.first().ok_or("empty inductive block")?;
         let order: Vec<_> = self.types.iter().map(|t| t.name).collect();
         if self.types.iter().any(|t| {

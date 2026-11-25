@@ -107,7 +107,7 @@ pub struct Skipped {
 
 #[derive(Default)]
 pub struct Import {
-    metadata: Metadata,
+    validation: Validation,
     pub meta: Option<serde_json::Value>,
     pub names: Vec<NameNode>,
     pub levels: Vec<LevelNode>,
@@ -186,7 +186,7 @@ impl Import {
             }
             self.line(&line)?;
         }
-        self.metadata
+        self.validation
             .finish()
             .map_err(|e| ImportError::Format(self.lines, e.into()))
     }
@@ -202,7 +202,7 @@ impl Import {
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
         let l: Line = parse_line(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
         let fmt = |m: &str| ImportError::Format(0, m.to_string());
-        let recursor_indices = self.metadata.observe(&l).map_err(fmt)?;
+        let recursor_indices = self.validation.observe(&l).map_err(fmt)?;
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
             if v != "3.1.0" {
@@ -774,12 +774,15 @@ impl Import {
             "lift" => vh::quot_kind::LIFT,
             _ => vh::quot_kind::IND,
         };
-        let eq = self
+        let Some(eq) = self
             .by_name
             .iter()
             .find(|(n, _)| self.name_string(**n) == "Eq")
             .map(|(_, &i)| self.decls[i as usize].address)
-            .expect("Eq must precede the quotient declarations");
+        else {
+            self.skipped.unresolved.push((d.name, 0));
+            return;
+        };
         let r = self.digest(d.ty, &d.level_params);
         let Ok(t) = r else {
             self.skipped.unresolved.push((d.name, 0));

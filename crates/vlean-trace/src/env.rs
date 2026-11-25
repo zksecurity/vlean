@@ -193,7 +193,25 @@ pub struct Env {
     pub quot_initialized: bool,
 }
 
+impl Default for Env {
+    fn default() -> Self {
+        Self::from_tables(Store::new(), vec![NameNode::Anon])
+    }
+}
+
 impl Env {
+    fn from_tables(store: Store, names: Vec<NameNode>) -> Self {
+        let mut env = Self {
+            store,
+            names,
+            consts: HashMap::new(),
+            prims: Prims::default(),
+            quot_initialized: false,
+        };
+        env.prims = prims(&env);
+        env
+    }
+
     pub fn get(&self, n: N) -> Option<&ConstInfo> {
         self.consts.get(&n)
     }
@@ -254,7 +272,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
     // export index -> arena id
     let mut lv: Vec<L> = vec![crate::level::ZERO];
     let mut ex: Vec<E> = vec![];
-    let mut metadata = vlean_export::Metadata::default();
+    let mut validation = vlean_export::Validation::default();
     let mut decls = vec![];
     let set = |v: &mut Vec<u32>, i: u32, x: u32| {
         let i = i as usize;
@@ -269,7 +287,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             continue;
         }
         let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
-        metadata
+        validation
             .observe(&l)
             .map_err(|e| format!("line {lineno}: {e}"))?;
         let ln = |v: &Vec<u32>, i: u32| v[i as usize];
@@ -407,16 +425,8 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             }
         }
     }
-    // An empty stream constructs the empty kernel environment.
-    let mut env = Env {
-        store,
-        consts: HashMap::new(),
-        names,
-        prims: Prims::default(),
-        quot_initialized: false,
-    };
-    env.prims = prims(&env);
-    Ok((env, decls))
+    validation.finish()?;
+    Ok((Env::from_tables(store, names), decls))
 }
 
 fn inductive(d: InductiveDecl, ex: &[E]) -> Result<Declaration, String> {

@@ -235,7 +235,7 @@ mod tests {
         );
         assert!(r.rules().is_empty());
         r.set_row_limit(None);
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let one = env.store.levels.one();
         let param = env.store.levels.param(42);
         let mut tc = checker(&mut env);
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn successful_child_is_undone_when_parent_fails() {
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let ty = env.store.sort(0);
         let mut tc = checker(&mut env);
         let mut r = Recording::new();

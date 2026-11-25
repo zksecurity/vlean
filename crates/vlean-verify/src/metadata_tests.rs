@@ -216,6 +216,7 @@ fn readers_require_one_record_and_strict_table_predecessors() {
 {"ie":4,"sort":4}
 {"axiom":{"name":4,"levelParams":[],"type":4,"isUnsafe":false}}"#;
     accepted_by_readers(control);
+    refused_by_readers("", "missing export header");
     for (extra, reason) in [
         (r#"{"axiom":{},"inductive":{}}"#, "ambiguous export record"),
         (
@@ -223,6 +224,11 @@ fn readers_require_one_record_and_strict_table_predecessors() {
             "duplicate name index",
         ),
         (r#"{"in":3,"str":{"pre":4,"str":"B"}}"#, "name prefix order"),
+        (r#"{"ie":5,"natVal":"1a"}"#, "invalid Nat literal"),
+        (
+            r#"{"ie":5,"bvar":4294967296}"#,
+            "expression index exceeds hash field",
+        ),
         (r#"{"il":4,"succ":0}"#, "duplicate level index"),
         (r#"{"il":5,"succ":5}"#, "level order"),
         (r#"{"il":3,"max":[0,4]}"#, "level order"),

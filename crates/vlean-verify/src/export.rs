@@ -43,7 +43,7 @@ impl Export {
         let mut s = Self::default();
         s.names.insert(0, h::name_anon());
         let mut display = HashMap::from([(0, String::new())]);
-        let mut metadata = vlean_export::Metadata::default();
+        let mut validation = vlean_export::Validation::default();
         for line in reader.lines() {
             let line = line?;
             if line.trim().is_empty() {
@@ -55,7 +55,7 @@ impl Export {
                 row[key]["value"] = row[key]["type"].clone();
             }
             let parsed: vlean_export::Line = serde::Deserialize::deserialize(&row)?;
-            let recursor_indices = metadata.observe(&parsed).map_err(|e| eyre!(e))?;
+            let recursor_indices = validation.observe(&parsed).map_err(|e| eyre!(e))?;
             let v = &row[key];
             match key {
                 "meta" => {}
@@ -125,7 +125,7 @@ impl Export {
                 }
             }
         }
-        metadata.finish().map_err(|e| eyre!(e))?;
+        validation.finish().map_err(|e| eyre!(e))?;
         for (id, spelling) in display {
             let digest = s.name(id)?;
             if s.by_name.contains_key(&digest) {
