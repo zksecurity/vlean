@@ -1240,8 +1240,7 @@ slot admission, including private members, so no leaf can introduce such a
 reference. Lean allows the standalone declaration itself. K requires nonanonymous
 inductive names to keep temporary types inside that namespace. An inductive name for which Lean’s `Name.hasMacroScopes` holds is allowed only
 when its declared type is a sort. Such a type has no parameter binders. Since
-mutual members share a parameter count, no member of its block can trigger
-nested specialization. Lean’s `appendIndexAfter`
+mutual members share a parameter count, its block cannot serve as a nested container. Lean’s `appendIndexAfter`
 modifies the base of a scoped name and then reconstructs its scope components.
 On an unscoped container, the generated name always ends in a string
 `…_<index>`. A numeral-ending container gains a new string component `_<index>`. At a nested site
