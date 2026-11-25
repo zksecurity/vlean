@@ -73,8 +73,8 @@ fn finish_planner(mut child: Child) -> Result<Output> {
             pipe.read_to_end(&mut bytes)?;
             Ok(bytes)
         };
-        let out = scope.spawn(|| read(&mut stdout));
-        let err = scope.spawn(|| read(&mut stderr));
+        let out = scope.spawn(move || read(&mut stdout));
+        let err = scope.spawn(move || read(&mut stderr));
         let start = Instant::now();
         let status = loop {
             match child.try_wait() {

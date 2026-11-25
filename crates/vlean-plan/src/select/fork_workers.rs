@@ -8,7 +8,7 @@ use std::{
     path::Path,
     sync::mpsc::{self, Receiver, Sender},
     thread::{self, JoinHandle},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub(super) trait IndexedReply: DeserializeOwned + Serialize + Send + 'static {
@@ -47,7 +47,7 @@ pub(super) fn receive<T: DeserializeOwned>(
 fn serve<R: IndexedReply>(
     parent: libc::pid_t,
     socket: UnixStream,
-    run: &mut impl FnMut(usize, &UnixStream) -> Result<R>,
+    run: &mut (impl FnMut(usize, &UnixStream) -> Result<R> + Send),
 ) -> Result<()> {
     // Linux clears the parent-death signal on fork. Check for a racing exit.
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
@@ -61,16 +61,18 @@ fn serve<R: IndexedReply>(
         rlim_max: 0,
     };
     unsafe { libc::setrlimit(libc::RLIMIT_CORE, &no_core) };
-    // This is the sole thread in the child, before any Rayon initialization.
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(1)
-        .use_current_thread()
-        .build_global()?;
-    let mut socket = BufReader::new(socket);
-    while let Some(index) = receive::<usize>(&mut socket)? {
-        send(socket.get_ref(), &run(index, socket.get_ref())?)?;
-    }
-    Ok(())
+    super::on_planner_stack(|| {
+        // The child's Rayon work runs on this thread and its fixed stack.
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .use_current_thread()
+            .build_global()?;
+        let mut socket = BufReader::new(socket);
+        while let Some(index) = receive::<usize>(&mut socket)? {
+            send(socket.get_ref(), &run(index, socket.get_ref())?)?;
+        }
+        Ok(())
+    })
 }
 
 pub(super) struct Job {
@@ -215,7 +217,7 @@ impl<R: IndexedReply> ProcessPool<R> {
     pub(super) fn start(
         label: &'static str,
         count: usize,
-        mut run: impl FnMut(usize) -> Result<R>,
+        mut run: impl FnMut(usize) -> Result<R> + Send,
     ) -> Result<Self> {
         Self::start_streaming(label, count, |index, _| run(index))
     }
@@ -223,7 +225,7 @@ impl<R: IndexedReply> ProcessPool<R> {
     pub(super) fn start_streaming(
         label: &'static str,
         count: usize,
-        mut run: impl FnMut(usize, &UnixStream) -> Result<R>,
+        mut run: impl FnMut(usize, &UnixStream) -> Result<R> + Send,
     ) -> Result<Self> {
         ensure!(single_threaded(), "cannot verify a single-threaded loader");
         // Retain wait statuses even when the launcher ignored SIGCHLD.
@@ -294,6 +296,21 @@ pub(super) fn single_threaded() -> bool {
     fs::read_dir("/proc/self/task")
         .and_then(|tasks| tasks.collect::<io::Result<Vec<_>>>())
         .is_ok_and(|tasks| tasks.len() == 1)
+}
+
+pub(super) fn wait_for_coordinator_threads() -> bool {
+    // Joined threads can briefly remain visible in /proc/self/task while
+    // the kernel removes them. Never fork until they have disappeared.
+    let start = Instant::now();
+    loop {
+        if single_threaded() {
+            return true;
+        }
+        if start.elapsed() >= Duration::from_millis(50) {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
 }
 
 pub(super) fn private_memory_mib() -> Result<u64> {

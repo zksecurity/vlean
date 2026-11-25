@@ -200,6 +200,18 @@ struct Unit {
     work: Work,
     reason: Option<String>,
 }
+const PLANNER_STACK: usize = 128 << 20;
+
+fn on_planner_stack<T: Send>(run: impl FnOnce() -> Result<T> + Send) -> Result<T> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(PLANNER_STACK)
+            .spawn_scoped(scope, run)?
+            .join()
+            .map_err(|_| eyre!("planner thread failed"))?
+    })
+}
+
 pub(crate) struct Source {
     cores: Vec<Words>,
     meta: Import,
@@ -317,6 +329,15 @@ impl Source {
         self.check_exports(&batch.indices, exports)
     }
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows))
+    }
+
+    #[inline(never)]
+    fn emit_on_stack(
+        &mut self,
+        indices: &[usize],
+        max_rows: u64,
+    ) -> Result<vlean_cert::Certificate> {
         let last = *indices.iter().max().ok_or_eyre("empty admission batch")?;
         ensure!(last < self.decls.len(), "unit index outside export");
         ensure!(
@@ -812,7 +833,7 @@ pub fn plan_selected_timed(
 /// # Safety
 ///
 /// The caller must own the process and keep it single-threaded until workers
-/// have forked. The calling thread's stack must also suffice for planning.
+/// have forked.
 pub unsafe fn plan_selected_forked(
     input: &Path,
     records: &Coverage,
@@ -834,14 +855,8 @@ pub unsafe fn plan_selected_forked(
     if let Err(error) = &planned {
         if let Some(failure) = error.downcast_ref::<WorkerFailure>() {
             workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
-            let (plan, mut timings) = std::thread::scope(|scope| {
-                std::thread::Builder::new()
-                    .stack_size(128 << 20)
-                    .spawn_scoped(scope, || {
-                        plan_selected_timed(input, records, budget, mode, base, selection)
-                    })?
-                    .join()
-                    .map_err(|_| eyre!("planner thread failed"))?
+            let (plan, mut timings) = on_planner_stack(|| {
+                plan_selected_timed(input, records, budget, mode, base, selection)
             })?;
             timings.singleton_queue = failure.1;
             timings.singleton_queue.serial_retries = 1;
@@ -1017,9 +1032,11 @@ fn select(
     )
     .then(|| fork_workers::private_memory_mib().ok())
     .flatten();
-    let mut source = (!matches!(planning, Planning::Estimate))
-        .then(|| Source::new(input))
-        .transpose()?;
+    let mut source = match planning {
+        Planning::Fork(_) => Some(on_planner_stack(|| Source::new(input))?),
+        Planning::Serial => Some(Source::new(input)?),
+        Planning::Estimate => None,
+    };
     let mut units = match &source {
         Some(s) => {
             let groups = s
@@ -1289,106 +1306,114 @@ fn select(
         packing_limit,
         export_private_mib,
     )?;
-    let replay_start = Instant::now();
-    let mut replay_rerecordings = 0;
-    let mut before = basecores.clone();
-    for (e, _) in &assumptions {
-        before.insert(h::to_u32s(&e.core()?));
-    }
-    let mut needed = HashSet::new();
-    let mut chosen = Vec::new();
-    replay_groups(groups, |g| {
-        let outputs: Vec<_> = g
-            .iter()
-            .flat_map(|&i| units[i].cores.iter().copied())
-            .collect();
-        let result = if let Some(src) = &mut source {
-            replay_boundary(&mut measured, g, || {
-                if let [i] = g {
-                    singletons.remove(i).ok_or_eyre("missing replayed unit")
-                } else {
-                    replay_rerecordings += 1;
-                    checked_boundary(src, &units, g, budget, &mut packing_timer)
-                }
-            })
-        } else {
-            let internal: HashSet<_> = outputs.iter().copied().collect();
-            let imports: BTreeSet<_> = g
-                .iter()
-                .flat_map(|&i| units[i].deps.iter().copied())
-                .filter(|c| !internal.contains(c))
-                .collect();
-            Ok((
-                imports.into_iter().collect(),
-                g.iter()
-                    .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
-            ))
-        };
-        let result = result.and_then(|(imports, rows)| {
-            ensure!(
-                imports.iter().all(|c| before.contains(c)),
-                "unavailable external import"
-            );
-            Ok((imports, rows))
-        });
-        let (imports, work) = result
-            .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
-        needed.extend(imports.iter().copied());
-        before.extend(outputs);
-        chosen.push(Selected {
-            indices: g.iter().map(|&i| units[i].index).collect(),
-            units: g
-                .iter()
-                .map(|&i| units[i].entries[0].name.clone())
-                .collect(),
-            entries: g
-                .iter()
-                .flat_map(|&i| units[i].entries.iter().cloned())
-                .collect(),
-            imports,
-            rows: work.rows,
-            estimate_mib: work.mib(),
-        });
-        Ok(())
-    })?;
-    let ordered_replay = replay_start.elapsed();
-    let packing = packing_timer.elapsed();
-    let assembly_start = Instant::now();
-    let mut retained = Vec::new();
-    for (e, reason) in assumptions {
-        if needed.remove(&h::to_u32s(&e.core()?)) {
-            retained.push((e, reason));
-        } else {
-            excluded.push(Refusal {
-                name: e.name,
-                address: Some(e.address),
-                reason,
-            });
+    let finish = || -> Result<(Plan, PlanTimings)> {
+        let replay_start = Instant::now();
+        let mut replay_rerecordings = 0;
+        let mut before = basecores.clone();
+        for (e, _) in &assumptions {
+            before.insert(h::to_u32s(&e.core()?));
         }
-    }
-    let logical = assemble(budget, base, retained, excluded, chosen, vec![])
-        .wrap_err("place ordered batches")?;
-    let mut plan = crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))?;
-    plan.chunk_rows = used_chunk_limit.then_some(chunk_rows);
-    let timings = PlanTimings {
-        export_load,
-        singleton_recording,
-        singleton_worker_recording: singleton_queue.recording,
-        singleton_queue,
-        singleton_worker_startup,
-        cost_model_setup: source
-            .as_ref()
-            .map_or(Duration::ZERO, |src| src.cost_model_setup),
-        packing,
-        ordered_replay,
-        replay_rerecordings,
-        packing_chunks,
-        packing_workers,
-        oversized_cuts,
-        cut_queue,
-        assembly: assembly_start.elapsed(),
+        let mut needed = HashSet::new();
+        let mut chosen = Vec::new();
+        replay_groups(groups, |g| {
+            let outputs: Vec<_> = g
+                .iter()
+                .flat_map(|&i| units[i].cores.iter().copied())
+                .collect();
+            let result = if let Some(src) = &mut source {
+                replay_boundary(&mut measured, g, || {
+                    if let [i] = g {
+                        singletons.remove(i).ok_or_eyre("missing replayed unit")
+                    } else {
+                        replay_rerecordings += 1;
+                        checked_boundary(src, &units, g, budget, &mut packing_timer)
+                    }
+                })
+            } else {
+                let internal: HashSet<_> = outputs.iter().copied().collect();
+                let imports: BTreeSet<_> = g
+                    .iter()
+                    .flat_map(|&i| units[i].deps.iter().copied())
+                    .filter(|c| !internal.contains(c))
+                    .collect();
+                Ok((
+                    imports.into_iter().collect(),
+                    g.iter()
+                        .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
+                ))
+            };
+            let result = result.and_then(|(imports, rows)| {
+                ensure!(
+                    imports.iter().all(|c| before.contains(c)),
+                    "unavailable external import"
+                );
+                Ok((imports, rows))
+            });
+            let (imports, work) = result
+                .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
+            needed.extend(imports.iter().copied());
+            before.extend(outputs);
+            chosen.push(Selected {
+                indices: g.iter().map(|&i| units[i].index).collect(),
+                units: g
+                    .iter()
+                    .map(|&i| units[i].entries[0].name.clone())
+                    .collect(),
+                entries: g
+                    .iter()
+                    .flat_map(|&i| units[i].entries.iter().cloned())
+                    .collect(),
+                imports,
+                rows: work.rows,
+                estimate_mib: work.mib(),
+            });
+            Ok(())
+        })?;
+        let ordered_replay = replay_start.elapsed();
+        let packing = packing_timer.elapsed();
+        let assembly_start = Instant::now();
+        let mut retained = Vec::new();
+        for (e, reason) in assumptions {
+            if needed.remove(&h::to_u32s(&e.core()?)) {
+                retained.push((e, reason));
+            } else {
+                excluded.push(Refusal {
+                    name: e.name,
+                    address: Some(e.address),
+                    reason,
+                });
+            }
+        }
+        let logical = assemble(budget, base, retained, excluded, chosen, vec![])
+            .wrap_err("place ordered batches")?;
+        let mut plan =
+            crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))?;
+        plan.chunk_rows = used_chunk_limit.then_some(chunk_rows);
+        let timings = PlanTimings {
+            export_load,
+            singleton_recording,
+            singleton_worker_recording: singleton_queue.recording,
+            singleton_queue,
+            singleton_worker_startup,
+            cost_model_setup: source
+                .as_ref()
+                .map_or(Duration::ZERO, |src| src.cost_model_setup),
+            packing,
+            ordered_replay,
+            replay_rerecordings,
+            packing_chunks,
+            packing_workers,
+            oversized_cuts,
+            cut_queue,
+            assembly: assembly_start.elapsed(),
+        };
+        Ok((plan, timings))
     };
-    Ok((plan, timings))
+    if matches!(planning, Planning::Fork(_)) {
+        on_planner_stack(finish)
+    } else {
+        finish()
+    }
 }
 
 #[cfg(test)]

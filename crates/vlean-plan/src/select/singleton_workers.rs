@@ -217,7 +217,7 @@ impl SingletonWorkers {
 
         // The pinned kernel keygen is serial. Share its model before any fork.
         let mut phase = PhaseTimer::start();
-        if !single_threaded() {
+        if !super::fork_workers::wait_for_coordinator_threads() {
             limit.report(1, "cannot verify a single-threaded loader");
             return None;
         }

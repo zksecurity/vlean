@@ -1,9 +1,7 @@
 use eyre::{ensure, eyre, Result};
 use std::{
     fs::File,
-    os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::Command,
     time::Instant,
 };
 use vlean_plan::{Budget, Manifest, Mode, WorkerLimit};
@@ -353,36 +351,6 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
     }
     Ok(())
 }
-fn parallel_stack() -> Result<bool> {
-    let required = PLANNER_STACK as libc::rlim_t;
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    if unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) } != 0 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    if limit.rlim_cur >= required {
-        return Ok(true);
-    }
-    if limit.rlim_max < required {
-        return Ok(false);
-    }
-    limit.rlim_cur = required;
-    if unsafe { libc::setrlimit(libc::RLIMIT_STACK, &limit) } != 0 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    // The limit must be in place at exec so the kernel reserves the stack
-    // address range. Re-execute the same inode, even if it has been replaced.
-    let mut command = Command::new("/proc/self/exe");
-    let mut args = std::env::args_os();
-    if let Some(name) = args.next() {
-        command.arg0(name);
-    }
-    let error = command.args(args).exec();
-    Err(error.into())
-}
-
 fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("plan") {
         let workers = match std::env::var("VLEAN_PLAN_WORKERS") {
@@ -400,14 +368,8 @@ fn main() -> Result<()> {
             Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
         };
         if workers.requested > 1 {
-            match parallel_stack() {
-                Ok(true) => return run(Some(workers)),
-                Ok(false) => workers.report(1, "hard stack limit is below 128 MiB"),
-                Err(err) => workers.report(
-                    1,
-                    &format!("cannot prepare the parallel planner stack: {err}"),
-                ),
-            }
+            return std::panic::catch_unwind(|| run(Some(workers)))
+                .map_err(|_| eyre!("planner thread failed"))?;
         }
     }
     std::thread::Builder::new()

@@ -1,13 +1,14 @@
 use super::{
     checked_boundary,
-    fork_workers::{memory_headroom_mib, single_threaded, IndexedReply, Job, ProcessPool},
-    pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit, WorkerLimit,
+    fork_workers::{
+        memory_headroom_mib, wait_for_coordinator_threads, IndexedReply, Job, ProcessPool,
+    },
+    on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit, WorkerLimit,
 };
 use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    thread,
     time::{Duration, Instant},
 };
 
@@ -86,21 +87,6 @@ impl IndexedReply for Reply {
 }
 
 type Boundaries = HashMap<Vec<usize>, MeasuredBoundary>;
-
-fn wait_for_coordinator_threads() -> bool {
-    // Joined threads can briefly remain visible in /proc/self/task while
-    // the kernel removes them. Never fork until they have disappeared.
-    let start = Instant::now();
-    loop {
-        if single_threaded() {
-            return true;
-        }
-        if start.elapsed() >= Duration::from_millis(50) {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(1));
-    }
-}
 
 fn pack_chunk(
     units: &[Unit],
@@ -321,6 +307,9 @@ pub(super) fn pack_selected(
     for (chunk, result) in chunks.iter().zip(results) {
         let packed = match result {
             Some(packed) => packed,
+            None if limit.is_some() => on_planner_stack(|| {
+                pack_chunk(units, chunk, budget, source.as_deref_mut(), singletons)
+            })?,
             None => pack_chunk(units, chunk, budget, source.as_deref_mut(), singletons)?,
         };
         for diagnostic in packed.diagnostics {
