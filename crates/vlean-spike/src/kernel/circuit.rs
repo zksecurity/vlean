@@ -1,5 +1,3 @@
-//! The AIR list of K, keygen with required AIRs, and proving.
-
 use std::sync::Arc;
 
 use openvm_cpu_backend::CpuBackend;

@@ -1,5 +1,3 @@
-//! Example derivations used by tests, the aggregation tree, and measurements.
-
 use super::witness::{Builder, RedFact};
 
 /// Terms shared by the examples. Slot 0 is imported with value `id = lam T (bvar 0)`.

@@ -31,7 +31,6 @@ use p3_matrix::Matrix;
 use crate::kernel::air_id as k_air;
 
 pub const DIGEST: usize = 8;
-/// AIR index of `VleanPvsAir` in every aggregation layer.
 pub const VLEAN_PVS_AIR_ID: usize = 1;
 
 #[repr(C)]
@@ -140,14 +139,12 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
             );
         }
 
-        // All children share one context.
         for j in 0..DIGEST {
             builder
                 .when(l.is_valid.into() * n.is_valid.into())
                 .assert_eq(l.child.context[j], n.child.context[j]);
         }
 
-        // Output: C = C_0, S = compress(S_0, S_1 or EMPTY).
         let pvs: VleanPvs<AB::Expr> = {
             let p = builder.public_values();
             VleanPvs {

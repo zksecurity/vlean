@@ -1,11 +1,6 @@
 //! Measurements of the spike circuits with the production parameter presets.
 //!
-//! `measure [PADS]`: K is padded with PADS padding AIRs (K has 9 AIRs of its own). Prints, per
-//! layer, the key statistics that the presets' soundness assumptions bound, then proves one node
-//! per layer and prints wall time and peak resident memory of that proving call.
-//!
-//! Layers: K with `app_params_with_100_bits_security(24)`, link with the leaf preset, joins with
-//! the internal preset (as in OpenVM: leaf params for the leaf layer, internal params above).
+//! `measure [PADS]`: K is padded with PADS padding AIRs (K has 9 AIRs of its own).
 
 use std::{sync::Arc, time::Instant};
 

@@ -142,8 +142,6 @@ impl Builder {
         }
     }
 
-    /// Adds a store row with an explicit sequence number, without deduplication or ordering
-    /// checks.
     pub fn store_raw(&mut self, seq: u32, node: Node) -> u32 {
         let lbr = self.compute_lbr(node);
         let row = StoreRow {
@@ -514,7 +512,6 @@ impl Builder {
         )
     }
 
-    /// The public value `imports` an honest proof of this witness exposes.
     pub fn imports_digest(&self) -> [F; DIGEST] {
         chain_digest(self.imports.iter().filter(|r| r.valid).map(|r| {
             let mut core = [F::ZERO; DIGEST];
@@ -524,7 +521,6 @@ impl Builder {
         }))
     }
 
-    /// The public value `exports` an honest proof of this witness exposes.
     pub fn exports_digest(&self) -> [F; DIGEST] {
         chain_digest(self.exports.iter().map(export_core))
     }
@@ -559,7 +555,6 @@ fn padded_height(n: usize) -> usize {
     n.max(1).next_power_of_two()
 }
 
-/// Rows of an AIR whose columns are a `#[repr(C)]` struct of `F`.
 fn rows_trace<C, R>(rows: &[R], mut fill: impl FnMut(&R, &mut C)) -> Option<Trace>
 where
     [F]: BorrowMut<C>,
