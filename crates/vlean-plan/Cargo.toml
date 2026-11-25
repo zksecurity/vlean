@@ -26,7 +26,3 @@ vlean-circuit = { path = "../vlean-circuit" }
 
 [dev-dependencies]
 zstd = "0.14"
-
-[[example]]
-name = "trace_bytes"
-path = "../../docs/reports/proof-optimization/trace_bytes.rs"
