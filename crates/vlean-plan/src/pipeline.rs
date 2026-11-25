@@ -333,7 +333,8 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
         // The importer metadata and the plan are identical across spooled
         // pieces. Validate every occurrence sequence and statement in one
         // bounded process, dropping each witness before reading the next.
-        let src = Source::new(input)?;
+        let mut src = Source::new(input)?;
+        src.use_initial(&p.manifest)?;
         for (&j, piece) in &p.pieces {
             if piece.certificate.is_none() {
                 check_source(&src, p, j)?;

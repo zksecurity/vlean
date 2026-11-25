@@ -129,7 +129,7 @@ impl Scan {
         let mut source = metadata;
         let (mut env, mut decls) = env::load(reader()?).map_err(eyre::Report::msg)?;
         env.store.separate_input_index();
-        decls.retain(|d| members(d).iter().any(|c| expected.contains_key(&c.name)));
+        decls.retain(|d| members(d).iter().all(|c| expected.contains_key(&c.name)));
         let boundary = Boundary::from_export(&env, &decls, &mut source)?;
         #[cfg(feature = "census-metrics")]
         let mut core_units = HashMap::new();
@@ -460,14 +460,10 @@ pub fn record(
             .transpose()?
             .ok_or_else(|| eyre::eyre!("missing recording result"))?;
         let result: Value = serde_json::from_str(&last)?;
-        ensure!(
-            result["class"] != "resource-limit",
-            "recording {} reached its resource limit",
-            unit["name"]
-        );
         unit.as_object_mut()
             .unwrap()
             .extend(result.as_object().unwrap().clone());
+        unit.as_object_mut().unwrap().remove("emit_seconds");
         if unit["class"] != "ok" {
             unit["class"] = format!(
                 "{}: {}: {}",

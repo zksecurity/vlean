@@ -330,21 +330,26 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
     if json {
         println!("{}", serde_json::to_string(&report)?);
     } else {
-        let doc = serde_json::to_value(report)?;
-        for (field, label) in [
-            ("before", "Before"),
-            ("after", "After"),
-            ("covered", "Covered"),
-            ("skipped", "Skipped"),
-            ("excluded", "Excluded"),
-            ("batches", "Batches"),
-        ] {
+        println!("Before: {}\nAfter: {}", report.before, report.after);
+        println!("Covered: {}", plan.inventory.covered.join(", "));
+        println!("Skipped: {}", plan.inventory.skipped.join(", "));
+        println!("Excluded: {}", plan.inventory.excluded.len());
+        for unit in &plan.inventory.excluded {
             println!(
-                "{label}: {}",
-                doc[field]
-                    .as_str()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| doc[field].to_string())
+                "  {} [{}]: {}",
+                unit.unit,
+                unit.members.join(", "),
+                unit.reason
+            );
+        }
+        println!("Batches: {}", plan.batches.len());
+        for (i, batch) in plan.batches.iter().enumerate() {
+            println!(
+                "  {}. {} ({} rows, {} MiB)",
+                i + 1,
+                batch.units.join(", "),
+                batch.rows,
+                batch.estimate_mib
             );
         }
     }

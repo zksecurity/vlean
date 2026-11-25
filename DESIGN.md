@@ -2552,7 +2552,7 @@ executable. The commands have no script runtime dependency. Users supply neither
 excluded unit, its members and reason, including exclusions propagated to dependents with missing prerequisites.
 No exclusion ever creates a premise. With exclusions `prove` fails before publishing unless `--partial` is
 given. In partial mode, isolate reproducible unit failures, exclude them and their dependents, replan from the
-original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. Infrastructure failures fail the operation. With zero new batches there is no proof to publish
+original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. A reproducible per-unit recorder row cap is a reported budget exclusion. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
@@ -2575,8 +2575,7 @@ zero-batch refusal `prove` prints this report and exits 1.
 
 Let X be the canonical tree over logical batch roots, each the canonical tree of declaration leaves in export
 order within that batch. From E, `prove` writes E → X. From M ≠ E it writes M → node(M,X), retaining M as one
-left subtree and storing only base(M), its own leaves, sets, shape and proof. It needs all initial leaves, never
-an initial proof. This is section 7.5's anchored extension. Circuit import and anchor paths must fit 256 levels.
+left subtree and storing only base(M), its own leaves, sets, shape and proof. It needs all initial leaves. The reader checks the initial publication’s wire framing and base64 spelling without decoding its proof bytes. This is section 7.5's anchored extension. Circuit import and anchor paths must fit 256 levels.
 
 Resolve a base by its after root among explicit files first, then sibling `.vlean` and `.vlist` files of the
 referring file, in filename order. Check candidate kind and recomputed after root; fully expand recursively when

@@ -70,10 +70,16 @@ fn base_manifest(doc: &Document) -> Result<Manifest> {
         subtrees: vec![],
     })
 }
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 struct Recovery {
     isolated: std::collections::HashSet<usize>,
     failed: std::collections::HashSet<usize>,
+}
+#[derive(Deserialize, Serialize)]
+struct PlanStamp {
+    records: String,
+    plan: String,
+    recovery: Recovery,
 }
 pub fn prepare_worker(input: &Path, run: &Path, stage: &str) -> Result<()> {
     let config: Binding = read(&run.join("binding.json"))?;
@@ -122,8 +128,8 @@ pub fn prepare_worker(input: &Path, run: &Path, stage: &str) -> Result<()> {
 }
 #[derive(Serialize)]
 pub struct Report<'a> {
-    before: Hex,
-    after: Hex,
+    pub before: Hex,
+    pub after: Hex,
     #[serde(flatten)]
     inventory: &'a crate::Inventory,
     batches: Vec<BatchReport<'a>>,
@@ -195,26 +201,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         !pinned || same,
         "existing after.vlist belongs to a different export, initial tree, budget or executable"
     );
-    let cache = |stage: &str, file: &str| -> Result<()> {
-        let path = work.join(file);
-        let stamp = work.join(format!("{stage}.sha256"));
-        let valid = same
-            && checksum(&path)
-                .ok()
-                .zip(fs::read_to_string(&stamp).ok())
-                .is_some_and(|(a, b)| a == b);
-        if !valid {
-            ensure!(
-                !(pinned && stage == "plan"),
-                "pinned plan is absent or stale"
-            );
-            pipeline::scoped(&exe, input, work, stage, 0, budget.memory_mib, true)?;
-            pipeline::publish(&stamp, |w| {
-                Ok(std::io::Write::write_all(w, checksum(&path)?.as_bytes())?)
-            })?;
-        }
-        Ok(())
-    };
     if !same {
         if after.try_exists()? {
             fs::rename(&after, work.join("previous-after.vlist"))?;
@@ -235,16 +221,68 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     {
         base.save(&work.join("initial.vlist"))?;
     }
-    cache("record", "records.ndjson")?;
-    cache("plan", "plan.json")?;
-    let export = Export::read(BufReader::new(File::open(input)?))?;
+    // Every worker sees the same export, even if the caller replaces the original file mid-run.
+    let snapshot = work.join("export.ndjson");
+    if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
+        pipeline::publish(&snapshot, |w| {
+            io::copy(&mut File::open(input)?, w)?;
+            Ok(())
+        })?;
+        ensure!(
+            checksum(&snapshot)? == binding.export,
+            "export changed during snapshot"
+        );
+    }
+    let input = snapshot.as_path();
+    let records = work.join("records.ndjson");
+    let record_stamp = work.join("record.sha256");
+    let recorded = checksum(&records).ok();
+    if !same || recorded.is_none() || recorded != fs::read_to_string(&record_stamp).ok() {
+        pipeline::scoped(&exe, input, work, "record", 0, budget.memory_mib, true)?;
+        pipeline::publish(&record_stamp, |w| {
+            Ok(io::Write::write_all(w, checksum(&records)?.as_bytes())?)
+        })?;
+    }
+    let records_hash = checksum(&records)?;
+    let plan_file = work.join("plan.json");
+    let stamp_path = work.join("plan.sha256");
+    let stamp = read::<PlanStamp>(&stamp_path).ok();
+    let valid = same
+        && stamp.as_ref().is_some_and(|s| {
+            s.records == records_hash && checksum(&plan_file).ok().as_ref() == Some(&s.plan)
+        });
+    let save_state = |recovery: &Recovery| -> Result<()> {
+        write(
+            &stamp_path,
+            &PlanStamp {
+                records: records_hash.clone(),
+                plan: checksum(&plan_file)?,
+                recovery: recovery.clone(),
+            },
+        )
+    };
     let mut recovery = Recovery::default();
+    if valid {
+        recovery = stamp.unwrap().recovery;
+    } else {
+        ensure!(!pinned, "pinned plan is absent or stale");
+        pipeline::scoped(&exe, input, work, "plan", 0, budget.memory_mib, true)?;
+        save_state(&recovery)?;
+    }
+    let export = Export::read(BufReader::new(File::open(input)?))?;
     loop {
         let p = pipeline::load(work)?;
         ensure!(
             p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
             "initial root differs from strict plan"
         );
+        // The durable plan is authoritative if a run stopped before writing the manifest.
+        let mut manifest_hash = Sha256::new();
+        serde_json::to_writer(&mut manifest_hash, &p.manifest)?;
+        let manifest_path = work.join("manifest.json");
+        if checksum(&manifest_path).ok() != Some(format!("{:x}", manifest_hash.finalize())) {
+            write(&manifest_path, &p.manifest)?;
+        }
         let clean = p.inventory.excluded.is_empty();
         let list = clean
             .then(|| publication::after_list(&p.manifest, &export, Some(&base)))
@@ -295,12 +333,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                     budget.memory_mib,
                     true,
                 )?;
-                pipeline::publish(&work.join("plan.sha256"), |w| {
-                    Ok(io::Write::write_all(
-                        w,
-                        checksum(&work.join("plan.json"))?.as_bytes(),
-                    )?)
-                })?;
+                save_state(&recovery)?;
                 continue;
             }
             // Publish last: an error must preserve an existing -o file.

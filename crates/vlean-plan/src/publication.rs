@@ -373,11 +373,18 @@ fn layout_records(
                 doc.kind == Kind::List && doc.after == before,
                 "initial layout mismatch"
             );
+            let mut mapping = Vec::new();
             for record in &doc.records()[1..] {
-                if let Record::Set { axioms, .. } = record {
-                    sets.intern(axioms, &mut records);
-                } else {
-                    records.push(record.clone());
+                match record {
+                    Record::Set { axioms, .. } => mapping.push(sets.intern(axioms, &mut records)),
+                    Record::Leaf { .. } => {
+                        let mut record = record.clone();
+                        if let Record::Leaf { set, .. } = &mut record {
+                            *set = mapping[*set];
+                        }
+                        records.push(record);
+                    }
+                    other => records.push(other.clone()),
                 }
             }
         }

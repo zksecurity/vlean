@@ -148,15 +148,21 @@ fn phase_a_claims() -> Result<()> {
         ] {
             let src = Path::new(&cache).join(name);
             if src.exists() {
-                ensure!(
-                    Command::new("cp")
-                        .arg("-a")
-                        .arg(src)
-                        .arg(dir.join(name))
-                        .status()?
-                        .success(),
-                    "copy fixture run"
-                );
+                let dest = dir.join(name);
+                fs::create_dir_all(&dest)?;
+                for entry in ["certificates", "kernel", "links", "joins", "final.proof"] {
+                    if src.join(entry).exists() {
+                        ensure!(
+                            Command::new("cp")
+                                .arg("-a")
+                                .arg(src.join(entry))
+                                .arg(&dest)
+                                .status()?
+                                .success(),
+                            "copy verified fixture artifacts"
+                        );
+                    }
+                }
             }
         }
     }

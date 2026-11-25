@@ -80,6 +80,31 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
         0,
     )?;
     assert_eq!(plan, proved);
+    let human = Command::new(bin)
+        .current_dir(dir)
+        .arg("plan")
+        .arg(root.join("tests/lean/PhaseA.ndjson"))
+        .args([
+            "--work-dir",
+            "empty.work",
+            "--rows",
+            "65",
+            "--memory-mib",
+            "4096",
+        ])
+        .output()?;
+    ensure!(human.status.success(), "human plan failed");
+    let output = String::from_utf8(human.stdout)?;
+    for field in [
+        "Before:",
+        "After:",
+        "Covered:",
+        "Skipped:",
+        "Excluded:",
+        "Batches:",
+    ] {
+        assert!(output.contains(field));
+    }
     let root = rows(&dir.join("empty.work/after.vlist"))?[0]["after"].clone();
     assert_eq!(proved["after"], root);
     assert_eq!(rows(&dir.join("full.vlean"))?[0]["after"], root);
@@ -110,6 +135,21 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     assert!(publication
         .iter()
         .all(|v| v["name"] != "baseProof" && v["name"] != "baseP"));
+    let (_, err) = d.command(
+        "prove",
+        "PhaseA",
+        "ext.work",
+        257,
+        &[
+            "--partial",
+            "--initial",
+            "base.vlean",
+            "-o",
+            "blocked.vlean",
+        ],
+        1,
+    )?;
+    assert!(err.contains("different") && !dir.join("blocked.vlean").exists());
     let claim = "layer.vclaim";
     invoke(dir, &["open", "ext.vlean", "useAxiom", "-o", claim], 0)?;
     invoke(dir, &["verify", claim], 1)?;
@@ -277,5 +317,39 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         ],
         0,
     )?;
+    // Admit the complete Eq block but export only its two missing members.
+    let mut eq = rows(&dir.join("quot.vlean"))?
+        .into_iter()
+        .find(|r| r["name"] == "Eq")
+        .unwrap();
+    eq["set"] = 0.into();
+    let word =
+        |field: &str| -> Result<_> { Ok(eq[field].as_str().unwrap().parse::<Hex>()?.digest()) };
+    let hash = Hex::from(h::leaf(&h::core(
+        &word("address")?,
+        &word("info")?,
+        &h::axiom_set(&[])?,
+    )));
+    save_rows(
+        &dir.join("eq.vlist"),
+        &[
+            serde_json::to_value(Record::header(Kind::List, Hex::empty(), hash))?,
+            json!({"k":"set","id":0,"axioms":[]}),
+            eq,
+        ],
+    )?;
+    let (subset, _) = d.command(
+        "plan",
+        "QuotBase",
+        "subset.work",
+        4096,
+        &["--initial", "eq.vlist"],
+        0,
+    )?;
+    assert_eq!(subset["excluded"], json!([]));
+    let planned = rows(&dir.join("subset.work/after.vlist"))?;
+    for name in ["Eq", "Eq.refl", "Eq.rec"] {
+        assert_eq!(planned.iter().filter(|r| r["name"] == name).count(), 1);
+    }
     Ok(())
 }

@@ -8,7 +8,7 @@ pub use layers::{expanded_list, open, verify, Initial, Options, Premise, Selecto
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Seek, SeekFrom, Write},
     path::Path,
 };
 use vlean_hash as h;
@@ -77,6 +77,47 @@ impl Layout {
         p
     }
 }
+#[derive(Default)]
+struct Base64Check {
+    digits: usize,
+    pads: usize,
+    last: u8,
+}
+impl Base64Check {
+    fn chunk(&mut self, bytes: &[u8]) -> Result<()> {
+        for &b in bytes {
+            if b == b'=' {
+                self.pads += 1;
+                ensure!(self.pads <= 2, "invalid base64 padding");
+                continue;
+            }
+            ensure!(self.pads == 0, "base64 after padding");
+            self.last = match b {
+                b'A'..=b'Z' => b - b'A',
+                b'a'..=b'z' => 26 + b - b'a',
+                b'0'..=b'9' => 52 + b - b'0',
+                b'+' => 62,
+                b'/' => 63,
+                _ => bail!("invalid base64"),
+            };
+            self.digits += 1;
+        }
+        Ok(())
+    }
+    fn finish(&self) -> Result<()> {
+        ensure!(
+            (self.digits + self.pads).is_multiple_of(4)
+                && match self.pads {
+                    0 => true,
+                    1 => self.last & 3 == 0,
+                    2 => self.last & 15 == 0,
+                    _ => false,
+                },
+            "noncanonical base64"
+        );
+        Ok(())
+    }
+}
 pub struct Document {
     pub kind: Kind,
     pub before: Hex,
@@ -93,14 +134,39 @@ impl Document {
     pub fn read(mut input: impl BufRead) -> Result<Self> {
         Self::parse(&mut input, true)
     }
-    /// Read the initial declaration layout. A publication's final proof is opaque here.
-    fn read_initial(mut input: impl BufRead) -> Result<Self> {
+    /// Read the layout, checking proof framing without materializing backend proof bytes.
+    fn read_initial(mut input: impl BufRead + Seek) -> Result<Self> {
+        const PREFIX: &[u8] = br#"{"k":"proof","codec":"openvm-stark-v1","data":""#;
         let mut records = Vec::new();
-        let mut stack = Vec::new();
-        let mut sets = Vec::new();
-        let mut publication = None;
         let mut line = String::new();
         loop {
+            // The writer puts the base64 field last. Stream this common case with
+            // bounded memory; ordinary JSON parsing also accepts reordered fields.
+            if input.fill_buf()?.starts_with(PREFIX) {
+                let pos = input.stream_position()?;
+                input.consume(PREFIX.len());
+                let mut check = Base64Check::default();
+                loop {
+                    let buf = input.fill_buf()?;
+                    ensure!(!buf.is_empty(), "unterminated proof");
+                    let end = buf.iter().position(|&b| matches!(b, b'"' | b'\\'));
+                    let n = end.unwrap_or(buf.len());
+                    check.chunk(&buf[..n])?;
+                    input.consume(n);
+                    if end.is_some() {
+                        break;
+                    }
+                }
+                let mut tail = [0; 3];
+                if input.read_exact(&mut tail).is_ok() && tail == *b"\"}\n" {
+                    check.finish()?;
+                    records.push(Record::proof(&[]));
+                    ensure!(input.fill_buf()?.is_empty(), "data after proof");
+                    break;
+                }
+                // Reordered fields, escapes and whitespace use the ordinary wire grammar.
+                input.seek(SeekFrom::Start(pos))?;
+            }
             line.clear();
             if input.read_line(&mut line)? == 0 {
                 break;
@@ -110,43 +176,22 @@ impl Document {
                 "invalid record terminator"
             );
             serde_json::from_str::<crate::json::UniqueFields>(&line)?;
-            let record: Record = serde_json::from_str(&line)?;
-            match &record {
-                Record::Header {
-                    kind: Kind::Publication,
-                    after,
-                    ..
-                } => publication = Some(*after),
-                Record::Header {
-                    kind: Kind::List, ..
-                } => (),
-                Record::Header { .. } => bail!("initial must be a publication or list"),
-                Record::Set { axioms, .. } => sets.push(h::axiom_set(
-                    &axioms.iter().map(|a| a.digest()).collect::<Vec<_>>(),
-                )?),
-                Record::Leaf {
-                    address, info, set, ..
-                } => stack.push(h::leaf(&h::core(
-                    &address.digest(),
-                    &info.digest(),
-                    sets.get(*set).ok_or_eyre("undefined set")?,
-                ))),
-                Record::Empty {} => stack.push(h::empty()),
-                Record::Base { root } => stack.push(root.digest()),
-                Record::Node {} => {
-                    let r = stack.pop().ok_or_eyre("node underflow")?;
-                    let l = stack.pop().ok_or_eyre("node underflow")?;
-                    stack.push(h::node(&l, &r));
-                }
-                _ => bail!("unexpected record in initial layout"),
+            let mut record: Record = serde_json::from_str(&line)?;
+            if let Record::Proof { data, .. } = &mut record {
+                let mut check = Base64Check::default();
+                check.chunk(data.as_bytes())?;
+                check.finish()?;
+                *data = String::new();
+                ensure!(input.fill_buf()?.is_empty(), "data after proof");
             }
             records.push(record);
-            if publication.is_some_and(|after| stack.as_slice() == [after.digest()]) {
-                records.push(Record::proof(&[]));
-                break;
-            }
         }
-        Self::from_records(records)
+        let doc = Self::from_records(records)?;
+        ensure!(
+            doc.kind != Kind::Claim,
+            "initial must be a publication or list"
+        );
+        Ok(doc)
     }
     fn parse(input: &mut impl BufRead, check_paths: bool) -> Result<Self> {
         let mut records = Vec::new();
