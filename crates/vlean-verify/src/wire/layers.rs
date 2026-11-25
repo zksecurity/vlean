@@ -5,7 +5,12 @@ use serde::{Deserialize, Serialize};
 use std::{io::Seek, path::PathBuf};
 
 /// Only inspect a candidate's header until its kind and root match.
-fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Document)> {
+fn resolve(
+    from: &Path,
+    wanted: Hex,
+    bases: &[PathBuf],
+    layout_only: bool,
+) -> Result<(PathBuf, Document)> {
     let parent = from
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -21,7 +26,11 @@ fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Docu
         if matches!(header,Ok(HeaderHint{kind:Kind::Publication|Kind::List,after}) if after==wanted)
         {
             r.rewind()?;
-            let doc = Document::read(r)?;
+            let doc = if layout_only {
+                Document::read_initial(r)?
+            } else {
+                Document::read(r)?
+            };
             ensure!(
                 doc.after == wanted && doc.kind != Kind::Claim,
                 "base root or kind mismatch"
@@ -70,6 +79,7 @@ struct LayerChain<'a> {
     layers: Vec<(PathBuf, Document)>,
     seen: HashSet<Hex>,
     bases: &'a [PathBuf],
+    layout_only: bool,
 }
 impl<'a> LayerChain<'a> {
     fn new(path: &Path, doc: Document, bases: &'a [PathBuf]) -> Self {
@@ -77,6 +87,7 @@ impl<'a> LayerChain<'a> {
             seen: HashSet::from([doc.after]),
             layers: vec![(path.to_owned(), doc)],
             bases,
+            layout_only: false,
         }
     }
     fn extend(&mut self) -> Result<bool> {
@@ -86,7 +97,8 @@ impl<'a> LayerChain<'a> {
         };
         let root = d.layout.nodes[id].hash;
         ensure!(self.seen.insert(root), "cyclic base {root}");
-        self.layers.push(resolve(path, root, self.bases)?);
+        self.layers
+            .push(resolve(path, root, self.bases, self.layout_only)?);
         Ok(true)
     }
     /// Visit every occurrence from the deepest base up to the newest layer.
@@ -113,6 +125,47 @@ impl<'a> LayerChain<'a> {
         Ok(())
     }
 }
+/// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
+pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
+    let doc = Document::read_initial(BufReader::new(fs::File::open(path)?))?;
+    let mut records = vec![Record::header(Kind::List, Hex::empty(), doc.after)];
+    let mut sets = Sets::default();
+    let mut chain = LayerChain::new(path, doc, bases);
+    chain.layout_only = true;
+    while chain.extend()? {}
+    for (_, d) in chain.layers.into_iter().rev() {
+        let mut children = vec![None; d.layout.nodes.len()];
+        for (i, n) in d.layout.nodes.iter().enumerate() {
+            if let Some((p, (side, _))) = n.parent {
+                children[p].get_or_insert([0; 2])[side as usize] = i;
+            }
+        }
+        let leaves: HashMap<_, _> = d
+            .layout
+            .leaves
+            .iter()
+            .map(|(rec, node, _)| (*node, *rec))
+            .collect();
+        let mut stack = vec![(children.len() - 1, false)];
+        while let Some((i, exit)) = stack.pop() {
+            if exit {
+                records.push(Record::Node {});
+            } else if let Some([l, r]) = children[i] {
+                stack.extend([(i, true), (r, false), (l, false)]);
+            } else if let Some(&idx) = leaves.get(&i) {
+                let mut leaf = d.records[idx].clone();
+                if let Record::Leaf { set, .. } = &mut leaf {
+                    *set = sets.intern(d.axioms(*set), &mut records);
+                }
+                records.push(leaf);
+            } else if Some(i) != d.layout.base {
+                records.push(Record::Empty {});
+            }
+        }
+    }
+    Document::from_records(records)
+}
+
 #[derive(Clone, Debug)]
 pub enum Selector {
     Name(String),

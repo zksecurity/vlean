@@ -4,7 +4,7 @@ pub use types::*;
 mod layers;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
-pub use layers::{open, verify, Initial, Options, Premise, Selector, Verdict};
+pub use layers::{expanded_list, open, verify, Initial, Options, Premise, Selector, Verdict};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -92,6 +92,61 @@ impl Document {
     }
     pub fn read(mut input: impl BufRead) -> Result<Self> {
         Self::parse(&mut input, true)
+    }
+    /// Read the initial declaration layout. A publication's final proof is opaque here.
+    fn read_initial(mut input: impl BufRead) -> Result<Self> {
+        let mut records = Vec::new();
+        let mut stack = Vec::new();
+        let mut sets = Vec::new();
+        let mut publication = None;
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if input.read_line(&mut line)? == 0 {
+                break;
+            }
+            ensure!(
+                line.ends_with('\n') && !line.ends_with("\r\n"),
+                "invalid record terminator"
+            );
+            serde_json::from_str::<crate::json::UniqueFields>(&line)?;
+            let record: Record = serde_json::from_str(&line)?;
+            match &record {
+                Record::Header {
+                    kind: Kind::Publication,
+                    after,
+                    ..
+                } => publication = Some(*after),
+                Record::Header {
+                    kind: Kind::List, ..
+                } => (),
+                Record::Header { .. } => bail!("initial must be a publication or list"),
+                Record::Set { axioms, .. } => sets.push(h::axiom_set(
+                    &axioms.iter().map(|a| a.digest()).collect::<Vec<_>>(),
+                )?),
+                Record::Leaf {
+                    address, info, set, ..
+                } => stack.push(h::leaf(&h::core(
+                    &address.digest(),
+                    &info.digest(),
+                    sets.get(*set).ok_or_eyre("undefined set")?,
+                ))),
+                Record::Empty {} => stack.push(h::empty()),
+                Record::Base { root } => stack.push(root.digest()),
+                Record::Node {} => {
+                    let r = stack.pop().ok_or_eyre("node underflow")?;
+                    let l = stack.pop().ok_or_eyre("node underflow")?;
+                    stack.push(h::node(&l, &r));
+                }
+                _ => bail!("unexpected record in initial layout"),
+            }
+            records.push(record);
+            if publication.is_some_and(|after| stack.as_slice() == [after.digest()]) {
+                records.push(Record::proof(&[]));
+                break;
+            }
+        }
+        Self::from_records(records)
     }
     fn parse(input: &mut impl BufRead, check_paths: bool) -> Result<Self> {
         let mut records = Vec::new();
