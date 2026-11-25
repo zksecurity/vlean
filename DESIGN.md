@@ -2697,7 +2697,7 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Cached expression rows | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 224 | 27,748 / 12,433 / 10,670 | 156,321 | 100.089831 |
+| K | 224 | 27,748 / 12,449 / 10,670 | 156,369 | 100.089831 |
 | L | 47 of 50 | 1,992 of 2,000 / 637 / 2,667 | 25,178 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
