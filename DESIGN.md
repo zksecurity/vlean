@@ -2463,17 +2463,12 @@ by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-When the caller leaves `GLIBC_TUNABLES` unset, link, join and final workers
-request glibc huge pages, as do kernel workers with a positive batch estimate
-of at most 8,704 MiB. This affects only prover performance.
+The prover defaults to the glibc huge-page hint only for worker workloads where
+measurements predict a performance gain. Correctness is independent of the hint.
 [Worker measurements](docs/reports/proof-optimization/README.md#worker-defaults-by-planned-size)
 
-The scheduler runs one worker by default.
-`VLEAN_WORKER_SLICE` names a systemd slice with a finite `MemoryMax`. Each
-worker's hard limit must fit that slice, and a pair of independent jobs may
-run together only if their combined limits fit. If a shared certificate worker fails,
-the planner retries each batch separately, validating completed files before
-regenerating missing or invalid ones.
+Paired scheduling is opt-in, and an enclosing memory limit bounds both worker
+scopes together. If a shared certificate worker fails, each batch gets its own scope.
 
 **Trust model.** The proof producer controls the plan, opening, manifest and proof bytes; the
 consumer's inputs and the checks are those of sections 7.6 and 7.8. `vlean-verify`'s production
