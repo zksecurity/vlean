@@ -2,8 +2,7 @@
 //!
 //! Every row of a group belongs to at most one member, named by a boolean selector column. The
 //! member's `valid` column *is* its selector. The member's other columns share one column pool,
-//! except provider multiplicity columns, which stay dedicated to their member. The group is built
-//! from the members' `Spec`s, so the members' constraints and interactions are not restated.
+//! except provider multiplicity columns, which stay dedicated to their member.
 //!
 //! Every surviving member constraint `gate * (left * right - target)` becomes
 //! `sel_i * gate' * (left' * right' - target')`, where `'` replaces `valid` by one and moves
@@ -42,7 +41,6 @@ struct Scoped {
     target: E,
 }
 
-/// Where a rewritten constraint comes from. Only tests read it.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(not(test), allow(dead_code))]
 enum Origin {
@@ -138,8 +136,6 @@ fn selector(member: usize) -> E {
     E::cell(Cell::Local(member))
 }
 
-/// Panic unless `spec` reads only its own row: no next-row or public cell, no boundary or
-/// transition constraint, no public values, and `valid` in column zero.
 fn check_row_local(spec: &Spec) {
     let local = |e: &E| {
         e.terms
@@ -203,7 +199,6 @@ fn check_row_local(spec: &Spec) {
     }
 }
 
-/// The canonical form of a member-local expression: offset and merged non-zero coefficients.
 fn canonical(e: &E) -> (F, BTreeMap<usize, F>) {
     let mut terms: BTreeMap<usize, F> = BTreeMap::new();
     for &(cell, coefficient) in &e.terms {
@@ -258,11 +253,8 @@ fn check_multiplicity_guard(group: &str, spec: &Spec, index: usize) {
     );
 }
 
-/// Panic unless the member's padding row, the witness of an empty input (what a standalone trace
-/// of the member is padded with), has `valid = 0`, satisfies every constraint of the member, and
-/// gives every interaction a zero count.
-///
-/// This is the precondition under which a group is exactly as sound as its standalone members:
+/// The padding row is the witness of an empty input, what a standalone trace of the member is
+/// padded with. Its silence is the precondition under which a group is exactly as sound as its standalone members:
 /// a standalone trace may then contain any number of silent rows besides its valid rows, so its
 /// bus contributions are those of a set of valid rows, exactly as for a group (DESIGN.md section
 /// 8.13). It also makes every constraint dropped at `valid = 1` irrelevant: whatever it says
@@ -303,9 +295,6 @@ fn check_padding(group: &str, spec: &Spec) {
 }
 
 impl Group {
-    /// Group the given row-local members. Panics on a member that is not row-local, whose padding
-    /// row is not silent (`check_padding`), or with a constraint that vanishes at `valid = 1` and
-    /// is not a provider's multiplicity guard (`check_multiplicity_guard`).
     pub fn new(name: impl Into<String>, members: Vec<Spec>) -> Self {
         let name = name.into();
         assert!(!members.is_empty(), "group {name} has no members");
@@ -507,7 +496,6 @@ impl Group {
         self.width - self.aux
     }
 
-    /// The member whose selector scopes the `k`-th interaction, in evaluation order.
     pub fn interaction_member(&self, k: usize) -> usize {
         self.interactions[k].member
     }
@@ -521,8 +509,6 @@ impl Group {
                 .enabled_on(row)
     }
 
-    /// Place a member row, produced by the member's own `Spec::witness`, into the group layout
-    /// and fill the member's auxiliary product columns.
     pub fn place(&self, member: usize, values: &[F]) -> Vec<F> {
         let layout = &self.layouts[member];
         assert_eq!(values.len(), layout.columns.len());
@@ -548,21 +534,15 @@ impl Group {
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Label {
-    /// `sel_i * (sel_i - 1) = 0`.
     Selector(usize),
-    /// `S * (S - 1) = 0` with `S` the sum of the selectors.
     SelectorSum,
-    /// `(1 - sel_member) * column = 0`.
     Multiplicity { member: usize, column: usize },
-    /// Member constraint `index`, rewritten in place.
     Member { member: usize, index: usize },
-    /// Member constraint `index`, consuming product slot `slot`: `sel * gate * (q - target)`.
     ProductUse {
         member: usize,
         index: usize,
         slot: usize,
     },
-    /// `sel * (left * right - q) = 0` for product slot `slot` of the member.
     ProductDefinition { member: usize, slot: usize },
 }
 
@@ -578,8 +558,7 @@ impl Label {
     }
 }
 
-/// Concrete evaluation of a group on one row, for tests: which constraints fail and what each
-/// interaction counts. Mirrors `eval` term by term.
+/// Concrete evaluation of a group on one row, for tests. Mirrors `eval` term by term.
 #[cfg(test)]
 impl Group {
     fn get(row: &[F], e: &E) -> F {
@@ -589,7 +568,6 @@ impl Group {
         })
     }
 
-    /// Every constraint of the group, in the order in which `eval` asserts them.
     pub fn labels(&self) -> Vec<Label> {
         let n = self.members.len();
         (0..n)
@@ -645,15 +623,13 @@ impl Group {
             .collect()
     }
 
-    /// The gate and target values on `row` of the constraint labelled `k` (a member constraint
-    /// or a product use).
+    /// `k` must label a member constraint or a product use.
     pub fn gate_and_target(&self, k: usize, row: &[F]) -> (F, F) {
         let n = self.members.len();
         let c = &self.constraints[k - n - 1 - self.multiplicities.len()];
         (Self::get(row, &c.gate), Self::get(row, &c.target))
     }
 
-    /// The group column of product slot `slot`, and its product evaluated on `row` for `member`.
     pub fn product(&self, member: usize, slot: usize, row: &[F]) -> (usize, F) {
         let (left, right) = &self.layouts[member].products[slot];
         (
@@ -662,7 +638,6 @@ impl Group {
         )
     }
 
-    /// The member and concrete count of every interaction on `row`, in evaluation order.
     pub fn counts(&self, row: &[F]) -> Vec<(usize, F)> {
         self.interactions
             .iter()
@@ -674,9 +649,6 @@ impl Group {
             .collect()
     }
 
-    /// The bus, concrete message, and concrete count of every interaction on `row`, in
-    /// evaluation order, with the count as the builder states it and the interaction's kind
-    /// (`lookup`, `provider`, or `fixed provider`).
     pub fn interaction_values(&self, row: &[F]) -> Vec<(u16, Vec<F>, F, &'static str)> {
         self.interactions
             .iter()
@@ -712,15 +684,12 @@ impl Group {
             .collect()
     }
 
-    /// The columns of member `i` read out of a group row, with `valid` set to one.
     pub fn member_values(&self, i: usize, row: &[F]) -> Vec<F> {
         let mut values: Vec<F> = self.layouts[i].columns.iter().map(|&k| row[k]).collect();
         values[VALID] = F::ONE;
         values
     }
 
-    /// The constraints of member `i`'s standalone `Spec`, not the group's rewriting of them,
-    /// that fail on the member values `values`.
     pub fn standalone_failures(&self, i: usize, values: &[F]) -> Vec<usize> {
         let get = |e: &E| {
             e.eval(|cell| match cell {
@@ -775,7 +744,6 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for Group {
             sum += sel(i);
         }
         builder.assert_zero(sum.clone() * (sum - AB::Expr::ONE));
-        // A multiplicity is zero off its member's rows.
         for &(i, m) in &self.multiplicities {
             builder.assert_zero((AB::Expr::ONE - sel(i)) * local[m].into());
         }

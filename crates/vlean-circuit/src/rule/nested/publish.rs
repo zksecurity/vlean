@@ -7,7 +7,6 @@ const REC: [u32; 3] = ['r' as u32, 'e' as u32, 'c' as u32];
 const DIGIT: u32 = '0' as u32;
 
 impl Rule<'_> {
-    /// `NestedMaps` context (26 fields) of the publication rows.
     fn nested_seal_maps(&self) -> Vec<E> {
         self.nested_maps_context()
     }

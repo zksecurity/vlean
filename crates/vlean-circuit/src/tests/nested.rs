@@ -204,7 +204,6 @@ impl Mutations {
         traces
     }
 
-    /// The buses whose LogUp sum does not vanish: some message's signed counts do not cancel.
     pub(super) fn unbalanced_buses(&self, traces: &Traces) -> std::collections::BTreeSet<u16> {
         let mut sums: HashMap<(u16, Vec<F>), F> = HashMap::new();
         self.each_row(traces, |air, values| {
@@ -293,7 +292,6 @@ impl Mutations {
         matrix.values[row * width..(row + 1) * width].fill(F::ZERO);
     }
 
-    /// Overwrite input column `column` of the `k`-th row of grouped `rule`.
     fn set_input(&self, traces: &mut Traces, rule: &str, k: usize, column: &str, value: F) {
         let (air, member) = self.circuit.locate(rule).unwrap();
         let crate::Table::Group(group) = &self.circuit.tables[air - 2] else {

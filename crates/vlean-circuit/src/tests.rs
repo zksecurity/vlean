@@ -525,7 +525,6 @@ fn rule_rows(circuit: &KernelCircuit, traces: &Traces, rule: &str) -> (usize, Ve
     (air, rows)
 }
 
-/// Map a named witness input through any selector group's column allocation.
 fn witness_column(circuit: &KernelCircuit, rule: &str, name: &str) -> usize {
     let (air, member) = circuit.locate(rule).unwrap();
     match &circuit.tables[air - 2] {
@@ -537,7 +536,6 @@ fn witness_column(circuit: &KernelCircuit, rule: &str, name: &str) -> usize {
     }
 }
 
-/// Remove every row of `rule`: drop a standalone AIR's trace, or zero the member's group rows.
 fn remove_rule_rows(circuit: &KernelCircuit, traces: &mut Traces, rule: &str) {
     let (air, rows) = rule_rows(circuit, traces, rule);
     match circuit.locate(rule).unwrap().1 {

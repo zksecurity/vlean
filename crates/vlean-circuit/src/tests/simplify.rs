@@ -42,7 +42,6 @@ impl Checker {
             .debug(&self.circuit.airs(), &proving_ctx(&traces));
     }
 
-    /// The reference checker rejects with `reason` and the AIR debugger rejects the trace.
     fn reject(&self, cert: &Certificate, reason: &str) {
         let error = vlean_refcheck::check(cert).unwrap_err().to_string();
         assert!(error.contains(reason), "expected {reason:?}, got {error:?}");
@@ -62,7 +61,6 @@ fn row(rule: &str, fields: &[(&str, u64)]) -> RuleInstance {
     }
 }
 
-/// A small certificate whose own rows replay, to which the tests add levels and rows.
 fn base() -> Certificate {
     emit(super::PHASE, &["baseP"])
 }
