@@ -12,7 +12,6 @@ use vlean_spike::{F, SC};
 #[derive(Clone, Copy, Debug)]
 pub struct Level {
     pub sibling: Digest,
-    /// True when the current node is the right child.
     pub current_on_right: bool,
 }
 #[derive(Clone, Debug)]
