@@ -202,7 +202,7 @@ impl SingletonWorkers {
         };
         let mut count = limit.requested.min(candidates.len());
         let mut reason = "candidate count";
-        if limit.automatic && count > 1 {
+        if count > 1 {
             let headroom = match memory_headroom_mib() {
                 Ok(headroom) => headroom,
                 Err(error) => {
@@ -681,22 +681,10 @@ impl SingletonWorkers {
                     // Rewinding the native prefix may copy the export's pages.
                     mib = mib.saturating_add(self.export_private_mib);
                 }
-                if self.limit.automatic
-                    || job.is_cut()
-                    || distant
-                    || cuts_in_flight != 0
-                    || self.replies.values().any(|r| r.has_pieces)
-                {
-                    let headroom =
-                        *memory.get_or_insert_with(|| (self.memory_available)().unwrap_or(0));
-                    if distant && mib > headroom / 4 {
-                        continue;
-                    }
-                    if reserved.saturating_add(mib) > headroom {
-                        // A pending oversized job may be too large for this
-                        // pool. Keep sending ordinary probes before its turn.
-                        continue;
-                    }
+                let headroom =
+                    *memory.get_or_insert_with(|| (self.memory_available)().unwrap_or(0));
+                if (distant && mib > headroom / 4) || reserved.saturating_add(mib) > headroom {
+                    continue;
                 }
                 admitted = Some((job, index, mib, distant));
                 break;
@@ -754,18 +742,6 @@ impl SingletonWorkers {
     // Wait for healthy workers to release their scratch and keep the slots.
     pub(super) fn reserve_for_coordinator(&mut self, reserve: u64, cut: bool) -> bool {
         self.collect();
-        let sharing_cut = self.processes.workers.iter().any(|w| {
-            w.job
-                .as_ref()
-                .is_some_and(|job| SelectionJob::from_id(job.index).is_cut())
-        });
-        if !self.limit.automatic
-            && !cut
-            && !sharing_cut
-            && !self.replies.values().any(|r| r.has_pieces)
-        {
-            return false;
-        }
         let headroom = (self.memory_available)().unwrap_or(0);
         if self.reserved().saturating_add(reserve) <= headroom {
             return cut && self.reserved() == 0;

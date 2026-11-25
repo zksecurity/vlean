@@ -354,7 +354,7 @@ pub(super) fn pack_selected(
         let mut count = jobs.min(limit.requested);
         let mut reason = String::from("packing chunk count");
         let mut reported = false;
-        if limit.automatic {
+        if count > 1 {
             // A 60k-row NatArithmetic packing probe used 426 MiB private
             // including the export and model. Reserve 8 KiB per permitted
             // rule row plus 256 MiB, with a 512 MiB minimum. Also allow
