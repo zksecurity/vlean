@@ -3763,7 +3763,7 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Item | Status |
 |---|---|
 | Confirmation of the nested block encoding (`docs/hashing.md` section 8, Appendix A rows 38 and 52) | left open by the user, assumed meanwhile (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
-| Bit widths in future kernel profiles | The production key uses the 28-bit checks of section 11.7. |
+| Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
 | Full `Init` proof | not yet run; the full-export planning numbers are estimates |
