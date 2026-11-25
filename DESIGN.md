@@ -7541,6 +7541,13 @@ At 79c9f3f two generic runs took 27.39 and 27.34 s for K (peak 3,687,800 KiB),
 15.38 and 15.56 s to record identical certificates, and 122.00 and 113.95 s for the
 two-batch PhaseA pipeline (respective peaks 4,202,096 and 4,201,856 KiB).
 
+Targeting the build host CPU reduced K to 13.67 and 13.74 s, with peak RSS 3,687,856
+KiB, and PhaseA to 51.68 and 54.23 s. Both builds verified both repetitions from the other
+build. All eight serialized PK/VK hashes matched the G8 record. Thin LTO, one codegen unit,
+their combination, jemalloc and the glibc huge-page tunable missed the 3% speed threshold
+on the K workload. Mimalloc raised K peak RSS by 8.3%. The build comparison table in the
+benchmark report records both workloads for every configuration.
+
 ## 11. Witness generation
 
 ```

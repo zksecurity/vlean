@@ -21,3 +21,11 @@ The planner and proving pipeline produce a four-batch proof from the checked-in 
 The kernel is written as a Plonky3 circuit, based on the [SWIRL](https://openvm.dev/swirl.pdf) proof system by OpenVM. This choice has been made because we want to build a bus-centric architecture, which suits well for expression manipulation and term checking.
 
 A declaration is identified by an address: a hash of its name and its value, binding also the addresses of everything it mentions. Checked declarations are inserted as leaves of a Merkle tree. To check a theorem from a VLean proof, a user computes its address from the Lean export, looks at its axiom list, and verifies a Merkle path to the proven root.
+
+Cargo builds in this checkout target the build host's CPU by default. Run these
+binaries, including `vlean-verify`, on CPUs supporting the same features. For a portable build using Rust's
+default target features, use a separate output directory.
+
+```bash
+RUSTFLAGS='' CARGO_TARGET_DIR=target/portable cargo build --locked --release
+```
