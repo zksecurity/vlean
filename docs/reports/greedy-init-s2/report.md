@@ -129,7 +129,7 @@ The two measured selections also quantify the model’s fit. Their estimates use
 
 ## Reproduce the strict plans and check the publication
 
-Use the export and S1 coverage files with the hashes recorded above. The executable planner performs singleton replay and validates the resulting group boundaries. `estimate` uses the saved scan measurements and static declaration references. The binary accepts repeated `--coverage` arguments.
+Use the export and S1 coverage files with the hashes recorded above. The executable planner performs singleton replay and validates the resulting group boundaries. `estimate` uses the saved scan measurements and static declaration references. The binary accepts repeated `--coverage` arguments. Add `--chunk-rows 0` to the historical planning and estimate commands below when using today’s planner.
 
 ```bash
 export CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
@@ -140,10 +140,10 @@ for scan in init-full raised-budget-coverage probes coverage; do
 done
 for count in 35 3450; do
   run="target/s2-reproduce/init-$count"
-  target/release/vlean-plan plan "$input" "$run" --strict --chunk-rows 0 --first "$count" "${coverage[@]}"
+  target/release/vlean-plan plan "$input" "$run" --strict --first "$count" "${coverage[@]}"
   target/release/vlean-plan run "$input" "$run"
 done
-target/release/vlean-plan estimate "$input" target/s2-reproduce/estimate --strict --chunk-rows 0 "${coverage[@]}"
+target/release/vlean-plan estimate "$input" target/s2-reproduce/estimate --strict "${coverage[@]}"
 pub=docs/reports/greedy-init-s2/theorems
 for theorem in Nat.add_assoc Array.ext Bool.and_assoc; do
   target/release/vlean-verify "$input" "$pub/$theorem.policy.json" \

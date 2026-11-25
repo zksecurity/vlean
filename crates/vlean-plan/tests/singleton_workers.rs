@@ -195,8 +195,16 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
 }
 
 #[test]
-#[cfg(debug_assertions)]
 fn stopped_or_killed_singleton_worker_retries_serially() -> Result<()> {
+    if !cfg!(debug_assertions) {
+        // Write through stderr so release suites show the skip under capture.
+        writeln!(
+            io::stderr().lock(),
+            "skipping worker fault fixture: debug hooks are disabled"
+        )?;
+        return Ok(());
+    }
+
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let flags = ["--strict", "--rows", "65"];
@@ -416,8 +424,16 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
 }
 
 #[test]
-#[cfg(debug_assertions)]
 fn failed_packing_worker_retries_the_chunk() -> Result<()> {
+    if !cfg!(debug_assertions) {
+        // Write through stderr so release suites show the skip under capture.
+        writeln!(
+            io::stderr().lock(),
+            "skipping worker fault fixture: debug hooks are disabled"
+        )?;
+        return Ok(());
+    }
+
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let flags = ["--strict", "--rows", "65", "--chunk-rows", "100"];
@@ -502,7 +518,7 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
     use sha2::{Digest, Sha256};
 
     let tmp = TempDir::new()?;
-    // SHA-256 of plan.json, manifest.json, stdout and the report from bff62d4
+    // SHA-256 of plan.json, manifest.json, stdout and the report from serial planning
     // for the three named inputs. Compare new parallel outputs as raw bytes.
     let cases = [
         (
@@ -604,8 +620,16 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
 }
 
 #[test]
-#[cfg(debug_assertions)]
 fn killed_cut_worker_retries_only_the_cut() -> Result<()> {
+    if !cfg!(debug_assertions) {
+        // Write through stderr so release suites show the skip under capture.
+        writeln!(
+            io::stderr().lock(),
+            "skipping worker fault fixture: debug hooks are disabled"
+        )?;
+        return Ok(());
+    }
+
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let run = tmp.0.join("retry");

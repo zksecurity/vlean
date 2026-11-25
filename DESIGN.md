@@ -2473,12 +2473,13 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
 
 `plan` shares one loaded export across singleton recording, oversized cuts
 and chunk packing. The serial retry of a failed singleton reloads it.
-Worker count defaults to the available CPU parallelism. Set
-`VLEAN_PLAN_WORKERS=1` for serial planning or a higher count to cap the pools.
-Automatic sizing uses host and cgroup memory headroom. Cuts share a memory
-reservation with singleton recordings even when the worker count is explicit.
-A cut that cannot share the available memory drains active work and runs
-alone in the coordinator at the serial Rayon width. Ordinary selection and
+Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
+parallelism. Set it to 1 for serial planning or a higher value to cap the
+pools. Host and cgroup memory headroom limit both explicit and default
+worker counts. Cuts share a memory reservation with singleton recordings.
+A cut runs alone at the serial Rayon width when no selection pool is active
+or no worker jobs are reserved. If the cut cannot share memory with active
+jobs, the coordinator drains those jobs before running it alone. Ordinary selection and
 worker jobs use one Rayon thread on fixed stacks. A stopped or unresponsive
 speculative worker can be retired during the drain. Healthy drained workers
 remain in the pool.
@@ -2494,8 +2495,18 @@ work can be discarded without waiting. A transport fault on a required
 singleton starts a serial plan. A failed cut or packing chunk is retried once
 in the coordinator.
 
-Worker count, memory headroom and scheduling leave the plan and its roots
-unchanged. The `plan_timing` event on stderr reports phase wall times, summed
+On successful runs, worker count, memory headroom and scheduling leave the
+plan and its roots unchanged. At the recursion limit, the fixed recorder
+entry can move the stack-overflow boundary by a few frames compared with
+the historical serial planner. All worker counts use the same recorder
+entry.
+
+The coordinator checks worker replies for structure, budget and consistency
+with its own results. It trusts in-budget measurements it cannot verify
+without recording again. Downstream stages treat the plan as untrusted, and
+the certificate stage re-records ordinary batches.
+
+The `plan_timing` event on stderr reports phase wall times, summed
 worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,
 discarded work and serial retries. Cut timings identify export indices and
 whether the final reply was used. Chunk batch counts are taken before ordered
