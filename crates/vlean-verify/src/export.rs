@@ -635,7 +635,7 @@ impl Resolver<'_> {
             .export
             .display_names
             .get(spelling)
-            .ok_or_eyre("missing publication declaration")?;
+            .ok_or_else(|| eyre!("missing publication declaration {spelling:?}"))?;
         for &name in names {
             let result = self.preimages(name);
             if let Ok(decl) = result {

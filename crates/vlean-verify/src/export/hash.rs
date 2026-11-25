@@ -30,9 +30,8 @@ impl std::str::FromStr for ExportName {
                         part == "0" || !part.starts_with('0'),
                         "leading zero in numeric name component {part:?}"
                     );
-                    let n = part;
-                    digest = h::name_num(&digest, n)?;
-                    components.push(n.to_owned());
+                    digest = h::name_num(&digest, part)?;
+                    components.push(part.to_owned());
                 } else {
                     digest = h::name_str(&digest, part)?;
                     components.push(format!("«{part}»"));
@@ -169,11 +168,7 @@ impl Resolver<'_> {
         let mut terms = Terms::new(self, numbers(params)?, relative)?;
         terms.dependencies = Some(HashSet::new());
         for root in roots {
-            match terms.expr(root) {
-                Ok(_) => {}
-                Err(e) if e.is::<Missing>() => complete = false,
-                Err(e) => return Err(e),
-            }
+            let _ = terms.expr(root)?;
         }
         complete &= !terms.incomplete;
         let mut set = Vec::new();
@@ -264,6 +259,50 @@ mod tests {
                     Some(h::core(&decl.address, &decl.info, &h::axiom_set(&axioms)?).into())
                 );
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn bound_level_statement_and_proof_dependency_depth() -> Result<()> {
+        use std::fmt::Write;
+        for mode in ["level", "statement", "proof"] {
+            let mut data = String::from(
+                r#"{"meta":{"format":{"version":"3.1.0"}}}
+{"ie":0,"sort":0}
+"#,
+            );
+            for id in 1..=520 {
+                let prev = id - 1;
+                writeln!(data, r#"{{"in":{id},"str":{{"pre":0,"str":"d{id}"}}}}"#)?;
+                if mode == "level" {
+                    writeln!(data, r#"{{"il":{id},"succ":{prev}}}"#)?;
+                    writeln!(data, r#"{{"ie":{id},"sort":{id}}}"#)?;
+                } else if id > 1 {
+                    writeln!(data, r#"{{"ie":{id},"const":{{"name":{prev},"us":[]}}}}"#)?;
+                }
+                let root = if id == 1 && mode != "level" { 0 } else { id };
+                if mode == "proof" {
+                    writeln!(
+                        data,
+                        r#"{{"thm":{{"name":{id},"type":0,"value":{root},"levelParams":[]}}}}"#
+                    )?;
+                } else {
+                    writeln!(
+                        data,
+                        r#"{{"axiom":{{"name":{id},"type":{root},"levelParams":[],"isUnsafe":false}}}}"#
+                    )?;
+                }
+            }
+            let e = Export::read(data.as_bytes())?;
+            let err = DeclarationIndex::new(&e)
+                .hash(&"d520".parse()?)
+                .err()
+                .unwrap();
+            assert!(
+                format!("{err:#}").contains("nesting exceeds"),
+                "{mode}: {err:#}"
+            );
         }
         Ok(())
     }

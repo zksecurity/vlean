@@ -79,6 +79,37 @@ fn roundtrip() -> Result<()> {
     Ok(())
 }
 #[test]
+fn strict_lookup_escapes_the_display_hint() -> Result<()> {
+    let src =
+        include_str!("../../../../tests/lean/PhaseBase.ndjson").replace("baseP", r"base\u001bP");
+    let data = Export::read(src.as_bytes())?;
+    let err = DeclarationIndex::new(&data)
+        .opening("base\x1bP", Hex::empty(), Hex::empty())
+        .unwrap_err();
+    let message = format!("{err:#}");
+    assert!(
+        message.contains("interface mismatch")
+            && message.contains(r"\u{1b}")
+            && !message.contains('\x1b'),
+        "{message:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn layout_whitespace_and_field_order_are_free() -> Result<()> {
+    let input = encode(&lines("publication"))
+        .replace(r#""after":"#, r#""after" : "#)
+        .replace(r#"{"axioms""#, r#"{  "axioms""#);
+    let doc = Document::read(input.as_bytes())?;
+    let mut canonical = Vec::new();
+    doc.write(&mut canonical)?;
+    assert_ne!(canonical, input.as_bytes());
+    assert_eq!(Document::read(&canonical[..])?.after, doc.after);
+    Ok(())
+}
+
+#[test]
 fn malformed_records() {
     for (idx, key, value) in [
         (0, "version", json!(2)),
