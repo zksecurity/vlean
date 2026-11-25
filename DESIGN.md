@@ -8247,9 +8247,8 @@ multiplicity column that is zero outside its active rows. Optional judgment prem
 a constrained comparison of the actual identifiers. Judgment providers check positive
 conclusion ranks, and consumers check the exact premise message at a smaller rank.
 
-The A4 profile uses 28-bit identifiers, ranks, and naturals. Originally a single 16-bit table checked a
-low limb and a high limb, with the high limb scaled by 16 in a third lookup to enforce its
-12-bit width. Phase D replaces the two high-limb lookups with one on Range12. The resulting bounds also keep differences away from BabyBear wraparound.
+The A4 profile uses 28-bit identifiers, ranks, and naturals. A 16-bit table checks the low limb and a
+12-bit table checks the high limb. The resulting bounds also keep differences away from BabyBear wraparound.
 Expression, level, and array store edges decrease within their own identifier spaces.
 The expression store has four providers, one per arity, using `seq * 4 + tag`. The level,
 array, slot, and axiom-set store buses have one provider each. Their principal messages
@@ -8389,6 +8388,9 @@ registered last so imports and exports retain their public-value indices.
 Both range AIRs are required. The 27 judgment-boundary fingerprints retain
 the same equation counts and residuals. Message counts and sums change with
 the replacement of the two old high-limb messages by one on the new bus.
+Small-table padding statistics count only Spec and group selectors. The K DAG
+has 145,412 cached rows at this stage.
+[Range provider and consumer review](docs/reports/reviews/phase-d-range12.md).
 
 ### 11.11 Constructor-free inductive admission (C1)
 
@@ -9464,7 +9466,7 @@ Both checkers use `vlean_cert::width` for intake. A prover can construct
 table rows directly and bypass intake. Argued soundness therefore uses the
 in-table checks. In `vlean-circuit/src/store.rs`, the store AIRs bound
 sequence numbers, expression IDs, attributes, lengths and slot ranks.
-`air.rs` implements sequence order and the 28-bit split with limb lookups (16-bit low and, since Phase D, 12-bit high). Ranked rules in `rule.rs` bound their own rank and the difference
+`air.rs` implements sequence order and the 28-bit split with 16-bit low and 12-bit high limb lookups. Ranked rules in `rule.rs` bound their own rank and the difference
 from each required premise rank (sections 8.3 and 8.4).
 The preserved Eq certificate now fails at intake with the same diagnostic in
 both checkers. This change adds no AIR or bus interaction.
