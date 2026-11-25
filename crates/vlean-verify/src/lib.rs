@@ -357,7 +357,7 @@ mod tests {
         let mut valid: serde_json::Value = serde_json::from_str(row)?;
         let ctor = valid["inductive"]["ctors"][0].clone();
         for (field, reason) in [
-            ("name", "unlisted"),
+            ("name", "unknown name"),
             ("induct", "owner"),
             ("cidx", "index"),
             ("numParams", "parameters"),

@@ -202,7 +202,7 @@ impl Import {
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
         let l: Line = parse_line(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
         let fmt = |m: &str| ImportError::Format(0, m.to_string());
-        self.metadata.observe(&l).map_err(fmt)?;
+        let recursor_indices = self.metadata.observe(&l).map_err(fmt)?;
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
             if v != "3.1.0" {
@@ -306,7 +306,7 @@ impl Import {
                     .entry("inductive block")
                     .or_default() += 1;
             } else {
-                self.block(d);
+                self.block(d, recursor_indices);
             }
         } else {
             return Err(fmt(&format!(
@@ -802,44 +802,13 @@ impl Import {
         });
     }
 
-    /// Puts the recursors in canonical order (`docs/hashing.md` section 5.2): `I_i.rec` at
-    /// position i, then the auxiliary recursors `I_0.rec_k` of nested blocks in order of k. The
-    /// export lists the recursors of mutual blocks in no particular order.
-    fn order_recursors(&mut self, d: &mut InductiveDecl) {
-        let types: Vec<String> = d.types.iter().map(|t| self.name_string(t.name)).collect();
-        let m = types.len() as u64;
-        let key = |s: &Self, r: &RecVal| -> u64 {
-            let n = s.name_string(r.name);
-            if let Some(i) = types.iter().position(|t| n == format!("{t}.rec")) {
-                return i as u64;
-            }
-            if let Some(k) = n
-                .strip_prefix(&format!("{}.rec_", types[0]))
-                .and_then(|k| k.parse::<u64>().ok())
-            {
-                return m + k - 1;
-            }
-            u64::MAX
-        };
-        let keys: Vec<u64> = d.recs.iter().map(|r| key(self, r)).collect();
-        if keys.contains(&u64::MAX) {
-            self.unrecognised_recursors += 1;
-        }
-        let mut idx: Vec<usize> = (0..d.recs.len()).collect();
-        idx.sort_by_key(|&i| keys[i]);
-        if idx.iter().enumerate().any(|(p, &i)| p != i) {
+    fn block(&mut self, mut d: InductiveDecl, recursor_indices: Vec<usize>) {
+        if !recursor_indices.is_sorted() {
             self.reordered_recursor_blocks += 1;
+            let mut indexed: Vec<_> = recursor_indices.into_iter().zip(d.recs).collect();
+            indexed.sort_unstable_by_key(|(index, _)| *index);
+            d.recs = indexed.into_iter().map(|(_, r)| r).collect();
         }
-        let mut recs: Vec<Option<RecVal>> =
-            std::mem::take(&mut d.recs).into_iter().map(Some).collect();
-        d.recs = idx.into_iter().map(|i| recs[i].take().unwrap()).collect();
-        if d.types.iter().map(|t| t.name).collect::<Vec<_>>() != d.types[0].all {
-            self.type_order_mismatches += 1;
-        }
-    }
-
-    fn block(&mut self, mut d: InductiveDecl) {
-        self.order_recursors(&mut d);
         let params = d.types[0].level_params.clone();
         let u = params.len() as u64;
         let num_params = d.types[0].num_params;

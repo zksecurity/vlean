@@ -22,7 +22,50 @@ impl Metadata {
         u64::from(id) < self.prefix || self.sparse.contains(&id)
     }
 
-    pub fn observe(&mut self, line: &Line) -> Result<(), &'static str> {
+    /// Validate a record and return the canonical position of each exported recursor.
+    pub fn observe(&mut self, line: &Line) -> Result<Vec<usize>, &'static str> {
+        self.validate(line)?;
+        let Some(block) = &line.inductive else {
+            return Ok(Vec::new());
+        };
+        let mut expected = HashMap::new();
+        for (i, t) in block.types.iter().enumerate() {
+            let component = NameNode::Str(self.name(t.name)?, "rec".into());
+            expected.insert(
+                self.components
+                    .get(&component)
+                    .copied()
+                    .ok_or("missing recursor")?,
+                i,
+            );
+        }
+        let first = self.name(block.types[0].name)?;
+        for i in block.types.len()..block.recs.len() {
+            let component = NameNode::Str(first, format!("rec_{}", 1 + i - block.types.len()));
+            expected.insert(
+                self.components
+                    .get(&component)
+                    .copied()
+                    .ok_or("missing recursor")?,
+                i,
+            );
+        }
+        let indices = block
+            .recs
+            .iter()
+            .map(|r| {
+                expected
+                    .remove(&self.name(r.name)?)
+                    .ok_or("unexpected recursor name")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if !expected.is_empty() {
+            return Err("missing recursor");
+        }
+        Ok(indices)
+    }
+
+    fn validate(&mut self, line: &Line) -> Result<(), &'static str> {
         if let Some(header) = &line.meta {
             if self.header || header["format"]["version"] != "3.1.0" {
                 return Err("export format");
@@ -244,28 +287,6 @@ impl Metadata {
         };
         if let Some(block) = &line.inductive {
             block.check_layout()?;
-            let mut recursors = HashSet::new();
-            for t in &block.types {
-                recursors.insert(NameNode::Str(self.name(t.name)?, "rec".into()));
-            }
-            for k in 1..=block.recs.len().saturating_sub(block.types.len()) {
-                recursors.insert(NameNode::Str(
-                    self.name(block.types[0].name)?,
-                    format!("rec_{k}"),
-                ));
-            }
-            let expected = recursors
-                .into_iter()
-                .map(|n| self.components.get(&n).copied().ok_or("missing recursor"))
-                .collect::<Result<HashSet<_>, _>>()?;
-            let actual = block
-                .recs
-                .iter()
-                .map(|r| self.name(r.name))
-                .collect::<Result<HashSet<_>, _>>()?;
-            if expected != actual || actual.len() != block.recs.len() {
-                return Err("unexpected recursor name");
-            }
             let mut membership = HashMap::new();
             for t in &block.types {
                 for (i, &n) in t.ctors.iter().enumerate() {

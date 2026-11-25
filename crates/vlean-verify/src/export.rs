@@ -55,7 +55,7 @@ impl Export {
                 row[key]["value"] = row[key]["type"].clone();
             }
             let parsed: vlean_export::Line = serde::Deserialize::deserialize(&row)?;
-            metadata.observe(&parsed).map_err(|e| eyre!(e))?;
+            let recursor_indices = metadata.observe(&parsed).map_err(|e| eyre!(e))?;
             let v = &row[key];
             match key {
                 "meta" => {}
@@ -101,7 +101,6 @@ impl Export {
                     let index = s.declarations.len();
                     if key == "inductive" {
                         let types = array(&v["types"])?;
-                        let mut expected = HashMap::new();
                         for (i, t) in types.iter().enumerate() {
                             let name = s.name(num(&t["name"])?)?;
                             s.bind(name, Decl::Member(index, h::role::INDUCTIVE, i as u64, 0))?;
@@ -111,24 +110,14 @@ impl Export {
                                     Decl::Member(index, h::role::CONSTRUCTOR, i as u64, j as u64),
                                 )?;
                             }
-                            expected.insert(h::name_str(&name, "rec")?, i as u64);
                         }
                         let recs = array(&v["recs"])?;
-                        let first = s.name(num(&types[0]["name"])?)?;
-                        for i in types.len()..recs.len() {
-                            expected.insert(
-                                h::name_str(&first, &format!("rec_{}", 1 + i - types.len()))?,
-                                i as u64,
-                            );
+                        for (r, i) in recs.iter().zip(recursor_indices) {
+                            s.bind(
+                                s.name(num(&r["name"])?)?,
+                                Decl::Member(index, h::role::RECURSOR, i as u64, 0),
+                            )?;
                         }
-                        for r in recs {
-                            let name = s.name(num(&r["name"])?)?;
-                            let i = expected
-                                .remove(&name)
-                                .ok_or_eyre("unexpected recursor name")?;
-                            s.bind(name, Decl::Member(index, h::role::RECURSOR, i, 0))?;
-                        }
-                        ensure!(expected.is_empty(), "missing recursor");
                     } else {
                         s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
                     }
