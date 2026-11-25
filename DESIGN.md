@@ -278,7 +278,8 @@ and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J 
 records with `serde_json` in arbitrary-precision mode, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
 Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
-definitions in `vlean-circuit`, `vlean-link` and `vlean-join`.
+definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rule schema that
+`vlean-cert` supplies to `vlean-circuit`.
 
 The recursion trust boundary includes the five bus properties in section 10.12.
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
