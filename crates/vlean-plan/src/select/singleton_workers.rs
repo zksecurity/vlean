@@ -130,7 +130,6 @@ pub(super) struct SingletonWorkers {
     record_limit: u64,
     export_private_mib: u64,
     limit: WorkerLimit,
-    memory_limit: Option<usize>,
     memory_available: fn() -> Result<u64>,
     stats: SingletonQueueStats,
     cuts: CutQueueStats,
@@ -289,7 +288,6 @@ impl SingletonWorkers {
             record_limit,
             export_private_mib,
             limit,
-            memory_limit: None,
             memory_available: memory_headroom_mib,
             stats: SingletonQueueStats {
                 workers: count,
@@ -411,15 +409,6 @@ impl SingletonWorkers {
                 Ok(Some(result.map_err(eyre::Report::msg)))
             }
             Ok(None) => {
-                if self.stats.coordinator_recordings == 0
-                    && self
-                        .processes
-                        .workers
-                        .iter()
-                        .all(|worker| worker.dispatch.is_none())
-                {
-                    self.limit.report(1, "no selection workers remain");
-                }
                 self.stats.coordinator_recordings += 1;
                 Ok(None)
             }
@@ -536,9 +525,10 @@ impl SingletonWorkers {
             }
             Ok(reply.result)
         });
-        if result.is_err() {
+        if let Err(error) = &result {
             // A speculative fault retires the slot. Shutdown reaps it.
             worker.terminate();
+            self.report_retirement(&format!("lost worker on job {id}: {error:#}"));
         }
         if index < self.cursor {
             self.discard_fault(
@@ -580,6 +570,12 @@ impl SingletonWorkers {
             return;
         }
         let mut reserved = self.reserved();
+        let mut live = self
+            .processes
+            .workers
+            .iter()
+            .filter(|worker| worker.dispatch.is_some())
+            .count();
         let mut memory = None;
         let mut in_flight = self
             .processes
@@ -645,15 +641,6 @@ impl SingletonWorkers {
                         continue;
                     }
                     if reserved.saturating_add(mib) > headroom {
-                        let used = in_flight.max(1);
-                        if self.memory_limit != Some(used) {
-                            self.limit.report_for(
-                                "selection",
-                                used,
-                                "available memory for recordings and cuts",
-                            );
-                            self.memory_limit = Some(used);
-                        }
                         // A pending oversized job may be too large for this
                         // pool. Keep sending ordinary probes before its turn.
                         continue;
@@ -678,6 +665,8 @@ impl SingletonWorkers {
                 // The request never reached this worker. The coordinator
                 // can do it inline if ordered selection asks for it.
                 worker.terminate();
+                live -= 1;
+                self.limit.report_for("selection", live, "worker dispatch failed");
                 continue;
             }
             worker.job = Some(Job {
@@ -827,17 +816,17 @@ impl SingletonWorkers {
         }
         worker.terminate();
         worker.reap();
+        self.report_retirement("reclaimed speculative worker for coordinator work");
+    }
+
+    fn report_retirement(&self, reason: &str) {
         let live = self
             .processes
             .workers
             .iter()
             .filter(|worker| worker.dispatch.is_some())
             .count();
-        self.limit.report_for(
-            "selection",
-            live,
-            "reclaimed speculative worker for coordinator work",
-        );
+        self.limit.report_for("selection", live, reason);
     }
 
     pub(super) fn stop(&mut self) -> (SingletonQueueStats, CutQueueStats) {
@@ -912,7 +901,6 @@ mod tests {
                 requested: count,
                 automatic: false,
             },
-            memory_limit: None,
             memory_available: || Ok(u64::MAX),
             cuts: CutQueueStats::default(),
             stats: SingletonQueueStats {
