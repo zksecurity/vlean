@@ -7672,6 +7672,24 @@ On the full export a G8 extension certificate worker validating a retained artif
 13.54/13.35 s before and 11.43/11.31 s after. Its peak RSS rose from 497,676 to
 745,892 KiB because the two full input representations coexist during the load.
 
+#### Phase D circuit measurements
+
+On the same native release configuration, unit 3679 took 14.05/13.87 seconds
+at 398f744 and 11.65/11.32 seconds with the four re-encodings. Peak RSS
+fell from 3,639,800/3,639,624 to 2,285,044/2,284,532 KiB. The 76,950 rule
+rows used 30,210,046 and 21,585,428 padded main cells respectively. Lifted
+interaction slots fell from 9,915,280 to 4,180,608. In both layouts the
+expression-2 trace padded to 65,536 rows. Its main width fell from 248 to 156
+and its interaction count from 116 to 39.
+
+Two-batch PhaseA completed in 54.42/54.20 seconds before and 45.48/44.57
+after. Peak RSS was 4,159,436/4,157,480 and 4,185,896/4,219,988 KiB,
+respectively. All four verifier outputs agreed. Init 3949 also verified with
+the new key in 28.97 seconds at 8,025,232 KiB RSS. Each K proof was checked
+against the reference public commitments. The benchmark report records
+the per-AIR costs, individual runs and review dispositions.
+[Prover measurements](docs/reports/proof-optimization/README.md).
+
 ## 11. Witness generation
 
 ```

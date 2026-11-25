@@ -197,3 +197,55 @@ All six commits update the measurement report and DESIGN §10.27. The table list
 | 4. Ownership | `crates/vlean-circuit/src/{lib,witness}.rs`, `crates/vlean-spike/src/kernel/circuit.rs`, `crates/vlean-plan/src/pipeline.rs`, `crates/vlean-plan/examples/census_prove.rs` | Confirmed the moves, borrowed public APIs and validation. Restored the private borrowed test helper after five test callers failed to compile. The three affected suites passed on retry. |
 | 5. Certificates | `crates/vlean-import/src/lib.rs`, `crates/vlean-trace/src/{env.rs,bin/vlean-certify.rs}`, `crates/vlean-plan/src/{pipeline,select}.rs`, `ROADMAP.md` | Confirmed the byte comparisons, source reuse and atomic resume. Measured the full-export planner worker separately after review identified the longer overlap of live allocations. |
 | 6. Scheduling | None | Design consultation recommended admission by summed hard scope limits, a shared thread budget and draining in-flight jobs under the run lock. Deferred with item 3 outstanding. |
+
+## Phase D kernel circuit
+
+The same host ran native release builds of 398f744 and ecd4b02. Each timing used a fresh output directory, 16 Rayon threads and the harness commands above. The Init unit time starts with the retained certificate and ends after K verification and comparison of both public commitments with replay. PhaseA time sums planning, running and independent verification. Peak RSS is the maximum per-command process high-water mark, in KiB.
+
+| Verified workload | Before wall s | Phase D wall s | Before peak KiB | Phase D peak KiB |
+|---|---:|---:|---:|---:|
+| Init 3679, 76,950 rules | 14.05, 13.87 | 11.65, 11.32 | 3,639,800, 3,639,624 | 2,285,044, 2,284,532 |
+| PhaseA, two batches | 54.42, 54.20 | 45.48, 44.57 | 4,159,436, 4,157,480 | 4,185,896, 4,219,988 |
+
+Mean wall time fell 17.7% for 3679 and 17.1% for PhaseA. The largest 3679 RSS fell 37.2%. The largest PhaseA RSS rose 1.5%. The four independent PhaseA verifier outputs were identical, including the root, theorem address, info and allowed axiom set. Each accepted an unconditional publication of `useAxiom`. Row order in the dependent lookup tables can vary between runs. Equivalence here uses replayed public values and verification.
+
+| Registered K inventory | AIRs | Columns | Interaction slots | Scalar constraints | expression-2 columns / slots |
+|---|---:|---:|---:|---:|---:|
+| 398f744 | 224 | 27,643 | 12,410 | 10,556 | 248 / 116 |
+| Bounded maximum, 3a52dd9 | 224 | 27,559 | 12,239 | 10,309 | 221 / 89 |
+| Range12, a2bcb3e | 225 | 27,561 | 10,384 | 10,312 | 221 / 65 |
+| Rule record reuse, 9cb0c6b | 225 | 22,560 | 9,232 | 10,299 | 221 / 65 |
+| Shared binary expression checks, ecd4b02 | 225 | 22,495 | 9,206 | 10,268 | 156 / 39 |
+
+For record reuse alone, `inst-app` goes from 88/15 columns/slots to 66/12, `red-app` from 87/17 to 55/13 and `red-beta` from 119/20 to 75/14. Range12 had already reduced the baseline slot counts on those three AIRs from 16, 20 and 22 to 15, 17 and 20.
+
+| Unit 3679 | Before | Phase D |
+|---|---:|---:|
+| Active AIRs | 98 | 99 |
+| Padded main cells | 30,210,046 | 21,585,428 |
+| Interaction slots × trace height | 9,909,538 | 4,176,110 |
+| Lifted interaction slots | 9,915,280 | 4,180,608 |
+| expression-2 padded height | 65,536 | 65,536 |
+| expression-2 cells | 16,252,928 | 10,223,616 |
+| expression-2 lifted interaction slots | 7,602,176 | 2,555,904 |
+
+The census used `vlean-plan --example census_cost` on the retained certificate. Lifted slots sum `slots × max(height, 16)` over active AIRs. The per-AIR table aligns the keys by AIR name, includes inactive AIRs at height zero and counts both range tables. Its column sums agree with the two independent census runs. [Per-AIR costs for 3679](3679-air-costs.tsv).
+
+The new production key also verified Init 3949 against both replayed commitments within the 10,240 MiB scope. Its 543,260 rules occupied 88,126,700 padded cells. Wall time was 28.97 s and peak RSS was 8,025,232 KiB. The link's K constraint table takes 126,993 rows, padded to 131,072. Baseline G3 took 153,918 rows, padded to 262,144. G2 used 154,048 before the G3 judgment changes. The all-layer pins, old and new serialized sizes and hashes, inventories, and key-specific security calculations are recorded in DESIGN §10.21. [Production key report](kernel-keys.json), [before and after key files](kernel-key-files.json).
+
+### Reviews and equivalence checks
+
+The two pre-implementation reviews cover the equations and the specification. The integer-maximum proof distinguishes field equality on either branch from the bounded-integer interpretation. The product-step sites retain the previous gadget because the operand `nu + 1` may reach 2²⁸. Simplification's comparison keys have direct bounds from their rule schema. [Proposal review](../reviews/phase-d-gadget-proposals.md), [specification review](../reviews/phase-d-gadget-specification.md).
+
+| Change | Circuit tests passed / ignored | Pair findings and disposition |
+|---|---:|---|
+| Bounded maximum | 169 / 1 | Wrong choice with adjusted output and split, non-boolean choice, wrong product and field mutations rejected. Strict ties select the left payload. Added adjacent-key, inactive-row and unselected-payload checks. Group construction and silent padding pass. [Review](../reviews/phase-d-bounded-maximum.md). |
+| Range12 | 171 / 1 | Consistent splits with high limb 4,096 or 65,535, an oversized low limb, and individual provider value/count changes rejected. Updated range-specific diagnostics and the group oracle. The review identified a planner statistic that assumed Poseidon2 occupied index 1. Its padding count now uses the Spec table interval. [Review](../reviews/phase-d-range12.md). |
+| Record reuse | 173 / 1 | Tested distinct widths, buses, gates and normalized IDs, including cell tags and offsets. Mutating fields of each of red-beta's six Expr and two ExprArray records unbalanced the bus. The structural gate test exercises a distinction the fixed-row quotient/string oracle cannot make. Registered counts were checked by keygen. [Review](../reviews/phase-d-store-records.md). |
+| Shared expression rows | 174 / 1 | For APP, LAM and PI the suite mutates both child IDs, each constrained shared cell, maxima, axiom-union fields and selector combinations. Rebuilding the child split for a self-reference still fails Range12. The review prompted tests on both a closed and an open body for each of LAM and PI, using the `stringIota` and `stringRightAlias` fixture. The test pins the registered 156/39/79 inventory. [Review](../reviews/phase-d-binary-expressions.md). |
+
+The enabled inductive, nested, judgment-boundary, literal, quotient, string and arithmetic negative suites ran with each change. Rejections cover replay, intake, local equations and bus balance according to the existing oracle for each case. The native K test compares the export root with the importer and the import chain with replay on its batch corpus, including constructor-free and direct inductives. An additional app(24) proof of `eliminateEmpty` verified with 168,508 cells. Four production judgment-entry K proofs (producer, consumer, mixed and open) verified both commitments against replay.
+
+The production split workflow also verified four K proofs and four recursive nodes from the empty before-root. The six pair reports are retained verbatim. Review follow-ups are 6a7f043 (bounded maxima), ed75903 (Range12), 2dd6d74 (record reuse) and 1d2275c (binary expressions). Appendix A rows 107 and 108 use the requested coordinator attribution. The specification review's suggestion to change the attribution of row 108 conflicts with that instruction.
+
+The existing `vlean-circuit --example replay` AIR debugger evaluated every local equation and checked the bus multisets of both revisions on the same nine certificates. The import-chain and export-root field limbs matched on all nine. The sample includes both Init files, the inductive control, both ordinary PhaseA batches and all four certificates from the judgment-split workflow. [Verified public commitments](kernel-public-values.tsv).
