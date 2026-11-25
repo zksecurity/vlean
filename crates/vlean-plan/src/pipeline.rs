@@ -333,6 +333,25 @@ fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
     }
 }
 
+fn kernel_traces(
+    k: &vlean_circuit::KernelCircuit,
+    vk: &Vk,
+    cert: Certificate,
+    budget: crate::Budget,
+    batch: usize,
+) -> Result<vlean_spike::interactions::Traces> {
+    let traces = k.traces(&cert, vk).wrap_err(KernelFailure(batch))?;
+    let cells = traces
+        .iter()
+        .flatten()
+        .map(|t| t.matrix.values.len() as u64)
+        .sum();
+    budget.check_padded(cells).wrap_err(
+        "K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows",
+    )?;
+    Ok(traces)
+}
+
 fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     if stage == "aggregate" {
         return crate::publication::aggregate_worker(run);
@@ -404,14 +423,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
-                    let ts = k.traces(&cert, &vk).wrap_err(KernelFailure(i))?;
-                    drop(cert);
-                    let cells = ts
-                        .iter()
-                        .flatten()
-                        .map(|t| t.matrix.values.len() as u64)
-                        .sum();
-                    budget.check_padded(cells).wrap_err("K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows")?;
+                    let ts = kernel_traces(&k, &vk, cert, budget, i)?;
                     vlean_spike::kernel::circuit::prove(&e, &pk, &ts).wrap_err(KernelFailure(i))
                 },
             )
@@ -759,6 +771,28 @@ mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
 
+    #[test]
+    fn kernel_trace_rejection_and_memory_preflight_are_distinct() -> Result<()> {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = Source::new(&input)?.emit(&[0], 256)?;
+        let k = vlean_circuit::KernelCircuit::new();
+        let (_, vk) = k.keygen(&Engine::new(app_params_with_100_bits_security(24)));
+        let budget = Budget {
+            rows: 256,
+            memory_mib: 256,
+        };
+        let mut broken = cert.clone();
+        broken.stores.expressions.rows[0].node.ax = u64::MAX;
+        let err = kernel_traces(&k, &vk, broken, budget, 7)
+            .err()
+            .expect("trace rejection");
+        assert_eq!(err.downcast_ref::<KernelFailure>().unwrap().0, 7);
+        let err = kernel_traces(&k, &vk, cert, budget, 7)
+            .err()
+            .expect("memory preflight");
+        assert!(!err.is::<KernelFailure>() && err.to_string().contains("--memory-mib"));
+        Ok(())
+    }
     #[test]
     fn check_piece_prefixes_and_prunes_among_neighbouring_batches() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
