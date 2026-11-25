@@ -190,7 +190,6 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "singleton_worker_startup": timings.singleton_worker_startup.as_secs_f64(),
                         "cost_model_setup": timings.cost_model_setup.as_secs_f64(),
                         "packing": timings.packing.as_secs_f64(),
-                        "ordered_replay": timings.ordered_replay.as_secs_f64(),
                         "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
                         "assembly": assembly.as_secs_f64(),
                     },
@@ -199,6 +198,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                     },
                     "packing_chunks": {
                         "workers": timings.packing_workers,
+                        "ordered_replay_seconds": timings.ordered_replay.as_secs_f64(),
                         "chunks": timings.packing_chunks.iter().map(|chunk| serde_json::json!({
                             "units": chunk.units,
                             "singleton_rows": chunk.singleton_rows,

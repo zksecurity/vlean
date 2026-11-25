@@ -2440,6 +2440,7 @@ dependencies = [
  "openvm-stark-sdk",
  "p3-field",
  "p3-matrix",
+ "rayon",
  "serde",
  "serde_json",
  "vlean-cert",

@@ -2645,7 +2645,8 @@ same rule to coverage counts, so their boundaries can differ.
 Within each chunk, ready units are placed in dependency order. Workers can pack
 chunks independently against the same export, and the coordinator concatenates
 their batches in chunk order before the final import checks. Each chunk can
-end with a partially filled batch. The timing event reports each chunk's
+end with a partially filled batch. Automatic sizing reserves memory for each
+worker's trace and its private copy of the export prefix. The timing event reports each chunk's
 packing time and the coordinator's ordered replay time. Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
 singleton work, an estimated charge only proposes a batch. The planner replays it,

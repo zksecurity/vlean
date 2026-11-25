@@ -287,6 +287,19 @@ pub(super) fn single_threaded() -> bool {
         .is_ok_and(|tasks| tasks.len() == 1)
 }
 
+pub(super) fn private_memory_mib() -> Result<u64> {
+    let rollup = fs::read_to_string("/proc/self/smaps_rollup")?;
+    let private_kib = |name| -> Result<u64> {
+        Ok(rollup
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .and_then(|value| value.trim().strip_suffix(" kB"))
+            .ok_or_eyre("missing private memory in /proc/self/smaps_rollup")?
+            .parse()?)
+    };
+    Ok((private_kib("Private_Clean:")? + private_kib("Private_Dirty:")?).div_ceil(1024))
+}
+
 pub(super) fn memory_headroom_mib() -> Result<u64> {
     let meminfo = fs::read_to_string("/proc/meminfo")?;
     let available = meminfo

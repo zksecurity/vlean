@@ -7,6 +7,7 @@ use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -86,6 +87,21 @@ impl IndexedReply for Reply {
 
 type Boundaries = HashMap<Vec<usize>, MeasuredBoundary>;
 
+fn wait_for_coordinator_threads() -> bool {
+    // Joined threads can briefly remain visible in /proc/self/task while
+    // the kernel removes them. Never fork until they have disappeared.
+    let start = Instant::now();
+    loop {
+        if single_threaded() {
+            return true;
+        }
+        if start.elapsed() >= Duration::from_millis(50) {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
 fn pack_chunk(
     units: &[Unit],
     chunk: &Chunk<'_>,
@@ -97,7 +113,7 @@ fn pack_chunk(
     let mut measured = Boundaries::new();
     let mut diagnostics = Vec::new();
     let groups = if chunk.oversized {
-        vec![chunk.units.to_vec()]
+        Ok(vec![chunk.units.to_vec()])
     } else if let Some(src) = source {
         let mut probe = |group: &[usize], confirmed: usize| {
             let boundary = if let [i] = group {
@@ -121,10 +137,17 @@ fn pack_chunk(
             budget,
             Some(&mut probe),
             Some(&mut diagnostics),
-        )?
+        )
     } else {
-        pack(units, chunk.units, budget, None, Some(&mut diagnostics))?
-    };
+        pack(units, chunk.units, budget, None, Some(&mut diagnostics))
+    }
+    .map_err(|error| {
+        if diagnostics.is_empty() {
+            error
+        } else {
+            error.wrap_err(diagnostics.join("\n"))
+        }
+    })?;
     Ok(PackedChunk {
         groups,
         measured: measured.into_iter().collect(),
@@ -224,28 +247,42 @@ pub(super) fn pack_selected(
     singletons: &HashMap<usize, MeasuredBoundary>,
     budget: Budget,
     limit: Option<WorkerLimit>,
+    export_private_mib: Option<u64>,
 ) -> Result<Packing> {
     let mut results: Vec<Option<PackedChunk>> = (0..chunks.len()).map(|_| None).collect();
     let jobs = chunks.iter().filter(|c| !c.oversized).count();
     let mut workers = 0;
     if let (Some(limit), Some(src)) = (limit.filter(|_| jobs > 1), source.as_deref_mut()) {
         let mut count = jobs.min(limit.requested);
-        let mut reason = "packing chunk count";
+        let mut reason = String::from("packing chunk count");
         let mut reported = false;
         if limit.automatic {
             // A 60k-row NatArithmetic packing probe used 426 MiB private
             // including the export and model. Reserve 8 KiB per permitted
-            // rule row plus 256 MiB, with a 512 MiB minimum.
+            // rule row plus 256 MiB, with a 512 MiB minimum. Also allow
+            // for private export pages when a worker rewinds its prefix.
             let reserve = (256 + budget.recording_limit().div_ceil(128)).max(512);
-            let slots = memory_headroom_mib().map_or(1, |mib| (mib / reserve) as usize);
-            if slots < count {
-                count = slots;
-                reason = "available memory for packing traces";
+            match (export_private_mib, memory_headroom_mib()) {
+                (Some(export), Ok(headroom)) => {
+                    let slots = (headroom / reserve.saturating_add(export)) as usize;
+                    if slots < count {
+                        count = slots;
+                        reason = format!("available memory for packing traces and export prefixes ({} MiB per worker)", reserve.saturating_add(export));
+                    }
+                }
+                (_, Err(error)) => {
+                    count = 1;
+                    reason = format!("cannot read packing memory headroom: {error}");
+                }
+                (None, Ok(_)) => {
+                    count = 1;
+                    reason = "cannot measure private export memory".into();
+                }
             }
         }
-        if count > 1 && !single_threaded() {
+        if count > 1 && !wait_for_coordinator_threads() {
             count = 1;
-            reason = "cannot verify a single-threaded packing coordinator";
+            reason = "cannot verify a single-threaded packing coordinator".into();
         }
         if count > 1 {
             match ProcessPool::start("packing", count, None, |index| {
@@ -272,7 +309,7 @@ pub(super) fn pack_selected(
             }
         }
         if count < limit.requested && !reported {
-            limit.report_for("packing", count.max(1), reason);
+            limit.report_for("packing", count.max(1), &reason);
         }
     }
     let mut out = Packing {

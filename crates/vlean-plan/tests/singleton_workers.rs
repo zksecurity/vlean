@@ -607,3 +607,35 @@ fn lost_packing_worker_prevents_publication() -> Result<()> {
     }
     eyre::bail!("planner finished before the test could kill a packing worker")
 }
+
+#[test]
+fn coordinator_cuts_leave_packing_free_to_fork() -> Result<()> {
+    if !parallel_supported()? {
+        return Ok(());
+    }
+    let tmp = TempDir::new()?;
+    let serial = tmp.0.join("serial");
+    let parallel = tmp.0.join("parallel");
+    let flags = ["--strict", "--rows", "12", "--chunk-rows", "6"];
+    let baseline = plan(&serial, 1, &flags)?;
+    let output = planner(&parallel, 4)
+        .env("RAYON_NUM_THREADS", "8")
+        .args(flags)
+        .output()?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    ensure!(output.status.success(), "{stderr}");
+    let timing = timing(&output.stderr)?;
+    assert!(
+        timing["seconds"]["oversized_cuts"].as_f64().unwrap() > 0.0,
+        "{timing}"
+    );
+    assert!(
+        timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
+        "{stderr}"
+    );
+    assert_eq!(output.stdout, baseline.stdout);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(fs::read(parallel.join(file))?, fs::read(serial.join(file))?);
+    }
+    Ok(())
+}

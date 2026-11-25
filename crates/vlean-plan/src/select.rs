@@ -995,6 +995,15 @@ fn select(
 ) -> Result<(Plan, PlanTimings)> {
     budget.validate()?;
     let load_start = Instant::now();
+    let private_before = matches!(
+        planning,
+        Planning::Fork(WorkerLimit {
+            automatic: true,
+            ..
+        })
+    )
+    .then(|| fork_workers::private_memory_mib().ok())
+    .flatten();
     let mut source = (!matches!(planning, Planning::Estimate))
         .then(|| Source::new(input))
         .transpose()?;
@@ -1009,6 +1018,11 @@ fn select(
         }
         None => estimate_units(input, records, budget)?,
     };
+    let export_private_mib = private_before.and_then(|before| {
+        fork_workers::private_memory_mib()
+            .ok()
+            .map(|after| after.saturating_sub(before))
+    });
     let export_load = load_start.elapsed();
     let mut singleton_recording = Duration::ZERO;
     let mut oversized_cuts = Duration::ZERO;
@@ -1075,146 +1089,173 @@ fn select(
     } else {
         None
     };
-    // Select on the original export prefix. Its dependencies are earlier Lean
-    // declarations; single-unit replay exposes the additional kernel imports.
-    for i in 0..units.len() {
-        if let Some(workers) = &mut workers {
-            let speculate = selection.first.is_none_or(|first| selected.len() < first);
-            measure_elapsed(&mut singleton_recording, |_| {
-                workers.advance(i, &units, speculate)
-            });
-        }
-        let u = &units[i];
-        if u.cores.iter().all(|c| basecores.contains(c)) {
-            continue;
-        }
-        let outside = selection.first.is_some_and(|n| selected.len() >= n)
-            || (!selection.names.is_empty()
-                && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
-        let may_split = source
-            .as_ref()
-            .is_some_and(|s| matches!(s.decls[u.index], Declaration::Simple(_)));
-        let mut reason = u
-            .reason
-            .clone()
-            .filter(|r| {
-                !(may_split
-                    && (r == "over budget"
-                        || (selection.record_rows.is_some() && r == "resource-limit")))
-            })
-            .or_else(|| outside.then(|| "outside selection".into()))
-            .or_else(|| {
-                (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
-                    .then(|| "dependency".into())
-            });
-        if !outside && reason.as_deref() == Some("dependency") {
-            report_missing(&u.deps, &available)?;
-        }
-        if reason.is_none() {
-            if let Some(src) = &mut source {
-                let measured = measure_elapsed(&mut singleton_recording, |phase| {
-                    if let Some(pool) = workers.as_mut().filter(|_| u.reason.is_none()) {
-                        if let Some(reply) = pool.record(i, &units)? {
-                            return Ok(reply);
+    let mut select_units = || -> Result<()> {
+        // Select on the original export prefix. Its dependencies are earlier Lean
+        // declarations; single-unit replay exposes the additional kernel imports.
+        for i in 0..units.len() {
+            if let Some(workers) = &mut workers {
+                let speculate = selection.first.is_none_or(|first| selected.len() < first);
+                measure_elapsed(&mut singleton_recording, |_| {
+                    workers.advance(i, &units, speculate)
+                });
+            }
+            let u = &units[i];
+            if u.cores.iter().all(|c| basecores.contains(c)) {
+                continue;
+            }
+            let outside = selection.first.is_some_and(|n| selected.len() >= n)
+                || (!selection.names.is_empty()
+                    && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
+            let may_split = source
+                .as_ref()
+                .is_some_and(|s| matches!(s.decls[u.index], Declaration::Simple(_)));
+            let mut reason = u
+                .reason
+                .clone()
+                .filter(|r| {
+                    !(may_split
+                        && (r == "over budget"
+                            || (selection.record_rows.is_some() && r == "resource-limit")))
+                })
+                .or_else(|| outside.then(|| "outside selection".into()))
+                .or_else(|| {
+                    (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
+                        .then(|| "dependency".into())
+                });
+            if !outside && reason.as_deref() == Some("dependency") {
+                report_missing(&u.deps, &available)?;
+            }
+            if reason.is_none() {
+                if let Some(src) = &mut source {
+                    let measured = measure_elapsed(&mut singleton_recording, |phase| {
+                        if let Some(pool) = workers.as_mut().filter(|_| u.reason.is_none()) {
+                            if let Some(reply) = pool.record(i, &units)? {
+                                return Ok(reply);
+                            }
                         }
-                    }
-                    let reserve = recording_mib(u.work).min(budget.memory_mib);
-                    Ok::<_, eyre::Report>(pause_singletons(&mut workers, reserve, || {
-                        checked_boundary(src, &units, &[i], budget, phase)
-                    }))
-                })?;
-                let measured = measured.or_else(|err| {
-                    if !may_split
-                        || !(err.to_string() == "over budget"
-                            || err.to_string().starts_with("K trace has "))
-                    {
-                        return Err(err);
-                    }
-                    let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
-                    // The live-row cap applies to the recorder, not the padded
-                    // prover trace. Allow 8 KiB per live row for the recording
-                    // and cut graph, or the capped trace estimate if larger.
-                    let reserve = (recording_mib(Work::default()) + limit.div_ceil(128))
-                        .max(recording_mib(u.work).min(budget.memory_mib));
-                    measure_elapsed(&mut oversized_cuts, |phase| {
-                        pause_singletons(&mut workers, reserve, || {
-                            let cert = src.emit(&[u.index], limit).map_err(|e| {
-                                if e.to_string() == "over budget" {
-                                    eyre!(
+                        let reserve = recording_mib(u.work).min(budget.memory_mib);
+                        Ok::<_, eyre::Report>(pause_singletons(&mut workers, reserve, || {
+                            checked_boundary(src, &units, &[i], budget, phase)
+                        }))
+                    })?;
+                    let measured = measured.or_else(|err| {
+                        if !may_split
+                            || !(err.to_string() == "over budget"
+                                || err.to_string().starts_with("K trace has "))
+                        {
+                            return Err(err);
+                        }
+                        let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
+                        // The live-row cap applies to the recorder, not the padded
+                        // prover trace. Allow 8 KiB per live row for the recording
+                        // and cut graph, or the capped trace estimate if larger.
+                        let reserve = (recording_mib(Work::default()) + limit.div_ceil(128))
+                            .max(recording_mib(u.work).min(budget.memory_mib));
+                        measure_elapsed(&mut oversized_cuts, |phase| {
+                            pause_singletons(&mut workers, reserve, || {
+                                let cert = src.emit(&[u.index], limit).map_err(|e| {
+                                    if e.to_string() == "over budget" {
+                                        eyre!(
                                         "whole derivation of {} exceeded the recording limit of \
                                      {limit} rule rows before cutting",
                                         u.entries[0].name
                                     )
-                                } else {
-                                    e
+                                    } else {
+                                        e
+                                    }
+                                })?;
+                                let checked = vlean_refcheck::check(&cert)?;
+                                src.check_exports(&[u.index], checked.exports.iter().map(core))?;
+                                let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
+                                if imports.iter().all(|k| available.contains(k)) {
+                                    let pieces =
+                                        crate::cut::split(&cert, budget, src.costs(phase))?;
+                                    let inputs =
+                                        pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+                                    let glued = crate::cut::glue(&inputs)
+                                        .wrap_err("reassembling cut declaration")?;
+                                    let replay = vlean_refcheck::check(&glued)
+                                        .wrap_err("replaying reassembled declaration")?;
+                                    ensure!(
+                                        replay.exports == checked.exports,
+                                        "reassembled declaration changed its triple"
+                                    );
+                                    src.check_exports(&[u.index], replay.exports.iter().map(core))?;
+                                    splits.insert(u.index, pieces);
                                 }
-                            })?;
-                            let checked = vlean_refcheck::check(&cert)?;
-                            src.check_exports(&[u.index], checked.exports.iter().map(core))?;
-                            let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
-                            if imports.iter().all(|k| available.contains(k)) {
-                                let pieces = crate::cut::split(&cert, budget, src.costs(phase))?;
-                                let inputs =
-                                    pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
-                                let glued = crate::cut::glue(&inputs)
-                                    .wrap_err("reassembling cut declaration")?;
-                                let replay = vlean_refcheck::check(&glued)
-                                    .wrap_err("replaying reassembled declaration")?;
-                                ensure!(
-                                    replay.exports == checked.exports,
-                                    "reassembled declaration changed its triple"
-                                );
-                                src.check_exports(&[u.index], replay.exports.iter().map(core))?;
-                                splits.insert(u.index, pieces);
-                            }
-                            Ok((
-                                imports,
-                                Work::new(
-                                    cert.rules.len() as u64,
-                                    cert.stores.expressions.rows.len() as u64,
-                                ),
-                            ))
+                                Ok((
+                                    imports,
+                                    Work::new(
+                                        cert.rules.len() as u64,
+                                        cert.stores.expressions.rows.len() as u64,
+                                    ),
+                                ))
+                            })
                         })
-                    })
-                });
-                match measured {
-                    Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
-                        report_missing(&imports, &available)?;
-                        reason = Some("dependency".into());
-                    }
-                    Ok((imports, work)) => {
-                        let u = &mut units[i];
-                        u.deps.extend_from_slice(&imports);
-                        u.deps.sort_unstable();
-                        u.deps.dedup();
-                        u.work = work;
-                        singletons.insert(i, (imports, work));
-                    }
-                    Err(e) => reason = Some(format!("certificate: {e}")),
-                }
-            }
-        }
-        let u = &units[i];
-        if let Some(reason) = reason {
-            for (e, c) in u.entries.iter().zip(&u.cores) {
-                if basecores.contains(c) {
-                    continue;
-                }
-                if mode == Mode::Assume {
-                    assumptions.push((e.clone(), reason.clone()));
-                    available.insert(*c);
-                } else {
-                    excluded.push(Refusal {
-                        name: e.name.clone(),
-                        address: Some(e.address),
-                        reason: reason.clone(),
                     });
+                    match measured {
+                        Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
+                            report_missing(&imports, &available)?;
+                            reason = Some("dependency".into());
+                        }
+                        Ok((imports, work)) => {
+                            let u = &mut units[i];
+                            u.deps.extend_from_slice(&imports);
+                            u.deps.sort_unstable();
+                            u.deps.dedup();
+                            u.work = work;
+                            singletons.insert(i, (imports, work));
+                        }
+                        Err(e) => reason = Some(format!("certificate: {e}")),
+                    }
                 }
             }
-        } else {
-            selected.push(i);
-            available.extend(&u.cores);
+            let u = &units[i];
+            if let Some(reason) = reason {
+                for (e, c) in u.entries.iter().zip(&u.cores) {
+                    if basecores.contains(c) {
+                        continue;
+                    }
+                    if mode == Mode::Assume {
+                        assumptions.push((e.clone(), reason.clone()));
+                        available.insert(*c);
+                    } else {
+                        excluded.push(Refusal {
+                            name: e.name.clone(),
+                            address: Some(e.address),
+                            reason: reason.clone(),
+                        });
+                    }
+                }
+            } else {
+                selected.push(i);
+                available.extend(&u.cores);
+            }
         }
+        Ok(())
+    };
+    if let Planning::Fork(limit) = planning {
+        // Native trace measurement and cuts may use Rayon. Keep its threads
+        // scoped to selection so the main thread can safely fork packing jobs.
+        let result = rayon::ThreadPoolBuilder::new()
+            .stack_size(128 << 20)
+            .build_scoped(
+                |thread| thread.run(),
+                |pool| pool.install(&mut select_units),
+            );
+        match result {
+            Ok(result) => result?,
+            Err(error) => {
+                limit.report_for(
+                    "packing",
+                    1,
+                    &format!("cannot isolate coordinator trace threads: {error}"),
+                );
+                select_units()?;
+            }
+        }
+    } else {
+        select_units()?;
     }
     let singleton_queue = workers
         .take()
@@ -1244,6 +1285,7 @@ fn select(
         &singletons,
         budget,
         packing_limit,
+        export_private_mib,
     )?;
     let replay_start = Instant::now();
     let mut replay_rerecordings = 0;
