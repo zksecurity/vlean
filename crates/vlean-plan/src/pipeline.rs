@@ -436,15 +436,11 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                         let node = &p.nodes[j];
                         let stage = if node.layer == 0 { "link" } else { "join" };
                         let k = match node.layer {
-                            0 => {
-                                let (_, vk) = vlean_circuit::KernelCircuit::new()
-                                    .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-                                vlean_link::LinkProver::new(Arc::new(vk))?.pk.get_vk()
-                            }
-                            1 => first.proving_key().get_vk(),
-                            _ => recursive.proving_key().get_vk(),
+                            0 => first.child_vk(0)?,
+                            1 => recursive.child_vk(1)?,
+                            _ => recursive.child_vk(2)?,
                         };
-                        proof(&k, &path(p, run, stage, node.batch.unwrap_or(j))?)
+                        proof(k, &path(p, run, stage, node.batch.unwrap_or(j))?)
                     })
                     .collect::<Result<Vec<_>>>()?;
                 if let Some(prune) = p.prunes.get(&i) {

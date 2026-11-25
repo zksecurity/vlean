@@ -107,7 +107,8 @@ impl ItemTree {
 }
 
 impl JoinKey {
-    fn child_vk(&self, flag: u32) -> Result<&Vk> {
+    /// Locally generated key for decoding a child at the given layer.
+    pub fn child_vk(&self, flag: u32) -> Result<&Vk> {
         match (self.flag, flag) {
             (1, 0) | (2, 1) => Ok(&self.child),
             (2, 2) => self
@@ -119,6 +120,9 @@ impl JoinKey {
     }
     pub fn child_pin(&self, flag: u32) -> Result<VkCommit<F>> {
         let vk = self.child_vk(flag)?;
+        if let Some(pin) = self.producer_child_pins[flag as usize].get() {
+            return Ok(*pin);
+        }
         let engine = Engine::new(self.pk.params.clone());
         Ok(VkCommit {
             vk_pre_hash: vk.pre_hash,
@@ -154,6 +158,10 @@ impl JoinKey {
                 .map_err(|e| eyre::eyre!("child STARK: {e:?}"))?;
         }
         let cache = generator(&self.sub).commit_child_vk(&engine, vk);
+        self.producer_child_pins[flag as usize].get_or_init(|| VkCommit {
+            vk_pre_hash: vk.pre_hash,
+            cached_commit: cache.commitment,
+        });
         let mut p = meta.clone();
         p[0] = F::from_u8(self.flag);
         p[49] = F::from_u32(flag);

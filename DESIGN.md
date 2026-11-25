@@ -7548,6 +7548,10 @@ their combination, jemalloc and the glibc huge-page tunable missed the 3% speed 
 on the K workload. Mimalloc raised K peak RSS by 8.3%. The build comparison table in the
 benchmark report records both workloads for every configuration.
 
+Producer key reuse reduced a fresh J0 on the same PhaseA children from 13.54/12.63 s to
+11.23/10.47 s. The two-batch pipeline took 50.29/51.30 s after this change. Each final
+publication and independent verifier invocation generated its own local keys.
+
 ## 11. Witness generation
 
 ```

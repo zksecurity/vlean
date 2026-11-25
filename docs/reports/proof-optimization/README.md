@@ -59,3 +59,25 @@ Both directions matched on both repetitions. `cargo test --release -p vlean-join
 | jemalloc | 14.70, 14.24 | 3688528 | 54.20, 53.94 | 3897896 | Unit mean missed 3% |
 
 Each optional setting was compared against the native build using mean wall time and the highest observed RSS on each workload. A third THP K run followed the 5.10 s spread in the initial pair. Its three-run mean was 13.71 s versus 13.71 s native, despite a 14% pipeline speedup. Mimalloc improved mean K and pipeline time by 14% and 16% respectively. Jemalloc reduced peak pipeline RSS by 7.1%. The host-specific setting produced the measured speedup with the existing release profile and allocator. Fixed AVX2 would define a different CPU deployment floor.
+
+## Producer key reuse
+
+A fresh J0 worker can reuse the two link proofs from a completed 80-row PhaseA run. To reproduce the comparison use the same input plan and links on both revisions, a fresh directory for each worker, and 16 threads.
+
+```bash
+mkdir "$out"
+cp "$source_run/plan.json" "$out/"
+cp -r "$source_run/links" "$out/"
+RAYON_NUM_THREADS=16 systemd-run --scope -q -p MemoryMax=10240M -p MemorySwapMax=0 \
+    /usr/bin/time -f '%e %M' timeout 590 "$VLEAN_BIN/vlean-plan" worker \
+    tests/lean/PhaseA.ndjson "$out" join 2
+```
+
+| Item 2 workload | Before (s) | After (s) | Before / after highest RSS (KiB) |
+|---|---:|---:|---:|
+| Fresh J0 with the same child files | 13.54, 12.63 | 11.23, 10.47 | 4,197,696 / 4,206,776 |
+| PhaseA including independent verification | 51.68, 54.23 | 50.29, 51.30 | 4,198,156 / 4,210,536 |
+
+The J0 worker borrows its locally generated child key for decoding. A join keyed by the validated child flag retains the pin derived from its local commitment for its own post-proof check. A link worker already builds K and L once per process. Final publication and the independent verifier start with fresh locally generated keys.
+
+The PhaseA before values are from `target/step1/native-phase-{1,2}`.
