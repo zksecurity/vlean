@@ -1,29 +1,8 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-22. Section 10.25 records the G7 Init census and section 11.3 the kernel-order emission search. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. K accepts ordered declaration and judgment boundaries. Sections 8.14.5 and 10.21 record the circuit and its measurements. Section 10.22 records G3 cut planning, production proofs from E and strict publication. S1 implements hashing v3 under decision 83. Section 10.18 gives the S1 baseline and section 10.21 gives the G2 pins. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
-record the stock verifier interface, the independent review and its limits. A full Init root
-remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
-accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
-section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) has a v3 implementation and independently checked vectors. The normative encoding is in `docs/hashing.md`. Roadmap
-step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The base rule catalog
-is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 in progress). A1
-is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
-A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel circuit is in
-section 11.10 and `crates/vlean-circuit`. The A5 CPU proof baseline is in section 8.12.
-C1's constructor-free and direct inductive admission are in sections 11.11 and 11.12. C3's
-nested inductive admission, checked in the circuit since the nested seal is in rule form, is in
-section 11.13. Adversarial certificates for inductive admission (declarations the kernel
-rejects) are in section 11.14.
-
-The section 7 link is implemented in `crates/vlean-link`. Section 10.12 records the B1
-measurements. Section 10.13 records the section 7 join implementation and its measured fit. Decision 77 was
-confirmed by the user on 2026-11-19. The planner, scoped proving pipeline and native theorem
-verifier implement section 7.8. Section 10.14 records their measurements and identifies the review records.
-Section 10.15 records the B4 publications on pinned Init declarations and their native checks.
-
-This document records the architecture agreed in the initial design session. It is the single
-source of truth for the design and is written to be read without access to that session. The work
-plan and its status are in `ROADMAP.md`.
+This document is the single source of truth for the design of vlean and is written to be read
+without access to the sessions that produced it. The normative hashing encoding is in
+`docs/hashing.md` and the base rule catalog in `docs/rules.md`.
 
 How to read it:
 
@@ -32,12 +11,8 @@ How to read it:
 - Appendix C is a glossary. Several words ("level", "core", "leaf", "trace", "K") have a fixed
   meaning here.
 - Appendix D lists the stack APIs and limits that were read from the pinned sources.
-- Appendix E lists what is deliberately not specified yet and which roadmap step decides it. If
-  something you need is neither in the text nor in Appendix E, treat it as a gap in this document
-  and raise it. Do not guess.
-- Appendix F and sections 10.5 to 10.8 hold a superseded accumulator draft (coverage statements,
-  strata, weakening). They are a record and a source of measurements, not the design. The design
-  is section 7 and section 10.9.
+- Appendix E lists what is deliberately not specified yet. If something you need is neither in
+  the text nor in Appendix E, treat it as a gap in this document and raise it. Do not guess.
 - Numbers quoted from other projects were collected in a research pass and have not been
   re-measured here; they are marked "reported".
 
@@ -102,7 +77,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (224 AIRs at G2, sections 8.13 and 10.21) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (224 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). The production parameter budget is open. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -168,18 +143,17 @@ OpenVM stack with its recursion circuit; and its accumulator makes proven sets c
  final proof  E -> R      --->   [native verifier]
 ```
 
-Components and proposed crates:
+Components:
 
 | Crate | Role | Trusted |
 |---|---|---|
-| `vlean-rules` | The rule catalog, written in the rule DSL (section 9). | Yes: this is the kernel. |
-| `vlean-dsl` | Compiles rules to AIRs, trace generators, a reference checker, and docs. | Yes. |
-| `vlean-circuit` | Kernel circuit K: generated rule AIRs plus hand-written stores and hashing. | Yes. |
-| `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit` (proposed as `vlean-agg`; built as two crates). | Yes. |
+| `vlean-rules`, `vlean-dsl` (planned, section 9) | The rule catalog in the rule DSL, and its compiler to AIRs, trace generators, a reference checker and docs. | Yes: this is the kernel. |
+| `vlean-circuit` | Kernel circuit K: rule AIRs plus hand-written stores and hashing. | Yes. |
+| `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit`. | Yes. |
 | `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
 | `vlean-verify` | Hashes a consumer’s kernel statement and verifies a theorem opening against an authenticated root (sections 5.2 and 7.6). | Yes. |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
-| `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 10.14). | No. |
+| `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
 | `vlean-trace` | Tracing kernel that emits certificates. | No. |
 
 ## 5. Statement and trust model
@@ -187,8 +161,7 @@ Components and proposed crates:
 ### 5.1 Definitions
 
 - **Address**: an 8-element BabyBear digest that identifies a declaration by its Lean name and its
-  content, including the addresses of every declaration it mentions (section 6; decision 2 as
-  revised by the user on 2026-11-17).
+  content, including the addresses of every declaration it mentions (section 6; decision 2).
 - **Interface info**: the data a dependent may observe about a declaration: its type, and
   kind-specific data such as a definition's value or a recursor's rules.
 - **Axiom set**: the set of addresses of axioms a declaration depends on, transitively.
@@ -234,11 +207,11 @@ assumes the derivation and supplies its exact conclusion as a premise.
 Publication removes every judgment entry (sections 7.8 and 8.14).
 
 A valid core is either of these two tagged cases. Read the exhibited triples
-in sections 5.2–5.3 and 7.2–7.4 in this extended sense for the G2 key.
+in sections 5.2–5.3 and 7.2–7.4 in this extended sense for a judgment-capable key.
 
 ### 5.2 What the final proof asserts
 
-Under the computational interpretation of decision 77 (confirmed on 2026-11-19) and the
+Under the computational interpretation of decision 77 and the
 four pinned key commitments, no efficient party can exhibit an accepted proof
 of `E` → R, a typed declaration or judgment triple failing section 5.1,
 and a typed opening of its leaf to R, except with negligible probability under the
@@ -302,8 +275,8 @@ hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursi
 and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
 `UnsetPvsAir`. The native verifier trusts `vlean-verify` and `vlean-hash`, which bind
 the exported kernel statement, its axiom bound and the accepted before tree
-to the authenticated public roots (section 10.14). Local verifier key generation relies on the circuit definitions in
-`vlean-circuit`, `vlean-link` and `vlean-join`.
+to the authenticated public roots. Local verifier key generation relies on the circuit
+definitions in `vlean-circuit`, `vlean-link` and `vlean-join`.
 
 The recursion trust boundary includes the five bus properties in section 10.16.
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
@@ -324,8 +297,7 @@ trusted.
 **Reference.** The soundness target is the typing judgment of lean4lean's formal theory: every
 derivation the rule catalog accepts must correspond to a derivation there. The behavioural
 reference, used for the tracer and for differential tests, is the C++ kernel of the pinned Lean
-toolchain (the pin is made in roadmap step 3). Completeness relative to the C++ kernel is not
-claimed. It is measured.
+toolchain (section 3.3). Completeness relative to the C++ kernel is not claimed. It is measured.
 
 Divergences are maintained as an explicit list, in the manner of lean4lean's `divergences.md`.
 
@@ -334,7 +306,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
 | Theorem bodies are never unfolded. | Completeness risk only. To be measured on Mathlib (section 14). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by name and content. Name freshness is not checked. | Two declarations with the same name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. (Until v0.5 addresses were content-only, which merged structurally identical constants with different names and made `Foo = Bar` provable for such inductive types; the user rejected that.) |
+| Declarations are identified by name and content. Name freshness is not checked. | Two declarations with the same name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
@@ -343,21 +315,9 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 ### 6.1 Hash primitive
 
 Poseidon2 over BabyBear, width 16, 8-element digests, as used throughout the OpenVM stack. Every
-hashed object starts with a header that fixes its kind and arity. Binding of the resulting digest is computational (section 7.4).
-
-The tables below fix which fields are hashed. The encoding itself is fixed by the hashing spec,
-`docs/hashing.md`, which is normative. In short (decisions 30 to 33):
-
-- `compress(a, b)` is the first 8 elements of the Poseidon2 permutation of `a || b`, the
-  compression OpenVM's recursion circuit provides on its `Poseidon2CompressBus`.
-- Decision 83 uses the header as the initial carried digest. Absorb each child in order
-  by compressing the carried digest with the child. Absorb one zero digest for an empty
-  payload. This costs max(1,k) permutations for k children. The header includes the
-  count whenever arity is variable. The accumulator and K export branch use headers
-  83 and 85 respectively.
-- Nat literals are base-2^24 digits; String literals are sequences of Unicode scalar values;
-  values that fit are inlined in the header.
-- Block-member infos hold only what the kernel reads when checking dependents.
+hashed object starts with a header that fixes its kind and arity. Binding of the resulting
+digest is computational (section 7.4). The encoding (headers, tags, chaining, literals, test vectors) is
+fixed by `docs/hashing.md`, which is normative; this section says what each digest binds.
 
 OpenVM's Merkle sub-AIRs are not used (section 10.3, item 8).
 
@@ -369,25 +329,11 @@ tables. (The one exception is the block-relative mode of section 6.3, used only 
 address of an inductive block.) No serialisation format exists.
 
 Addressing is syntactic. Neither terms nor universe levels are normalised before hashing, so an
-address is that of the declaration exactly as exported.
-
-| Node | Hashed fields |
-|---|---|
-| bound variable | de Bruijn index |
-| sort | level digest |
-| constant | address of the declaration, digest of the level list |
-| application | digests of function and argument |
-| lambda, pi | digests of domain and body. Binder names and binder info are dropped. |
-| let | digests of type, value, body |
-| projection | address of the structure, field index, digest of the term |
-| Nat literal | digest of the limbs |
-| String literal | digest of the bytes |
-| self-reference (block-relative mode only) | index of the inductive within its block |
-
-Declaration digests require closed terms. Section 8.14 extends hashing to judgment operands. Metadata nodes are stripped at
-import.
-
-Levels: `zero`, `succ l`, `max a b`, `imax a b`, `param i`. Universe parameters are positional.
+address is that of the declaration exactly as exported. A constant node hashes the address of
+its declaration and the digest of its level list, so a term binds the addresses of everything it
+mentions. Binder names and binder info are dropped; metadata nodes are stripped at import.
+Universe parameters are positional. Declaration digests require closed terms; section 8.14
+extends hashing to judgment operands.
 
 Cost: about two permutations per distinct node. A serialised-stream hash would need about five
 times fewer permutations but requires a canonical serialisation and a decoder; it stays an option
@@ -413,7 +359,6 @@ Notes
   have the same fields, and the core carries both only for uniformity. For opaque constants the
   info omits the value. For block members the info is derived data that the address does not
   determine by hashing alone.
-
 - **Names are part of the address.** The name digest is an opaque input to the circuits, which
   never open it; the verifier computes it from the name. A block names its types and constructors;
   recursor names are derived (`I.rec`).
@@ -440,9 +385,8 @@ constant mentioned in its type and value. For a theorem this includes the proof 
 what `#print axioms` computes. For an inductive block it is the union over all types and
 constructor types of the block, and every member carries it.
 
-Representation: a sorted list of axiom addresses, hashed as a chain. The order on addresses is
-element-wise on canonical integers, element 0 first (`docs/hashing.md` section 6). The empty set has a fixed digest. Because the list is sorted and
-duplicate-free, equal sets have equal digests.
+Representation: a sorted, duplicate-free list of axiom addresses (order in `docs/hashing.md`
+section 6), so equal sets have equal digests.
 
 Per-declaration axiom sets mean that the same theorem statement can appear with two different axiom
 sets, as two leaves with the same address. A user picks the leaf whose axiom set they accept.
@@ -454,35 +398,27 @@ core = H(CORE, address, info_digest, axiom_set_digest)
 leaf = H(LEAF, core)
 ```
 
-- The name is inside the address (section 6.3), so the leaf has no name field.
-- The leaf has no other field. The earlier draft put a stratum here (Appendix F); section 7
-  needs none.
+- The name is inside the address (section 6.3), so the leaf has no name field, and it has no
+  other field.
 - The kernel circuit works only with cores, so changing where an entry sits in a tree never
   invalidates a kernel proof. Renaming a declaration changes its address and the addresses of
   everything that mentions it, so their batches must be re-proven.
 
 ## 7. Accumulator
 
-Decided by the user on 2026-11-19 (Appendix A rows 66, 69, 71 and 72). Points marked
-"drafting choice" are the drafting agent's (row 73) and may be changed without the care owed to
-user rows. **B1 status correction, 2026-11-19.** The link implements section 10.10 and is
-measured in section 10.12. The join retains the statement from the earlier draft kept
-in Appendix F and sections 10.5 to 10.8. Its shared path table uses the new node. Section 10.9 states
-what the circuits must check for this section.
+Decided by the user (Appendix A rows 66, 69, 71 and 72). Section 10.9 states what the link and
+join circuits must check for this section.
 
 ### 7.1 Tree
 
-One kind of binary Merkle tree holds the proved entries. In the notation of `docs/hashing.md`,
-`compress` keeps the first eight limbs of the width-16 permutation P.
+One kind of binary Merkle tree holds the proved entries. In the notation of `docs/hashing.md`
+section 7:
 
 ```
-core  = compress(compress(compress(H(81), address), info digest), axiom set digest)
 leaf  = hash(LEAF; core)
 node  = compress(compress(H(83), left), right)
 E     = hash(EMPTY; )
 ```
-
-The accumulator constructors `leaf`, `node` and `E` use an overwrite sponge on sixteen limbs: start the first eight at the tag header, overwrite the last eight with each successive eight-limb block, permute, and take the first eight limbs after the final block (one zero block for the empty tree).
 
 - An **entry** is a core. A tree is `E`, a leaf, or a node of two trees.
 - The shape is free. There are no keys, no positions and no order between leaves. Leaves may
@@ -494,20 +430,16 @@ The accumulator constructors `leaf`, `node` and `E` use an overwrite sponge on s
   digest is the left child and the sibling the right child; with direction 1 they are
   swapped. Then x is a **subtree** of T. The levels of an opening, read from x to T, are its
   **path**. The definition puts no bound on the length. A circuit witnesses paths of 0 to 256
-  levels (drafting choice); the native verifier accepts any length.
+  levels; the native verifier accepts any length.
 - To exhibit an entry c **under** T is to supply c and a typed opening of `leaf(c)` to T.
   A challenge also supplies the triple whose core is c. Validity in section 5.1 is a
   property of that triple. An opening under `E` exhibits a leaf/empty or node/empty collision.
 - Write fold(x, π) for the root obtained by folding x along a path π.
 
-The leaf has no stratum. Drafting choice: the `LEAF` tag keeps its value and the small field
-of its header, which held the stratum, is zero. **B1 status correction, 2026-11-19.** `docs/hashing.md` section 7 and
-`vlean-hash` now specify and implement these leaf and node formulas.
-
 ### 7.2 Statement
 
 Write **P → Q** for the following computational statement under the pinned keys
-(decision 77, **B1 status correction:** confirmed by the user on 2026-11-19). Quantify over any fixed interpretation of the
+(decision 77). Quantify over any fixed interpretation of the
 before-root assertions as declarations or judgments in the environment of section 5.2, consistently
 extended by the witnessed admissions. Section 8.14 gives the two kinds of
 core opening used by a judgment-capable K. Judgment validity here means
@@ -579,8 +511,8 @@ H(87,n), the ordered fold of K-opened imports and the canonical export tree.
 Every L export leaf (each singleton subtree) must open its complete core from H(81). Exposing only
 its final compression would leave the carried input unconstrained.
 
-(c) The G2 statement also requires structured binding of the completed open-term
-and tagged-fact encodings in section 8.14 (draft choice, decision 93).
+(c) A judgment-capable statement also requires structured binding of the completed open-term
+and tagged-fact encodings in section 8.14 (decision 93).
 Equal typed openings identify the ends of a derivation edge in the common
 interpretation. Failure of judgment validity means absence of the finite
 derivation of §5.1. At a Link the conditional K argument either supplies that
@@ -611,10 +543,10 @@ work scale for a targeted second opening is N/h, about 2^106.3. No second
 opening of an honestly admitted info or proof of a false declaration has been
 shown. For a recursor info authenticated by admission or a before-root
 interpretation, assume it is infeasible to supply a conflicting opening usable
-by the kernel in that interpretation. Section 7.2 of the design permits
-arbitrary before roots. Local consistency alone cannot discharge that premise.
+by the kernel in that interpretation. Section 7.2 permits arbitrary before roots.
+Local consistency alone cannot discharge that premise.
 
-The owner kept the seven inline fields. The alternative H(70,numRules)
+The recursor info keeps its seven inline fields. The alternative H(70,numRules)
 followed by a metadata block, the type and the rules would add one permutation
 per recursor info.
 
@@ -678,39 +610,11 @@ opening already exhibits a constructor collision.
 and the other imports x and exports y. K can prove both batch implications. To start
 a chain at `E` using just these batches, the first link must exhibit an opening of
 the leaf of y or x to `E`, which yields a constructor collision. This argument needs
-no stratum in the leaf (compare Appendix F.4).
+no stratum in the leaf.
 
 **Why placement does not matter.** Under (c), an exhibited import triple binds the same
 declaration and interface wherever its leaf is opened. Any witnessed occurrence can
 therefore discharge the corresponding import.
-
-**Review result.** R1 accepted the fold lemma and rule cases as a computational
-argument. It found that the existential root semantics claimed more, that induction
-needed the private witnesses throughout the recursion, and that equality of exported
-cores alone did not bind the user's declaration. Sections 5.2–5.4, 7.1–7.2 and 7.6
-now state the exhibited-opening reduction, its knowledge assumption and the complete
-before-root check. Assumption (c) covers declaration binding. The targeted work estimate
-above and question 20 delimit the hash claim. Sections 10.10 and 10.11 specify the
-ordered node lookups and shared path columns at circuit level.
-
-R1b found that an address alone did not supply a declaration interpretation at a K
-import. Section 5.2 now evaluates the triple in a common environment, extended by
-admissions, including the imports used by theorem proofs. Sections 5.3 and 7.2
-distinguish extraction and rule correctness from hash violations the reduction can
-exhibit. The finite graph above bounds the candidate list and yields either all
-before-root openings or a single sampled candidate. The typed hash assumptions name
-shared calls, header-valued inputs and the fields omitted by the encodings. Question
-23 records the heuristic composition assumption for the concrete transcript. The
-computational reading is marked pending in decision 77, and “under” in the summary
-and verifier shorthand denotes an exhibited path as defined in section 7.1.
-
-The R1b re-check identified the proof-only axiom example, the need to quantify explicitly
-over interpretations at an arbitrary P, and the scope of the pending decision. Section
-5.2 gives the joint reading of section 5.1 items 1 and 3, section 7.2 specifies the
-conditional quantifier and the output at an uninterpreted root, and row 77 records the
-environment and proof interpretation. These preserve the statement-only theorem address
-and per-declaration axiom bound (decisions 6 and 10). The final independent re-check
-at `1cc99f3` confirmed this reading and the candidate bound with shared child proofs.
 
 ### 7.5 Workflows
 
@@ -720,7 +624,7 @@ earlier batch or is under the base root. A dependency cycle between batches is r
 splitting or merging batches. Addresses, info digests and axiom sets come from the export
 without type checking (section 11.1), so the planner computes every root before any proving.
 
-**Shape of a library (drafting choice).** The subtree of a library is the canonical tree over
+**Shape of a library.** The subtree of a library is the canonical tree over
 its batch export trees X_0, X_1, … in batch order. Appending batch i keeps that shape with
 one anchor, for i ≥ 1: start at the library's subtree and go to the right child as long as
 the number of batches under the current node is not a power of two; the node reached is d,
@@ -817,12 +721,11 @@ compute paths.
 
 ### 7.7 Why this design
 
-- **No strata.** In the earlier draft every link was proved against the final root, which
-  contains the batch's own exports and those of every later batch, so "the import is in the
-  tree" said nothing about order, and a stratum in every leaf restored it. With a before and
-  an after root the order is in the statement.
-- **No map keyed by address.** The user first chose a sparse Merkle tree keyed by address
-  (rows 67 and 68). Uniqueness per address is not needed for soundness, an insertion costs
+- **No strata.** With a before and an after root the order between batches is in the
+  statement, so leaves need no stratum. Proving every link against the final root would
+  instead make "the import is in the tree" say nothing about order.
+- **No map keyed by address.** A sparse Merkle tree keyed by address (rows 67 and 68) was
+  rejected. Uniqueness per address is not needed for soundness, an insertion costs
   about 2 log n node hashes against about two for a plain tree, and the map of a new version
   does not contain the map of the old one, so versions would not share.
 - **No second layer.** A tree of maps, one map per library (row 70), was considered. The
@@ -832,184 +735,89 @@ compute paths.
   relies on: a verifier only ever checks that an entry is under the final root.
 - **Toolchains** are not part of an entry. See section 14, question 11.
 
-### 7.8 Planner, pipeline and manifest (B3)
+### 7.8 Planner, pipeline and manifest
 
-The manifest is one versionless JSON object with fields `before`, `subtrees`,
-`batches`, `before_root` and `after_root`, with an optional `library_base` shape for
-composition. A digest is an array of eight
-unsigned integers below 2,013,265,921, in limb order. Each entry has a display
-string `name`, digests `address` and `info`, and `axioms`, an array of
-strictly increasing axiom addresses in section 6.4 order. Hash the list, triple
-and leaf as in sections 6.4–6.5. Use the recomputed theorem address and chosen
-axiom bound to identify an entry. Select a batch occurrence by batch and entry index. Select
-a base occurrence by its left-to-right entry index in the expanded retained
-base (`library_base` when present, otherwise `before`).
+The planner, the proving pipeline and the manifest are untrusted. The manifest lets others
+compute paths; its subtree role labels convey no authority, and only the trees reconstructed
+from it enter the commitment. A consumer chooses the root and the before evidence separately,
+under section 7.6.
 
-The before shape is a nonempty postorder array. Push E for `"empty"`, the entry
-leaf for `{"entry":entry}`, or the named subtree root for `{"subtree":digest}`.
-For `"branch"` pop right then left and push node(left,right). Each referenced
-digest has an expansion in `subtrees` with fields `root`, `role` (readers require
-`"base"` or `"assumptions"`) and `tree` (the same postfix grammar using
-only empty, entry and branch). Check the expansions against their roots and the
-before shape against before_root. Reject invalid limbs, unknown tokens, missing
-expansions, stack underflow and any final stack size other than one. The expansions
-make base-entry paths available within this document. Require exactly one expansion
-per distinct referenced digest in the two shapes together. Writers use strings
-for empty and branch. Readers also accept `{"empty":null}` and `{"branch":null}`.
-Only the reconstructed trees enter the commitment.
+**Manifest.** A manifest gives the before tree as a postorder shape over `E`, entry leaves and
+named subtree digests, an expansion of every referenced subtree into entries (so that
+base-entry paths are available within the manifest), and the batches, each a nonempty list of
+entries in K export order. An entry carries a display name, its address, info digest and
+sorted axiom list. A consumer identifies an entry by the recomputed theorem address and the
+chosen axiom bound, not by its name. Readers check each expansion against its root and the
+before shape against the before root, and require exactly one expansion per distinct referenced
+digest. The after tree is the canonical tree over the batch roots, each the canonical tree over
+its leaves (`docs/hashing.md` section 7): from `E` it is this library tree, and from a nonempty
+base it is node(base tree, library tree). Batch zero fills `E` or appends to the base, and
+successive right-child anchors keep the library shape of section 7.5. The planner rejects a
+circuit opening above 256 levels. A zero-batch plan has equal roots and no
+final proof and cannot by itself be published as a proof; the planner emits no exportless batch.
 
-Each batch is a nonempty array of entries in K export order. Apply the canonical
-split of `docs/hashing.md` section 7 (largest power of two strictly below the
-length, singleton unchanged) to its leaves and then to the ordered batch roots.
-For a nonempty sequence the after tree is this library tree from E, otherwise
-node(base tree, library tree) from a nonempty base. Use `library_base` when present and
-`before` otherwise. Check after_root. Retain
-the children, select an occurrence, and read its sibling digests and direction
-bits upwards (section 7.1). A zero-batch plan has equal roots, no final proof,
-and cannot by itself be published as a proof. A zero-batch manifest must omit
-`library_base`. The planner emits no exportless batch.
+A composed publication may instead give the after tree explicitly, as a postorder shape whose
+items are entries, `E` and whole batches. Batch indices belong to one publication: an input
+whose base is described as individual entries keeps those entries individually in the result,
+and they are opened by leaf position.
 
-The plan records ordered export-file unit indices, display names, rule-row counts,
-memory estimates, and the names, addresses and reasons for exclusions and assumptions. Each batch records its
-before and after roots, ordered import cores with paths to its before root, leaf
-digests, the canonical export root and the address, info and axiom-set digests of each export in K order.
-Its anchor has a digest, a path and the append/fill bit of section 10.12. Batch zero
-fills E or appends to the base. Successive right-child anchors maintain the
-canonical library shape of section 7.5. Reject a circuit opening above 256 levels.
+**Admission units.** An admission unit is one plain declaration or a whole inductive block,
+including its public types, constructors and recursors. K permits selective export because
+its conclusion speaks only about the exported leaves. The planner checks the complete public
+member sequence against the input so that readiness and strict exclusion apply to the same
+indivisible unit. A nested block's private shadow members stay inside K.
 
-A split plan distinguishes physical K batches from logical declaration
-batches. The optional `pieces` map indexes physical batches. Each record
-contains the ordinary extended certificate with its independent stores, its
-logical batch index, measured cost and ordered typed import and export
-occurrences. A judgment occurrence identifies its local operands, kind,
-offsets, operand digests and triple. Its map key and sequence index locate
-the opening in the saved certificate. Declaration occurrences refer to its
-slots. Each physical batch carries its actual Link paths. The optional
-`prunes` map indexes unary Join nodes and records their postorder retained
-items, bottom-up paths, path row count and padded item/path cells. Plans
-without splits omit both maps. The publication manifest uses logical batch
-indices throughout. Its canonical root contains the complete declared
-interfaces of the selected units.
+**Packing.** Each selected unit is replayed to discover its implicit imports. A unit is ready
+once all its required cores are in the base, an earlier batch or the current batch; ready units
+are packed under the budget. Each packed sequence is replayed again to obtain K's exact import
+order and check its public exports; a failing sequence is bisected in admission order, each
+half checked against its actual before tree. Strict mode removes failed, missing and oversized
+units and their dependents. Assume mode keeps the distinct externally imported cores missing
+from both the planned exports and the base as a tree A of new assumptions, and starts from A on
+an empty base or node(M, A) on a nonempty supplied base M. Excluded entries keep their reasons
+in the plan.
 
-For a split logical batch B → A, plan each producer, then the admitting
-piece, as consecutive ordinary Links starting from B. Reconstruct every
-before root from the logical prefix and the earlier physical exports.
-Rearrange the mixed output to exactly A before the next logical batch.
-The right-spine siblings of the logical insertion, its retained anchor
-when appending, and the newly admitted leaf suffice. If the padded item
-or path table exceeds its budget, first keep B and the admitted leaf,
-then rebuild the suffix bottom up with B still available for the next
-opening. The final stage drops that extra copy of B. Check each stage's
-openings and computed root. `--prune-rows` defaults to the internal
-preset limit of 524,288 per table. The worker constructs the actual
-recursive proving context and checks backend fit before proving.
+**Split batches.** A plan can split one logical declaration batch B → A into several physical K
+batches: each producer, then the admitting piece, is planned as consecutive ordinary Links
+starting from B, and the mixed output, which contains judgment entries, is rearranged to
+exactly A before the next logical batch. The plan keeps the ordered typed occurrences of each
+piece, including judgment occurrences, bound to their certificate openings. The publication
+manifest uses logical batch indices throughout, and its root contains the complete declared
+interfaces of the selected units. For the Rearrange, the right-spine siblings of the logical
+insertion, its retained anchor when appending, and the newly admitted leaf suffice. If the
+padded item or path table exceeds its budget (by default the internal preset limit of 524,288
+rows per table), the pipeline first keeps B and the admitted leaf, then rebuilds the suffix
+bottom up with B still available for the next opening; the final stage drops that extra copy
+of B.
 
-Plan-time replay and cutting precede every proof. `--record-rows` sets
-the separate row cap for recording an oversized unit (default 1,048,576,
-hard cap 2²⁴). Supplying it also permits a recorded resource-limit unit
-to be retried. Workers load saved pieces from the durable plan. A
-certificate or K proof can be reused after validating its actual boundary,
-and Link and Join outputs must verify under current keys at the planned
-endpoints. Resume validates every Link path and every prune witness.
-The ordinary theorem verifier accepts a closed prior proof of a mixed
-intermediate root. For strict publication use
-`vlean-verify --strict-publication MANIFEST EXPORT POLICY OPENING PROOF`.
-The verifier requires an empty policy before list, a proof from E and a
-complete declaration-only layout at the policy root. It recomputes address
-and info for each declaration from the consumer's export. The display name
-is a lookup hint and the proof authenticates the opened axiom bound. It
-rejects an unknown or mislabeled judgment leaf, an unexpanded subtree
+**Joins.** Adjacent ranges are joined at the canonical split by binary Replace with the empty
+path. A lower layer is lifted with unary empty-path Replace until the keys match, and a single
+link is lifted to J0. Binary Replace requires both children to have the same kind, so J0 is
+lifted once when combined with J.
+
+**Reuse and resume.** Every certificate is checked by replay, and every proof natively under
+local keys against its planned statement, before it is stored. A certificate or K proof is
+reused only after validating its actual boundary, and Link and Join outputs only if they verify
+under the current keys at the planned endpoints. Resume validates every Link path and every
+prune witness.
+
+**Native verifier.** The verifier takes the consumer's selected root, theorem and kernel
+export, the allowed axioms named in that export, the opening and the final proof. It generates
+the four key pins locally, authenticates both roots, hashes the theorem statement and its
+address closure, resolves the allowed axioms, hashes the exhibited axiom list, forms the core
+and leaf and folds the path to the after root without a depth bound. For the before root it
+accepts `E`, the consumer's full tree of explicitly interpreted declarations and axiom bounds,
+or a separately verified `E` → M proof for the entire before root M. The result lists its
+premises. For a mixed before root node(M, A), one can explicitly accept every entry, or use
+unary Replace with `E` → M inside node(`E`, A) and then Extend with the library proof; the
+consumer then reconstructs node(`E`, A) from A alone.
+
+The ordinary theorem verifier accepts a closed prior proof of a mixed intermediate root. Strict
+publication requires an empty before policy, a proof from `E` and a complete declaration-only
+layout at the policy root. It recomputes address and info for each declaration from the
+consumer's export; the display name is only a lookup hint and the proof authenticates the
+opened axiom bound. It rejects an unknown or mislabeled judgment leaf, an unexpanded subtree
 and a recomputed policy with a judgment assumption.
-
-An admission unit is one plain declaration or a whole inductive block, including
-its public types, constructors and recursors. K permits selective export because
-its conclusion speaks only about the exported leaves. The planner checks the
-complete public member sequence against the input so that readiness and strict
-exclusion apply to the same indivisible unit. A nested block's private shadow
-members stay inside K.
-
-For an executable plan, select eligible units in export order and replay each
-unit to discover implicit imports. `--first N` counts eligible units in this
-order. `--name` selects the unit containing the named public member. Pack the
-selected dependency graph in batches. A unit is ready once all required cores
-are in the base, an earlier batch or the current batch. Among ready units that
-fit the remaining budget, prefer a user of a current-batch export, then the
-earliest export-file index. Close the batch when every ready unit exceeds the
-remaining space. Replay each packed sequence to obtain K's exact import order
-and check its public exports. If replay fails, bisect in admission order and
-check each half against its actual before tree. Strict mode removes failed, missing
-and oversized units and their dependents. Assume mode keeps exactly the distinct externally imported cores missing from both
-the planned exports and the base, in input unit and export order. Failed or unselected
-entries unused by the plan retain their exclusion reasons. If the tree A
-of new assumptions is needed, start from A on an empty base or node(M,A) on a
-nonempty supplied base M. With no new assumptions start from the base itself.
-
-Join adjacent ranges at the canonical split using binary Replace with the empty
-path. Record chronological child indices, layers and both roots. Lift the lower
-layer with unary empty-path Replace until the keys match. Lift a single link to J0.
-Check plan.json and manifest.json against the published public roots. The run
-stores certificates/ and kernel/ by K boundary commitments, links/ and joins/ by
-plan index, and final.proof. Execute one job at a time inside a swap-free memory
-scope. Check the certificate by replay and each proof natively under local keys
-against the planned statement before rename. Repeat these checks to resume.
-Replan in the same directory with `--failed-unit NAME` or a revised coverage
-record to reuse K proofs with matching boundaries.
-
-The native verifier takes the consumer's selected publication root, theorem and
-kernel export, allowed axioms named in that export, the opening and final proof.
-The JSON policy has fields `root`, `theorem`, `allowed_axioms` and `before`.
-A name is a component array from the anonymous prefix outwards, with components
-`{"str":text}` or `{"num":decimal_string}`. Policy tree tokens are `"empty"`,
-`"branch"` and `{"entry":{"declaration":name,"axioms":[names…]}}`. An empty
-array selects E or the supplied prior proof. An opening contains `address`,
-`axiom_set`, sorted `axioms` and a leaf-up `path` of objects with digest
-`sibling` and boolean `current_on_right`.
-Generate the four pins locally. Authenticate both roots, then hash the theorem
-statement and its address closure, resolve the allowed axiom names, hash the
-exhibited axiom list, form the core and leaf and fold the path to the authenticated
-after root, without a depth bound. For the before root use E, the consumer's full
-postorder tree of explicitly interpreted declarations and axiom bounds, or a
-separately verified E → M proof for the entire before root M. The result lists its
-premises. The manifest's role labels convey no authority. For a mixed node(M,A),
-one can explicitly accept every entry, or use unary Replace with E → M inside
-node(E,A), then Extend the resulting transition with the library proof. In the
-latter publication set `before` to node(E,A), `before_root` to its digest, and
-`library_base` to node(M,A). The consumer reconstructs node(E,A) from A alone.
-The ordinary B3 plan emits the uncomposed transition with `library_base` omitted.
-
-A composed publication can carry an explicit postorder `after` array in place
-of the implicit library layout. Its tokens are `"empty"`, `"branch"`,
-`{"entry":entry}` and `{"batch":i}`. A batch token pushes the canonical root
-of batch i; indices must enumerate all batches starting at zero in order.
-Every branch pops right then left. Require one final tree, matching
-`after_root`, and omit `library_base` for this form. The writer retains each
-whole batch occurrence it recognizes, including duplicates. Other retained
-leaves carry their full entries. A composed publication may contain only
-individual entries or E, with zero whole batches. The expanded before tree
-remains available independently. Rebuild both roots and compute a path by
-batch position, or by left-to-right leaf position with `opening MANIFEST leaf I`
-for the explicit after shape. Batch indices belong to one publication. For example, a Lift
-whose input describes its base as individual entries retains those entries individually.
-Open them by leaf position in the lifted publication. A whole-root extension of a mixed
-base can instead retain the new library’s batch indices through `library_base`.
-
-The command lines below take publication directories containing `final.proof`
-and `manifest.json`. OUT is a fresh directory. PATH selects a subtree by a
-root-down string of L and R; the empty string selects the root.
-
-```text
-vlean-plan lift OUT PUBLICATION
-vlean-plan replace OUT LEFT REPLACEMENT PATH
-vlean-plan embed OUT REPLACEMENT CONTEXT-MANIFEST PATH
-vlean-plan rearrange OUT PUBLICATION ITEM...
-```
-
-Lift is unary empty-path Replace. Embed applies unary Replace inside the
-specified context. Binary Replace requires the two published proofs to have
-the same child kind; lift J0 once when combining it with J. Rearrange accepts
-postorder root-down paths, `empty` and `branch`. Each output includes its full
-manifest. The proof worker authenticates its result under local keys. A
-consumer chooses the root and before evidence separately under section 7.6.
 
 ## 8. The kernel circuit K
 
