@@ -321,3 +321,69 @@ mod tests {
         Ok(())
     }
 }
+
+/// Serialize a finished run, retaining its nonempty before tree by reference.
+pub fn write_publication(
+    manifest: &Manifest,
+    proof: &[u8],
+    export: &vlean_verify::Export,
+    out: &Path,
+) -> Result<()> {
+    use vlean_verify::wire::{Document, Hex, Kind, Record, Sets};
+    let mut a = Arena::default();
+    let root = a.read(manifest)?;
+    let before = Hex::from(crate::tree::digest(manifest.before_root)?);
+    let mut records = vec![Record::header(
+        Kind::Publication,
+        before,
+        a.nodes[root].digest.into(),
+    )];
+    let mut sets = Sets::default();
+    let mut decls = vlean_verify::DeclarationIndex::new(export);
+    let subtree = if before != Hex::empty() {
+        let [base, new] = a.nodes[root]
+            .children
+            .ok_or_eyre("missing extension root")?;
+        ensure!(
+            a.nodes[base].digest == before.digest(),
+            "extension base mismatch"
+        );
+        records.push(Record::Base { root: before });
+        new
+    } else {
+        root
+    };
+    for token in a.tokens(subtree) {
+        let record = match token {
+            Token::Entry(e) => {
+                let address = Hex::from(crate::tree::digest(e.address)?);
+                let info = Hex::from(crate::tree::digest(e.info)?);
+                let decl = decls.opening(&e.name, address, info)?;
+                let axioms = e
+                    .axioms
+                    .into_iter()
+                    .map(|x| Ok(Hex::from(crate::tree::digest(x)?)))
+                    .collect::<Result<Vec<_>>>()?;
+                let set = sets.intern(&axioms, &mut records);
+                Record::Leaf {
+                    name: e.name,
+                    address,
+                    info,
+                    decl,
+                    set,
+                }
+            }
+            Token::Empty => Record::Empty {},
+            Token::Branch => Record::Node {},
+            Token::Subtree(_) => eyre::bail!("unexpanded local subtree"),
+        };
+        records.push(record)
+    }
+    if before != Hex::empty() {
+        records.push(Record::Node {});
+    }
+    records.push(Record::proof(proof));
+    let doc = Document::from_records(records)?;
+    vlean_verify::Verifier::local()?.authenticate(&doc)?;
+    doc.save(out)
+}
