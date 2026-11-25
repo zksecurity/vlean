@@ -1,5 +1,4 @@
-//! For a valid trace,
-//! changing one row can affect only its own and its predecessor's evaluation window.
+//! Changing one row of a valid trace affects only its own and its predecessor's evaluation window.
 use super::{emit, nested::Mutations, rule_rows, BATCHES, F};
 use crate::store::{APP, CONST, FVAR, LAM, PI};
 use p3_field::PrimeCharacteristicRing;
@@ -33,8 +32,7 @@ fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool 
     }
 }
 
-// On these inactive paths
-// the lookup gates are zero and the cell contributes nothing to the active equations.
+// These inactive paths have zero lookup counts, and the cell contributes nothing to active equations.
 // Some are operands of an ungated product with a zero cofactor on this row,
 // e.g. choose in choose*(a-b) at an inactive tie. Other product cells stay fixed.
 fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {

@@ -179,6 +179,7 @@ pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> Look
         })
 }
 
+/// Accumulate this trace exactly once. Existing counts include requests from earlier tables.
 pub fn count_table(
     vk: &MultiStarkVerifyingKey<SC>,
     air_idx: usize,
