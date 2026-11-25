@@ -818,6 +818,27 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
         .expect("deltaId definition");
     def["def"]["value"] = def["def"]["type"].clone();
     save_rows(&dir.join("different.ndjson"), &declarations)?;
+    // Both files carry the same malformed proof, so strict interface replay must
+    // explain the rejection before the verifier tries to decode those bytes.
+    let mut bad_claim = rows(&dir.join(claim))?;
+    let malformed = serde_json::to_value(Record::proof(b"invalid proof"))?;
+    *bad_claim.last_mut().unwrap() = malformed.clone();
+    *wrong.last_mut().unwrap() = malformed;
+    save_rows(&dir.join("audit-order.vclaim"), &bad_claim)?;
+    save_rows(&dir.join("audit-order.vlean"), &wrong)?;
+    let (_, err) = invoke_output(
+        dir,
+        &[
+            "verify",
+            "audit-order.vclaim",
+            "--strict-publication",
+            "audit-order.vlean",
+            "--export",
+            "different.ndjson",
+        ],
+        1,
+    )?;
+    assert!(err.contains("interface mismatch"), "{err}");
     for (pub_file, input, reason) in [
         (
             "wrong-proof.vlean",
