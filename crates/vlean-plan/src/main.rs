@@ -2,6 +2,7 @@ use eyre::{ensure, eyre, Result};
 use std::{
     fs::File,
     path::{Path, PathBuf},
+    time::Instant,
 };
 use vlean_plan::{Budget, Manifest, Mode};
 fn arg(args: &mut impl Iterator<Item = String>, what: &str) -> Result<String> {
@@ -141,7 +142,7 @@ fn run() -> Result<()> {
                 println!("{stats}");
                 return Ok(());
             }
-            let plan = vlean_plan::plan_selected(
+            let (plan, timings) = vlean_plan::plan_selected_timed(
                 Path::new(&input),
                 &records,
                 budget,
@@ -149,7 +150,22 @@ fn run() -> Result<()> {
                 base.as_ref(),
                 &selection,
             )?;
+            let save_start = Instant::now();
             vlean_plan::pipeline::save_plan(&run, &plan)?;
+            let assembly = timings.assembly + save_start.elapsed();
+            eprintln!(
+                "{}",
+                serde_json::json!({
+                    "event": "plan_timing",
+                    "seconds": {
+                        "export_load": timings.export_load.as_secs_f64(),
+                        "singleton_recording": timings.singleton_recording.as_secs_f64(),
+                        "packing": timings.packing.as_secs_f64(),
+                        "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
+                        "assembly": assembly.as_secs_f64(),
+                    },
+                })
+            );
             if let Some(path) = report_path {
                 // Omit the piece certificate bodies so a measurement driver
                 // can inspect large plans without decoding the stores again.

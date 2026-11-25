@@ -5,6 +5,7 @@ use std::{
     fs::File,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 use vlean_import::Import;
 use vlean_trace::{
@@ -724,6 +725,32 @@ pub fn plan_selected(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<Plan> {
+    Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
+}
+
+/// Wall-clock durations for the in-memory planning phases.
+#[derive(Debug)]
+pub struct PlanTimings {
+    /// Loading the export and building unit metadata.
+    pub export_load: Duration,
+    /// Selecting units and checking singleton boundaries, excluding cut attempts.
+    pub singleton_recording: Duration,
+    /// Greedy packing, including speculative probes and ordered batch replay.
+    pub packing: Duration,
+    /// Re-recording oversized units, cutting them, and checking the glued pieces.
+    pub oversized_cuts: Duration,
+    /// Assembling the tree and openings and refining the plan with cut pieces.
+    pub assembly: Duration,
+}
+
+pub fn plan_selected_timed(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+) -> Result<(Plan, PlanTimings)> {
     select(input, records, budget, mode, base, selection, false)
 }
 
@@ -736,7 +763,7 @@ pub fn estimate(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<serde_json::Value> {
-    let plan = select(input, records, budget, mode, base, selection, true)?;
+    let (plan, _) = select(input, records, budget, mode, base, selection, true)?;
     let mut estimate = estimate_plan(&plan)?;
     estimate["estimates"]["batch_work"] = "sum of singleton records".into();
     Ok(estimate)
@@ -784,6 +811,13 @@ pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     Ok(serde_json::json!({"estimates":stats}))
 }
 
+fn measure_elapsed<T>(elapsed: &mut Duration, f: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let result = f();
+    *elapsed += start.elapsed();
+    result
+}
+
 fn select(
     input: &Path,
     records: &Coverage,
@@ -792,8 +826,9 @@ fn select(
     base: Option<&Manifest>,
     selection: &Selection,
     estimate_only: bool,
-) -> Result<Plan> {
+) -> Result<(Plan, PlanTimings)> {
     budget.validate()?;
+    let load_start = Instant::now();
     let mut source = (!estimate_only).then(|| Source::new(input)).transpose()?;
     let mut units = match &source {
         Some(s) => {
@@ -806,6 +841,9 @@ fn select(
         }
         None => estimate_units(input, records, budget)?,
     };
+    let singleton_start = Instant::now();
+    let export_load = singleton_start.duration_since(load_start);
+    let mut oversized_cuts = Duration::ZERO;
     let names: HashSet<_> = units
         .iter()
         .flat_map(|u| u.entries.iter().map(|e| &e.name))
@@ -893,42 +931,44 @@ fn select(
                     {
                         return Err(err);
                     }
-                    let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
-                    let cert = src.emit(&[u.index], limit).map_err(|e| {
-                        if e.to_string() == "over budget" {
-                            eyre!("whole derivation of {} exceeded the recording limit of {limit} rule rows before cutting", u.entries[0].name)
-                        } else {
-                            e
+                    measure_elapsed(&mut oversized_cuts, || {
+                        let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
+                        let cert = src.emit(&[u.index], limit).map_err(|e| {
+                            if e.to_string() == "over budget" {
+                                eyre!(
+                                    "whole derivation of {} exceeded the recording limit of \
+                                     {limit} rule rows before cutting",
+                                    u.entries[0].name
+                                )
+                            } else {
+                                e
+                            }
+                        })?;
+                        let checked = vlean_refcheck::check(&cert)?;
+                        src.check_exports(&[u.index], checked.exports.iter().map(core))?;
+                        let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
+                        if imports.iter().all(|k| available.contains(k)) {
+                            let pieces = crate::cut::split(&cert, budget, src.costs())?;
+                            let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+                            let glued = crate::cut::glue(&inputs)
+                                .wrap_err("reassembling cut declaration")?;
+                            let replay = vlean_refcheck::check(&glued)
+                                .wrap_err("replaying reassembled declaration")?;
+                            ensure!(
+                                replay.exports == checked.exports,
+                                "reassembled declaration changed its triple"
+                            );
+                            src.check_exports(&[u.index], replay.exports.iter().map(core))?;
+                            splits.insert(u.index, pieces);
                         }
-                    })?;
-                    let checked = vlean_refcheck::check(&cert)?;
-                    src.check_exports(&[u.index], checked.exports.iter().map(core))?;
-                    let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
-                    if imports.iter().all(|k| available.contains(k)) {
-                        let pieces = crate::cut::split(
-                            &cert,
-                            budget,
-                            src.costs(),
-                        )?;
-                        let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
-                        let glued =
-                            crate::cut::glue(&inputs).wrap_err("reassembling cut declaration")?;
-                        let replay = vlean_refcheck::check(&glued)
-                            .wrap_err("replaying reassembled declaration")?;
-                        ensure!(
-                            replay.exports == checked.exports,
-                            "reassembled declaration changed its triple"
-                        );
-                        src.check_exports(&[u.index], replay.exports.iter().map(core))?;
-                        splits.insert(u.index, pieces);
-                    }
-                    Ok((
-                        imports,
-                        Work::new(
-                            cert.rules.len() as u64,
-                            cert.stores.expressions.rows.len() as u64,
-                        ),
-                    ))
+                        Ok((
+                            imports,
+                            Work::new(
+                                cert.rules.len() as u64,
+                                cert.stores.expressions.rows.len() as u64,
+                            ),
+                        ))
+                    })
                 });
                 match measured {
                     Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
@@ -969,6 +1009,11 @@ fn select(
             available.extend(&u.cores);
         }
     }
+    let packing_start = Instant::now();
+    // Oversized-unit retries run inside the selection loop.
+    let singleton_recording = packing_start
+        .duration_since(singleton_start)
+        .saturating_sub(oversized_cuts);
     // Keep only the last successful measurement for each starting unit. Speculative
     // extensions neither publish imports nor consume a singleton's checked result.
     let mut measured = HashMap::new();
@@ -1062,6 +1107,8 @@ fn select(
         });
         Ok(())
     })?;
+    let assembly_start = Instant::now();
+    let packing = assembly_start.duration_since(packing_start);
     let mut retained = Vec::new();
     for (e, reason) in assumptions {
         if needed.remove(&h::to_u32s(&e.core()?)) {
@@ -1076,7 +1123,15 @@ fn select(
     }
     let logical = assemble(budget, base, retained, excluded, chosen, vec![])
         .wrap_err("place ordered batches")?;
-    crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))
+    let plan = crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))?;
+    let timings = PlanTimings {
+        export_load,
+        singleton_recording,
+        packing,
+        oversized_cuts,
+        assembly: assembly_start.elapsed(),
+    };
+    Ok((plan, timings))
 }
 
 #[cfg(test)]
