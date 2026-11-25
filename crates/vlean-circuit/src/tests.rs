@@ -1,4 +1,5 @@
 mod adversarial;
+mod binary_expression;
 mod bounded_maximum;
 mod groups;
 mod judgment_boundary;

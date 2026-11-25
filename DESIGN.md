@@ -1219,6 +1219,10 @@ has count zero. A witness in either layout extends to the other by computing
 the active gadgets and filling inactive products consistently. Gate sums and
 messages are affine, product definitions quadratic, and gated products at
 most cubic. This sharing takes place within a standalone store AIR.
+The registered expression-2 inventory is 156 columns, 39 interaction slots
+and 79 scalar constraints. The preceding layout used 221 columns and 65 slots.
+For K the totals are 22,495 columns, 9,206 slots and 10,268 scalar constraints
+across 225 AIRs.
 
 ### 8.5 Binders and free variables
 
