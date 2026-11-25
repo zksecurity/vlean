@@ -75,6 +75,12 @@ fn check_reference(cert: &vlean_cert::Certificate) -> Result<vlean_refcheck::Che
     }
 }
 
+struct MeasureOptions<'a> {
+    max_rows: usize,
+    keep: Option<&'a Path>,
+    air: bool,
+    native_only: bool,
+}
 struct Scan {
     env: Env,
     decls: Vec<Declaration>,
@@ -191,10 +197,12 @@ impl Scan {
             &mut 0,
             requests,
             &mut sock,
-            max_rows,
-            keep,
-            air,
-            native_only,
+            MeasureOptions {
+                max_rows,
+                keep,
+                air,
+                native_only,
+            },
         )
     }
 
@@ -203,11 +211,14 @@ impl Scan {
         next: &mut usize,
         requests: impl Iterator<Item = Result<usize>>,
         mut sock: impl Write,
-        max_rows: usize,
-        keep: Option<&Path>,
-        air: bool,
-        native_only: bool,
+        options: MeasureOptions<'_>,
     ) -> Result<()> {
+        let MeasureOptions {
+            max_rows,
+            keep,
+            air,
+            native_only,
+        } = options;
         let mut debugger = None;
         for i in requests {
             let i = i?;
@@ -436,10 +447,12 @@ pub fn record(
             &mut next,
             std::iter::once(Ok(i)),
             &mut events,
-            limit,
-            None,
-            false,
-            false,
+            MeasureOptions {
+                max_rows: limit,
+                keep: None,
+                air: false,
+                native_only: false,
+            },
         )?;
         let last = events
             .lines()

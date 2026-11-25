@@ -202,7 +202,9 @@ fn main() -> ExitCode {
             }
             if e.is::<vlean_plan::pipeline::KernelFailure>() && worker {
                 vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
-            } else if e.is::<vlean_cli::StartupError>() {
+            } else if e.is::<vlean_cli::StartupError>()
+                || e.is::<vlean_plan::pipeline::WorkerStartup>()
+            {
                 2.into()
             } else {
                 1.into()

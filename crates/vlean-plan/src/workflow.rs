@@ -208,7 +208,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                 !(pinned && stage == "plan"),
                 "pinned plan is absent or stale"
             );
-            pipeline::scoped(&exe, input, work, stage, 0, budget.memory_mib)?;
+            pipeline::scoped(&exe, input, work, stage, 0, budget.memory_mib, true)?;
             pipeline::publish(&stamp, |w| {
                 Ok(std::io::Write::write_all(w, checksum(&path)?.as_bytes())?)
             })?;
@@ -260,7 +260,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             if p.batches.is_empty() || (!clean && !partial) {
                 return Ok((p, false));
             }
-            if let Err(error) = pipeline::execute_locked(&exe, input, work) {
+            if let Err(error) = pipeline::execute_locked(&exe, input, work, true) {
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
                 };
@@ -271,7 +271,8 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                 if indices.len() == 1 {
                     // A fresh retry of the isolated witness must fail in K too. Signals,
                     // cgroup failures and I/O never qualify as declaration failures.
-                    match pipeline::scoped(&exe, input, work, "kernel", i, budget.memory_mib) {
+                    match pipeline::scoped(&exe, input, work, "kernel", i, budget.memory_mib, true)
+                    {
                         Ok(()) => continue,
                         Err(e) if e.is::<pipeline::KernelFailure>() => {
                             ensure!(
@@ -285,7 +286,15 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                     recovery.isolated.extend(indices);
                 }
                 write(&work.join("recovery.json"), &recovery)?;
-                pipeline::scoped(&exe, input, work, "recover-plan", 0, budget.memory_mib)?;
+                pipeline::scoped(
+                    &exe,
+                    input,
+                    work,
+                    "recover-plan",
+                    0,
+                    budget.memory_mib,
+                    true,
+                )?;
                 pipeline::publish(&work.join("plan.sha256"), |w| {
                     Ok(io::Write::write_all(
                         w,

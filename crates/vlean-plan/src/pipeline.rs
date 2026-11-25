@@ -563,7 +563,7 @@ fn validate_plan(plan: &Plan) -> Result<()> {
 }
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
-    execute_locked(bin, input, run)
+    execute_locked(bin, input, run, false)
 }
 
 /// Only trace construction, proving and native K proof verification can raise this.
@@ -577,6 +577,15 @@ impl std::fmt::Display for KernelFailure {
 impl std::error::Error for KernelFailure {}
 pub const KERNEL_FAILURE_EXIT: u8 = 71;
 
+#[derive(Debug)]
+pub struct WorkerStartup;
+impl std::fmt::Display for WorkerStartup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("could not start systemd-run")
+    }
+}
+impl std::error::Error for WorkerStartup {}
+
 pub(crate) fn scoped(
     bin: &Path,
     input: &Path,
@@ -584,6 +593,7 @@ pub(crate) fn scoped(
     kind: &str,
     i: usize,
     mib: u64,
+    diagnostics: bool,
 ) -> Result<()> {
     let status = Command::new("systemd-run")
         .args([
@@ -600,8 +610,13 @@ pub(crate) fn scoped(
         .arg(run)
         .arg(kind)
         .arg(i.to_string())
-        .stdout(std::process::Stdio::from(std::io::stderr()))
-        .status()?;
+        .stdout(if diagnostics {
+            std::process::Stdio::from(std::io::stderr())
+        } else {
+            std::process::Stdio::inherit()
+        })
+        .status()
+        .wrap_err(WorkerStartup)?;
     if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
         return Err(KernelFailure(i).into());
     }
@@ -609,7 +624,12 @@ pub(crate) fn scoped(
     Ok(())
 }
 
-pub(crate) fn execute_locked(bin: &Path, input: &Path, run: &Path) -> Result<()> {
+pub(crate) fn execute_locked(
+    bin: &Path,
+    input: &Path,
+    run: &Path,
+    diagnostics: bool,
+) -> Result<()> {
     let plan = load(run)?;
     validate_plan(&plan)?;
     let job = |kind: &str, i: usize| {
@@ -624,6 +644,7 @@ pub(crate) fn execute_locked(bin: &Path, input: &Path, run: &Path) -> Result<()>
             } else {
                 10240
             },
+            diagnostics,
         )
     };
     let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
