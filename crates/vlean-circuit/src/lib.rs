@@ -16,7 +16,7 @@ mod witness;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use openvm_poseidon2_air::{Poseidon2Config, Poseidon2SubChip};
 use openvm_stark_backend::{
@@ -33,6 +33,9 @@ use vlean_spike::{
 };
 
 use air::{Bus, Group, Spec};
+
+pub const RANGE16_AIR: usize = 0;
+pub const RANGE12_AIR: usize = 1;
 
 /// Index of each required public-value AIR in the verifying key.
 pub const IMPORTS_AIR: usize = 2;
@@ -134,17 +137,25 @@ impl KernelCircuit {
 
     pub fn airs(&self) -> Vec<AirRef<SC>> {
         let mut airs: Vec<AirRef<SC>> = vec![
-            Arc::new(RangeAir { bits: 16 }),
-            Arc::new(kernel_poseidon2_air(self.poseidon.air.clone())),
+            Arc::new(RangeAir {
+                bits: 16,
+                bus: Bus::Range.index(),
+            }),
+            Arc::new(RangeAir {
+                bits: 12,
+                bus: Bus::Range12.index(),
+            }),
         ];
         airs.extend(self.tables.iter().map(Table::air));
+        airs.push(Arc::new(kernel_poseidon2_air(self.poseidon.air.clone())));
         airs
     }
 
     pub fn air_name(&self, index: usize) -> Option<&str> {
         match index {
-            0 => Some("range16"),
-            1 => Some("poseidon2"),
+            RANGE16_AIR => Some("range16"),
+            RANGE12_AIR => Some("range12"),
+            index if index == self.tables.len() + 2 => Some("poseidon2"),
             index => self.tables.get(index - 2).map(Table::name),
         }
     }
@@ -177,6 +188,22 @@ impl KernelCircuit {
         certificate: &vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        self.traces_from(Cow::Borrowed(certificate), vk)
+    }
+
+    pub fn traces_owned(
+        &self,
+        certificate: vlean_cert::Certificate,
+        vk: &MultiStarkVerifyingKey<SC>,
+    ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        self.traces_from(Cow::Owned(certificate), vk)
+    }
+
+    fn traces_from(
+        &self,
+        certificate: Cow<'_, vlean_cert::Certificate>,
+        vk: &MultiStarkVerifyingKey<SC>,
+    ) -> eyre::Result<vlean_spike::interactions::Traces> {
         certificate.validate_widths()?;
         // A rule the schema marks `reference_only` has no AIR.
         if let Some(row) = certificate.rules.iter().find(|row| {
@@ -189,7 +216,8 @@ impl KernelCircuit {
                 row.rule
             );
         }
-        let (traces, missing) = witness::build(self, certificate, vk)?;
+        let (traces, missing) =
+            witness::build_with_owned(self, certificate.into_owned(), vk, |_, _, _| ())?;
         eyre::ensure!(
             missing.is_empty(),
             "{} lookup messages are missing a provider; first missing bus {:?}",
@@ -205,7 +233,7 @@ impl KernelCircuit {
     ) -> (MultiStarkProvingKey<SC>, MultiStarkVerifyingKey<SC>) {
         let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
         for (index, air) in self.airs().into_iter().enumerate() {
-            if matches!(index, 0 | IMPORTS_AIR | EXPORTS_AIR) {
+            if matches!(index, RANGE16_AIR | RANGE12_AIR | IMPORTS_AIR | EXPORTS_AIR) {
                 builder.add_required_air(air);
             } else {
                 builder.add_air(air);
