@@ -331,7 +331,7 @@ fn generated_key_inventory_matches_section_10_10() {
         (44, 17, 84),
         (301, 2, 282),
         (38, 6, 22),
-        (57, 78, 100),
+        (57, 78, 101),
         (8, 4, 18),
         (2, 1, 3),
         (26, 19, 19),
@@ -393,6 +393,6 @@ fn generated_key_inventory_matches_section_10_10() {
             }
         }
     }
-    assert_eq!(total, (1992, 637, 2667));
+    assert_eq!(total, (1992, 637, 2668));
     assert!(link.soundness_bits >= 100.);
 }

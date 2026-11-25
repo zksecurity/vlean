@@ -6600,8 +6600,11 @@ levels follow. [Per-AIR key and security record](docs/reports/g3-keys.json).
 **Phase D kernel key regeneration.** The preceding G3 table is the baseline at
 398f744. Range12 adds one required AIR and one bus. Changes to the kernel
 constraints, slots, widths and AIR registration order change both K pins.
-L embeds the revised K verifier. Its cached trace and verifier constraints
-change, including the K AIR inventory. J0 and J carry the child identities
+L embeds the revised K verifier. Its cached trace changes. Its stock
+ProofShapeAir (index 19) enforces presence for each required child AIR. Range12
+adds one such equation: its 57 columns and 78 slots now have 101 equations,
+up from 100. L totals 1,992 columns, 637 slots and 2,668 scalar constraints,
+up from 2,667. Its own cached expression count is 25,168, down from 25,179. J0 and J carry the child identities
 in checked metadata and regenerate the same pin pairs. The table gives the
 new values from the production key generators.
 
