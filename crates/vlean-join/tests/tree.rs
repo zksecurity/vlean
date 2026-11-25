@@ -156,7 +156,6 @@ fn closed_init_tree() -> Result<()> {
     let mut rfl_proof = None;
     for (i, c) in checked.iter().enumerate() {
         let mut openings = vec![];
-        // Locate each import in the accumulated exports of earlier batches.
         let mut located = vec![];
         for needed in &c.imports {
             let pair = checked[..i]
