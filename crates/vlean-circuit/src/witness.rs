@@ -91,6 +91,7 @@ impl Set {
 
 #[derive(Default)]
 struct Witness {
+    name_parts: FxHashMap<(Digest, u64, vlean_cert::NameComponent, bool), Digest>,
     rows: BTreeMap<String, Vec<Inputs>>,
     records: Records,
     public: BTreeMap<String, Vec<F>>,

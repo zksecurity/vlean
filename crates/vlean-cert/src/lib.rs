@@ -256,7 +256,7 @@ pub enum SlotRole {
     Imported,
     Admitted { rank: u64 },
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NameComponent {
     Str(String),

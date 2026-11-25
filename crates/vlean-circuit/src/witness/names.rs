@@ -17,6 +17,10 @@ impl Witness {
         part: &NameComponent,
         suffix: bool,
     ) -> Result<Digest> {
+        let key = (parent, depth, part.clone(), suffix);
+        if let Some(&digest) = self.name_parts.get(&key) {
+            return Ok(digest);
+        }
         let mut previous = parent;
         let (tag, words) = match part {
             NameComponent::Str(s) => (hash::tag::NAME_STR, hash::code_points(s)),
@@ -71,6 +75,7 @@ impl Witness {
             }
             offset = end;
         }
+        self.name_parts.insert(key, previous);
         Ok(previous)
     }
 }
