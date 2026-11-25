@@ -135,7 +135,7 @@ impl Document {
         &self.records
     }
     pub fn read(mut input: impl BufRead) -> Result<Self> {
-        Self::parse(&mut input, true)
+        Self::parse(&mut input)
     }
     /// Read the layout, checking proof framing without materializing backend proof bytes.
     fn read_initial(mut input: impl BufRead + Seek) -> Result<Self> {
@@ -196,7 +196,7 @@ impl Document {
         );
         Ok(doc)
     }
-    fn parse(input: &mut impl BufRead, check_paths: bool) -> Result<Self> {
+    fn parse(input: &mut impl BufRead) -> Result<Self> {
         let mut records = Vec::new();
         let mut line = String::new();
         loop {
@@ -204,8 +204,16 @@ impl Document {
             if input.read_line(&mut line)? == 0 {
                 break;
             }
-            ensure!(line.ends_with('\n'), "missing LF");
-            ensure!(!line.ends_with("\r\n"), "unexpected CR before LF");
+            ensure!(
+                line.ends_with('\n'),
+                "line {}: missing LF",
+                records.len() + 1
+            );
+            ensure!(
+                !line.ends_with("\r\n"),
+                "line {}: unexpected CR before LF",
+                records.len() + 1
+            );
             let record = (|| -> Result<_> {
                 serde_json::from_str::<crate::json::UniqueFields>(&line)?;
                 Ok(serde_json::from_str::<Record>(&line)?)
@@ -213,12 +221,9 @@ impl Document {
             .wrap_err_with(|| format!("invalid record on line {}", records.len() + 1))?;
             records.push(record)
         }
-        Self::validate(records, check_paths)
+        Self::from_records(records)
     }
     pub fn from_records(records: Vec<Record>) -> Result<Self> {
-        Self::validate(records, true)
-    }
-    fn validate(records: Vec<Record>, check_paths: bool) -> Result<Self> {
         let Some(Record::Header {
             format,
             version: 1,
@@ -228,9 +233,12 @@ impl Document {
             after,
         }) = records.first()
         else {
-            bail!("missing or unsupported vlean header")
+            bail!("line 1: missing or unsupported vlean header")
         };
-        ensure!(format == "vlean", "unknown format");
+        ensure!(
+            format == "vlean",
+            "line 1: expected vlean format, found {format:?}"
+        );
         let (mut layout, mut stack) = (Layout::default(), Vec::new());
         let mut proof = None;
         let mut sets = vec![];
@@ -274,9 +282,7 @@ impl Document {
                         let set_hash = hashes.get(*set).ok_or_eyre("undefined set")?;
                         used.insert(*set);
                         let core = h::core(&address.digest(), &info.digest(), set_hash);
-                        if !is_open || check_paths {
-                            check_entry(rec, decl, *address, *info, core, *after)?
-                        }
+                        check_entry(rec, decl, *address, *info, core, *after)?;
                         if is_open {
                             openings += 1
                         } else {
@@ -315,24 +321,38 @@ impl Document {
         if let Some(id) = (0..sets.len()).find(|id| !used.contains(id)) {
             bail!("unused set {id} on line {}", sets[id] + 1);
         }
-        ensure!(proof.is_some() == (*kind != Kind::List), "missing proof");
+        ensure!(
+            proof.is_some() == (*kind != Kind::List),
+            "end of file after line {}: missing proof",
+            records.len()
+        );
         match kind {
-            Kind::Claim => ensure!(openings > 0, "empty claim"),
+            Kind::Claim => ensure!(openings > 0, "line 1: expected at least one opening"),
             _ => {
                 let root = if *kind == Kind::List {
-                    ensure!(*before == Hex::empty(), "list must start at E");
+                    ensure!(
+                        *before == Hex::empty(),
+                        "line 1: list must start at {}, found {before}",
+                        Hex::empty()
+                    );
                     layout.canonical(&stack)
                 } else {
                     ensure!(
                         stack.len() == 1 && !layout.leaves.is_empty(),
-                        "incomplete publication"
+                        "end of layout at line {}: expected one tree with local leaves, found {} stack items and {} local leaves",records.len(),stack.len(),layout.leaves.len()
                     );
                     stack[0]
                 };
                 if let Some(id) = layout.base {
                     ensure!(
                         matches!(layout.nodes[id].parent, Some((parent,(0,_))) if parent==root),
-                        "base must be left child of root"
+                        "line {}: base {} must be left child of root",
+                        records
+                            .iter()
+                            .position(|r| matches!(r, Record::Base { .. }))
+                            .unwrap()
+                            + 1,
+                        layout.nodes[id].hash
                     )
                 }
                 ensure!(

@@ -42,8 +42,13 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         ))
         .wrap_err(StartupError);
     }
-    let exporter =
-        PathBuf::from(std::str::from_utf8(&prefix.stdout)?.trim_end()).join("bin/leanexport");
+    let toolchain = PathBuf::from(
+        std::str::from_utf8(&prefix.stdout)
+            .wrap_err(StartupError)?
+            .trim_end(),
+    );
+    let exporter = toolchain.join("bin/leanexport");
+    eprintln!("Lean toolchain {toolchain:?}, exporter {exporter:?}");
     // Check the selected executable before starting Lake, which otherwise reports
     // a missing bundled tool in exactly the same way as a failed export.
     use std::os::unix::fs::PermissionsExt;
@@ -54,11 +59,6 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
     if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
         return Err(eyre::eyre!("{} is not executable", exporter.display())).wrap_err(StartupError);
     }
-    eprintln!(
-        "Lean toolchain {:?}, exporter {:?}",
-        exporter.parent().and_then(Path::parent),
-        exporter
-    );
     let build = lake()
         .arg("build")
         .arg(format!("+{}", module.spelling()))

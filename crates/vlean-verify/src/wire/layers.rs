@@ -109,7 +109,7 @@ impl<'a> LayerChain<'a> {
         mut visit: impl FnMut(&str, Hex, Hex, &Declaration, &[Hex]) -> Result<()>,
     ) -> Result<()> {
         while self.extend()? {}
-        for (_, d) in self.layers.into_iter().rev() {
+        for (path, d) in self.layers.into_iter().rev() {
             for &(idx, ..) in &d.layout.leaves {
                 let Record::Leaf {
                     name,
@@ -121,7 +121,8 @@ impl<'a> LayerChain<'a> {
                 else {
                     unreachable!()
                 };
-                visit(name, *address, *info, decl, d.axioms(*set))?;
+                visit(name, *address, *info, decl, d.axioms(*set))
+                    .wrap_err_with(|| format!("{path:?} line {}", idx + 1))?;
             }
         }
         Ok(())
@@ -384,23 +385,10 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     let mut proven = Vec::new();
     for rec in &claim.records {
         if let Record::Opening {
-            address,
-            info,
-            decl,
-            set,
-            ..
+            address, info, set, ..
         } = rec
         {
             let axioms = claim.axioms(*set);
-            let set_hash = h::axiom_set(&axioms.iter().map(|x| x.digest()).collect::<Vec<_>>())?;
-            check_entry(
-                rec,
-                decl,
-                *address,
-                *info,
-                h::core(&address.digest(), &info.digest(), &set_hash),
-                claim.after,
-            )?;
             ensure!(
                 allowed
                     .as_ref()

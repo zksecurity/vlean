@@ -22,9 +22,11 @@ use vlean_join::{prehashed::Assumption, Before, Mode, Vk};
 use vlean_spike::{Engine, F, SC};
 
 pub(crate) fn load(run: &Path) -> Result<Plan> {
-    Ok(serde_json::from_reader(BufReader::new(File::open(
-        run.join("plan.json"),
-    )?))?)
+    let path = run.join("plan.json");
+    serde_json::from_reader(BufReader::new(
+        File::open(&path).wrap_err_with(|| format!("open {path:?}"))?,
+    ))
+    .wrap_err_with(|| format!("read {path:?}"))
 }
 fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
     let b = &plan.batches[i];
@@ -74,18 +76,27 @@ pub(crate) fn publish(
     dest: &Path,
     f: impl FnOnce(&mut BufWriter<File>) -> Result<()>,
 ) -> Result<()> {
-    fs::create_dir_all(dest.parent().unwrap())?;
-    let tmp = dest.with_extension(format!("partial-{}", std::process::id()));
-    let mut w = BufWriter::new(File::create(&tmp)?);
-    f(&mut w)?;
-    w.flush()?;
+    fs::create_dir_all(dest.parent().unwrap())
+        .wrap_err_with(|| format!("create parent of {dest:?}"))?;
+    // Keep retries independent of abandoned temporary files.
+    let mut seq = 0;
+    let (tmp, file) = loop {
+        let tmp = dest.with_extension(format!("partial-{}-{seq}", std::process::id()));
+        match File::create_new(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => seq += 1,
+            Err(e) => return Err(e).wrap_err_with(|| format!("stage {dest:?}")),
+        }
+    };
+    let mut w = BufWriter::new(file);
+    f(&mut w).wrap_err_with(|| format!("write {dest:?}"))?;
+    w.flush().wrap_err_with(|| format!("flush {tmp:?}"))?;
     drop(w);
-    fs::rename(tmp, dest)?;
-    Ok(())
+    fs::rename(&tmp, dest).wrap_err_with(|| format!("publish {dest:?}"))
 }
 fn read_cert(path: &Path) -> Result<Certificate> {
     Ok(Certificate::read(
-        BufReader::new(File::open(path)?),
+        BufReader::new(File::open(path).wrap_err_with(|| format!("open {path:?}"))?),
         Format::Bincode,
         1 << 30,
     )?)
@@ -125,7 +136,10 @@ fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
     Ok(())
 }
 pub(crate) fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
-    Ok(Proof::decode_from_bytes_using_vk(&vk.inner, &fs::read(p)?)?)
+    Ok(Proof::decode_from_bytes_using_vk(
+        &vk.inner,
+        &fs::read(p).wrap_err_with(|| format!("read {p:?}"))?,
+    )?)
 }
 fn ensure_proof(
     dest: &Path,

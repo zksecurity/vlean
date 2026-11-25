@@ -683,9 +683,29 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
         "-o",
         "unused",
     ];
-    assert!(invoke_output(dir, &args, 1)?
-        .1
-        .contains("ambiguous selector"));
+    let ambiguity = invoke_output(dir, &args, 1)?.1;
+    assert!(ambiguity.contains("ambiguous selector") && ambiguity.matches("core=").count() == 2);
+    let missing = format!("address={}", Hex::empty());
+    assert!(invoke_output(
+        dir,
+        &["open", "phase-a.vlean", &missing, "-o", "missing.vclaim"],
+        1
+    )?
+    .1
+    .contains(&missing));
+    assert!(invoke_output(
+        dir,
+        &[
+            "open",
+            "phase-a.vlean",
+            "useAxiom",
+            "-o",
+            "not-a-directory/no.vclaim"
+        ],
+        1
+    )?
+    .1
+    .contains("not-a-directory/no.vclaim"));
     let mut shadow = rows(&dir.join("extension.vlean"))?;
     for r in &mut shadow {
         if r["k"] == "leaf" {
@@ -755,6 +775,15 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
 #[test]
 fn hash_export() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+    let syntax = invoke(&dir, &["hash", "--help"], 0)?;
+    assert!(syntax.contains("-- NAME") && syntax.contains("«a.b»"));
+    let project = invoke_output(
+        &dir,
+        &["hash", "X", "--module", "M", "--project", "does-not-exist"],
+        2,
+    )?
+    .1;
+    assert!(project.contains("does-not-exist") && project.contains("build the project once"));
     for (name, address) in [
         (
             "baseP",
@@ -802,6 +831,13 @@ fn hash_module() -> Result<()> {
         let result = invoke(&dir, &["hash", name, "--module", "Challenge", "--json"], 0)?;
         assert_eq!(serde_json::from_str::<Value>(&result)?["kind"], "axiom");
     }
+    let trace = invoke_output(
+        &dir,
+        &["hash", "Example.answer", "--module", "Challenge"],
+        0,
+    )?
+    .1;
+    assert!(trace.contains("Lean toolchain") && trace.contains("bin/leanexport"));
     let challenge = hash("Challenge")?;
     let solution = hash("Solution")?;
     let both = vlean_cli::export_module(
@@ -989,6 +1025,10 @@ esac
     )?;
     fs::set_permissions(&lake, fs::Permissions::from_mode(0o755))?;
     test_module(2)?; // Lake succeeded but its toolchain has no exporter.
+    let valid_lake = fs::read(&lake)?;
+    fs::write(&lake, "#!/bin/sh\nexit 1\n")?;
+    test_module(2)?; // lake env cannot locate the toolchain.
+    fs::write(&lake, valid_lake)?;
     fs::create_dir(dir.join("bin"))?;
     fs::write(dir.join("bin/leanexport"), "#!/bin/sh\nexit 1\n")?;
     fs::set_permissions(
