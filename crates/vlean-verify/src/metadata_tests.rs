@@ -199,3 +199,93 @@ fn readers_erase_metadata_at_the_root_of_a_theorem_proof() {
     };
     assert_eq!(read(plain), read(&wrapped));
 }
+
+fn accepted_by_readers(source: &str) {
+    vlean_import::Import::new()
+        .read(Cursor::new(source))
+        .unwrap();
+    vlean_trace::env::load(Cursor::new(source)).unwrap();
+    Export::read(Cursor::new(source)).unwrap();
+}
+
+#[test]
+fn readers_require_one_record_and_strict_table_predecessors() {
+    let control = r#"{"meta":{"format":{"version":"3.1.0"}}}
+{"in":4,"str":{"pre":0,"str":"A"}}
+{"il":4,"succ":0}
+{"ie":4,"sort":4}
+{"axiom":{"name":4,"levelParams":[],"type":4,"isUnsafe":false}}"#;
+    accepted_by_readers(control);
+    for (extra, reason) in [
+        (r#"{"axiom":{},"inductive":{}}"#, "ambiguous export record"),
+        (
+            r#"{"in":4,"str":{"pre":0,"str":"B"}}"#,
+            "duplicate name index",
+        ),
+        (r#"{"in":3,"str":{"pre":4,"str":"B"}}"#, "name prefix order"),
+        (r#"{"il":4,"succ":0}"#, "duplicate level index"),
+        (r#"{"il":5,"succ":5}"#, "level order"),
+        (r#"{"il":3,"max":[0,4]}"#, "level order"),
+        (r#"{"il":6,"imax":[0,5]}"#, "level order"),
+        (r#"{"ie":4,"sort":0}"#, "duplicate expression index"),
+        (r#"{"ie":3,"app":{"fn":4,"arg":4}}"#, "expression order"),
+    ] {
+        refused_by_readers(&format!("{control}\n{extra}"), reason);
+    }
+}
+
+#[test]
+fn readers_check_constructor_membership_field_counts_and_recursor_names() {
+    let rows: Vec<Value> = SOURCE
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    accepted_by_readers(SOURCE);
+    let index = rows
+        .iter()
+        .position(|r| r.pointer("/inductive/ctors/1").is_some())
+        .unwrap();
+    let block = &rows[index]["inductive"];
+    let listed = &block["types"][0]["ctors"];
+    let mut reversed = listed.as_array().unwrap().clone();
+    reversed.reverse();
+    for (path, value, reason) in [
+        ("/ctors/0/induct", json!(0), "constructor owner or index"),
+        ("/ctors/0/cidx", json!(1), "constructor owner or index"),
+        (
+            "/types/0/ctors",
+            json!(reversed),
+            "constructor owner or index",
+        ),
+        (
+            "/types/0/ctors",
+            json!([listed[0], listed[0]]),
+            "duplicate constructor membership",
+        ),
+        (
+            "/types/0/ctors",
+            json!([listed[0]]),
+            "constructor owner or index",
+        ),
+        (
+            "/ctors",
+            json!([block["ctors"][0]]),
+            "missing constructor record",
+        ),
+        (
+            "/ctors/0/numFields",
+            json!(99),
+            "constructor rule field count",
+        ),
+        ("/recs/0/name", json!(0), "unexpected recursor name"),
+    ] {
+        let mut changed = rows.clone();
+        *changed[index]["inductive"].pointer_mut(path).unwrap() = value;
+        let source = changed
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        refused_by_readers(&source, reason);
+    }
+}

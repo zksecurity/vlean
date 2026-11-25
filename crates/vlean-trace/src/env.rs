@@ -407,7 +407,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             }
         }
     }
-    metadata.finish()?;
+    // An empty stream constructs the empty kernel environment.
     let mut env = Env {
         store,
         consts: HashMap::new(),

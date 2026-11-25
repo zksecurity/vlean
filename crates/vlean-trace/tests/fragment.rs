@@ -621,6 +621,7 @@ fn literal_expansion_and_nat_offset_comparison_counters_follow_execution() {
 fn cli_writes_deterministic_report_and_keeps_kernel_failure_exit_status() {
     let path = std::env::temp_dir().join(format!("vlean-fragment-{}.json", std::process::id()));
     let fixture=concat!(
+        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
         "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"P\"}}\n",
         "{\"in\":2,\"str\":{\"pre\":0,\"str\":\"bad\"}}\n",
         "{\"il\":1,\"succ\":0}\n",

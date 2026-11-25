@@ -424,7 +424,7 @@ pub fn cases() -> Vec<Case> {
             name: "duplicate_constructor_names",
             declaration: "inductive Bad : Type | mk : Bad | mk : Bad → Bad",
             violates: "fresh member names (`add_inductive`, `environment::check_name`)",
-            control: Some("already declared"),
+            control: Some("duplicate declaration name"),
             skip: &[FreshNames],
             build: |skip| {
                 build(

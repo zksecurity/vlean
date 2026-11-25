@@ -70,7 +70,7 @@ const OUTCOMES: &[(&str, Outcome)] = &[
     ("constructor_parameters_disagree", DEFEQ),
     (
         "duplicate_constructor_names",
-        NotGenerable("inconsistent constructor parent"),
+        NotGenerable("duplicate declaration name"),
     ),
     ("prop_two_constructors_large_elimination", ELIMINATION),
     ("prop_data_field_large_elimination", ELIMINATION),
