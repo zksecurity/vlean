@@ -1202,14 +1202,25 @@ impl Witness {
         let h = height(rows.len());
         let mut values = Vec::with_capacity(spec.width() * h);
         let empty = Inputs::default();
-        for i in 0..h {
+        for (i, row) in rows.iter().enumerate() {
             values.extend(spec.witness(
-                rows.get(i).unwrap_or(&empty),
+                row,
                 rows.get(i + 1).unwrap_or(&empty),
                 &self.records,
                 &public_values,
                 i + 1 == h,
             ));
+        }
+        if rows.len() < h {
+            let padding = |last| spec.witness(&empty, &empty, &self.records, &public_values, last);
+            let regular = h - rows.len() - 1;
+            if regular > 0 {
+                let row = padding(false);
+                for _ in 0..regular {
+                    values.extend_from_slice(&row);
+                }
+            }
+            values.extend(padding(true));
         }
         Some(Trace {
             matrix: RowMajorMatrix::new(values, spec.width()),
