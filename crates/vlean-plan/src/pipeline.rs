@@ -514,7 +514,11 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
 }
 pub(crate) fn lock_run(run: &Path) -> Result<File> {
     fs::create_dir_all(run)?;
-    let lock = File::create(run.join("run.lock"))?;
+    let lock = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(run.join("run.lock"))?;
     lock.try_lock().wrap_err("run already active")?;
     Ok(lock)
 }

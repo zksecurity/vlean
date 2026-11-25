@@ -165,6 +165,51 @@ pub struct Request<'a> {
     pub output: Option<&'a Path>,
     pub partial: bool,
 }
+// A publication may live alongside the work files, but cannot itself be an
+// intermediate that is replaced before the requested proof succeeds.
+fn check_output(work: &Path, out: &Path) -> Result<()> {
+    let directory = out
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let path = directory.canonicalize()?.join(
+        out.file_name()
+            .ok_or_else(|| eyre::eyre!("missing publication filename"))?,
+    );
+    if let Ok(relative) = path.strip_prefix(work.canonicalize()?) {
+        let first = relative.iter().next().and_then(|c| c.to_str());
+        ensure!(
+            !matches!(
+                first,
+                Some(
+                    "after.vlist"
+                        | "previous-after.vlist"
+                        | "run.lock"
+                        | "binding.json"
+                        | "export.ndjson"
+                        | "initial.vlist"
+                        | "records.ndjson"
+                        | "units.ndjson"
+                        | "record.sha256"
+                        | "record.previous"
+                        | "plan.json"
+                        | "plan.sha256"
+                        | "plan.previous"
+                        | "manifest.json"
+                        | "recovery.json"
+                        | "final.proof"
+                        | "certificates"
+                        | "kernel"
+                        | "links"
+                        | "joins"
+                        | "pieces"
+                )
+            ),
+            "publication output conflicts with a work artifact"
+        );
+    }
+    Ok(())
+}
 /// Return the completed plan and whether the requested operation succeeded.
 pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     let Request {
@@ -177,6 +222,10 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         partial,
     } = req;
     budget.validate()?;
+    fs::create_dir_all(work)?;
+    if let Some(out) = output {
+        check_output(work, out)?;
+    }
     let _lock = pipeline::lock_run(work)?;
     let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let base = match initial {

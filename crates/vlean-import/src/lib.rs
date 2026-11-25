@@ -1241,6 +1241,11 @@ impl Import {
                     self.by_name.remove(&member.name);
                 }
                 self.blocks.pop();
+                // Digests computed while these temporary addresses were visible
+                // must not resolve a later reference to the refused block.
+                self.plain_digest.clear();
+                self.ctx_digest.clear();
+                self.expr_axioms.fill(u32::MAX);
                 self.skipped.units.push((
                     d.names(),
                     format!("unaddressable dependency {}", self.name_string(n)),
