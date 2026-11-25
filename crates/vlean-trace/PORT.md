@@ -24,7 +24,8 @@ operations outside the base catalogue.
 
 The loader sizes some tables by the greatest export ID, so a sufficiently sparse ID can cause
 allocation failure. The loader handles names and universe levels iteratively. The checker runs in
-`vlean`'s producer commands on a 128 MiB stack. Genuine lean4export output for Init is far from the allocation limit.
+`vlean`'s producer commands on a 128 MiB stack. Genuine lean4export output for Init is far from the
+allocation limit.
 
 ## Deviations
 

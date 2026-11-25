@@ -485,8 +485,8 @@ mod tests {
         assert!(scan.decls.is_empty());
         assert!(scan.expected.is_empty());
 
-        // The port reads every constructor record. The importer lists only the
-        // constructors named by the inductive type. Intake refuses the unlisted one.
+        // An unlisted constructor fails export intake, which this asserts. The
+        // recorder's member check remains as a guard that intake makes unreachable.
         mark(&mut block, false);
         let mut extra = block["inductive"]["ctors"][0].clone();
         extra["name"] = json!(extra_name);
