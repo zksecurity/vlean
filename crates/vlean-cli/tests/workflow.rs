@@ -149,13 +149,13 @@ fn arguments() -> Result<()> {
         assert!(invoke_output(&dir, &args, 2)?.1.contains("is input"));
         assert_eq!(fs::read(dir.join("source"))?, b"keep");
     }
-    for path in ["", "trailing/"] {
-        assert!(
-            invoke_output(&dir, &["open", "source", "x", "-o", path], 2)?
-                .1
-                .contains("output file")
-        );
-    }
+    // clap rejects an empty option value; directory syntax reaches preflight.
+    invoke_output(&dir, &["open", "source", "x", "-o", ""], 2)?;
+    assert!(
+        invoke_output(&dir, &["open", "source", "x", "-o", "trailing/"], 2)?
+            .1
+            .contains("output file")
+    );
     assert!(!invoke(Path::new("."), &["--help"], 0)?.contains("worker"));
     Ok(())
 }
