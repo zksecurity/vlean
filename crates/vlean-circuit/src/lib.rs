@@ -1,5 +1,5 @@
-//! The naive kernel circuit. A proof states that the exported cores
-//! are valid conditional on the imported cores.
+//! The kernel circuit. A proof states that the exported cores are valid conditional on the
+//! imported cores.
 mod air;
 mod axiom;
 mod boundary;
@@ -182,9 +182,7 @@ impl KernelCircuit {
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
         certificate.validate_widths()?;
-        // A rule the schema marks `reference_only` has no AIR. The mechanism is kept for rules
-        // that the reference checker replays before their circuit exists; since the nested seal
-        // has AIRs no catalogue rule is reference-only (a test in `vlean-cert` checks this).
+        // A rule the schema marks `reference_only` has no AIR.
         if let Some(row) = certificate.rules.iter().find(|row| {
             vlean_cert::schema::catalog()
                 .rule(&row.rule)

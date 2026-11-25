@@ -42,7 +42,7 @@ struct Scoped {
     target: E,
 }
 
-/// Where a rewritten constraint comes from. Only tests read it; `eval` treats all alike.
+/// Where a rewritten constraint comes from. Only tests read it.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(not(test), allow(dead_code))]
 enum Origin {
@@ -568,7 +568,6 @@ pub(crate) enum Label {
 
 #[cfg(test)]
 impl Label {
-    /// The member whose own (rewritten) constraint this is, if any.
     pub fn member_constraint(&self) -> Option<usize> {
         match *self {
             Label::Member { member, .. }
@@ -637,7 +636,6 @@ impl Group {
         out
     }
 
-    /// The constraints that fail on `row`, in the order of `labels`.
     pub fn failures(&self, row: &[F]) -> Vec<Label> {
         self.labels()
             .into_iter()
@@ -702,12 +700,10 @@ impl Group {
             .collect()
     }
 
-    /// Group column of each column of member `i`.
     pub fn member_columns(&self, i: usize) -> &[usize] {
         &self.layouts[i].columns
     }
 
-    /// The dedicated multiplicity columns of member `i`.
     pub fn multiplicity_columns(&self, i: usize) -> Vec<usize> {
         self.multiplicities
             .iter()
@@ -783,7 +779,6 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for Group {
         for &(i, m) in &self.multiplicities {
             builder.assert_zero((AB::Expr::ONE - sel(i)) * local[m].into());
         }
-        // Member constraints, each scoped by its member's selector.
         for c in &self.constraints {
             builder.assert_zero(
                 sel(c.member) * eval(&c.gate) * (eval(&c.left) * eval(&c.right) - eval(&c.target)),
