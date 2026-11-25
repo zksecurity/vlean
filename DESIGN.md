@@ -872,9 +872,8 @@ non-zero multiplicity, and by condition 3 it is valid.
 The backend documentation lists "single lookup table" as a soundness assumption to be checked by
 inspecting the verifying key. vlean departs from it deliberately, and this section should be
 reviewed as such. The argument proves membership in the union of the provider tables, which is
-exactly what derivation checking needs. The stack spike exercised it (section 10.3, item 1): two store
-AIRs on one store bus and two rule AIRs on one judgment bus prove and verify natively and through
-the recursive verifier, and a circular derivation is rejected only because of the rank check.
+exactly what derivation checking needs. It says nothing about order: a circular derivation is
+rejected only by the rank check of section 8.3.
 
 ### 8.3 Well-foundedness
 
@@ -899,10 +898,10 @@ Ranks are prover-chosen field elements, range-checked to a fixed bit width, and 
 range-checking the difference. Both checks are needed on every provider row: the row that provides
 a judgment fact range-checks the fact's own rank, so that every rank on a judgment bus is a small
 integer. Checking only the gaps to the premises is unsound: a cycle of about p / 2^w rows whose
-gaps, each below 2^w, sum to p balances the bus and proves any fact. The stack spike's first
-version had this bug; an external review found it (section 10.3, item 1). They are part of the fact's message. Ranks and admission ranks
-share one scale. Rank 0 is reserved for imports. With section 8.14 it can provide an imported
-judgment as well as a declaration interface. Every locally derived judgment has rank at least 1. The bit width is a parameter (Appendix E).
+gaps, each below 2^w, sum to p balances the bus and proves any fact. Ranks are part of the fact's
+message. Ranks and admission ranks share one scale. Rank 0 is reserved for imports, of declaration
+interfaces and of judgments (section 8.14). Every locally derived judgment has rank at least 1.
+The bit width is a parameter (Appendix E).
 
 Digest facts are the one family with no enforced order across declarations: the digest of a
 constant node needs the address of its slot, which needs the digest of that declaration's type. No
@@ -946,11 +945,8 @@ needs care:
 | Axiom set | an identifier bound to a digest, and optionally to the sorted list of axiom addresses behind it |
 | Constant slots | the declarations the batch imports or admits. A constant node refers to a slot, never directly to an address |
 
-The A4 expression bus message is `(id, kind, f1, f2, f3, lbr, fvb, lpb, ax)`. Arrays are
-snoc cells with their prefix, entry, length, and attributes. Section 11.10 records the base
-calculus store and hashing layouts.
-
-Each expression row also carries four attributes computed from its children:
+Arrays are snoc cells with their prefix, entry, length, and attributes. Each expression row also
+carries four attributes computed from its children:
 
 | Attribute | Meaning | Use |
 |---|---|---|
@@ -965,8 +961,7 @@ The first three are maxima of the children's values and cost one range check eac
 Composite expression rows look up the exact union, with three operand positions to cover
 `let`. The union AIR uses equal digests and the empty digest to discharge the corresponding
 inclusions directly. Other inclusions use authenticated prefix and membership facts for opened
-sets. Imported sets can stay unopened wherever the digest checks suffice. Section 11.10
-describes the base-calculus union constraints.
+sets. Imported sets can stay unopened wherever the digest checks suffice.
 
 ### 8.5 Binders and free variables
 
@@ -1008,9 +1003,6 @@ ordered by identifier, so they need no rank.
 | `OpenTele` | a relation that opens a Pi telescope prefix against an array of fresh or shared locals, relative to an inductive block (rule catalog section 3.9). Closing is `ClosePi` and `CloseLam`. |
 | `Occurs(e, block) = bit` | 1 if a constant node for one of the block's inductive slots occurs in e, otherwise 0. A total function: both values are certified. |
 | `Digest(e) = digest` | the content digest of section 6.2. `DigestIn(e, block) = digest` is the block-relative variant of section 6.3. It equals `Digest(e)` when `Occurs(e, block)` is 0. |
-
-The array conventions (entry j for bound variable k + j, innermost first) are the working choice.
-Rule catalog v0 may change them, in this one place.
 
 Each has a shortcut rule driven by an attribute: `Inst` returns e unchanged when `lbr(e)` is at
 most k, `Abs` when `fvb(e)` is at most d, `LInst` when `lpb(e)` is zero. These correspond to the
@@ -1117,18 +1109,6 @@ defeq-irrel     Infer(a, P), Infer(P, S), Red(S, sort 0), Infer(b, Q), DefEq(P, 
 Premises of the form "Red(T, P)" and "DefEq(A', A)" are optional: when the two identifiers are
 already equal the rule skips the lookup.
 
-The full catalog covers, by group:
-
-- typing: free variables, sorts, constants, application, lambda, pi, let, projection, literals;
-  each in a checking and an inferring variant
-- reduction: beta, delta, zeta, projection of a constructor, recursor on a constructor (iota),
-  K-like reduction for `Eq`-like inductives, structure eta on a recursor's major premise, quotient
-  lift and induction, literal operations, literal to constructor conversion
-- definitional equality: reflexivity, symmetry, reduction on either side, congruence for each node
-  kind, sorts and constants up to level equality, eta, proof irrelevance, structure eta, unit-like
-  types, literal offsets
-- levels: the order on `zero`, `succ`, `max`, `imax`, and case splitting on a parameter
-
 ### 8.8 Admitting declarations
 
 **Slots and constant facts.** A slot is a per-batch handle for one declaration. Everything a rule
@@ -1160,7 +1140,7 @@ One rule group per kind:
 | axiom | the declared type t is closed (`lbr` and `fvb` zero), uses only declared universe parameters (`lpb` at most u), and is a type: `Check(t, S)` and `Red(S, sort l)` for some level l |
 | definition, opaque | as axiom; the value is closed and checks at a type definitionally equal to the declared type |
 | theorem | as definition; in addition the declared type is a proposition: the S above reduces to `sort 0` |
-| quotient | `Eq` has the expected shape; the AIR pins the four type digests computed from the fixed kernel templates in `vlean-hash/src/quotient.rs` |
+| quotient | `Eq` has the expected shape; the AIR pins the four type digests computed from the fixed kernel templates |
 | inductive block | section 8.9; the stages are separate rows at increasing ranks, each providing the constant facts that become available at that stage |
 
 ### 8.9 Inductive types
@@ -1253,20 +1233,11 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   String expansion adds `List.nil`, `List.cons`, `Char`, `Char.ofNat` and `String.ofList`.
   Each arithmetic rule looks up its slot with eight constant address limbs.
   The verifying key binds these identities by construction (decision 22).
-  The importer rederives them from the pinned Lean v4.36.0 exports in
-  `crates/vlean-import/tests/pinned_addresses.rs`. The reference-checker test
-  `primitive_addresses` exercises each primitive rule. The circuit crate's `primitive_pins` tests exercise
-  both checkers on the original 20 substituted addresses. The test
-  `string_primitives_require_their_own_imported_addresses` substitutes all five additional pins. For each binary rule the
-  two operations agree on the selected operands. For literal types and
-  constructors the tests substitute the other type or constructor and
-  supply its genuine constant-type premise. Each certificate fails replay
-  at the pin and leaves only the address bus unbalanced in K.
+  The importer's tests rederive them from the pinned Lean v4.36.0 exports.
 
 The quotient rules bind five additional constant identities, the address of
 the canonical Eq block member and the four addresses derived from its quotient
-package. Together with the 25 primitives, these give 30 key-bound addresses. The importer test derives all five from
-the pinned export and checks each member's info digest.
+package. Together with the 25 primitives, these give 30 key-bound addresses.
 
 ### 8.11 Batch boundary and public values
 
@@ -1277,9 +1248,8 @@ expression through a `Digest` fact only where the batch needs the expression: th
 used, a definition's value only if the batch unfolds it, a recursor's rules only if the batch
 reduces with them.
 
-The import list is complete by construction, without relying on a bus. (In the spike an invalid
-row passes the accumulator through unchanged, so valid rows need not come first; section 10.3,
-item 2.) The rows form a chain: a
+The import list is complete by construction, without relying on a bus. (An invalid row passes
+the accumulator through unchanged, so valid rows need not come first.) The rows form a chain: a
 running hash absorbs the core of each valid row, the step is a transition constraint between
 consecutive rows, and the value on the last row is the AIR's public value
 `imports`. A row can provide constant facts only if it is valid, and a valid row is always
@@ -1315,18 +1285,7 @@ a finite derivation of each admission, with local slot witnesses as in
 §8.14.3. The induction there gives declaration validity. K's statement has
 no tree positions.
 
-### 8.12 AIR inventory and budget
-
-| Group | AIRs (approximate) |
-|---|---|
-| Stores: expression (3), level, arrays (2), Nat, String, axiom set | 9 |
-| Hashing: expression, level, array, and literal digests; Poseidon2 | 5 |
-| Structural functions | 7 |
-| Typing, reduction, definitional equality, levels | 14 |
-| Declarations: imports, simple kinds, inductive stages, nested, quotient | 10 |
-| Nat arithmetic | 5 |
-| Utilities: range checkers, bitwise lookup, public values, export tree | 5 |
-| Total | about 55 |
+### 8.12 AIR budget
 
 Budgets per kernel proof under the app preset:
 
@@ -1337,108 +1296,31 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-Rough scale, to be replaced by measurement in milestone M0: if one rule row corresponds to between
-50 and 500 instructions of an efficient native checker, Mathlib is between 10^9 and 10^10 rule
-rows. At 2 x 10^8 rows per proof that is 5 to 50 proofs before counting store, hashing, and
-structural rows, which this estimate leaves out. The working guess is tens to a few hundred
-batches.
-
-#### A5 CPU proving baseline
-
-The CPU engine proved and verified the full `PhaseA.lean` batch, including `idProof`, with no
-declaration imports. It also verified a two-export Phase A batch and three fixture batches from
-`InitSelected`, `ExistsTrueLeft`, and `EtaDomain`. For each verified proof, the public `exports`
-root matched the canonical `vlean-hash` tree over cores computed directly by `vlean-import` from
-the same Lean export in the requested order. The public import chain also
-matched the reference checker. The batches with imports assert the conditional statement of
-section 8.11.
-
-| Batch | Imports | Exports | Active AIRs | Padded rows | Main columns | Main cells | Trace interaction slots | LogUp slots | Stacked columns | Proof bytes |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| PhaseA | 0 | 10 | 67 | 66,300 | 5,454 | 256,644 | 82,668 | 83,604 | 1 | 128,898 |
-| PhaseA with imports | 2 | 2 | 40 | 65,694 | 3,508 | 157,634 | 67,658 | 69,028 | 1 | 96,466 |
-| InitSelected | 4 | 5 | 72 | 69,632 | 5,788 | 706,454 | 229,664 | 230,224 | 2 | 130,850 |
-| ExistsTrueLeft | 5 | 1 | 58 | 66,118 | 4,842 | 223,354 | 86,180 | 87,168 | 1 | 113,826 |
-| EtaDomain | 3 | 1 | 75 | 66,282 | 5,800 | 233,606 | 89,174 | 90,208 | 1 | 129,970 |
-
-Rows, main columns, and main cells sum over active AIRs. Each batch includes 65,536 range-table
-rows. Trace interaction slots sum `height × interactions_per_row` over active AIRs, including
-zero-count slots. The pinned backend uses `max(height, 2^l_skip)` for each AIR when sizing LogUp.
-Stacked column counts come from the backend layout, and proof sizes use the backend binary encoder.
-
-Timings are medians from three serial release runs on an AMD EPYC-Rome virtual machine with
-Rust 1.91.1 and four Rayon threads. Median key generation took 51.5 ms once per run. Trace
-generation starts from an emitted certificate. Proving includes preparing the CPU context and
-transporting the key, and verification uses the resulting in-memory proof.
-
-| Batch | Trace generation (ms) | CPU proving (s) | Native verification (ms) |
-|---|---:|---:|---:|
-| PhaseA | 18.7 | 2.078 | 21.3 |
-| PhaseA with imports | 9.7 | 1.985 | 14.1 |
-| InitSelected | 54.8 | 2.218 | 16.9 |
-| ExistsTrueLeft | 14.9 | 1.972 | 14.8 |
-| EtaDomain | 17.0 | 1.997 | 21.8 |
-
-The baseline uses the pinned CPU engine with BabyBear, the BabyBear degree-four extension, and
-Poseidon2. The backend's `test_system_params_small(2, 17, 3)` sets `l_skip = 2`, `n_stack = 17`,
-`w_stack = 4096`, `log_blowup = 1`, and maximum constraint degree 3. Stacked height is `2^19`.
-LogUp uses an interaction bound of `2^30`, a log message-length bound of 7, and 2 bits of grinding.
-WHIR uses folding arity `2^3`, final polynomial log length 1, and six query rounds with 10, 4, 2,
-2, 1, and 1 queries. Query, folding, and μ grinding use 1, 2, and 3 bits respectively. The proximity
-strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned backend's
-`SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
-the entire key. This figure describes the correctness-test baseline. The production
-planner uses the SDK application 100-bit preset at log height 24. Link uses its
-leaf preset and both Join keys use its internal preset. The current VK-specific
-estimates are in §10.21. Section 10.25 gives the trace ceilings and links to the census report with the key constructor locations.
-Phase D tracked the production parameter budget for the registered AIRs: 141 at A5, 195 with the selector groups of section 8.13, 198
-with the nested seal, 199 with the natural-comparison group, and 198 after decision 22 (section 8.13).
-
-Reproduce the baseline from the checked-in Lean exports with the following command.
-
-```sh
-RAYON_NUM_THREADS=4 cargo test --locked --release -p vlean-circuit --lib \
-  native_proofs_match_importer_commitments -- --nocapture
-```
-
-The AIR debugger rejects the A3 semantic mutation cases and the additional boundary cases. The
-CPU regression tests submit the same malformed witness traces to the pinned prover. For balanced
-traces that violate local constraints, the release prover produces proof objects that native
-verification rejects with `SumClaimMismatch`. The CPU prover returns `NonZeroRootSum` for cases
-with unbalanced lookups before it emits a proof. Native verification also rejects a changed export
-root in an otherwise valid proof. Missing rule fields and duplicate wire store sequence
-numbers fail trace generation, and valid interleaved store identifiers preserve the export root.
-Run the circuit crate's tests with `--release` to exercise the verifier on malformed proofs.
-
-G2 adds eleven expression-kind AIRs for open digests and five ranked opening
-AIRs in each boundary direction. Existing AIRs carry the occurrence selectors,
-slot counters and batch mode. The resulting 224 registered AIRs leave 32 spare
-under the recursion verifier's 256-child-AIR limit. The width and cost census
-is in §10.21. Each new AIR has row-local constraints.
+K registers 224 AIRs, 32 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+so exceeds the preset's 100-AIR assumption. Key generation therefore computes the soundness level
+of the actual verifying key and requires at least 100 bits; the current VK-specific estimates are
+in section 10.21, and section 10.25 gives the trace ceilings.
 
 ### 8.13 Selector groups of row-local rule AIRs
 
 `VerifierSubCircuit` refuses a child verifying key with more than 256 AIRs (section 10.2). With
 one AIR per rule, K had 313 AIRs (section 14, question 17). K therefore compiles the cold-path
 rule AIRs into **selector groups**: n member AIRs become one AIR in which every row belongs to at
-most one member. The construction is in `crates/vlean-circuit/src/air/group.rs`; the membership
-table is `GROUPS` in `crates/vlean-circuit/src/groups.rs`. Every other AIR is unchanged.
+most one member. Every other AIR is unchanged.
 
-**Member form.** Every AIR of K other than the range table and Poseidon2 is a `Spec`: a list of columns; constraints
-`gate * (left * right - target) = 0` in which the four operands are affine combinations of cells
-(so each constraint has degree at most 3); and interactions whose message fields are affine. An
-interaction is a lookup (`count_weight` 1, count constrained boolean by the AIR), a provider
-(`count_weight` 0, count minus a free multiplicity column `mult` with `(1 - active) * mult = 0`),
-or a fixed provider (a boolean count on a permutation bus). Column 0 is the validity flag
-`valid`.
+**Member form.** Every AIR of K other than the range table and Poseidon2 is a `Spec`: a list of
+columns; constraints `gate * (left * right - target) = 0` in which the four operands are affine
+combinations of cells (so each constraint has degree at most 3); and interactions whose message
+fields are affine. An interaction is a lookup (`count_weight` 1, count constrained boolean by the
+AIR), a provider (`count_weight` 0, count minus a free multiplicity column `mult` with
+`(1 - active) * mult = 0`), or a fixed provider (a boolean count on a permutation bus). Column 0
+is the validity flag `valid`.
 
 **Row-local members only.** A member may not read another row: no next-row cell anywhere (in
 constraints, interactions, or witness columns), no first-row, last-row, or transition constraint,
-and no public values (which also excludes the required AIRs). `Group::new` panics on any other
-member. All grouped rule AIRs are row-local; the stores, hash chains, name tables
-(`direct-ctor-name`, `family-member-name`), `admission-span`, axiom-set openings, and the
-required `imports` and `exports` AIRs are not, and stay standalone. Grouping AIRs with next-row constraints
-(by stacking members in blocks with order flags) is possible but not implemented.
+and no public values (which also excludes the required AIRs). Group construction refuses any other
+member. The stores, hash chains, name tables, `admission-span`, axiom-set openings, and the
+required `imports` and `exports` AIRs are not row-local and stay standalone.
 
 **Layout.** A group of members `M_0 .. M_{n-1}` has, in order:
 
@@ -1466,10 +1348,9 @@ group column. Then:
    `valid = 0`, so it is dropped only if it is the multiplicity guard of one of the member's own
    providers: its gate is `k * (1 - valid)` with `k != 0`, its left operand is the bare
    multiplicity column that is the count of one of the member's `Provider` interactions, its
-   right operand is the constant 1, and its target the constant 0 (`(1 - valid) * mult = 0`,
-   written by `Spec::provide`). The group constraint `(1 - sel_i) * mult = 0` replaces it.
-   `Group::new` panics on any other constraint whose gate vanishes at `valid = 1`, naming the
-   member and the constraint. The 2026-11-18 inventory had 212 such provider guards. The key-level test checks every member of every current group.
+   right operand is the constant 1, and its target the constant 0 (`(1 - valid) * mult = 0`).
+   The group constraint `(1 - sel_i) * mult = 0` replaces it. Group construction refuses any
+   other constraint whose gate vanishes at `valid = 1`.
    A constraint is also dropped when all four of `gate'`, `left'`, `right'`, `target'` are
    constants and `gate' * (left' * right' - target')` is zero, i.e. it is identically zero once
    `valid = 1` (for example `valid * (valid - 1) = 0`); no constraint with a non-constant operand
@@ -1485,12 +1366,11 @@ group column. Then:
 Every surviving member constraint is thus multiplied by its member's selector. The dropped ones
 (case 1 and the identically-zero constraints) hold on every row with `sel_i = 1`, and the
 silent-padding check below makes them irrelevant on the member's other rows. Product slots can be
-shared between members for that reason: a slot is constrained only on rows of the member using it. (An
-earlier plan put the selector into auxiliary *gate* columns `a = sel_i * gate'` shared between
-members and used `a * (left' * right' - target')` without the selector. That form evaluates
-member X's constraint on member Y's rows with Y's gate value in the shared slot, so it rejects
-honest traces; without sharing, it costs one column per distinct gate of every member instead of
-the maximum over members.)
+shared between members for that reason: a slot is constrained only on rows of the member using
+it. Sharing auxiliary *gate* columns `a = sel_i * gate'` between members instead, with
+`a * (left' * right' - target')` and no selector, would evaluate member X's constraint on member
+Y's rows with Y's gate value in the shared slot and so reject honest traces; without sharing, it
+costs one column per distinct gate of every member instead of the maximum over members.
 
 **Interactions.** Every member interaction stays a separate interaction of the group; there is
 no sharing of interaction slots between members. Messages are `message'` (degree 1).
@@ -1513,12 +1393,9 @@ constraints and gives every one of its interactions a zero count. Then a standal
 member may contain any number of silent rows besides its valid rows, just as a group may contain
 rows of other members and unselected rows; without it a standalone AIR could force something (for
 example its row count, or a property of its invalid rows through a dropped constraint) that the
-group does not. `Group::new` checks it for every member (`check_padding` in `group.rs`): the
-member's witness of an empty input, which is exactly what a standalone trace of the member is
-padded with, must have `valid = 0`, satisfy every standalone constraint, and give every
-interaction a zero count. Tests check that a member with a non-guard constraint gated by
-`1 - valid`, a member whose padding row has a non-zero lookup count, and a member whose padding
-row violates a constraint (`valid = 1` forced) are refused.
+group does not. Group construction checks it for every member: the member's witness of an empty
+input, which is exactly what a standalone trace of the member is padded with, must have
+`valid = 0`, satisfy every standalone constraint, and give every interaction a zero count.
 
 **Soundness invariant.** On a row with `sel_i = 1`, the other selectors are zero, every
 constraint of member i holds over the row exactly as in the standalone AIR on a row with
@@ -1527,248 +1404,47 @@ at `valid = 1`), and member i's interactions have the messages and counts that t
 has on such a row. Every other member's constraints are multiplied by zero, its counts are zero,
 and its multiplicities are zero. On a row with no selector set, no member constrains the shared
 pool or the product slots, which are free, but every dedicated provider multiplicity is
-constrained to zero by `(1 - sel_i) * mult = 0`, so every count is zero. So the bus contributions of a group trace are exactly those of a set of valid
-rows of the standalone member AIRs. Because members are row-local, whether a row is a valid row of
-its standalone AIR depends on that row only. Every argument of sections 8.2 and 8.3 about a rule
-AIR is an argument about its valid rows and their bus contributions, so it holds unchanged for
-grouped rules. A group grants no freedom the standalone AIRs lack: a standalone row with
-`valid = 0` contributes nothing either.
+constrained to zero by `(1 - sel_i) * mult = 0`, so every count is zero. So the bus
+contributions of a group trace are exactly those of a set of valid rows of the standalone member
+AIRs. Because members are row-local, whether a row is a valid row of its standalone AIR depends
+on that row only. Every argument of sections 8.2 and 8.3 about a rule AIR is an argument about
+its valid rows and their bus contributions, so it holds unchanged for grouped rules. A group
+grants no freedom the standalone AIRs lack: a standalone row with `valid = 0` contributes nothing
+either.
 
-**Witness.** A member row is built by the member's own witness function and placed into the
-layout; the auxiliary products are computed from it. Padding rows are zero, which satisfies every
-group constraint. A group's height is `max(n, 2)` rounded up to a power of two, where `n` is the
-sum of its members' row counts, like every trace of K: a group with exactly one witness row has
-height two. A group none of whose members has a row is absent from the proof, like any optional
-AIR. The
-multiplicity filler assigns a looked-up count to a provider of member i only on rows with
-`sel_i = 1` (`assign_multiplicities_where` in `vlean-spike`), because elsewhere the provider's
-message is read from another member's columns and could coincide with a looked-up message. The
-filler identifies the owner of the k-th interaction of a group's key by evaluation order. A test
-evaluates every interaction of every group's key on random rows and checks that its bus,
-message, count, and `count_weight` are those of the builder's interaction with the same index,
-so two interactions on one bus cannot trade places unnoticed. That test protects completeness
-only: the filler is untrusted, and a count it put on the wrong row would be refused by the
-group's constraints.
+**Witness.** The multiplicity filler assigns a looked-up count to a provider of member i only on
+rows with `sel_i = 1`, because elsewhere the provider's message is read from another member's
+columns and could coincide with a looked-up message. This protects completeness only: the filler
+is untrusted, and a count it put on the wrong row would be refused by the group's constraints.
 
 **Which rules are grouped.** A group row carries the interactions of all members, so a group's
-LogUp cost per row is the sum over its members, not the maximum. The first groups covered
-inductive admission (including nested inductives), its structural helpers, the direct-admission
-AIRs, and the block-relative digest AIRs of inductive blocks. Arithmetic also uses selector groups. The two carry rules occupy `group-nat-add`. The logic and shift
-digit chains occupy `group-nat-logic-shift`. Comparisons, differences and products use three additional arithmetic groups.
-Their selectors and interactions are independent of inductive admission. The structural helpers
-`concat-*` and `apps-*` and the constructor-parent opening `ctor-parent`, which the warm reduction, projection, and eta
-rules consume, form `group-reduction-helpers` (until 2026-11-18 they were members of
-`group-structural` and `group-direct`). The hot base calculus stays one AIR per rule: stores, expression and level digests,
+LogUp cost per row is the sum over its members, not the maximum, and every row of an active group
+pays the group's full interaction width. Groups therefore hold the cold path: inductive admission
+(including nested inductives), its structural helpers, the direct-admission AIRs, the
+block-relative digest AIRs, quotients, Strings, level simplification, and natural-number
+arithmetic. The hot base calculus stays one AIR per rule: stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
-`red-*` and `defeq-*` rules, and the admission rules of axioms, definitions, theorems, and opaque
-constants. The original iota, projection and structure eta rules stay standalone.
-The two reductions with a String major belong to the cold String group. The largest arithmetic group has 948 interactions. Each group preserves its members' messages.
+`red-*` and `defeq-*` rules, the original iota, projection and structure eta rules, and the
+admission rules of axioms, definitions, theorems, and opaque constants.
 
-| Group | Members | Columns | Interactions | Constraints |
-|---|---|---:|---:|---:|
-| `group-quotient` | four quotient admissions, two reductions and four import openings | 405 | 317 | 556 |
-| `group-string` | two list suffix rules, expansion, equality, projection and iota | 412 | 280 | 139 |
-| `group-family-member` | `adm-family`, `family-ctor` | 886 | 336 | 235 |
-| `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 316 |
-| `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-field` | 543 | 214 | 458 |
-| `group-family-hyps` | `family-hyps-nil`, `-plain`, `-rec`, `-erased` | 374 | 200 | 86 |
-| `group-telescope` | `open-tele-nil`, `open-tele-snoc` | 266 | 95 | 60 |
-| `group-structural` | `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (16) | 177 | 171 | 117 |
-| `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 306 | 208 | 471 |
-| `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `block-type`, `ind-args-*`, `ind-app` (12) | 136 | 129 | 78 |
-| `group-natural-comparison` | `red-nat-ble-*`, `red-nat-zero`, `red-nat-succ`, `red-nat-succ-lit` | 286 | 250 | 176 |
-| `group-natural-difference` | ranked sub, beq, shifts and bitwise operations (12) | 310 | 805 | 675 |
-| `group-natural-product` | schoolbook product, division, modulus, gcd, square-and-multiply (18) | 329 | 948 | 696 |
-| `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
-| `group-nat-logic-shift` | `nat-logic-*`, `nat-shift-*` (5) | 182 | 248 | 360 |
-| `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
-| `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
-| `group-family-fields` | `family-fields-*` (3), `nested-ctors-*` (3), `template-absent-*` (2), `nested-template-*` (2) | 196 | 250 | 150 |
-| `group-nested-site` | `nested-copy-type`, `-ctor`, `nested-miss-head`, `-constant`, `nested-site-short`, `-clear`, `-replace` | 176 | 230 | 83 |
-| `group-nested-expand-a` | `nested-expand-leaf`, `-const`, `-shadow`, `-app`, `-lam`, `-pi` | 186 | 235 | 105 |
-| `group-nested-expand-b` | `nested-expand-let`, `-proj`, `-reuse`, `-new` | 303 | 239 | 85 |
-| `group-nested-visit` | `nested-visit-nil`, `-step`, `nested-group-nil`, `-step` | 325 | 199 | 72 |
-| `group-nested-scan` | `nested-scan-nil`, `-original`, `-aux`, `-finish` | 245 | 193 | 63 |
-| `group-nested-restore-a` | `nested-restore-plain`, `-alias`, `-type`, `-ctor`, `-rec`, `-rule` | 325 | 216 | 60 |
-| `group-nested-restore-b` | `nested-restore-app`, `-lam`, `-pi`, `-let`, `-proj` | 204 | 171 | 71 |
-| `group-nested-recursor` | `nested-recursor-type`, `-rule`, `nested-map-seal` | 523 | 301 | 105 |
-| `group-nested-spec` | `nested-spec-nil`, `-ctor-nil`, `-ctor-step`, `-member`, `-root` | 225 | 182 | 71 |
-| `group-nested-seal` | `adm-nested-block`, `nested-publish-type`, `-aux` | 548 | 305 | 188 |
-| `group-nested-publish` | `nested-publish-ctor`, `-rule` | 431 | 184 | 65 |
-| `group-level-simplify` | `linsts-*` (8), `linstls-*` (5), `linstas-*` (2), `loffset-*` (2), `lmax-*` (8), `limax-*` (6) | 164 | 266 | 191 |
+A group is active in a batch exactly when the batch's certificate has a row of one of its
+members. Buses that standalone rules outside admission consume but only group members provide
+would activate a group in batches that admit no inductive. Their providers are kept in small
+dedicated groups: `concat-*`, `apps-*` and `ctor-parent` (consumed by recursor reduction,
+projection, and structure and unit eta) form `group-reduction-helpers`, and `nat-add-*`
+(consumed by `red-nat-add`) forms `group-nat-add`. Every other bus that a standalone rule
+consumes and a group member provides also has a standalone provider, so it activates a group only
+in a batch that admits an inductive. A test recomputes this from the AIRs' interactions.
 
-Columns include selectors, multiplicity columns, and product slots. The `inventory` example of
-`vlean-circuit` prints this table from the verifying key.
+**Interaction capacity.** The total across active AIRs of interaction slots times effective
+height must be below p = 2,013,265,921 (sections 8.12 and 12.1), so an AIR with n interactions
+has at most floor((p−1)/n) rows even before accounting for other tables. The widest group,
+`group-natural-product` (948 interactions), is thereby limited to a power-of-two height of 2^21,
+and the widest quotient, String and literal tables to 2^22 or 2^23, all below the 2^24 height
+ceiling. The backend includes the global and per-bus bounds in its key and checks the height
+inequalities in the verifier (section 10.2).
 
-**Measured effect** (2026-11-18). K has 192 AIRs: 174 standalone (including the range table and
-Poseidon2) and 18 groups with 139 members. In total 22,745 main columns (was 34,689), 8,363
-interactions (unchanged, since no interaction slots are shared), and 7,360 constraints (was
-7,128). The per-AIR maxima are 886 columns and 336 interactions (`group-family-member`) and 471
-constraints (`group-occurs`). `VerifierSubCircuit` accepts the key, and refuses the ungrouped
-313-AIR key, in the circuit crate's tests, which at that time also bounded the inventory at 200 AIRs. Over the
-1,019 non-nested inductive block certificates of the pinned `Std` scan, the sum over active AIRs
-of `max(height, 4) x interactions` grows from 200.4 million to 260.1 million (30%), and main
-cells from 647.6 million to 689.6 million (6.5%). Moving `concat-*`, `apps-*`, and `ctor-parent`
-to `group-reduction-helpers` (below) lowers the same sum over the same 1,019 certificates from
-255.8 million (the grouping as of 2026-11-18 before the move, which includes the later changes
-listed under "Current inventory") to 240.7 million (5.9% less), and main cells from 689.4 million
-to 684.2 million; these are admission batches, which keep paying the admission groups, so the
-larger saving is in batches that reduce recursors or projections without admitting an
-inductive.
-
-**Which batches pay.** A group is active in a batch exactly when the batch's certificate has a
-row of one of its members, and then every row pays the group's full interaction width. Most
-groups serve only inductive admission. Four buses consumed by standalone rules outside admission
-are provided only by group members, so the following batches activate a group even when every
-inductive they use is imported:
-
-- `Bus::Concat` (`concat-*`), `Bus::Apps` (`apps-*`), and `Bus::CtorOf` (`ctor-parent`), all in
-  `group-reduction-helpers`: `Concat` is consumed by `red-iota`, `red-iota-k`, `red-iota-eta`,
-  `infer-proj`, `check-proj`, `defeq-struct`, and `eta-major`; `Apps` by the three `red-iota*`
-  rules only; `CtorOf` by `red-iota-k`, `red-proj`, `infer-proj`, `check-proj`, `defeq-struct`,
-  `defeq-unit`, and `eta-major`. Every batch with a recursor reduction, a projection, or
-  structure or unit eta activates `group-reduction-helpers` (43 interactions: 4 for each `-nil`
-  member, 10 for each `-snoc` member, 15 for `ctor-parent`). Until 2026-11-18 a `concat-*` or
-  `apps-*` row paid the width of `group-structural` (199 interactions) and a `ctor-parent` row
-  that of `group-direct` (229 interactions), 4.6 and 5.3 times the current width.
-- `Bus::NatAdd` (`nat-add-*`, in `group-nat-add`): consumed by `red-nat-add`. A batch that reduces
-  a natural-number addition activates `group-nat-add` (54 interactions).
-
-Every other bus that a standalone rule consumes and a group member provides (`Address`,
-`ConstType`, `Admitted`, `ExportCore`, `CtorData`, `IndData`, `RecData`, `RecItem`, `RecK`) also
-has a standalone provider (the import openings, the recursor rule chain, or the admission rules
-of axioms, definitions, theorems, and opaque constants), so it activates a group only in a batch
-that admits an inductive. The test `standalone_consumers_activate_only_hot_path_groups` in
-`crates/vlean-circuit/src/tests/groups.rs` recomputes this from the AIRs' interactions: every
-bus that a standalone AIR looks up and only group members provide must be provided by
-`group-nat-add` or `group-reduction-helpers`.
-
-**Inventory, measured with app(24).** G2 has 224 AIRs (194 standalone and 30 selector groups). §10.21 gives the current widths, interactions, security level and recursion fit. The earlier B5 K had 203 AIRs (173 standalone,
-30 groups with 231 members), 26,285 main columns, 12,045 interactions and
-10,428 constraints. After quotients and before Strings the counts were
-202 AIRs, 29 groups, 25,859 columns, 11,751 interactions and 10,275 constraints.
-Before quotients they were 201, 28, 25,454, 11,434 and 9,719. The maxima per AIR are 886 columns, 948 interactions and
-696 constraints. At `d80892e` K had 198 AIRs, 25 groups, 24,596 columns,
-9,349 interactions and 7,920 constraints, with maxima of 886, 336 and 471.
-B5 met its local 203-AIR test bound. The key-specific calculation at a
-stacked height of 2^24 gives 100.08983133159032 bits, limited by WHIR’s
-shift/final round term (query sampling gives 100.089841). Link construction
-requires at least 100 bits from the supplied K VK, including during local join
-and native verifier key generation. Section 11.16 records the
-measured leaf shape. The nested
-specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
-`group-nested-publish`; 1,204 columns, 671 interactions, and 324 constraints in total), and
-`adm-family-type` gained a boolean column for the kind of its completion (one constraint in
-`group-admission`). Every nested rule has an AIR; no rule of the catalogue is reference-only.
-The simplification rules are consumed only by
-`nested-copy-*`, a member of `group-nested-site`, so `group-level-simplify` (266 interactions
-per row) is active only in batches that admit a nested inductive, as are the
-three seal groups, whose facts only nested admission consumes.
-`red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
-`group-direct` gained the range check and positivity constraint of their own rank (section 12,
-item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`. The table above shows the current groups.
-
-The ten members of `group-quotient` share 405 columns. The group has
-317 interaction slots and 556 distinct row constraints. Its maximum
-power-of-two height in isolation is 2^22. Each member uses its own selector.
-The isolated inventory test checks the following measured counts before
-keygen deduplicates equal polynomials. Removing any single assertion or
-interaction from a member changes the corresponding count. The test also
-checks the post-group key totals. The two count columns cover every zero-based
-assertion and interaction index from zero through the stated count minus one.
-This structural check detects deletions
-even when another constraint implies the removed one.
-
-| Row or interaction | Raw constraints | Interactions | Covering tests |
-|---|---:|---:|---|
-| Each of the four quotient admissions | 71 | 30 | `quotient_member_constraint_and_interaction_inventory`, `quotient_admission_requires_eq_and_its_member_template`, `quotient_use_requires_an_admission_provider`, `quotient_admission_requires_empty_member_and_template_axiom_sets` |
-| Lift reduction | 118 | 77 | inventory, `quotient_lift_requires_its_sixth_argument`, `quotient_lift_reduces_its_major_and_reapplies_the_tail_in_order`, `real_quotient_exports_and_axioms` |
-| Ind reduction | 116 | 76 | inventory, `quotient_reduction_checks_the_whole_spine`, `quotient_parameters_require_certified_conversion`, `quotient_reduction_requires_the_eliminator_constructor_and_function` |
-| Each of the four import openings | 76 | 11 | inventory, `quotient_imports_pin_the_core_and_the_slot` |
-| All ten selectors, their polynomial rewrites and provider guards | 556 distinct constraints in group | 317 in group | `quotient_members_select_the_standalone_rule_on_real_rows`, `an_unselected_member_counts_nothing`, group key/standalone tests and group inventory |
-
-The String group and both literal tables have the following deletion checks.
-`string_member_constraints_and_interactions_cover_real_rows` checks each
-member's raw assertion and interaction counts, the two literal keys and the
-group key. Removing a single entry changes its measured count. It also
-compares the standalone and selected polynomials on real rows and on individual
-column changes. The following tests check the meaning of the entries.
-
-| Row or interaction | Raw constraints | Interactions | Additional covering test |
-|---|---:|---:|---|
-| `string-list-nil` | 45 | 31 | `string_suffix_binds_length_and_each_scalar_to_its_position` checks the end position |
-| `string-list-cons` | 80 | 53 | The same test changes one scalar and its character. `string_suffix_rejects_wrong_kinds_universes_and_disconnected_expansions` checks the literal, digit, levels and suffix link |
-| `string-expand` | 38 | 28 | `string_primitives_require_their_own_imported_addresses` changes the wrapper and the four list and character pins |
-| `defeq-string` | 52 | 34 | `string_expansion_is_scoped_to_its_consumers` checks the right head and rejects using expansion as a general reduction. `string_equality_requires_the_pinned_right_head_even_on_a_convertible_alias` isolates the address check |
-| `red-proj-string` | 81 | 55 | `string_certificates_cover_the_three_kernel_sites` uses the constructor field certified by projection. `string_major_reductions_require_their_own_expansion` removes the matching expansion |
-| `red-iota-string` | 109 | 79 | The same two tests check the minor premise selected by `String.rec` and its ranked expansion |
-| Six selectors and their scoped members | 139 distinct in group | 280 in group | Standalone comparison, selector and key-count tests |
-| `literal-hash`, six scalar providers | 216 distinct in table | 183 in table | `string_lists_cross_the_inline_and_chunk_boundaries` deletes each provider separately and observes the missing scalar message |
-| `literal-chunk`, eight scalar providers | 252 distinct in table | 206 in table | The same test includes the last scalar in a full chunk and the first in the next |
-
-**Measured single deletions.** The field test
-`quotient_and_string_single_deletions_change_the_rule_equations_or_messages`
-in `crates/vlean-circuit/src/tests/groups/quotient_string.rs` computes
-expected residuals and signed bus messages directly from the member row
-layout, schema field types and pinned digests. It evaluates two deterministic
-malformed field rows per group. For each probe it removes one equation root
-or one interaction from the generated key, compares against the same
-expectation and restores the entry. Each removed root loses an expected
-nonzero residual. Each removed interaction changes the balance for its
-bus, weight and payload. The three expansion consumers are included in
-the six String members.
-
-| Compiled group | Equation deletions detected | Interaction deletions detected | Semantic field test |
-|---|---:|---:|---|
-| Quotient | 556 / 556 | 317 / 317 | Single-deletion field test above, including admissions, reductions, imports and selector guards |
-| String | 139 / 139 | 280 / 280 | Same test, including list construction, expansion, equality, projection and iota |
-
-The raw assertion totals in the preceding tables include repeated lookup
-gate booleans. Grouping substitutes one for a selected member's validity
-flag, replaces off-member multiplicity guards with dedicated selector
-guards and discards identically zero equations. Key generation interns
-repeated polynomials. The deletion totals count the resulting distinct
-assertions and every registered interaction once.
-
-| Condition | Certificate or row test | Isolated failure or implication |
-|---|---|---|
-| Third constructor argument, lift and ind | `quotient_element_is_the_third_constructor_argument` | Substituting either the carrier or relation and rebuilding the output leaves only Get unbalanced. Replay reports the missing structural Get. |
-| Whole list at position zero | `string_expand_needs_the_whole_list_and_literal_check` | Wrapping the genuine suffix at position one leaves only StringList unbalanced. Replay reports missing premise 0. |
-| Literal scalar bounds | `literal_hash_checks_unicode_scalar_boundaries` | The three invalid digits fail a literal-hash Range lookup with recomputed limbs or a literal-hash equation with bounded limbs. D7FF, E000 and 10FFFF pass with the correct flag. Replay reads a Rust String, whose characters already exclude surrogates and values above 10FFFF. |
-| Typed literal | `string_expand_needs_the_whole_list_and_literal_check` | Claiming the Check at rank zero leaves only Check unbalanced. Replay reports missing premise 2. |
-| Eliminator and constructor address lookups | Field test and `quotient_reduction_requires_the_eliminator_constructor_and_function` | Argued implication for each lookup. The required ConstType comes from an admission or import for this slot. Both bind a slot of the checked quotient kind to its unique package address, Q₂ or Q₃ for the eliminator and Q₁ for the constructor. |
-| Inductive kind of Eq at quotient admission | Field test and `quotient_admission_requires_eq_and_its_member_template` | Argued implication. The pinned Eq address authenticates the inductive member of the fixed block, including its role and index, under the address-binding assumption. |
-
-**Interaction capacity.** With the app(24) key, the total across active AIRs
-of interaction slots times effective height must be below the BabyBear order
-p = 2,013,265,921 (sections 8.12 and 12.1). Thus an AIR with n interactions
-has at most floor((p−1)/n) rows even before accounting for other tables.
-At its measured width of 948 slots, `group-natural-product` has a maximum
-power-of-two height of 2^21 under this bound.
-For the two largest standalone tables by interaction count, `literal-chunk`
-(206) and `literal-hash` (183), the corresponding height is 2^23. For `group-string` (280) and `group-quotient` (317) the height is 2^22. For
-`expression-2` (116) it is 2^24. The natural-product, literal, quotient and String tables all have interaction bounds below
-the leaf preset's 2^24 height ceiling. Other active tables share the same budget.
-The backend includes the global and per-bus bounds in its key and checks the
-height inequalities in the verifier as described in section 10.2 (`stark-backend/src/keygen/mod.rs` and
-`stark-backend/src/verifier/mod.rs`).
-
-**Review** (2026-11-18). The construction was independently reviewed by a second model, with no
-soundness finding. The hardening that followed: the multiplicity-guard and silent-padding checks
-of `Group::new` (above); tests that pin the failing equation of each mutation by evaluating the
-verifying key's constraints on the mutated row (constraints are named through the group's
-constraint list, re-derived symbolically and matched to the key's nodes) and require the debugger
-to reject the mutated row, including an altered product slot (only its definition fails), a wrong
-target under a correct slot (only the use fails), the same two on a slot shared by two members,
-two selected members whose constraints both hold (only the selector sum fails), and selectors
-`(2, -1)` (only selector booleanity fails); a test that a row of one member claiming another
-member's data fails only the first member's constraints and that no interaction of an unselected
-member counts, on any row, once its multiplicities obey their guards; a cross-check of every honest
-member row against the member's original standalone constraints, and of single-column
-corruptions (standalone fails exactly when the group fails); the interaction-order test above;
-and the move of `nat-add-*` into `group-nat-add`.
-
-### 8.14 Judgment entries (G0 specification)
+### 8.14 Judgment entries
 
 Judgment entries split one rule derivation across batches. The rules check the
 same premises in the same way whether the provider was local or imported.
@@ -1776,80 +1452,45 @@ Decision 95 defines validity by derivability in the existing catalog. The
 owner's criterion is “As a general principle: this should be equivalent of
 checking the whole term in one batch if we had enough room”.
 
-The independent review checked structural identity, typed judgment validity and
-the boundary rules. G1–G5 implement and test this specification.
-[Review and dispositions](docs/reports/reviews/g0-dispositions.md).
-
 A kernel proof may discharge a premise of another kernel proof. For example,
 one batch derives a long `DefEq(a,b)` and exports it. The batch checking the
 application then needs the two operands and an authenticated import. Only the
 batch admitting the declaration makes its interface available to dependents.
 
-**Evidence.** The census cut at Check, Infer, Red, DefEq and LvlLeq. The latter
-includes the catalog's two natural offsets. LvlEqA and internal helpers remain
-local. In twelve saved theorem certificates (eight Init, four Mathlib), all
-twelve fit a quarter of their original modeled row cost, with median total
-work 1.95× (range 1.31–2.33×). At that budget the share of exported facts
-containing locals ranged from about 10% to 100%, including several around 80%.
-Adding Inst gave no extra fits at that budget. The cost includes re-interning
-stores and hashing operands at both ends. It assigns unit weights to rows.
-It does not measure padded trace memory or proving time. Section 10.21 records the subsequent K proofs of small pieces. A stratified follow-up estimated that 99.08% of Init admission units
-and 99.44% of Mathlib shard 0/50 fit or split after targeted retries at the
-report's κ = 1.5 conversion. Recorder deadlines account for most of the
-unclassified tail. At the conservative conversion some complete terms or
-blocks exceed budget. These unit estimates precede strict dependency closure, authentication of all reached slots, and rank ordering.
+**Evidence.** The census cut at Check, Infer, Red, DefEq and LvlLeq (including
+the catalog's two natural offsets); LvlEqA and internal helpers remain local.
+In twelve saved theorem certificates (eight Init, four Mathlib), all twelve fit
+a quarter of their original modeled row cost, with median total work 1.95×
+(range 1.31–2.33×), in a unit-weight row model. Adding Inst gave no extra fits.
 [Certificate measurements](docs/reports/judgment-census/twelve-certificates.md).
 [Coverage and limitations](docs/reports/judgment-census/coverage.md).
 
-**Open terms and identity (decision 94).** The following elaboration of the owner’s identification is drafting. Each store node denotes the term
-it represents structurally. An identifier selects a row and carries no meaning
-of its own. Interpret fvar(d,A) as the variable with fv-level d and the
-recursively represented type A. Thus fvar(3,5) and fvar(3,9) denote one
-variable when rows 5 and 9 represent the same type. Syntactic equality here
-uses the positional parameters and addressed declarations of section 6.
-Convertible but differently encoded types can distinguish variables. Determine
-the keys before interpreting universe parameters. Assign one context entry to
-each distinct key in the transitive support, including carried types, in order
-of fv-level, quantifying over every order within ties. lbr(A)=0 and fvb(A)≤d put every
-dependency strictly earlier. Well-formedness requires each carried type to be
-a type in the preceding context. We quantify only over the reached support and
-allow arbitrary well-formed extensions. No context data or uniqueness check
-is added to K. The recorder can share equal nodes.
-
-For example the reduction of (λ z. x) x to x may be read using different
-local ids for the two occurrences of x. They still denote one variable.
-Changing the second occurrence to a different level or structural type changes
-the opening. Opening a binder uses a level above all old support; closing by
-id succeeds only if its fvb check excludes every surviving copy at that level.
-An id match always suffices for term equality. A missed match by id can cost a
-derivation. In inductive admission Contains reports exact *id* membership.
-The minor type contains every result index, and closing it over the fields
-would leave an unmatched copy at the field level. Such a copy cannot reach a
-completed seal. Section 4 of docs/rules.md gives the family-by-family argument.
+**Open terms and identity (decision 94).** Each store node denotes the term it
+represents structurally. An identifier selects a row and carries no meaning of
+its own. fvar(d,A) is the variable with fv-level d and the recursively
+represented type A, so fvar(3,5) and fvar(3,9) denote one variable when rows 5
+and 9 represent the same type. Syntactic equality uses the positional
+parameters and addressed declarations of section 6; convertible but
+differently encoded types can distinguish variables. Determine the keys before
+interpreting universe parameters. Assign one context entry to each distinct
+key in the transitive support, including carried types, in order of fv-level,
+quantifying over every order within ties. lbr(A)=0 and fvb(A)≤d put every
+dependency strictly earlier. We quantify only over the reached support and
+allow arbitrary well-formed extensions. No context data or uniqueness check is
+added to K. For example the reduction of (λ z. x) x to x may use different
+local ids for the two occurrences of x; they still denote one variable. An id
+match always suffices for term equality; a missed match by id can cost a
+derivation. `docs/rules.md` sections 4 and 4.1 give the context reading, the
+transport argument and the family-by-family treatment of exact-id `Contains`.
 The soundness argument interprets conditional rules directly in this context:
 identifying variables can make a formerly ill-typed subject well-typed, so
 substitution into the old conditional statement alone would not suffice.
 
-**Encoding.** Write H(t,...) for a zero-padded eight-limb header; start there
-and absorb one digest per compression, or ZERO for zero payload items. Use
-normal expression encodings recursively. At a free variable the digest is
-hash(H(27,d); open-digest(A)), reading d and A from that expression row.
-Both expression operands have lbr=0. Lexical bound indices, addressed constants
-and projection owners, and positional universe parameters retain their ordinary
-encodings. One positional universe-parameter interpretation covers both operands and their local types. The
-boundary neither substitutes nor normalizes. Let L,R be the operand digests
-in catalog order and F = hash(H(90,k,a,b); L,R). Kind k is 1 Check, 2 Infer,
-3 Red, 4 DefEq or 5 LvlLeq. The first four take expressions and a=b=0;
-LvlLeq takes ordinary level digests and a,b the natural offsets. Reject other
-kinds until their schemas are specified. The address is hash(H(57); F), info
-is hash(H(73); empty), and the axiom field is the ordinary empty AXSET digest.
-Form CORE(address,info,axioms) and LEAF as in 6.5. The outer entry format
-supports additional typed facts. Use a separate OpenExprHash relation for
-judgments. EXPR_FVAR provides only on that bus. Ordinary ExprHash and BlockHash
-have no fvar provider, including under recursion. A bridge may consume
-ExprHash for a node with checked fvb=0 to provide its open digest. Such reuse
-still requires the public-slot checks below throughout the closed subtree.
-Never bridge an open digest back to the closed buses.
+**Encoding.** `docs/hashing.md` section 4.1 is normative for the open operand
+digests and the fact address, info, axioms and core. Judgments use a separate
+OpenExprHash relation. EXPR_FVAR provides only on that bus. Ordinary ExprHash
+and BlockHash have no fvar provider, including under recursion, and an open
+digest is never bridged back to the closed buses.
 
 **Binding and scope.** For every constant or projection owner reached through
 either operand, including a local's type, bind the slot and address to an
@@ -1857,20 +1498,22 @@ authenticated public declaration. On import require a declaration import for
 that slot at rank zero. Interpret the address closure in 5.2, including whole
 blocks of reached members, reached quotient packages, and the pinned primitive
 interfaces actually used by rules even when absent from a result. Extensions
-preserve the typing and computation rules of this closure. On export permit such an import or a completed public
-admission of the slot, whether or not selected for export, at a rank strictly below the exported judgment's
-provider rank. The cutter may raise a provider rank consistently with its
-consumers or move the piece after the declaration. This ordering also applies
-when the deriving rule inspects only constant syntax. An address supplied without an import or completed admission, block-relative
-self references and private nested copies cannot supply this binding. To keep the
-first circuit's scope check simple, K forbids any judgment boundary in a batch
-that admits an inductive block, including direct and nested blocks. Enforce the
-exclusion on constrained batch data shared by all relevant providers, including
-seals, independently of planner flags. Section 9.4 quotient admission uses
-fixed public package members and point admissions, with no staged private
-types. The block exclusion does not apply to it. A batch may use imported inductives.
-No rule concluding a judgment can treat an imported conditional result as proof
-of its antecedent. Premise typing and support obligations are those in 8.7 and 5.1.
+preserve the typing and computation rules of this closure. On export permit
+such an import or a completed public admission of the slot, whether or not
+selected for export, at a rank strictly below the exported judgment's provider
+rank. The cutter may raise a provider rank consistently with its consumers or
+move the piece after the declaration. This ordering also applies when the
+deriving rule inspects only constant syntax. An address supplied without an
+import or completed admission, block-relative self references and private
+nested copies cannot supply this binding. To keep the scope check simple, K
+forbids any judgment boundary in a batch that admits an inductive block,
+including direct and nested blocks. The exclusion is enforced on constrained
+batch data shared by all relevant providers, including seals, independently of
+planner flags. Quotient admission (rules section 9.4) uses fixed public package
+members and point admissions, with no staged private types, so the block
+exclusion does not apply to it. A batch may use imported inductives. No rule
+concluding a judgment can treat an imported conditional result as proof of its
+antecedent. Premise typing and support obligations are those in 8.7 and 5.1.
 
 **Equivalence and its limits.** In the soundness direction, substitute the
 derivations along a finite chain from E. The resulting unbounded catalog
@@ -1880,10 +1523,8 @@ in the admitting piece are unchanged by substitution. The junction in
 §8.14.3 is on equal typed openings; the unbounded derivation may retain
 distinct local witnesses for one address. Literal reassembly of arbitrary
 stores into an executable single-store certificate requires compatible
-interfaces or a further representation argument. Native glue tests exercise
-reassembly on the specified cuts of one recorded derivation. The coordinator
-accepted this scope for G1. Section 14 question 24 records the remaining
-representation question for independently produced pieces.
+interfaces or a further representation argument; section 14 question 24
+records that question for independently produced pieces.
 
 In the completeness direction a cut of a provider of any of the five kinds
 in an existing derivation can reproduce the same admission. Copy its
@@ -1911,9 +1552,9 @@ uses the well-founded extracted proof graph and typed openings, including for
 subtree replacement. It does not assume monotonically growing or unique roots.
 An arbitrary before root gives only the conditional implication of 7.2.
 L still opens all three CORE absorptions. L and J need no new accumulator rules
-or AIR logic. K and the recursive pins must be regenerated and their fit checked.
-Under the one-K-key policy of decision 82, existing S2/S3 proofs cannot be
-children in a G2 tree; declaration addresses remain reusable.
+or AIR logic. Under the one-K-key policy of decision 82, proofs made with a K
+key that predates judgment entries cannot be children in a tree with the
+current key; declaration addresses remain reusable.
 
 **Axioms.** A judgment supplies a checking rule premise, never a term that
 can occupy the value field. In particular importing `Check(p,P)` still
@@ -1936,98 +1577,67 @@ a value or lazily opening a subtree must authenticate an axiom bound for the
 unopened material before using this argument.
 
 **Cutting.** Start with a recorded derivation or report its recorder limit.
-Index exact ranked providers and structural dependencies. Choose cuts only at
-the five allowed facts. Traverse from the admission and each selected fact
-to include every premise down to another cut. Copy shared dependencies or
-coalesce pieces. Schedule producers before consumers in the resulting DAG,
-renumber stores with their downward closures, share structurally equal expression rows where compatible with the original binder witnesses to avoid extra optional premises, preserve each local’s level,
-carried-type structure and the within-piece id sharing used by Abs, and
-recompute ranks, slot bindings, boundary hashes and import order. A piece is
-an ordinary replayable certificate. Its exported judgments must have local
-positive-rank providers. This export policy gives the cutter a local provider
-to identify; an identity implication would itself be sound. The admitting piece retains the whole declaration,
-all axiom attributes and every admission premise (local or imported).
-Account for duplicated store nodes, complete boundary witnesses, hashing on
-both sides, padded AIR cells and measured memory reserve as well as row count.
-Replay and recost each packed piece, split or repack on excess, and report an
-indivisible unit if no feasible cut is found. A failed greedy search is not
-a lower bound. Other units may proceed only when their dependencies are ready.
-A huge single substitution, a huge term that must be resident, recorder
-deadlines, indivisible inductive admissions, missing rules and fixed field or
-path widths remain limits.
+Choose cuts only at the five allowed facts. Traverse from the admission and
+each selected fact to include every premise down to another cut. Copy shared
+dependencies or coalesce pieces. Schedule producers before consumers in the
+resulting DAG, renumber stores with their downward closures, share structurally
+equal expression rows where compatible with the original binder witnesses,
+preserve each local’s level, carried-type structure and the within-piece id
+sharing used by Abs, and recompute ranks, slot bindings, boundary hashes and
+import order. A piece is an ordinary replayable certificate. Its exported
+judgments must have local positive-rank providers; this export policy gives the
+cutter a local provider to identify (an identity implication would itself be
+sound). The admitting piece retains the whole declaration, all axiom attributes
+and every admission premise (local or imported). Cost accounts for duplicated
+store nodes, complete boundary witnesses, hashing on both sides, padded AIR
+cells and memory reserve as well as row count. Replay and recost each packed
+piece, split or repack on excess, and report an indivisible unit if no feasible
+cut is found; a failed greedy search is not a lower bound. A huge single
+substitution, a huge term that must be resident, recorder deadlines,
+indivisible inductive admissions, missing rules and fixed field or path widths
+remain limits.
 
 **Publication.** Keep temporary judgment leaves reachable while any later
 piece imports them. After the last use and declaration admission, use Rearrange
-to select the retained public declaration leaves or judgment-free subtrees, authenticate each
-to the old root and compose the resulting proof. Omitted items impose no new
-claim. A proof of the pruned root still traces every retained challenge back
-through the original admissions, including their judgment imports. Keep the
-ordered mixed occurrences and their typed openings in the intermediate plan.
-At the section 7.8 plan boundary, each occurrence is a discriminated union:
-Declaration retains its existing entry record; Judgment records kind, left and
-right digests, kl, kr, the computed triple and a reference to the piece
-certificate and boundary index that opens those operands. Imports additionally
-carry before-tree paths. Bind the tagged records back to their certificate
-occurrences and recompute each mixed batch root in order. Prefer contiguous
-declaration-only subtrees when placing exports. A mixed batch remains legal;
-expand it to its retained subtrees or leaves at pruning. A strict manifest
-may use a whole-batch token only if its expansion is declaration-only. Track
-retained-item count, path lengths and padded join cells before selecting the
-prune. If the rearrangement exceeds budget, prune smaller subtrees with
-composable local proofs or prune earlier in stages, checking the actual
-input paths and fit at every step. Report a planning failure if no layout fits.
-Publish the retained declaration layout in the manifest. For strict Init
-verify E as before root and reconstruct the *whole* after root from a complete
-declaration-only layout, checking a declaration-tagged interface opening
-under 6.3 at each leaf and binding it to its CORE. Reject a judgment, an opaque
-unexpanded subtree, an unknown kind, or a relabeled digest in this check. A
-single theorem path proves membership only. For a recomputed before root the
-native policy likewise accepts only explicitly interpreted declaration triples,
-with the whole assumption tree checked as in 7.6. A judgment encountered in
-either publication check is an error. Intermediate proof verification can
-authenticate mixed roots and compose them without accepting judgment assumptions
-from the publisher. Legacy declaration-only manifests can obtain the required
-typed openings from the verifier's declaration inputs.
+to select the retained public declaration leaves or judgment-free subtrees,
+authenticate each to the old root and compose the resulting proof. Omitted
+items impose no new claim. A proof of the pruned root still traces every
+retained challenge back through the original admissions, including their
+judgment imports. At the section 7.8 plan boundary, each occurrence is a
+discriminated union: Declaration retains its existing entry record; Judgment
+records kind, left and right digests, kl, kr, the computed triple and a
+reference to the piece certificate and boundary index that opens those
+operands. Imports additionally carry before-tree paths. Bind the tagged records
+back to their certificate occurrences and recompute each mixed batch root in
+order. A mixed batch remains legal; expand it to its retained subtrees or
+leaves at pruning. A strict manifest may use a whole-batch token only if its
+expansion is declaration-only. If the rearrangement exceeds budget, prune
+smaller subtrees with composable local proofs or prune earlier in stages,
+checking the actual input paths and fit at every step; report a planning
+failure if no layout fits. Publish the retained declaration layout in the
+manifest. For strict Init verify E as before root and reconstruct the *whole*
+after root from a complete declaration-only layout, checking a
+declaration-tagged interface opening under 6.3 at each leaf and binding it to
+its CORE. Reject a judgment, an opaque unexpanded subtree, an unknown kind, or
+a relabeled digest in this check. A single theorem path proves membership
+only. For a recomputed before root the native policy likewise accepts only
+explicitly interpreted declaration triples, with the whole assumption tree
+checked as in 7.6. A judgment encountered in either publication check is an
+error. Intermediate proof verification can authenticate mixed roots and compose
+them without accepting judgment assumptions from the publisher. Legacy
+declaration-only manifests can obtain the required typed openings from the
+verifier's declaration inputs.
 
-**Negative tests.** Remove a judgment occurrence or its before-root path,
-open it against the after root, or let two pieces assume each other's result
-from E. Export an absent fact, swap its kind, operands or LvlLeq offsets,
-or re-export a rank-zero provider as a locally derived fact. Mutate a carried
-type (including a type reached through another local), or use two different
-levels for occurrences of one exported variable. Conversely, duplicate ids
-for structurally identical variables and duplicate type rows must pass. Require
-rejection of an open term at each closed digest use: declaration import type
-and value binding, export binding, BlockHash, a REC_RULE right-hand side,
-and nested recipe hashes (abstracted, matched and TemplateAbsent).
-For a single-constructor Prop family with a non-Prop field visible as an
-index, mutate that index to a duplicate id for the field. The exact-id Inst
-output or the minor's ClosePi obligation must fail. With the original field id
-the seal must succeed with large=1. Also accept distinct same-level locals
-with different types, repeated uses of a single variable and fresh local ids
-on the other side of a boundary. Substitute a
-judgment opening for a declaration core and conversely, including in a
-mixed export tree. These are tests of the checked preimages and domain
-separation under the binding assumption. No hash collision need be found.
-Try a private or provisional block type (also through a projection owner
-or carried type), a block admission importing a judgment about its own type,
-an unauthenticated constant slot, a missing proof value, and a false empty
-axiom bound on a theorem whose proof mentions an axiom. Rebuild outer hashes
-after mutations to exercise the inner checks. Test a changed occurrence count,
-a loose bound index, a nonzero expression-fact offset, a level or carried
-type in an EXPR_FVAR header/payload that disagrees with its store row,
-a leftover or mislabeled judgment in the published layout and an assumed
-judgment in a recomputed base. Distinguish replay/AIR failures from a valid
-conditional K proof whose import has no Link opening.
+#### 8.14.1 Conditional projection: why validity is derivability
 
-#### 8.14.1 Conditional projection and the resolution of the validity question
-
-The former pointwise semantic predicate did not imply the batch statement
-for an arbitrary before root. Let u be a universe parameter and take the
-closed expression F(u) = Nonempty.{1} (Sort u). Nonempty.{1} expects a
-type in Sort 1. Its argument has type Sort (u+1), so F(u) is well-typed
-only at assignments making u zero. At those assignments F(u) has type
-Sort 0. Thus Infer(F(u), Sort u) satisfies the former predicate, including its support and
-environment conditions. Only genuine imported declarations are needed.
+A pointwise semantic predicate (a judgment is valid if its reading holds at
+every assignment) does not imply the batch statement for an arbitrary before
+root. Let u be a universe parameter and take the closed expression
+F(u) = Nonempty.{1} (Sort u). Nonempty.{1} expects a type in Sort 1. Its
+argument has type Sort (u+1), so F(u) is well-typed only at assignments making
+u zero. At those assignments F(u) has type Sort 0. Thus Infer(F(u), Sort u)
+satisfies the pointwise predicate, including its support and environment
+conditions. Only genuine imported declarations are needed.
 
 Take x = fvar(0,F(u)). Check-fvar supplies Check(x,F(u)). In the catalog's
 proj-result-data, the imported Infer supplies Sort u directly. A parameter's
@@ -2035,26 +1645,18 @@ normalizes-to-zero flag is false. The constructor cursor consumes the one
 parameter and selects the first field, of type Sort u. Check-proj can
 therefore conclude Check(proj(Nonempty,0,x), Sort u). At u = 0 the context
 x : Nonempty Prop is well-formed. This projection would extract a proposition
-from a proof. Its field type Prop has type Type, so the kernel rejects it.
-The native checker compares the level's zero flag in projection_sort.
+from a proof. Its field type Prop has type Type, so the kernel rejects it
+(Lean v4.36.0 reports `(kernel) invalid projection` at u = 0).
 The same distinction between “not identically zero” and “positive under
 this assignment” must be accounted for wherever a rule selects that branch.
 
-Decision 95 resolves the finding by defining judgment validity as derivability.
+Decision 95 therefore defines judgment validity as derivability.
 The conditional piece may use the assumption. No derivation from the genuine
 Nonempty interface supplies this Infer: infer-app returns Prop, and infer-check
 would require the impossible universal comparison u+1 ≤ 1. Consequently no
 chain from the empty root can discharge that leaf. The eta-data branch uses
 the same negative zero test and has the same resolution. Neither consuming
 rule distinguishes how its premise was supplied.
-
-At 0cc5606 the hash encoding, mixed certificate transport, native boundary
-replay and circuit intake refusal were implemented. The three native crate
-suites passed 65 tests. Both vector runners passed, including all 81 original
-cases and five new judgment cases (164 expected fields total). Lean v4.36.0
-reported `(kernel) invalid projection` on the concrete u = 0 case. The catalog
-derivation above was checked by inspection. The split fixtures, mutation gate,
-corpus and release workspace regressions were unfinished at the stop. Sections 8.14.4 and 8.14.5 record the subsequent work.
 
 #### 8.14.2 An unsplit reduction under universe specialization
 
@@ -2066,20 +1668,17 @@ ordinary derivation with only declaration imports. Let x : PUnit.{u} and set
 def G1UnitWitness (x : PUnit.{u}) : PUnit.rec (motive := fun _ => Type) Nat x := (0 : Nat)
 ```
 
-Lean v4.36.0 accepted this definition. The exporter and native recorder
-produced one legacy certificate with 144 rule rows and seven declaration
-imports. Native replay accepted its sole export. Write e for the recursor
-application in the displayed type. With u symbolic, Infer on PUnit.{u}
-returns Sort u. Its level has zero flag false. EtaData holds, the field list
-is empty, and EtaMajor relates x to PUnit.unit.{u}. The recursor's ordinary
-rule for that constructor selects its minor Nat. In the emitted certificate
-(zero-based row indices), eta-data is row 105 at rank 2, eta-major is row
-108 at rank 3, red-iota-eta is row 121 at rank 4 and red-trans is row 129
-at rank 5, concluding Red(e, Nat). Every premise is local or comes from
-the genuine PUnit and other declaration interfaces.
+Lean v4.36.0 accepts this definition and native replay accepts its
+certificate. Write e for the recursor application in the displayed type. With
+u symbolic, Infer on PUnit.{u} returns Sort u. Its level has zero flag false.
+EtaData holds, the field list is empty, and EtaMajor relates x to
+PUnit.unit.{u}. The recursor's ordinary rule for that constructor selects its
+minor Nat, and eta-data, eta-major, red-iota-eta and red-trans at increasing
+ranks conclude Red(e, Nat). Every premise is local or comes from the genuine
+PUnit and other declaration interfaces.
 
 Specialize to u = 0, retaining an arbitrary local x : PUnit.{0}. The pinned
-kernel type-checked e at both levels. Its Kernel.whnf returned Nat at the
+kernel type-checks e at both levels. Its Kernel.whnf returns Nat at the
 symbolic level and the original application at zero. PUnit.rec has K flag
 false in both instances. The major x has no head step, the recursor and
 its partially applied prefixes cannot delta-reduce, and x is neither a
@@ -2093,10 +1692,10 @@ typing conclusion or invalid declaration.
 
 #### 8.14.3 Junction of derivations and alternatives considered
 
-**Derivability (R1, decision 95).** The following elaboration is drafting. Define validity relative to the tree's pinned catalog, one key per
-tree (row 82). In the common environment there must exist a finite
-well-founded derivation of the opened judgment. Its basis consists of valid
-declaration interfaces supporting its constant facts, including the
+**Derivability (decision 95).** Define validity relative to the tree's pinned
+catalog, one key per tree (row 82). In the common environment there must exist
+a finite well-founded derivation of the opened judgment. Its basis consists of
+valid declaration interfaces supporting its constant facts, including the
 transitive block, quotient, recursor and pinned primitive dependencies
 actually used. Syntax that inspects an address also requires the eligible
 operand basis of §8.14. Existential choice of a basis makes validity a
@@ -2155,7 +1754,9 @@ binder level. Keep exclusions and negative membership checks inside their
 original, uncut block admissions. Recompute attributes in the chosen store,
 retaining the admitting piece's dependency bounds, and place consumers after
 the producers in rank order. The new edges can then be ordinary local
-premises. The G1 disjoint-store experiment in §8.14.4 checks one such case.
+premises. A native experiment glued a producer and consumer with disjoint
+expression, level, array, slot and axiom-set ids, raising consumer ranks and
+replaying red-delta from a producer slot through a different consumer slot.
 
 Decision 52 permits two restored nested-recursor interfaces at the same
 address, with different but equivalent universe spellings. Suppose the
@@ -2168,103 +1769,29 @@ another ordinary certificate for the final declaration core is known here.
 The missing argument would have to transport the necessary typing,
 directed reduction and equality premises across the different interfaces,
 preserving the admitting piece's axiom bound. The abstract induction above
-does not establish that stronger representation theorem. The G3 cutter
+does not establish that stronger representation theorem. The cutter
 starts from a single recorded derivation and has its original slot witnesses.
 
-**Alternative R2.** Keeping the numeric validity predicate requires justification of a
-data branch at every assignment at which it is used. Requiring a universally
-positive level is a conservative option. The counts below are occurrences
-in the 541 saved Init shard certificates in target/step9/shard-certs,
-decoded without replay. This sample is separate from G1's corpus regression.
-
-| Rule or use | R2 audit and observed use |
-|---|---|
-| proj-result-data | A negative zero flag on conditional Infer/Red selects the data path. Require uniform evidence. All 63 occurrences (25 certificates) had a universally positive level. |
-| proj-cursor-field | The selected data mode bypasses the proof-mode dependency check. Bind it to an eligible result mode. The sample had 41 cursor-field rows. |
-| eta-data | The same negative test authorizes an eta expansion. All 20 occurrences (10 certificates) had universally positive levels. |
-| eta-major and red-iota-eta | Both consume that authorization transitively. The sample had 20 rows of each. Section 8.14.2 gives a valid symbolic use excluded by a uniformly positive gate. |
-| proj-result-proof, proj-cursor-proof, defeq-irrel, adm-thm | Positive zero evidence is valid at every assignment. Observed respectively 9, 0, 77 and 372 rows. |
-| defeq-struct, defeq-unit, red-iota-k | Use typed equality and genuine structure, constructor and recursor interfaces. They impose no independent negative sort test. Observed 92, 0 and 0 rows. |
-| infer-app, defeq-eta, red-iota, red-proj | Inversion, typed conversion and authenticated constructor shapes justify conditional premises for typed subjects. Observed 1,194, 4, 889 and 2,111 rows. |
-| FamilyFields, large and K flags | Block admission establishes these locally. The exclusion prevents judgment imports reaching provisional block checks. Six adm-family rows occurred. |
-
-The owner chose R1. A numeric R2 would also need a route from pointwise
-typing to a declaration judgment at a symbolic parameter count. The sample
-does not establish the coverage cost of R2 across all of Init.
-
-The pair review proposes **R3**, generic semantic validity. Interpret each
+**Rejected alternatives.** Keeping the numeric (pointwise) validity predicate
+(R2) requires justification of a data branch at every assignment at which it
+is used; requiring a universally positive level at proj-result-data,
+proj-cursor-field, eta-data and its consumers eta-major and red-iota-eta is a
+conservative option, but it excludes the valid symbolic use of §8.14.2, and
+R2 would also need a route from pointwise typing to a declaration judgment at
+a symbolic parameter count. Generic semantic validity (R3) interprets each
 conditional judgment in well-formed telescopes at a fixed symbolic parameter
-count. A consumer must preserve that positional interpretation. Substitution
-of levels into an arbitrary conditional assumption can make its formerly
-ill-formed context well formed. Under R3 the Nonempty data-projection and
-eta examples both have an empty set of eligible generic contexts. R3 would
-compose by semantic implication, using the data-owner lemma in rules §6.2,
-without requiring a syntactic gluing theorem. R1 would additionally exclude
-nonderivable assumptions. Its junction must preserve Contains, loop equality,
-type inequality and block Member tests in their own local witnesses; arbitrary
-quotienting of store ids could change their answers. Neither proposal licenses
-instantiation of a judgment boundary, and numeric level comparison retains
-its universal quantifier under both. The pair recommends R3, the independent
-verifier recommends R1. Both require the generic catalog metatheory. Decision 95 selects R1.
+count; a consumer must preserve that positional interpretation. Under R3 the
+Nonempty data-projection and eta examples both have an empty set of eligible
+generic contexts, and R3 would compose by semantic implication, using the
+data-owner lemma in rules §6.2, without a syntactic gluing theorem. R1
+(derivability) additionally excludes nonderivable assumptions; its junction
+must preserve Contains, loop equality, type inequality and block Member tests
+in their own local witnesses, since arbitrary quotienting of store ids could
+change their answers. Neither licenses instantiation of a judgment boundary,
+numeric level comparison retains its universal quantifier under both, and both
+require the generic catalog metatheory. Decision 95 selects R1.
 
-#### 8.14.4 G1 native implementation and regression measurements
-
-The hash library implements the four headers. Both vector runners retain all
-81 original cases and check five new cases. The Python comparison covers
-164 expected fields with zero mismatches. Extended JSON and binary certificates
-carry ordered discriminated imports and exports. Legacy decoding retains its
-five-field layout. Replay recomputes opened judgment cores, binds operands and
-their transitive declaration slots, looks up exact positive-rank export
-providers and, at G1, checked structural support on Check, Infer and Red exports.
-Decision 98 removed the latter check from replay and K.
-CheckedBatch exposes the typed openings at their sequence indices. The G1 circuit accepted extended declaration-only transport and refused judgment
-occurrences. Section 8.14.5 records the subsequent kernel implementation.
-
-The small split-and-glue helper checks complete final cores and reconstructs
-the local premise from the producing certificate. Its fixtures exercise all five
-kinds, a polymorphic definition, a theorem statement and an axiom used in a
-proof region. The conditional Nonempty fixture and its honest proof-mode
-control replay the cases in §8.14.1. Native replay refuses the data field in
-proof mode. The historical Lean experiment separately checked its refusal at
-u=0. Seventeen native source mutations each failed their selected test.
-[Check and test table](docs/reports/reviews/g1-dispositions.md).
-
-In a separate native experiment, the throughDelta producer and consumer
-had disjoint expression, level, array, slot and axiom-set ids. The join
-matched imported cores, mapped structural keys, raised consumer ranks and
-replayed red-delta from producer slot 704 using consumer slot 1. The local
-premise edge was rank 7 to 9 and the admission rank was 11. The producer's
-singleton core matched the independent Python encoding. Both ordinary and
-glued declaration roots were
-262c0ea44cf5218040a747e7478323812be23173321002761967d3b3022d8938.
-
-For the corpus regression, the pre-G1 v3 emitter regenerated the 1,022 pinned
-Std indices and the 544 passing Init shard-0/100 units. The Std manifest
-matches the saved index, name and filename triples. Init emission used the
-coverage worker's unit indices; every class, member list and root matches the
-existing v3 full-coverage record at the same index. The 544 units comprise
-559 declarations. On those identical inputs the pre-G1 and G1 release native
-checkers gave byte-identical results. SHA-256 of the complete stdout was
-770a502467094642a1985a7c5b0cf0c044678abb564eab788c606605bcabe79b for Std and
-d90509b1dc572c0a0a0428d73aa50aa61164cd8ceb6ecf1c90c80ba968d05250 for Init.
-The old step-9 files use the preceding hashing epoch. Both v3 binaries gave
-identical refusals on all 1,563 retained files. Both accepted all 29 retained
-v3 certificates from the selected S1 certificates and the final S2 theorem
-corpus, with identical output (SHA-256
-86ac17be4982a34d529115222836d38e226887f790776fca890740aa4b45729e).
-The current four-key report
-reproduced the pinned file byte for byte (SHA-256
-ae8946cd4b062761d693f94d964c5d6fed626055833fd966ba501e76b112bf82).
-
-The native package suite passed 94 tests. The judgment_boundary filter
-selected 28 tests in refcheck, three in cert, one in hash and one in circuit.
-The isolated release workspace suite at the final code revision 5c6070a ran
-once in 2,324.06 seconds: 472 passed, zero failed and one ignored. The
-ignored measure_link test requires an emitted Init certificate and its K
-proof. The run used the §10.20 settings with a 40-minute time limit.
-[Commands and output tails](docs/reports/reviews/g1-dispositions.md#acceptance-results).
-
-#### 8.14.5 G2 kernel implementation
+#### 8.14.5 Judgment occurrences in K
 
 The required import AIR selects one branch for each live fold step. An
 expression or level judgment opening receives exactly one lookup on
@@ -2282,86 +1809,42 @@ rules are those of §7.
 The AIR identity fixes the kind and direction. Expression kinds use literal
 zero offsets and require zero loose bounds on both endpoints. LvlLeq uses
 ordinary level digests and two independently range-checked offsets. The rule
-AIRs consume their original local tuples. Every judgment opening looks up
-mode one from the single valid row of the required exports AIR. Every
-admitted inductive, constructor or recursor slot and both staged seal AIRs
-require mode zero. This covers orphan seals, helpers requiring completion,
-direct blocks and private nested copies. The slot condition applies only to
-admitted members. Quotient point admissions retain their existing checks.
+AIRs consume their original local tuples. The block exclusion is enforced
+through a batch mode: every judgment opening looks up mode one from the single
+valid row of the required exports AIR, and every admitted inductive,
+constructor or recursor slot and both staged seal AIRs require mode zero. This
+covers orphan seals, helpers requiring completion, direct blocks and private
+nested copies. The slot condition applies only to admitted members. Quotient
+point admissions retain their existing checks.
 
-An OpenExprHash record contains the node id, a slot-rank bound and eight digest limbs. Each child bound is at most the
-parent bound, including the carried type child of a free variable. A constant
-or projection additionally reads its authenticated slot rank and address.
-An import demands a root bound of zero. An export at rank q demands a bound
-at most q−1. All bounds are 28-bit naturals. The witness chooses the maximum
-reached rank and shares a node across occurrences with different thresholds.
-An admitted public slot need not be selected for export in the producing
-piece. The consuming piece needs the matching declaration available for import.
-Only BVAR, SORT, NAT and STR leaves consume a closed expression digest, with
-a checked zero free-variable bound. Open traversal continues through every
-compound node, even a closed one. No closed derivation consumes an open
-record. Level and level-array digest relations retain their existing schemas.
+An OpenExprHash record contains the node id, a slot-rank bound and eight digest
+limbs. Each child bound is at most the parent bound, including the carried type
+child of a free variable. A constant or projection additionally reads its
+authenticated slot rank and address. An import demands a root bound of zero.
+An export at rank q demands a bound at most q−1. All bounds are 28-bit
+naturals. The witness chooses the maximum reached rank and shares a node
+across occurrences with different thresholds. An admitted public slot need not
+be selected for export in the producing piece; the consuming piece needs the
+matching declaration available for import. Only BVAR, SORT, NAT and STR leaves
+consume a closed expression digest, with a checked zero free-variable bound.
+Open traversal continues through every compound node, even a closed one, so
+the public-slot checks cover every closed subtree. No closed derivation
+consumes an open record. Level and level-array digest relations retain their
+existing schemas.
 
-For derivations from valid declarations, result support inclusion follows from
-the catalog induction in rules §4. An arbitrary conditional piece can assume
-an underivable Check and use infer-check to export its corresponding Infer.
-Link must discharge the Check before a composition from E can use the result.
-Decision 98 removed the redundant check and the witness's internal fvar-key
-sets. Each declaration still walks the axiom attributes of
-its complete stored terms. The C1 condition in the native review concerns
-publication scheduling, which is separate from completion of a slot.
-
-The parity tests replay the same certificate fixtures through both checkers.
-Independent sparse-store pieces also glue by matching imported triples and
-translating rule fields. The local provider of a recorded open red-app cuts
-at the defeq-red consumer. Negative certificate tests exercise conditional
-projection, carried types and slot scope. Trace mutations rebuild hash
-and range tables and provider counts after changing openings. An inventory fingerprint detects changes to registered equations and interactions
-in the affected tables, including the two seal groups. Behavioral mutation checks
-use concrete invalid traces. After decision 98, concrete rejected matrices
-give a nonzero residual at every one of the 733 nonconstant equations and
-all 992 interaction slots across the 27 affected AIRs. The remaining equation
-is a literal zero in the imports VK. A residual demonstrates the particular
-witness fails at that index. Separate one-line source deletions test whether
-a weaker circuit accepts the witness. The annotated test table
-and the scope of each check are in the [G2 dispositions](docs/reports/reviews/g2-dispositions.md).
-
-The positive control for declaration occurrences admits the same PhaseA baseP
-axiom in two different slots and exports each once. Both core values agree in
-all three fields. A second occurrence of the same slot fails the occurrence
-bus. The distinction matters when interpreting decision 54.
+Neither replay nor K computes support sets (decision 98). For derivations from
+valid declarations, result support inclusion follows from the catalog
+induction in rules §4. An arbitrary conditional piece can assume an
+underivable Check and use infer-check to export its corresponding Infer; Link
+must discharge the Check before a composition from E can use the result. Each
+declaration still walks the axiom attributes of its complete stored terms.
 
 ## 9. The rule DSL
 
-Rules are written once, as inference rules, in a small Rust DSL. A rule declares its conclusion,
-its premises with their buses, its side conditions as polynomial constraints, and how its witness
-columns are computed from a rule instance. A **rule instance** is one application of a rule: the
-rule's name plus the values of its variables (identifiers, ranks, small fields). It becomes one row
-of that rule's AIR.
-
-The DSL's syntax is not designed. Roadmap phase D derives it from the hand-written rule AIRs of the naive kernel circuit (roadmap A4; user decision of 2026-11-17 to build naive solutions first).
-Until the DSL exists, the rule catalog is a paper document and the reference checker is written by
-hand against it. Once the DSL exists it is the source of truth and generates both.
-
-From the catalog the DSL generates:
-
-1. **AIRs.** Rules are grouped; a group shares columns and interaction slots behind a rule
-   selector, so that the number of interactions per row is the maximum over the group's rules
-   rather than the sum. Allocation of columns and slots is done by the compiler under the degree-3
-   limit. The hand-written circuit already groups the cold-path rules behind selectors, without
-   sharing interaction slots (section 8.13).
-2. **Trace generation** from certificates.
-3. **A reference checker**: a plain Rust program that replays a certificate against the same rules.
-   It is the executable specification, the fast debugging tool, and the oracle for differential
-   testing of the AIRs.
-4. **A rule catalog document** in inference-rule notation, for review and audit.
-5. **Lean output** through stark-backend's constraint extraction, for later formal verification
-   that each AIR implements its rule.
-
-The DSL also enforces the conventions of sections 8.1 to 8.3 mechanically: boolean lookup counts,
-zero multiplicity on invalid rows, a rank comparison for every judgment premise, and an admission
-rank comparison wherever a constant fact is used. Hand-written AIRs are limited to the stores,
-hashing, arithmetic, and the aggregation layer.
+No rule DSL exists: the rule catalog `docs/rules.md` is a paper document, and the AIRs and the
+reference checker are written by hand against it (decision 11 records the intention). The
+intended DSL would state each rule once and generate its AIR, trace generation, the reference
+checker and the catalog, and would enforce the conventions of sections 8.1 to 8.3 mechanically.
 
 ## 10. Recursion and aggregation
 
