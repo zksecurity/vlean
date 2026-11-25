@@ -100,33 +100,44 @@ fn for_each_row(trace: &Trace, mut f: impl FnMut(usize, &[F])) {
 pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
     let mut counts = LookupCounts::new();
     for (air_idx, trace) in traces.iter().enumerate() {
-        let Some(trace) = trace else { continue };
-        let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
-        let w = trace.matrix.width();
-        let h = trace.matrix.height();
-        for_each_row(trace, |i, row| {
-            let vals = eval_all(
-                &dag.constraints.nodes,
-                &row[..w],
-                &row[w..],
-                &trace.public_values,
-                i == 0,
-                i + 1 == h,
-            );
-            for int in &dag.interactions {
-                if int.count_weight != 1 {
-                    continue;
-                }
-                let count = vals[int.count];
-                if count == F::ZERO {
-                    continue;
-                }
-                let msg = int.message.iter().map(|&m| vals[m]).collect();
-                *counts.entry((int.bus_index, msg)).or_insert(F::ZERO) += count;
-            }
-        });
+        if let Some(trace) = trace {
+            count_table(vk, air_idx, trace, &mut counts);
+        }
     }
     counts
+}
+
+/// Add this table's lookup requests to an existing multiset.
+pub fn count_table(
+    vk: &MultiStarkVerifyingKey<SC>,
+    air_idx: usize,
+    trace: &Trace,
+    counts: &mut LookupCounts,
+) {
+    let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
+    let w = trace.matrix.width();
+    let h = trace.matrix.height();
+    for_each_row(trace, |i, row| {
+        let vals = eval_all(
+            &dag.constraints.nodes,
+            &row[..w],
+            &row[w..],
+            &trace.public_values,
+            i == 0,
+            i + 1 == h,
+        );
+        for int in &dag.interactions {
+            if int.count_weight != 1 {
+                continue;
+            }
+            let count = vals[int.count];
+            if count == F::ZERO {
+                continue;
+            }
+            let msg = int.message.iter().map(|&m| vals[m]).collect();
+            *counts.entry((int.bus_index, msg)).or_insert(F::ZERO) += count;
+        }
+    });
 }
 
 /// Distinct messages on one bus in lexicographic order of canonical field limbs.

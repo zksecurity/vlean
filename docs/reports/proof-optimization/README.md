@@ -303,3 +303,15 @@ lines 41 and 121–126). The production duplex sponge also grinds with Rayon's
 Any valid nonce can win, enters the proof and affects subsequent challenges.
 Both mechanisms live in dependencies. Independent verification and replay
 check the theorem and commitments across runs.
+
+## Trace-generation experiments
+
+Native release, glibc THP, 16 Rayon threads. Each entry gives mean generation
+seconds on 3679 and 3949 from independent `trace_bytes` processes. The timed
+region runs from entry to `traces_owned` to its return and excludes serialization
+and hashing. Every repetition also checked the four SHA-256 digests above and
+both public commitments on each input.
+
+| Technique | Prior 3679 / 3949 s | Trial 3679 / 3949 s | Decision |
+|---|---|---|---|
+| Count only newly generated dependent lookup tables | 2.018 / 11.930 | 1.435 / 7.441 | Keep |

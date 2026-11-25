@@ -1334,23 +1334,34 @@ pub(crate) fn build_with_owned(
     edit(&mut witness.rows, &mut witness.records, &mut witness.public);
 
     let mut traces = witness.collect(circuit);
-    let counts = interactions::collect_lookups(vk, &traces);
-    let messages = |counts, bus: Bus| interactions::messages_on_bus(counts, bus.index());
+    let mut counts = interactions::collect_lookups(vk, &traces);
+    let messages = |counts: &interactions::LookupCounts, bus: Bus| interactions::messages_on_bus(counts, bus.index());
+    let mut refresh =
+        |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
+            // Generated tables start absent. The test edit hook can seed one, in which
+            // case replace its old contribution by recounting the current matrices.
+            let mut replaced = false;
+            for (i, table) in circuit.tables.iter().enumerate() {
+                if names.contains(&table.name()) {
+                    let air = i + 2;
+                    replaced |= traces[air].is_some();
+                    traces[air] = witness.table_trace(table);
+                    if !replaced {
+                        if let Some(trace) = &traces[air] {
+                            interactions::count_table(vk, air, trace, counts);
+                        }
+                    }
+                }
+            }
+            if replaced {
+                *counts = interactions::collect_lookups(vk, &traces);
+            }
+        };
     witness.scopes(&cert, messages(&counts, Bus::AbstractionScope))?;
     witness.unions(messages(&counts, Bus::AxiomUnion));
-    for (i, table) in circuit.tables.iter().enumerate() {
-        if matches!(table.name(), "abstraction-scope" | "axiom-union") {
-            traces[i + 2] = witness.table_trace(table);
-        }
-    }
-    let counts = interactions::collect_lookups(vk, &traces);
+    refresh(&witness, &["abstraction-scope", "axiom-union"], &mut counts);
     witness.subsets(messages(&counts, Bus::AxiomSubset))?;
-    for (i, table) in circuit.tables.iter().enumerate() {
-        if table.name() == "axiom-subset" {
-            traces[i + 2] = witness.table_trace(table);
-        }
-    }
-    let mut counts = interactions::collect_lookups(vk, &traces);
+    refresh(&witness, &["axiom-subset"], &mut counts);
     traces[crate::RANGE16_AIR] = Some(range_trace(16));
     traces[crate::RANGE12_AIR] = Some(range_trace(12));
     *traces.last_mut().unwrap() = poseidon_trace(circuit, messages(&counts, Bus::Compress));
