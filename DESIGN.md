@@ -1192,6 +1192,7 @@ The key has 22,560 columns and 9,232 slots. Keygen now interns some identical
 field equations on the same retained columns. Across K the scalar constraint
 count changes from 10,312 to 10,299. Of the 27 frozen judgment probes, the
 two that change describe group-admission and group-nested-seal.
+[Record reuse review](docs/reports/reviews/phase-d-store-records.md).
 
 For arity two, `expression_air` tests each legal kind with the gated zero
 test on `kind - tag` and materializes its product with boolean `valid`.

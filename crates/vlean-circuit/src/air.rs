@@ -526,7 +526,8 @@ impl Spec {
 
     pub fn record<const N: usize>(&mut self, bus: Bus, id: E, gate: &E) -> [E; N] {
         if let Some(cache) = &mut self.record_cache {
-            // Only these stores enforce a unique full payload for every live id.
+            // Projection uses store-id uniqueness. Extension adds each restored
+            // lookup to the free multiplicity of its existing provider.
             if matches!(
                 bus,
                 Bus::Expr
