@@ -2278,6 +2278,7 @@ nested-group-step
   BlockType(root, u, np, count, i, source)
   NestedCopy(source, source, us, args, params, out) @<r              [1]
   Get(shadows, len(block) + start + i) = entry = const(target, _)    kind(target) = inductive    type(target) = out
+  if rank(target) = 0: ConstType(target, u(target), out) @0
   Get(templates, start + i) = recipe    head = const(source, us)    Apps(head, args) = app
   CloseLam(app, params) = recipe
   ------------------------------------------------------------------------------
@@ -3300,7 +3301,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `template-absent-nil` | EA: `templates`; N: `nparams`; D: `D` | `TemplateAbsent(templates,nparams,0,D)` | — |
 | `template-absent-step` | E: `entry, tail`; EA: `templates`; N: `i, nparams`; D: `D, entry-digest` | `TemplateAbsent(templates,nparams,i+1,D)` | — |
 | `nested-group-nil` | EA: `args, block, params, shadows, templates`; LA: `us`; N: `count, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)` @r | — |
-| `nested-group-step` | E: `app, entry, head, out, recipe`; EA: `args, block, params, shadows, templates`; LA: `us`; C: `source, target`; N: `count, i, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)` @r | 0: `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)`; 1: `NestedCopy(source,source,us,args,params,out)` |
+| `nested-group-step` | E: `app, entry, head, out, recipe`; EA: `args, block, params, shadows, templates`; LA: `us`; C: `source, target`; N: `count, i, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)` @r | 0: `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)`; 1: `NestedCopy(source,source,us,args,params,out)`; imported target: `ConstType(target,u(target),out)` @0 |
 | `nested-expand-new` | E: `abstracted, app, applied, e, entry, head, matched, out, probe, recipe, target_head`; EA: `args, block, indices, params, shadows, templates`; LA: `levels, us`; C: `c, target`; N: `after, before, count, i, np, position, u`; D: `D, root` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedSite(e,block,c,us,args,indices)`; 1: `NestedTypeGroup(block,shadows,templates,params,args,us,before,u,np,count,root,count)` |
 | `nested-ctors-nil` | EA: `args, ctors, params, raw`; LA: `us`; C: `c` | `NestedCtorCopies(c,us,args,params,raw,ctors,0)` @r | — |
 | `nested-ctors-step` | E: `entry, ty`; EA: `args, ctors, params, raw`; LA: `us`; C: `c, k`; N: `j` | `NestedCtorCopies(c,us,args,params,raw,ctors,j+1)` @r | 0: `NestedCtorCopies(c,us,args,params,raw,ctors,j)`; 1: `NestedCopy(c,k,us,args,params,ty)` |
