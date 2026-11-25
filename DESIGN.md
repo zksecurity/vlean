@@ -275,7 +275,7 @@ The trusted base includes the rule catalog and its DSL compiler, the hand-writte
 hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursion circuit
 and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
 `UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
-records with `serde_json` in arbitrary-precision mode, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
+records with `serde_json`’s `arbitrary_precision` and `raw_value` features, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
 Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rule schema that
@@ -2847,8 +2847,9 @@ rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated 
 rule. The default export had no metadata rows or true flags.
 
 The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can
-cause allocation failure. Both recurse on names and universe levels, and a chain about 100,000
-deep can exhaust the stack. The verifier reader uses hash maps that accommodate sparse IDs, but
+cause allocation failure. Recursion on a name or universe level chain about 100,000 deep can exhaust
+the importer’s stack, while the tracer loads names and levels iteratively and its binary runs on a
+1 GiB stack. The verifier reader uses hash maps that accommodate sparse IDs, but
 storing the full spelling at each name row costs quadratic memory along a name chain. It recurses
 on expressions and levels with a similar stack limit. Genuine lean4export output for Init is far
 from these limits.
