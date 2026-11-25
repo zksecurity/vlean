@@ -266,10 +266,9 @@ impl SingletonWorkers {
             self.record_window(index, units, mode, available, remaining, worker_elapsed)
                 .map_err(WorkerFailure)?;
         }
-        let reply = self
-            .replies
-            .remove(&index)
-            .ok_or_eyre("missing singleton reply")?;
+        let reply = self.replies.remove(&index).ok_or_else(|| {
+            WorkerFailure(eyre!("missing singleton worker reply for unit {index}"))
+        })?;
         Ok(reply.boundary.map_err(eyre::Report::msg))
     }
 
