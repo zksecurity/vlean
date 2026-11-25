@@ -746,7 +746,7 @@ fn stack_limit_and_environment_leave_planning_outcomes_unchanged() -> Result<()>
 
     let input = tmp.0.join("deep.ndjson");
     let coverage = tmp.0.join("coverage.ndjson");
-    deep_fixture(&input, &coverage, 60_000)?;
+    deep_fixture(&input, &coverage, 300_000)?;
     for workers in [1, 4] {
         let run = tmp.0.join(format!("deep-{workers}"));
         let mut command = planner_for(&input, &run, workers);
