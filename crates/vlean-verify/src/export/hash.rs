@@ -100,7 +100,7 @@ impl DeclarationIndex<'_> {
             72 => "quotient",
             _ => bail!("unknown declaration tag"),
         };
-        let axioms = resolver.axioms(name.digest, &mut HashSet::new())?;
+        let axioms = resolver.axioms(name.digest)?;
         let core = axioms
             .as_ref()
             .map(|set| {
@@ -122,25 +122,64 @@ impl DeclarationIndex<'_> {
 }
 
 impl Resolver<'_> {
-    fn axioms(&mut self, name: Digest, active: &mut HashSet<usize>) -> Result<Option<Vec<Digest>>> {
-        walk(|| self.axioms_inner(name, active))
-    }
-    fn axioms_inner(
-        &mut self,
-        name: Digest,
-        active: &mut HashSet<usize>,
-    ) -> Result<Option<Vec<Digest>>> {
+    fn axioms(&mut self, name: Digest) -> Result<Option<Vec<Digest>>> {
         let e = self.export;
-        let Some(decl) = e.by_name.get(&name) else {
-            return Ok(None);
-        };
-        let i = match *decl {
+        let mut stack = vec![(name, false)];
+        let mut active = HashSet::new();
+        let mut done = HashSet::new();
+        let mut axioms = HashSet::new();
+        let mut complete = true;
+        let index = |decl: &Decl| match *decl {
             Decl::Simple(i) | Decl::Member(i, ..) => i,
         };
-        if let Some(set) = self.axiom_sets.get(&i) {
+        let root = index(e.by_name.get(&name).ok_or_eyre("unknown declaration")?);
+        if let Some(set) = self.axiom_sets.get(&root) {
             return Ok(set.clone());
         }
-        ensure!(active.insert(i), "cyclic proof dependency");
+        while let Some((name, finish)) = stack.pop() {
+            let Some(i) = e.by_name.get(&name).map(index) else {
+                complete = false;
+                continue;
+            };
+            if finish {
+                active.remove(&i);
+                done.insert(i);
+                continue;
+            }
+            if done.contains(&i) {
+                continue;
+            }
+            ensure!(active.insert(i), "cyclic proof dependency");
+            if let Some(set) = self.axiom_sets.get(&i) {
+                match set {
+                    Some(set) => axioms.extend(set),
+                    None => complete = false,
+                }
+                active.remove(&i);
+                done.insert(i);
+                continue;
+            }
+            let (deps, known) = self.proof_dependencies(i)?;
+            complete &= known;
+            if e.declarations[i].0 == "axiom" {
+                match self.address(name) {
+                    Ok(a) => {
+                        axioms.insert(a);
+                    }
+                    Err(e) if e.is::<Missing>() => complete = false,
+                    Err(e) => return Err(e),
+                }
+            }
+            stack.push((name, true));
+            stack.extend(deps.into_iter().map(|n| (n, false)));
+        }
+        let set = complete.then(|| h::canonical_axioms(&axioms.into_iter().collect::<Vec<_>>()));
+        self.axiom_sets.insert(root, set.clone());
+        Ok(set)
+    }
+
+    fn proof_dependencies(&mut self, i: usize) -> Result<(HashSet<Digest>, bool)> {
+        let e = self.export;
         let (kind, d) = &e.declarations[i];
         let mut complete = true;
         let mut roots = Vec::new();
@@ -171,20 +210,7 @@ impl Resolver<'_> {
             let _ = terms.expr(root)?;
         }
         complete &= !terms.incomplete;
-        let mut set = Vec::new();
-        for dep in terms.dependencies.take().unwrap() {
-            match self.axioms(dep, active)? {
-                Some(axioms) => set.extend(axioms),
-                None => complete = false,
-            }
-        }
-        if complete && kind == "axiom" {
-            set.push(self.address(name)?);
-        }
-        let set = complete.then(|| h::canonical_axioms(&set));
-        active.remove(&i);
-        self.axiom_sets.insert(i, set.clone());
-        Ok(set)
+        Ok((terms.dependencies.take().unwrap(), complete))
     }
 }
 
@@ -264,45 +290,71 @@ mod tests {
     }
 
     #[test]
-    fn bound_level_statement_and_proof_dependency_depth() -> Result<()> {
+    fn deep_export_walks_and_cycles() -> Result<()> {
         use std::fmt::Write;
-        for mode in ["level", "statement", "proof"] {
+        const N: u64 = 200_000;
+        for mode in ["level", "binder", "dependency"] {
             let mut data = String::from(
                 r#"{"meta":{"format":{"version":"3.1.0"}}}
 {"ie":0,"sort":0}
 "#,
             );
-            for id in 1..=8200 {
+            for id in 1..=N {
                 let prev = id - 1;
-                writeln!(data, r#"{{"in":{id},"str":{{"pre":0,"str":"d{id}"}}}}"#)?;
-                if mode == "level" {
-                    writeln!(data, r#"{{"il":{id},"succ":{prev}}}"#)?;
-                    writeln!(data, r#"{{"ie":{id},"sort":{id}}}"#)?;
-                } else if id > 1 {
-                    writeln!(data, r#"{{"ie":{id},"const":{{"name":{prev},"us":[]}}}}"#)?;
-                }
-                let root = if id == 1 && mode != "level" { 0 } else { id };
-                if mode == "proof" {
-                    writeln!(
+                match mode {
+                    "level" => writeln!(data, r#"{{"il":{id},"succ":{prev}}}"#)?,
+                    "binder" => writeln!(
                         data,
-                        r#"{{"thm":{{"name":{id},"type":0,"value":{root},"levelParams":[]}}}}"#
-                    )?;
-                } else {
-                    writeln!(
-                        data,
-                        r#"{{"axiom":{{"name":{id},"type":{root},"levelParams":[],"isUnsafe":false}}}}"#
-                    )?;
+                        r#"{{"ie":{id},"forallE":{{"type":0,"body":{prev}}}}}"#
+                    )?,
+                    _ => {
+                        writeln!(data, r#"{{"in":{id},"str":{{"pre":0,"str":"d{id}"}}}}"#)?;
+                        if id > 1 {
+                            writeln!(data, r#"{{"ie":{id},"const":{{"name":{prev},"us":[]}}}}"#)?;
+                        }
+                        let ty = if id == 1 { 0 } else { id };
+                        writeln!(
+                            data,
+                            r#"{{"thm":{{"name":{id},"type":{ty},"value":{ty},"levelParams":[]}}}}"#
+                        )?;
+                    }
                 }
             }
-            let e = Export::read(data.as_bytes())?;
-            let err = DeclarationIndex::new(&e)
-                .hash(&"d8200".parse()?)
-                .err()
-                .unwrap();
-            assert!(
-                format!("{err:#}").contains("nesting exceeds"),
-                "{mode}: {err:#}"
+            if mode != "dependency" {
+                if mode == "level" {
+                    writeln!(data, r#"{{"ie":{N},"sort":{N}}}"#)?;
+                }
+                writeln!(data, r#"{{"in":{N},"str":{{"pre":0,"str":"d{N}"}}}}"#)?;
+                writeln!(
+                    data,
+                    r#"{{"thm":{{"name":{N},"type":{N},"value":0,"levelParams":[]}}}}"#
+                )?;
+            }
+            let export = Export::read(data.as_bytes())?;
+            assert_eq!(
+                DeclarationIndex::new(&export)
+                    .hash(&format!("d{N}").parse()?)?
+                    .axioms,
+                Some(vec![])
             );
+        }
+        for expression in [
+            r#"{"ie":1,"const":{"name":1,"us":[]}}"#,
+            r#"{"ie":1,"app":{"fn":1,"arg":0}}"#,
+        ] {
+            let data = format!(
+                r#"{{"meta":{{"format":{{"version":"3.1.0"}}}}}}
+{{"in":1,"str":{{"pre":0,"str":"test"}}}}
+{expression}
+{{"thm":{{"name":1,"type":1,"value":1,"levelParams":[]}}}}"#
+            );
+            let e = Export::read(data.as_bytes())?;
+            assert!(DeclarationIndex::new(&e)
+                .hash(&"test".parse()?)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("cyclic"));
         }
         Ok(())
     }

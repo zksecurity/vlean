@@ -12,19 +12,6 @@ use std::{
 };
 use vlean_hash::{self as h, Digest};
 
-// A single budget covers alternating term, universe and declaration dependencies.
-fn walk<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
-    thread_local! { static DEPTH: std::cell::Cell<u16> = const { std::cell::Cell::new(0) }; }
-    DEPTH.with(|depth| {
-        let d = depth.get();
-        ensure!(d < 8192, "export nesting exceeds 8192 levels");
-        depth.set(d + 1);
-        let result = stacker::maybe_grow(128 << 10, 2 << 20, f);
-        depth.set(d);
-        result
-    })
-}
-
 // Keep the large term DAG in export form. Parse only nodes reached by a statement.
 type Table = HashMap<u64, Box<str>>;
 fn num(v: &Value) -> Result<u64> {
@@ -338,7 +325,7 @@ pub(super) struct Resolver<'a> {
     export: &'a Export,
     addresses: HashMap<Digest, Digest>,
     blocks: HashMap<usize, Digest>,
-    active: HashSet<usize>,
+    pending: Option<Vec<Digest>>,
     axiom_sets: HashMap<usize, Option<Vec<Digest>>>,
 }
 impl<'a> Resolver<'a> {
@@ -347,36 +334,56 @@ impl<'a> Resolver<'a> {
             export,
             addresses: HashMap::new(),
             blocks: HashMap::new(),
-            active: HashSet::new(),
+            pending: None,
             axiom_sets: HashMap::new(),
         }
     }
     fn address(&mut self, name: Digest) -> Result<Digest> {
-        walk(|| self.address_inner(name))
-    }
-    fn address_inner(&mut self, name: Digest) -> Result<Digest> {
-        if let Some(&a) = self.addresses.get(&name) {
-            return Ok(a);
+        if let Some(&addr) = self.addresses.get(&name) {
+            return Ok(addr);
         }
-        let decl = *self
-            .export
-            .by_name
-            .get(&name)
-            .ok_or(Missing("missing declaration in statement closure"))?;
-        let i = match decl {
-            Decl::Simple(i) | Decl::Member(i, ..) => i,
-        };
-        ensure!(self.active.insert(i), "cyclic declaration address");
-        let result = match decl {
-            Decl::Simple(i) => self.simple(i).map(|d| d.address),
-            Decl::Member(i, r, k, j) => self
-                .block(i)
-                .and_then(|b| Ok(h::member_address(&b, r, k, j)?)),
-        };
-        self.active.remove(&i);
-        let addr = result?;
-        self.addresses.insert(name, addr);
-        Ok(addr)
+        // While discovering dependencies the term digest is provisional. Recompute it
+        // after the dependencies have their final addresses, before caching the result.
+        if let Some(deps) = &mut self.pending {
+            deps.push(name);
+            return Ok(h::name_anon());
+        }
+        let mut stack = vec![(name, false)];
+        let mut active = HashSet::new();
+        while let Some((n, finish)) = stack.pop() {
+            if self.addresses.contains_key(&n) {
+                continue;
+            }
+            let decl = *self
+                .export
+                .by_name
+                .get(&n)
+                .ok_or(Missing("missing declaration in statement closure"))?;
+            let i = match decl {
+                Decl::Simple(i) | Decl::Member(i, ..) => i,
+            };
+            if !finish {
+                ensure!(active.insert(i), "cyclic declaration address");
+            }
+            self.pending = Some(Vec::new());
+            let value = match decl {
+                Decl::Simple(i) => self.simple(i).map(|d| d.address),
+                Decl::Member(i, r, k, j) => self
+                    .block(i)
+                    .and_then(|b| Ok(h::member_address(&b, r, k, j)?)),
+            };
+            let deps = self.pending.take().unwrap();
+            let addr = value?;
+            if deps.is_empty() {
+                self.addresses.insert(n, addr);
+                active.remove(&i);
+            } else {
+                ensure!(!finish, "unresolved declaration dependency");
+                stack.push((n, true));
+                stack.extend(deps.into_iter().rev().map(|d| (d, false)));
+            }
+        }
+        Ok(self.addresses[&name])
     }
     fn simple(&mut self, i: usize) -> Result<h::AddrInfo> {
         as_info(&self.simple_preimages(i)?)
@@ -414,7 +421,8 @@ impl<'a> Resolver<'a> {
             "quot" => {
                 let pkg = h::quotient::package();
                 ensure!(
-                    self.address(h::name_str(&h::name_anon(), "Eq")?)? == pkg.eq,
+                    self.address(h::name_str(&h::name_anon(), "Eq")?)? == pkg.eq
+                        || self.pending.as_ref().is_some_and(|p| !p.is_empty()),
                     "quotient Eq"
                 );
                 let k = match string(&d["kind"])? {
@@ -426,7 +434,9 @@ impl<'a> Resolver<'a> {
                 };
                 let m = &pkg.members[k];
                 ensure!(
-                    name == m.name && u == m.universes && ty == m.ty,
+                    name == m.name
+                        && u == m.universes
+                        && (ty == m.ty || self.pending.as_ref().is_some_and(|p| !p.is_empty())),
                     "quotient signature"
                 );
                 [
@@ -471,7 +481,9 @@ impl<'a> Resolver<'a> {
             });
         }
         let a = h::block_address(u, num(&types[0]["numParams"])?, &specs)?;
-        self.blocks.insert(i, a);
+        if self.pending.as_ref().is_none_or(Vec::is_empty) {
+            self.blocks.insert(i, a);
+        }
         Ok(a)
     }
 }
@@ -526,106 +538,145 @@ impl<'a, 'e> Terms<'a, 'e> {
         }
     }
     fn level(&mut self, id: u64) -> Result<Digest> {
-        walk(|| self.level_inner(id))
-    }
-    fn level_inner(&mut self, id: u64) -> Result<Digest> {
-        if let Some(&h) = self.levels.get(&id) {
-            return Ok(h);
-        }
-        let e = self.resolver.export;
-        let row = serde_json::from_str(e.levels.get(&id).ok_or_eyre("unknown level")?)?;
-        let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
-        let mut child = |x: &Value| {
-            let n = num(x)?;
-            ensure!(n < id, "level order");
-            self.level(n)
-        };
-        let value = match key {
-            "param" => {
-                let p = e.name(num(v)?)?;
-                h::level_param(
-                    self.params
-                        .iter()
-                        .position(|x| *x == p)
-                        .ok_or_eyre("unbound universe")? as u64,
-                )?
+        let mut stack = vec![(id, None)];
+        while let Some((id, ready)) = stack.pop() {
+            if self.levels.contains_key(&id) {
+                continue;
             }
-            "succ" => h::level_succ(&child(v)?),
-            _ => {
-                ensure!(array(v)?.len() == 2, "binary level");
-                let a = child(&v[0])?;
-                let b = child(&v[1])?;
-                if key == "max" {
-                    h::level_max(&a, &b)
-                } else {
-                    h::level_imax(&a, &b)
+            let entering = ready.is_none();
+            let row: Value = match ready {
+                Some(row) => row,
+                None => serde_json::from_str(
+                    self.resolver
+                        .export
+                        .levels
+                        .get(&id)
+                        .ok_or_eyre("unknown level")?,
+                )?,
+            };
+            let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
+            if entering {
+                let children = match key {
+                    "param" => vec![],
+                    "succ" => vec![num(v)?],
+                    _ => numbers(v)?,
+                };
+                stack.push((id, Some(row)));
+                for child in children.into_iter().rev() {
+                    ensure!(child < id, "level order (cyclic or forward reference)");
+                    stack.push((child, None));
                 }
+                continue;
             }
-        };
-        self.levels.insert(id, value);
-        Ok(value)
+            let e = self.resolver.export;
+            let child = |x: &Value| -> Result<Digest> { Ok(self.levels[&num(x)?]) };
+            let value = match key {
+                "param" => {
+                    let p = e.name(num(v)?)?;
+                    h::level_param(
+                        self.params
+                            .iter()
+                            .position(|x| *x == p)
+                            .ok_or_eyre("unbound universe")? as u64,
+                    )?
+                }
+                "succ" => h::level_succ(&child(v)?),
+                _ => {
+                    ensure!(array(v)?.len() == 2, "binary level");
+                    let a = child(&v[0])?;
+                    let b = child(&v[1])?;
+                    if key == "max" {
+                        h::level_max(&a, &b)
+                    } else {
+                        h::level_imax(&a, &b)
+                    }
+                }
+            };
+            self.levels.insert(id, value);
+        }
+        Ok(self.levels[&id])
     }
     fn expr(&mut self, id: u64) -> Result<Digest> {
-        walk(|| self.expr_inner(id))
-    }
-    fn expr_inner(&mut self, id: u64) -> Result<Digest> {
-        if let Some(&h) = self.expressions.get(&id) {
-            return Ok(h);
-        }
-        let e = self.resolver.export;
-        let row = serde_json::from_str(
-            e.expressions
-                .get(&id)
-                .ok_or_else(|| eyre!("unknown expression {id}"))?,
-        )?;
-        let (key, v) = variant(
-            &row,
-            &[
-                "bvar", "sort", "app", "const", "lam", "forallE", "letE", "proj", "natVal",
-                "strVal", "mdata",
-            ],
-        )?;
-        let mut child = |k: &str| {
-            let n = num(&v[k])?;
-            ensure!(n < id, "expression order");
-            self.expr(n)
-        };
-        let value = match key {
-            "bvar" => h::expr_bvar(num(v)?)?,
-            "sort" => h::expr_sort(&self.level(num(v)?)?),
-            "natVal" => h::expr_nat(string(v)?)?,
-            "strVal" => h::expr_str(string(v)?)?,
-            "app" => h::expr_app(&child("fn")?, &child("arg")?),
-            "lam" => h::expr_lam(&child("type")?, &child("body")?),
-            "forallE" => h::expr_pi(&child("type")?, &child("body")?),
-            "letE" => h::expr_let(&child("type")?, &child("value")?, &child("body")?),
-            "mdata" => child("expr")?,
-            "proj" => {
-                let x = child("struct")?;
-                let n = e.name(num(&v["typeName"])?)?;
-                ensure!(
-                    !self.relative.contains_key(&n),
-                    "block-relative projection owner"
-                );
-                h::expr_proj(&self.reference(n)?, num(&v["idx"])?, &x)?
+        let mut stack = vec![(id, None)];
+        while let Some((id, ready)) = stack.pop() {
+            if self.expressions.contains_key(&id) {
+                continue;
             }
-            "const" => {
-                let us = numbers(&v["us"])?
-                    .into_iter()
-                    .map(|i| self.level(i))
+            let e = self.resolver.export;
+            let entering = ready.is_none();
+            let row: Value = match ready {
+                Some(row) => row,
+                None => serde_json::from_str(
+                    e.expressions
+                        .get(&id)
+                        .ok_or_else(|| eyre!("unknown expression {id}"))?,
+                )?,
+            };
+            let (key, v) = variant(
+                &row,
+                &[
+                    "bvar", "sort", "app", "const", "lam", "forallE", "letE", "proj", "natVal",
+                    "strVal", "mdata",
+                ],
+            )?;
+            let fields: &[&str] = match key {
+                "app" => &["fn", "arg"],
+                "lam" | "forallE" => &["type", "body"],
+                "letE" => &["type", "value", "body"],
+                "mdata" => &["expr"],
+                "proj" => &["struct"],
+                _ => &[],
+            };
+            if entering && !fields.is_empty() {
+                let children = fields
+                    .iter()
+                    .map(|k| num(&v[k]))
                     .collect::<Result<Vec<_>>>()?;
-                let us = h::level_list(&us)?;
-                let n = e.name(num(&v["name"])?)?;
-                if let Some(&k) = self.relative.get(&n) {
-                    h::expr_self(k, &us)?
-                } else {
-                    h::expr_const(&self.reference(n)?, &us)
+                stack.push((id, Some(row)));
+                for child in children.into_iter().rev() {
+                    ensure!(child < id, "expression order (cyclic or forward reference)");
+                    stack.push((child, None));
                 }
+                continue;
             }
-            _ => unreachable!(),
-        };
-        self.expressions.insert(id, value);
-        Ok(value)
+            let child = |k: &str| -> Result<Digest> { Ok(self.expressions[&num(&v[k])?]) };
+            let value = match key {
+                "bvar" => h::expr_bvar(num(v)?)?,
+                "sort" => h::expr_sort(&self.level(num(v)?)?),
+                "natVal" => h::expr_nat(string(v)?)?,
+                "strVal" => h::expr_str(string(v)?)?,
+                "app" => h::expr_app(&child("fn")?, &child("arg")?),
+                "lam" => h::expr_lam(&child("type")?, &child("body")?),
+                "forallE" => h::expr_pi(&child("type")?, &child("body")?),
+                "letE" => h::expr_let(&child("type")?, &child("value")?, &child("body")?),
+                "mdata" => child("expr")?,
+                "proj" => {
+                    let x = child("struct")?;
+                    let n = e.name(num(&v["typeName"])?)?;
+                    ensure!(
+                        !self.relative.contains_key(&n),
+                        "block-relative projection owner"
+                    );
+                    h::expr_proj(&self.reference(n)?, num(&v["idx"])?, &x)?
+                }
+                "const" => {
+                    let us = numbers(&v["us"])?
+                        .into_iter()
+                        .map(|i| self.level(i))
+                        .collect::<Result<Vec<_>>>()?;
+                    let us = h::level_list(&us)?;
+                    let n = e.name(num(&v["name"])?)?;
+                    if let Some(&k) = self.relative.get(&n) {
+                        h::expr_self(k, &us)?
+                    } else {
+                        h::expr_const(&self.reference(n)?, &us)
+                    }
+                }
+                _ => unreachable!(),
+            };
+            self.expressions.insert(id, value);
+        }
+        Ok(self.expressions[&id])
     }
 }
 

@@ -239,16 +239,26 @@ fn main() -> ExitCode {
         eprintln!("{e:#}");
         return 2.into();
     }
-    // Recursive Lean term and dependency walks can exceed the main thread's stack.
-    let result = std::thread::Builder::new()
-        .stack_size(128 << 20)
-        .spawn(move || run(cli))
-        .wrap_err(vlean_cli::StartupError)
-        .and_then(|thread| {
-            thread
-                .join()
-                .map_err(|_| eyre::eyre!("command thread failed"))?
-        });
+    // Prover and recorder code still walks kernel terms recursively.
+    let result = if matches!(
+        cli.command,
+        Command::Hash { .. }
+            | Command::Comparator { .. }
+            | Command::Verify { .. }
+            | Command::Open { .. }
+    ) {
+        run(cli)
+    } else {
+        std::thread::Builder::new()
+            .stack_size(128 << 20)
+            .spawn(move || run(cli))
+            .wrap_err(vlean_cli::StartupError)
+            .and_then(|thread| {
+                thread
+                    .join()
+                    .map_err(|_| eyre::eyre!("command thread failed"))?
+            })
+    };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
