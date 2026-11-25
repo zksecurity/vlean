@@ -70,6 +70,17 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
     plan(&base, 1, &["--strict", "--first", "2", "--rows", "65"])?;
     let base = base.join("manifest.json");
     let base = base.to_str().unwrap();
+    // Send idProof to a worker even though it exceeds the recording budget.
+    // The coordinator must retry the worker's ordinary error on the cut path.
+    let optimistic = tmp.0.join("optimistic.ndjson");
+    fs::write(
+        &optimistic,
+        concat!(
+            r#"{"name":"idProof","members":["idProof"],"class":"ok","rule_rows":1,"store_rows":{"expressions":1}}"#,
+            "\n"
+        ),
+    )?;
+    let optimistic = optimistic.to_str().unwrap();
     let cases: &[(&str, &[&str])] = &[
         ("default", &["--strict"]),
         ("packed", &["--strict", "--rows", "65"]),
@@ -82,7 +93,15 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
         ("prune", &["--strict", "--rows", "12", "--prune-rows", "64"]),
         (
             "record-limit",
-            &["--strict", "--rows", "12", "--record-rows", "5"],
+            &[
+                "--strict",
+                "--rows",
+                "12",
+                "--record-rows",
+                "5",
+                "--coverage",
+                optimistic,
+            ],
         ),
         ("failed", &["--strict", "--failed-unit", "baseProof"]),
         (
@@ -104,7 +123,7 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
             let child_time = worker_seconds(&output.stderr)?;
             if workers == 1 {
                 assert_eq!(child_time, 0.0, "{name}");
-            } else if matches!(name, "default" | "cuts" | "missing") {
+            } else if matches!(name, "default" | "cuts" | "missing" | "record-limit") {
                 assert!(child_time > 0.0, "{name}, {workers} workers");
             }
             if name == "missing" {
@@ -114,7 +133,9 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
             }
             let plan = fs::read(run.join("plan.json"))?;
             if name == "record-limit" {
-                assert!(std::str::from_utf8(&plan)?.contains("recording limit of 5 rule rows"));
+                assert!(std::str::from_utf8(&plan)?.contains(
+                    "whole derivation of idProof exceeded the recording limit of 5 rule rows"
+                ));
             }
             outputs.push([
                 plan,
@@ -143,11 +164,8 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn killed_singleton_worker_prevents_plan_publication() -> Result<()> {
-    let tmp = TempDir::new()?;
-    let run = tmp.0.join("plan");
-    let mut child = planner(&run, 2)
+fn signal_worker(run: &Path) -> Result<(bool, Output)> {
+    let mut child = planner(run, 2)
         .args(["--strict", "--rows", "65"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -170,12 +188,26 @@ fn killed_singleton_worker_prevents_plan_publication() -> Result<()> {
         }
         std::thread::sleep(Duration::from_millis(1));
     };
-    let output = child.wait_with_output()?;
-    let stderr = std::str::from_utf8(&output.stderr)?;
-    ensure!(killed, "could not signal a singleton worker: {stderr}");
-    assert!(!output.status.success());
-    assert!(stderr.contains("singleton worker"), "{stderr}");
-    assert!(!run.join("plan.json").exists());
-    assert!(!run.join("manifest.json").exists());
-    Ok(())
+    Ok((killed, child.wait_with_output()?))
+}
+
+#[test]
+fn killed_singleton_worker_prevents_plan_publication() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let mut stderr = String::new();
+    for attempt in 0..3 {
+        let run = tmp.0.join(format!("plan-{attempt}"));
+        let (killed, output) = signal_worker(&run)?;
+        stderr = String::from_utf8(output.stderr)?;
+        if output.status.success() {
+            // A small fixture can finish while the test is sending the signal.
+            continue;
+        }
+        ensure!(killed, "could not signal a singleton worker: {stderr}");
+        assert!(stderr.contains("singleton worker"), "{stderr}");
+        assert!(!run.join("plan.json").exists());
+        assert!(!run.join("manifest.json").exists());
+        return Ok(());
+    }
+    eyre::bail!("planner completed before a worker failure could be observed: {stderr}")
 }

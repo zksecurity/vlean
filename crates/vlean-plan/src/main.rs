@@ -326,9 +326,12 @@ fn parallel_stack() -> Result<bool> {
     }
     // The limit must be in place at exec so the kernel reserves the stack
     // address range. Re-execute the same inode, even if it has been replaced.
-    let error = Command::new("/proc/self/exe")
-        .args(std::env::args_os().skip(1))
-        .exec();
+    let mut command = Command::new("/proc/self/exe");
+    let mut args = std::env::args_os();
+    if let Some(name) = args.next() {
+        command.arg0(name);
+    }
+    let error = command.args(args).exec();
     Err(error.into())
 }
 
@@ -341,8 +344,14 @@ fn main() -> Result<()> {
             }
             Err(error) => return Err(error.into()),
         };
-        if workers > 1 && parallel_stack()? {
-            return run(workers);
+        if workers > 1 {
+            match parallel_stack() {
+                Ok(true) => return run(workers),
+                Ok(false) => {}
+                Err(err) => {
+                    eprintln!("parallel planner stack unavailable. Using serial recording: {err}")
+                }
+            }
         }
     }
     std::thread::Builder::new()

@@ -109,7 +109,6 @@ pub(super) struct SingletonWorkers {
     workers: Vec<Worker>,
     candidates: Peekable<vec::IntoIter<(usize, u64)>>,
     replies: VecDeque<Reply>,
-    headroom_mib: u64,
 }
 
 impl SingletonWorkers {
@@ -168,25 +167,35 @@ impl SingletonWorkers {
             workers: Vec::with_capacity(count),
             candidates: candidates.into_iter().peekable(),
             replies: VecDeque::new(),
-            headroom_mib,
         };
         let parent = unsafe { libc::getpid() };
         for _ in 0..count {
-            let (local, child) = UnixStream::pair()?;
+            let (local, child) = match UnixStream::pair() {
+                Ok(pair) => pair,
+                Err(err) => {
+                    eprintln!(
+                        "singleton worker sockets unavailable. Using serial recording: {err}"
+                    );
+                    return Ok(None);
+                }
+            };
             // The standalone CLI owns the still single-threaded process.
             let pid = unsafe { libc::fork() };
             if pid == 0 {
                 drop(local);
                 this.workers.clear();
-                // Read failures or child panics are reported by the coordinator.
-                std::panic::set_hook(Box::new(|_| {}));
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     work(parent, child, source, units, budget)
                 }));
+                if let Ok(Err(err)) = &result {
+                    eprintln!("singleton worker: {err:#}");
+                }
                 unsafe { libc::_exit(i32::from(!matches!(result, Ok(Ok(()))))) };
             }
             if pid < 0 {
-                return Err(io::Error::last_os_error()).wrap_err("fork singleton worker");
+                let err = io::Error::last_os_error();
+                eprintln!("singleton worker fork unavailable. Using serial recording: {err}");
+                return Ok(None);
             }
             drop(child);
             this.workers.push(Worker {
@@ -224,6 +233,9 @@ impl SingletonWorkers {
     }
 
     fn record_window(&mut self, worker_elapsed: &mut Duration) -> Result<()> {
+        // Include private pages retained by previous windows and any growth
+        // in the coordinator before reserving memory for the next attempts.
+        let headroom_mib = memory_headroom_mib()?;
         let mut indices = Vec::with_capacity(self.workers.len());
         let mut reserved = 0u64;
         for worker in &self.workers {
@@ -232,7 +244,7 @@ impl SingletonWorkers {
             };
             // Drain this window before the coordinator can start an oversized cut.
             // A single candidate can use the same memory as on the serial path.
-            if !indices.is_empty() && reserved.saturating_add(mib) > self.headroom_mib {
+            if !indices.is_empty() && reserved.saturating_add(mib) > headroom_mib {
                 break;
             }
             reserved = reserved.saturating_add(mib);
@@ -330,7 +342,18 @@ fn memory_headroom_mib() -> Result<u64> {
                         .ok()
                 };
                 if let (Some(max), Some(current)) = (read("memory.max"), read("memory.current")) {
-                    available_mib = available_mib.min(max.saturating_sub(current) >> 20);
+                    // The cgroup includes cached file pages it can reclaim as
+                    // workers fault in anonymous pages.
+                    let inactive_file = fs::read_to_string(ancestor.join("memory.stat"))
+                        .ok()
+                        .and_then(|stats| {
+                            stats.lines().find_map(|line| {
+                                line.strip_prefix("inactive_file ")?.parse::<u64>().ok()
+                            })
+                        })
+                        .unwrap_or(0);
+                    let working_set = current.saturating_sub(inactive_file);
+                    available_mib = available_mib.min(max.saturating_sub(working_set) >> 20);
                 }
             }
         }
