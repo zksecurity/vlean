@@ -37,7 +37,7 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
         [depth.clone(), r, num.clone()]
             .into_iter()
             .chain(suffix.then_some(plain.clone()))
-            .chain(parent.iter().cloned().take(if suffix { 8 } else { 0 }))
+            .chain(parent.iter().take(if suffix { 8 } else { 0 }).cloned())
     };
     let chunks = if suffix {
         Bus::NestedNameChunks

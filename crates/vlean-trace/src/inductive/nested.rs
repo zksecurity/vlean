@@ -528,15 +528,16 @@ impl Expansion<'_> {
             if induct != info.name || c.lparams.len() != levels.len() {
                 return err("nested container constructor has an inconsistent parent or universes");
             }
-            match &self.names[c.name as usize] {
-                NameNode::Num(parent, _) if *parent == info.name => (),
-                NameNode::Str(parent, s)
-                    if *parent == info.name
-                        && !(s.contains('_') && s.ends_with(|c: char| c.is_ascii_digit())) =>
-                {
-                    ()
+            let eligible = match &self.names[c.name as usize] {
+                NameNode::Num(parent, _) => *parent == info.name,
+                NameNode::Str(parent, s) => {
+                    *parent == info.name
+                        && !(s.contains('_') && s.ends_with(|c: char| c.is_ascii_digit()))
                 }
-                _ => return err("nested container constructor requires an unambiguous child name"),
+                NameNode::Anon => false,
+            };
+            if !eligible {
+                return err("nested container constructor requires an unambiguous child name");
             }
             let name = replace_prefix(self.names, c.name, info.name, aux);
             let ty = specialize(store, c, levels, params, container_params)?;
