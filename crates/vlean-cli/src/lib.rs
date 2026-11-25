@@ -1,0 +1,72 @@
+//! Lake integration shared by commands that interpret a project module.
+use eyre::{ensure, Result, WrapErr};
+use std::{
+    io::{stderr, BufReader},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+use vlean_verify::{Export, ExportName};
+
+#[derive(Debug)]
+pub struct StartupError;
+impl std::fmt::Display for StartupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("could not start")
+    }
+}
+impl std::error::Error for StartupError {}
+
+/// Build one module and read the closure of all requested declarations in a single export.
+pub fn export_module(project: &Path, module: &str, names: &[ExportName]) -> Result<Export> {
+    ensure!(!names.is_empty(), "no names requested");
+    let module_name: ExportName = module.parse()?;
+    let lake = || {
+        let mut cmd = Command::new("lake");
+        cmd.current_dir(project).stderr(Stdio::inherit());
+        cmd
+    };
+    let build = lake()
+        .arg("build")
+        .arg(format!("+{module}"))
+        .stdout(stderr())
+        .status()
+        .wrap_err("start lake build")
+        .wrap_err(StartupError)?;
+    ensure!(build.success(), "lake build failed ({build})");
+
+    let prefix = lake()
+        .args(["env", "lean", "--print-prefix"])
+        .output()
+        .wrap_err("start lake env")
+        .wrap_err(StartupError)?;
+    ensure!(
+        prefix.status.success(),
+        "lake env could not locate project toolchain"
+    );
+    let exporter =
+        PathBuf::from(std::str::from_utf8(&prefix.stdout)?.trim_end()).join("bin/leanexport");
+    // Check the selected executable before starting Lake, which otherwise reports
+    // a missing bundled tool in exactly the same way as a failed export.
+    use std::os::unix::fs::PermissionsExt;
+    let meta = exporter
+        .metadata()
+        .wrap_err_with(|| format!("locate {}", exporter.display()))
+        .wrap_err(StartupError)?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return Err(eyre::eyre!("{} is not executable", exporter.display())).wrap_err(StartupError);
+    }
+    let mut child = lake()
+        .arg("env")
+        .arg(exporter)
+        .arg(module_name.spelling())
+        .arg("--")
+        .args(names.iter().map(ExportName::spelling))
+        .stdout(Stdio::piped())
+        .spawn()
+        .wrap_err("start lake env leanexport")
+        .wrap_err(StartupError)?;
+    let export = Export::read(BufReader::new(child.stdout.take().unwrap()));
+    let status = child.wait()?;
+    ensure!(status.success(), "leanexport failed ({status})");
+    export
+}
