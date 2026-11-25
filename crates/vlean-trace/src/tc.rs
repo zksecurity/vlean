@@ -2407,6 +2407,31 @@ mod numeral_tests {
     }
 
     #[test]
+    fn addition_refuses_a_carry_beyond_the_production_limit() {
+        let source = include_bytes!("../../../tests/lean/NatArithmetic.ndjson");
+        let (mut env, _) = crate::env::load(&source[..]).unwrap();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let name = *tc
+            .env
+            .prims
+            .nat_ops
+            .iter()
+            .find(|(_, op)| **op == "add")
+            .unwrap()
+            .0;
+        let head = tc.st().cnst(name, &[]);
+        let x = tc
+            .st()
+            .nat_lit(BigUint::from(1u32) << (8 * NAT_MAX_BYTES - 1));
+        let partial = tc.st().app(head, x);
+        let call = tc.st().app(partial, x);
+        assert_eq!(
+            tc.reduce_nat(call).unwrap_err().to_string(),
+            "Nat literal too large"
+        );
+    }
+
+    #[test]
     fn literal_expansion_refuses_a_successor_one_word_over_budget() {
         let source = include_bytes!("../../../tests/lean/LiteralAdmission.ndjson");
         let (mut env, _) = crate::env::load(&source[..]).unwrap();
