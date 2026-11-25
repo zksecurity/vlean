@@ -25,6 +25,9 @@ Set `VLEAN_INPUTS` to the directory containing the pinned `c3-native-init.ndjson
 | 0. Fresh generic, 79c9f3f | 27.39, 27.34 | 3,687,800, 3,687,736 | 15.38, 15.56 | 122.00, 113.95 |
 | Final 1ba1153, generic + glibc hint | 20.63, 20.72, 21.06 | 2,304,192, 2,303,368, 2,304,048 | 12.93, 13.34, 13.07 | 96.25, 95.34, 93.63 |
 | Final 1ba1153, native + glibc hint | 7.77, 7.69, 8.07 | 2,306,232, 2,302,560, 2,303,252 | 10.88, 11.22, 11.40 | 37.63, 37.51, 36.82 |
+| 159c27e, native scheduler policy (kernel worker) | 7.70, 8.39 | 2,302,236, 2,304,008 | — | 37.07, 39.53 |
+
+The 1ba1153 rows measure the historical uniform hint. The 159c27e row times the production kernel worker and fresh PhaseA publications under the per-job policy. [Scheduler validation](#verification-through-the-scheduler)
 
 Use `python3 "$s/results.py" target/bench/generic-{unit,phase}-{1,2}` to summarize the runs. Machine RSS and systemd scope peaks use different accounting. The pipeline's `run.log` records each worker's cgroup peak in bytes.
 
@@ -381,6 +384,38 @@ RAYON_NUM_THREADS=16 systemd-run --scope -q -p MemoryMax=10240M -p MemorySwapMax
     /usr/bin/time -f '%e %M' timeout -k 5 590 "$VLEAN_BIN/vlean-plan" worker \
     tests/lean/PhaseA.ndjson "$out" "$stage" "$index"
 ```
+
+
+### Verification through the scheduler
+
+The native scheduler trials used 159c27e. The caller left `GLIBC_TUNABLES` unset for policy runs and set it to the empty string for the 3949 controls. Each Init timing covers just the kernel worker invoked by `vlean-plan run`. It replays the certificate, generates and verifies the production proof, checks the planned commitments and publishes the kernel artifact. PhaseA times include planning, the full scheduler run and independent verification with the fixed policy. Its trace time sums both kernel workers.
+
+| Workload | Quiet runs | Wall s | Trace s | Peak RSS KiB |
+|---|---:|---|---|---|
+| PhaseA, two batches | 2 | 37.07 / 39.53 | 0.015 / 0.018 | 4,183,788 / 4,186,732 |
+| 3679 kernel, policy | 2 | 7.70 / 8.39 | 0.684 / 0.682 | 2,302,236 / 2,304,008 |
+| Retained 3949 kernel, policy | 2 | 22.08 / 22.00 | 4.293 / 4.389 | 8,339,860 / 8,352,064 |
+| Retained 3949 kernel, caller disabled | 1 | 21.89 | 4.399 | 8,336,764 |
+
+The 3679 singleton plan used `--assume --name "$name" --rows 1000000 --memory-mib 10240` and its indexed census coverage record. Its batch estimate was 4,180 MiB. The certificate worker validated the retained bytes. Each repetition started without a kernel proof.
+
+For 3949, ordinary planning with the current recorder produced a different certificate. To exercise the retained certificate through the production worker, make a one-piece recorded plan, then stage the original certificate in a fresh run. The original and the repacked piece pass the same planned occurrence and statement checks. Their respective layouts are 88,126,700 and 87,857,388 padded cells. The recorded plan's piece estimate is 11,085 MiB. Both layouts exceed the 10 GiB planner preflight, so the **plan budget** for this calibration is 12,288 MiB. The **enforced systemd scope** for every timed kernel remains 10,240 MiB with zero swap.
+
+```bash
+cert=/root/vlean/target/g7/closing/3949.bin
+input=/root/vlean/target/c3-native-init.ndjson
+VLEAN_CUT_TARGET_ROWS=1000000 RAYON_NUM_THREADS=16 "$VLEAN_BIN/vlean-plan" \
+    cut-recorded "$cert" 1000000 12288 "$input" 3949 "$recorded"
+mkdir -p "$out/pieces"
+cp "$recorded/plan.json" "$out/"
+cp "$cert" "$out/pieces/0.bin"
+```
+
+For the Init runs a local `systemd-run` wrapper logged the inherited tunables, set `MemoryMax=10240M` on the actual scope, and inserted GNU time immediately before the worker command. All other arguments and the environment passed through to the real `systemd-run`. Run `RAYON_NUM_THREADS=16 VLEAN_TRACE_TIMINGS=1 "$VLEAN_BIN/vlean-plan" run "$input" "$out"` with the wrapper first on PATH. The first publication produced every proof. Later runs reused only the certificate and already verified downstream artifacts, which the scheduler checked again. The worker logs show a fresh kernel proof each time. The SHA-256 of each input certificate matched the retained file after execution.
+
+All reported measurements used a quiet machine. Repetitions that overlapped another worktree's builds or proofs are excluded throughout, including from the headline table. The one-minute load fell below 2 at minute 14 of a bounded 15-minute wait. Another build began during the explicit-off publication after its kernel had exited. We excluded that entire run and stopped when the load was above 2 after the deadline. One policy repetition remains for each of 3679, the two-batch PhaseA pipeline and retained 3949. Two explicit-off 3949 control repetitions also remain. Every reported 3949 policy launch left the tunable unset. The explicit-off controls used the empty string. The available worker timings do not establish a three-run performance comparison. All reported PhaseA independent verifications matched the seed output byte for byte.
+
+With `CARGO_PROFILE_RELEASE_DEBUG=0 RAYON_NUM_THREADS=16 RUST_TEST_THREADS=2`, `cargo test --locked --release -p vlean-plan` passed 29 tests with one existing ignored production test. `cargo test --locked --release -p vlean-join judgment_boundary_production_key_pins` passed the unedited all-layer pin test. The [pair review](../reviews/proof-optimization-worker-huge-pages.md) checked the decision, caller overrides and the raw crossover and worker measurements. The report distinguishes the retained and current 3949 estimates and makes historical allocator settings explicit. The run directories, timing logs, recordings and wrapper under `target/worker-thp/` are disposable after the remaining repetitions.
 
 
 ## Canonical kernel traces
