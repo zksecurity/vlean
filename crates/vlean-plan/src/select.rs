@@ -18,7 +18,6 @@ pub struct Budget {
     pub memory_mib: u64,
 }
 impl Budget {
-    /// Memory estimate of a unit with these measured rule and expression rows.
     #[cfg(test)]
     pub(crate) fn mib(self, rows: u64, expressions: u64) -> u64 {
         Work::new(rows, expressions).mib()
@@ -93,8 +92,8 @@ impl Work {
         )
     }
 
-    // The first proposal reserves its largest singleton in full. The measured
-    // S3 packs shared more than a quarter of the remaining singleton work.
+    // The first proposal reserves the largest singleton in full and assumes that packing
+    // shares a quarter of the remaining singleton work.
     fn proposed(self, reserve: Self) -> Self {
         Self::new(
             self.rows - (self.rows - reserve.rows) / 4,
@@ -103,7 +102,7 @@ impl Work {
     }
 
     fn mib(self) -> u64 {
-        // Calibrated against the v3 mixed Init traces in DESIGN.md section 10.19.
+        // Calibrated against the mixed Init traces in DESIGN.md section 10.19.
         let cells = 1_000_000u64
             .saturating_add(self.rows.saturating_mul(160))
             .saturating_add(self.expressions.saturating_mul(256));
