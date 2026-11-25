@@ -23,10 +23,8 @@ use vlean_spike::{Engine, F, SC};
 
 pub(crate) fn load(run: &Path) -> Result<Plan> {
     let path = run.join("plan.json");
-    serde_json::from_reader(BufReader::new(
-        File::open(&path).wrap_err_with(|| format!("open {path:?}"))?,
-    ))
-    .wrap_err_with(|| format!("read {path:?}"))
+    serde_json::from_reader(BufReader::new(vlean_verify::wire::open_input(&path)?))
+        .wrap_err_with(|| format!("read {path:?}"))
 }
 fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
     let b = &plan.batches[i];
@@ -96,7 +94,7 @@ pub(crate) fn publish(
 }
 fn read_cert(path: &Path) -> Result<Certificate> {
     Ok(Certificate::read(
-        BufReader::new(File::open(path).wrap_err_with(|| format!("open {path:?}"))?),
+        BufReader::new(vlean_verify::wire::open_input(path)?),
         Format::Bincode,
         1 << 30,
     )?)
@@ -532,10 +530,16 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
 pub(crate) fn lock_run(run: &Path) -> Result<File> {
     fs::create_dir_all(run)?;
     let lock = File::options()
+        .read(true)
         .create(true)
         .truncate(false)
         .write(true)
         .open(run.join("run.lock"))?;
+    ensure!(
+        lock.metadata()?.is_file(),
+        "expected regular lock file {:?}",
+        run.join("run.lock")
+    );
     lock.try_lock().wrap_err("run already active")?;
     Ok(lock)
 }
@@ -697,14 +701,13 @@ pub(crate) fn scope_directory() -> Result<PathBuf> {
     Ok(Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/')))
 }
 pub(crate) fn check_scope(dir: &Path, mib: u64) -> Result<()> {
-    ensure!(
-        fs::read_to_string(dir.join("memory.max"))?
-            .trim()
-            .parse::<u64>()?
-            <= mib.saturating_mul(1 << 20)
-            && fs::read_to_string(dir.join("memory.swap.max"))?.trim() == "0",
-        "worker requires a swap-free scope within the stage budget"
-    );
+    let read = |name: &str| {
+        fs::read_to_string(dir.join(name)).wrap_err_with(|| format!("read {:?}", dir.join(name)))
+    };
+    let max = read("memory.max")?;
+    let swap = read("memory.swap.max")?;
+    ensure!(max.trim().parse::<u64>().is_ok_and(|n|n<=mib.saturating_mul(1<<20)) && swap.trim()=="0",
+            "worker {dir:?} requires memory <= {mib} MiB and no swap; found memory.max={} and memory.swap.max={}",max.trim(),swap.trim());
     Ok(())
 }
 pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {

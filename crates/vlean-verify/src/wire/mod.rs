@@ -12,6 +12,14 @@ use std::{
     path::Path,
 };
 use vlean_hash as h;
+/// Open a regular input, checking its type before opening a possible pipe.
+pub fn open_input(path: &Path) -> Result<fs::File> {
+    let meta = path
+        .metadata()
+        .wrap_err_with(|| path.display().to_string())?;
+    eyre::ensure!(meta.is_file(), "expected input file {}", path.display());
+    fs::File::open(path).wrap_err_with(|| path.display().to_string())
+}
 const CODEC: &str = "openvm-stark-v1";
 
 #[derive(Default)]
@@ -373,10 +381,8 @@ impl Document {
         })
     }
     pub fn load(path: &Path) -> Result<Self> {
-        Self::read(BufReader::new(
-            fs::File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
-        ))
-        .wrap_err_with(|| format!("read {}", path.display()))
+        Self::read(BufReader::new(open_input(path)?))
+            .wrap_err_with(|| format!("read {}", path.display()))
     }
     fn axioms(&self, id: usize) -> &[Hex] {
         let Record::Set { axioms, .. } = &self.records[self.sets[id]] else {

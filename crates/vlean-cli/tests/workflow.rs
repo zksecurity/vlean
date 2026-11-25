@@ -194,6 +194,8 @@ fn phase_a_claims() -> Result<()> {
             "empty.work",
             "base.work",
             "ext.work",
+            "third.work",
+            "missing-self.work",
             "excluded.work",
             "quot.work",
         ] {

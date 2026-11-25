@@ -16,7 +16,7 @@ fn resolve(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let candidate = |p: &Path| -> Result<Option<Document>> {
-        let mut r = BufReader::new(fs::File::open(p)?);
+        let mut r = BufReader::new(open_input(p)?);
         #[derive(Deserialize)]
         struct HeaderHint {
             kind: Kind,
@@ -130,10 +130,8 @@ impl<'a> LayerChain<'a> {
 }
 /// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
 pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
-    let doc = Document::read_initial(BufReader::new(
-        fs::File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
-    ))
-    .wrap_err_with(|| format!("read {path:?}"))?;
+    let doc = Document::read_initial(BufReader::new(open_input(path)?))
+        .wrap_err_with(|| format!("read {path:?}"))?;
     let mut records = vec![Record::header(Kind::List, Hex::empty(), doc.after)];
     let mut sets = Sets::default();
     let mut chain = LayerChain::new(path, doc, bases);
@@ -419,10 +417,8 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 && doc.proof == claim.proof,
             "strict publication proof or roots mismatch"
         );
-        let export = Export::read(BufReader::new(
-            fs::File::open(export).wrap_err_with(|| format!("open {export:?}"))?,
-        ))
-        .wrap_err_with(|| format!("read {export:?}"))?;
+        let export = Export::read(BufReader::new(open_input(export)?))
+            .wrap_err_with(|| format!("read {export:?}"))?;
         let mut resolver = crate::export::Resolver::new(&export);
         LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
             resolver.check_interface(name, address.digest(), info.digest())

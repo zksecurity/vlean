@@ -2,7 +2,6 @@
 use clap::{Parser, Subcommand};
 use eyre::{Result, WrapErr};
 use std::{
-    fs::File,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -141,16 +140,9 @@ struct Planning {
     #[arg(long, value_name = "DIR")]
     work_dir: Option<PathBuf>,
 }
-fn open_input(path: &Path) -> Result<File> {
-    let meta = path
-        .metadata()
-        .wrap_err_with(|| path.display().to_string())?;
-    eyre::ensure!(meta.is_file(), "expected input file {}", path.display());
-    File::open(path).wrap_err_with(|| path.display().to_string())
-}
 fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
     for p in paths {
-        open_input(p)?;
+        wire::open_input(p)?;
     }
     Ok(())
 }
@@ -324,7 +316,7 @@ fn run(cli: Cli) -> Result<()> {
             project,
         } => {
             let data = if let Some(path) = export {
-                let file = open_input(&path).wrap_err(vlean_cli::StartupError)?;
+                let file = wire::open_input(&path).wrap_err(vlean_cli::StartupError)?;
                 vlean_verify::Export::read(std::io::BufReader::new(file))
                     .wrap_err_with(|| format!("read {}", path.display()))?
             } else {

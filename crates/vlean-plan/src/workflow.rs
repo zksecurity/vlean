@@ -4,7 +4,7 @@ use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File},
+    fs,
     io::{self, BufReader},
     path::{Path, PathBuf},
 };
@@ -24,17 +24,16 @@ struct Binding {
 }
 fn checksum(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
-    io::copy(
-        &mut File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
-        &mut hash,
-    )
-    .wrap_err_with(|| format!("read {path:?}"))?;
+    io::copy(&mut wire::open_input(path)?, &mut hash).wrap_err_with(|| format!("read {path:?}"))?;
     Ok(format!("{:x}", hash.finalize()))
 }
+fn stamp(path: &Path) -> Result<String> {
+    io::read_to_string(wire::open_input(path)?).wrap_err_with(|| format!("read {path:?}"))
+}
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
-    Ok(serde_json::from_reader(BufReader::new(
-        File::open(path).wrap_err_with(|| format!("open {path:?}"))?,
-    ))?)
+    Ok(serde_json::from_reader(BufReader::new(wire::open_input(
+        path,
+    )?))?)
 }
 fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     pipeline::publish(path, |w| Ok(serde_json::to_writer(w, value)?))
@@ -254,11 +253,18 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
     let binding_path = work.join("binding.json");
-    let same = read::<Binding>(&binding_path).ok().as_ref() == Some(&binding);
-    ensure!(
-        !pinned || same,
-        "existing after.vlist belongs to a different export, initial tree, budget or executable"
-    );
+    let previous = read::<Binding>(&binding_path);
+    let same = previous.as_ref().ok() == Some(&binding);
+    if pinned && !same {
+        let previous = previous.wrap_err_with(|| {
+            format!("pinned {after:?} has an unreadable binding {binding_path:?}")
+        })?;
+        eyre::bail!(
+            "pinned {after:?} has a different binding: expected {}, found {}",
+            serde_json::to_string(&binding)?,
+            serde_json::to_string(&previous)?
+        );
+    }
     if !same {
         if after.try_exists()? {
             fs::rename(&after, work.join("previous-after.vlist"))?;
@@ -283,7 +289,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     let snapshot = work.join("export.ndjson");
     if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
         pipeline::publish(&snapshot, |w| {
-            io::copy(&mut File::open(input)?, w)?;
+            io::copy(&mut wire::open_input(input)?, w)?;
             Ok(())
         })?;
         ensure!(
@@ -295,7 +301,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     let records = work.join("records.ndjson");
     let record_stamp = work.join("record.sha256");
     let recorded = checksum(&records).ok();
-    if !same || recorded.is_none() || recorded != fs::read_to_string(&record_stamp).ok() {
+    if !same || recorded.is_none() || recorded != stamp(&record_stamp).ok() {
         pipeline::scoped(&exe, input, work, "record", 0, budget.memory_mib, true)?;
         pipeline::publish(&record_stamp, |w| {
             Ok(io::Write::write_all(w, checksum(&records)?.as_bytes())?)
@@ -327,7 +333,8 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         pipeline::scoped(&exe, input, work, "plan", 0, budget.memory_mib, true)?;
         save_state(&recovery)?;
     }
-    let export = Export::read(BufReader::new(File::open(input)?))?;
+    let export = Export::read(BufReader::new(wire::open_input(input)?))
+        .wrap_err_with(|| format!("parse {input:?}"))?;
     loop {
         let p = pipeline::load(work)?;
         ensure!(

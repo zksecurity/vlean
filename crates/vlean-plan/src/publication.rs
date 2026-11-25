@@ -502,8 +502,9 @@ pub fn aggregate(first: &Path, second: &Path, work: &Path) -> Result<vlean_verif
         publish(&run.join(name), |w| Ok(w.write_all(doc.proof_bytes()?)?))
             .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
     }
+    let executable = format!("/proc/{}/exe", std::process::id());
     crate::pipeline::scoped(
-        &std::env::current_exe()?,
+        Path::new(&executable),
         first,
         &run,
         "aggregate",
