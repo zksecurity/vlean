@@ -671,8 +671,8 @@ links and joins are redone.
 ### 7.6 Verification and publication
 
 The verifier holds the expected key pins (section 10.5), the before root it accepts, and a
-final proof with public roots (P_0, R). The final proof is always a join proof. A single
-link is lifted once, because a link's own key is authenticated one layer up (section 10.7).
+final proof with public roots (P_0, R), always a join proof (section 10.5). Section 10.7 gives
+the native checks of the proof and its roots.
 
 To check one theorem, a user needs R, the final proof, and for that theorem an axiom list
 and a path. The user
@@ -788,21 +788,15 @@ prune witness.
 
 **Native verifier.** The verifier takes the consumer's selected root, theorem and kernel
 export, the allowed axioms named in that export, the opening and the final proof. It generates
-the four key pins locally, authenticates both roots, hashes the theorem statement and its
-address closure, resolves the allowed axioms, hashes the exhibited axiom list, forms the core
-and leaf and folds the path to the after root without a depth bound. For the before root it
-accepts `E`, the consumer's full tree of explicitly interpreted declarations and axiom bounds,
-or a separately verified `E` → M proof for the entire before root M. The result lists its
-premises. For a mixed before root node(M, A), one can explicitly accept every entry, or use
+the four key pins locally, checks the proof and both roots (section 10.7), and checks the
+theorem and the before root as in section 7.6: it hashes the theorem statement and its address
+closure and the exhibited axiom list against the allowed axioms, and folds the path to the after
+root without a depth bound. The result lists its premises. For a mixed before root node(M, A), one can explicitly accept every entry, or use
 unary Replace with `E` → M inside node(`E`, A) and then Extend with the library proof; the
 consumer then reconstructs node(`E`, A) from A alone.
 
-The ordinary theorem verifier accepts a closed prior proof of a mixed intermediate root. Strict
-publication requires an empty before policy, a proof from `E` and a complete declaration-only
-layout at the policy root. It recomputes address and info for each declaration from the
-consumer's export; the display name is only a lookup hint and the proof authenticates the
-opened axiom bound. It rejects an unknown or mislabeled judgment leaf, an unexpanded subtree
-and a recomputed policy with a judgment assumption.
+The ordinary theorem verifier accepts a closed prior proof of a mixed intermediate root.
+Section 8.14 ("Publication") specifies strict publication.
 
 ## 8. The kernel circuit K
 
@@ -1610,10 +1604,12 @@ expansion is declaration-only. If the rearrangement exceeds budget, prune
 smaller subtrees with composable local proofs or prune earlier in stages,
 checking the actual input paths and fit at every step; report a planning
 failure if no layout fits. Publish the retained declaration layout in the
-manifest. For strict Init verify E as before root and reconstruct the *whole*
-after root from a complete declaration-only layout, checking a
-declaration-tagged interface opening under 6.3 at each leaf and binding it to
-its CORE. Reject a judgment, an opaque unexpanded subtree, an unknown kind, or
+manifest. Strict publication requires an empty before policy and a proof from
+E, and reconstructs the *whole* after root from a complete declaration-only
+layout, checking a declaration-tagged interface opening under 6.3 at each leaf
+and binding it to its CORE. It recomputes address and info for each declaration
+from the consumer's export; the display name is only a lookup hint and the
+proof authenticates the opened axiom bound. Reject a judgment, an opaque unexpanded subtree, an unknown kind, or
 a relabeled digest in this check. A single theorem path proves membership
 only. For a recomputed before root the native policy likewise accepts only
 explicitly interpreted declaration triples, with the whole assumption tree
@@ -1908,11 +1904,8 @@ Reuse from OpenVM:
   and counts the depth.
 - Layer parameters are the SDK's leaf and internal presets.
 
-The final proof is a join proof. The native verifier uses the locally generated join VK selected
-by flag and depth, which authenticates the root pre-hash. It checks the actual root cache,
-compares all propagated and unset pairs, and compares `before` with an accepted before root and
-`after` with the expected root (sections 7.6 and 10.7). No root layer or SNARK wrapper is
-planned for now.
+The final proof is a join proof, checked natively as in section 10.7. No root layer or SNARK
+wrapper is planned for now.
 
 ### 10.3 Stack spike results
 
@@ -2433,53 +2426,25 @@ verified at saturated depth two, which exercises the absence of a depth bound (d
 
 ### 10.10 Planner, pipeline and verifier
 
-`vlean-plan` reads the section 11.11 unit records and the pinned export through
-`vlean-import`. The input universe consists of addressed declarations of section 3.3.
-Coverage records match the export-file unit index and display name. An unindexed
-record can identify a unit by name when that spelling is unique in the export.
-The planner materializes and replays selected certificates before producing
-the roots. Singleton replay supplies implicit dependency edges for executable
-plans. After packing, replay checks the exact boundary and actual resource fit
-(section 10.15). Estimate mode uses the importer's syntactic edges and measured
-singleton row counts; actual replay can use implicit cores and gives the exact
-occurrence order, row sharing and batch splits. The manifest records the address,
-info and axiom bound of each base and assumed entry. The consumer supplies its
-declaration interpretation independently. Artifact keys for certificates and K
-proofs are the hex limbs of compress(import chain, K export root). Each staged
-output is checked under local definitions and published by rename. A run lock
-protects the plan and artifacts. The pipeline can recover the manifest from the
-durable plan and validates each existing artifact on resume. A swap-free cgroup
-enforces the budget during certificate emission and K proving. Recursive stages
-use a 10 GiB limit. Planning and execution reject a budget above physical machine
-memory. The host must supply Linux procfs, sufficient physical memory, a writable
-target, and working systemd cgroup v2 scopes with memory and swap accounting.
+Section 7.8 describes the planner, the pipeline and the manifest. The host must supply Linux
+procfs, sufficient physical memory, a writable target, and working systemd cgroup v2 scopes with
+memory and swap accounting: a swap-free cgroup enforces the budget during certificate emission
+and K proving, recursive stages use a 10 GiB limit, and planning and execution reject a budget
+above physical machine memory.
 
-**Trust model.** The proof producer controls the plan, opening, manifest and
-proof bytes. The consumer selects the expected root, supplies the kernel-level
-export, names the allowed axioms and selects the before-root evidence.
-`vlean-verify` hashes the selected statement and its address dependencies.
-Its production dependencies exclude the importer, reference checker and planner.
-The comparative interface test uses the importer as a dev dependency only; it
-checked both the address and the info digest of all 59,979 declarations addressed
-in the pinned Init export, including block members
-([pinned comparison](docs/reports/b4-checks.json)). Serde JSON's
-arbitrary-precision number feature is unified across the workspace build so
-numeric Lean name components survive parsing exactly.
-
-Key generation constructs K from local circuit definitions, records its pin and
-builds L, J0 and the recursive fixed point. The root check derives the three
-recursive pins from those keys and identifies the allowed initialized pairs from
-the layer and depth. The theorem verifier performs the export and allowlist checks
-itself and opens the verified after root. Results include the axiom upper bound by
-name, the policy, the computed statement digests, the conditional flag, the
-assumption-tree interpretation and its recomputed triples. The result records the
-before basis, the SHA-256 of a supplied prior proof, and the position of the opened
-theorem if it is an assumed triple. An assumed axiom whose asserted bound omits its
-own address is listed separately. These are explicit consumer premises under
-section 7.6. The verifier requires an unconditional result by default (an empty
-before tree or a closed prior proof). Accepting a result that rests on a supplied
-assumption tree whose root differs from E requires the explicit
-`--allow-conditional` flag or the `verify_allow_assumptions` method.
+**Trust model.** The proof producer controls the plan, opening, manifest and proof bytes; the
+consumer's inputs and the checks are those of sections 7.6 and 7.8. `vlean-verify`'s production
+dependencies exclude the importer, reference checker and planner. A comparative test (the
+importer is a dev dependency only) checked both the address and the info digest of all 59,979
+declarations addressed in the pinned Init export, including block members
+([pinned comparison](docs/reports/b4-checks.json)). Serde JSON's arbitrary-precision number
+feature is unified across the workspace build so numeric Lean name components survive parsing
+exactly. The result records the before basis and the SHA-256 of a supplied prior proof, and
+lists separately an assumed axiom whose asserted bound omits its own address; these are
+explicit consumer premises under section 7.6. The verifier requires an unconditional result by default (an empty
+before tree or a closed prior proof). Accepting a result that rests on a supplied assumption
+tree whose root differs from E requires the explicit `--allow-conditional` flag or the
+`verify_allow_assumptions` method.
 
 **Commands.** Run from the repository root. Proof-generating runs need the cgroup
 scopes above; check available memory first. The example proves the checked-in
@@ -2520,31 +2485,21 @@ because a strict plan can complete with exclusions.
 
 ### 10.11 Composition demonstrations
 
-Six strict demonstrations over the pinned `Init` export exercise each composition
-operation. Write A for the singleton leaf of `And.left`, B for `And.right`, C for
-`iff_iff_implies_and_implies` and N for the accumulator node. D1 publishes R0,
-E → R0, admitting Nat, And, False and Iff as four complete families and then
-Iff.mpr and Iff.mp. D2 and D3 link A and B independently against R0 and close each
-by extending the base proof. D4 composes E → T, T = N(N(R0,B),A), by binary Replace,
-with one copy of R0 in the manifest. D5 extends T with C. D6 builds the duplicate
-layout U = N(N(R0,A),N(R0,B)), links C against the stale root U reusing the
-validated K proof and certificate, and removes the duplicate R0 by Rearrange.
-Attaching the closed stale-root proof beside T and rearranging yields the same root
-as D5. The conditional proof of U → N(U,C) alone would need U to be reconstructed
-first. A mixed before tree N(E,A) shows conditional composition on a single premise.
-Under hashing v3 the native verifier checked 25 theorem openings: 15 unconditional
-and 10 conditional on their prescribed basis, every axiom bound empty. Five
-must-reject cases fail as expected: a conditional proof without opt-in, an incorrect
-expected root and an incorrect before tree exercise the verifier; an invalid
-`library_base` and an invalid explicit `after` tree exercise the untrusted manifest
-tool. [Demonstrations and consumer checks](docs/reports/s1-demonstrations.json).
+Six strict demonstrations over the pinned `Init` export exercise each composition operation of
+section 7.5: a base publication from E, links of independent theorems closed by extending the
+base proof, binary Replace with one copy of the base in the manifest, a further extension, and a
+link against a stale duplicate root that reuses the validated K proof and certificate, whose
+duplicate base Rearrange removes. Attaching the closed stale-root proof and rearranging yields
+the same root as extending directly; a mixed before tree shows conditional composition on a
+single premise. The native verifier accepted every theorem opening, unconditional or conditional
+on its prescribed basis, and rejected a conditional proof without opt-in, an incorrect expected
+root and an incorrect before tree
+([demonstrations and consumer checks](docs/reports/s1-demonstrations.json)).
 
-The alternative-kernel negative test widens K's range table to 17 bits, extends the
-honest range trace with zero lookup multiplicities and proves `id` with this key. It
-proves L over that proof and J0 over L, verifies the J0 STARK under the production
-J0 key, then requires the native root check to return `root key pair at 1`. L's
-pre-hash agrees even though the recorded kernel pair differs.
-[Native checks and pins](docs/reports/b4-checks.json).
+A kernel key with the same frame but a 17-bit range table gives L and J0 proofs whose STARKs
+verify under the production keys, yet the native root check rejects them at the kernel pair,
+although L's pre-hash agrees: K is bound by the kernel pair of section 10.7, not by L's pre-hash
+([native checks and pins](docs/reports/b4-checks.json)).
 
 ### 10.12 Interface of the stock verifier that the argument relies on
 
@@ -2612,15 +2567,11 @@ AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cac
 
 ### 10.13 Limits of the independent review
 
-The independent soundness review of the recursion layer stopped at K's two public
-digests. It did not compare the verifier's export hashing with K, audit the stock
-GKR/LogUp internals or the native trace-height checks, run or read the tests in
-detail, or assess the binding of the accumulator node or questions 11 and 13. A closing
-review confirmed each of the five properties of section 10.12 against the pinned stock
-sources, including transcript binding of the pre-hash. The stock verifier's internal
-correctness and the cryptographic and recursive extraction assumptions remain
-premises. Review records are in `docs/reports/reviews/`
-([closing review](docs/reports/reviews/b5-closing.md)).
+The independent soundness review of the recursion layer stopped at K's two public digests. It
+did not compare the verifier's export hashing with K, audit the stock GKR/LogUp internals or the
+native trace-height checks, or assess the binding of the accumulator node or questions 11 and 13.
+The stock verifier's internal correctness and the cryptographic and recursive extraction
+assumptions remain premises. Review records are in `docs/reports/reviews/`.
 
 ### 10.14 Block openings in K
 
@@ -2684,12 +2635,6 @@ the second even when export indices run backwards; it preserves successful subgr
 On the matched 3,450-unit strict prefix, refilling gives 12 batches against 17
 ([matched batch measurements](docs/reports/certificate-reuse/matched-plans.json)).
 
-**Recovery.** For a multi-unit memory failure, repeat the plan with the same inputs,
-selection and smaller `--rows` in the same directory. For an indivisible singleton,
-the indicated `--failed-unit` matches by display name. It excludes every unit with that
-spelling, including units at other indices. Strict mode also excludes their
-dependents. Then rerun the pipeline. Boundary-keyed artifacts are validated on reuse.
-
 **Witness gates.** The AIR requires a zero multiplicity on a disabled provider row, and
 a padding row's zero-valued message can match a live request. The CPU witness filler
 therefore checks each variable-multiplicity provider's gate as well as row validity or
@@ -2703,10 +2648,7 @@ terms on the bus. A free variable carries its type. Universe parameters carry
 positions. The scope used to translate a kernel handle can differ between two
 fields of one row. For example, level instantiation interprets the source
 expression in the declaration's parameter order and the result in the caller's
-order. The recorder interns these positional terms, levels and snoc arrays
-for the lifetime of the certificate. The materializer uses the same identity
-function to assign wire identifiers. Sorting out an unbound name or a carried
-type remains part of the recorder's checks.
+order.
 
 No catalogue premise or conclusion has an implicit current declaration scope.
 The closed substitution shortcuts test a bound on a stored node.
@@ -2717,53 +2659,17 @@ while preserving their positions can preserve it.
 
 The recorder indexes each ordinary conclusion by its relation and all bus
 arguments. A hit supplies the first provider's rank. The consumer computes its
-rank from its actual premises and its admission floor. Strict rank differences
-and ranks fit K's 28-bit range. Section 8's free multiplicities account for all
-uses. The operation cache also distinguishes Check, Infer, one delta step and
-reduction with or without permission to unfold. Across hooks an equality
-lookup uses both operands. A typing shortcut obtains the current native type
-and matches the entire tuple. A partial reduction can carry a pending refusal,
-so the longer-lived index records its proven Red facts without treating that
-prefix as a completed reduction operation. A missed fact is inserted only after
-its provider row is appended, including when a depth-zero push reaches the cap.
-Every optional expression comparison uses a single field scope. Within that scope
-positional translation is injective on raw terms, since a parameter position
-identifies one name, constructors are interned and an opening identifies its
-domain and depth, so raw optional-premise decisions agree with their wire guards.
+rank from its actual premises and its admission floor. Section 8's free
+multiplicities account for all uses. Every optional expression comparison uses
+a single field scope. Within that scope positional translation is injective on
+raw terms, since a parameter position identifies one name, constructors are
+interned and an opening identifies its domain and depth, so raw optional-premise
+decisions agree with their wire guards. K and reference replay use zero for the
+local sources and recipe of an original nested member, and the recorder applies
+the same mask.
 
-Ambient and inductive telescope locals retain their identity. A private witness
-for opening a binder can be shared once its carried type fits below the chosen
-level and every subject has fv-bound at most that level. This freshness check
-includes the types of reachable locals. Opening a binder with the same raw domain
-and depth reuses the kernel local across scopes after checking that domain in the
-new scope. Append-only provider and identity indices save their lengths at a
-checkpoint. A failed outer attempt also drops the insertions of committed children.
-The arena-retention and frozen-interface checks delimit the batch. No failed search
-result enters either cache.
-
-Admission stages, seals, publications and spans establish slot facts or balance
-intervals at specific ranks. Nested specification rows also carry the axiom set
-for the specification chain. These rows remain in their original sequence.
-Constructor-parent openings and expression digests are emitted once by the
-materializer for the requested pairs and roots. Source scope is fixed when a
-row is constructed. The staged family interval can patch only its own retained
-rows. K and reference replay use zero for the local sources and recipe of an
-original nested member, and the recorder and wire census apply the same mask.
-The lenient inequality and equality fallbacks return a missing rank to the calling
-row without inserting an invented provider.
-
-The simple-admission reconstruction oracle remembers an unchanged application or
-projection and the refusal reported by that reduction, keyed by the expression handle
-and the delta flag. One oracle sees a single parameter scope, declaration environment
-and growing expression arena, so the cache has no rank or row to invalidate on witness
-rollback. An error exits before insertion. A fresh oracle starts each admission, and
-checkers used with temporary family environments have this cache disabled. Without
-it, speculative recursor reductions that roll back their witness were repeated and
-dominated recording time ([recorder search](docs/reports/recorder-search/results.md)).
-
-On the matched strict 3,450-unit, 3,911-declaration prefix, reuse reduced the
-certificates from 4,084,892 to 2,613,970 rule rows, with zero repeated ordinary
-conclusions ([measurement records](docs/reports/certificate-reuse.md)).
+On the matched strict 3,450-unit prefix, reuse reduced the certificates from
+4,084,892 to 2,613,970 rule rows ([measurement records](docs/reports/certificate-reuse.md)).
 
 ### 10.17 Recursive keys and budgets
 
@@ -2814,28 +2720,16 @@ links followed by a Rearrange with the same endpoints, which drops the temporary
 entries, so other logical insertions keep their declaration paths. This check applies to
 cuts of a single recording. The mixed-interface case in §8.14.3 remains open.
 
-**Selecting cuts in the planner.** Choose a feasible candidate maximizing the number of
-rule rows removed from the admitting cone per padded cell in the candidate, sampling at
-most 32 evenly spaced providers per iteration and trying the remaining providers if none
-fit. For sources over the K row limit with more than 4,096 remaining judgment providers,
-a shortlist comes first: it computes a conservative removable subtree size by charging a
-provider only to its unique consumer, and estimates inclusive cone sizes with 32-register
-HyperLogLog sketches over the observed premise graph. At four sizes up to half the
-remaining work or the K row limit, whichever is smaller, the first pass evaluates the
-largest exclusive subtree whose estimated inclusive size is within that threshold, and
-each scale's runner-up only if none of the first candidates fits. When a shortlisted
-candidate leaves a final admission within both limits, choose the pair with the fewest
-total padded cells; otherwise use the removed-rows-per-cell score. Rebuilding the
-remaining admission is deferred while its rule-row count alone exceeds the budget. The
-shortlist exists because many sampled providers have fewer than 100 rows while large
-structural cones survive, and ranking solely by rows repeatedly proposed cones above the
-row limit. The estimates affect selection only: materialization, native replay and the
-actual padded K trace of every table, including shared open DAG nodes and the
-compression table, decide every candidate. One judgment export per producer and one K
-per piece simplify placement but can add fixed proving costs. An over-budget single
-operation or final admission is diagnosed with its rule, remaining rows, padded cells and
-budget. The implementation needs the complete recorded certificate in memory, and
-failure of this greedy search does not establish an optimal lower bound.
+**Selecting cuts in the planner.** The planner chooses cuts greedily by rule rows removed
+from the admitting cone per padded cell; for large sources, estimated cone sizes shortlist the
+candidates.
+The estimates affect selection only: materialization, native replay and the actual padded K
+trace of every table, including shared open DAG nodes and the compression table, decide every
+candidate. One judgment export per producer and one K per piece simplify placement but can add
+fixed proving costs. An over-budget single operation or final admission is diagnosed with its
+rule, remaining rows, padded cells and budget. The implementation needs the complete recorded
+certificate in memory, and failure of this greedy search does not establish an optimal lower
+bound.
 
 An executable plan measures the actual padded singleton and packed traces before
 accepting them, because a small rule or store count can hide large auxiliary relations.
@@ -2843,17 +2737,13 @@ Assume mode can treat an over-budget declaration with a missing prerequisite as 
 assumption. It attempts the cut only when the recording's imports are available. Strict
 mode excludes the dependent unit and introduces zero assumptions.
 
-**Partitioning a saved recording.** `vlean-plan cut-recorded` replays a saved ordinary
-certificate and follows the premise providers used by the admitting row, visiting them
-in depth-first postorder. A judgment is a candidate boundary when the sum of its
-prerequisite weights, counting shared paths, reaches 512 rows. Smaller judgments and
-structural premises stay with their consumers. Consecutive candidates share a piece until
-adding another would take it over the row target (150,000 rows by default, within the
-budget's row and memory limits). A later use of a judgment assigned to an earlier
-piece adds an export there and an authenticated rank-zero import at the use. A piece may
-export several judgments. Each piece carries its own restricted stores and undergoes
-native replay and actual K trace generation. If the padded layout exceeds the memory
-model, the planner subdivides the affected group and preserves its required outputs.
+**Partitioning a saved recording.** `vlean-plan cut-recorded` partitions a saved ordinary
+certificate along the premise providers of its admitting row. Small judgments and structural
+premises stay with their consumers. A later use of a judgment assigned to an earlier piece adds
+an export there and an authenticated rank-zero import at the use. A piece may export several
+judgments. Each piece carries its own restricted stores and undergoes native replay and actual K
+trace generation. If the padded layout exceeds the memory model, the planner subdivides the
+affected group and preserves its required outputs.
 
 Cuts cost more total work than the unsplit admission: on the two largest Init units the
 pieces use 1.49× and 1.365× the rows and 2.63× and 2.565× the padded cells, and across
@@ -2866,48 +2756,18 @@ establish a minimum machine size
 
 ### 10.19 Init coverage, machine size and open items
 
-**Recording and fit.** On the pinned export (59,979 declarations, 58,547 admission
-units) the recorder records and replays all units; 48690, the private proof of the
-surrogate case of `String.fromUTF8Lossy_surrogate_append` and the largest Init unit by
-rows, needs a 22 GiB private limit (6,656,030 rows, 16.53 GiB including its loader). Every
-recorded unit has a measured unsplit K layout within the production VK's size
-constraints. At the standard worker (250,000 rows, 10,240 MiB), 58,451 units fit whole
-and 96 require cuts; all 605 inductive blocks fit whole. Ninety-one of the 96 have
-measured, replayed cuts totaling 519 K pieces; coverage of the other five is
-extrapolated from similar theorems, giving roughly 534–540 pieces in all. The largest
-planned piece requires 9,599 MiB under the K model, and the widest planned interface has
-1,325 entries; Link RAM beyond the 1,211 measured entries is extrapolated
-([census](docs/reports/init-row-census/report.md),
-[per-unit survey](docs/reports/judgment-split/g8/survey.md)).
+On the pinned export the recorder records and replays all 58,547 admission units. At the
+standard worker (250,000 rows, 10,240 MiB) all but 96 units fit one K proof whole, including all
+605 inductive blocks, which K cannot cut; the 96 require judgment cuts (section 10.18)
+([census](docs/reports/init-row-census/report.md)).
 
 **Machine RAM.** 32 GB is a reasonable single-host size for Init. The largest measured
-requirement is the 48690 recorder at 16.53 GiB. The verified 4411 publication peaked at
-7.20 GiB for K, 3.84 GiB for Link and 3.70 GiB for Join, and the ten verified 48690 K
-pieces at 7.32 GiB. A nominal 16 GB host (10.90 GiB
-after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and cut
-on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)).
-
-**What is proved.** Strict publications from E cover 1,683 distinct Init names, in two
-roots that include `Lean.Grind.Config.mk.injEq` and units 26605 and 13263
-([manifests](docs/reports/judgment-split/manifest-26605-13263.json.gz)). A further strict
-publication from E proves unit 4411 (the largest certificate, a private
-`Array.extract_append` proof) in 21 pieces together with its 337 declaration imports
-([proofs and measurements](docs/reports/judgment-split/g8/4411.json)). For 48690, native
-replay of its 105 pieces establishes the logical derivation from its 217 declaration
-imports under the reference checker, and ten piece K proofs verified. AIR acceptance of
-the remaining 95 pieces, the Links that authenticate each piece's judgment and declaration
-imports at the accumulated root, the Joins and Rearrange that drop its 3,775 temporaries,
-and strict publication from E remain open. A full Init root remains open.
-
-**Cost estimate.** An independent, unvalidated projection gives 22–35 proof-hours for
-Init (central estimate 30) with about 700–800 K proofs on one 64 GB, 16-core host running
-one proof at a time. It rests on four unmeasured assumptions, in order of impact: packing
-retains 41–70% of the singleton padded cells; about 530 oversized pieces each incur K,
-Link and Join overhead; large batches extrapolate K cost beyond the largest timed input;
-and Link and Join time at 16 threads, and Link with about 3,000 imports, are unmeasured.
-Validating it requires one packed K batch of at least one billion padded cells and one
-Link with about 3,000 imports
-([independent verification, section H](docs/reports/reviews/g8-independent-verification.md#h-coordinators-extrapolations)).
+requirement is the recorder of unit 48690 (the largest Init unit by rows) at 16.53 GiB, under a
+22 GiB private limit. The verified publication of unit 4411 peaked at 7.20 GiB for K, 3.84 GiB
+for Link and 3.70 GiB for Join, and ten verified K pieces of 48690 at 7.32 GiB. A nominal 16 GB host
+(10.90 GiB after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and
+cut on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)). A full Init
+root is not yet proved (Appendix E).
 
 ## 11. Witness generation
 
@@ -3042,18 +2902,13 @@ reduction, and the unfinished lean4lean environment model for valid inductive im
 
 ### 11.3 Declaration-local rule recording
 
-The recorder (`TypeChecker::new_recording`) records catalogue rule instances for base-calculus
-operations. The ordinary port remains the acceptance oracle for checked inference, equality,
-and reduction; a deliberately naive reconstruction pass expands successful operations into
-catalogue-sized derivations. Inferred types and reducts are checked for definitional equality
-with the port's results, after canonicalizing every universe occurrence in both expressions by
-complete catalogue level ordering; these comparisons always roll back and are not witness
-premises. All hooks return the port's result.
-
-Admission first runs the pure port with hooks detached, then reconstructs the admission and its
-premises in a separate oracle checker with independent caches and counters. A hook-only
-reconstruction failure on an intermediate subject therefore cannot reject an otherwise
-representable admission, and oracle sub-decisions cannot modify the deciding port's caches.
+The recorder records catalogue rule instances for base-calculus operations. The ordinary port
+remains the acceptance oracle for checked inference, equality, and reduction; a deliberately
+naive reconstruction pass (section 11.13 gives its cost) expands successful operations into
+catalogue-sized derivations. All hooks return the port's result. Admission first runs the pure
+port, then reconstructs the admission and its premises in a separate oracle checker with
+independent caches, so a hook-only reconstruction failure cannot reject an otherwise
+representable admission and oracle sub-decisions cannot modify the deciding port's caches.
 
 **Comparison order.** Emission follows the kernel's order of comparison (decision 102), with the
 exceptions of decision 103: literal universe congruence is checked early, closed Bool
@@ -3064,70 +2919,37 @@ existing catalogue and each speculative branch rolls back on failure. The audit 
 comparison order is in `docs/reports/reviews/g7-dispositions.md`.
 
 **Universe scopes.** Facts are declaration-local because their expressions mention universe
-parameters by index, and indices mean different things in different declarations. Every hook
-resolves its scope independently: the current declaration context gives its exact parameter
-order (including unused parameters). Without one, the hook collects the parameters reachable
-from the operation's inputs and carried free-variable types, in ascending export-name-index
-order; it never inherits the previous recorder scope. Every newly emitted row's references are
-checked against its target/source scope before the operation commits. Rules that instantiate a
-constant's universes (`linst-*`, `linstl-*`, linsta-snoc, check-const/infer-const, red-delta)
-take their source fields in the constant's `source_scope` and their outputs and universe
-arguments in the caller's `scope`. This keeps equal raw arena handles from conflating parameter
-indices of different declarations. Structural facts and level-order certificates are memoised by
-scope and arguments.
+parameters by index, and indices mean different things in different declarations. Rules that
+instantiate a constant's universes (`linst-*`, `linstl-*`, linsta-snoc, check-const/infer-const,
+red-delta) take their source fields in the constant's scope and their outputs and universe
+arguments in the caller's scope. This keeps equal raw handles from conflating parameter indices
+of different declarations.
 
-**Rollback.** Witness rollback uses nested checkpoints that save only lengths, nesting depth and
-the scope, so a checkpoint's cost does not grow with the witness. Rows and snoc cells are
-append-only; on failure they are truncated, memo and free-variable-map writes are undone from a
-journal in reverse order, and the scope is restored. Reused cache entries therefore always
-retain their provider rows. Only explicitly recoverable rule-inapplicability errors permit
-another alternative; cap hits, arithmetic overflow, scope and invariant errors propagate, so a
-cap hit ends the declaration. Kernel arenas, local declarations and search caches remain live
-across these failures, because rolling them back separately would invalidate the port's cached
-handles. Attempt/rollback backtracking is unbounded: the row budget counts live rows, so it
-bounds neither search time nor total work.
-
-**Naive cost.** Reconstruction is deliberately naive: fresh hook oracles, repeated inference
-during equality and retention of structural rows emitted by admission recursion. Unused ranked
-rows are rare (75 among 34,808,564 rows in a full Init scan); unranked structural rows have
-implicit uses and are not candidates for deletion based on the ranked-premise graph. The
-recorder does not cache failed searches. Section 11.13 gives the recorder's cost profile.
+**Search bound.** Attempt/rollback backtracking is unbounded: the row budget counts live rows,
+so it bounds neither search time nor total work.
 
 ### 11.4 Typed free-variable mapping
 
-The recorder maps each recorded kernel free-variable handle to an immutable
-`FreeVariable { level: d, ty: A }`: the declaration-local representation of `fvar(d, A)`.
-The type remains a kernel expression handle, interpreted in the referring event's parameter
-scope, until certificate materialization assigns store ids. Distinct kernel variables retain
-distinct handles during recording even if their level and carried type coincide. As in section
-8.4, materialization may retain duplicate rows or deduplicate equal `fvar(d, A)` nodes; abstraction
-and freshness checks still apply to the resulting certificate.
-
-Every recorded lambda/pi opening computes `d` as exactly `fvb(e)` for its subject; the
-binding-equality and eta rules use the maximum of both subjects' bounds. This is the honest
-generator's choice within the catalogue's `d >= fvb(...)` condition, not a stronger circuit
-rule. Neither kernel local-context indices nor the number of previously allocated variables
-contributes to `d`, so unused nested binders may have equal levels on distinct recorder handles.
-Under decision 94 identical carried types at that level denote the same variable; the handles
-still distinguish recorder operations and id-matched structural premises.
+The recorder maps each recorded kernel free variable to the declaration-local representation
+of `fvar(d, A)`. Every recorded lambda/pi opening computes `d` as exactly `fvb(e)` for its
+subject; the binding-equality and eta rules use the maximum of both subjects' bounds. This is the
+honest generator's choice within the catalogue's `d >= fvb(...)` condition, not a stronger
+circuit rule, so unused nested binders may have equal levels. Under decision 94 identical
+carried types at that level denote the same variable.
 
 Creation and registration require `lbr(A) = 0`, all variables reached from `A` already mapped,
-`fvb(A) <= d`, and representable `d + 1`. Live mappings cannot be reassigned; this immutability
-keeps the attributes underlying structural memo entries stable. Types need not be rechecked
-here: the typing rule's premises or conditional interpretation establish that they are types,
-and the checkers validate the completed witness. Variables created by the unrecorded port are
-scratch locals and do not become witness variables. An ambient variable created outside
-recording must be registered explicitly, after its type dependencies; unknown handles are
-errors, with no fallback to the kernel's local index. The normal declaration path starts closed.
+`fvb(A) <= d`, and representable `d + 1`. Types need not be rechecked here: the typing rule's
+premises or conditional interpretation establish that they are types, and the checkers validate
+the completed witness.
 
 ### 11.5 Judgment and admission ranks
 
 Ranks order the derivation: every ranked premise of a rule instance is a fact at a strictly
-smaller rank, which the checkers enforce, so the facts a certificate uses are well founded. The honest recorder assigns every judgment (including
-the auxiliary `LvlEqA`) rank `1 + max(actual ranked premise ranks)`, taking the maximum of an
-empty list as zero. Structural facts have no rank. Optional premises omitted by equal
-identifiers contribute no rank; imported constant facts contribute rank zero. Integer addition
-is checked for overflow.
+smaller rank, which the checkers enforce, so the facts a certificate uses are well founded. The
+honest recorder assigns every judgment (including the auxiliary `LvlEqA`) rank
+`1 + max(actual ranked premise ranks)`, taking the maximum of an empty list as zero. Structural
+facts have no rank. Optional premises omitted by equal identifiers contribute no rank; imported
+constant facts contribute rank zero.
 
 Admission also has an ordering requirement. Two independent axioms with `Check(sort 0, sort 1)`
 at rank 1 would both get rank 2 from premise depth alone. The recorder instead assigns
@@ -3137,53 +2959,27 @@ a new bus fact. Every judgment premise is still strictly below `q`, and admissio
 strictly in batch order. This refines the naive generation policy without changing the catalogue's
 soundness conditions or imposing an exact-rank requirement on the verifier.
 
-Each admission checks the declaration through a fresh port checker, reconstructs the premises of
-its admission row, assigns `q`, then publishes its constant facts at `q`; only definitions
-expose `ConstValue`. Later constant uses verify their environment interface against the
-recorded provider and use its rank. Unadmitted environment constants are conditional imports at
-rank zero; the materializer binds one consistent interface per imported slot and rejects
-conflicting mid-batch changes, and the checkers check that binding. No API can assign arbitrary
-constant ranks. Only after the whole operation succeeds is the declaration added to the kernel
-environment; self-references, forward references and duplicate admissions are rejected. Errors
-roll back rows, memos, constant ranks, admission metadata and the previous-admission bound, so a
-retry does not consume a rank. Publishing requires an outermost transaction, so it cannot
-publish inside a witness attempt that might later be rolled back. The kernel arena must stay
-live across a batch's admissions until the scoped raw handles are materialized; admissions
-reject arena replacement or shrinkage after an earlier admission.
+Each admission publishes its constant facts at `q`; only definitions expose `ConstValue`.
+Unadmitted environment constants are conditional imports at rank zero; the materializer binds
+one consistent interface per imported slot, and the checkers check that binding. No API can
+assign arbitrary constant ranks. Self-references, forward references and duplicate admissions
+are rejected.
 
 ### 11.6 Fragment observations and materialization
 
-**Fragment report.** The port counts successful operations by excluded category (projections,
-literals, accelerated Nat operations, quotients, theorem unfolding, structure eta, unit-like
-equality, inductive admission) and labels each declaration `candidate`, `unsupported`,
-`rejected` or `unchecked` (`vlean-trace --unsupported-report`). These counts are diagnostics
-only: they describe execution of the selected attempt, including speculative branches, and
-caches can avoid executing repeated operations. An excluded node can survive without executing
-a counted operation, for example when an unfolded body containing a literal is closed by pointer
-equality. Materialization must therefore validate every reachable node kind, including unfolded
-imported bodies. Labels are local to a declaration and do not propagate through dependencies;
-materialization must require an admission provider for every batch-local constant fact, or move
-the dependency to the import boundary and bind its interface there.
+The port's counts of excluded operations (projections, literals, accelerated Nat operations,
+quotients, theorem unfolding, structure eta, unit-like equality, inductive admission) are
+diagnostics only: they describe execution of the selected attempt, and an excluded node can
+survive without executing a counted operation, for example when an unfolded body containing a
+literal is closed by pointer equality. Materialization must therefore validate every reachable
+node kind, including unfolded imported bodies. Per-declaration labels do not propagate through
+dependencies; materialization must require an admission provider for every batch-local constant
+fact, or move the dependency to the import boundary and bind its interface there.
 
-**Materialization.** `certificate::Batch` and `emit_selected` translate scoped recorder events
-into certificates. Types, values, levels, snoc cells, slots and axiom sets receive local ids;
-attributes, axiom unions and boundary hashes are recomputed. Closed parameter-free terms share
-ids across scopes; snoc cells share ids by children; free variables retain typed handle
-identity. The selected API admits exactly the requested declarations and errors on any emission
-or materialization failure. Unselected dependencies become explicit conditional imports when
-their interfaces are representable. A frozen manifest prevents conflicting interfaces for a name
-across the batch; used constant facts are checked before subsequent admission, and every
-materialized slot is checked against the original interface. Only definitions may bind an
-imported value, and values are opened when a recorded delta step uses them.
-
-The `--all-supported` mode of `vlean-certify` emits independent conditional certificates for a
-base-fragment target predicate (accepted with theorems opaque and no excluded observation, own
-type and value, unfolded bodies and transitive import types in the base forms). It covers only
-the base fragment; coverage of the whole catalogue is measured by the harness of section 11.11.
-Its scan is in `docs/reports/certificate-emission.md` and `docs/reports/init-certificates-v9.json`.
-Those certificates pass a transport, field-shape and ranked-premise audit only, which does not
-replay structural relations: changing `d` from 1 to 0 on an `exists_true_left` defeq-eta row still
-passes that audit, and full replay must reject it.
+Materialization recomputes attributes, axiom unions and boundary hashes, and checks every
+materialized slot against the original interface. Unselected dependencies become explicit
+conditional imports when their interfaces are representable. Only definitions may bind an imported value, and values are opened when a
+recorded delta step uses them.
 
 ### 11.7 Kernel circuit stores and boundary
 
@@ -3290,20 +3086,15 @@ Every other test certificate comes from the honest tracer, which emits a certifi
 declaration its port already accepted, or is a single-field mutation of one. A check that the
 port performs but the trusted checkers lack would never be noticed. These tests build
 certificates for inductive declarations **the kernel rejects** and check that the reference
-checker and the circuit reject them too. Each case appends a hand-built block to
-`tests/lean/InductiveAdmission.ndjson` (lean4export cannot export a declaration Lean rejects);
-the catalogue of cases is `vlean_trace::lenient::cases`.
+checker and the circuit reject them too.
 
-**Lenient switches.** `vlean_trace::lenient::Check` names the port's acceptance checks for
-inductive admission. With a switch on, the port carries on as if that check had passed and the
-recorder attempts the certificate as usual. Further `Forge*` switches make the recorder write the
-rows a malicious prover would write where it would otherwise refuse. The switches exist only with
-the test-only cargo feature `lenient-admission`, which only the trusted checkers'
-dev-dependencies enable; no binary or library entry point enters a lenient scope
-(`crates/vlean-trace/tests/lenient_unreachable.rs`, `PORT.md`), and a test compares certificates
-emitted outside and inside an empty lenient scope. The default behaviour is therefore
-unchanged: the pinned `Std` scan re-emitted with the release binaries is byte-identical to the
-earlier emission.
+**Lenient switches.** Each switch names one of the port's acceptance checks for inductive
+admission; with it on, the port carries on as if that check had passed and the recorder attempts
+the certificate as usual. Further `Forge*` switches make the recorder write the rows a malicious
+prover would write where it would otherwise refuse. The switches exist only with the test-only
+cargo feature `lenient-admission`, which only the trusted checkers' dev-dependencies enable; no
+binary or library entry point enters a lenient scope, and a test compares certificates emitted
+outside and inside an empty lenient scope. The default behaviour is therefore unchanged.
 
 **Classes.** For every case the ordinary port must reject the declaration with the intended
 check. Then: *P*, even the lenient port cannot carry on; *N*, the recorder cannot write the rule
@@ -3311,11 +3102,7 @@ rows, because a row needs the violated property (weak evidence, so every N case 
 where one could be built); *C*, a certificate is produced and both checkers must reject it;
 *H*, a certificate is produced and accepted, but it certifies the kernel's member, because the
 checker recomputes the recursor's info from its construction; *A*, a positive control. **No
-certificate of class C and no forgery is accepted by either checker.** Outcomes, with the
-violated kernel check and the rejecting rule, bus or AIR of each case, are pinned in
-`crates/vlean-refcheck/tests/adversarial.rs` and `crates/vlean-circuit/src/tests/adversarial.rs`;
-the circuit replays traces from a permissive witness generator that keeps lookups without a
-provider.
+certificate of class C and no forgery is accepted by either checker.**
 
 Not built: forgeries for nested parameters with a loose bound variable, for a container applied
 to too few parameters, for a constructor whose result is another type or too short, and for a
@@ -3326,37 +3113,16 @@ other bad declarations, other forgeries, and kernel checks not listed are untest
 
 ### 11.11 Coverage harness
 
-`vlean-coverage` is an untrusted driver (Rust workers, Python supervisor) that classifies every
-unit of an export. Each unit checks one ordinary declaration or exports every member of one
-inductive block, and writes its record to `units.ndjson` in dependency order; later units may
-import an earlier one regardless of its result. These unit records are the planner's input.
-
-| Class | Evidence |
-|---|---|
-| `ok` | Emission and reference replay succeeded. The export root matches the ordered importer cores, and every import core occurs in the importer. |
-| `uncovered` | The refused recorder step lacks a rule (sections 12 and 13 of the catalogue), or only the theorem-unfolding retry succeeded. |
-| `recorder-defect` | The opaque check accepted. Reconstruction failed at a covered step or returned an unclassified diagnostic (`other`). |
-| `replay-reject` | Reference replay failed or a public commitment disagreed with the importer. |
-| `resource-limit` | The recorder hit its live-row guard or the supervisor stopped the unit at its wall-time or private-memory cap. |
-| `kernel-reject` | Both native attempts failed. |
-| `not-attempted` | A worker exited unexpectedly. Its last reported phase is recorded. |
-| `air-reject` | Trace generation, AIR debugging or the comparison of the two public digests failed. |
-
-The native opaque check runs first; an opaque rejection triggers a retry with theorem unfolding.
-On opaque acceptance the worker attempts recording even when the native path used a missing
-step, since reconstruction can find a different path. Classification uses the recorder's
-explicit cap-hit state and the typed refusal in the escaping recorder error, not diagnostic
-text. Resource-limit outcomes depend on the caps and on machine load: a live-row cap bounds
-recording and a deadline bounds search, and either can precede a smaller successful derivation.
+`vlean-coverage` is an untrusted driver that classifies every admission unit of an export; its
+unit records are the planner's input. Resource-limit outcomes depend on the caps and on machine
+load: a live-row cap bounds recording and a deadline bounds search, and either can precede a
+smaller successful derivation.
 
 **Mathlib coverage.** The Mathlib native survey accepted all 739,452 declarations with opaque
-theorems; none needs theorem unfolding (`docs/reports/coverage-mathlib-native.json`). At default
-caps, on Mathlib shard 0/50, 12,765 of 14,783 declarations replayed and 2,018 were capped, with
-zero uncovered declarations and zero replay rejections (`docs/reports/quotient-string-run.json`):
-no declaration stops at an uncovered step, and the remaining failures are resource limits. Init
-coverage is in section 10.19. A full Mathlib scan was estimated at about
-6.4 hours at default caps and about 120 hours at raised caps with three workers
-(`docs/reports/recorder-cost.json`).
+theorems; none needs theorem unfolding (`docs/reports/coverage-mathlib-native.json`). On
+Mathlib shard 0/50 at default caps the recorder replayed 12,765 of 14,783 declarations and the
+other 2,018 hit resource limits, with no uncovered step and no replay rejection
+(`docs/reports/quotient-string-run.json`). Init coverage is in section 10.19.
 
 ### 11.12 Literal Nat reductions
 
@@ -3561,11 +3327,11 @@ published layout; and an assumed judgment in a recomputed base. These test the
 checked preimages and domain separation under the binding assumption; no hash
 collision need be found.
 
-For strict publication, verify the entire leaf layout against the consumer's
-declaration export, both computation roots against the policy and proof, and
-the initial E basis. Audit the conditional verifier separately with a closed
-prior proof and an explicitly interpreted declaration-only assumption tree.
-A theorem membership path alone cannot certify other leaves in the layout.
+For strict publication, verify the checks of section 8.14 ("Publication"): the
+entire leaf layout against the consumer's declaration export, both computation
+roots against the policy and proof, and the initial E basis. Audit the
+conditional verifier separately with a closed prior proof and an explicitly
+interpreted declaration-only assumption tree.
 
 ## 13. Open questions and risks
 
