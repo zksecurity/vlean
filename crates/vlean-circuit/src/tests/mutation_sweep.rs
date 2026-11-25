@@ -6,6 +6,12 @@ use p3_field::PrimeCharacteristicRing;
 use std::collections::HashMap;
 use vlean_spike::interactions::{eval_all, Traces};
 
+fn maximum_tied(row: &[F], col: usize) -> bool {
+    let limb = (col - 143) / 4;
+    let rhs = row[136 + limb] - if limb == 0 { row[142] } else { F::ZERO };
+    row[128 + limb] == rhs
+}
+
 // Four active-path exceptions. The fixture fixes the exact row and column layout.
 fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool {
     match (label, col) {
@@ -21,9 +27,7 @@ fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool 
         ("LAM-closed" | "PI-closed", 141) => true,
         // Either boolean selector proves the same maximum exactly at a tie.
         ("APP" | "LAM-open" | "LAM-closed" | "PI-open" | "PI-closed", 143 | 147 | 151) => {
-            let limb = (col - 143) / 4;
-            let rhs = row[136 + limb] - if limb == 0 { row[142] } else { F::ZERO };
-            row[128 + limb] == rhs && (replacement == F::ZERO || replacement == F::ONE)
+            maximum_tied(row, col) && (replacement == F::ZERO || replacement == F::ONE)
         }
         _ => false,
     }
@@ -33,7 +37,13 @@ fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool 
 // the lookup gates are zero and the cell contributes nothing to the active equations.
 // Some are operands of an ungated product with a zero cofactor on this row,
 // e.g. choose in choose*(a-b) at an inactive tie. Other product cells stay fixed.
-fn inactive_exception(label: &str, col: usize) -> bool {
+fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {
+    if matches!(label, "CONST" | "FVAR" | "PAD")
+        && matches!(col, 143 | 147 | 151)
+        && !maximum_tied(row, col)
+    {
+        return false;
+    }
     match label {
         "APP" | "LAM-closed" | "LAM-open" | "PI-open" | "PI-closed" => {
             matches!(col, 26..=59 | 63..=110)
@@ -105,7 +115,8 @@ fn sweep(m: &Mutations, traces: &Traces, air: usize, r: usize, label: &str) {
             }
             if delta.values().all(|&c| c == F::ZERO) {
                 assert!(
-                    active_exception(label, col, value, row(r)) || inactive_exception(label, col),
+                    active_exception(label, col, value, row(r))
+                        || inactive_exception(label, col, row(r)),
                     "unexpectedly free {label} row {r} column {col} set to {value}"
                 );
             }
