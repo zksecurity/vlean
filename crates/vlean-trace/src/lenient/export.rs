@@ -792,7 +792,7 @@ pub fn last_block_members(text: &str) -> Vec<String> {
     names
 }
 
-/// Emit a certificate selecting `exports` with `skip` in force, as `vlean-certify` would.
+/// Emit a certificate selecting `exports` with `skip` in force.
 pub fn certify(
     text: &str,
     exports: &[String],

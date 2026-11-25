@@ -231,34 +231,12 @@ fn natural_literal_exposed_by_unfolding_is_materialized() {
     check_ranked_premises(&cert);
 }
 #[test]
-fn cli_writes_binary_and_preserves_output_on_failed_selection() {
-    let path = std::env::temp_dir().join(format!("vlean-certify-test-{}.bin", std::process::id()));
-    let input =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-    let status = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-certify"))
-        .arg(&input)
-        .arg(&path)
-        .args(["--export", "idProof", "--bincode"])
-        .output()
-        .unwrap();
-    assert!(status.status.success(), "{:?}", status);
-    let bytes = std::fs::read(&path).unwrap();
-    assert_eq!(
-        Certificate::read(bytes.as_slice(), Format::Bincode, 100_000_000)
-            .unwrap()
-            .exports
-            .len(),
-        1
-    );
-    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-certify"))
-        .arg(&input)
-        .arg(&path)
-        .args(["--export", "missing"])
-        .output()
-        .unwrap();
-    assert!(!bad.status.success());
-    assert_eq!(std::fs::read(&path).unwrap(), bytes);
-    std::fs::remove_file(path).unwrap();
+fn selected_certificate_round_trips_through_bincode() {
+    let (env, ds, boundary) = load(PHASE);
+    let cert = emit_selected(env, ds, boundary, &["idProof".into()]).unwrap();
+    let mut bytes = Vec::new();
+    cert.write(&mut bytes, Format::Bincode).unwrap();
+    assert_eq!(Certificate::read(bytes.as_slice(), Format::Bincode, 100_000_000).unwrap().exports.len(), 1);
 }
 
 #[test]
