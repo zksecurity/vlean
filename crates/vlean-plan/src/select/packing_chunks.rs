@@ -158,14 +158,9 @@ fn validate_chunk(
     singletons: &BoundariesForUnits,
     budget: Budget,
 ) -> Result<()> {
-    // The ready queue can prefer a newly released unit. Run such chunks
-    // locally to preserve the serial order.
     ensure!(
-        packed
-            .groups
-            .iter()
-            .all(|g| !g.is_empty() && g.windows(2).all(|w| w[0] < w[1])),
-        "packing group is empty or out of export order"
+        packed.groups.iter().all(|g| !g.is_empty()),
+        "empty packing group"
     );
     let mut indices = packed.groups.iter().flatten().copied().collect::<Vec<_>>();
     indices.sort_unstable();
@@ -250,6 +245,13 @@ fn verify_worker_imports(
     Ok(())
 }
 
+fn groups_follow_export_order(packed: &PackedChunk) -> bool {
+    packed
+        .groups
+        .iter()
+        .all(|group| group.windows(2).all(|pair| pair[0] < pair[1]))
+}
+
 fn run_workers(
     mut pool: ProcessPool<Reply>,
     chunks: &[Chunk<'_>],
@@ -332,10 +334,18 @@ fn run_workers(
             });
         match packed {
             Ok(packed) => {
-                ensure!(
-                    results[index].replace(packed).is_none(),
-                    "duplicate packing chunk {index}"
-                );
+                if groups_follow_export_order(&packed) {
+                    ensure!(
+                        results[index].replace(packed).is_none(),
+                        "duplicate packing chunk {index}"
+                    );
+                } else {
+                    // The ready queue can prefer a newly released unit. Run
+                    // this chunk locally while keeping its worker available.
+                    eprintln!(
+                        "packing chunk {index}: recomputing locally to preserve serial order"
+                    );
+                }
                 match submit(worker) {
                     Ok(sent) => active += usize::from(sent),
                     Err((index, error)) => retire(worker, index, error),
@@ -527,7 +537,7 @@ mod tests {
         let singletons = HashMap::new();
         validate_chunk(&chunk, &packed, &units, &singletons, budget)?;
         packed.groups[0].reverse();
-        assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
+        assert!(!groups_follow_export_order(&packed));
         packed.groups[0].reverse();
         packed.measured[0].0 = vec![0];
         assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());

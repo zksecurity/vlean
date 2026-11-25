@@ -215,9 +215,8 @@ impl SingletonWorkers {
             limit.report(1, "cannot verify a single-threaded loader");
             return None;
         }
-        if let Err(error) = super::on_planner_stack(|| {
+        if let Err(error) = super::try_on_planner_stack(|| {
             source.costs(&mut phase);
-            Ok(())
         }) {
             limit.report(1, &format!("cannot prepare worker costs: {error:#}"));
             return None;

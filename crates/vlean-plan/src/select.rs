@@ -203,13 +203,17 @@ struct Unit {
 const PLANNER_STACK: usize = 128 << 20;
 
 fn on_planner_stack<T: Send>(run: impl FnOnce() -> Result<T> + Send) -> Result<T> {
+    try_on_planner_stack(run)
+        .unwrap_or_else(|error| panic!("cannot start planner stack thread: {error}"))
+}
+
+fn try_on_planner_stack<T: Send>(run: impl FnOnce() -> T + Send) -> io::Result<T> {
     std::thread::scope(|scope| {
-        std::thread::Builder::new()
+        Ok(std::thread::Builder::new()
             .stack_size(PLANNER_STACK)
-            .spawn_scoped(scope, run)
-            .unwrap_or_else(|error| panic!("cannot start planner stack thread: {error}"))
+            .spawn_scoped(scope, run)?
             .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     })
 }
 
