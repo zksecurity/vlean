@@ -1,9 +1,10 @@
 use eyre::{ensure, Result};
 use std::{
     fs,
-    io::{self, BufWriter, Write},
+    io::{self, BufWriter, Read, Write},
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Child, Command, Output, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
@@ -43,6 +44,7 @@ fn planner_for(input: &Path, run: &Path, workers: usize) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     command
+        .process_group(0)
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
         .arg("plan")
         .arg(input)
@@ -52,8 +54,65 @@ fn planner_for(input: &Path, run: &Path, workers: usize) -> Command {
     command
 }
 
+const PLAN_DEADLINE: Duration = Duration::from_secs(180);
+
+fn planner_output(command: &mut Command) -> Result<Output> {
+    let child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    finish_planner(child)
+}
+
+fn finish_planner(mut child: Child) -> Result<Output> {
+    let mut stdout = child.stdout.take().expect("piped planner stdout");
+    let mut stderr = child.stderr.take().expect("piped planner stderr");
+    std::thread::scope(|scope| {
+        let read = |pipe: &mut dyn Read| -> io::Result<Vec<u8>> {
+            let mut bytes = Vec::new();
+            pipe.read_to_end(&mut bytes)?;
+            Ok(bytes)
+        };
+        let out = scope.spawn(|| read(&mut stdout));
+        let err = scope.spawn(|| read(&mut stderr));
+        let start = Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Ok(status),
+                Ok(None) if start.elapsed() < PLAN_DEADLINE => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                result => {
+                    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+                    let _ = child.wait();
+                    break result.and_then(|_| {
+                        Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            "planner exceeded the 180 second test deadline",
+                        ))
+                    });
+                }
+            }
+        };
+        let stdout = out.join().expect("planner stdout reader")?;
+        let stderr = err.join().expect("planner stderr reader")?;
+        let status = status.map_err(|error| {
+            eyre::eyre!(
+                "planner {}: {error}. Stderr: {}",
+                child.id(),
+                String::from_utf8_lossy(&stderr)
+            )
+        })?;
+        Ok(Output {
+            status,
+            stdout,
+            stderr,
+        })
+    })
+}
+
 fn plan(run: &Path, workers: usize, flags: &[&str]) -> Result<Output> {
-    let output = planner(run, workers).args(flags).output()?;
+    let output = planner_output(planner(run, workers).args(flags))?;
     ensure!(
         output.status.success(),
         "{flags:?} with {workers} workers: {}",
@@ -253,7 +312,7 @@ fn signal_worker(run: &Path, workers: usize) -> Result<(bool, Output)> {
         }
         let _ = child.kill();
     }
-    Ok((killed, child.wait_with_output()?))
+    Ok((killed, finish_planner(child)?))
 }
 
 #[test]
@@ -348,7 +407,7 @@ fn observe_speculative_crash(command: &mut Command, workers: usize) -> Result<Ou
     if !crashed {
         let _ = child.kill();
     }
-    let output = child.wait_with_output()?;
+    let output = finish_planner(child)?;
     ensure!(
         crashed,
         "speculative deep worker did not reach its crash: {}",
@@ -411,7 +470,7 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
                 }
                 observed?
             } else {
-                command.output()?
+                planner_output(&mut command)?
             };
             let stderr = std::str::from_utf8(&output.stderr)?;
             ensure!(
@@ -592,7 +651,7 @@ fn lost_packing_worker_prevents_publication() -> Result<()> {
             }
             std::thread::sleep(Duration::from_micros(500));
         };
-        let output = child.wait_with_output()?;
+        let output = finish_planner(child)?;
         let stderr = std::str::from_utf8(&output.stderr)?;
         if killed && !output.status.success() {
             assert!(
@@ -617,10 +676,11 @@ fn cut_workers_leave_packing_free_to_fork() -> Result<()> {
     let parallel = tmp.0.join("parallel");
     let flags = ["--strict", "--rows", "12", "--chunk-rows", "6"];
     let baseline = plan(&serial, 1, &flags)?;
-    let output = planner(&parallel, 4)
-        .env("RAYON_NUM_THREADS", "8")
-        .args(flags)
-        .output()?;
+    let output = planner_output(
+        planner(&parallel, 4)
+            .env("RAYON_NUM_THREADS", "8")
+            .args(flags),
+    )?;
     let stderr = std::str::from_utf8(&output.stderr)?;
     ensure!(output.status.success(), "{stderr}");
     let timing = timing(&output.stderr)?;
@@ -643,6 +703,7 @@ fn nat_cut_planner(run: &Path, workers: usize) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     command
+        .process_group(0)
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
         .arg("plan")
         .arg(crate_dir.join("../../tests/lean/NatArithmetic.ndjson"))
@@ -723,11 +784,12 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
             if count == 0 {
                 command.env_remove("VLEAN_PLAN_WORKERS");
             }
-            let output = command
-                .env("RAYON_NUM_THREADS", "1")
-                .arg("--report")
-                .arg(run.join("report.json"))
-                .output()?;
+            let output = planner_output(
+                command
+                    .env("RAYON_NUM_THREADS", "1")
+                    .arg("--report")
+                    .arg(run.join("report.json")),
+            )?;
             let times = timing(&output.stderr)?;
             assert_eq!(
                 times["oversized_cut_queue"]["serial_retries"], 0,
@@ -803,7 +865,7 @@ fn killed_cut_worker_retries_only_the_cut() -> Result<()> {
             }
             std::thread::sleep(Duration::from_millis(1));
         };
-        let output = child.wait_with_output()?;
+        let output = finish_planner(child)?;
         let stderr = String::from_utf8_lossy(&output.stderr);
         ensure!(output.status.success(), "{stderr}");
         let times = timing(&output.stderr)?;
