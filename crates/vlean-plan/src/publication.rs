@@ -459,7 +459,13 @@ pub fn aggregate(
         );
         Ok(doc)
     };
-    let _lock = crate::pipeline::lock_run(work)?;
+    // Refuse a busy directory immediately. A fresh run resolves all protected
+    // inputs before creating its work directory or lock file.
+    let lock = if work.join("run.lock").try_exists()? {
+        Some(crate::pipeline::lock_run(work)?)
+    } else {
+        None
+    };
     let a = load(first)?;
     let b = load(second)?;
     ensure!(
@@ -476,6 +482,10 @@ pub fn aggregate(
         .chain(std::iter::once(first.to_owned()))
         .collect();
     let b = vlean_verify::wire::protect_bases(second, b, &sources, output)?;
+    let _lock = match lock {
+        Some(lock) => lock,
+        None => crate::pipeline::lock_run(work)?,
+    };
     crate::Budget {
         rows: 1,
         memory_mib: 10240,

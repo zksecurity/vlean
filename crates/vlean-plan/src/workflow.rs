@@ -230,12 +230,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         partial,
     } = req;
     budget.validate()?;
-    fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
-    if let Some(out) = output {
-        check_output(work, out)?;
-    }
-    let _lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
-    let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let base = match initial {
         Some(p) => wire::expanded_list_for_output(p, bases, output)?,
         None => Document::from_records(vec![
@@ -243,6 +237,12 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             Record::Empty {},
         ])?,
     };
+    fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
+    if let Some(out) = output {
+        check_output(work, out)?;
+    }
+    let _lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
+    let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let binding = Binding {
         software: checksum(&exe)?,
         export: checksum(input)?,

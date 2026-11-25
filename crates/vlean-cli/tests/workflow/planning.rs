@@ -542,6 +542,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         2,
     )?;
     assert!(err.contains("is input"));
+    assert!(!d.dir.join("alias.work").exists());
     assert_eq!(fs::read(d.dir.join("base.vlean"))?, base_bytes);
     let open = |src, name| run(&["open", src, name, "-o", "agg.vclaim"], 0);
     for name in ["baseP", "useAxiom"] {
@@ -605,6 +606,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     )?
     .contains("is input"));
     assert_eq!(fs::read(d.dir.join("base.vlean"))?, base_bytes);
+    assert!(!d.dir.join("base.vlean.work").exists());
     join("closed.vlean", "third.vlean", "left.vlean")?;
     join("ext.vlean", "third.vlean", "bc.vlean")?;
     let cached = fs::read_dir(d.dir.join("closed.vlean.work"))?
