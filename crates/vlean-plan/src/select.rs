@@ -60,7 +60,7 @@ impl Budget {
         let minimum = Work::default().mib();
         ensure!(
             self.memory_mib >= minimum,
-            "minimum K memory budget is {minimum} MiB"
+            "minimum K memory budget is {minimum} MiB (1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each); measured batches use their actual padded cell count"
         );
         let meminfo = std::fs::read_to_string("/proc/meminfo")?;
         let total_kib = meminfo
@@ -494,24 +494,20 @@ fn units(
         for id in &ids {
             deps.remove(id);
         }
-        let rec = records.get(
-            &entries[0].name,
-            index,
-            counts.get(&entries[0].name) == Some(&1),
-        );
-        let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
-        let expressions = rec
-            .and_then(|r| r.store_rows.as_ref())
-            .map(|s| s.expressions);
+        let name = &entries[0].name;
+        let rec = records
+            .get(name, index, counts.get(name) == Some(&1))
+            .ok_or_else(|| eyre!("missing measurement for unit {index} {name:?}"))?;
+        ensure!(rec.members.iter().eq(entries.iter().map(|x| &x.name)), "measurement members differ for unit {index} {name:?}");
+        let rows = rec.rule_rows.unwrap_or(0);
+        let expressions = rec.store_rows.as_ref().map(|s| s.expressions);
+        if rec.class == "ok" {
+            ensure!(rows > 0, "missing row count for unit {index} {name:?}");
+            ensure!(expressions.is_some(), "missing store row count for unit {index} {name:?}");
+        }
         let work = Work::new(rows, expressions.unwrap_or(0));
-        let reason = match rec {
-            None => Some("uncovered".into()),
-            Some(r) if r.members.iter().ne(entries.iter().map(|x| &x.name)) => {
-                Some("measurement members differ".into())
-            }
-            Some(r) if r.class != "ok" => Some(r.class.clone()),
-            _ if rows == 0 => Some("missing row count".into()),
-            _ if expressions.is_none() => Some("missing store row count".into()),
+        let reason = match rec.class.as_str() {
+            class if class != "ok" => Some(class.into()),
             _ if work.rows > budget.rows => Some(format!(
                 "row budget exceeded: {} > {}",
                 work.rows, budget.rows
@@ -1399,27 +1395,23 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn records_without_store_rows_are_not_guessed() -> Result<()> {
+    fn invalid_measurements_abort_selection() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let src = dir.join("../../tests/lean/PhaseA.ndjson");
-        let mut r = records(&[dir.join("tests/data/phase-a.ndjson")])?;
-        r.insert(Record {
-            index: None,
-            name: "baseProof".into(),
-            members: vec!["baseProof".into()],
-            class: "ok".into(),
-            rule_rows: Some(5),
-            store_rows: None,
-        });
-        let budget = Budget {
-            rows: 80,
-            memory_mib: 2048,
-        };
-        let strict = plan(&src, &r, budget, Mode::Strict, None)?;
-        assert!(strict
-            .excluded
-            .iter()
-            .any(|e| e.name == "baseProof" && e.reason == "missing store row count"));
+        let budget = Budget { rows: 80, memory_mib: 2048 };
+        for reason in ["missing measurement", "measurement members differ", "missing row count", "missing store row count"] {
+            let mut coverage = records(&[dir.join("tests/data/phase-a.ndjson")])?;
+            let unit = coverage.units.get_mut("baseProof").unwrap();
+            let record = unit.get_mut(&None).unwrap();
+            match reason {
+                "measurement members differ" => record.members.clear(),
+                "missing row count" => record.rule_rows = None,
+                "missing store row count" => record.store_rows = None,
+                _ => unit.clear(),
+            }
+            let error = plan(&src, &coverage, budget, Mode::Strict, None).err().unwrap();
+            assert!(error.to_string().contains(reason) && error.to_string().contains("baseProof"), "{error}");
+        }
         Ok(())
     }
     #[test]

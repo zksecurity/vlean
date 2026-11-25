@@ -2555,12 +2555,12 @@ executable. The commands have no script runtime dependency. Users supply neither
 excluded unit, its members and reason, including exclusions propagated to dependents with missing prerequisites.
 No exclusion ever creates a premise. With exclusions `prove` fails before publishing unless `--partial` is
 given. In partial mode, isolate reproducible unit failures, exclude them and their dependents, replan from the
-original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. Exclusions name unsupported or unaddressable inputs, kernel or declaration replay rejections, per-unit row or memory limits, reproducible singleton K failures, or missing prerequisites. Internal errors abort planning. Without `--partial` the first failed K batch stops proving. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
+original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. Exclusions name unsupported or unaddressable inputs, kernel or declaration replay rejections, per-unit row or memory limits, reproducible singleton K failures, or missing prerequisites. A `replay-reject: reference-check` exclusion means the recorder could not produce a certificate the reference checker accepts for that declaration. This describes vlean’s coverage and makes no judgment about the declaration in Lean. Internal errors abort planning. Without `--partial` the first failed K batch stops proving. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
 limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
-Budgets are positive. Memory below the fixed K floor (1807 MiB, before declaration-specific work) or above physical memory is a startup error (2). Lock the work directory during updates. Bind the plan and recording cache to the export
+Budgets are positive. Memory below the fixed K floor (1807 MiB, a 1700 MiB reserve plus 1,000,000 estimated cells at 112 bytes each) or above physical memory is a startup error (2). A measured batch uses its actual padded cell count and can have a lower estimate. Lock the work directory during updates. Bind the plan and recording cache to the export
 content, base tree, budgets and software/key versions. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
 internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded

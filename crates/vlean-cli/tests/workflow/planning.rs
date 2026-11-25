@@ -734,7 +734,7 @@ fn preflight_and_worker_lifetime() -> Result<()> {
         dir.join("in.ndjson"),
     )?;
     for (mib, reason) in [
-        ("1024", "minimum"),
+        ("1024", "1700 MiB plus a planning reserve of 1,000,000 cells"),
         ("18446744073709551615", "machine memory"),
     ] {
         assert!(
