@@ -327,6 +327,9 @@ fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
 }
 
 fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
+    if stage == "aggregate" {
+        return crate::publication::aggregate_worker(run);
+    }
     let plan = load(run)?;
     let p = &plan;
     if stage == "piece-certificates" {

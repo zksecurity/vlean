@@ -128,6 +128,9 @@ pub struct Document {
     layout: Layout,
 }
 impl Document {
+    pub fn proof_bytes(&self) -> Result<&[u8]> {
+        self.proof.as_deref().ok_or_eyre("missing proof")
+    }
     pub fn records(&self) -> &[Record] {
         &self.records
     }
@@ -368,7 +371,7 @@ impl Document {
             let file = match fs::File::create_new(&tmp) {
                 Ok(f) => f,
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e.into()),
+                Err(e) => return Err(e).wrap_err_with(|| format!("write {}", path.display())),
             };
             let result = self
                 .write(std::io::BufWriter::new(file))
@@ -376,7 +379,7 @@ impl Document {
             if result.is_err() {
                 let _ = fs::remove_file(tmp);
             }
-            return result;
+            return result.wrap_err_with(|| format!("write {}", path.display()));
         }
     }
 }

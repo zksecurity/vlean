@@ -135,6 +135,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     assert!(publication
         .iter()
         .all(|v| v["name"] != "baseProof" && v["name"] != "baseP"));
+    aggregate_layers(&d, &publication)?;
     let (_, err) = d.command(
         "prove",
         "PhaseA",
@@ -433,5 +434,97 @@ exec "$SYSTEMD_RUN" "$@"
     let state: Value = serde_json::from_slice(&fs::read(dir.join("resume/plan.sha256"))?)?;
     assert_eq!(state["recovery"]["isolated"].as_array().unwrap().len(), 2);
     assert!(!dir.join("unexpected.vlean").exists());
+    Ok(())
+}
+
+fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
+    let run = |args: &[&str], code| -> Result<String> {
+        let result = Command::new("timeout")
+            .current_dir(d.dir)
+            .arg("900")
+            .arg(d.binary)
+            .args(args)
+            .output()?;
+        let err = String::from_utf8(result.stderr)?;
+        ensure!(
+            result.status.code() == Some(code),
+            "{args:?}: {} {err}",
+            result.status
+        );
+        Ok(if code == 0 {
+            String::from_utf8(result.stdout)?
+        } else {
+            err
+        })
+    };
+    let join = |a, b, c| run(&["aggregate", a, b, "--output", c, "--json"], 0);
+    join("base.vlean", "ext.vlean", "closed.vlean")?;
+    let closed = rows(&d.dir.join("closed.vlean"))?;
+    assert_eq!(&closed[1..closed.len() - 1], &ext[1..ext.len() - 1]);
+    assert_eq!(closed[0]["before"], json!(Hex::empty()));
+    assert_eq!(closed[0]["after"], ext[0]["after"]);
+    let open = |src, name| run(&["open", src, name, "-o", "agg.vclaim"], 0);
+    for name in ["baseP", "useAxiom"] {
+        open("closed.vlean", name)?;
+        assert!(run(&["verify", "agg.vclaim"], 0)?.contains("Initial: empty accumulator"));
+    }
+    run(
+        &[
+            "verify",
+            "agg.vclaim",
+            "--strict-publication",
+            "closed.vlean",
+            "--export",
+            d.root.join("tests/lean/PhaseA.ndjson").to_str().unwrap(),
+        ],
+        0,
+    )?;
+    d.command(
+        "prove",
+        "PhaseThird",
+        "third.work",
+        256,
+        &["--initial", "ext.vlean", "-o", "third.vlean"],
+        0,
+    )?;
+    join("closed.vlean", "third.vlean", "left.vlean")?;
+    join("ext.vlean", "third.vlean", "bc.vlean")?;
+    open("bc.vlean", "topP")?;
+    assert!(
+        run(&["verify", "agg.vclaim", "--initial", "base.vlean"], 0)?.contains("conditional on 2")
+    );
+    join("base.vlean", "bc.vlean", "right.vlean")?;
+    assert_eq!(
+        rows(&d.dir.join("left.vlean"))?[0],
+        rows(&d.dir.join("right.vlean"))?[0]
+    );
+    for publication in ["left.vlean", "right.vlean"] {
+        open(publication, "baseP")?;
+        assert!(run(&["verify", "agg.vclaim"], 0)?.contains("Initial: empty accumulator"));
+    }
+    let mut bad = ext.to_vec();
+    bad[0]["before"] = json!(Hex::empty());
+    save_rows(&d.dir.join("header.vlean"), &bad)?;
+    let mut wrong_proof = ext.to_vec();
+    *wrong_proof.last_mut().unwrap() = closed.last().unwrap().clone();
+    save_rows(&d.dir.join("proof.vlean"), &wrong_proof)?;
+    bad[0]["after"] = bad[0]["before"].clone();
+    save_rows(&d.dir.join("layout.vlean"), &bad)?;
+    for (a, b, reason) in [
+        ("base.vlean", "third.vlean", "differs"),
+        ("ext.vlean", "base.vlean", "differs"),
+        ("base.vlean", "proof.vlean", "root"),
+        ("base.vlean", "layout.vlean", "layout root"),
+        ("base.work/after.vlist", "ext.vlean", "expected publication"),
+        ("base.vlean", "agg.vclaim", "expected publication"),
+    ] {
+        assert!(run(&["aggregate", a, b, "-o", "failed.vlean"], 1)?.contains(reason));
+        assert!(!d.dir.join("failed.vlean").exists());
+    }
+    assert!(run(
+        &["aggregate", "base.vlean", "ext.vlean", "-o", "ext.vlean"],
+        2
+    )?
+    .contains("is input"));
     Ok(())
 }

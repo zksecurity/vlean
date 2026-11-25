@@ -33,8 +33,24 @@ enum Command {
         #[arg(long)]
         partial: bool,
         /// Atomically write the publication here.
-        #[arg(short = 'o', value_name = "PUB")]
+        #[arg(short = 'o', long, value_name = "PUB")]
         output: PathBuf,
+    },
+    /// Compose FIRST then SECOND. Exit 0 on publication, 1 for incompatible inputs or a failed check, 2 for bad invocation.
+    Aggregate {
+        /// Publication ending at SECOND's initial root.
+        first: PathBuf,
+        /// Publication supplying the final root and layout.
+        second: PathBuf,
+        /// Atomically write the composed publication here.
+        #[arg(short = 'o', long, value_name = "PUB")]
+        output: PathBuf,
+        /// Additional subtree sources (the local layouts suffice for composition).
+        #[arg(long, value_name = "FILE")]
+        base: Vec<PathBuf>,
+        /// Cache verified recursive proofs here (default PUB.work).
+        #[arg(long, value_name = "DIR")]
+        work_dir: Option<PathBuf>,
     },
     #[command(hide = true)]
     Worker {
@@ -71,7 +87,7 @@ enum Command {
         #[arg(required=true,num_args=1..,value_name="SELECTOR")]
         selectors: Vec<wire::Selector>,
         /// Write the claim atomically to this file.
-        #[arg(short = 'o', value_name = "CLAIM")]
+        #[arg(short = 'o', long, value_name = "CLAIM")]
         output: PathBuf,
         /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
@@ -126,17 +142,35 @@ struct Planning {
     work_dir: Option<PathBuf>,
 }
 fn open_input(path: &Path) -> Result<File> {
-    let file = File::open(path).wrap_err_with(|| path.display().to_string())?;
-    eyre::ensure!(
-        file.metadata()?.is_file(),
-        "expected input file {}",
-        path.display()
-    );
-    Ok(file)
+    let meta = path
+        .metadata()
+        .wrap_err_with(|| path.display().to_string())?;
+    eyre::ensure!(meta.is_file(), "expected input file {}", path.display());
+    File::open(path).wrap_err_with(|| path.display().to_string())
 }
 fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
     for p in paths {
         open_input(p)?;
+    }
+    Ok(())
+}
+fn distinct_output<'a>(out: &Path, paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = match out.metadata() {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e).wrap_err_with(|| out.display().to_string()),
+    };
+    for path in paths {
+        let input = path
+            .metadata()
+            .wrap_err_with(|| path.display().to_string())?;
+        eyre::ensure!(
+            (meta.dev(), meta.ino()) != (input.dev(), input.ino()),
+            "output {} is input {}",
+            out.display(),
+            path.display()
+        );
     }
     Ok(())
 }
@@ -145,15 +179,48 @@ fn main() -> ExitCode {
     let json = cli.json;
     let worker = matches!(cli.command, Command::Worker { .. });
     let (prereq, verify) = match &cli.command {
-        Command::Plan(p) | Command::Prove { planning: p, .. } => (
+        Command::Aggregate {
+            first,
+            second,
+            output,
+            base,
+            ..
+        } => {
+            let paths = [first, second].into_iter().chain(base);
+            (
+                inputs(paths.clone()).and_then(|_| distinct_output(output, paths)),
+                false,
+            )
+        }
+        Command::Prove {
+            planning: p,
+            output,
+            ..
+        } => {
+            let paths = std::iter::once(&p.export).chain(&p.initial).chain(&p.base);
+            (
+                inputs(paths.clone()).and_then(|_| distinct_output(output, paths)),
+                false,
+            )
+        }
+        Command::Plan(p) => (
             inputs(std::iter::once(&p.export).chain(&p.initial).chain(&p.base)),
             false,
         ),
         Command::Worker { .. } => (Ok(()), false),
         Command::Hash { .. } => (Ok(()), false),
         Command::Open {
-            publication, base, ..
-        } => (inputs(std::iter::once(publication).chain(base)), false),
+            publication,
+            base,
+            output,
+            ..
+        } => {
+            let paths = std::iter::once(publication).chain(base);
+            (
+                inputs(paths.clone()).and_then(|_| distinct_output(output, paths)),
+                false,
+            )
+        }
         Command::Verify {
             claim,
             initial,
@@ -214,6 +281,24 @@ fn main() -> ExitCode {
 }
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Command::Aggregate {
+            first,
+            second,
+            output,
+            work_dir,
+            ..
+        } => {
+            let work = work_dir.unwrap_or_else(|| {
+                let mut path = output.as_os_str().to_owned();
+                path.push(".work");
+                path.into()
+            });
+            written(
+                vlean_plan::publication::aggregate(&first, &second, &work)?,
+                &output,
+                cli.json,
+            )?;
+        }
         Command::Plan(p) => planning(p, None, false, cli.json)?,
         Command::Prove {
             planning: p,
@@ -262,23 +347,7 @@ fn run(cli: Cli) -> Result<()> {
             base,
         } => {
             let doc = wire::open(&publication, &selectors, &base)?;
-            let message = if cli.json {
-                #[derive(serde::Serialize)]
-                struct Written<'a> {
-                    file: &'a Path,
-                    before: Hex,
-                    after: Hex,
-                }
-                serde_json::to_string(&Written {
-                    file: &output,
-                    before: doc.before,
-                    after: doc.after,
-                })?
-            } else {
-                output.display().to_string()
-            };
-            doc.save(&output)?;
-            println!("{message}");
+            written(doc, &output, cli.json)?;
         }
         Command::Verify {
             claim,
@@ -305,6 +374,27 @@ fn run(cli: Cli) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+fn written(doc: wire::Document, output: &Path, json: bool) -> Result<()> {
+    let message = if json {
+        #[derive(serde::Serialize)]
+        struct Written<'a> {
+            file: &'a Path,
+            before: Hex,
+            after: Hex,
+        }
+        serde_json::to_string(&Written {
+            file: output,
+            before: doc.before,
+            after: doc.after,
+        })?
+    } else {
+        output.display().to_string()
+    };
+    doc.save(output)?;
+    println!("{message}");
     Ok(())
 }
 

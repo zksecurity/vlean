@@ -4,7 +4,7 @@ use crate::{
     tree::{AfterItem, Arena},
     Entry, Manifest, Token,
 };
-use eyre::{ensure, OptionExt, Result};
+use eyre::{ensure, OptionExt, Result, WrapErr};
 use openvm_stark_backend::{codec::Encode, proof::Proof};
 use p3_field::PrimeField32;
 use std::{collections::HashMap, fs, io::Write, path::Path};
@@ -437,4 +437,103 @@ fn layout_records(
         records.push(Record::Node {});
     }
     Ok(records)
+}
+
+/// Compose adjacent wire publications without expanding their referenced subtrees.
+pub fn aggregate(first: &Path, second: &Path, work: &Path) -> Result<vlean_verify::wire::Document> {
+    use sha2::{Digest as _, Sha256};
+    use vlean_verify::wire::{Document, Kind, Record};
+    let load = |path: &Path| -> Result<Document> {
+        let doc = Document::load(path)?;
+        ensure!(
+            doc.kind == Kind::Publication,
+            "{}: expected publication, found {:?}",
+            path.display(),
+            doc.kind
+        );
+        Ok(doc)
+    };
+    let a = load(first)?;
+    let b = load(second)?;
+    ensure!(
+        a.after == b.before,
+        "{} after {} differs from {} before {}",
+        first.display(),
+        a.after,
+        second.display(),
+        b.before
+    );
+    let verifier = vlean_verify::Verifier::local()?;
+    verifier
+        .authenticate(&a)
+        .wrap_err_with(|| format!("authenticate {}", first.display()))?;
+    verifier
+        .authenticate(&b)
+        .wrap_err_with(|| format!("authenticate {}", second.display()))?;
+    let mut hash = Sha256::new();
+    for doc in [&a, &b] {
+        hash.update(Sha256::digest(doc.proof_bytes()?));
+    }
+    let run = work.join(format!("{:x}", hash.finalize()));
+    let _lock =
+        crate::pipeline::lock_run(&run).wrap_err_with(|| format!("lock {}", run.display()))?;
+    let result = run.join("aggregate.proof");
+    let assemble = || -> Result<Document> {
+        let mut records = b.records().to_vec();
+        records[0] = Record::header(Kind::Publication, a.before, b.after);
+        *records.last_mut().unwrap() = Record::proof(
+            &fs::read(&result).wrap_err_with(|| format!("read {}", result.display()))?,
+        );
+        let out = Document::from_records(records)?;
+        verifier.authenticate(&out)?;
+        Ok(out)
+    };
+    if result.is_file() {
+        if let Ok(out) = assemble() {
+            return Ok(out);
+        }
+    }
+    for (name, doc) in [("first.proof", &a), ("second.proof", &b)] {
+        publish(&run.join(name), |w| Ok(w.write_all(doc.proof_bytes()?)?))
+            .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
+    }
+    crate::pipeline::scoped(
+        &std::env::current_exe()?,
+        first,
+        &run,
+        "aggregate",
+        0,
+        10240,
+        true,
+    )?;
+    assemble()
+}
+
+pub(crate) fn aggregate_worker(run: &Path) -> Result<bool> {
+    let (first, recursive) = vlean_join::generate_keys()?;
+    let vk = first.proving_key().get_vk();
+    let mut children = Vec::new();
+    for name in ["first.proof", "second.proof"] {
+        children.push(
+            proof(&vk, &run.join(name))
+                .wrap_err_with(|| format!("read {}", run.join(name).display()))?,
+        );
+    }
+    let flag = |p: &Proof<SC>| -> Result<u32> {
+        Ok(p.public_values
+            .first()
+            .and_then(|v| v.first())
+            .ok_or_eyre("missing child layer")?
+            .as_canonical_u32())
+    };
+    if flag(&children[0])? != flag(&children[1])? {
+        let lower = usize::from(flag(&children[1])? == 1);
+        children[lower] =
+            recursive.prove(std::slice::from_ref(&children[lower]), Mode::Replace(&[]))?;
+    }
+    let joined = recursive.prove(&children, Mode::Replace(&[]))?;
+    publish(&run.join("aggregate.proof"), |w| {
+        Ok(w.write_all(&joined.encode_to_vec()?)?)
+    })?;
+    Ok(true)
 }

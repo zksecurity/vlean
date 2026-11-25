@@ -2425,7 +2425,7 @@ above physical machine memory.
 ```text
 vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
 vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
-vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--json]
+vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
 vlean verify CLAIM [--initial FILE] [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
@@ -2585,9 +2585,9 @@ name.
 
 `aggregate` authenticates both final join proofs under the local pins, checks each declared root pair and
 layout, and requires FIRST.after = SECOND.before. Apply unary empty-path Replace lifts to the lower layer until
-child profiles match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
+child layer flags match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
 SECOND.after before writing it. Copy SECOND's after layout, including its base reference, with the composed proof and new
-before root. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
+before root. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
 the file. General subtree embedding and user-directed rearrangement are outside version 1. Internal pruning of
 split batches follows section 8.14.
 
