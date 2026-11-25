@@ -26,6 +26,7 @@ impl std::fmt::Display for WorkerFailure {
 impl std::error::Error for WorkerFailure {}
 
 const WORKER_FLOOR_MIB: u64 = 256;
+const LOOKAHEAD_PER_WORKER: usize = 4;
 
 type Outcome<T> = std::result::Result<T, String>;
 
@@ -367,7 +368,8 @@ impl SingletonWorkers {
             // Real recordings can legitimately take many minutes. Detect a
             // kernel-stopped process without setting a deadline on computation.
             let frontier = self.candidates.partition_point(|&i| i < self.cursor);
-            let horizon = (frontier + self.processes.workers.len() * 2).min(self.candidates.len());
+            let horizon = (frontier + self.processes.workers.len() * LOOKAHEAD_PER_WORKER)
+                .min(self.candidates.len());
             let idle = if self.next >= horizon && horizon < self.candidates.len() {
                 self.processes
                     .workers
@@ -604,7 +606,12 @@ impl SingletonWorkers {
         let beginning = self.candidates.partition_point(|&i| i < self.cursor);
         let last_slot = self.processes.workers.len().saturating_sub(1);
         let horizon = beginning
-            .saturating_add(self.processes.workers.len().saturating_mul(2))
+            .saturating_add(
+                self.processes
+                    .workers
+                    .len()
+                    .saturating_mul(LOOKAHEAD_PER_WORKER),
+            )
             .min(self.candidates.len());
         let near = self.candidates.get(horizon).copied().unwrap_or(units.len());
         let distant_candidate = self
@@ -1059,7 +1066,9 @@ mod tests {
     #[test]
     fn a_spare_slot_can_cut_beyond_the_singleton_lookahead() -> Result<()> {
         let (mut pool, mut sockets, _) = socket_pool(2)?;
-        let units = (0..6)
+        let near = 2 * LOOKAHEAD_PER_WORKER;
+        let far = near + 1;
+        let units = (0..=far)
             .map(|index| Unit {
                 index,
                 entries: vec![],
@@ -1069,14 +1078,14 @@ mod tests {
                 reason: None,
             })
             .collect::<Vec<_>>();
-        pool.candidates = (0..6).collect();
-        pool.can_cut = vec![true; 6];
-        pool.export_indices = (0..6).collect();
-        pool.distant_candidates = vec![5];
-        pool.next = 4; // The ordinary two-worker lookahead is already assigned.
+        pool.candidates = (0..=far).collect();
+        pool.can_cut = vec![true; far + 1];
+        pool.export_indices = (0..=far).collect();
+        pool.distant_candidates = vec![far];
+        pool.next = near; // The ordinary two-worker lookahead is already assigned.
         pool.fill(&units);
         assert!(pool.processes.workers[0].job.is_none());
-        let far_record = SelectionJob::Record(5).id();
+        let far_record = SelectionJob::Record(far).id();
         assert_eq!(receive::<usize>(&mut sockets[1])?, Some(far_record));
         send(
             sockets[1].get_ref(),
@@ -1096,17 +1105,17 @@ mod tests {
         pool.fill(&units);
         assert_eq!(
             receive::<usize>(&mut sockets[1])?,
-            Some(SelectionJob::Cut(5).id())
+            Some(SelectionJob::Cut(far).id())
         );
         pool.advance(2, &units, true);
         assert_eq!(
             receive::<usize>(&mut sockets[0])?,
-            Some(SelectionJob::Record(4).id())
+            Some(SelectionJob::Record(near).id())
         );
-        reply(sockets[0].get_ref(), 4)?;
-        assert!(pool.record(4, &units)?.unwrap().is_ok());
+        reply(sockets[0].get_ref(), near)?;
+        assert!(pool.record(near, &units)?.unwrap().is_ok());
         assert!(
-            matches!(pool.record(5, &units)?, Some(Err(error)) if error.to_string() == "over budget")
+            matches!(pool.record(far, &units)?, Some(Err(error)) if error.to_string() == "over budget")
         );
         let (records, cuts) = pool.stop();
         assert_eq!(records.dispatched, 2);

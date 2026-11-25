@@ -2484,7 +2484,7 @@ speculative worker can be retired during the drain. Healthy drained workers
 remain in the pool.
 
 Selection workers take candidates ahead of the coordinator within a lookahead
-of twice the pool size. With no `--first` limit, a spare slot can also probe
+of four times the pool size. With no `--first` limit, a spare slot can also probe
 and cut one coverage-identified oversized unit beyond that window. It can
 use up to a quarter of available memory. A failed budget check on a simple
 declaration can queue a cut in the same pool. The cut worker sends the whole declaration's

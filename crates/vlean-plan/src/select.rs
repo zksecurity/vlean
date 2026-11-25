@@ -1299,7 +1299,7 @@ fn select(
                     1,
                     &format!("cannot isolate coordinator trace threads: {error}"),
                 );
-                select_units()?;
+                on_planner_stack(select_units)?;
             }
         }
     } else {
