@@ -471,15 +471,23 @@ mod tests {
         let extra_name = members(&scan.decls[0])[0].lparams[0];
         assert!(!scan.expected.contains_key(&extra_name));
 
-        // The importer skips the whole block when its type is unsafe.
-        block["inductive"]["types"][0]["isUnsafe"] = json!(true);
+        // The importer skips the whole block when it is unsafe. Intake requires
+        // every member record to state the same safety.
+        let mark = |block: &mut Value, unsafe_block: bool| {
+            for field in ["types", "ctors", "recs"] {
+                for member in block["inductive"][field].as_array_mut().unwrap() {
+                    member["isUnsafe"] = json!(unsafe_block);
+                }
+            }
+        };
+        mark(&mut block, true);
         let scan = load(&block).unwrap();
         assert!(scan.decls.is_empty());
         assert!(scan.expected.is_empty());
 
         // The port reads every constructor record. The importer lists only the
-        // constructors named by the inductive type, so it omits this extra one.
-        block["inductive"]["types"][0]["isUnsafe"] = json!(false);
+        // constructors named by the inductive type. Intake refuses the unlisted one.
+        mark(&mut block, false);
         let mut extra = block["inductive"]["ctors"][0].clone();
         extra["name"] = json!(extra_name);
         extra["cidx"] = json!(1);
@@ -490,7 +498,10 @@ mod tests {
         let err = load(&block)
             .err()
             .expect("accepted a partially listed block");
-        assert_eq!(err.to_string(), "mismatched importer member");
+        assert!(
+            err.to_string().ends_with(": constructor owner or index"),
+            "{err}"
+        );
         std::fs::remove_file(input).unwrap();
         std::fs::remove_file(manifest).unwrap();
     }
