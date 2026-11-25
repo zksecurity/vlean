@@ -1236,7 +1236,13 @@ entries, and the prefixes `_ind_fresh` and `_nested_fresh` for local names.
 Lean also rejects any constant or projection owner rooted at `_nested` in an
 inductive type or constructor type. K excludes that root component at every
 slot admission, including private members, so no leaf can introduce such a
-reference. Lean allows the standalone declaration itself.
+reference. Lean allows the standalone declaration itself. K requires nonanonymous
+inductive names to keep temporary types inside that namespace. At a nested site
+K opens the source type and constructor names from their block commitment.
+A copied constructor must extend its owner by one numeral or string component.
+A string containing an underscore cannot end in an ASCII digit. This excludes
+potential collisions with temporary types ending in `_<index>`. Ordinary blocks
+can still publish constructors outside their owner's namespace.
 
 ### 8.11 Batch boundary and public values
 
@@ -2870,7 +2876,7 @@ orders are the hashing orders of `docs/hashing.md`.
   explicit nodes. Axiom sets have an id, digest, and optionally their sorted address list; the
   empty set is explicit too.
 - The slot table uses the same provider/sequence scheme. A slot has kind, universe count `u`,
-  type id, optional value id, name digest, axiom-set id, and role (`imported` or `admitted` with
+  type id, optional value id, name digest and component opening, axiom-set id, and role (`imported` or `admitted` with
   its admission rank). `None` is the wire representation of the axiom dummy value, or an
   unopened imported value. Admission of a non-axiom requires a value even for a theorem, whose
   value is checked but never exposed as `ConstValue`. Each admitted slot's rank must equal the

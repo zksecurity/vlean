@@ -674,6 +674,11 @@ pub fn add_inductive(
     }
     let mut names = HashSet::new();
     for c in types.iter().chain(&ctors).chain(&recs) {
+        if nested::reserved(&env.names, c.name)
+            || (c.name == 0 && matches!(c.kind, ConstKind::Induct { .. }))
+        {
+            return err("inductive block has a reserved or anonymous member name");
+        }
         if (!names.insert(c.name) || env.get(c.name).is_some()) && !lenient::skip(Check::FreshNames)
         {
             return err(format!("already declared: '{}'", env.name_string(c.name)));

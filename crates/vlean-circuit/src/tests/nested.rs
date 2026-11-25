@@ -942,7 +942,7 @@ fn nested_containers_authenticate_constructor_names_across_imports() {
     let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
     let renamed = source.replace(r#""pre":1,"str":"mk""#, r#""pre":0,"str":"mk""#);
     assert_ne!(source, renamed);
-    let (plain, mut importer) = emit_with_importer(&renamed, &["Box", "mk", "Box.rec"]);
+    let (plain, importer) = emit_with_importer(&renamed, &["Box", "mk", "Box.rec"]);
     let m = Mutations::new();
     vlean_refcheck::check(&plain).unwrap();
     m.honest(&plain);

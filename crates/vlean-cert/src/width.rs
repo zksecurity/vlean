@@ -125,6 +125,14 @@ impl Certificate {
         }
         for row in &self.slots.rows {
             let slot = &row.node;
+            natural(slot.name_components.len() as u64)?;
+            for part in &slot.name_components {
+                let length = match part {
+                    crate::NameComponent::Str(s) => s.chars().count(),
+                    crate::NameComponent::Num(n) => n.len(),
+                };
+                natural(length as u64)?;
+            }
             natural(slot.u)?;
             id(slot.ty)?;
             if let Some(value) = slot.value {

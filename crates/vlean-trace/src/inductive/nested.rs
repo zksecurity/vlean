@@ -684,7 +684,7 @@ fn mentions(store: &Store, expr: E, members: &[N]) -> bool {
     )
 }
 
-fn reserved(names: &[NameNode], mut name: N) -> bool {
+pub(crate) fn reserved(names: &[NameNode], mut name: N) -> bool {
     loop {
         match &names[name as usize] {
             NameNode::Anon => return false,

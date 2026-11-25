@@ -2102,6 +2102,9 @@ impl<'a> TypeChecker<'a> {
     }
 
     fn check_simple_core(&mut self, c: &ConstInfo) -> R<()> {
+        if crate::inductive::nested::reserved(&self.env.names, c.name) {
+            return err("admitted declaration uses the reserved _nested prefix");
+        }
         if self.env.get(c.name).is_some() {
             return err(format!(
                 "already declared: '{}'",
