@@ -580,10 +580,9 @@ fn lost_packing_worker_prevents_publication() -> Result<()> {
             if !pids.is_empty() {
                 if !singleton_pids.is_empty()
                     && pids.iter().all(|pid| !singleton_pids.contains(pid))
+                    && unsafe { libc::kill(pids[0], libc::SIGKILL) } == 0
                 {
-                    if unsafe { libc::kill(pids[0], libc::SIGKILL) } == 0 {
-                        break true;
-                    }
+                    break true;
                 }
                 singleton_pids.extend(pids);
             }
