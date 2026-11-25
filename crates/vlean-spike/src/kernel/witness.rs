@@ -142,8 +142,6 @@ impl Builder {
         }
     }
 
-    /// Adds a store row with an explicit sequence number, without deduplication or ordering
-    /// checks.
     pub fn store_raw(&mut self, seq: u32, node: Node) -> u32 {
         let lbr = self.compute_lbr(node);
         let row = StoreRow {
@@ -288,8 +286,6 @@ impl Builder {
         self.exports.push(fact);
     }
 
-    // ---- raw rows for negative tests ----
-
     pub fn trans_raw(&mut self, fact: RedFact, mid: u32, q1: u32, q2: u32) {
         self.step.push(StepRow::Trans { fact, mid, q1, q2 });
     }
@@ -297,8 +293,6 @@ impl Builder {
     pub fn beta_raw(&mut self, valid: bool, fact: RedFact) {
         self.beta.push(BetaRow { valid, fact });
     }
-
-    // ---- trace generation ----
 
     /// Fills every column except multiplicities, runs `hook` (negative tests tamper with the
     /// traces here), then builds the Poseidon2 table from the looked-up compressions and assigns
@@ -518,7 +512,6 @@ impl Builder {
         )
     }
 
-    /// The public value `imports` an honest proof of this witness exposes.
     pub fn imports_digest(&self) -> [F; DIGEST] {
         chain_digest(self.imports.iter().filter(|r| r.valid).map(|r| {
             let mut core = [F::ZERO; DIGEST];
@@ -528,7 +521,6 @@ impl Builder {
         }))
     }
 
-    /// The public value `exports` an honest proof of this witness exposes.
     pub fn exports_digest(&self) -> [F; DIGEST] {
         chain_digest(self.exports.iter().map(export_core))
     }
@@ -563,7 +555,6 @@ fn padded_height(n: usize) -> usize {
     n.max(1).next_power_of_two()
 }
 
-/// Rows of an AIR whose columns are a `#[repr(C)]` struct of `F`.
 fn rows_trace<C, R>(rows: &[R], mut fill: impl FnMut(&R, &mut C)) -> Option<Trace>
 where
     [F]: BorrowMut<C>,

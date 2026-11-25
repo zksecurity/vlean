@@ -3,7 +3,6 @@
 use crate::expr::InternIndex;
 use std::sync::Arc;
 
-/// Level identifier in the arena.
 pub type L = u32;
 
 /// Constructor order matches Lean's `Level` (zero, succ, max, imax, param); `normalize` compares
@@ -158,7 +157,6 @@ impl Levels {
         self.succ(ZERO)
     }
 
-    /// `is_explicit`
     pub fn is_explicit(&self, l: L) -> bool {
         match self.node(l) {
             LevelNode::Zero => true,
@@ -231,7 +229,6 @@ impl Levels {
         }
     }
 
-    /// `is_not_zero`
     pub fn is_not_zero(&self, l: L) -> bool {
         match self.node(l) {
             LevelNode::Zero | LevelNode::Param(_) => false,
@@ -273,7 +270,6 @@ impl Levels {
         }
     }
 
-    /// `instantiate(l, ps, ls)`: replace parameter `ps[i]` by `ls[i]`.
     pub fn instantiate(&mut self, l: L, ps: &[u32], ls: &[L]) -> L {
         if !self.has_param(l) {
             return l;
@@ -328,7 +324,6 @@ impl Levels {
         l
     }
 
-    /// `is_norm_lt`
     fn is_norm_lt(&self, a: L, b: L) -> bool {
         if a == b {
             return false;
@@ -381,7 +376,6 @@ impl Levels {
         r
     }
 
-    /// `normalize`
     pub fn normalize(&mut self, l: L) -> L {
         let (r, k) = self.to_offset(l);
         match self.node(r) {
@@ -453,12 +447,10 @@ impl Levels {
         }
     }
 
-    /// `is_equivalent`
     pub fn is_equivalent(&mut self, a: L, b: L) -> bool {
         a == b || self.normalize(a) == self.normalize(b)
     }
 
-    /// `is_geq_core`
     fn is_geq_core(&mut self, l1: L, l2: L) -> bool {
         if l1 == l2 || l2 == ZERO {
             return true;
@@ -488,7 +480,6 @@ impl Levels {
         false
     }
 
-    /// `is_geq`
     pub fn is_geq(&mut self, l1: L, l2: L) -> bool {
         let a = self.normalize(l1);
         let b = self.normalize(l2);

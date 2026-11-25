@@ -1,6 +1,6 @@
 [package]
 name = "vlean-spike"
-description = "Throwaway stack spike (ROADMAP step 1): toy kernel, link, and join circuits"
+description = "Stack spike: toy kernel, link and join circuits, and the engine, aggregation and interaction helpers the other crates use"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

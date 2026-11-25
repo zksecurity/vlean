@@ -40,7 +40,6 @@ pub(super) fn nested_members(importer: &vlean_import::Import, roots: &[&str]) ->
         .collect()
 }
 
-/// Rules whose AIRs serve nested admission.
 fn nested_rule(rule: &str) -> bool {
     rule.starts_with("nested-")
         || rule == "adm-nested-block"
@@ -122,7 +121,7 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
     assert_eq!(unreached, UNREACHED_NESTED_RULES);
 }
 
-/// Nested rules that no fixture block reaches, and why (reported in `DESIGN.md` section 11.13).
+/// Nested rules that no fixture block reaches, and why (reported in `DESIGN.md` section 11.9).
 ///
 /// - `linsts-proj`, `nested-expand-proj`, `nested-restore-proj`: elaborated constructor types
 ///   never contain a primitive projection (`Expr.proj`), and the kernel's generated recursor
@@ -205,7 +204,6 @@ impl Mutations {
         traces
     }
 
-    /// The buses whose LogUp sum does not vanish: some message's signed counts do not cancel.
     pub(super) fn unbalanced_buses(&self, traces: &Traces) -> std::collections::BTreeSet<u16> {
         let mut sums: HashMap<(u16, Vec<F>), F> = HashMap::new();
         self.each_row(traces, |air, values| {
@@ -225,7 +223,6 @@ impl Mutations {
             .collect()
     }
 
-    /// The AIRs with a constraint that fails on some row.
     pub(super) fn failing_airs(&self, traces: &Traces) -> std::collections::BTreeSet<String> {
         let mut failing = std::collections::BTreeSet::new();
         self.each_row(traces, |air, values| {
@@ -295,7 +292,6 @@ impl Mutations {
         matrix.values[row * width..(row + 1) * width].fill(F::ZERO);
     }
 
-    /// Overwrite input column `column` of the `k`-th row of grouped `rule`.
     fn set_input(&self, traces: &mut Traces, rule: &str, k: usize, column: &str, value: F) {
         let (air, member) = self.circuit.locate(rule).unwrap();
         let crate::Table::Group(group) = &self.circuit.tables[air - 2] else {

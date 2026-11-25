@@ -47,7 +47,6 @@ impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
     }
 }
 
-/// Expression identifier.
 pub type E = u32;
 /// Level-list identifier.
 pub type LL = u32;
@@ -166,7 +165,7 @@ impl Store {
         }
     }
 
-    /// Removes everything created after `cp`. Callers must not keep identifiers created after it.
+    /// Callers must not keep identifiers created after `cp`.
     pub fn rollback(&mut self, cp: Checkpoint) {
         if cp.nodes < self.nodes.len()
             || cp.llists < self.llists.len()
@@ -299,8 +298,6 @@ impl Store {
         e
     }
 
-    // ---- constructors ----
-
     pub fn bvar(&mut self, i: u32) -> E {
         self.mk(ExprNode::BVar(i))
     }
@@ -380,8 +377,6 @@ impl Store {
         }
     }
 
-    // ---- application spines ----
-
     /// `get_app_fn`
     pub fn app_fn(&self, mut e: E) -> E {
         while let ExprNode::App(f, _) = self.node(e) {
@@ -433,8 +428,7 @@ impl Store {
         false
     }
 
-    // ---- replace (replace_fn with an (expression, offset) cache) ----
-
+    /// `replace_fn`, with an (expression, offset) cache.
     pub(crate) fn replace_subterms(
         &mut self,
         root: E,
@@ -565,7 +559,6 @@ impl Store {
         self.lower_loose_bvars_from(e, d, d)
     }
 
-    /// `has_loose_bvar(e, i)`: whether bound variable `i` occurs loose in `e`.
     pub fn has_loose_bvar(&self, e: E, i: u32) -> bool {
         if i >= self.lbr(e) {
             return false;
@@ -686,7 +679,6 @@ impl Store {
         )
     }
 
-    /// `instantiate_lparams(e, lps, ls)`
     pub fn instantiate_lparams(&mut self, e: E, lps: &[u32], ls: &[L]) -> E {
         if !self.has_lparam(e) {
             return e;
@@ -719,7 +711,6 @@ impl Store {
         )
     }
 
-    /// `cheap_beta_reduce`
     pub fn cheap_beta_reduce(&mut self, e: E) -> E {
         if !matches!(self.node(e), ExprNode::App(..)) {
             return e;
@@ -771,13 +762,11 @@ impl Store {
         self.apps(body, &args)
     }
 
-    /// `is_head_beta`
     pub fn is_head_beta(&self, e: E) -> bool {
         matches!(self.node(e), ExprNode::App(..))
             && matches!(self.node(self.app_fn(e)), ExprNode::Lam(..))
     }
 
-    /// `head_beta_reduce`
     pub fn head_beta_reduce(&mut self, e: E) -> E {
         if !self.is_head_beta(e) {
             return e;

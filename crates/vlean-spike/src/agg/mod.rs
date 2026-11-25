@@ -58,7 +58,6 @@ use crate::{
     Engine, F, SC,
 };
 
-/// Children per aggregation node.
 pub const MAX_CHILDREN: usize = 2;
 pub type SubCircuit = VerifierSubCircuit<MAX_CHILDREN>;
 type PB = CpuBackend<SC>;
@@ -99,7 +98,6 @@ impl AggCircuit {
     }
 }
 
-/// What kind of proof the children of a node are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChildKind {
     /// Kernel proofs (link layer).
@@ -248,7 +246,6 @@ impl AggProver {
     }
 }
 
-/// The subject and context a child proof exposes.
 pub fn child_pvs(proof: &Proof<SC>, child_is_kernel: bool) -> VleanPvs<F> {
     if child_is_kernel {
         VleanPvs {

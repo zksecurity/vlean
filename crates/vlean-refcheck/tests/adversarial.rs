@@ -1,4 +1,4 @@
-//! Adversarial certificates for inductive admission (`DESIGN.md` section 11.14).
+//! Adversarial certificates for inductive admission (`DESIGN.md` section 11.10).
 //!
 //! Each case appends to an honest fixture an inductive block that the kernel rejects
 //! (`vlean_trace::lenient::cases`). The ordinary port must reject it with the intended check

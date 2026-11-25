@@ -1,4 +1,4 @@
-//! Real kernel, link and join proofs. Run in the scope documented in section 10.14.
+//! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,

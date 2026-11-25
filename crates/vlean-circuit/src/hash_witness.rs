@@ -1,5 +1,4 @@
-//! Builds hash witnesses from the normalized certificate. The AIRs check all
-//! Poseidon2 computations and bindings independently.
+//! The AIRs check all Poseidon2 computations and bindings independently of these witnesses.
 
 use eyre::{ensure, eyre, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -274,7 +273,6 @@ impl<'a> Hashes<'a> {
         Ok(hashes)
     }
 
-    /// The published members of each nested seal and their (role, i, j) positions.
     fn nested_members(&self) -> Result<Vec<NestedMember<'a>>> {
         let mut roots = FxHashMap::default();
         for row in self

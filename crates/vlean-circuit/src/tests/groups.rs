@@ -1,6 +1,3 @@
-//! Selector groups (DESIGN.md section 8.13): inventory bounds, recursion-verifier acceptance,
-//! construction-time refusals, and trace-level mutations of group rows.
-//!
 //! A mutation is checked three ways: by the concrete evaluator `Group::failures`, which mirrors
 //! `eval`; by evaluating the constraints of the verifying key (the production constraint set) on
 //! the mutated row, which names the failing constraints through `Group::labels`; and by the
@@ -48,8 +45,8 @@ fn groups(circuit: &KernelCircuit) -> impl Iterator<Item = (usize, &Arc<Group>)>
         })
 }
 
-/// The debugger's message for a constraint failure of a group AIR on row `r`. Every group AIR
-/// is named `Group`; the tests mutate one group only, so the row pins the mutation.
+/// Every group AIR is named `Group`; the tests mutate one group only, so the row pins the
+/// mutation.
 fn group_constraint_at(r: usize) -> String {
     format!("constraints had nonzero value on air Group,row {r}\n")
 }
@@ -102,8 +99,6 @@ fn label_nodes(vk: &MultiStarkVerifyingKey<SC>, air: usize, group: &Group) -> Ve
     nodes
 }
 
-/// The constraints of `vk`'s group AIR `air` that fail on `row`, named by the group's labels,
-/// with `nodes` from `label_nodes`.
 fn key_failures(
     vk: &MultiStarkVerifyingKey<SC>,
     air: usize,
@@ -121,7 +116,6 @@ fn key_failures(
         .collect()
 }
 
-/// Every key interaction of AIR `air` on `row`: bus, `count_weight`, message, and count.
 fn key_interactions(
     vk: &MultiStarkVerifyingKey<SC>,
     air: usize,
@@ -220,7 +214,6 @@ fn groups_refuse_members_that_read_other_rows() {
     }
 }
 
-/// A member whose rows are all trivial: `valid * (x - 5) = 0`.
 fn trivial_member(name: &str) -> Spec {
     let mut spec = Spec::new(name, 0);
     let x = spec.input("x");
@@ -280,12 +273,10 @@ struct Fixture {
     engine: Engine,
     vk: MultiStarkVerifyingKey<SC>,
     traces: Traces,
-    /// `label_nodes` of every group AIR.
     nodes: HashMap<usize, Vec<usize>>,
 }
 
-/// A product use with a non-zero gate on an honest row: the group's AIR, the group, the row,
-/// the member, the label index of the use, and the product slot.
+/// A product use with a non-zero gate on an honest row.
 #[derive(Clone)]
 struct ProductUse {
     air: usize,
@@ -333,7 +324,6 @@ impl Fixture {
             .collect()
     }
 
-    /// Group rows with their member, for every active group.
     fn member_rows(&self) -> Vec<ActiveGroup<'_>> {
         groups(&self.circuit)
             .filter(|(air, _)| self.traces[*air].is_some())
@@ -378,7 +368,6 @@ impl Fixture {
         panic!("no group row of the fixture provides a consumed fact")
     }
 
-    /// Every product use whose gate is non-zero on an honest member row.
     fn product_uses(&self) -> Vec<ProductUse> {
         let mut out = Vec::new();
         for (air, group, rows) in self.member_rows() {
@@ -415,15 +404,12 @@ impl Fixture {
         matrix.values[r * width..(r + 1) * width].copy_from_slice(row);
     }
 
-    /// The constraints of the verifying key that fail on `row` of group AIR `air`, which must
-    /// agree with the concrete evaluator.
     fn failures(&self, air: usize, group: &Group, row: &[F]) -> Vec<Label> {
         let failures = key_failures(&self.vk, air, group, &self.nodes[&air], row);
         assert_eq!(failures, group.failures(row), "{}", group.name);
         failures
     }
 
-    /// The debugger's panic message for a trace it must reject.
     fn rejection(&self) -> String {
         let payload = catch_unwind(AssertUnwindSafe(|| {
             self.engine
@@ -433,7 +419,6 @@ impl Fixture {
         panic_message(&*payload).to_owned()
     }
 
-    /// Assert that the debugger rejects the trace through a group constraint on row `r`.
     fn rejects_at(&self, r: usize) {
         let message = self.rejection();
         assert!(message.contains(&group_constraint_at(r)), "{message}");
@@ -525,7 +510,6 @@ impl Synthetic {
         synthetic
     }
 
-    /// Run the debugger on a two-row trace: `row`, then a padding row.
     fn debug(&self, row: &[F]) {
         let width = self.group.width();
         assert_eq!(row.len(), width);
@@ -539,7 +523,6 @@ impl Synthetic {
             .debug(&[self.group.clone() as AirRef<SC>], &proving_ctx(&traces));
     }
 
-    /// The key's failures on `row`, and the debugger's rejection, which must be on row 0.
     fn reject(&self, row: &[F]) -> Vec<Label> {
         let failures = key_failures(&self.vk, 0, &self.group, &self.nodes, row);
         assert_eq!(failures, self.group.failures(row));
@@ -630,8 +613,6 @@ fn mutate_product(fixture: &Fixture, case: &ProductUse, forge: bool) -> Option<V
     })
 }
 
-/// Apply the first product mutation among `cases` whose only failure is the expected equation,
-/// and check that the debugger rejects it on that row.
 fn reject_product_mutation(fixture: &mut Fixture, cases: &[ProductUse], forge: bool) {
     let (case, row) = cases
         .iter()
@@ -704,7 +685,6 @@ fn a_shared_product_slot_is_checked_under_each_members_selector() {
     fixture.rejects_at(r);
 }
 
-/// A member with one product under a non-constant gate: `x * (y * z - w) = 0`.
 fn product_member(name: &str) -> Spec {
     let mut spec = Spec::new(name, 0);
     let [x, y, z, w] = ["x", "y", "z", "w"].map(|n| spec.input(n));
@@ -863,7 +843,7 @@ fn an_unselected_member_counts_nothing() {
 
 /// Groups whose members serve standalone rules outside inductive admission (reduction, typing,
 /// equality), and so may be active in a batch that admits no inductive (DESIGN.md section 8.13,
-/// "Which batches pay"). They must stay narrow.
+/// "Which rules are grouped"). They must stay narrow.
 const HOT_PATH_GROUPS: &[&str] = &["group-nat-add", "group-reduction-helpers"];
 
 /// A bus that a standalone AIR looks up and that only group members provide activates that group

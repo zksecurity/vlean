@@ -1,4 +1,4 @@
-"""Recompute and check G4 per-target stage summaries against the archived proof runs."""
+"""Recompute and check per-target stage summaries against the archived judgment-split proof runs."""
 import hashlib
 import json
 import runpy

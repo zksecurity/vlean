@@ -1,4 +1,5 @@
-//! Expansion and restoration of nested inductive declarations.
+//! Expansion and restoration of nested inductive declarations: `elim_nested_inductive_fn` and
+//! `elim_nested_inductive_result::restore_nested` of `kernel/inductive.cpp`.
 
 use super::*;
 

@@ -26,7 +26,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
         rule,
         "digest" | "ldigest" | "ladigest" | "bldigest" | "admission-span"
     ) {
-        // A4 expands these relations into per-node digest AIRs.
+        // These relations have dedicated AIRs.
         return None;
     }
     let mut s = Spec::new(rule, 0);

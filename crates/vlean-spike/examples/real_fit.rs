@@ -1,4 +1,4 @@
-//! Run each stage in a separate memory-limited cgroup. See DESIGN.md section 10.4.
+//! Run each stage in a separate memory-limited cgroup.
 use std::{fs, path::Path, sync::Arc, time::Instant};
 
 use eyre::{ensure, Result};

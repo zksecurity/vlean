@@ -219,7 +219,6 @@ mod tests {
             }
         }
 
-        /// Values under every assignment of the two parameters in `0..RANGE`.
         fn values(&self, id: Id) -> Vec<u64> {
             (0..RANGE)
                 .flat_map(|u| (0..RANGE).map(move |v| [u, v]))
@@ -497,9 +496,8 @@ mod tests {
         }
     }
 
-    /// The cases of the deleted normaliser's unit test (`ranked/nested/levels.rs`), as facts of
-    /// the new relations: `max 1 1 = 1`, `imax 1 u = u`, and `max (max u v) u = max u v` are
-    /// derivable; `max u v = u` and `succ u = u` are not.
+    /// `max 1 1 = 1`, `imax 1 u = u`, and `max (max u v) u = max u v` are derivable;
+    /// `max u v = u` and `succ u = u` are not.
     #[test]
     fn normaliser_cases_as_relation_facts() {
         use LevelNode::*;

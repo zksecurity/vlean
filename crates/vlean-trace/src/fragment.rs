@@ -1,8 +1,7 @@
 //! Per-declaration observations of kernel operations outside the base catalogue.
-//! Counts describe search execution, including successful operations in speculative
-//! branches and excluding cache hits that do not execute an operation. They are
-//! not a minimal-witness claim, and a candidate is not a certificate.
-//! Excluded nodes can survive without executing a counted operation. Labels do
+//! Counts are executions, including successful operations in speculative branches and
+//! excluding cache hits; they are not what a minimal witness needs, and a candidate is not a
+//! certificate. Excluded nodes can survive without executing a counted operation. Labels do
 //! not propagate through dependencies or establish that imports are representable.
 use crate::{
     env::ConstKind,
@@ -70,14 +69,13 @@ impl Stats {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FragmentStatus {
-    /// Accepted by the kernel; no excluded operations observed. Does not check
-    /// node representability or dependency closure. Not certified.
+    /// Accepted by the kernel with no excluded operations observed. Node representability and
+    /// dependency closure are not checked.
     Candidate,
     /// Accepted by the kernel, with excluded operations or admission kind.
     Unsupported,
-    /// Rejected by the kernel, regardless of any observed operations.
     Rejected,
-    /// Nested inductive admission was not checked by the current port.
+    /// Never produced: nested blocks are admitted too.
     Unchecked,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

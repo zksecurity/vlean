@@ -270,7 +270,6 @@ fn item_occurrences_require_a_root_and_positive_splits() {
 
 #[test]
 fn changed_node_children_in_paths_and_item_branch() {
-    // Same two pairs as the independent B1 regression vector.
     let e = hash::empty();
     let a = hash::from_u32s([
         1629995124, 1120604224, 705501914, 514223362, 639568149, 1050435869, 434738081, 205496909,

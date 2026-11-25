@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce the B3 Init dry runs using the saved unit measurements."""
+"""Reproduce the Init dry runs from the saved unit measurements."""
 import hashlib
 import json
 from pathlib import Path

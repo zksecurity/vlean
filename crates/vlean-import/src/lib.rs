@@ -1,4 +1,4 @@
-//! Importer (roadmap step 3): lean4export NDJSON (format 3.1.0) to addressed declarations.
+//! Importer: lean4export NDJSON (format 3.1.0) to addressed declarations.
 //!
 //! Untrusted. It strips names, binder information, and metadata, drops `unsafe` and `partial`
 //! declarations, computes addresses, info digests, and axiom sets with `vlean-hash`, and builds the
@@ -14,10 +14,6 @@ use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
 pub mod report;
-
-// ------------------------------------------------------------------------------------------------
-// Raw export lines
-// ------------------------------------------------------------------------------------------------
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -205,14 +201,9 @@ pub struct RuleVal {
     pub rhs: u32,
 }
 
-/// Parses one line of a lean4export file.
 pub fn parse_line(text: &str) -> Result<Line, serde_json::Error> {
     serde_json::from_str(text)
 }
-
-// ------------------------------------------------------------------------------------------------
-// Tables
-// ------------------------------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
 pub enum NameNode {
@@ -272,7 +263,6 @@ impl Kind {
     ];
 }
 
-/// One addressed declaration.
 #[derive(Clone, Debug)]
 pub struct Decl {
     pub name: u32,
@@ -283,7 +273,6 @@ pub struct Decl {
     pub axioms: u32,
     /// Declarations mentioned in the type and value (for blocks: in the whole block).
     pub deps: Vec<u32>,
-    /// Block index for block members.
     pub block: Option<u32>,
     /// Distinct expression nodes reachable from the type and value.
     pub size: u64,
@@ -321,9 +310,7 @@ pub struct Import {
     pub level_lists: Vec<Box<[u32]>>,
     level_list_ids: HashMap<Vec<u32>, u32>,
     pub literals: Vec<Box<str>>,
-    /// Expression contains a universe parameter.
     expr_has_param: Vec<bool>,
-    /// Expression contains a constant.
     expr_has_const: Vec<bool>,
     /// Interned axiom set of each expression (0 = empty), or u32::MAX if not yet computed.
     expr_axioms: Vec<u32>,
@@ -580,8 +567,6 @@ impl Import {
         }
     }
 
-    // ---- names ----
-
     pub fn name_string(&self, n: u32) -> String {
         match &self.names[n as usize] {
             NameNode::Anon => String::new(),
@@ -616,7 +601,6 @@ impl Import {
         parts
     }
 
-    /// Name digest, memoised per name index (prefixes are shared).
     pub fn name_digest(&mut self, n: u32) -> Digest {
         if let Some(Some(d)) = self.name_digests.get(n as usize) {
             return *d;
@@ -638,8 +622,6 @@ impl Import {
         self.name_digests[n as usize] = Some(d);
         d
     }
-
-    // ---- levels and expressions ----
 
     fn level_digest(&self, l: u32, params: &[u32]) -> Digest {
         match self.levels[l as usize] {
@@ -787,8 +769,6 @@ impl Import {
         self.expr_digest(e, params, ctx, None, &mut HashMap::new())
     }
 
-    // ---- axiom sets ----
-
     fn intern_axioms(&mut self, set: Vec<u32>) -> u32 {
         if let Some(&id) = self.axiom_set_ids.get(&set) {
             return id;
@@ -891,8 +871,6 @@ impl Import {
         d
     }
 
-    // ---- dependencies ----
-
     /// Declarations mentioned in the given roots, and the number of distinct nodes.
     fn deps_and_size(&mut self, roots: &[u32]) -> (Vec<u32>, u64) {
         self.stamp += 1;
@@ -922,8 +900,6 @@ impl Import {
         deps.dedup();
         (deps, size)
     }
-
-    // ---- declarations ----
 
     fn push(&mut self, d: Decl) -> u32 {
         let i = self.decls.len() as u32;
@@ -1064,7 +1040,7 @@ impl Import {
         let nested = d.types.iter().any(|t| t.num_nested > 0);
         if nested {
             // Nested blocks get provisional addresses by the non-nested rules (docs/hashing.md
-            // section 9); their admission is milestone M4 (user decision, 2026-11-17).
+            // section 8).
             *self
                 .skipped
                 .unsupported
@@ -1078,7 +1054,6 @@ impl Import {
             .map(|(i, t)| (t.name, i as u64))
             .collect();
         let ctx = self.context(&params);
-        // Constructors per type, in the order of the type's `ctors` list.
         let ctor_of: HashMap<u32, &CtorVal> = d.ctors.iter().map(|c| (c.name, c)).collect();
         let mut rel = HashMap::new();
         let specs = (|| -> Result<Vec<vh::IndSpec>, Unresolved> {
@@ -1166,7 +1141,6 @@ impl Import {
         }
         block_deps.retain(|&x| x < first);
 
-        // Infos.
         let r = (|| -> Result<Vec<Digest>, Unresolved> {
             let mut infos = vec![];
             for t in &d.types {
@@ -1232,7 +1206,6 @@ impl Import {
         }
     }
 
-    /// Core digest of a declaration.
     pub fn core(&mut self, d: u32) -> Digest {
         let (a, i, ax) = {
             let x = &self.decls[d as usize];

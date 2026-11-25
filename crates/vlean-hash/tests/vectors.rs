@@ -205,7 +205,7 @@ impl Ctx {
                     put(&format!("{key}.address"), m.address);
                     put(&format!("{key}.info"), m.info);
                 }
-                // A nested block's auxiliary recursors (docs/hashing.md section 9) continue the
+                // A nested block's auxiliary recursors (docs/hashing.md section 8) continue the
                 // recursor index after the original types; a rule names a constructor of the
                 // block by position or an external constructor by address.
                 let root = block.address().unwrap();

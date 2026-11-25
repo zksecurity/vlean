@@ -16,7 +16,7 @@ fn store<T>(nodes: Vec<T>) -> Store<T> {
     }
 }
 
-// Transport fixture, not a typing derivation. Covers every v0 node and field variant.
+// Transport fixture, not a typing derivation. Covers every node and field variant.
 fn fixture() -> Certificate {
     let expressions = vec![
         ExprNode::Bvar { index: 0 },

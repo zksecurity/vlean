@@ -1,4 +1,4 @@
-"""Recheck B4 publications against independently constructed consumer policies."""
+"""Recheck the publications in target/b4 against independently constructed consumer policies."""
 
 import argparse
 import hashlib
@@ -113,7 +113,7 @@ def recheck(root):
 
 
 def must_reject(root):
-    """Check invalid policy or manifest inputs using the retained B4 publication."""
+    """Check invalid policy or manifest inputs against the retained publication."""
     tools = root / "final-bin"
     out = root / "consumer"
     directory = out / "must-reject"

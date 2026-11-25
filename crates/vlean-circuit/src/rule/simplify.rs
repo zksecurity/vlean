@@ -88,7 +88,6 @@ impl Rule<'_> {
         self.give(Bus::LInstLS, [l, us, out]);
     }
 
-    /// `left` is the identifier `x` or the identifier `y`: `(left - x) * (left - y) = 0`.
     fn one_of(&mut self, left: E, x: E, y: E) {
         self.s
             .polynomial(Row::Every, self.g.clone(), left.clone() - x, left - y, c(0));

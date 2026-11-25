@@ -35,7 +35,6 @@ use vlean_spike::{
 };
 pub type Vk = MultiStarkVerifyingKey<SC>;
 /// Constructed only by the private builder through deterministic paired key generation.
-/// Caching pins on the first key relies on this API giving it exactly one partner.
 pub struct JoinKey {
     kernel: VkCommit<F>,
     pins: std::sync::OnceLock<ExpectedKeys>,

@@ -148,7 +148,6 @@ impl ConstInfo {
 pub enum Declaration {
     /// Axioms, definitions, theorems, opaque constants, quotient constants.
     Simple(ConstInfo),
-    /// An inductive block with its generated constructors and recursors.
     Inductive {
         types: Vec<ConstInfo>,
         ctors: Vec<ConstInfo>,
@@ -242,7 +241,6 @@ impl Env {
         })
     }
 
-    /// Whether `n` is the one-component string name `s`.
     pub fn is_atomic_name(&self, n: N, s: &str) -> bool {
         matches!(&self.names[n as usize], NameNode::Str(0, x) if x == s)
     }
@@ -252,8 +250,7 @@ impl Env {
     }
 }
 
-/// Reads an export and returns the environment tables (with no constants added) and the
-/// declarations in export order.
+/// The returned environment has no constants added yet; the declarations are in export order.
 pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), String> {
     let mut store = Store::new();
     let mut names: Vec<NameNode> = vec![NameNode::Anon];

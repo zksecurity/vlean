@@ -97,7 +97,7 @@ case("pair", "block", u=2, numParams=2, types=[
              "rules": [{"ctor": [0, 0], "nfields": 2, "rhs": lam(bvar(0), lam(bvar(1), app(bvar(2), bvar(1), bvar(0))))}]}},
 ])
 
-# a nested block (docs/hashing.md section 9): Rose.{u} (A : Type u) with leaf : A -> Rose A and
+# a nested block (docs/hashing.md section 8): Rose.{u} (A : Type u) with leaf : A -> Rose A and
 # node : List (Rose A) -> Rose A, nested in an external List with constructors nil and cons.
 # The block address hashes the original type and constructors only; the auxiliary recursor
 # Rose.rec_1 continues the recursor index after the original types, and its rules name the
@@ -147,7 +147,7 @@ case("node", "node", left=ref("leaf_thm/digest"), right=ref("leaf_even/digest"))
 case("empty", "empty")
 case("export_empty", "export_empty")
 items = [ref(f"{c}/digest") for c in ["leaf_thm", "leaf_even", "core_thm", "core_even", "expr_app"]]
-# Keep the historical K export-tree inputs fixed across accumulator revisions.
+# The first export-tree item is a literal digest so these vectors stay fixed when other hashes change.
 export_items = [{"digest": [776539403, 1697342315, 1408158829, 1400831059, 1060844741, 348799525, 1927534542, 1442415982]}] + items[1:]
 for n in range(6):
     case(f"leaf_tree_{n}", "tree", tree="leaf", items=items[:n])

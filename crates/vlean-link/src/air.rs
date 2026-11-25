@@ -1,4 +1,4 @@
-//! Link row layouts and interactions, in key order (DESIGN section 10.10).
+//! Link row layouts and interactions, in key order (DESIGN section 10.6).
 use openvm_continuations::circuit::inner::bus::{PvsAirConsistencyBus, PvsAirConsistencyMessage};
 use openvm_recursion_circuit::{
     bus::{

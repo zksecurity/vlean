@@ -36,8 +36,8 @@ def main():
     selected = None
     if args.rerun_capped_from:
         previous_entries = json.loads((args.rerun_capped_from / "manifest.json").read_text())
-        # Legacy v7 classified non-target caps as extensions; select its original
-        # cap diagnostic to include those attempts as well as target resource limits.
+        # Older manifests classified non-target caps as extensions; select by the cap
+        # diagnostic to include those attempts as well as target resource limits.
         selected = {r["index"] for r in previous_entries
                     if "row limit exceeded" in (r.get("error") or "")}
     if not args.merge_only:

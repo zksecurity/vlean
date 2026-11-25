@@ -1,5 +1,5 @@
-//! Recompute the intended B4 publication roots from the selected Init declarations.
-//! Reads just the export. The batch partition and the library shapes are consumer inputs.
+//! Recompute the publication roots of the selected Init declarations from the export alone.
+//! The batch partition and the library shapes are consumer inputs.
 use eyre::{ensure, OptionExt, Result};
 use std::{collections::BTreeMap, fs::File, io::BufReader};
 use vlean_hash as h;

@@ -1,4 +1,3 @@
-//! Quotient witnesses, including all four admissions in the same batch as a use.
 use super::*;
 use crate::air::Bus;
 use nested::{Expect, Mutations};
