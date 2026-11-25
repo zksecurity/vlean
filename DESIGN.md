@@ -2471,6 +2471,12 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
   "$input" useAxiom.policy.json useAxiom.opening.json "$run/final.proof"
 ```
 
+`plan` defaults to the available CPU parallelism for singleton recording. Set
+`VLEAN_PLAN_WORKERS=1` to use the serial recorder, or set a higher count to
+limit the worker pool. The planner bounds concurrent recordings using available
+memory and coverage estimates. Its `plan_timing` event on stderr reports wall
+time under `seconds` and summed child recording time under `worker_seconds`.
+
 `vlean-verify` also accepts `--allow-conditional` and an optional closed prior
 proof of the before root as a fifth argument. For a focused Init selection, name
 the required units with repeated `--name` (a block stays together) or select the

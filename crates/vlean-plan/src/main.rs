@@ -1,14 +1,19 @@
 use eyre::{ensure, eyre, Result};
 use std::{
     fs::File,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
+    process::Command,
     time::Instant,
 };
 use vlean_plan::{Budget, Manifest, Mode};
+
+const PLANNER_STACK: usize = 128 << 20;
+
 fn arg(args: &mut impl Iterator<Item = String>, what: &str) -> Result<String> {
     args.next().ok_or_else(|| eyre!("missing {what}"))
 }
-fn run() -> Result<()> {
+fn run(workers: usize) -> Result<()> {
     let mut args = std::env::args().skip(1);
     let action = arg(&mut args, "command (plan, run, worker, opening)")?;
     match action.as_str() {
@@ -142,14 +147,31 @@ fn run() -> Result<()> {
                 println!("{stats}");
                 return Ok(());
             }
-            let (plan, timings) = vlean_plan::plan_selected_timed(
-                Path::new(&input),
-                &records,
-                budget,
-                mode,
-                base.as_ref(),
-                &selection,
-            )?;
+            // Parallel plans run on the original thread. Other entry points keep
+            // the serial library API and do not fork.
+            let (plan, timings) = if workers > 1 {
+                // The original CLI thread has not started any background work.
+                unsafe {
+                    vlean_plan::plan_selected_forked(
+                        Path::new(&input),
+                        &records,
+                        budget,
+                        mode,
+                        base.as_ref(),
+                        &selection,
+                        workers,
+                    )
+                }?
+            } else {
+                vlean_plan::plan_selected_timed(
+                    Path::new(&input),
+                    &records,
+                    budget,
+                    mode,
+                    base.as_ref(),
+                    &selection,
+                )?
+            };
             let save_start = Instant::now();
             vlean_plan::pipeline::save_plan(&run, &plan)?;
             let assembly = timings.assembly + save_start.elapsed();
@@ -160,10 +182,14 @@ fn run() -> Result<()> {
                     "seconds": {
                         "export_load": timings.export_load.as_secs_f64(),
                         "singleton_recording": timings.singleton_recording.as_secs_f64(),
+                        "singleton_worker_startup": timings.singleton_worker_startup.as_secs_f64(),
                         "cost_model_setup": timings.cost_model_setup.as_secs_f64(),
                         "packing": timings.packing.as_secs_f64(),
                         "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
                         "assembly": assembly.as_secs_f64(),
+                    },
+                    "worker_seconds": {
+                        "singleton_recording": timings.singleton_worker_recording.as_secs_f64(),
                     },
                 })
             );
@@ -279,10 +305,49 @@ fn run() -> Result<()> {
     }
     Ok(())
 }
+fn parallel_stack() -> Result<bool> {
+    let required = PLANNER_STACK as libc::rlim_t;
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    if unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    if limit.rlim_cur >= required {
+        return Ok(true);
+    }
+    if limit.rlim_max < required {
+        return Ok(false);
+    }
+    limit.rlim_cur = required;
+    if unsafe { libc::setrlimit(libc::RLIMIT_STACK, &limit) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // The limit must be in place at exec so the kernel reserves the stack
+    // address range. Re-execute the same inode, even if it has been replaced.
+    let error = Command::new("/proc/self/exe")
+        .args(std::env::args_os().skip(1))
+        .exec();
+    Err(error.into())
+}
+
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("plan") {
+        let workers = match std::env::var("VLEAN_PLAN_WORKERS") {
+            Ok(value) => value.parse::<std::num::NonZeroUsize>()?.get(),
+            Err(std::env::VarError::NotPresent) => {
+                std::thread::available_parallelism().map_or(1, |count| count.get())
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if workers > 1 && parallel_stack()? {
+            return run(workers);
+        }
+    }
     std::thread::Builder::new()
-        .stack_size(128 << 20)
-        .spawn(run)?
+        .stack_size(PLANNER_STACK)
+        .spawn(|| run(1))?
         .join()
         .map_err(|_| eyre!("planner thread failed"))?
 }

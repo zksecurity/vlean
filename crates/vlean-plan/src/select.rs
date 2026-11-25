@@ -13,6 +13,9 @@ use vlean_trace::{
     env::{self, ConstInfo, Declaration, Env},
 };
 
+mod singleton_workers;
+use singleton_workers::SingletonWorkers;
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
     pub rows: u64,
@@ -68,7 +71,7 @@ impl Budget {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
 struct Work {
     rows: u64,
     expressions: u64,
@@ -738,13 +741,17 @@ pub fn plan_selected(
     Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
 }
 
-/// Wall-clock durations for the in-memory planning phases.
+/// Wall-clock phase timings and summed worker time for in-memory planning.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct PlanTimings {
     /// Loading the export and building unit metadata.
     pub export_load: Duration,
-    /// Initial singleton attempts, excluding cost-model setup.
+    /// Wall time spent recording singletons, including dispatch and collection.
     pub singleton_recording: Duration,
+    /// Sum of child recording durations, including speculative attempts.
+    pub singleton_worker_recording: Duration,
+    /// Preparing the export for copy-on-write and starting worker processes.
+    pub singleton_worker_startup: Duration,
     /// Initializing the kernel trace cost model.
     pub cost_model_setup: Duration,
     /// Greedy packing, including speculative probes and ordered batch replay.
@@ -763,7 +770,47 @@ pub fn plan_selected_timed(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<(Plan, PlanTimings)> {
-    select(input, records, budget, mode, base, selection, false)
+    select(
+        input,
+        records,
+        budget,
+        mode,
+        base,
+        selection,
+        Planning::Serial,
+    )
+}
+
+/// Plan with copy-on-write singleton workers when there is parallel work.
+///
+/// # Safety
+///
+/// The caller must own the process and keep it single-threaded until workers
+/// have forked. The calling thread's stack must also suffice for planning.
+pub unsafe fn plan_selected_forked(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: usize,
+) -> Result<(Plan, PlanTimings)> {
+    select(
+        input,
+        records,
+        budget,
+        mode,
+        base,
+        selection,
+        Planning::Fork(workers),
+    )
+}
+
+enum Planning {
+    Estimate,
+    Serial,
+    Fork(usize),
 }
 
 /// Only statistics leave estimate mode. No certificate or executable plan is published.
@@ -775,7 +822,15 @@ pub fn estimate(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<serde_json::Value> {
-    let (plan, _) = select(input, records, budget, mode, base, selection, true)?;
+    let (plan, _) = select(
+        input,
+        records,
+        budget,
+        mode,
+        base,
+        selection,
+        Planning::Estimate,
+    )?;
     let mut estimate = estimate_plan(&plan)?;
     estimate["estimates"]["batch_work"] = "sum of singleton records".into();
     Ok(estimate)
@@ -862,11 +917,13 @@ fn select(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    estimate_only: bool,
+    planning: Planning,
 ) -> Result<(Plan, PlanTimings)> {
     budget.validate()?;
     let load_start = Instant::now();
-    let mut source = (!estimate_only).then(|| Source::new(input)).transpose()?;
+    let mut source = (!matches!(planning, Planning::Estimate))
+        .then(|| Source::new(input))
+        .transpose()?;
     let mut units = match &source {
         Some(s) => {
             let groups = s
@@ -930,6 +987,21 @@ fn select(
     let mut selected = Vec::new();
     let mut singletons = HashMap::new();
     let mut splits = std::collections::BTreeMap::new();
+    let mut singleton_worker_startup = Duration::ZERO;
+    let mut singleton_worker_recording = Duration::ZERO;
+    let mut workers = if let (Planning::Fork(count), Some(src)) = (planning, &mut source) {
+        SingletonWorkers::start(
+            src,
+            &units,
+            budget,
+            selection,
+            &basecores,
+            count,
+            &mut singleton_worker_startup,
+        )?
+    } else {
+        None
+    };
     // Select on the original export prefix. Its dependencies are earlier Lean
     // declarations; single-unit replay exposes the additional kernel imports.
     for i in 0..units.len() {
@@ -961,9 +1033,16 @@ fn select(
         }
         if reason.is_none() {
             if let Some(src) = &mut source {
-                let measured = measure_elapsed(&mut singleton_recording, |phase| {
-                    checked_boundary(src, &units, &[i], budget, phase)
-                });
+                let measured = match &mut workers {
+                    Some(workers) if u.reason.is_none() => {
+                        measure_elapsed(&mut singleton_recording, |_| {
+                            workers.record(i, &mut singleton_worker_recording)
+                        })?
+                    }
+                    _ => measure_elapsed(&mut singleton_recording, |phase| {
+                        checked_boundary(src, &units, &[i], budget, phase)
+                    }),
+                };
                 let measured = measured.or_else(|err| {
                     if !may_split
                         || !(err.to_string() == "over budget"
@@ -1048,6 +1127,9 @@ fn select(
             selected.push(i);
             available.extend(&u.cores);
         }
+    }
+    if let Some(workers) = workers {
+        measure_elapsed(&mut singleton_recording, |_| workers.finish())?;
     }
     let mut packing_timer = PhaseTimer::start();
     // Keep only the last successful measurement for each starting unit. Speculative
@@ -1163,6 +1245,8 @@ fn select(
     let timings = PlanTimings {
         export_load,
         singleton_recording,
+        singleton_worker_recording,
+        singleton_worker_startup,
         cost_model_setup: source
             .as_ref()
             .map_or(Duration::ZERO, |src| src.cost_model_setup),
