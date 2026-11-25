@@ -1,4 +1,4 @@
-"""Negative tests for saved G4 evidence. Operates on in-memory copies."""
+"""Negative tests for the saved judgment-split evidence. Operates on in-memory copies."""
 import runpy
 import unittest
 from pathlib import Path
