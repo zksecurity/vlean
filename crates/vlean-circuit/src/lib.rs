@@ -34,6 +34,9 @@ use vlean_spike::{
 
 use air::{Bus, Group, Spec};
 
+pub const RANGE16_AIR: usize = 0;
+pub const RANGE12_AIR: usize = 1;
+
 /// Index of each required public-value AIR in the verifying key.
 pub const IMPORTS_AIR: usize = 2;
 pub const EXPORTS_AIR: usize = 3;
@@ -136,17 +139,25 @@ impl KernelCircuit {
 
     pub fn airs(&self) -> Vec<AirRef<SC>> {
         let mut airs: Vec<AirRef<SC>> = vec![
-            Arc::new(RangeAir { bits: 16 }),
-            Arc::new(kernel_poseidon2_air(self.poseidon.air.clone())),
+            Arc::new(RangeAir {
+                bits: 16,
+                bus: Bus::Range.index(),
+            }),
+            Arc::new(RangeAir {
+                bits: 12,
+                bus: Bus::Range12.index(),
+            }),
         ];
         airs.extend(self.tables.iter().map(Table::air));
+        airs.push(Arc::new(kernel_poseidon2_air(self.poseidon.air.clone())));
         airs
     }
 
     pub fn air_name(&self, index: usize) -> Option<&str> {
         match index {
-            0 => Some("range16"),
-            1 => Some("poseidon2"),
+            RANGE16_AIR => Some("range16"),
+            RANGE12_AIR => Some("range12"),
+            index if index == self.tables.len() + 2 => Some("poseidon2"),
             index => self.tables.get(index - 2).map(Table::name),
         }
     }
@@ -229,7 +240,7 @@ impl KernelCircuit {
     ) -> (MultiStarkProvingKey<SC>, MultiStarkVerifyingKey<SC>) {
         let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
         for (index, air) in self.airs().into_iter().enumerate() {
-            if matches!(index, 0 | IMPORTS_AIR | EXPORTS_AIR) {
+            if matches!(index, RANGE16_AIR | RANGE12_AIR | IMPORTS_AIR | EXPORTS_AIR) {
                 builder.add_required_air(air);
             } else {
                 builder.add_air(air);

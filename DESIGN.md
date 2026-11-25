@@ -8247,9 +8247,9 @@ multiplicity column that is zero outside its active rows. Optional judgment prem
 a constrained comparison of the actual identifiers. Judgment providers check positive
 conclusion ranks, and consumers check the exact premise message at a smaller rank.
 
-The A4 profile uses 28-bit identifiers, ranks, and naturals. A single 16-bit table checks a
+The A4 profile uses 28-bit identifiers, ranks, and naturals. Originally a single 16-bit table checked a
 low limb and a high limb, with the high limb scaled by 16 in a third lookup to enforce its
-12-bit width. The resulting bounds also keep differences away from BabyBear wraparound.
+12-bit width. Phase D replaces the two high-limb lookups with one on Range12. The resulting bounds also keep differences away from BabyBear wraparound.
 Expression, level, and array store edges decrease within their own identifier spaces.
 The expression store has four providers, one per arity, using `seq * 4 + tag`. The level,
 array, slot, and axiom-set store buses have one provider each. Their principal messages
@@ -8381,6 +8381,14 @@ At the bounded-maximum change alone (3a52dd9), the app(24) inventory measured
 in 224 AIRs with 100.089831 bits. Group padding and the grouped lowering are
 covered by the existing construction and real-row mutation suites.
 [Constraint review](docs/reports/reviews/phase-d-bounded-maximum.md).
+
+With Range12 added, expression-2 has 221 columns and 65 interaction slots.
+The key has 225 AIRs, 27,561 columns, 10,384 slots, 10,312 constraints and
+100.089831 bits. Range16 and Range12 occupy AIRs 0 and 1. Poseidon2 is
+registered last so imports and exports retain their public-value indices.
+Both range AIRs are required. The 27 judgment-boundary fingerprints retain
+the same equation counts and residuals. Message counts and sums change with
+the replacement of the two old high-limb messages by one on the new bus.
 
 ### 11.11 Constructor-free inductive admission (C1)
 
@@ -9456,8 +9464,7 @@ Both checkers use `vlean_cert::width` for intake. A prover can construct
 table rows directly and bypass intake. Argued soundness therefore uses the
 in-table checks. In `vlean-circuit/src/store.rs`, the store AIRs bound
 sequence numbers, expression IDs, attributes, lengths and slot ranks.
-`air.rs` implements sequence order and the 28-bit split with 16-bit Range
-lookups. Ranked rules in `rule.rs` bound their own rank and the difference
+`air.rs` implements sequence order and the 28-bit split with limb lookups (16-bit low and, since Phase D, 12-bit high). Ranked rules in `rule.rs` bound their own rank and the difference
 from each required premise rank (sections 8.3 and 8.4).
 The preserved Eq certificate now fails at intake with the same diagnostic in
 both checkers. This change adds no AIR or bus interaction.

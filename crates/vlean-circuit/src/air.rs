@@ -171,6 +171,7 @@ pub(crate) enum Bus {
     BatchMode,
     DeclarationImportOccurrence,
     DeclarationExportOccurrence,
+    Range12,
 }
 
 impl Bus {
@@ -520,12 +521,11 @@ impl Spec {
         bits
     }
 
-    // One 16-bit table is shared by all 28-bit integer checks.
+    // The two authenticated limbs reconstruct exactly the integers below 2^28.
     pub fn range(&mut self, gate: &E, value: E) {
         let (lo, hi) = self.split(gate, value);
         self.lookup(Bus::Range, [lo], gate.clone());
-        self.lookup(Bus::Range, [hi.clone()], gate.clone());
-        self.lookup(Bus::Range, [hi.scale(16)], gate.clone());
+        self.lookup(Bus::Range12, [hi], gate.clone());
     }
 
     fn split(&mut self, gate: &E, value: E) -> (E, E) {

@@ -134,6 +134,7 @@ pub struct RangeCols<T> {
 /// The table `0 .. 2^bits`, one value per row. Height must be exactly `2^bits`.
 #[derive(Clone, Copy, Debug)]
 pub struct RangeAir {
+    pub bus: BusIndex,
     pub bits: usize,
 }
 air_traits!(RangeAir, RangeCols, 0);
@@ -151,7 +152,7 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         builder
             .when_last_row()
             .assert_eq(local.value, c::<AB>((1u32 << self.bits) - 1));
-        provide(builder, bus::RANGE, [local.value.into()], local.mult);
+        provide(builder, self.bus, [local.value.into()], local.mult);
     }
 }
 

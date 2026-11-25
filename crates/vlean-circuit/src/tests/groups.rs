@@ -1029,7 +1029,7 @@ fn quotient_member_constraint_and_interaction_inventory() {
     let (_, vk) = circuit.keygen(&engine());
     let key = &vk.inner.per_air[air].symbolic_constraints;
     assert_eq!(key.constraints.constraint_idx.len(), 556);
-    assert_eq!(key.interactions.len(), 317);
+    assert_eq!(key.interactions.len(), 285);
     let entries: Vec<_> = group
         .members()
         .iter()
@@ -1051,12 +1051,12 @@ fn quotient_member_constraint_and_interaction_inventory() {
     assert_eq!(
         entries,
         [
-            (71, 30),
-            (71, 30),
-            (71, 30),
-            (71, 30),
-            (118, 77),
-            (116, 76),
+            (67, 26),
+            (67, 26),
+            (67, 26),
+            (67, 26),
+            (110, 69),
+            (108, 68),
             (76, 11),
             (76, 11),
             (76, 11),
@@ -1096,11 +1096,11 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(45, 31), (80, 53), (38, 28), (52, 34), (81, 55), (109, 79)]
+        [(40, 26), (72, 45), (33, 23), (46, 28), (70, 44), (101, 71)]
     );
     for (n, i, interactions, constraints) in [
-        ("literal-hash", 6, 183, 216),
-        ("literal-chunk", 8, 206, 252),
+        ("literal-hash", 6, 129, 216),
+        ("literal-chunk", 8, 144, 252),
     ] {
         let (table, _) = fixture.circuit.locate(n).unwrap();
         let key = &fixture.vk.inner.per_air[table].symbolic_constraints;
@@ -1116,7 +1116,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
     assert_eq!(key.constraints.constraint_idx.len(), 139);
-    assert_eq!(key.interactions.len(), 280);
+    assert_eq!(key.interactions.len(), 237);
 }
 
 mod quotient_string;

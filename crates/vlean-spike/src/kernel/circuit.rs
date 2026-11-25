@@ -57,7 +57,10 @@ impl KernelCircuit {
 
     pub fn airs(&self) -> Vec<AirRef<SC>> {
         let mut airs: Vec<AirRef<SC>> = vec![
-            Arc::new(RangeAir { bits: RANGE_BITS }),
+            Arc::new(RangeAir {
+                bits: RANGE_BITS,
+                bus: super::bus::RANGE,
+            }),
             Arc::new(kernel_poseidon2_air(self.poseidon2.air.clone())),
             Arc::new(ImportAir),
             Arc::new(ExportAir),

@@ -26,10 +26,15 @@ fn accepts(dag: &SymbolicConstraintsDag<F>, row: &[F]) -> bool {
         .iter()
         .all(|&i| v[i] == F::ZERO)
         && dag.interactions.iter().all(|i| {
-            assert_eq!(i.bus_index, Bus::Range.index());
+            let bits = if i.bus_index == Bus::Range.index() {
+                16
+            } else {
+                assert_eq!(i.bus_index, Bus::Range12.index());
+                12
+            };
             assert_eq!(i.message.len(), 1);
             v[i.count] == F::ZERO
-                || (v[i.count] == F::ONE && v[i.message[0]].as_canonical_u32() < (1 << 16))
+                || (v[i.count] == F::ONE && v[i.message[0]].as_canonical_u32() < (1 << bits))
         })
 }
 
@@ -125,5 +130,60 @@ fn bounded_maximum_rejects_wrong_selection_product_and_limbs() {
             opposite[spec.input_column("out").unwrap()] = F::from_u32(if left { b } else { a });
             assert_eq!(accepts(&dag, &opposite), !by_key && ka == kb);
         }
+    }
+}
+
+#[test]
+fn range_limbs_reject_out_of_table_values_even_with_a_consistent_split() {
+    let mut spec = Spec::new("range-probe", 0);
+    let g = spec.valid.clone();
+    let x = spec.input("x");
+    spec.range(&g, x);
+    let dag = program(&spec);
+    let inputs = [
+        ("valid".into(), F::ONE),
+        ("x".into(), F::from_u32((1 << 28) - 1)),
+    ]
+    .into_iter()
+    .collect();
+    let row = spec.witness(&inputs, &Inputs::default(), &Records::default(), &[], true);
+    assert!(accepts(&dag, &row));
+    assert_eq!(dag.interactions.len(), 2);
+    for (cell, replacement) in [(2, 65536), (3, 4096), (3, 65535)] {
+        let mut bad = row.clone();
+        bad[cell] = F::from_u32(replacement);
+        assert!(!accepts(&dag, &bad));
+        bad[1] = bad[2] + F::from_u32(65536) * bad[3];
+        let values = eval_all(&dag.constraints.nodes, &bad, &bad, &[], true, true);
+        assert!(dag
+            .constraints
+            .constraint_idx
+            .iter()
+            .all(|&i| values[i] == F::ZERO));
+        assert!(!accepts(&dag, &bad));
+    }
+}
+
+#[test]
+fn range12_provider_rejects_changed_values_and_multiplicity() {
+    use super::{
+        emit,
+        nested::{Expect, Mutations},
+        PHASE,
+    };
+    let m = Mutations::new();
+    let honest = m.honest(&emit(PHASE, &["idProof"]));
+    let air = crate::RANGE12_AIR;
+    let table = &honest[air].as_ref().unwrap().matrix;
+    assert_eq!((table.width, table.values.len()), (2, 8192));
+    for (cell, reason) in [
+        (0, Expect::Air("range12")),
+        (2, Expect::Air("range12")),
+        (8190, Expect::Air("range12")),
+        (1, Expect::Bus(Bus::Range12)),
+    ] {
+        let mut bad = honest.clone();
+        bad[air].as_mut().unwrap().matrix.values[cell] += F::ONE;
+        m.reject(&bad, reason, "changed range12 provider cell");
     }
 }

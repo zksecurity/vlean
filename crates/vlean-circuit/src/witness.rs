@@ -1255,6 +1255,7 @@ impl Witness {
         [None, None]
             .into_iter()
             .chain(circuit.tables.iter().map(|table| self.table_trace(table)))
+            .chain([None])
             .collect()
     }
 }
@@ -1263,8 +1264,8 @@ fn height(n: usize) -> usize {
     n.max(2).next_power_of_two()
 }
 
-fn range_trace() -> Trace {
-    let mut values = F::zero_vec(2 * (1 << 16));
+fn range_trace(bits: u32) -> Trace {
+    let mut values = F::zero_vec(2 * (1 << bits));
     for (i, row) in values.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         row[0] = F::from_usize(i);
     }
@@ -1350,8 +1351,9 @@ pub(crate) fn build_with_owned(
         }
     }
     let mut counts = interactions::collect_lookups(vk, &traces);
-    traces[0] = Some(range_trace());
-    traces[1] = poseidon_trace(circuit, messages(&counts, Bus::Compress));
+    traces[crate::RANGE16_AIR] = Some(range_trace(16));
+    traces[crate::RANGE12_AIR] = Some(range_trace(12));
+    *traces.last_mut().unwrap() = poseidon_trace(circuit, messages(&counts, Bus::Compress));
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     Ok((traces, counts))

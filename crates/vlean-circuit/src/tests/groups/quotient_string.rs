@@ -83,9 +83,8 @@ impl Member<'_> {
     fn range(&mut self, gate: F, x: F) {
         let [lo, hi] = std::array::from_fn(|_| self.cell());
         self.gated(gate, x - lo - f(65536) * hi);
-        for limb in [lo, hi, hi * f(16)] {
-            self.lookup(Bus::Range, [limb], gate);
-        }
+        self.lookup(Bus::Range, [lo], gate);
+        self.lookup(Bus::Range12, [hi], gate);
     }
     fn and(&mut self, x: F, y: F) -> F {
         let out = self.cell();

@@ -821,7 +821,7 @@ fn check_lambda_rejects_a_local_variable_left_by_abs_keep() {
         !missing.is_empty()
             && missing
                 .keys()
-                .all(|(bus, _)| *bus == crate::air::Bus::Range.index())
+                .all(|(bus, _)| *bus == crate::air::Bus::Range12.index())
     );
     reject_trace(
         &engine,

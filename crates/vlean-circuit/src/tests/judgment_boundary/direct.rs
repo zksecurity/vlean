@@ -241,7 +241,7 @@ fn judgment_boundary_level_offsets_reach_the_range_table() {
         let spec = crate::judgment::opening(import, 5);
         let dag = program(&circuit, &vk, &spec);
         for offset in ["kl", "kr"] {
-            let accepts = |m: &[F]| m[0].as_canonical_u32() < 65536;
+            let accepts = |m: &[F]| m[0].as_canonical_u32() < 4096;
             let evaluate = |x| {
                 let r = row(
                     &spec,
@@ -250,11 +250,13 @@ fn judgment_boundary_level_offsets_reach_the_range_table() {
                 );
                 eval_all(&dag.constraints.nodes, &r, &r, &[], true, true)
             };
-            assert!(failed_lookups(dag, &evaluate((1 << 28) - 1), Bus::Range, accepts).is_empty());
-            let port = lookup_port(dag, &evaluate(3 << 16), Bus::Range, |m| {
-                m == [F::from_u32(48)]
+            assert!(
+                failed_lookups(dag, &evaluate((1 << 28) - 1), Bus::Range12, accepts).is_empty()
+            );
+            let port = lookup_port(dag, &evaluate(3 << 16), Bus::Range12, |m| {
+                m == [F::from_u32(3)]
             });
-            assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range, port, accepts);
+            assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range12, port, accepts);
         }
     }
 }
@@ -276,12 +278,12 @@ fn judgment_boundary_open_expression_bound_reaches_the_range_table() {
         let r = row(&spec, &input, &records);
         eval_all(&dag.constraints.nodes, &r, &r, &[], true, true)
     };
-    let accepts = |m: &[F]| m[0].as_canonical_u32() < 65536;
-    assert!(failed_lookups(dag, &evaluate((1 << 28) - 1), Bus::Range, accepts).is_empty());
-    let port = lookup_port(dag, &evaluate(3 << 16), Bus::Range, |m| {
-        m == [F::from_u32(48)]
+    let accepts = |m: &[F]| m[0].as_canonical_u32() < 4096;
+    assert!(failed_lookups(dag, &evaluate((1 << 28) - 1), Bus::Range12, accepts).is_empty());
+    let port = lookup_port(dag, &evaluate(3 << 16), Bus::Range12, |m| {
+        m == [F::from_u32(3)]
     });
-    assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range, port, accepts);
+    assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range12, port, accepts);
 }
 
 #[test]

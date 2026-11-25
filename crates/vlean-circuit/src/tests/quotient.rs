@@ -455,7 +455,7 @@ fn quotient_reduction_requires_the_eliminator_constructor_and_function() {
             failures,
             [crate::air::Label::Member {
                 member: member.unwrap(),
-                index: if replace_major { 48 } else { 36 },
+                index: if replace_major { 45 } else { 34 },
             }]
         );
         assert!(m.unbalanced_buses(&traces).contains(&Bus::Address.index()));

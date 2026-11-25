@@ -122,7 +122,7 @@ fn rejected(
         "{reason}"
     );
     let expected = if range {
-        BTreeSet::from([Bus::Range.index()])
+        BTreeSet::from([Bus::Range12.index()])
     } else {
         BTreeSet::new()
     };
