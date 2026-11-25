@@ -713,8 +713,16 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         ("ext.vlean", "base.vlean", "differs"),
         ("base.vlean", "proof.vlean", "before root mismatch"),
         ("base.vlean", "layout.vlean", "layout root"),
-        ("base.work/after.vlist", "ext.vlean", "expected publication"),
-        ("base.vlean", "agg.vclaim", "expected publication"),
+        (
+            "base.work/after.vlist",
+            "ext.vlean",
+            "expected publication, found list",
+        ),
+        (
+            "base.vlean",
+            "agg.vclaim",
+            "expected publication, found claim",
+        ),
     ] {
         assert!(run(&["aggregate", a, b, "-o", "failed.vlean"], 1)?.contains(reason));
         assert!(!d.dir.join("failed.vlean").exists());

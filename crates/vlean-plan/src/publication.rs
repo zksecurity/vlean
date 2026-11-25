@@ -453,7 +453,7 @@ pub fn aggregate(
         let doc = Document::load(path)?;
         ensure!(
             doc.kind == Kind::Publication,
-            "{}: expected publication, found {:?}",
+            "{}: expected publication, found {}",
             path.display(),
             doc.kind
         );
