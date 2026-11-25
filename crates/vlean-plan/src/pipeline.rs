@@ -400,7 +400,12 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
+                    let start = Instant::now();
                     let ts = k.traces_owned(cert, &vk)?;
+                    if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
+                        println!("{}", serde_json::json!({"stage":"kernel_trace","index":i,
+                            "trace_seconds":start.elapsed().as_secs_f64()}));
+                    }
                     let cells = ts
                         .iter()
                         .flatten()
