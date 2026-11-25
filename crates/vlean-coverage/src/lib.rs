@@ -86,9 +86,9 @@ struct Scan {
 
 impl Scan {
     fn load(input: &Path, manifest: &Path) -> Result<Self> {
-        let reader = || File::open(input).map(|f| BufReader::with_capacity(1 << 20, f));
-        let mut source = vlean_import::Import::new();
-        source.read(reader()?)?;
+        let reader = BufReader::with_capacity(1 << 20, File::open(input)?);
+        let (mut env, mut decls, mut source) =
+            env::load_with_import(reader).map_err(eyre::Report::msg)?;
         let expected = (0..source.decls.len())
             .map(|i| (source.decls[i].name, source.core(i as u32)))
             .collect::<HashMap<_, _>>();
@@ -119,7 +119,6 @@ impl Scan {
         metadata.blocks = std::mem::take(&mut source.blocks);
         drop(source);
         let mut source = metadata;
-        let (mut env, mut decls) = env::load(reader()?).map_err(eyre::Report::msg)?;
         env.store.separate_input_index();
         decls.retain(|d| members(d).iter().any(|c| expected.contains_key(&c.name)));
         let boundary = Boundary::from_export(&env, &decls, &mut source)?;

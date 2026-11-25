@@ -2,7 +2,7 @@
 //!
 //! `census_prove CERT` mirrors the `kernel` worker of `vlean prove`: the
 //! production key (`app_params_with_100_bits_security(24)`), trace generation,
-//! dropping the certificate, then proving. It skips the planner's memory
+//! moving the certificate and traces into the prover. It skips the planner's memory
 //! preflight so that a trace above the 10,240 MiB budget can be measured in a
 //! larger bounded scope.
 use eyre::{ensure, Result};
@@ -11,7 +11,7 @@ use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use serde_json::json;
 use std::{fs::File, io::BufReader, path::Path, time::Instant};
 use vlean_cert::{Certificate, Format};
-use vlean_spike::{kernel::circuit::prove, Engine};
+use vlean_spike::{kernel::circuit::prove_owned, Engine};
 
 fn main() -> Result<()> {
     let file = std::env::args()
@@ -27,8 +27,7 @@ fn main() -> Result<()> {
     let checked = vlean_refcheck::check(&cert)?;
     let rule_rows = cert.rules.len();
     let t = Instant::now();
-    let ts = k.traces(&cert, &vk)?;
-    drop(cert);
+    let ts = k.traces_owned(cert, &vk)?;
     let trace_seconds = t.elapsed().as_secs_f64();
     let cells: u64 = ts
         .iter()
@@ -37,13 +36,13 @@ fn main() -> Result<()> {
         .sum();
     eprintln!("traces: {cells} padded cells in {trace_seconds:.2} s");
     let t = Instant::now();
-    let proof = prove(&e, &pk, &ts)?;
+    let proof = prove_owned(&e, &pk, ts)?;
     let prove_seconds = t.elapsed().as_secs_f64();
-    drop(ts);
     let t = Instant::now();
     e.verify(&vk, &proof).map_err(|e| eyre::eyre!("{e:?}"))?;
     ensure!(
-        proof.public_values[vlean_circuit::EXPORTS_AIR] == vlean_hash::from_u32s(checked.export_root)
+        proof.public_values[vlean_circuit::EXPORTS_AIR]
+            == vlean_hash::from_u32s(checked.export_root)
             && proof.public_values[vlean_circuit::IMPORTS_AIR]
                 == vlean_hash::from_u32s(checked.import_chain),
         "K commitments"

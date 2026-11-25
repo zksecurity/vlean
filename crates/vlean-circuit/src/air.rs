@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ops::{Add, Sub},
     sync::Arc,
 };
@@ -171,6 +172,7 @@ pub(crate) enum Bus {
     BatchMode,
     DeclarationImportOccurrence,
     DeclarationExportOccurrence,
+    Range12,
 }
 
 impl Bus {
@@ -179,14 +181,14 @@ impl Bus {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 enum Cell {
     Local(usize),
     Next(usize),
     Public(usize),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct E {
     offset: F,
     terms: Vec<(Cell, F)>,
@@ -201,6 +203,20 @@ impl E {
         Self {
             offset,
             terms: Vec::new(),
+        }
+    }
+
+    fn normalized(&self) -> Self {
+        let mut terms = BTreeMap::<Cell, F>::new();
+        for &(cell, coefficient) in &self.terms {
+            *terms.entry(cell).or_default() += coefficient;
+        }
+        Self {
+            offset: self.offset,
+            terms: terms
+                .into_iter()
+                .filter(|(_, coefficient)| *coefficient != F::ZERO)
+                .collect(),
         }
     }
 
@@ -354,6 +370,8 @@ pub(crate) struct Spec {
     constraints: Vec<Constraint>,
     interactions: Vec<Interaction>,
     pub valid: E,
+    // Construction only. The value is the first column of this contiguous payload.
+    record_cache: Option<FxHashMap<(Bus, E, E, usize), usize>>,
 }
 
 pub(crate) type Inputs = FxHashMap<String, F>;
@@ -368,11 +386,24 @@ impl Spec {
             constraints: Vec::new(),
             interactions: Vec::new(),
             valid: c(0),
+            record_cache: None,
         };
         spec.valid = spec.input("valid");
         assert_eq!(spec.input_column("valid"), Some(0));
         spec.boolean(c(1), spec.valid.clone());
         spec
+    }
+
+    pub fn new_rule(name: &str) -> Self {
+        Self {
+            record_cache: Some(FxHashMap::default()),
+            ..Self::new(name, 0)
+        }
+    }
+
+    pub fn finish_rule(mut self) -> Self {
+        self.record_cache = None;
+        self
     }
 
     fn push(&mut self, column: Column) -> E {
@@ -494,6 +525,29 @@ impl Spec {
     }
 
     pub fn record<const N: usize>(&mut self, bus: Bus, id: E, gate: &E) -> [E; N] {
+        if let Some(cache) = &mut self.record_cache {
+            // Projection uses store-id uniqueness. Extension adds each restored
+            // lookup to the free multiplicity of its existing provider.
+            if matches!(
+                bus,
+                Bus::Expr
+                    | Bus::Level
+                    | Bus::ExprArray
+                    | Bus::LevelArray
+                    | Bus::Slot
+                    | Bus::AxiomSet
+            ) {
+                let key = (bus, id.normalized(), gate.clone(), N);
+                match cache.entry(key) {
+                    std::collections::hash_map::Entry::Occupied(entry) => {
+                        return std::array::from_fn(|i| E::cell(Cell::Local(*entry.get() + i)));
+                    }
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        entry.insert(self.columns.len());
+                    }
+                }
+            }
+        }
         let payload = std::array::from_fn(|i| self.push(Column::Record(bus, id.clone(), i)));
         self.lookup(
             bus,
@@ -520,12 +574,11 @@ impl Spec {
         bits
     }
 
-    // One 16-bit table is shared by all 28-bit integer checks.
+    // The two authenticated limbs reconstruct exactly the integers below 2^28.
     pub fn range(&mut self, gate: &E, value: E) {
         let (lo, hi) = self.split(gate, value);
         self.lookup(Bus::Range, [lo], gate.clone());
-        self.lookup(Bus::Range, [hi.clone()], gate.clone());
-        self.lookup(Bus::Range, [hi.scale(16)], gate.clone());
+        self.lookup(Bus::Range12, [hi], gate.clone());
     }
 
     fn split(&mut self, gate: &E, value: E) -> (E, E) {
@@ -557,30 +610,32 @@ impl Spec {
     }
 
     pub fn max(&mut self, gate: &E, a: E, b: E, out: E) {
-        let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
-        self.boolean(gate.clone(), choose_a.clone());
-        let left = self.and(gate.clone(), choose_a.clone());
-        let right = self.and(gate.clone(), c(1) - choose_a);
-        self.le(&left, b.clone(), a.clone());
-        self.le(&right, a.clone(), b.clone());
-        self.eq(left, out.clone(), a);
-        self.eq(right, out, b);
+        let largest = self.maximum(gate, a, b);
+        self.eq(gate.clone(), out, largest);
     }
 
-    /// `out` is `a` when `ka >= kb` and `b` when `ka < kb`. Both keys must be range-checked
-    /// values (section 12, item 6 of `DESIGN.md`); the choice is a witness bit.
+    /// For bounded keys select a on ties. The strict branch checks kb - ka - 1.
     pub fn max_by(&mut self, gate: &E, ka: E, kb: E, a: E, b: E, out: E) {
         let choose_a = self.push(Column::Smaller(kb.clone(), ka.clone() + c(1)));
         self.boolean(gate.clone(), choose_a.clone());
-        let left = self.and(gate.clone(), choose_a.clone());
-        let right = self.and(gate.clone(), c(1) - choose_a);
-        self.le(&left, kb.clone(), ka.clone());
-        self.lt(&right, ka, kb);
-        self.eq(left, out.clone(), a);
-        self.eq(right, out, b);
+        let diff = ka - kb;
+        let product = self.and(choose_a.clone(), diff.clone());
+        self.range(gate, product.scale(2) - diff - (c(1) - choose_a.clone()));
+        self.polynomial(Row::Every, gate.clone(), choose_a, a - b.clone(), out - b);
     }
 
+    /// Integer maximum of two 28-bit operands. Consume the result only under this gate.
     pub fn maximum(&mut self, gate: &E, a: E, b: E) -> E {
+        let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
+        self.boolean(gate.clone(), choose_a.clone());
+        let diff = a - b.clone();
+        let product = self.and(choose_a, diff.clone());
+        self.range(gate, product.clone().scale(2) - diff);
+        b + product
+    }
+
+    /// Keep the two-branch encoding for product-step, whose nu + 1 may reach 2^28.
+    pub fn product_step_maximum(&mut self, gate: &E, a: E, b: E) -> E {
         let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
         self.boolean(gate.clone(), choose_a.clone());
         let left = self.and(gate.clone(), choose_a);

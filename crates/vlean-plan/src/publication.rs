@@ -482,7 +482,7 @@ pub fn aggregate(
         .chain(std::iter::once(first.to_owned()))
         .collect();
     let b = vlean_verify::wire::protect_bases(second, b, &sources, output)?;
-    let _lock = match lock {
+    let lock = match lock {
         Some(lock) => lock,
         None => crate::pipeline::lock_run(work)?,
     };
@@ -525,14 +525,12 @@ pub fn aggregate(
             .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
     }
     let executable = format!("/proc/{}/exe", std::process::id());
-    crate::pipeline::scoped(
-        Path::new(&executable),
-        first,
-        &run,
+    crate::pipeline::Scopes::new(Path::new(&executable), first, &run, &lock, true)?.launch(
         "aggregate",
         0,
         10240,
-        true,
+        None,
+        None,
     )?;
     assemble()
 }

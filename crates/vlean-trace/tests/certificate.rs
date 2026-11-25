@@ -5,9 +5,7 @@ use vlean_trace::{
     env::{self, Declaration},
 };
 fn load(text: &str) -> (env::Env, Vec<Declaration>, Boundary) {
-    let mut source = vlean_import::Import::new();
-    source.read(Cursor::new(text)).unwrap();
-    let (env, ds) = env::load(Cursor::new(text)).unwrap();
+    let (env, ds, mut source) = env::load_with_import(Cursor::new(text)).unwrap();
     let b = Boundary::from_export(&env, &ds, &mut source).unwrap();
     (env, ds, b)
 }

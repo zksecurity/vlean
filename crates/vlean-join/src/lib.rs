@@ -38,6 +38,8 @@ pub type Vk = MultiStarkVerifyingKey<SC>;
 pub struct JoinKey {
     kernel: VkCommit<F>,
     pins: std::sync::OnceLock<ExpectedKeys>,
+    // Populated only from the local child VK when generating a producer context.
+    producer_child_pins: [std::sync::OnceLock<VkCommit<F>>; 3],
     sub: Arc<SubCircuit>,
     child: Arc<Vk>,
     flag: u8,
@@ -151,6 +153,7 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams, kernel: VkCommit<F>) ->
     Ok(JoinKey {
         kernel,
         pins: Default::default(),
+        producer_child_pins: Default::default(),
         pk,
         soundness_bits,
         sub,

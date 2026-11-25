@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Deserialize;
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(default)]
 pub struct Line {
     #[serde(rename = "in")]
@@ -51,41 +51,41 @@ pub struct Line {
     pub meta: Option<serde_json::Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct StrPart {
     pub pre: u32,
     pub str: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct NumPart {
     pub pre: u32,
     pub i: serde_json::Number,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct ConstPart {
     pub name: u32,
     pub us: Vec<u32>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct AppPart {
     #[serde(rename = "fn")]
     pub f: u32,
     pub arg: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct BinderPart {
     #[serde(rename = "type")]
     pub ty: u32,
     pub body: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct LetPart {
     #[serde(rename = "type")]
     pub ty: u32,
     pub value: u32,
     pub body: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct ProjPart {
     #[serde(rename = "typeName")]
     pub type_name: u32,
@@ -93,11 +93,11 @@ pub struct ProjPart {
     #[serde(rename = "struct")]
     pub e: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct MDataPart {
     pub expr: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AxiomDecl {
     pub name: u32,
@@ -106,7 +106,7 @@ pub struct AxiomDecl {
     pub ty: u32,
     pub is_unsafe: bool,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefDecl {
     pub name: u32,
@@ -117,7 +117,7 @@ pub struct DefDecl {
     pub safety: String,
     pub hints: serde_json::Value,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThmDecl {
     pub name: u32,
@@ -126,7 +126,7 @@ pub struct ThmDecl {
     pub ty: u32,
     pub value: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpaqueDecl {
     pub name: u32,
@@ -136,7 +136,7 @@ pub struct OpaqueDecl {
     pub value: u32,
     pub is_unsafe: bool,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuotDecl {
     pub name: u32,
@@ -145,7 +145,7 @@ pub struct QuotDecl {
     pub ty: u32,
     pub kind: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct InductiveDecl {
     pub types: Vec<IndVal>,
     pub ctors: Vec<CtorVal>,
@@ -161,7 +161,7 @@ impl InductiveDecl {
             .collect()
     }
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndVal {
     pub name: u32,
@@ -176,7 +176,7 @@ pub struct IndVal {
     pub is_rec: bool,
     pub is_unsafe: bool,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CtorVal {
     pub name: u32,
@@ -187,7 +187,7 @@ pub struct CtorVal {
     pub num_params: u64,
     pub num_fields: u64,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecVal {
     pub name: u32,
@@ -202,7 +202,7 @@ pub struct RecVal {
     pub k: bool,
     pub all: Vec<u32>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct RuleVal {
     pub ctor: u32,
     pub nfields: u64,
@@ -402,18 +402,31 @@ impl Import {
     }
 
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
+        if let Some(record) = self.decode_next(text)? {
+            self.parsed_line(record, text)?;
+        }
+        Ok(())
+    }
+
+    /// Count this input line and decode its record for consumers sharing the import pass.
+    pub fn decode_next(&mut self, text: &str) -> Result<Option<Line>, ImportError> {
         self.lines += 1;
         let line = self.lines;
         if text.trim().is_empty() {
-            return Ok(());
+            return Ok(None);
         }
-        let l: Line = serde_json::from_str(text).map_err(|e| {
+        parse_line(text).map(Some).map_err(|e| {
             let detail = e.to_string();
             let reason = detail
                 .rsplit_once(" at line ")
                 .map_or(detail.as_str(), |(msg, _)| msg);
             ImportError::Json(line, format!("{reason} (column {})", e.column()))
-        })?;
+        })
+    }
+
+    /// Apply an already decoded export record. The original text supplies error context.
+    pub fn parsed_line(&mut self, l: Line, text: &str) -> Result<(), ImportError> {
+        let line = self.lines;
         let fmt = |m: &str| ImportError::Format(line, m.to_string());
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
@@ -536,7 +549,7 @@ impl Import {
         } else {
             return Err(fmt(&format!(
                 "unknown line: {}",
-                &text[..text.len().min(80)]
+                text.chars().take(80).collect::<String>()
             )));
         }
         Ok(())

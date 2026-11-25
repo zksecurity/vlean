@@ -24,9 +24,7 @@ fn must_emit(name: &str) {
     must_emit_from(INPUT, name);
 }
 fn must_emit_from(input: &str, name: &str) {
-    let mut source = vlean_import::Import::new();
-    source.read(Cursor::new(input)).unwrap();
-    let (env, ds) = env::load(Cursor::new(input)).unwrap();
+    let (env, ds, mut source) = env::load_with_import(Cursor::new(input)).unwrap();
     let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
     let cert =
         emit_selected(env, ds, boundary, &[name.into()]).unwrap_or_else(|e| panic!("{name}: {e}"));

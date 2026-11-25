@@ -262,7 +262,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     if let Some(out) = output {
         check_output(work, out)?;
     }
-    let _lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
+    let lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
     let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let binding = Binding {
         software: checksum(&exe)?,
@@ -328,11 +328,13 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     }
     let original_input = input;
     let input = snapshot.as_path();
+    let scopes = pipeline::Scopes::new(&exe, input, work, &lock, true)?;
     let records = work.join("records.ndjson");
     let record_stamp = work.join("record.sha256");
     let recorded = checksum(&records).ok();
     if !same || recorded.is_none() || recorded != stamp(&record_stamp).ok() {
-        pipeline::scoped(&exe, input, work, "record", 0, budget.memory_mib, true)
+        scopes
+            .launch("record", 0, budget.memory_mib, None, None)
             .wrap_err_with(|| format!("record export {original_input:?}"))?;
         pipeline::publish(&record_stamp, |w| {
             Ok(io::Write::write_all(w, checksum(&records)?.as_bytes())?)
@@ -361,7 +363,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         recovery = stamp.unwrap().recovery;
     } else {
         ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
-        pipeline::scoped(&exe, input, work, "plan", 0, budget.memory_mib, true)?;
+        scopes.launch("plan", 0, budget.memory_mib, None, None)?;
         save_state(&recovery)?;
     }
     let export = Export::read(BufReader::new(wire::open_input(input)?))
@@ -396,7 +398,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             if p.batches.is_empty() || (!clean && !partial) {
                 return Ok((p, false));
             }
-            if let Err(error) = pipeline::execute_locked(&exe, input, work, true) {
+            if let Err(error) = scopes.execute() {
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
                 };
@@ -415,8 +417,13 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                 if indices.len() == 1 {
                     // A fresh retry of the isolated witness must fail in K too. Signals,
                     // cgroup failures and I/O never qualify as declaration failures.
-                    match pipeline::scoped(&exe, input, work, "kernel", i, budget.memory_mib, true)
-                    {
+                    match scopes.launch(
+                        "kernel",
+                        i,
+                        budget.memory_mib,
+                        Some(p.batches[i].estimate_mib),
+                        None,
+                    ) {
                         Ok(()) => continue,
                         Err(e) if e.is::<pipeline::KernelFailure>() => {
                             ensure!(
@@ -433,15 +440,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                     recovery.isolated.extend(indices);
                 }
                 write(&work.join("recovery.json"), &recovery)?;
-                pipeline::scoped(
-                    &exe,
-                    input,
-                    work,
-                    "recover-plan",
-                    0,
-                    budget.memory_mib,
-                    true,
-                )?;
+                scopes.launch("recover-plan", 0, budget.memory_mib, None, None)?;
                 save_state(&recovery)?;
                 continue;
             }

@@ -232,9 +232,8 @@ impl Source {
         self.decls.len()
     }
     pub fn new(path: &Path) -> Result<Self> {
-        let read = || File::open(path).map(BufReader::new);
-        let mut s = Import::new();
-        s.read(read()?)?;
+        let (env, mut decls, mut s) =
+            env::load_with_import(BufReader::new(File::open(path)?)).map_err(eyre::Report::msg)?;
         let cores = (0..s.decls.len())
             .map(|i| h::to_u32s(&s.core(i as u32)))
             .collect();
@@ -246,7 +245,6 @@ impl Source {
         meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
         meta.blocks = std::mem::take(&mut s.blocks);
         drop(s);
-        let (env, mut decls) = env::load(read()?).map_err(eyre::Report::msg)?;
         decls.retain(|d| {
             members(d)
                 .iter()
@@ -399,11 +397,10 @@ fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec
     let mut groups = Vec::new();
     for line in BufReader::new(File::open(path)?).lines() {
         let line = line?;
-        if line.trim().is_empty() {
+        let Some(row) = meta.decode_next(&line)? else {
             continue;
-        }
-        meta.line(&line)?;
-        let row = vlean_import::parse_line(&line)?;
+        };
+        meta.parsed_line(row.clone(), &line)?;
         let names = if let Some(d) = row.axiom {
             vec![d.name]
         } else if let Some(d) = row.def {

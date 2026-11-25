@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use num_bigint::BigUint;
-use vlean_import::{parse_line, InductiveDecl, NameNode};
+use vlean_import::{parse_line, Import, InductiveDecl, NameNode};
 
 use crate::{
     expr::{ExprNode, Store, E, N},
@@ -252,6 +252,22 @@ impl Env {
 
 /// The returned environment has no constants added yet; the declarations are in export order.
 pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), String> {
+    load_inner(reader, None)
+}
+
+/// Build the addressed import and the recording environment from the same parsed records.
+pub fn load_with_import(
+    reader: impl std::io::BufRead,
+) -> Result<(Env, Vec<Declaration>, Import), String> {
+    let mut import = Import::new();
+    let (env, decls) = load_inner(reader, Some(&mut import))?;
+    Ok((env, decls, import))
+}
+
+fn load_inner(
+    reader: impl std::io::BufRead,
+    mut import: Option<&mut Import>,
+) -> Result<(Env, Vec<Declaration>), String> {
     let mut store = Store::new();
     let mut names: Vec<NameNode> = vec![NameNode::Anon];
     // export index -> arena id
@@ -270,11 +286,26 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
     };
     for (lineno, line) in reader.lines().enumerate() {
         let line = line.map_err(|e| e.to_string())?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
-        let ln = |v: &Vec<u32>, i: u32| v[i as usize];
+        let l = if let Some(import) = import.as_deref_mut() {
+            let Some(record) = import.decode_next(&line).map_err(|e| e.to_string())? else {
+                continue;
+            };
+            import
+                .parsed_line(record.clone(), &line)
+                .map_err(|e| e.to_string())?;
+            record
+        } else {
+            if line.trim().is_empty() {
+                continue;
+            }
+            parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?
+        };
+        let level = |i: u32| {
+            lv.get(i as usize)
+                .copied()
+                .filter(|&id| id != u32::MAX)
+                .ok_or_else(|| format!("line {lineno}: unknown level {i}"))
+        };
         if l.meta.is_some() {
             continue;
         } else if let Some(i) = l.in_ {
@@ -294,11 +325,11 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             names[i] = node;
         } else if let Some(i) = l.il {
             let node = if let Some(x) = l.succ {
-                LevelNode::Succ(ln(&lv, x))
+                LevelNode::Succ(level(x)?)
             } else if let Some([a, b]) = l.max {
-                LevelNode::Max(ln(&lv, a), ln(&lv, b))
+                LevelNode::Max(level(a)?, level(b)?)
             } else if let Some([a, b]) = l.imax {
-                LevelNode::IMax(ln(&lv, a), ln(&lv, b))
+                LevelNode::IMax(level(a)?, level(b)?)
             } else {
                 LevelNode::Param(l.param.unwrap())
             };
@@ -325,9 +356,9 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             let node = if let Some(x) = l.bvar {
                 ExprNode::BVar(x as u32)
             } else if let Some(x) = l.sort {
-                ExprNode::Sort(ln(&lv, x))
+                ExprNode::Sort(level(x)?)
             } else if let Some(c) = l.const_ {
-                let us: Vec<L> = c.us.iter().map(|&u| ln(&lv, u)).collect();
+                let us: Vec<L> = c.us.iter().map(|&u| level(u)).collect::<Result<_, _>>()?;
                 let ll = store.mk_llist(&us);
                 ExprNode::Const(c.name, ll)
             } else if let Some(a) = l.app {
@@ -603,6 +634,25 @@ pub(crate) fn name_string(names: &[NameNode], n: N) -> String {
             } else {
                 format!("{pre}.{s}")
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod loader_tests {
+    use super::*;
+
+    #[test]
+    fn reject_forward_and_missing_level_references() {
+        for input in [
+            r#"{"il":7,"succ":99}
+{"unknown":1}"#,
+            r#"{"il":7,"succ":0}
+{"il":8,"max":[0,3]}"#,
+        ] {
+            assert!(
+                matches!(load_with_import(input.as_bytes()), Err(e) if e.contains("unknown level"))
+            );
         }
     }
 }

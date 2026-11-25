@@ -356,10 +356,10 @@ fn nested_site_must_follow_its_admitted_container() {
         "{err}"
     );
     // Build even with missing lookups. The rank difference minus one wraps
-    // in the field and its scaled high limb has no 16-bit range provider.
+    // in the field and its high limb has no 12-bit range provider.
     m.reject(
         &m.traces(&cert),
-        Expect::Bus(crate::air::Bus::Range),
+        Expect::Bus(crate::air::Bus::Range12),
         "forward nested container",
     );
 }
@@ -490,7 +490,7 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
     // The span table orders the intervals with a range check of the gap to the next one.
     m.reject(
         &m.traces(&cert),
-        Expect::Bus(Bus::Range),
+        Expect::Bus(Bus::Range12),
         "overlapping span",
     );
 

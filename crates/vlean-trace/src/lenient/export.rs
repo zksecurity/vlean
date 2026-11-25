@@ -798,22 +798,14 @@ pub fn certify(
     exports: &[String],
     skip: &[Check],
 ) -> Result<vlean_cert::Certificate, String> {
-    let mut source = vlean_import::Import::new();
-    source
-        .read(std::io::Cursor::new(text))
-        .map_err(|e| format!("import: {e}"))?;
-    let (env, decls) = env::load(std::io::Cursor::new(text))?;
+    let (env, decls, mut source) = env::load_with_import(std::io::Cursor::new(text))?;
     let boundary = Boundary::from_export(&env, &decls, &mut source).map_err(|e| e.0)?;
     with(skip, || emit_selected(env, decls, boundary, exports)).map_err(|e| e.0)
 }
 
 /// Emit a certificate outside any lenient scope (the default behaviour).
 pub fn certify_default(text: &str, exports: &[String]) -> Result<vlean_cert::Certificate, String> {
-    let mut source = vlean_import::Import::new();
-    source
-        .read(std::io::Cursor::new(text))
-        .map_err(|e| format!("import: {e}"))?;
-    let (env, decls) = env::load(std::io::Cursor::new(text))?;
+    let (env, decls, mut source) = env::load_with_import(std::io::Cursor::new(text))?;
     let boundary = Boundary::from_export(&env, &decls, &mut source).map_err(|e| e.0)?;
     emit_selected(env, decls, boundary, exports).map_err(|e| e.0)
 }

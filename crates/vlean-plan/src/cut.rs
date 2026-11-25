@@ -61,11 +61,12 @@ impl KernelCosts {
         };
         for (i, t) in traces.iter().enumerate() {
             let Some(t) = t else { continue };
+            let name = self.circuit.air_name(i).unwrap();
             let cells = t.matrix.values.len() as u64;
             cost.padded_cells += cells;
             if t.matrix.values.len() / t.matrix.width <= 16 {
                 cost.small_table_cells += cells;
-                if i >= 2 {
+                if !matches!(name, "range16" | "range12" | "poseidon2") {
                     // Every standalone Spec puts valid in column 0. Groups
                     // put each member's valid in the leading selector columns.
                     let selectors = self.circuit.group_members(i).map_or(1, |m| m.len());
@@ -78,7 +79,6 @@ impl KernelCosts {
                     cost.small_padding_cells += (padding * t.matrix.width) as u64;
                 }
             }
-            let name = self.circuit.air_name(i).unwrap();
             if name.starts_with("judgment-") {
                 cost.openings += cells;
             } else if let Some(kind) = name.strip_prefix("open-expression-") {
