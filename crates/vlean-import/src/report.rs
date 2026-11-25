@@ -26,7 +26,6 @@ pub fn report(im: &mut Import) -> Value {
         );
     }
 
-    // Declarations sharing an address.
     let mut by_addr: HashMap<_, Vec<u32>> = HashMap::new();
     for (i, d) in im.decls.iter().enumerate() {
         by_addr.entry(d.address).or_default().push(i as u32);

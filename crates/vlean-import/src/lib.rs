@@ -601,7 +601,6 @@ impl Import {
         parts
     }
 
-    /// Name digest, memoised per name index (prefixes are shared).
     pub fn name_digest(&mut self, n: u32) -> Digest {
         if let Some(Some(d)) = self.name_digests.get(n as usize) {
             return *d;
