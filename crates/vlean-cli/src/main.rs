@@ -11,7 +11,8 @@ use vlean_verify::wire::{self, Hex, Options};
 #[command(
     name = "vlean",
     version,
-    about = "Hash Lean declarations and open and verify succinct proofs"
+    disable_help_subcommand = true,
+    about = "Produce and verify succinct proofs of Lean kernel checking."
 )]
 struct Cli {
     /// Print a single JSON result on stdout.
@@ -22,21 +23,10 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
-    /// Judge a proof against theorems in comparator.json. Checks statement identity, the kernel proof from the empty accumulator and permitted axioms. Builds only the unsandboxed challenge. Definition holes and external checkers are unsupported. Exit 0 on acceptance, 1 on rejection or build failure, 2 if unable to start.
-    Comparator {
-        /// Claim containing an opening for each configured theorem.
-        #[arg(long)]
-        claim: PathBuf,
-        /// Lake comparator configuration for the current project directory: challenge_module, solution_module, theorem_names and permitted_axioms.
-        #[arg(long, default_value = "comparator.json", value_name = "FILE")]
-        config: PathBuf,
-        /// Trust this export as the challenge instead of building the project.
-        #[arg(long, value_name = "FILE")]
-        challenge_from_export: Option<PathBuf>,
-    },
-    /// Plan all declarations. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
-    Plan(Planning),
+    /// Prove the new declarations in a Lean kernel export.
+    ///
     /// Prove all new declarations in systemd memory scopes. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
+    #[command(after_help = "Example: vlean prove PhaseA.ndjson -o phase.vlean")]
     Prove {
         #[command(flatten)]
         planning: Planning,
@@ -47,7 +37,15 @@ enum Command {
         #[arg(short = 'o', long, value_name = "PUB")]
         output: PathBuf,
     },
+    /// Preview coverage, exclusions and proof batches.
+    ///
+    /// Plan all declarations. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
+    #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
+    Plan(Planning),
+    /// Compose two adjacent publications into one proof.
+    ///
     /// Compose FIRST then SECOND. Exit 0 on publication, 1 for incompatible inputs or a failed check, 2 for bad invocation.
+    #[command(after_help = "Example: vlean aggregate base.vlean extension.vlean -o closed.vlean")]
     Aggregate {
         /// Publication ending at SECOND's initial root.
         first: PathBuf,
@@ -56,21 +54,35 @@ enum Command {
         /// Atomically write the composed publication here.
         #[arg(short = 'o', long, value_name = "PUB")]
         output: PathBuf,
-        /// Additional subtree sources (the local layouts suffice for composition).
+        /// Search these files for retained base layers before searching siblings.
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
         /// Cache verified recursive proofs here (default PUB.work).
         #[arg(long, value_name = "DIR")]
         work_dir: Option<PathBuf>,
     },
-    #[command(hide = true)]
-    Worker {
-        input: PathBuf,
-        run: PathBuf,
-        stage: String,
-        index: usize,
+    /// Extract a claim for selected declarations in a publication.
+    ///
+    /// Open declarations by display name, address or core. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
+    #[command(after_help = "Example: vlean open closed.vlean useAxiom -o theorem.vclaim")]
+    Open {
+        /// Publication containing the proof and newest declaration layer.
+        #[arg(value_name = "PUB")]
+        publication: PathBuf,
+        /// Display name, address=H or core=H (64 lowercase hex digits).
+        #[arg(required=true,num_args=1..,value_name="SELECTOR")]
+        selectors: Vec<wire::Selector>,
+        /// Write the claim atomically to this file.
+        #[arg(short = 'o', long, value_name = "CLAIM")]
+        output: PathBuf,
+        /// Search this file for a referenced base before searching siblings. Repeatable.
+        #[arg(long, value_name = "FILE")]
+        base: Vec<PathBuf>,
     },
+    /// Compute a declaration address from an export or Lake module.
+    ///
     /// Compute a declaration address. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
+    #[command(after_help = "Example: vlean hash useAxiom --export PhaseA.ndjson")]
     Hash {
         /// For a name starting with a dash, put options first and pass -- NAME. Dot-separated components. Decimal digits denote a numeric component. Use «a.b» or «123» for a literal string component.
         name: vlean_verify::ExportName,
@@ -89,22 +101,10 @@ enum Command {
         #[arg(long, value_name = "DIR", requires = "module")]
         project: Option<PathBuf>,
     },
-    /// Open declarations by display name, address or core. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
-    Open {
-        /// Publication containing the proof and newest declaration layer.
-        #[arg(value_name = "PUB")]
-        publication: PathBuf,
-        /// Display name, address=H or core=H (64 lowercase hex digits).
-        #[arg(required=true,num_args=1..,value_name="SELECTOR")]
-        selectors: Vec<wire::Selector>,
-        /// Write the claim atomically to this file.
-        #[arg(short = 'o', long, value_name = "CLAIM")]
-        output: PathBuf,
-        /// Search this file for a referenced base before searching siblings. Repeatable.
-        #[arg(long, value_name = "FILE")]
-        base: Vec<PathBuf>,
-    },
+    /// Verify a claim and report its axioms and trusted declarations.
+    ///
     /// Verify a claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
+    #[command(after_help = "Example: vlean verify theorem.vclaim")]
     Verify {
         /// Claim produced by vlean open.
         claim: PathBuf,
@@ -129,6 +129,28 @@ enum Command {
         /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
+    },
+    /// Check a claim against a Lake comparator challenge.
+    ///
+    /// Judge a proof against theorems in comparator.json. Checks statement identity, the kernel proof from the empty accumulator and permitted axioms. Builds only the unsandboxed challenge. Definition holes and external checkers are unsupported. Exit 0 on acceptance, 1 on rejection or build failure, 2 if unable to start.
+    #[command(after_help = "Example: vlean comparator --claim solution.vclaim")]
+    Comparator {
+        /// Claim containing an opening for each configured theorem.
+        #[arg(long)]
+        claim: PathBuf,
+        /// Lake comparator configuration for the current project directory: challenge_module, solution_module, theorem_names and permitted_axioms.
+        #[arg(long, default_value = "comparator.json", value_name = "FILE")]
+        config: PathBuf,
+        /// Trust this export as the challenge instead of building the project.
+        #[arg(long, value_name = "FILE")]
+        challenge_from_export: Option<PathBuf>,
+    },
+    #[command(hide = true)]
+    Worker {
+        input: PathBuf,
+        run: PathBuf,
+        stage: String,
+        index: usize,
     },
 }
 #[derive(clap::Args)]

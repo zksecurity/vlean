@@ -34,7 +34,13 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
     let prefix = lake()
         .args(["env", "lean", "--print-prefix"])
         .output()
-        .wrap_err("start lake env")
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                eyre::eyre!("lake was not found on PATH")
+            } else {
+                eyre::eyre!("start lake env: {e}")
+            }
+        })
         .wrap_err(StartupError)?;
     if !prefix.status.success() {
         return Err(eyre::eyre!(

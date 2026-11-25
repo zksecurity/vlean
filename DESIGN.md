@@ -154,6 +154,9 @@ Components:
 | `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
+| `vlean-cli` | The `vlean` binary, command dispatch and Lake challenge adapter. | Yes for consumer checks. |
+| `vlean-coverage` | Measures and replays admission units for the planner. | No. |
+| `vlean-refcheck` | Native certificate replay for the recorder and prover. | No. |
 | `vlean-trace` | Tracing kernel that emits certificates. | No. |
 
 ## 5. Statement and trust model
@@ -1573,7 +1576,7 @@ store nodes, complete boundary witnesses, hashing on both sides, padded AIR
 cells and memory reserve as well as row count. Replay and recost each packed
 piece, split or repack on excess, and report an indivisible unit if no feasible
 cut is found; a failed greedy search is not a lower bound. A huge single
-substitution, a huge term that must be resident, recorder deadlines,
+substitution, a huge term that must be resident, recording memory limits,
 indivisible inductive admissions, missing rules and fixed field or path widths
 remain limits.
 
@@ -3017,8 +3020,7 @@ the pinned exports.
 1. **Axiom sets.** Every export has exactly nine distinct axiom sets, over the four axioms
    `propext`, `Quot.sound`, `Classical.choice`, and `sorryAx` (the last only in its own set).
    On sampled theorems of Mathlib and `Lean`, the importer's sets agree with an exact
-   reachability computation in Lean that follows `CollectAxioms`' edges
-   (`crates/vlean-import/scripts/check_axioms.py`). They differ from `#print axioms` once
+   reachability computation in Lean that follows `CollectAxioms`' edges. They differ from `#print axioms` once
    (`Float32.ofModel.inj`), where `#print axioms` is wrong: its cache records an inductive's
    axioms while one of its constructors is still being processed, so the inductive's set misses
    that constructor's axioms. vlean's set is the correct one for the rule of section 6.4.
@@ -3320,10 +3322,7 @@ other bad declarations, other forgeries, and kernel checks not listed are untest
 
 ### 11.11 Coverage harness
 
-`vlean-coverage` is an untrusted driver that classifies every admission unit of an export; its
-unit records are the planner's input. Resource-limit outcomes depend on the caps and on machine
-load: a live-row cap bounds recording and a deadline bounds search, and either can precede a
-smaller successful derivation.
+`vlean plan` and `vlean prove` use the coverage library to record and replay admission units. A live-row cap bounds recording and can precede a smaller successful derivation.
 
 **Mathlib coverage.** The Mathlib native survey accepted all 739,452 declarations with opaque
 theorems; none needs theorem unfolding (`docs/reports/coverage-mathlib-native.json`). On

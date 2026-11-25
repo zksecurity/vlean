@@ -1169,6 +1169,7 @@ fn comparator_challenge() -> Result<()> {
         .args(["comparator", "--claim", "solution.vclaim"])
         .output()?;
     assert_eq!(missing_lake.status.code(), Some(2));
+    assert!(String::from_utf8(missing_lake.stderr)?.contains("lake was not found on PATH"));
     fs::write(dir.join("bad.json"),json!({"challenge_module":"Absent","solution_module":"Solution","theorem_names":["Example.answer"],"permitted_axioms":[]}).to_string())?;
     let (out, err) = compare(&["--config", "bad.json"], 1)?;
     assert!(out.contains("rejected") && err.contains("lake build failed"));
