@@ -409,13 +409,27 @@ impl Scan {
 }
 
 /// Measure and replay admission units sequentially in the caller's bounded worker.
-pub fn record(input: &Path, manifest: &Path, output: &Path, limit: usize) -> Result<()> {
+pub fn record(
+    input: &Path,
+    manifest: &Path,
+    output: &Path,
+    limit: usize,
+    present: &HashSet<[u32; 8]>,
+) -> Result<()> {
     let mut scan = Scan::load(input, manifest)?;
     let mut out = BufWriter::new(File::create(output)?);
     let mut next = 0;
     for line in BufReader::new(File::open(manifest)?).lines() {
         let mut unit: Value = serde_json::from_str(&line?)?;
         let i = unit["index"].as_u64().unwrap() as usize;
+        if members(&scan.decls[i])
+            .iter()
+            .all(|c| present.contains(&hash::to_u32s(&scan.expected[&c.name])))
+        {
+            unit["class"] = "initial".into();
+            writeln!(out, "{unit}")?;
+            continue;
+        }
         // Reuse the recorder and its frozen export prefix, retaining only the final observation.
         let mut events = Vec::new();
         scan.measure(

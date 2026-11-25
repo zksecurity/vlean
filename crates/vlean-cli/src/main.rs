@@ -23,6 +23,26 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Plan all admission units. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
+    Plan(Planning),
+    /// Prove all new declarations. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
+    Prove {
+        #[command(flatten)]
+        planning: Planning,
+        /// Publish the provable subset, reporting exclusions and their dependents.
+        #[arg(long)]
+        partial: bool,
+        /// Atomically write the publication here.
+        #[arg(short = 'o', value_name = "PUB")]
+        output: PathBuf,
+    },
+    #[command(hide = true)]
+    Worker {
+        input: PathBuf,
+        run: PathBuf,
+        stage: String,
+        index: usize,
+    },
     /// Compute a declaration address from a kernel export or a Lake module.
     Hash {
         /// Dot-separated components. Decimal digits denote a numeric component. Use «a.b» or «123» for a literal string component.
@@ -84,6 +104,27 @@ enum Command {
         base: Vec<PathBuf>,
     },
 }
+#[derive(clap::Args)]
+struct Planning {
+    /// Lean kernel export to inventory.
+    #[arg(value_name = "EXPORT")]
+    export: PathBuf,
+    /// Trusted initial publication or declaration list (default empty).
+    #[arg(long, value_name = "FILE")]
+    initial: Option<PathBuf>,
+    /// File supplying a referenced base. Repeatable.
+    #[arg(long, value_name = "FILE")]
+    base: Vec<PathBuf>,
+    /// Maximum rule rows per physical K batch.
+    #[arg(long,default_value_t=250000,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
+    rows: u64,
+    /// Memory limit for recording and K workers in MiB.
+    #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
+    memory_mib: u64,
+    /// Locked work directory (default EXPORT.work).
+    #[arg(long, value_name = "DIR")]
+    work_dir: Option<PathBuf>,
+}
 fn open_input(path: &Path) -> Result<File> {
     let file = File::open(path).wrap_err_with(|| path.display().to_string())?;
     eyre::ensure!(
@@ -103,6 +144,11 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
     let (prereq, verify) = match &cli.command {
+        Command::Plan(p) | Command::Prove { planning: p, .. } => (
+            inputs(std::iter::once(&p.export).chain(&p.initial).chain(&p.base)),
+            false,
+        ),
+        Command::Worker { .. } => (Ok(()), false),
         Command::Hash { .. } => (Ok(()), false),
         Command::Open {
             publication, base, ..
@@ -163,6 +209,24 @@ fn main() -> ExitCode {
 }
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Command::Plan(p) => planning(p, None, false, cli.json)?,
+        Command::Prove {
+            planning: p,
+            partial,
+            output,
+        } => planning(p, Some(output), partial, cli.json)?,
+        Command::Worker {
+            input,
+            run,
+            stage,
+            index,
+        } => {
+            if matches!(stage.as_str(), "record" | "plan") {
+                vlean_plan::workflow::prepare_worker(&input, &run, &stage)?;
+            } else {
+                vlean_plan::pipeline::timed_worker(&input, &run, &stage, index)?;
+            }
+        }
         Command::Hash {
             name,
             export,
@@ -235,6 +299,55 @@ fn run(cli: Cli) -> Result<()> {
                 write_human(&v, std::io::stdout().lock())?;
             }
         }
+    }
+    Ok(())
+}
+
+fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> Result<()> {
+    let work = p.work_dir.unwrap_or_else(|| {
+        let mut path = p.export.as_os_str().to_owned();
+        path.push(".work");
+        path.into()
+    });
+    let (plan, accepted) = vlean_plan::workflow::run(vlean_plan::workflow::Request {
+        input: &p.export,
+        initial: p.initial.as_deref(),
+        bases: &p.base,
+        budget: vlean_plan::Budget {
+            rows: p.rows,
+            memory_mib: p.memory_mib,
+        },
+        work: &work,
+        output: output.as_deref(),
+        partial,
+    })?;
+    let report = vlean_plan::workflow::report(&plan);
+    if json {
+        println!("{}", serde_json::to_string(&report)?);
+    } else {
+        let doc = serde_json::to_value(report)?;
+        for (field, label) in [
+            ("before", "Before"),
+            ("after", "After"),
+            ("covered", "Covered"),
+            ("skipped", "Skipped"),
+            ("excluded", "Excluded"),
+            ("batches", "Batches"),
+        ] {
+            println!(
+                "{label}: {}",
+                doc[field]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| doc[field].to_string())
+            );
+        }
+    }
+    if !accepted {
+        if plan.batches.is_empty() {
+            eyre::bail!("zero new batches: nothing to publish");
+        }
+        eyre::bail!("some units were excluded; use --partial to publish the covered declarations");
     }
     Ok(())
 }

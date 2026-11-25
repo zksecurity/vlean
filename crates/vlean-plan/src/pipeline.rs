@@ -21,7 +21,7 @@ use vlean_hash as h;
 use vlean_join::{prehashed::Assumption, Before, Mode, Vk};
 use vlean_spike::{Engine, F, SC};
 
-fn load(run: &Path) -> Result<Plan> {
+pub(crate) fn load(run: &Path) -> Result<Plan> {
     Ok(serde_json::from_reader(BufReader::new(File::open(
         run.join("plan.json"),
     )?))?)
@@ -511,7 +511,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
         _ => eyre::bail!("unknown stage"),
     }
 }
-fn lock_run(run: &Path) -> Result<File> {
+pub(crate) fn lock_run(run: &Path) -> Result<File> {
     fs::create_dir_all(run)?;
     let lock = File::create(run.join("run.lock"))?;
     lock.try_lock().wrap_err("run already active")?;
@@ -519,6 +519,9 @@ fn lock_run(run: &Path) -> Result<File> {
 }
 pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
     let _lock = lock_run(run)?;
+    save_locked(run, plan)
+}
+pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<()> {
     publish(&run.join("plan.json"), |w| {
         Ok(serde_json::to_writer(w, plan)?)
     })?;
@@ -560,45 +563,54 @@ fn validate_plan(plan: &Plan) -> Result<()> {
 }
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
+    execute_locked(bin, input, run)
+}
+
+pub(crate) fn scoped(
+    bin: &Path,
+    input: &Path,
+    run: &Path,
+    kind: &str,
+    i: usize,
+    mib: u64,
+) -> Result<()> {
+    let status = Command::new("systemd-run")
+        .args([
+            "--scope",
+            "-q",
+            "-p",
+            &format!("MemoryMax={mib}M"),
+            "-p",
+            "MemorySwapMax=0",
+        ])
+        .arg(bin)
+        .arg("worker")
+        .arg(input)
+        .arg(run)
+        .arg(kind)
+        .arg(i.to_string())
+        .stdout(std::process::Stdio::from(std::io::stderr()))
+        .status()?;
+    ensure!(status.success(), "{kind} worker {i} failed ({status})");
+    Ok(())
+}
+
+pub(crate) fn execute_locked(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let plan = load(run)?;
     validate_plan(&plan)?;
-    // A plan is the durable source from which publication can resume after a partial write.
-    publish(&run.join("manifest.json"), |w| {
-        Ok(serde_json::to_writer(w, &plan.manifest)?)
-    })?;
-    let job = |kind: &str, i: usize| -> Result<()> {
-        let status = Command::new("systemd-run")
-            .args([
-                "--scope",
-                "-q",
-                "-p",
-                &format!(
-                    "MemoryMax={}M",
-                    if matches!(kind, "kernel" | "certificate" | "piece-certificates") {
-                        plan.budget.memory_mib
-                    } else {
-                        10240
-                    }
-                ),
-                "-p",
-                "MemorySwapMax=0",
-            ])
-            .arg(bin)
-            .arg("worker")
-            .arg(input)
-            .arg(run)
-            .arg(kind)
-            .arg(i.to_string())
-            .status()?;
-        if !status.success() && matches!(kind, "kernel" | "certificate" | "piece-certificates") {
-            eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
-        }
-        ensure!(
-            status.success(),
-            "{kind} {i} failed ({status}), units {:?}",
-            plan.batches.get(i).map(|b| &b.units)
-        );
-        Ok(())
+    let job = |kind: &str, i: usize| {
+        scoped(
+            bin,
+            input,
+            run,
+            kind,
+            i,
+            if matches!(kind, "kernel" | "certificate" | "piece-certificates") {
+                plan.budget.memory_mib
+            } else {
+                10240
+            },
+        )
     };
     let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
     if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
@@ -619,24 +631,33 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     }
     job("final", plan.nodes.len() - 1)
 }
-pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {
+pub(crate) fn scope_directory() -> Result<PathBuf> {
     let cg = fs::read_to_string("/proc/self/cgroup")?;
     let group = cg
         .lines()
         .find_map(|l| l.strip_prefix("0::"))
         .ok_or_eyre("missing cgroup")?;
-    let dir = Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/'));
-    let limit = fs::read_to_string(dir.join("memory.max"))?;
+    Ok(Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/')))
+}
+pub(crate) fn check_scope(dir: &Path, mib: u64) -> Result<()> {
     ensure!(
-        limit.trim().parse::<u64>().is_ok_and(|n| n
-            <= if matches!(stage, "kernel" | "certificate" | "piece-certificates") {
-                load(run).map_or(0, |p| p.budget.memory_mib.saturating_mul(1 << 20))
-            } else {
-                10 << 30
-            })
+        fs::read_to_string(dir.join("memory.max"))?
+            .trim()
+            .parse::<u64>()?
+            <= mib.saturating_mul(1 << 20)
             && fs::read_to_string(dir.join("memory.swap.max"))?.trim() == "0",
-        "proof worker requires a swap-free scope within the stage budget"
+        "worker requires a swap-free scope within the stage budget"
     );
+    Ok(())
+}
+pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {
+    let dir = scope_directory()?;
+    let budget = if matches!(stage, "kernel" | "certificate" | "piece-certificates") {
+        load(run)?.budget.memory_mib
+    } else {
+        10240
+    };
+    check_scope(&dir, budget)?;
     let start = Instant::now();
     let created = worker(input, run, stage, i)?;
     let peak = fs::read_to_string(dir.join("memory.peak"))?

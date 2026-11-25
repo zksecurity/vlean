@@ -6,6 +6,7 @@ pub mod publication;
 pub mod recorded;
 mod select;
 pub mod tree;
+pub mod workflow;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
     estimate, estimate_plan, plan, plan_selected, records, Budget, Coverage, Mode, Record,
