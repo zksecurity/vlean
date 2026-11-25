@@ -471,7 +471,6 @@ fn nat_cut_planner(run: &Path, workers: usize) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     command
-        .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
         .arg("plan")
         .arg(crate_dir.join("../../tests/lean/NatArithmetic.ndjson"))
@@ -561,8 +560,17 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
                 "{label}, {count}"
             );
             if count > 1 {
+                // NatArithmetic can exceed a small cgroup when all eligible
+                // speculative cuts run together. Keep its real memory limit
+                // and require parallel recording. PhaseA exercises worker
+                // cuts even when NatArithmetic has to run its cuts inline.
+                let queue = if label == "nat" {
+                    "singleton_queue"
+                } else {
+                    "oversized_cut_queue"
+                };
                 assert!(
-                    times["oversized_cut_queue"]["used"].as_u64().unwrap() > 0,
+                    times[queue]["used"].as_u64().unwrap() > 0,
                     "{label}, {count}: {}",
                     String::from_utf8_lossy(&output.stderr)
                 );
