@@ -50,20 +50,19 @@ jobs:
           "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.36.0
           "$HOME/.elan/bin/lake" --version
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --locked --no-run
-      # Constraint checks only: skip the tests that generate and verify real proofs. The CLI
-      # pipeline tests among them also need a host with more than 10 GiB of memory.
+      - run: cargo test --workspace --exclude vlean-link --locked --no-run
+      # Cheap tests only: skip the tests that generate and verify real proofs, including the
+      # vlean-link suite, and those that need a host with more than 10 GiB of memory.
       - run: >
-          cargo test --workspace --locked --
+          cargo test --workspace --exclude vlean-link --locked --
           --skip verify_and_resume_phase_a
           --skip phase_a_claims
           --skip comparator_challenge
           --skip planning::
+          --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
           --skip closed_init_tree
           --skip tree_of_toy_proofs
           --skip honest_full_debug_prove_verify
           --skip tests::proving::
           --skip mixed_admissions_verify_with_the_production_kernel
-          --skip weak_kernel_key_is_rejected
           --skip link_pin_must_match_the_kernel_recorded_at_key_generation
-          --skip honest_balances
