@@ -1,0 +1,98 @@
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static pid_t planner;
+static const char *fault;
+static const char *markers;
+static int failed_writer;
+
+__attribute__((constructor)) static void configure(void) {
+    planner = getpid();
+    fault = getenv("VLEAN_CERTIFICATE_IO_FAULT");
+    markers = getenv("VLEAN_CERTIFICATE_IO_MARKERS");
+}
+
+static int marker(const char *name, int create) {
+    char path[4096];
+    if (snprintf(path, sizeof(path), "%s/%s", markers, name) >= sizeof(path))
+        abort();
+    if (!create)
+        return access(path, F_OK) == 0;
+    int fd = open(path, O_CREAT | O_WRONLY, 0600);
+    if (fd < 0)
+        abort();
+    close(fd);
+    return 1;
+}
+
+static void wait_for(const char *name) {
+    for (int i = 0; i < 5000; i++) {
+        if (marker(name, 0))
+            return;
+        usleep(1000);
+    }
+    abort();
+}
+
+int rename(const char *source, const char *dest) {
+    int (*real_rename)(const char *, const char *) = dlsym(RTLD_NEXT, "rename");
+    if (!fault || !markers || planner == getpid())
+        return real_rename(source, dest);
+    const char *job = strstr(dest, "/certificates/packing/");
+    size_t length = strlen(dest);
+    if (!job || length < 4 || strcmp(dest + length - 4, ".bin"))
+        return real_rename(source, dest);
+    job += strlen("/certificates/packing/");
+    if (!strcmp(fault, "stop") && !strncmp(job, "0/", 2)) {
+        int result = real_rename(source, dest);
+        if (!result) {
+            marker("staged", 1);
+            raise(SIGSTOP);
+        }
+        return result;
+    }
+    if (!strcmp(fault, "singleton-stop") && !strncmp(job, "singletons/0/", 13)) {
+        int result = real_rename(source, dest);
+        if (!result) {
+            marker("staged", 1);
+            raise(SIGSTOP);
+        }
+        return result;
+    }
+    if (strcmp(fault, "space"))
+        return real_rename(source, dest);
+
+    // Arrange for a second worker to have passed the write latch when the
+    // first worker's publication fails. Observe the actual latch notification.
+    if (!strncmp(job, "0/", 2)) {
+        wait_for("writer-ready");
+        failed_writer = 1;
+        errno = ENOSPC;
+        return -1;
+    }
+    if (marker("failure-latched", 0)) {
+        marker("late-write", 1);
+    } else {
+        marker("writer-ready", 1);
+        wait_for("failure-latched");
+        marker("in-flight-write", 1);
+    }
+    return real_rename(source, dest);
+}
+
+ssize_t write(int fd, const void *buffer, size_t length) {
+    ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
+    ssize_t result = real_write(fd, buffer, length);
+    if (failed_writer && result > 0 && length > 5 && !memcmp(buffer, "save ", 5)) {
+        failed_writer = 0;
+        marker("failure-latched", 1);
+    }
+    return result;
+}

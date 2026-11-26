@@ -218,6 +218,14 @@ fn try_on_planner_stack<T: Send>(run: impl FnOnce() -> T + Send) -> io::Result<T
     })
 }
 
+// Keep coordinator trace workers scoped so another process pool can fork
+// after packing and ordered replay.
+fn on_planner_pool<T: Send>(run: impl FnOnce() -> Result<T> + Send) -> Result<T> {
+    rayon::ThreadPoolBuilder::new()
+        .stack_size(PLANNER_STACK)
+        .build_scoped(|thread| thread.run(), |pool| pool.install(run))?
+}
+
 pub(crate) struct Source {
     cores: Vec<Words>,
     meta: Import,
@@ -733,12 +741,21 @@ fn replay_groups(
 
 type MeasuredBoundary = (Vec<Words>, Work);
 
+#[cfg(test)]
+thread_local! {
+    static REJECT_STAGED_BOUNDARY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn check_replay_imports(
     imports: &[Words],
     before: &HashSet<Words>,
     staged: Option<(&pipeline::Candidates, &Path)>,
 ) -> Result<()> {
-    if imports.iter().all(|core| before.contains(core)) {
+    let imports_available = imports.iter().all(|core| before.contains(core));
+    #[cfg(test)]
+    let imports_available =
+        imports_available && !(staged.is_some() && REJECT_STAGED_BOUNDARY.replace(false));
+    if imports_available {
         return Ok(());
     }
     if let Some((candidates, dir)) = staged {
@@ -1669,7 +1686,7 @@ fn select(
         Ok((plan, timings, singleton_jobs))
     };
     let (plan, mut timings, singleton_jobs) = if matches!(planning, Planning::Fork(_)) {
-        on_planner_stack(finish)?
+        on_planner_pool(finish)?
     } else {
         finish()?
     };

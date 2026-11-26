@@ -660,6 +660,84 @@ fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
 }
 
 #[test]
+fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let shim = tmp.0.join("certificate_io.so");
+    let compiler = Command::new("cc")
+        .args(["-shared", "-fPIC", "-o"])
+        .arg(&shim)
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/certificate_io.c"))
+        .arg("-ldl")
+        .output()?;
+    ensure!(
+        compiler.status.success(),
+        "certificate I/O fixture: {}",
+        String::from_utf8_lossy(&compiler.stderr)
+    );
+    let flags = ["--strict", "--rows", "65", "--chunk-rows", "45"];
+    let serial = tmp.0.join("serial");
+    let baseline = plan(&serial, 1, &flags)?;
+    let decoded = serde_json::from_reader(fs::File::open(serial.join("plan.json"))?)?;
+    let expected = certificate_bytes(&serial, &decoded)?;
+
+    for fault in ["space", "stop", "singleton-stop"] {
+        let run = tmp.0.join(fault);
+        let markers = tmp.0.join(format!("{fault}-markers"));
+        fs::create_dir(&markers)?;
+        let output = planner_output(
+            planner(&run, 2)
+                .args(flags)
+                .env("LD_PRELOAD", &shim)
+                .env("VLEAN_CERTIFICATE_IO_FAULT", fault)
+                .env("VLEAN_CERTIFICATE_IO_MARKERS", &markers),
+        )?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
+        ensure!(output.status.success(), "{fault}: {stderr}");
+        let timing = timing(&output.stderr)?;
+        assert_eq!(timing["packing_chunks"]["workers"], 2, "{stderr}");
+        assert_eq!(output.stdout, baseline.stdout);
+        for file in ["plan.json", "manifest.json"] {
+            assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
+        }
+        assert!(!run.join("certificates/packing").exists());
+        match fault {
+            "space" => {
+                assert!(markers.join("failure-latched").exists(), "{stderr}");
+                assert!(markers.join("in-flight-write").exists(), "{stderr}");
+                assert!(!markers.join("late-write").exists(), "{stderr}");
+                assert_eq!(
+                    stderr
+                        .matches("stopped saving planned certificates:")
+                        .count(),
+                    1
+                );
+                assert_eq!(timing["ordinary_certificates"]["kept"], 1);
+                assert_eq!(timing["singleton_certificates"]["worker_recordings"], 0);
+            }
+            "stop" => {
+                assert!(markers.join("staged").exists(), "{stderr}");
+                assert_eq!(timing["packing_chunks"]["coordinator_retries"], 1);
+                assert!(certificate_bytes(&run, &decoded)? == expected);
+            }
+            "singleton-stop" => {
+                assert!(markers.join("staged").exists(), "{stderr}");
+                assert!(
+                    stderr.contains("singleton certificate 0 unavailable"),
+                    "{stderr}"
+                );
+                assert_eq!(
+                    timing["singleton_certificates"]["coordinator_recordings"],
+                    0
+                );
+                assert_eq!(timing["ordinary_certificates"]["missing"], 1);
+            }
+            _ => unreachable!(),
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("run");

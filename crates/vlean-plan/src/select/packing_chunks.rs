@@ -1,7 +1,7 @@
 use super::{
     fork_workers::{wait_for_coordinator_threads, IndexedReply, ProcessPool},
-    measure_boundary, on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer,
-    RecordedBoundary, Source, Unit, WorkerLimit,
+    measure_boundary, on_planner_pool, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit,
+    WorkerLimit,
 };
 use crate::pipeline::{self, Candidates};
 use eyre::{ensure, eyre, Result};
@@ -97,34 +97,12 @@ fn pack_chunk(
     singletons: &HashMap<usize, MeasuredBoundary>,
     staging: Option<(&Candidates, &Path)>,
 ) -> Result<PackedChunk> {
-    pack_chunk_with(
-        units,
-        chunk,
-        budget,
-        source.map(|src| {
-            move |group: &[usize], phase: &mut PhaseTimer| {
-                measure_boundary(src, units, group, budget, phase)
-            }
-        }),
-        singletons,
-        staging,
-    )
-}
-
-fn pack_chunk_with(
-    units: &[Unit],
-    chunk: &Chunk<'_>,
-    budget: Budget,
-    record: Option<impl FnMut(&[usize], &mut PhaseTimer) -> Result<RecordedBoundary>>,
-    singletons: &HashMap<usize, MeasuredBoundary>,
-    staging: Option<(&Candidates, &Path)>,
-) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
     let mut measured = HashMap::new();
     let mut diagnostics = Vec::new();
     let groups = if chunk.oversized {
         Ok(vec![chunk.units.to_vec()])
-    } else if let Some(mut record) = record {
+    } else if let Some(source) = source {
         let mut probe = |group: &[usize], confirmed: usize| {
             let (boundary, padded, recorded) = if let [i] = group {
                 (
@@ -136,7 +114,7 @@ fn pack_chunk_with(
                     None,
                 )
             } else {
-                let replay = record(group, &mut phase)?;
+                let replay = measure_boundary(source, units, group, budget, &mut phase)?;
                 (
                     replay.measured,
                     Some(replay.padded),
@@ -442,7 +420,7 @@ pub(super) fn pack_selected(
         }
         let packed = match result {
             Some(packed) => packed,
-            None if limit.is_some() => on_planner_stack(|| {
+            None if limit.is_some() => on_planner_pool(|| {
                 pack_chunk(
                     units,
                     chunk,
@@ -649,87 +627,46 @@ mod tests {
 
     #[test]
     fn refill_and_bisection_bound_certificate_files() -> Result<()> {
-        use super::super::{check_replay_imports, replay_groups, Work};
+        use super::super::{plan_selected_in, records, Mode, Selection, REJECT_STAGED_BOUNDARY};
         use std::fs;
 
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let input = root.join("../../tests/lean/PhaseA.ndjson");
+        let coverage = records(&[root.join("tests/data/phase-a.ndjson")])?;
         let run = certificate_run_dir("certificate-bound")?;
-        let candidates = Candidates::new(&run)?;
-        let chunk_dir = candidates.chunk(0);
-        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let cert = Source::new(&input)?.emit(&[0], 1000)?;
-        let units: Vec<_> = (0..8)
-            .map(|index| Unit {
-                index,
-                entries: vec![],
-                cores: vec![[index as u32; 8]],
-                deps: vec![],
-                work: Work::new(4, 0),
-                reason: None,
-            })
-            .collect();
-        let selected: Vec<_> = (0..units.len()).collect();
-        let chunk = Chunk {
-            units: &selected,
-            oversized: false,
-        };
         let budget = Budget {
-            rows: 10,
-            memory_mib: 2048,
+            rows: 48,
+            memory_mib: 10240,
         };
-
         pipeline::CERTIFICATE_FILE_SAMPLES.with_borrow_mut(|samples| {
             *samples = Some((run.join("certificates"), Vec::new()));
         });
-        let packed = pack_chunk_with(
-            &units,
-            &chunk,
-            budget,
-            Some(|group: &[usize], _: &mut PhaseTimer| {
-                ensure!(group.len() < 5, "over memory budget");
-                Ok(RecordedBoundary {
-                    measured: (
-                        if group[0] == 0 { vec![[30; 8]] } else { vec![] },
-                        Work::new(2, 0),
-                    ),
-                    padded: 12,
-                    certificate: cert.clone(),
-                })
-            }),
-            &HashMap::new(),
-            Some((&candidates, &chunk_dir)),
-        )?;
-        assert_eq!(packed.groups, [vec![0, 1, 2, 3], vec![4, 5, 6, 7]]);
-        assert!(!packed.diagnostics.is_empty());
-
-        let mut measured: HashMap<_, _> = packed
-            .measured
-            .into_iter()
-            .map(|(group, (imports, _), _)| (group, imports))
-            .collect();
-        let mut before = HashSet::new();
-        let mut chosen = Vec::new();
-        replay_groups(packed.groups, |group| {
-            let exports = group.iter().flat_map(|&i| units[i].cores.iter().copied());
-            if let Some(imports) = measured.remove(group) {
-                let dir = chunk_dir.join(group[0].to_string());
-                assert!(dir.is_dir());
-                check_replay_imports(&imports, &before, Some((&candidates, &dir)))?;
-                candidates.publish(&dir, &pipeline::certificate_key(imports, exports.clone())?)?;
-            } else {
-                assert!(!chunk_dir.join("0").exists());
-                candidates.write(&pipeline::certificate_key([], exports.clone())?, &cert);
-            }
-            before.extend(exports);
-            chosen.push(group.to_vec());
-            Ok(())
-        })?;
+        REJECT_STAGED_BOUNDARY.set(true);
+        let selected = unsafe {
+            plan_selected_in(
+                &input,
+                &run,
+                &coverage,
+                budget,
+                Mode::Strict,
+                None,
+                &Selection::default(),
+                None,
+            )
+        };
         let (_, counts) = pipeline::CERTIFICATE_FILE_SAMPLES
             .with_borrow_mut(Option::take)
             .unwrap();
-        assert_eq!(chosen, [vec![0, 1], vec![2, 3], vec![4, 5, 6, 7]]);
-        // Observe the temporary certificate before every rename, including
-        // when replacing the two prefixes and when recording the split halves.
-        assert_eq!(counts, [1, 1, 2, 2, 2, 3]);
+        assert!(!REJECT_STAGED_BOUNDARY.replace(false));
+        let (plan, timings) = selected?;
+        assert_eq!(plan.batches.len(), 5);
+        let certs = timings.certificates.unwrap();
+        assert_eq!(certs.kept, 5);
+        assert_eq!(certs.missing, 0);
+        assert_eq!(fs::read_dir(run.join("certificates"))?.count(), 10);
+        // Replacing a refill prefix and discarding the rejected packed
+        // certificate both happen before recording its replacements.
+        assert_eq!(counts, [1, 1, 2, 2, 3, 4, 5]);
         fs::remove_dir_all(run)?;
         Ok(())
     }
