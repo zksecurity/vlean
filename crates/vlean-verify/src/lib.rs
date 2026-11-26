@@ -2,8 +2,8 @@
 mod publication;
 pub use publication::Publication;
 mod export;
-mod json;
-pub use export::Export;
+pub mod wire;
+pub use export::{DeclarationHash, DeclarationIndex, Export, ExportName};
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;
 use p3_field::PrimeField32;
@@ -99,10 +99,12 @@ fn check_opening<'a>(
         .axioms
         .iter()
         .map(|&w| {
-            allowed
-                .get(&digest(w)?)
-                .copied()
-                .ok_or_else(|| eyre::eyre!("axiom outside allowlist"))
+            allowed.get(&digest(w)?).copied().ok_or_else(|| {
+                eyre::eyre!(
+                    "axiom outside allowlist: {}",
+                    wire::Hex::from(h::from_u32s(w))
+                )
+            })
         })
         .collect::<Result<Vec<_>>>()?;
     let mut x = h::leaf(&h::core(&t.address, &t.info, &set));
@@ -357,7 +359,7 @@ mod tests {
         let mut valid: serde_json::Value = serde_json::from_str(row)?;
         let ctor = valid["inductive"]["ctors"][0].clone();
         for (field, reason) in [
-            ("name", "unlisted"),
+            ("name", "unknown name"),
             ("induct", "owner"),
             ("cidx", "index"),
             ("numParams", "parameters"),
@@ -438,3 +440,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod metadata_tests;

@@ -327,6 +327,9 @@ impl Recording {
                 let y = &tc.env.store.nats[n as usize];
                 let order = x.cmp(y);
                 let gap = if x < y { y - x } else { x - y };
+                if name == "sub" && !order.is_lt() {
+                    tc.check_nat_size(&gap)?;
+                }
                 let gap = tc.env.store.nat_lit(gap);
                 let ExprNode::NatLit(k) = tc.env.store.node(gap) else {
                     unreachable!()
@@ -408,6 +411,7 @@ impl Recording {
                 return Self::unsupported("Nat.add operands are not literals");
             };
             let value = &tc.env.store.nats[m as usize] + &tc.env.store.nats[n as usize];
+            tc.check_nat_size(&value)?;
             let sum = tc.env.store.nat_lit(value);
             let ExprNode::NatLit(k) = tc.env.store.node(sum) else {
                 unreachable!()

@@ -256,6 +256,28 @@ pub enum SlotRole {
     Imported,
     Admitted { rank: u64 },
 }
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameComponent {
+    Str(String),
+    Num(String),
+}
+
+impl NameComponent {
+    pub fn macro_scoped(&self, parent_scoped: bool) -> bool {
+        match self {
+            Self::Str(s) => s == "_hyg",
+            Self::Num(_) => parent_scoped,
+        }
+    }
+}
+
+pub fn name_has_macro_scopes(parts: &[NameComponent]) -> bool {
+    parts
+        .iter()
+        .fold(false, |scoped, part| part.macro_scoped(scoped))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Slot {
@@ -264,6 +286,8 @@ pub struct Slot {
     pub ty: Id,
     pub value: Option<Id>,
     pub name: Digest,
+    #[serde(default)]
+    pub name_components: Vec<NameComponent>,
     pub ax: Id,
     pub role: SlotRole,
 }

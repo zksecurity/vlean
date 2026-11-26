@@ -248,6 +248,7 @@ mod tests {
                 ty: 0,
                 value: None,
                 name: [0; 8],
+                name_components: vec![],
                 ax: 0,
                 role: SlotRole::Imported,
             };

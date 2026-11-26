@@ -22,6 +22,63 @@ mod singleton_workers;
 pub use singleton_workers::SingletonQueueStats;
 use singleton_workers::{recording_mib, CutReply, SingletonWorkers, WorkerFailure};
 
+#[derive(Debug)]
+pub(crate) struct BudgetLimit(pub(crate) String);
+impl std::fmt::Display for BudgetLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for BudgetLimit {}
+
+fn declaration_refusal(error: &eyre::Report) -> bool {
+    // Recording already checked this declaration. Only identified unsupported
+    // rules may fail again during emission; an emitter invariant aborts the run.
+    error.is::<BudgetLimit>()
+        || error.is::<UncoveredDeclaration>()
+        || error
+            .downcast_ref::<vlean_trace::tc::KernelError>()
+            .is_some_and(|e| e.refusal().uncovered())
+}
+
+// Preserve the serial distinction between expected refusals and internal errors
+// across the worker wire. Other failures use the transport's serial retry path.
+#[derive(Deserialize, Serialize)]
+enum WorkerRefusal {
+    Budget(String),
+    Uncovered(String),
+}
+
+impl WorkerRefusal {
+    fn from_report(error: eyre::Report) -> Result<Self> {
+        if error.is::<BudgetLimit>() {
+            Ok(Self::Budget(format!("{error:#}")))
+        } else if declaration_refusal(&error) {
+            Ok(Self::Uncovered(format!("{error:#}")))
+        } else {
+            Err(error)
+        }
+    }
+
+    fn into_report(self) -> eyre::Report {
+        match self {
+            Self::Budget(message) => BudgetLimit(message).into(),
+            Self::Uncovered(message) => UncoveredDeclaration(message).into(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct UncoveredDeclaration(String);
+
+impl std::fmt::Display for UncoveredDeclaration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for UncoveredDeclaration {}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
     pub rows: u64,
@@ -38,15 +95,21 @@ impl Budget {
     }
     pub(crate) fn check_padded(self, cells: u64) -> Result<()> {
         let reserve = Self::padded_mib(cells);
-        ensure!(reserve <= self.memory_mib,
-            "K trace has {cells} padded cells and needs an estimated {reserve} MiB within a {} MiB budget", self.memory_mib);
+        if reserve > self.memory_mib {
+            return Err(BudgetLimit(format!("K trace has {cells} padded cells and needs an estimated {reserve} MiB within a {} MiB budget", self.memory_mib)).into());
+        }
         Ok(())
     }
 
-    pub(crate) fn validate(self) -> Result<()> {
+    pub fn validate(self) -> Result<()> {
         ensure!(
             self.rows > 0 && self.memory_mib > 0,
             "invalid proving budget"
+        );
+        let minimum = Work::default().mib();
+        ensure!(
+            self.memory_mib >= minimum,
+            "minimum K memory budget is {minimum} MiB (1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each); split pieces use their measured padded cell counts"
         );
         let meminfo = std::fs::read_to_string("/proc/meminfo")?;
         let total_kib = meminfo
@@ -57,7 +120,9 @@ impl Budget {
             .parse::<u64>()?;
         ensure!(
             self.memory_mib <= total_kib / 1024,
-            "K budget exceeds machine memory"
+            "budget {} MiB exceeds machine memory {} MiB",
+            self.memory_mib,
+            total_kib / 1024
         );
         Ok(())
     }
@@ -218,6 +283,7 @@ fn try_on_planner_stack<T: Send>(run: impl FnOnce() -> T + Send) -> io::Result<T
 }
 
 pub(crate) struct Source {
+    present: HashSet<Words>,
     cores: Vec<Words>,
     meta: Import,
     env: Env,
@@ -234,31 +300,31 @@ impl Source {
         self.decls.len()
     }
     pub fn new(path: &Path) -> Result<Self> {
-        let read = || File::open(path).map(BufReader::new);
-        let mut s = Import::new();
-        s.read(read()?)?;
-        ensure!(
-            s.skipped.unresolved.is_empty(),
-            "unresolved declaration address in export: {:?}",
-            s.skipped.unresolved.first()
-        );
+        let (env, mut decls, mut s) =
+            env::load_with_import(BufReader::new(File::open(path)?)).map_err(eyre::Report::msg)?;
         let cores = (0..s.decls.len())
             .map(|i| h::to_u32s(&s.core(i as u32)))
             .collect();
         let mut meta = Import::new();
+        meta.skipped = std::mem::take(&mut s.skipped);
         meta.decls = std::mem::take(&mut s.decls);
         meta.names = std::mem::take(&mut s.names);
         meta.by_name = std::mem::take(&mut s.by_name);
         meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
         meta.blocks = std::mem::take(&mut s.blocks);
         drop(s);
-        let (env, decls) = env::load(read()?).map_err(eyre::Report::msg)?;
+        decls.retain(|d| {
+            members(d)
+                .iter()
+                .all(|c| meta.by_name.contains_key(&c.name))
+        });
         let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
         ensure!(
             env.consts.is_empty(),
             "expected export with empty initial environment"
         );
         Ok(Self {
+            present: HashSet::new(),
             next: 0,
             cores,
             meta,
@@ -315,6 +381,9 @@ impl Source {
                     .by_name
                     .get(&member.name)
                     .ok_or_eyre("unaddressed public member")?;
+                if self.present.contains(&self.cores[id as usize]) {
+                    continue;
+                }
                 ensure!(
                     actual.next() == Some(self.cores[id as usize]),
                     "export differs from whole admission units"
@@ -337,6 +406,13 @@ impl Source {
             .collect::<Result<Vec<_>>>()?;
         self.check_exports(&batch.indices, exports)
     }
+    pub fn use_initial(&mut self, manifest: &Manifest) -> Result<()> {
+        let mut arena = Arena::default();
+        arena.before(manifest)?;
+        self.present = arena.entries.keys().map(h::to_u32s).collect();
+        Ok(())
+    }
+
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
         // Keep the recorder entry frame identical across planner callers.
         // Emission is serial: it must not borrow the caller's Rayon pool
@@ -377,7 +453,31 @@ impl Source {
                 self.env.add(c.clone());
             }
         }
-        result.map_err(|(e, hit)| if hit { eyre!("over budget") } else { eyre!(e) })
+        let mut cert = result.map_err(|(e, hit)| {
+            if hit {
+                BudgetLimit(format!("recording exceeds {max_rows} rule rows")).into()
+            } else {
+                eyre!(e)
+            }
+        })?;
+        if !self.present.is_empty() {
+            let public = indices
+                .iter()
+                .flat_map(|&i| members(&self.decls[i]))
+                .map(|c| self.cores[self.meta.by_name[&c.name] as usize])
+                .collect::<Vec<_>>();
+            ensure!(
+                cert.boundary.is_none() && cert.exports.len() == public.len(),
+                "unexpected admission boundary"
+            );
+            cert.exports = cert
+                .exports
+                .into_iter()
+                .zip(public)
+                .filter_map(|(slot, core)| (!self.present.contains(&core)).then_some(slot))
+                .collect();
+        }
+        Ok(cert)
     }
 }
 
@@ -388,11 +488,10 @@ fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec
     let mut groups = Vec::new();
     for line in BufReader::new(File::open(path)?).lines() {
         let line = line?;
-        if line.trim().is_empty() {
+        let Some(row) = meta.decode_next(&line)? else {
             continue;
-        }
-        meta.line(&line)?;
-        let row = vlean_import::parse_line(&line)?;
+        };
+        meta.parsed_line(row.clone(), &line)?;
         let names = if let Some(d) = row.axiom {
             vec![d.name]
         } else if let Some(d) = row.def {
@@ -428,6 +527,35 @@ fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec
     units(&meta, &cores, &groups, records, budget)
 }
 
+fn unresolved_cycles(meta: &Import) -> HashMap<u32, u32> {
+    // The importer records the first unresolved edge for each skipped unit.
+    // Follow those edges, including references to individual block members.
+    let mut edges = HashMap::new();
+    let unresolved: HashMap<_, _> = meta.skipped.unresolved.iter().copied().collect();
+    for (members, _) in &meta.skipped.units {
+        if let Some(&dep) = unresolved.get(&members[0]).filter(|&&dep| dep != 0) {
+            edges.extend(members.iter().map(|&member| (member, dep)));
+        }
+    }
+    let mut visited = HashSet::new();
+    let mut cycles = HashMap::new();
+    for &(_, start) in &meta.skipped.unresolved {
+        let mut path = Vec::new();
+        let mut at = start;
+        while let Some(&next) = edges.get(&at) {
+            if !visited.insert(at) {
+                if let Some(i) = path.iter().position(|&member| member == at) {
+                    cycles.extend(path[i..].iter().map(|&member| (member, at)));
+                }
+                break;
+            }
+            path.push(at);
+            at = next;
+        }
+    }
+    cycles
+}
+
 fn importer_entry(meta: &Import, i: usize) -> Entry {
     let d = &meta.decls[i];
     let mut axioms = meta.axiom_sets[d.axioms as usize]
@@ -441,38 +569,6 @@ fn importer_entry(meta: &Import, i: usize) -> Entry {
         info: h::to_u32s(&d.info),
         axioms,
     }
-}
-
-pub(super) fn recorded_entries(
-    input: &Path,
-    index: usize,
-    checked: &vlean_refcheck::CheckedBatch,
-) -> Result<(Vec<(Entry, String)>, Entry)> {
-    let s = Source::new(input)?;
-    s.check_exports(&[index], checked.exports.iter().map(core))?;
-    let lookup: HashMap<_, _> = s
-        .cores
-        .iter()
-        .enumerate()
-        .map(|(i, &core)| (core, i))
-        .collect();
-    let resolve = |c: &vlean_refcheck::Core| -> Result<Entry> {
-        let i = *lookup
-            .get(&core(c))
-            .ok_or_eyre("recorded declaration absent from importer")?;
-        let e = importer_entry(&s.meta, i);
-        ensure!(
-            e.payload()?.map(|x| h::to_u32s(&x)) == [c.address, c.info, c.axioms],
-            "importer triple mismatch"
-        );
-        Ok(e)
-    };
-    let assumptions = checked
-        .imports
-        .iter()
-        .map(|c| Ok((resolve(c)?, "recorded declaration import".into())))
-        .collect::<Result<_>>()?;
-    Ok((assumptions, resolve(&checked.exports[0])?))
 }
 
 fn units(
@@ -515,25 +611,35 @@ fn units(
         for id in &ids {
             deps.remove(id);
         }
-        let rec = records.get(
-            &entries[0].name,
-            index,
-            counts.get(&entries[0].name) == Some(&1),
+        let name = &entries[0].name;
+        let rec = records
+            .get(name, index, counts.get(name) == Some(&1))
+            .ok_or_else(|| eyre!("missing measurement for unit {index} {name:?}"))?;
+        ensure!(
+            rec.members.iter().eq(entries.iter().map(|x| &x.name)),
+            "measurement members differ for unit {index} {name:?}"
         );
-        let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
-        let expressions = rec
-            .and_then(|r| r.store_rows.as_ref())
-            .map(|s| s.expressions);
+        let rows = rec.rule_rows.unwrap_or(0);
+        let expressions = rec.store_rows.as_ref().map(|s| s.expressions);
+        if rec.class == "ok" {
+            ensure!(rows > 0, "missing row count for unit {index} {name:?}");
+            ensure!(
+                expressions.is_some(),
+                "missing store row count for unit {index} {name:?}"
+            );
+        }
         let work = Work::new(rows, expressions.unwrap_or(0));
-        let reason = match rec {
-            None => Some("uncovered".into()),
-            Some(r) if r.members.iter().ne(entries.iter().map(|x| &x.name)) => {
-                Some("measurement members differ".into())
-            }
-            Some(r) if r.class != "ok" => Some(r.class.clone()),
-            _ if rows == 0 => Some("missing row count".into()),
-            _ if expressions.is_none() => Some("missing store row count".into()),
-            _ if !work.fits(budget) => Some("over budget".into()),
+        let reason = match rec.class.as_str() {
+            class if class != "ok" => Some(class.into()),
+            _ if work.rows > budget.rows => Some(format!(
+                "row budget exceeded: {} > {}",
+                work.rows, budget.rows
+            )),
+            _ if work.mib() > budget.memory_mib => Some(format!(
+                "memory budget exceeded: {} > {} MiB",
+                work.mib(),
+                budget.memory_mib
+            )),
             _ => None,
         };
         units.push(Unit {
@@ -638,7 +744,7 @@ fn pack(
                         continue;
                     }
                     Err(error) => {
-                        if batch.len() == 1 {
+                        if batch.len() == 1 || !declaration_refusal(&error) {
                             return Err(error);
                         }
                         // Try one shorter prefix before giving up the available space.
@@ -660,6 +766,7 @@ fn pack(
                         if shorter > split {
                             match probe(&batch[..shorter], confirmed) {
                                 Ok(_) => split = shorter,
+                                Err(err) if !declaration_refusal(&err) => return Err(err),
                                 Err(err) => report(format!(
                                     "rejected shorter trial of {shorter} units: {err:#}"
                                 )),
@@ -718,7 +825,7 @@ fn replay_groups(
     groups.reverse();
     while let Some(mut group) = groups.pop() {
         if let Err(err) = visit(&group) {
-            if group.len() == 1 {
+            if group.len() == 1 || !declaration_refusal(&err) {
                 return Err(err);
             }
             eprintln!("bisecting {} units: {err:#}", group.len());
@@ -766,7 +873,16 @@ fn measure_boundary(
         cert.rules.len() as u64,
         cert.stores.expressions.rows.len() as u64,
     );
-    ensure!(work.fits(budget), "over budget");
+    if !work.fits(budget) {
+        return Err(BudgetLimit(format!(
+            "certificate needs {} rows and {} MiB; budget {} rows and {} MiB",
+            work.rows,
+            work.mib(),
+            budget.rows,
+            budget.memory_mib
+        ))
+        .into());
+    }
     let padded = source.costs(phase).measure(&cert)?.padded_cells;
     budget.check_padded(padded)?;
     Ok(((checked.imports.iter().map(core).collect(), work), padded))
@@ -788,6 +904,8 @@ pub struct Selection {
     pub chunk_rows: Option<u64>,
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
+    pub isolated: HashSet<usize>,
+    pub failed: HashMap<usize, String>,
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
@@ -833,6 +951,84 @@ pub struct PlanTimings {
     pub cut_queue: CutQueueStats,
     /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
+}
+
+impl PlanTimings {
+    pub fn report_to_stderr(&self, save_elapsed: Duration) {
+        let assembly = self.assembly + save_elapsed;
+        let queue = &self.singleton_queue;
+        let cuts = &self.cut_queue;
+        eprintln!(
+            "{}",
+            serde_json::json!({
+                "event": "plan_timing",
+                "seconds": {
+                    "export_load": self.export_load.as_secs_f64(),
+                    "singleton_recording": self.singleton_recording.as_secs_f64(),
+                    "singleton_worker_startup": self.singleton_worker_startup.as_secs_f64(),
+                    "cost_model_setup": self.cost_model_setup.as_secs_f64(),
+                    "packing": self.packing.as_secs_f64(),
+                    "oversized_cuts": self.oversized_cuts.as_secs_f64(),
+                    "assembly": assembly.as_secs_f64(),
+                },
+                "worker_seconds": {
+                    "singleton_recording": queue.usage.cpu.as_secs_f64(),
+                    "oversized_cuts": cuts.usage.cpu.as_secs_f64(),
+                },
+                "worker_elapsed_seconds": {
+                    "singleton_recording": self.singleton_worker_recording.as_secs_f64(),
+                    "oversized_cuts": cuts.recording.as_secs_f64(),
+                },
+                "packing_chunks": {
+                    "workers": self.packing_workers,
+                    "coordinator_retries": self.packing_coordinator_retries,
+                    "ordered_replay_seconds": self.ordered_replay.as_secs_f64(),
+                    "chunks": self.packing_chunks.iter().map(|chunk| serde_json::json!({
+                        "units": chunk.units,
+                        "singleton_rows": chunk.singleton_rows,
+                        "pre_replay_batches": chunk.batches,
+                        "seconds": chunk.elapsed.as_secs_f64(),
+                    })).collect::<Vec<_>>(),
+                    "replay_rerecordings": self.replay_rerecordings,
+                },
+                "oversized_cut_queue": {
+                    "dispatched": cuts.dispatched,
+                    "distant_dispatched": cuts.distant_dispatched,
+                    "used": cuts.used,
+                    "discarded": cuts.discarded,
+                    "discarded_faults": cuts.discarded_faults,
+                    "cancelled": cuts.cancelled,
+                    "max_in_flight": cuts.max_in_flight,
+                    "serial_retries": cuts.serial_retries,
+                    "busy_seconds": cuts.busy.as_secs_f64(),
+                    "cuts": cuts.cuts.iter().map(|cut| serde_json::json!({
+                        "unit": cut.unit,
+                        "seconds": cut.elapsed.as_secs_f64(),
+                        "worker": cut.worker,
+                        "terminal_used": cut.used,
+                    })).collect::<Vec<_>>(),
+                },
+                "singleton_queue": {
+                    "workers": queue.workers,
+                    "dispatched": queue.dispatched,
+                    "collected": queue.collected,
+                    "used": queue.used,
+                    "discarded": queue.discarded,
+                    "discarded_faults": queue.discarded_faults,
+                    "cancelled": queue.cancelled,
+                    "max_in_flight": queue.max_in_flight,
+                    "coordinator_recordings": queue.coordinator_recordings,
+                    "serial_retries": queue.serial_retries,
+                    "busy_seconds": queue.busy.as_secs_f64(),
+                    "wall_seconds": queue.wall.as_secs_f64(),
+                    "lookahead_idle_seconds": queue.lookahead_idle.as_secs_f64(),
+                    "prefix_seconds": queue.prefix_time.as_secs_f64(),
+                    "minor_faults": queue.usage.minor_faults,
+                    "major_faults": queue.usage.major_faults,
+                },
+            })
+        );
+    }
 }
 
 pub fn plan_selected_timed(
@@ -917,6 +1113,35 @@ pub struct WorkerLimit {
 }
 
 impl WorkerLimit {
+    /// Read the scoped planning worker's requested parallelism.
+    pub fn from_env() -> Result<Self> {
+        let requested = match std::env::var("VLEAN_PLAN_WORKERS") {
+            Ok(value) => value
+                .parse::<std::num::NonZeroUsize>()
+                .map_err(|_| eyre!("VLEAN_PLAN_WORKERS must be a positive integer"))?
+                .get(),
+            Err(std::env::VarError::NotPresent) => {
+                std::thread::available_parallelism().map_or(1, |count| count.get())
+            }
+            Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
+        };
+        Ok(Self { requested })
+    }
+
+    /// The fork supervisor itself needs room for stack frames outside recording.
+    pub fn supervisor_stack_is_usable(self) -> bool {
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        let usable = (unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) }) == 0
+            && limit.rlim_cur >= 1 << 20;
+        if !usable {
+            self.report(1, "insufficient main-thread stack for the fork supervisor");
+        }
+        usable
+    }
+
     fn bounded_count(self, jobs: usize, reserve: Option<u64>, job_reason: &str) -> (usize, String) {
         let count = jobs.min(self.requested);
         if count <= 1 {
@@ -1132,6 +1357,9 @@ fn select(
     }
     let basecores = a.entries.keys().map(h::to_u32s).collect::<HashSet<_>>();
     drop(a);
+    if let Some(src) = &mut source {
+        src.present = basecores.clone();
+    }
     let names_by_core: HashMap<_, _> = units
         .iter()
         .flat_map(|u| {
@@ -1141,22 +1369,35 @@ fn select(
                 .zip(u.entries.iter().map(|e| e.name.clone()))
         })
         .collect();
-    let report_missing = |imports: &[Words], available: &HashSet<Words>| {
-        if !selection.names.is_empty() {
-            let missing = imports
-                .iter()
-                .filter(|c| !available.contains(*c))
-                .filter_map(|c| names_by_core.get(c))
-                .collect::<BTreeSet<_>>();
-            if !missing.is_empty() {
-                eprintln!(
-                    "missing selected prerequisites {}",
-                    serde_json::to_string(&missing)?
-                );
-            }
-        }
-        Ok::<_, eyre::Report>(())
+    let missing_dependency = |imports: &[Words], available: &HashSet<Words>| {
+        imports.iter().find(|c| !available.contains(*c)).map(|c| {
+            format!(
+                "dependency: {}",
+                names_by_core
+                    .get(c)
+                    .cloned()
+                    .unwrap_or_else(|| format!("{c:?}"))
+            )
+        })
     };
+    let mut inventory = Inventory::default();
+    if let Some(src) = &source {
+        let cycles = unresolved_cycles(&src.meta);
+        for (names, reason) in &src.meta.skipped.units {
+            let members: Vec<_> = names.iter().map(|n| src.meta.name_string(*n)).collect();
+            inventory.excluded.push(Exclusion {
+                unit: members[0].clone(),
+                members,
+                reason: match cycles.get(&names[0]) {
+                    Some(member) => format!(
+                        "cyclic declaration address at {:?}",
+                        src.meta.name_string(*member)
+                    ),
+                    _ => reason.clone(),
+                },
+            });
+        }
+    }
     let mut available = basecores.clone();
     let mut excluded = Vec::new();
     let mut assumptions = Vec::new();
@@ -1193,6 +1434,7 @@ fn select(
             }
             let u = &units[i];
             if u.cores.iter().all(|c| basecores.contains(c)) {
+                inventory.skipped.push(u.entries[0].name.clone());
                 continue;
             }
             let outside = selection.first.is_some_and(|n| selected.len() >= n)
@@ -1201,18 +1443,21 @@ fn select(
             let may_split = source
                 .as_ref()
                 .is_some_and(|src| cut_jobs::may_split(u, src));
-            let mut reason = u
-                .reason
-                .clone()
-                .filter(|r| !(may_split && cut_jobs::can_retry(r, selection)))
-                .or_else(|| outside.then(|| "outside selection".into()))
-                .or_else(|| {
-                    (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
-                        .then(|| "dependency".into())
-                });
-            if !outside && reason.as_deref() == Some("dependency") {
-                report_missing(&u.deps, &available)?;
-            }
+            let mut reason =
+                u.reason
+                    .clone()
+                    .filter(|r| !(may_split && cut_jobs::can_retry(r, selection)))
+                    .or_else(|| {
+                        selection.failed.get(&u.index).map(|reason| {
+                            format!("reproducible singleton K proof failure: {reason}")
+                        })
+                    })
+                    .or_else(|| outside.then(|| "outside selection".into()))
+                    .or_else(|| {
+                        (mode == Mode::Strict)
+                            .then(|| missing_dependency(&u.deps, &available))
+                            .flatten()
+                    });
             if reason.is_none() {
                 if let Some(src) = &mut source {
                     let measured = measure_elapsed(&mut singleton_recording, |phase| {
@@ -1228,7 +1473,7 @@ fn select(
                         Ok::<_, eyre::Report>(checked_boundary(src, &units, &[i], budget, phase))
                     })?;
                     let measured = measured.or_else(|error| {
-                        if !may_split || !cut_jobs::needs_cut(&error.to_string()) {
+                        if !may_split || !error.is::<BudgetLimit>() {
                             return Err(error);
                         }
                         measure_elapsed(&mut oversized_cuts, |phase| {
@@ -1238,7 +1483,7 @@ fn select(
                                 let replied = pool.cut(i, &units, &available).and_then(|reply| {
                                     Ok(match reply {
                                         Some(CutReply::MissingImports(boundary)) => Some(Ok(boundary)),
-                                        Some(CutReply::Rejected(error)) => Some(Err(eyre::Report::msg(error))),
+                                        Some(CutReply::Rejected(error)) => Some(Err(error.into_report())),
                                         Some(CutReply::Finished(boundary, pieces)) => {
                                             let pieces = cut_jobs::checked_pieces(src, u, budget, pieces)?;
                                             splits.insert(u.index, pieces);
@@ -1286,8 +1531,7 @@ fn select(
                     });
                     match measured {
                         Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
-                            report_missing(&imports, &available)?;
-                            reason = Some("dependency".into());
+                            reason = missing_dependency(&imports, &available);
                         }
                         Ok((imports, work)) => {
                             let u = &mut units[i];
@@ -1297,12 +1541,24 @@ fn select(
                             u.work = work;
                             singletons.insert(i, (imports, work));
                         }
-                        Err(e) => reason = Some(format!("certificate: {e}")),
+                        Err(e) if declaration_refusal(&e) => {
+                            reason = Some(format!("certificate: {e:#}"))
+                        }
+                        Err(e) => {
+                            return Err(e).wrap_err_with(|| {
+                                format!("planning declaration {:?}", u.entries[0].name)
+                            })
+                        }
                     }
                 }
             }
             let u = &units[i];
             if let Some(reason) = reason {
+                inventory.excluded.push(Exclusion {
+                    unit: u.entries[0].name.clone(),
+                    members: u.entries.iter().map(|e| e.name.clone()).collect(),
+                    reason: reason.clone(),
+                });
                 for (e, c) in u.entries.iter().zip(&u.cores) {
                     if basecores.contains(c) {
                         continue;
@@ -1319,6 +1575,7 @@ fn select(
                     }
                 }
             } else {
+                inventory.covered.push(u.entries[0].name.clone());
                 selected.push(i);
                 available.extend(&u.cores);
             }
@@ -1359,14 +1616,18 @@ fn select(
     let chunk_rows = selection
         .chunk_rows
         .unwrap_or_else(|| budget.rows.saturating_mul(11));
-    let (chunks, used_chunk_limit) = packing_chunks::chunks(&selected, &units, chunk_rows, |i| {
-        splits.contains_key(&units[i].index)
-    });
+    let (chunks, used_chunk_limit) = packing_chunks::chunks(
+        &selected,
+        &units,
+        chunk_rows,
+        |i| splits.contains_key(&units[i].index),
+        |i| source.is_some() && selection.isolated.contains(&units[i].index),
+    );
     let packing_limit = match planning {
         Planning::Fork(limit) => Some(limit),
         _ => None,
     };
-    let mut replay_base = basecores;
+    let mut replay_base = basecores.clone();
     for (entry, _) in &assumptions {
         replay_base.insert(h::to_u32s(&entry.core()?));
     }
@@ -1438,7 +1699,9 @@ fn select(
                     .collect(),
                 entries: g
                     .iter()
-                    .flat_map(|&i| units[i].entries.iter().cloned())
+                    .flat_map(|&i| units[i].cores.iter().zip(&units[i].entries))
+                    .filter(|(core, _)| !basecores.contains(*core))
+                    .map(|(_, entry)| entry.clone())
                     .collect(),
                 imports,
                 rows: work.rows,
@@ -1461,8 +1724,9 @@ fn select(
                 });
             }
         }
-        let logical = assemble(budget, base, retained, excluded, chosen, vec![])
+        let mut logical = assemble(budget, base, retained, excluded, chosen, vec![])
             .wrap_err("place ordered batches")?;
+        logical.inventory = inventory;
         let mut plan =
             crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))?;
         plan.chunk_rows = used_chunk_limit.then_some(chunk_rows);
@@ -1497,6 +1761,22 @@ fn select(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn internal_replay_failure_aborts_without_bisecting() {
+        let mut calls = 0;
+        let err = replay_groups(vec![vec![1, 2, 3]], |_| {
+            calls += 1;
+            eyre::bail!("reassembled declaration changed its triple")
+        })
+        .unwrap_err();
+        assert!(!declaration_refusal(&err));
+        let emitter_error = eyre!(vlean_trace::tc::KernelError::operational(
+            "missing source parameter scope".into()
+        ));
+        assert!(!declaration_refusal(&emitter_error));
+        assert_eq!(calls, 1);
+    }
+
     #[test]
     fn memory_budget_covers_observed_padding_residual() {
         let budget = Budget {
@@ -1595,7 +1875,7 @@ mod tests {
                 let work = Work::new(2, if group.len() >= 5 { 16000 } else { 0 });
                 if !work.fits(budget) {
                     rejected += 1;
-                    eyre::bail!("over memory budget");
+                    return Err(BudgetLimit("over memory budget".into()).into());
                 }
                 Ok(work)
             }),
@@ -1630,7 +1910,7 @@ mod tests {
             Some(&mut |group, _| {
                 if group == [0, 1, 2] {
                     failed += 1;
-                    eyre::bail!("invalid packed input");
+                    return Err(BudgetLimit("packed row cap".into()).into());
                 }
                 Ok(Work::new(7, 0))
             }),
@@ -1648,10 +1928,9 @@ mod tests {
         replay_groups(vec![vec![4, 0, 3, 1], vec![2, 5, 6]], |group| {
             // Units 4 and 0 fit individually but fail together. The second
             // half imports 0, and the neighbouring group imports 1.
-            ensure!(
-                !(group.contains(&4) && group.contains(&0)),
-                "packed replay failed"
-            );
+            if group.contains(&4) && group.contains(&0) {
+                return Err(BudgetLimit("packed replay over budget".into()).into());
+            }
             if group[0] == 3 {
                 assert!(available.contains(&0));
             }
@@ -1710,27 +1989,36 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn records_without_store_rows_are_not_guessed() -> Result<()> {
+    fn invalid_measurements_abort_selection() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let src = dir.join("../../tests/lean/PhaseA.ndjson");
-        let mut r = records(&[dir.join("tests/data/phase-a.ndjson")])?;
-        r.insert(Record {
-            index: None,
-            name: "baseProof".into(),
-            members: vec!["baseProof".into()],
-            class: "ok".into(),
-            rule_rows: Some(5),
-            store_rows: None,
-        });
         let budget = Budget {
             rows: 80,
             memory_mib: 2048,
         };
-        let strict = plan(&src, &r, budget, Mode::Strict, None)?;
-        assert!(strict
-            .excluded
-            .iter()
-            .any(|e| e.name == "baseProof" && e.reason == "missing store row count"));
+        for reason in [
+            "missing measurement",
+            "measurement members differ",
+            "missing row count",
+            "missing store row count",
+        ] {
+            let mut coverage = records(&[dir.join("tests/data/phase-a.ndjson")])?;
+            let unit = coverage.units.get_mut("baseProof").unwrap();
+            let record = unit.get_mut(&None).unwrap();
+            match reason {
+                "measurement members differ" => record.members.clear(),
+                "missing row count" => record.rule_rows = None,
+                "missing store row count" => record.store_rows = None,
+                _ => unit.clear(),
+            }
+            let error = plan(&src, &coverage, budget, Mode::Strict, None)
+                .err()
+                .unwrap();
+            assert!(
+                error.to_string().contains(reason) && error.to_string().contains("baseProof"),
+                "{error}"
+            );
+        }
         Ok(())
     }
     #[test]
@@ -1747,7 +2035,7 @@ mod tests {
         assert!(strict
             .excluded
             .iter()
-            .any(|e| e.name == "useAxiom" && e.reason == "dependency"));
+            .any(|e| e.name == "useAxiom" && e.reason.starts_with("dependency: ")));
         assert!(strict.assumed.is_empty());
         let assumed = plan(&src, &r, budget, Mode::Assume, None)?;
         assert_eq!(assumed.assumed.len(), 1);

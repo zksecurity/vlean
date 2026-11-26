@@ -28,7 +28,7 @@ pub(crate) fn imports_air() -> Spec {
     let empty_header = hash::header(tag::IMPORTS, &[0]).unwrap();
     // When empty is set, remaining is zero, so this correction is constant.
     let correction = hash::to_u32s(&std::array::from_fn(|i| empty_digest[i] - empty_header[i]));
-    let initial = crate::air::header(tag::IMPORTS, &[remaining.clone()]);
+    let initial = crate::air::header(tag::IMPORTS, std::slice::from_ref(&remaining));
     for i in 0..8 {
         let start = initial[i].clone() + empty.clone().scale(correction[i]);
         s.eq_at(Row::First, c(1), prev[i].clone(), start);

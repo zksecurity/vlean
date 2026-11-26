@@ -22,6 +22,11 @@ equal to it. The kernel's caches, including its success cache, are never treated
 `certificate.rs` turns recorded events into certificates, and `fragment.rs` reports kernel
 operations outside the base catalogue.
 
+The loader sizes some tables by the greatest export ID, so a sufficiently sparse ID can cause
+allocation failure. The loader handles names and universe levels iteratively. The checker runs in
+`vlean`'s producer commands on a 128 MiB stack. Genuine lean4export output for Init is far from the
+allocation limit.
+
 ## Deviations
 
 - Objects are hash-consed into arenas and identified by `u32`; structural equality (`operator==`)
@@ -29,8 +34,8 @@ operations outside the base catalogue.
 - Universe parameters are kept as name indices from the export. `normalize` sorts parameters by
   name index instead of by `name` order; the results of `is_equivalent` and `is_geq` do not depend
   on which total order is used.
-- Metavariables do not exist (the export has none). Definitions that are not `safe` are skipped
-  at load.
+- Metavariables do not exist (the export has none). The loader skips definitions whose safety is not `safe`,
+  unsafe axioms and opaques, and whole unsafe inductive blocks.
 - The export lists the four quotient constants as separate records; `add_quot` builds them in one
   step. Each record must have the name, universe parameter names (`u`, and `v` for `Quot.lift`)
   and exactly the type that `add_quot` builds, after `check_eq_type`; `Quot` also requires the
@@ -38,9 +43,8 @@ operations outside the base catalogue.
   in dependency order (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind`, after `Eq`), which is the
   order Lean exports them in. Quotient reduction is enabled only while all four names hold
   quotient constants of their kinds, and a failed quotient record is not added.
-- `mdata` nodes are erased at load. The loader records which constants have `mdata` in their
-  exported type; the fixed-type comparisons for `Eq`, `Eq.refl` and the quotient constants reject
-  those, as the kernel's expression equality would.
+- The loader validates metadata positions before erasure under the shared export rule in
+  `docs/hashing.md` section 4.
 - The type checker's caches live for one declaration, as in C++, and every term built while checking
   a declaration is discarded afterwards (`Store::rollback`).
 - `Options::unfold_theorems = false` makes theorems opaque (vlean's decision 6); the official kernel

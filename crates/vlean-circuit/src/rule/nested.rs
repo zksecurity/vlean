@@ -76,12 +76,44 @@ impl Rule<'_> {
         let root = self.s.digest("root");
         self.need(
             Bus::BlockType,
-            root.into_iter()
-                .chain([u.clone(), np.clone(), count, i, ind.clone()]),
+            root.clone().into_iter().chain([
+                u.clone(),
+                np.clone(),
+                count.clone(),
+                i.clone(),
+                ind.clone(),
+            ]),
         );
         let source = if ctor {
             let ctor = self.n("k");
-            self.need(Bus::CtorOf, [ctor.clone(), ind.clone(), self.n("j")]);
+            let j = self.n("j");
+            self.need(Bus::CtorOf, [ctor.clone(), ind.clone(), j.clone()]);
+            let parent = slot(&mut self.s, &self.g, ind.clone()).name;
+            let name = slot(&mut self.s, &self.g, ctor.clone()).name;
+            self.need(
+                Bus::NestedNameChild,
+                parent.clone().into_iter().chain(name.clone()),
+            );
+            let spec = self.s.digest("selected-spec");
+            let n = self.s.input("ctor-count");
+            self.s.range(&self.g, n.clone());
+            self.lt(j.clone(), n.clone());
+            self.need(
+                Bus::NestedSelectedSpec,
+                parent
+                    .into_iter()
+                    .chain([n.clone(), j, n])
+                    .chain(name)
+                    .chain(spec.clone()),
+            );
+            self.lt(i.clone(), count.clone());
+            self.need(
+                Bus::NestedSelectedBlock,
+                [u.clone(), np.clone(), count.clone(), i, count]
+                    .into_iter()
+                    .chain(spec)
+                    .chain(root),
+            );
             ctor
         } else {
             ind.clone()

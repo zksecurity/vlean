@@ -5,7 +5,7 @@ use super::fork_workers::{
 };
 use super::{
     checked_boundary, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Words, Work,
-    WorkerLimit,
+    WorkerLimit, WorkerRefusal,
 };
 use eyre::{ensure, eyre, Result};
 use serde::{Deserialize, Serialize};
@@ -29,12 +29,19 @@ impl std::error::Error for WorkerFailure {}
 const WORKER_FLOOR_MIB: u64 = 256;
 const LOOKAHEAD_PER_WORKER: usize = 4;
 
-type Outcome<T> = std::result::Result<T, String>;
+type Outcome<T> = std::result::Result<T, WorkerRefusal>;
+
+fn worker_outcome<T>(result: Result<T>) -> Result<Outcome<T>> {
+    match result {
+        Ok(value) => Ok(Ok(value)),
+        Err(error) => Ok(Err(WorkerRefusal::from_report(error)?)),
+    }
+}
 
 pub(super) enum CutReply {
     MissingImports(MeasuredBoundary),
     Finished(MeasuredBoundary, Vec<CutPiece>),
-    Rejected(String),
+    Rejected(WorkerRefusal),
 }
 
 #[derive(Deserialize, Serialize)]
@@ -52,7 +59,7 @@ struct Reply {
 enum ReplyResult {
     Recorded(Outcome<MeasuredBoundary>),
     Prepared(MeasuredBoundary),
-    CutRejected(String),
+    CutRejected(WorkerRefusal),
     Cut(Outcome<Vec<CutPiece>>),
 }
 
@@ -184,6 +191,7 @@ impl SingletonWorkers {
                 unit.reason
                     .as_deref()
                     .is_none_or(|reason| can_cut[*index] && cut_jobs::can_retry(reason, selection))
+                    && !selection.failed.contains_key(&unit.index)
                     && unit.cores.iter().any(|core| !base.contains(core))
                     && (selection.names.is_empty()
                         || unit
@@ -234,15 +242,14 @@ impl SingletonWorkers {
             let usage = WorkerUsage::read();
             let prefix_time = source.prefix_time;
             let result = match SelectionJob::from_id(id) {
-                SelectionJob::Record(_) => ReplyResult::Recorded(
-                    checked_boundary(source, units, &[index], budget, &mut phase)
-                        .map_err(|e| e.to_string()),
-                ),
+                SelectionJob::Record(_) => ReplyResult::Recorded(worker_outcome(
+                    checked_boundary(source, units, &[index], budget, &mut phase),
+                )?),
                 SelectionJob::Cut(_) => {
                     unsafe { libc::prctl(libc::PR_SET_NAME, c"vlean-cut".as_ptr()) };
                     let unit = &units[index];
                     let result = match PreparedCut::record(source, unit, record_limit) {
-                        Err(error) => ReplyResult::CutRejected(error.to_string()),
+                        Err(error) => ReplyResult::CutRejected(WorkerRefusal::from_report(error)?),
                         Ok(prepared) => {
                             send(
                                 socket,
@@ -254,12 +261,11 @@ impl SingletonWorkers {
                                     result: ReplyResult::Prepared(prepared.boundary.clone()),
                                 },
                             )?;
-                            ReplyResult::Cut(
+                            ReplyResult::Cut(worker_outcome(
                                 prepared
                                     .split(source, unit, budget, &mut phase)
-                                    .map(|pieces| pieces.into_iter().map(CutPiece::from).collect())
-                                    .map_err(|e| e.to_string()),
-                            )
+                                    .map(|pieces| pieces.into_iter().map(CutPiece::from).collect()),
+                            )?)
                         }
                     };
                     unsafe { libc::prctl(libc::PR_SET_NAME, c"vlean-selection".as_ptr()) };
@@ -412,7 +418,7 @@ impl SingletonWorkers {
         match result {
             Ok(Some(ReplyResult::Recorded(result))) => {
                 self.stats.used += 1;
-                Ok(Some(result.map_err(eyre::Report::msg)))
+                Ok(Some(result.map_err(WorkerRefusal::into_report)))
             }
             Ok(None) => {
                 self.stats.coordinator_recordings += 1;
@@ -566,8 +572,9 @@ impl SingletonWorkers {
         }
         if !cut
             && self.can_cut[index]
-            && matches!(&result,
-                Ok(ReplyResult::Recorded(Err(e))) if cut_jobs::needs_cut(e)
+            && matches!(
+                &result,
+                Ok(ReplyResult::Recorded(Err(WorkerRefusal::Budget(_))))
             )
         {
             self.pending_cuts.insert(index);
@@ -1031,7 +1038,7 @@ mod tests {
                 elapsed: Duration::from_millis(1),
                 usage: WorkerUsage::default(),
                 prefix_time: Duration::ZERO,
-                result: ReplyResult::Recorded(Err("over budget".into())),
+                result: ReplyResult::Recorded(Err(WorkerRefusal::Budget("over budget".into()))),
             },
         )?;
         let event = pool
@@ -1082,7 +1089,7 @@ mod tests {
         cut_frame(
             sockets[0].get_ref(),
             0,
-            ReplyResult::CutRejected("stop".into()),
+            ReplyResult::CutRejected(WorkerRefusal::Budget("stop".into())),
         )?;
         assert!(matches!(
             pool.cut(0, &units, &HashSet::new())?,

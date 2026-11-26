@@ -1,7 +1,5 @@
 //! Post-hoc partitioning of a checked ordinary admission. All returned pieces are replayed.
-mod floor;
 mod glue;
-pub use floor::mandatory_cost;
 mod partition;
 pub use partition::partition;
 mod stores;
@@ -47,6 +45,12 @@ pub struct KernelCosts {
     vk: vlean_join::Vk,
 }
 
+impl Default for KernelCosts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KernelCosts {
     pub fn new() -> Self {
         let circuit = vlean_circuit::KernelCircuit::new();
@@ -63,11 +67,12 @@ impl KernelCosts {
         };
         for (i, t) in traces.iter().enumerate() {
             let Some(t) = t else { continue };
+            let name = self.circuit.air_name(i).unwrap();
             let cells = t.matrix.values.len() as u64;
             cost.padded_cells += cells;
             if t.matrix.values.len() / t.matrix.width <= 16 {
                 cost.small_table_cells += cells;
-                if i >= 2 {
+                if !matches!(name, "range16" | "range12" | "poseidon2") {
                     // Every standalone Spec puts valid in column 0. Groups
                     // put each member's valid in the leading selector columns.
                     let selectors = self.circuit.group_members(i).map_or(1, |m| m.len());
@@ -80,7 +85,6 @@ impl KernelCosts {
                     cost.small_padding_cells += (padding * t.matrix.width) as u64;
                 }
             }
-            let name = self.circuit.air_name(i).unwrap();
             if name.starts_with("judgment-") {
                 cost.openings += cells;
             } else if let Some(kind) = name.strip_prefix("open-expression-") {
@@ -494,9 +498,9 @@ fn split_measured(
             if let Some((i, region)) = smallest {
                 let (op, _) = d.materialize(i, &region)?;
                 let op_cost = measure(&op)?;
-                eyre::bail!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[i].rule,op_cost.rows,op_cost.padded_cells,source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib);
+                return Err(crate::select::BudgetLimit(format!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[i].rule,op_cost.rows,op_cost.padded_cells,source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
             }
-            eyre::bail!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib);
+            return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
         };
         pieces.push(piece);
         d.published.insert(i, core);

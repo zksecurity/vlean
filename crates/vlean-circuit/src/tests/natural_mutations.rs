@@ -150,38 +150,110 @@ fn product_chains_require_exact_endpoints_and_range_checked_witnesses() {
     );
 }
 
-/// Exercise the producer with an actual typing lookup. Only the header is needed
+const BINARY_RESULT_RULES: [&str; 18] = [
+    "red-nat-sub",
+    "red-nat-sub-trunc",
+    "red-nat-mul",
+    "red-nat-div",
+    "red-nat-div-zero",
+    "red-nat-mod",
+    "red-nat-mod-zero",
+    "red-nat-gcd-left",
+    "red-nat-gcd-right",
+    "red-nat-land",
+    "red-nat-lor",
+    "red-nat-xor",
+    "red-nat-pow",
+    "red-nat-pow-base",
+    "red-nat-shift-left",
+    "red-nat-shift-left-zero",
+    "red-nat-shift-right",
+    "red-nat-shift-right-zero",
+];
+
+fn binary_literal_certificate() -> Certificate {
+    emit(
+        NAT_ARITHMETIC,
+        &[
+            "literalSub",
+            "literalSubTrunc",
+            "literalMul",
+            "literalDiv",
+            "literalMod",
+            "literalGcd",
+            "literalLand",
+            "literalLor",
+            "literalXor",
+            "literalPow",
+            "literalShiftL",
+            "literalShiftR",
+            "pinDiv",
+            "pinDivZero",
+            "pinModZero",
+            "pinGcdLeft",
+            "pinGcdRight",
+            "pinShiftLeftZero",
+            "pinShiftRightZero",
+            "pinPowBase",
+        ],
+    )
+}
+
+/// Exercise the producer with an actual rule lookup. Only the header is needed
 /// here: the length and top digit determine the word count without materializing
 /// the 128 MiB tail. All header constraints and active range lookups are checked.
 #[test]
-fn literal_typing_at_the_word_boundary() {
+fn literal_typing_and_reductions_at_the_word_boundary() {
     use crate::air::{Bus, Inputs, Records};
     use p3_matrix::dense::RowMajorMatrix;
     use vlean_spike::interactions::{assign_multiplicities, collect_lookups, eval_all, Trace};
     let m = nested::Mutations::new();
-    let mut cert = emit(NAT_ARITHMETIC, &["pinDiv"]);
-    let typing = cert
-        .rules
-        .iter()
-        .find(|r| matches!(r.rule.as_str(), "infer-nat" | "check-nat"))
-        .unwrap()
-        .clone();
     let (air, _) = m.circuit.locate("literal-hash").unwrap();
     let crate::Table::Single(header) = &m.circuit.tables[air - 2] else {
         unreachable!()
     };
     let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
-    cert.rules.push(typing);
-    for mode in ["check-nat", "infer-nat"] {
-        cert.rules.last_mut().unwrap().rule = mode.into();
-        let normalized = crate::normalize::certificate(cert.clone()).unwrap();
-        let id = F::from_u64(number(normalized.rules.last().unwrap(), "e"));
+    let successors = literal_successor_certificate();
+    let add = emit(LITERALS, &["computedLiteralIndex"]);
+    let binary = binary_literal_certificate();
+    let unary_and_add = [
+        (&successors, "infer-nat", "e"),
+        (&successors, "check-nat", "e"),
+        (&successors, "red-nat-succ", "e"),
+        (&successors, "red-nat-succ-lit", "e_prime"),
+        (&add, "red-nat-add", "e_prime"),
+    ];
+    let binary_cases = BINARY_RESULT_RULES.map(|rule| (&binary, rule, "e_prime"));
+    for (cert, mode, field) in unary_and_add.into_iter().chain(binary_cases) {
+        let mut cert = cert.clone();
+        let mut row = cert
+            .rules
+            .iter()
+            .find(|r| {
+                r.rule == mode
+                    || (mode.ends_with("-nat")
+                        && matches!(r.rule.as_str(), "check-nat" | "infer-nat"))
+            })
+            .unwrap()
+            .clone();
+        row.rule = mode.into();
         let (consumer, _) = m.circuit.locate(mode).unwrap();
+        // Keep one consumer in this grouped AIR, so another row cannot supply its demand.
+        cert.rules.retain(|r| {
+            m.circuit
+                .locate(&r.rule)
+                .is_none_or(|(air, _)| air != consumer)
+        });
+        cert.rules.push(row);
+        let normalized = crate::normalize::certificate(cert.clone()).unwrap();
+        let id = F::from_u64(number(normalized.rules.last().unwrap(), field));
         let mut honest = m.traces(&cert);
         let mut traces = vec![None; honest.len()];
         traces[consumer] = honest[consumer].take();
         let key = (Bus::NatBounded.index(), vec![id]);
-        let demand = collect_lookups(&m.vk, &traces)[&key];
+        let demand = *collect_lookups(&m.vk, &traces)
+            .get(&key)
+            .unwrap_or_else(|| panic!("{mode} omits the bounded-literal lookup"));
         assert_ne!(demand, F::ZERO);
         for extra in [0, 1] {
             let length = (bits + extra).div_ceil(24);
@@ -208,7 +280,7 @@ fn literal_typing_at_the_word_boundary() {
                 matrix: RowMajorMatrix::new(row, header.width()),
                 public_values: vec![],
             });
-            let mut counts = HashMap::from([(key.clone(), demand)]);
+            let mut counts = [(key.clone(), demand)].into_iter().collect();
             assign_multiplicities(&m.vk, &mut traces, &mut counts);
             assert!(counts.is_empty());
             let row = &traces[air].as_ref().unwrap().matrix.values;
@@ -222,10 +294,90 @@ fn literal_typing_at_the_word_boundary() {
                 .count();
             assert_eq!(failed, extra as usize, "{mode}, {length} digits, top {top}");
             for lookup in &dag.interactions {
-                if lookup.bus_index == Bus::Range.index() && values[lookup.count] != F::ZERO {
-                    assert!(values[lookup.message[0]].as_canonical_u32() < 1 << 16);
+                if values[lookup.count] != F::ZERO {
+                    for (bus, bits) in [(Bus::Range, 16), (Bus::Range12, 12)] {
+                        if lookup.bus_index == bus.index() {
+                            assert!(values[lookup.message[0]].as_canonical_u32() < 1 << bits);
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+#[test]
+fn successor_replay_checks_the_word_limit_before_the_carry_chain() {
+    replay_at_word_boundary(
+        literal_successor_certificate(),
+        &["red-nat-succ", "red-nat-succ-lit"],
+        "successor exceeds numeral limit",
+    );
+}
+
+#[test]
+fn binary_result_replay_checks_the_word_limit_before_arithmetic() {
+    replay_at_word_boundary(
+        binary_literal_certificate(),
+        &BINARY_RESULT_RULES,
+        "result exceeds numeral limit",
+    );
+    replay_at_word_boundary(
+        emit(LITERALS, &["computedLiteralIndex"]),
+        &["red-nat-add"],
+        "result exceeds numeral limit",
+    );
+}
+
+fn replay_at_word_boundary(mut cert: Certificate, rules: &[&str], limit_error: &str) {
+    let store = &mut cert.stores.expressions;
+    let mut literal = store
+        .rows
+        .iter()
+        .find(|r| matches!(r.node.node, ExprNode::Nat { .. }))
+        .unwrap()
+        .clone();
+    literal.seq = store
+        .rows
+        .iter()
+        .filter(|r| r.tag == literal.tag)
+        .map(|r| r.seq)
+        .max()
+        .unwrap()
+        + 1;
+    let id = literal.id(store.providers).unwrap();
+    let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
+    let mut digits = vec![0; bits.div_ceil(24) as usize];
+    let top = 1 << ((bits - 1) % 24);
+    *digits.last_mut().unwrap() = top;
+    literal.node.node = ExprNode::Nat { digits };
+    store.rows.push(literal);
+    for &mode in rules {
+        let mut row = cert
+            .rules
+            .iter()
+            .find(|r| r.rule == mode)
+            .unwrap_or_else(|| panic!("fixture lacks {mode}"))
+            .clone();
+        let field = if mode == "red-nat-succ" {
+            "e"
+        } else {
+            "e_prime"
+        };
+        row.fields.insert(field.into(), Field::Integer(id));
+        cert.rules.push(row);
+        // At the limit the row reaches its arithmetic premises. One bit above,
+        // it must fail specifically at the result-size check.
+        for (digit, exceeds) in [(top, false), (top * 2, true)] {
+            let ExprNode::Nat { digits } =
+                &mut cert.stores.expressions.rows.last_mut().unwrap().node.node
+            else {
+                unreachable!()
+            };
+            *digits.last_mut().unwrap() = digit;
+            let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+            assert_eq!(error.contains(limit_error), exceeds, "{mode}: {error}");
+        }
+        cert.rules.pop();
     }
 }

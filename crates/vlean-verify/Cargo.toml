@@ -6,6 +6,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22.1"
+vlean-export = { path = "../vlean-export" }
 eyre.workspace = true
 sha2 = "0.10.9"
 serde.workspace = true
@@ -18,3 +20,4 @@ vlean-join = { path = "../vlean-join" }
 
 [dev-dependencies]
 vlean-import = { path = "../vlean-import" }
+vlean-trace = { path = "../vlean-trace" }

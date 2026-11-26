@@ -29,7 +29,7 @@ pub(super) fn report(
     if std::env::var_os("VLEAN_BOUNDARY_COVERAGE").is_none() {
         return;
     }
-    let mut residual = LookupCounts::new();
+    let mut residual = LookupCounts::default();
     let mut ports = Vec::new();
     let mut failures = BTreeMap::<(&str, &str), BTreeSet<usize>>::new();
     for (i, t) in traces.iter().enumerate() {
@@ -131,7 +131,7 @@ pub(super) fn probe_cells(
                 let offset = k * w + col;
                 traces[i].as_mut().unwrap().matrix.values[offset] += F::ONE;
                 let mut equations = BTreeSet::new();
-                let mut changes = LookupCounts::new();
+                let mut changes = LookupCounts::default();
                 let mut changed_ports = Vec::new();
                 for (&row, original) in affected.iter().zip(&baseline) {
                     let v = evaluate(traces, row);

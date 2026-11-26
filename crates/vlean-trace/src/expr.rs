@@ -465,8 +465,6 @@ impl Store {
         if let Some(&r) = cache.get(&(e, offset)) {
             return r;
         }
-        #[cfg(feature = "census-metrics")]
-        crate::tc::census::bump("replace_nodes_visited");
         let r = if let Some(r) = f(self, e, offset) {
             r
         } else {

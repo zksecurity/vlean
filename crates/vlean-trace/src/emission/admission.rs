@@ -292,7 +292,7 @@ impl Recording {
 mod tests {
     use super::*;
     fn environment() -> Env {
-        crate::env::load(std::io::Cursor::new("")).unwrap().0
+        crate::env::Env::default()
     }
     fn opts() -> Options {
         Options {

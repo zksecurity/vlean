@@ -64,20 +64,22 @@ fn partial_public_block_is_rejected_at_the_plan_boundary() -> Result<()> {
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
     let src = Source::new(&fixture)?;
-    let i = index(&src, "List");
     let mut records = Coverage::default();
-    let names: Vec<_> = members(&src.decls[i])
-        .iter()
-        .map(|c| src.env.name_string(c.name))
-        .collect();
-    records.insert(Record {
-        index: Some(i),
-        name: names[0].clone(),
-        members: names,
-        class: "ok".into(),
-        rule_rows: Some(1),
-        store_rows: Some(StoreRows { expressions: 1 }),
-    });
+    // Selection uses the full inventory, even when replaying only List.
+    for (index, decl) in src.decls.iter().enumerate() {
+        let names: Vec<_> = members(decl)
+            .iter()
+            .map(|c| src.env.name_string(c.name))
+            .collect();
+        records.insert(Record {
+            index: Some(index),
+            name: names[0].clone(),
+            members: names,
+            class: "ok".into(),
+            rule_rows: Some(1),
+            store_rows: Some(StoreRows { expressions: 1 }),
+        });
+    }
     let mut plan = plan_selected(
         &fixture,
         &records,

@@ -639,12 +639,18 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     ));
     let mut airs = vlean_circuit::KernelCircuit::new().airs();
     // A wider range table changes its terminal constant and preserves the frame.
-    airs[0] = Arc::new(vlean_spike::kernel::airs::RangeAir { bits: 17 });
+    airs[0] = Arc::new(vlean_spike::kernel::airs::RangeAir {
+        bits: 17,
+        bus: vlean_spike::kernel::bus::RANGE,
+    });
     let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
     for (i, air) in airs.into_iter().enumerate() {
         if matches!(
             i,
-            0 | vlean_circuit::IMPORTS_AIR | vlean_circuit::EXPORTS_AIR
+            vlean_circuit::RANGE16_AIR
+                | vlean_circuit::RANGE12_AIR
+                | vlean_circuit::IMPORTS_AIR
+                | vlean_circuit::EXPORTS_AIR
         ) {
             builder.add_required_air(air);
         } else {
@@ -717,7 +723,7 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
 #[test]
 fn judgment_boundary_production_key_pins() -> Result<()> {
     let record: serde_json::Value =
-        serde_json::from_str(include_str!("../../../docs/reports/g3-keys.json"))?;
+        serde_json::from_str(include_str!("tests/production_key_pins.json"))?;
     let (first, recursive) = keys();
     let pins = generated_pins(first, recursive)?;
     for (name, pair) in [

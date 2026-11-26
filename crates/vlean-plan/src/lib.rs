@@ -3,9 +3,9 @@ pub mod cut;
 pub mod pieces;
 pub mod pipeline;
 pub mod publication;
-pub mod recorded;
 mod select;
 pub mod tree;
+pub mod workflow;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
     estimate, estimate_plan, plan, plan_selected, plan_selected_forked, plan_selected_timed,
@@ -60,6 +60,8 @@ pub struct Plan {
     pub manifest: Manifest,
     pub batches: Vec<Batch>,
     pub nodes: Vec<ProofNode>,
+    #[serde(default)]
+    pub inventory: Inventory,
     pub assumed: Vec<Refusal>,
     pub excluded: Vec<Refusal>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -67,6 +69,18 @@ pub struct Plan {
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub prunes: std::collections::BTreeMap<usize, pieces::Prune>,
     pub cycle_splits: Vec<Vec<String>>,
+}
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Inventory {
+    pub covered: Vec<String>,
+    pub skipped: Vec<String>,
+    pub excluded: Vec<Exclusion>,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Exclusion {
+    pub unit: String,
+    pub members: Vec<String>,
+    pub reason: String,
 }
 pub(crate) struct Selected {
     pub units: Vec<String>,
@@ -256,6 +270,7 @@ fn assemble(
         manifest,
         batches,
         nodes,
+        inventory: Inventory::default(),
         assumed,
         excluded,
         pieces: Default::default(),

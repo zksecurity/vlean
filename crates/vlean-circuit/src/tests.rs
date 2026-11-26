@@ -1,12 +1,16 @@
 mod adversarial;
+mod binary_expression;
+mod bounded_maximum;
 mod groups;
 mod judgment_boundary;
+mod mutation_sweep;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;
 mod primitive_pins;
 mod proving;
 mod quotient;
+mod record_reuse;
 mod simplify;
 mod string;
 
@@ -818,7 +822,7 @@ fn check_lambda_rejects_a_local_variable_left_by_abs_keep() {
         !missing.is_empty()
             && missing
                 .keys()
-                .all(|(bus, _)| *bus == crate::air::Bus::Range.index())
+                .all(|(bus, _)| *bus == crate::air::Bus::Range12.index())
     );
     reject_trace(
         &engine,
@@ -2692,6 +2696,35 @@ fn nested_site_discovers_and_reuses_its_container_template() {
     vlean_refcheck::check(&cert).unwrap();
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let mut unbound = cert.clone();
+    unbound
+        .imports
+        .iter_mut()
+        .find(|entry| entry.slot == nat_slot)
+        .unwrap()
+        .bind_type = false;
+    assert!(vlean_refcheck::check(&unbound).is_err());
+    let (traces, missing) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "nested target without a bound type",
+    );
+    let missing_types = |counts: &vlean_spike::interactions::LookupCounts| -> F {
+        counts
+            .iter()
+            .filter(|((bus, _), _)| *bus == crate::air::Bus::ConstType.index())
+            .map(|(_, &n)| n)
+            .sum()
+    };
+    // Other rules also read Nat. Isolate the group's contribution to the missing opening.
+    unbound.rules.retain(|row| row.rule != "nested-group-step");
+    let (_, without_group) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
+    assert_eq!(
+        missing_types(&missing),
+        missing_types(&without_group) + F::ONE
+    );
     let mut skipped = cert.clone();
     skipped.rules[site_index].rule = "nested-site-clear".into();
     assert!(vlean_refcheck::check(&skipped).is_err());
@@ -2879,6 +2912,15 @@ fn nested_constructor_list_requires_every_source_constructor() {
                 root,
             ),
         ]);
+        let copy = cert.rules.last_mut().unwrap();
+        copy.fields.insert(
+            "specs".into(),
+            Field::Digests(source.member_specs.iter().map(hash::to_u32s).collect()),
+        );
+        copy.fields.insert(
+            "member".into(),
+            Field::Digests(source.specifications[0].opening()),
+        );
         for (array, prefix, e) in [(raw, raw_first, ty), (ctors, ctor_first, entry)] {
             if j == 0 {
                 cert.rules.push(row(
@@ -3099,11 +3141,7 @@ fn natural_literal_indices_bind_all_their_digits() {
     );
 }
 
-#[test]
-fn natural_literal_successor_binds_both_reduction_directions() {
-    let circuit = KernelCircuit::new();
-    let engine = engine();
-    let (_, vk) = circuit.keygen(&engine);
+fn literal_successor_certificate() -> Certificate {
     let mut cert = emit(LITERALS, &["literalZeroIndex", "literalSuccessorIndex"]);
     let forward = cert
         .rules
@@ -3143,6 +3181,20 @@ fn natural_literal_successor_binds_both_reduction_directions() {
     );
     expressions.rows.push(ctor);
     cert.rules.push(reverse);
+    cert
+}
+
+#[test]
+fn natural_literal_successor_binds_both_reduction_directions() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cert = literal_successor_certificate();
+    let forward = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-nat-succ-lit")
+        .unwrap();
     vlean_refcheck::check(&cert).unwrap();
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
@@ -3162,9 +3214,9 @@ fn natural_literal_successor_binds_both_reduction_directions() {
         (succ, "one", number(zero, "e")),
         (succ, "pred", number(succ, "one")),
         (succ, "c", number(zero, "c")),
-        (&forward, "e_prime", number(zero, "e")),
-        (&forward, "c", number(zero, "c")),
-        (&forward, "one", number(zero, "e")),
+        (forward, "e_prime", number(zero, "e")),
+        (forward, "c", number(zero, "c")),
+        (forward, "one", number(zero, "e")),
     ] {
         let mut bad = cert.clone();
         let mut extra = row.clone();
@@ -4071,8 +4123,9 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
     }
     // Both rows encode LSubst(0, 0, 0) = 0, but only the second is active.
     let count = F::from_u32(9);
-    let mut requests =
-        HashMap::from([((crate::air::Bus::LSubst.index(), vec![F::ZERO; 4]), count)]);
+    let mut requests = [((crate::air::Bus::LSubst.index(), vec![F::ZERO; 4]), count)]
+        .into_iter()
+        .collect();
     crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);
     assert!(requests.is_empty());
     assert!(traces[padding]
@@ -4120,7 +4173,9 @@ fn only_the_terminal_level_list_row_receives_the_hash_count() {
         public_values: vec![],
     });
     let count = F::from_u32(9);
-    let mut requests = HashMap::from([((Bus::LevelsHash.index(), vec![F::ZERO; 9]), count)]);
+    let mut requests = [((Bus::LevelsHash.index(), vec![F::ZERO; 9]), count)]
+        .into_iter()
+        .collect();
     crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);
     assert!(requests.is_empty());
     let rows = &traces[i].as_ref().unwrap().matrix.values;
@@ -4152,4 +4207,72 @@ fn judgment_boundary_kernel_intake() {
             new[air].as_ref().unwrap().public_values
         );
     }
+}
+
+#[test]
+fn application_congruence_accepts_the_documented_power_evaluation_guard_divergence() {
+    // DESIGN.md §5.5 permits comparing the arguments where Lean v4.36.0 tries to evaluate Nat.pow.
+    let source = include_str!("../../../tests/lean/PowGuard.ndjson");
+    let export = source.replace("\"str\":\"powX\"", "\"str\":\"pow\"");
+    let mut genuine = vlean_import::Import::new();
+    genuine.read(Cursor::new(&export)).unwrap();
+    let mut copy = vlean_import::Import::new();
+    copy.read(Cursor::new(source)).unwrap();
+    let names: Vec<_> = copy
+        .decls
+        .iter()
+        .map(|d| copy.name_string(d.name))
+        .collect();
+    let mut cert = emit(
+        source,
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    assert!(cert.imports.is_empty());
+    assert!(names.iter().any(|s| s == "powGuard"));
+    let pow = names.iter().position(|s| s == "Nat.powX").unwrap();
+    assert_eq!(genuine.decls[pow].address, hash::nat_pow_address());
+    for (old, new) in copy.decls.clone().into_iter().zip(genuine.decls.clone()) {
+        let old = hash::to_u32s(&copy.name_digest(old.name));
+        let parts = genuine.name_parts(new.name);
+        let new = hash::to_u32s(&genuine.name_digest(new.name));
+        if old != new {
+            let slot = &mut cert
+                .slots
+                .rows
+                .iter_mut()
+                .find(|r| r.node.name == old)
+                .unwrap()
+                .node;
+            slot.name = new;
+            slot.name_components = parts
+                .into_iter()
+                .map(|p| match p {
+                    hash::NamePart::Num(n) => vlean_cert::NameComponent::Num(n),
+                    hash::NamePart::Str(s) => vlean_cert::NameComponent::Str(s),
+                })
+                .collect();
+        }
+    }
+    cert.rules.retain(|r| r.rule != "digest");
+    let reference = vlean_refcheck::check(&cert).unwrap();
+    let names: Vec<_> = genuine
+        .decls
+        .iter()
+        .map(|d| genuine.name_string(d.name))
+        .collect();
+    for (export, (_, core)) in reference.exports.iter().zip(expected_exports(
+        &cert,
+        &mut genuine,
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+    )) {
+        assert_eq!(
+            hash::core(
+                &hash::from_u32s(export.address),
+                &hash::from_u32s(export.info),
+                &hash::from_u32s(export.axioms)
+            ),
+            core
+        );
+    }
+    nested::Mutations::new().honest(&cert);
 }

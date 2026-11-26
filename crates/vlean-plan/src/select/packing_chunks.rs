@@ -20,10 +20,12 @@ pub(super) fn chunks<'a>(
     units: &[Unit],
     limit: u64,
     oversized: impl Fn(usize) -> bool,
+    isolated: impl Fn(usize) -> bool,
 ) -> (Vec<Chunk<'a>>, bool) {
     let mut out = Vec::new();
     let mut used_limit = false;
-    for range in selected.chunk_by(|a, b| !oversized(*a) && !oversized(*b)) {
+    let boundary = |index| oversized(index) || isolated(index);
+    for range in selected.chunk_by(|a, b| !boundary(*a) && !boundary(*b)) {
         if oversized(range[0]) {
             out.push(Chunk {
                 units: range,
@@ -97,10 +99,14 @@ fn pack_chunk(
     let mut phase = PhaseTimer::start();
     let mut measured = HashMap::new();
     let mut diagnostics = Vec::new();
-    let groups = if chunk.oversized {
+    let replayed = source.is_some();
+    let mut groups = if chunk.oversized {
         Ok(vec![chunk.units.to_vec()])
     } else if let Some(src) = source {
-        let mut probe = |group: &[usize], confirmed: usize| {
+        let mut probe = |proposal: &[usize], confirmed: usize| {
+            let mut ordered = proposal.to_vec();
+            ordered.sort_unstable();
+            let group = ordered.as_slice();
             let (boundary, padded) = if let [i] = group {
                 (
                     singletons
@@ -115,7 +121,9 @@ fn pack_chunk(
             };
             let work = boundary.1;
             if confirmed != 0 {
-                measured.remove(&group[..confirmed]);
+                let mut previous = proposal[..confirmed].to_vec();
+                previous.sort_unstable();
+                measured.remove(&previous);
             }
             measured.insert(group.to_vec(), (boundary, padded));
             Ok(work)
@@ -137,6 +145,11 @@ fn pack_chunk(
             error.wrap_err(diagnostics.join("\n"))
         }
     })?;
+    if replayed {
+        for group in &mut groups {
+            group.sort_unstable();
+        }
+    }
     // Only final groups can contribute a boundary to ordered replay.
     let final_groups: HashSet<_> = groups.iter().collect();
     measured.retain(|group, _| final_groups.contains(group));
@@ -482,14 +495,14 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let selected = [0, 1, 2, 3, 4, 5, 6];
-        let (cut, limited) = chunks(&selected, &units, 10, |i| i == 2);
+        let (cut, limited) = chunks(&selected, &units, 10, |i| i == 2, |_| false);
         assert!(limited);
         assert_eq!(
             cut.iter().map(|c| c.units).collect::<Vec<_>>(),
             [&[0][..], &[1], &[2], &[3], &[4, 5, 6]]
         );
         assert!(cut[2].oversized);
-        let (legacy, limited) = chunks(&selected, &units, 0, |i| i == 2);
+        let (legacy, limited) = chunks(&selected, &units, 0, |i| i == 2, |_| false);
         assert!(!limited);
         assert_eq!(
             legacy.iter().map(|c| c.units).collect::<Vec<_>>(),

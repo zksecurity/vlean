@@ -157,11 +157,11 @@ Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, 88 to 89, and 91 and above
 Divide each count below by N = p^8 for its fraction of the eight-limb space.
 These are header-format counts under scalar range checks. Store availability,
 trace-height limits, and equality to a particular declaration may further
-restrict a use site. K's `Spec::range` checks two 16-bit halves, with the
-upper half times 16 also fitting in 16 bits, hence R = 2^28. The native
-format has B = 2^30. K accepts arbitrary name digests in slots. When it constructs recursor names,
+restrict a use site. K's `Spec::range` reconstructs the value from a 16-bit low limb and a
+12-bit high limb, each checked against its own range table, hence R = 2^28. The native
+format has B = 2^30. K opens admitted slot names with the R bound on component depth and length. When it constructs recursor names,
 the NAME_STR headers encode `rec` or `rec_1` through `rec_99` (100 headers).
-The general name counts in the table describe the native constructor. Quotient templates are constants in K.
+For native name constructors substitute B for R. Quotient templates are constants in K.
 
 | Tags | Count per tag | Payload arity in table order |
 |---|---:|---|
@@ -173,7 +173,7 @@ The general name counts in the table describe the native constructor. Quotient t
 | 24, 25 | F(R,d,true), F(R,c,false) | blocks(n) |
 | 27 | R−1 | 1 |
 | 32 | 1 | 0 |
-| 33, 34 | F(B,c,false), F(B,d,true) | 1+blocks(n) |
+| 33, 34 | F(R,c,false), F(R,d,true) | 1+blocks(n) |
 | 48, 49, 50, 51 | R | 2, 3, 2, 3 |
 | 52 | R²(R−1) for nonempty blocks | numTypes |
 | 53 | R | 2+2 numCtors |
@@ -208,7 +208,7 @@ state depends on the final list length as well as the prefix array id.
 Only lists with the same header may share that prefix computation.
 Names follow the native traversal. Opaque digests do not certify a new opening.
 
-The largest K header domain by scalar checks is EXPR_NAT, approximately
+The largest K header domains by scalar checks are NAME_NUM and EXPR_NAT, approximately
 2^−75.3 of the state space. For a prescribed nonzero block count its
 fraction is at most 8d^6/N, approximately 2^−100.3. Its blocks must also
 pass the digit and padding checks. For EXPR_STR, the corresponding fractions
@@ -264,7 +264,33 @@ variables never occur in hashed declarations. Section 4.1 defines their boundary
 structure (an inductive type, section 5.2), the field index as exported (starting at 0), and the
 term.
 
-**Nat literals.** The value in base `2^24`, least significant digit first, without trailing zero
+**Export erasure.** A leaf denotes the declaration after erasure. Before assigning an
+address, readers check the following conditions. Class A preserves kernel admission,
+B requires a syntactic restriction, and C can affect the C++ kernel's search (design
+section 5.5). Generated fields and proof witnesses have different roles as noted below.
+
+| Export representation | Class and reason |
+|---|---|
+| Binder names, including let names, and binder info | A. Variables are de Bruijn indices. Kernel expression equivalence ignores binder names and info (`expr_eq_fn<false>`); generated binder info affects elaboration. |
+| `mdata` expression and payload | B. Inductive admission inspects constructor spines, result heads, parameter arguments and nested applications syntactically. Metadata can hide a binder annotation from `consume_type_annotations`, including after unfolding. Quotient initialization compares the types of `Eq` and its constructor structurally. The four exported quotient signatures represent kernel-generated terms. Projection typing itself sees through outer metadata by taking weak head normal forms of the major type and constructor telescope. |
+| Metadata admission policy | Readers accept chains of metadata wrappers at the root of a theorem or opaque value. Inference checks the enclosed value. Every other reachable position of an addressable declaration must be metadata-free, including recursor types and rule bodies. Unused expression rows contribute nothing. This conservative restriction also excludes some Lean-accepted metadata, for example in ordinary field domains and definitions. |
+| Let `nondep` | B. Let typing and substitution ignore this flag, but kernel expression equivalence compares it, including when identifying equal nested specializations. Readers require the canonical false flag. |
+| Universe parameter names | A for consistent renaming of distinct bound names. B for duplicate binders (`environment.cpp`) and the parameter lists of kernel-generated quotient signatures (`quot.cpp`). Readers check distinctness before positional encoding and require `u` or, for `Quot.lift`, `u, v`. Parameter order and level expression structure are preserved. |
+| Definition reducibility hints | C. Lazy delta reduction uses the hints to choose the next side to unfold, which can determine whether evaluation reaches a resource guard. |
+| Theorem proof | Existential witness, outside A–C. Lean checks the supplied proof. Admission proves that **some** proof has the statement's type and the declared axiom bound. A theorem address or statement-only publication never identifies a particular exported proof. The verifier accepts a statement-only theorem record with its value omitted. The importer and tracer require the proof term. An opaque value is committed in the address even though its info omits it. |
+| Safety, partiality | B. Safety affects recursive definitions and permitted dependencies (`environment.cpp`). Only safe declarations have addresses. Inductive member records must agree with the block's safety. |
+| Simple declaration `all` | A. Informational membership for a single exported constant. Kernel admission of a mutual definition uses the declaration array itself and requires unsafe or partial safety; safe declarations here are individual declarations. |
+| Inductive and recursor `all`, constructor ownership, index, shared parameters, recursor record order | B for block membership and parameter consistency. The kernel generates these records from the declaration. The ordered inductive and constructor lists and member addresses encode ownership and index. Readers check each constructor's owner, position in its owner's list, shared parameters and field count against rules that name it. Every listed constructor must have exactly one record. Recursor order in the file is immaterial because names identify the generated recursors. |
+| `numNested`, `isReflexive` | A as declaration inputs. These describe results computed by the kernel. The original inductive declaration has neither field. Nested admission justifies the auxiliary construction and recursor interfaces separately. |
+| Natural and numeric name spellings, string and name component escapes | A. Decimal parsing preserves the natural, and JSON decoding preserves the scalar sequence. Digit packing preserves the value, including zero; strings have no Unicode normalization. |
+| Intern table IDs, sharing, export header and serialization order | A for a well-formed export of the same ordered declarations. IDs resolve to the referenced terms and structural names. Each structural name must have a single table ID. The format version selects the decoder; exporter identification has no kernel meaning. Declaration dependency order still matters. |
+| Block-relative constants and derived names | A. A self index identifies the ordered inductive member. Recursor and quotient names follow their roles. Ordinary constant and projection-owner names resolve to named addresses. |
+| Axiom-set order and repeated dependencies | A. The set asserts an upper bound on assumptions; sorting and deduplication preserve membership. |
+
+**Nat literals.** In the export, `natVal` holds a JSON string and a numeric name component
+(`num.i`) holds a JSON number. Both require ASCII decimal digits with no leading zero except
+for zero itself. Signs (including `-0`), exponents, fractions and the opposite JSON type are rejected.
+The value in base `2^24`, least significant digit first, without trailing zero
 digits; zero has `n = 0` digits. Digits are packed as in section 2. A value below `2^144` therefore
 costs one permutation.
 
@@ -279,8 +305,9 @@ including references to other blocks, is hashed as usual. A term that does not m
 own types therefore has the same digest in both modes. Outside the block content (in infos, in
 dependents) the same constant is an ordinary `EXPR_CONST` with the member's address.
 
-**Names.** A declaration's name is part of its address (section 5); the circuits treat a name
-digest as an opaque input; K also constructs recursor suffixes and the verifier computes the digest from the name. `anonymous` is
+**Names.** A declaration's name is part of its address (section 5). K opens admitted slot names,
+checks constructor suffixes at nested sites and derives recursor names. The verifier computes
+the digest from the exported name. `anonymous` is
 `NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.

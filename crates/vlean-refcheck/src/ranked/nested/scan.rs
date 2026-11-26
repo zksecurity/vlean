@@ -93,6 +93,10 @@ impl Replay<'_, '_> {
             self.check_const_entry(entry, original_ctor)?;
             let public = self.stores.slots.get(original_ctor)?;
             require(
+                public.role != SlotRole::Imported,
+                "nested block member must be admitted locally",
+            )?;
+            require(
                 public.kind == SlotKind::Constructor && public.u == u && public.ty == ty,
                 "nested visit did not start at the public constructor type",
             )?;
@@ -182,6 +186,10 @@ impl Replay<'_, '_> {
                     self.check_const_entry(original_entry, c)?;
                     let (output, shadow) =
                         (self.stores.slots.get(c)?, self.stores.slots.get(parent)?);
+                    require(
+                        output.role != SlotRole::Imported && shadow.role != SlotRole::Imported,
+                        "nested block member must be admitted locally",
+                    )?;
                     require(
                         output.kind == SlotKind::Inductive
                             && output.ty == shadow.ty
