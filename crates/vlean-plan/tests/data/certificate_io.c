@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static pid_t planner;
@@ -98,12 +99,28 @@ int rename(const char *source, const char *dest) {
     return real_rename(source, dest);
 }
 
-ssize_t write(int fd, const void *buffer, size_t length) {
-    ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
-    ssize_t result = real_write(fd, buffer, length);
+static ssize_t track_notification(ssize_t result, const void *buffer, size_t length) {
     if (failed_writer && result > 0 && length > 5 && !memcmp(buffer, "save ", 5)) {
         failed_writer = 0;
         marker("failure-latched", 1);
     }
     return result;
+}
+
+ssize_t write(int fd, const void *buffer, size_t length) {
+    ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
+    return track_notification(real_write(fd, buffer, length), buffer, length);
+}
+
+ssize_t send(int fd, const void *buffer, size_t length, int flags) {
+    ssize_t (*real_send)(int, const void *, size_t, int) = dlsym(RTLD_NEXT, "send");
+    return track_notification(real_send(fd, buffer, length, flags), buffer, length);
+}
+
+ssize_t sendto(int fd, const void *buffer, size_t length, int flags,
+               const struct sockaddr *address, socklen_t address_length) {
+    ssize_t (*real_sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t) =
+        dlsym(RTLD_NEXT, "sendto");
+    return track_notification(real_sendto(fd, buffer, length, flags, address, address_length),
+                              buffer, length);
 }
