@@ -210,6 +210,56 @@ fn certificate_bytes(run: &Path, plan: &vlean_plan::Plan) -> Result<Vec<Vec<u8>>
         .collect()
 }
 
+fn artifact_worker(
+    input: &Path,
+    run: &Path,
+    stage: &str,
+    index: usize,
+) -> Result<serde_json::Value> {
+    let output = planner_output(
+        Command::new("systemd-run")
+            .args([
+                "--scope",
+                "-q",
+                "-p",
+                "MemoryMax=10G",
+                "-p",
+                "MemorySwapMax=0",
+            ])
+            .arg(env!("CARGO_BIN_EXE_vlean-plan"))
+            .arg("worker")
+            .arg(input)
+            .arg(run)
+            .arg(stage)
+            .arg(index.to_string()),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{stage} {index}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+fn check_fresh_certificate(
+    input: &Path,
+    run: &Path,
+    index: usize,
+    path: &Path,
+    bytes: &[u8],
+) -> Result<()> {
+    fs::remove_file(path)?;
+    assert_eq!(
+        artifact_worker(input, run, "certificate", index)?["created"],
+        true
+    );
+    ensure!(
+        fs::read(path)? == bytes,
+        "recording changed certificate {index}"
+    );
+    Ok(())
+}
+
 #[test]
 fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result<()> {
     let tmp = TempDir::new()?;
@@ -236,44 +286,26 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         times["ordinary_certificates"]["bytes"],
         encoded.iter().map(Vec::len).sum::<usize>()
     );
-    let worker = |stage: &str, index: usize| -> Result<serde_json::Value> {
-        let output = planner_output(
-            Command::new("systemd-run")
-                .args([
-                    "--scope",
-                    "-q",
-                    "-p",
-                    "MemoryMax=10G",
-                    "-p",
-                    "MemorySwapMax=0",
-                ])
-                .arg(env!("CARGO_BIN_EXE_vlean-plan"))
-                .arg("worker")
-                .arg(fixture())
-                .arg(&run)
-                .arg(stage)
-                .arg(index.to_string()),
-        )?;
-        ensure!(
-            output.status.success(),
-            "{stage} {index}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Ok(serde_json::from_slice(&output.stdout)?)
-    };
     for ((index, path), bytes) in ordinary.iter().zip(&encoded) {
-        assert_eq!(worker("certificate", *index)?["created"], false);
+        assert_eq!(
+            artifact_worker(&fixture(), &run, "certificate", *index)?["created"],
+            false
+        );
         fs::remove_file(path.with_extension("check"))?;
-        assert_eq!(worker("certificate", *index)?["created"], false);
+        assert_eq!(
+            artifact_worker(&fixture(), &run, "certificate", *index)?["created"],
+            false
+        );
         let check = path.with_extension("check");
         let mut hint: serde_json::Value = serde_json::from_reader(fs::File::open(&check)?)?;
         hint["rows"] = serde_json::json!(plan.budget.rows + 1);
         serde_json::to_writer(fs::File::create(check)?, &hint)?;
-        assert_eq!(worker("certificate", *index)?["created"], true);
+        assert_eq!(
+            artifact_worker(&fixture(), &run, "certificate", *index)?["created"],
+            true
+        );
         assert_eq!(fs::read(path)?, *bytes);
-        fs::remove_file(path)?;
-        assert_eq!(worker("certificate", *index)?["created"], true);
-        assert_eq!(fs::read(path)?, *bytes);
+        check_fresh_certificate(&fixture(), &run, *index, path, bytes)?;
     }
 
     fs::create_dir(run.join("pieces"))?;
@@ -291,7 +323,12 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
     }
     serde_json::to_writer(fs::File::create(run.join("plan.json"))?, &plan)?;
     assert_eq!(
-        worker("piece-certificates", *plan.pieces.keys().next().unwrap())?["created"],
+        artifact_worker(
+            &fixture(),
+            &run,
+            "piece-certificates",
+            *plan.pieces.keys().next().unwrap()
+        )?["created"],
         false
     );
     for (path, bytes) in pieces {
@@ -301,16 +338,11 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
 }
 
 #[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "worker fault injection requires debug assertions"
+)]
 fn stopped_or_killed_singleton_worker_retries_serially() -> Result<()> {
-    if !cfg!(debug_assertions) {
-        // Write through stderr so release suites show the skip under capture.
-        writeln!(
-            io::stderr().lock(),
-            "skipping worker fault fixture: debug hooks are disabled"
-        )?;
-        return Ok(());
-    }
-
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let flags = ["--strict", "--rows", "65"];
@@ -574,16 +606,71 @@ fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
 }
 
 #[test]
-fn failed_packing_worker_retries_the_chunk() -> Result<()> {
-    if !cfg!(debug_assertions) {
-        // Write through stderr so release suites show the skip under capture.
-        writeln!(
-            io::stderr().lock(),
-            "skipping worker fault fixture: debug hooks are disabled"
-        )?;
-        return Ok(());
+fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("nonmonotone");
+    let serial = tmp.0.join("serial");
+    let flags = ["--first", "90", "--chunk-rows", "21000"];
+    let output = planner_output(
+        nat_planner(&run, 4, "7000")
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .args(flags),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let timing = timing(&output.stderr)?;
+    ensure!(
+        timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
+        "no packing pool started for the nonmonotone group fixture\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(timing["packing_chunks"]["coordinator_retries"], 0);
+    let plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    assert!(plan
+        .batches
+        .iter()
+        .any(|batch| batch.indices.windows(2).any(|pair| pair[0] > pair[1])));
+    let baseline = planner_output(nat_planner(&serial, 1, "7000").args(flags))?;
+    ensure!(
+        baseline.status.success(),
+        "{}",
+        String::from_utf8_lossy(&baseline.stderr)
+    );
+    assert_eq!(output.stdout, baseline.stdout);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
     }
+    let kept = certificate_bytes(&run, &plan)?;
+    let serial_plan = serde_json::from_slice(&fs::read(serial.join("plan.json"))?)?;
+    ensure!(
+        kept == certificate_bytes(&serial, &serial_plan)?,
+        "packing changed certificate bytes"
+    );
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NatArithmetic.ndjson");
+    for ((index, path), bytes) in common::ordinary_certificates(&run, &plan)?
+        .into_iter()
+        .zip(kept)
+    {
+        if plan.batches[index]
+            .indices
+            .windows(2)
+            .any(|pair| pair[0] > pair[1])
+        {
+            check_fresh_certificate(&input, &run, index, &path, &bytes)?;
+        }
+    }
+    Ok(())
+}
 
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "worker fault injection requires debug assertions"
+)]
+fn failed_packing_worker_retries_the_chunk() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let flags = ["--strict", "--rows", "65", "--chunk-rows", "100"];
@@ -600,6 +687,10 @@ fn failed_packing_worker_retries_the_chunk() -> Result<()> {
         assert!(
             stderr.contains("packing chunk 0") && stderr.contains("Retrying in the coordinator"),
             "{stderr}"
+        );
+        assert_eq!(
+            timing(&output.stderr)?["packing_chunks"]["coordinator_retries"],
+            1
         );
         assert_eq!(output.stdout, baseline.stdout);
         for file in ["plan.json", "manifest.json"] {
@@ -640,7 +731,7 @@ fn cut_workers_leave_packing_free_to_fork() -> Result<()> {
     Ok(())
 }
 
-fn nat_cut_planner(run: &Path, workers: usize) -> Command {
+fn nat_planner(run: &Path, workers: usize, rows: &str) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     command
@@ -648,7 +739,7 @@ fn nat_cut_planner(run: &Path, workers: usize) -> Command {
         .arg("plan")
         .arg(crate_dir.join("../../tests/lean/NatArithmetic.ndjson"))
         .arg(run)
-        .args(["--strict", "--rows", "2000"])
+        .args(["--strict", "--rows", rows])
         .arg("--coverage")
         .arg(crate_dir.join("tests/data/nat-arithmetic-cut.ndjson"));
     command
@@ -709,7 +800,7 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
         for count in [1, 2, 4, 8, 16, 0] {
             let run = tmp.0.join(format!("cuts-{label}-{count}"));
             let mut command = if label == "nat" {
-                let mut command = nat_cut_planner(&run, count);
+                let mut command = nat_planner(&run, count, "2000");
                 command.args(["--first", "90", "--chunk-rows", "0"]);
                 command
             } else {
@@ -783,16 +874,11 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "worker fault injection requires debug assertions"
+)]
 fn killed_cut_worker_retries_only_the_cut() -> Result<()> {
-    if !cfg!(debug_assertions) {
-        // Write through stderr so release suites show the skip under capture.
-        writeln!(
-            io::stderr().lock(),
-            "skipping worker fault fixture: debug hooks are disabled"
-        )?;
-        return Ok(());
-    }
-
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let run = tmp.0.join("retry");

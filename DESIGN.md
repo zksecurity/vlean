@@ -2474,14 +2474,16 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
 ```
 
 `plan` shares one loaded export across singleton recording, oversized cuts
-and chunk packing. The serial retry of a failed singleton reloads it.
+and chunk packing. If the selection pool does not start or a required
+singleton worker fails, the serial fallback reloads the export.
 Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
 parallelism. Set it to 1 for serial planning or a higher value to cap the
 pools. A main-thread stack limit below 1 MiB selects serial planning. Host
 and cgroup memory headroom limit both explicit and default
-worker counts. Cuts share a memory reservation with singleton recordings.
-A cut runs alone at the serial Rayon width when no selection pool is active
-or no worker jobs are reserved. If the cut cannot share memory with active
+worker counts. The selection pool requires admission for at least two workers. Cuts share a memory
+reservation with singleton recordings.
+A cut runs at the serial Rayon width on the serial path or when no worker
+jobs are reserved. If the cut cannot share memory with active
 jobs, the coordinator drains those jobs before running it alone. Ordinary selection and
 worker jobs use one Rayon thread on fixed stacks. A stopped or unresponsive
 speculative worker can be retired during the drain. Healthy drained workers
@@ -2498,29 +2500,27 @@ work can be discarded without waiting. A transport fault on a required
 singleton starts a serial plan. A failed cut or packing chunk is retried once
 in the coordinator.
 
-On successful runs, worker count, memory headroom and scheduling leave the
-plan and its roots unchanged. At the recursion limit, the fixed recorder
-entry can move the stack-overflow boundary by a few frames compared with
-the historical serial planner. All worker counts use the same recorder
-entry.
+On successful runs, worker count, host, memory headroom and scheduling leave
+the plan and its roots unchanged. All worker counts use the same recorder entry.
 
 The coordinator checks worker replies for structure, budget and consistency
-with its own results. It trusts in-budget measurements it cannot verify
-without recording again. Downstream stages treat the plan and retained certificates as untrusted.
-Planning clears the replaceable certificate cache under the run lock. Singleton lookahead
-keeps only boundary measurements. A packing worker stages certificates in its chunk's
-directory and removes a superseded prefix before writing a refill. The coordinator discards
-files from rejected groups and jobs, and moves certificates of accepted groups to their
-statement keys during ordered replay. It records accepted ordinary singletons there as well.
-The first cache failure disables further certificate writes and the coordinator reports it.
-If saving the plan runs out of space, the coordinator clears the certificate cache and
-retries publication. Planning and execution prune files unreferenced by the published plan,
-including staged certificates left by an interrupted planner.
+with its own results. Within those checks it trusts worker measurements,
+batch membership and order, and the completeness and multiplicity of imports.
+Downstream stages treat the plan and retained certificates as untrusted.
 
-The `plan_timing` event on stderr reports phase wall times, summed
-worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,
-discarded work and serial retries. Certificate totals count retained ordinary files, their
-encoded bytes, and their summed writing time. Cut timings identify export indices and
+Planning clears the certificate cache under the run lock. Singleton lookahead
+keeps only boundary measurements. Each packing worker stages certificates by
+chunk and discards a superseded prefix before writing its refill. During ordered
+replay the coordinator moves accepted certificates to their statement keys and
+records ordinary singletons. Cache errors are advisory. If plan publication runs
+out of space, the coordinator clears the certificate cache and retries. Planning
+and execution prune files unreferenced by the plan, including interrupted staging.
+
+The `plan_timing` event on stderr reports phase wall times, summed worker CPU
+and elapsed time, per-cut and per-chunk time, queue occupancy, and discarded
+work. It counts chunks retried by the coordinator and reports the count,
+encoded bytes and summed write time of retained ordinary certificates. Cut
+timings identify export indices and
 whether the final reply was used. Chunk batch counts are taken before ordered
 replay. The cut wall time measures coordinator work and waits.
 
@@ -2688,14 +2688,15 @@ same rule to coverage counts, so their boundaries can differ.
 Within each chunk, ready units are placed in dependency order. Workers can pack
 chunks independently against the same export, and the coordinator concatenates
 their batches in chunk order before the final import checks. Each chunk can
-end with a partially filled batch. Automatic sizing reserves memory for each
-worker's trace and its private copy of the export prefix. The timing event reports each chunk's
-packing time and the coordinator's ordered replay time. Because
+end with a partially filled batch. Both default and explicit sizing reserve
+memory for each worker's trace and its private copy of the export prefix.
+The timing event reports each chunk's packing time and the coordinator's
+ordered replay time. Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
 singleton work, an estimated charge only proposes a batch. The planner replays it,
 then refills once against the measured packed work. The returned rule and expression
 counts, the memory reserve and the padded-cell check decide whether the batch fits;
-the exact export sequence and availability of external imports are checked before
+dependency order and availability of external imports are checked before
 placing it. Speculative probes do not publish a boundary. A rejected trial reports its
 cause, a failed first group is split immediately, and a repriced tail must pass replay
 before acceptance. Bisection follows admission order so the first half can provide for
