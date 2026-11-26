@@ -233,6 +233,7 @@ fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> 
         cert.write(&mut w, Format::Bincode)?;
         w.flush()?;
         let hash = w.get_mut();
+        hash.file.sync_all()?;
         Ok((std::mem::take(&mut hash.sha).finalize().into(), hash.bytes))
     })?;
     Ok((start.elapsed(), digest, bytes))
