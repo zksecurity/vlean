@@ -824,6 +824,9 @@ pub struct PlanTimings {
     pub replay_rerecordings: usize,
     pub packing_chunks: Vec<PackingChunkTiming>,
     pub packing_workers: usize,
+    /// Chunks completed by the coordinator after falling back from the packing pool.
+    #[serde(default)]
+    pub packing_coordinator_retries: usize,
     /// Coordinator wall time checking, waiting for, or running cuts.
     pub oversized_cuts: Duration,
     #[serde(default)]
@@ -1357,6 +1360,7 @@ fn select(
         mut measured,
         timings: packing_chunks,
         workers: packing_workers,
+        coordinator_retries: packing_coordinator_retries,
     } = packing_chunks::pack_selected(
         source.as_mut(),
         &units,
@@ -1461,6 +1465,7 @@ fn select(
             replay_rerecordings,
             packing_chunks,
             packing_workers,
+            packing_coordinator_retries,
             oversized_cuts,
             cut_queue,
             assembly: assembly_start.elapsed(),

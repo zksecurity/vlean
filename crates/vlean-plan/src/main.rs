@@ -202,6 +202,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                     },
                     "packing_chunks": {
                         "workers": timings.packing_workers,
+                        "coordinator_retries": timings.packing_coordinator_retries,
                         "ordered_replay_seconds": timings.ordered_replay.as_secs_f64(),
                         "chunks": timings.packing_chunks.iter().map(|chunk| serde_json::json!({
                             "units": chunk.units,

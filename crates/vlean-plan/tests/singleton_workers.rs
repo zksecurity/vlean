@@ -424,6 +424,31 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
 }
 
 #[test]
+fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("nonmonotone");
+    let output = planner_output(
+        nat_planner(&run, 4, "7000")
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
+            .args(["--first", "90", "--chunk-rows", "21000"]),
+    )?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let timing = timing(&output.stderr)?;
+    assert!(timing["packing_chunks"]["workers"].as_u64().unwrap() > 1);
+    assert_eq!(timing["packing_chunks"]["coordinator_retries"], 0);
+    let plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    assert!(plan
+        .batches
+        .iter()
+        .any(|batch| { batch.indices.windows(2).any(|pair| pair[0] > pair[1]) }));
+    Ok(())
+}
+
+#[test]
 fn failed_packing_worker_retries_the_chunk() -> Result<()> {
     if !cfg!(debug_assertions) {
         // Write through stderr so release suites show the skip under capture.
@@ -450,6 +475,12 @@ fn failed_packing_worker_retries_the_chunk() -> Result<()> {
         assert!(
             stderr.contains("packing chunk 0") && stderr.contains("Retrying in the coordinator"),
             "{stderr}"
+        );
+        assert!(
+            timing(&output.stderr)?["packing_chunks"]["coordinator_retries"]
+                .as_u64()
+                .unwrap()
+                > 0
         );
         assert_eq!(output.stdout, baseline.stdout);
         for file in ["plan.json", "manifest.json"] {
@@ -485,7 +516,7 @@ fn cut_workers_leave_packing_free_to_fork() -> Result<()> {
     Ok(())
 }
 
-fn nat_cut_planner(run: &Path, workers: usize) -> Command {
+fn nat_planner(run: &Path, workers: usize, rows: &str) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     command
@@ -493,7 +524,7 @@ fn nat_cut_planner(run: &Path, workers: usize) -> Command {
         .arg("plan")
         .arg(crate_dir.join("../../tests/lean/NatArithmetic.ndjson"))
         .arg(run)
-        .args(["--strict", "--rows", "2000"])
+        .args(["--strict", "--rows", rows])
         .arg("--coverage")
         .arg(crate_dir.join("tests/data/nat-arithmetic-cut.ndjson"));
     command
@@ -554,7 +585,7 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
         for count in [1, 2, 4, 8, 16, 0] {
             let run = tmp.0.join(format!("cuts-{label}-{count}"));
             let mut command = if label == "nat" {
-                let mut command = nat_cut_planner(&run, count);
+                let mut command = nat_planner(&run, count, "2000");
                 command.args(["--first", "90", "--chunk-rows", "0"]);
                 command
             } else {

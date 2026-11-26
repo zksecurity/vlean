@@ -245,13 +245,6 @@ fn verify_worker_imports(
     Ok(())
 }
 
-fn groups_follow_export_order(packed: &PackedChunk) -> bool {
-    packed
-        .groups
-        .iter()
-        .all(|group| group.windows(2).all(|pair| pair[0] < pair[1]))
-}
-
 fn run_workers(
     mut pool: ProcessPool<Reply>,
     chunks: &[Chunk<'_>],
@@ -334,18 +327,10 @@ fn run_workers(
             });
         match packed {
             Ok(packed) => {
-                if groups_follow_export_order(&packed) {
-                    ensure!(
-                        results[index].replace(packed).is_none(),
-                        "duplicate packing chunk {index}"
-                    );
-                } else {
-                    // The ready queue can prefer a newly released unit. Run
-                    // this chunk locally while keeping its worker available.
-                    eprintln!(
-                        "packing chunk {index}: recomputing locally to preserve serial order"
-                    );
-                }
+                ensure!(
+                    results[index].replace(packed).is_none(),
+                    "duplicate packing chunk {index}"
+                );
                 match submit(worker) {
                     Ok(sent) => active += usize::from(sent),
                     Err((index, error)) => retire(worker, index, error),
@@ -362,6 +347,7 @@ pub(super) struct Packing {
     pub measured: Boundaries,
     pub timings: Vec<PackingChunkTiming>,
     pub workers: usize,
+    pub coordinator_retries: usize,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -426,6 +412,7 @@ pub(super) fn pack_selected(
         measured: Boundaries::new(),
         timings: Vec::new(),
         workers,
+        coordinator_retries: 0,
     };
     for (index, (chunk, mut result)) in chunks.iter().zip(results).enumerate() {
         if let Some(packed) = &result {
@@ -441,6 +428,9 @@ pub(super) fn pack_selected(
                 .flat_map(|&i| units[i].cores.iter().copied()),
         );
 
+        if workers > 0 && !chunk.oversized && result.is_none() {
+            out.coordinator_retries += 1;
+        }
         let packed = match result {
             Some(packed) => packed,
             None if limit.is_some() => on_planner_stack(|| {
@@ -536,12 +526,13 @@ mod tests {
         };
         let singletons = HashMap::new();
         validate_chunk(&chunk, &packed, &units, &singletons, budget)?;
+        // A nonmonotone group can still obey dependency order.
         packed.groups[0].reverse();
-        assert!(!groups_follow_export_order(&packed));
-        packed.groups[0].reverse();
+        packed.measured[0].0.reverse();
+        validate_chunk(&chunk, &packed, &units, &singletons, budget)?;
         packed.measured[0].0 = vec![0];
         assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
-        packed.measured[0].0 = vec![0, 1];
+        packed.measured[0].0 = vec![1, 0];
 
         let import = [7; 8];
         packed.measured[0].1 .0.push(import);
