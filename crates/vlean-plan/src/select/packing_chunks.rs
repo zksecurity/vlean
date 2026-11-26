@@ -1,13 +1,15 @@
 use super::{
-    fork_workers::{wait_for_coordinator_threads, IndexedReply, Job, ProcessPool},
+    fork_workers::{wait_for_coordinator_threads, IndexedReply, ProcessPool},
     measure_boundary, on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit,
     WorkerLimit,
 };
+use crate::pipeline::{self, Candidates};
 use eyre::{ensure, eyre, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    time::{Duration, Instant},
+    path::{Path, PathBuf},
+    time::Duration,
 };
 
 pub(super) struct Chunk<'a> {
@@ -86,7 +88,7 @@ impl IndexedReply for Reply {
     }
 }
 
-type Boundaries = HashMap<Vec<usize>, MeasuredBoundary>;
+type Boundaries = HashMap<Vec<usize>, (MeasuredBoundary, Option<PathBuf>)>;
 type BoundariesForUnits = HashMap<usize, MeasuredBoundary>;
 
 fn pack_chunk(
@@ -95,6 +97,7 @@ fn pack_chunk(
     budget: Budget,
     source: Option<&mut Source>,
     singletons: &HashMap<usize, MeasuredBoundary>,
+    staging: Option<(&Candidates, &Path)>,
     capture_diagnostics: bool,
 ) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
@@ -103,28 +106,52 @@ fn pack_chunk(
     let replayed = source.is_some();
     let mut groups = if chunk.oversized {
         Ok(vec![chunk.units.to_vec()])
-    } else if let Some(src) = source {
+    } else if let Some(source) = source {
         let mut probe = |proposal: &[usize], confirmed: usize| {
             let mut ordered = proposal.to_vec();
             ordered.sort_unstable();
             let group = ordered.as_slice();
-            let (boundary, padded) = if let [i] = group {
+            let (boundary, padded, recorded) = if let [i] = group {
                 (
                     singletons
                         .get(i)
                         .ok_or_else(|| eyre!("missing replayed unit"))?
                         .clone(),
                     None,
+                    None,
                 )
             } else {
-                let (boundary, padded) = measure_boundary(src, units, group, budget, &mut phase)?;
-                (boundary, Some(padded))
+                let replay = measure_boundary(source, units, group, budget, &mut phase)?;
+                (
+                    replay.measured,
+                    Some(replay.padded),
+                    Some(replay.certificate),
+                )
             };
             let work = boundary.1;
-            if confirmed != 0 {
+            let previous = (confirmed != 0).then(|| {
                 let mut previous = proposal[..confirmed].to_vec();
                 previous.sort_unstable();
                 measured.remove(&previous);
+                previous[0]
+            });
+            if let Some((candidates, staging)) = staging {
+                let dir = staging.join(group[0].to_string());
+                candidates.note_failure((|| {
+                    // A successful refill supersedes its prefix before a new
+                    // temporary file can occupy the same candidate slot.
+                    if let Some(previous) = previous {
+                        Candidates::discard(&staging.join(previous.to_string()))?;
+                    }
+                    if let Some(cert) = recorded {
+                        let key = pipeline::certificate_key(
+                            boundary.0.iter().copied(),
+                            group.iter().flat_map(|&i| units[i].cores.iter().copied()),
+                        )?;
+                        candidates.write_at(&dir, &key, &cert);
+                    }
+                    Ok(())
+                })());
             }
             measured.insert(group.to_vec(), (boundary, padded));
             Ok(work)
@@ -146,6 +173,9 @@ fn pack_chunk(
         )
     }
     .map_err(|error| {
+        if let Some((candidates, dir)) = staging {
+            candidates.note_failure(Candidates::discard(dir));
+        }
         if diagnostics.is_empty() {
             error
         } else {
@@ -159,7 +189,13 @@ fn pack_chunk(
     }
     // Only final groups can contribute a boundary to ordered replay.
     let final_groups: HashSet<_> = groups.iter().collect();
-    measured.retain(|group, _| final_groups.contains(group));
+    measured.retain(|group, _| {
+        let keep = final_groups.contains(group);
+        if let Some((candidates, dir)) = staging.filter(|_| !keep) {
+            candidates.note_failure(Candidates::discard(&dir.join(group[0].to_string())));
+        }
+        keep
+    });
     Ok(PackedChunk {
         groups,
         measured: measured
@@ -266,100 +302,32 @@ fn verify_worker_imports(
 }
 
 fn run_workers(
-    mut pool: ProcessPool<Reply>,
+    pool: ProcessPool<Reply>,
     chunks: &[Chunk<'_>],
     results: &mut [Option<PackedChunk>],
     limit: WorkerLimit,
+    candidates: Option<&Candidates>,
     validate: impl Fn(usize, &PackedChunk) -> Result<()>,
 ) -> Result<()> {
-    use super::fork_workers::{Completion, PoolEvent, Worker};
-
-    fn retry(index: usize, error: &eyre::Report) {
-        eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
-    }
-
-    let mut jobs = (0..chunks.len()).filter(|&i| !chunks[i].oversized);
-    let mut active = 0;
-    let mut live = pool.workers.len();
-    let mut retire = |worker: &mut Worker, index: usize, error: eyre::Report| {
-        retry(index, &error);
-        worker.terminate();
-        live -= 1;
-        limit.report_for("packing", live, "worker retired");
-    };
-    let mut submit = |worker: &mut Worker| {
-        let Some(index) = jobs.next() else {
-            return Ok(false);
-        };
-        worker
-            .dispatch
-            .as_ref()
-            .ok_or_else(|| (index, eyre!("packing worker unavailable")))?
-            .send(index)
-            .map_err(|error| (index, eyre!("packing worker dispatch failed: {error}")))?;
-        worker.job = Some(Job {
-            index,
-            start: Instant::now(),
-        });
-        Ok(true)
-    };
-    for worker in &mut pool.workers {
-        match submit(worker) {
-            Ok(sent) => active += usize::from(sent),
-            Err((index, error)) => retire(worker, index, error),
-        }
-    }
-    while active > 0 {
-        let event = match pool.wait(|_| true) {
-            Ok(PoolEvent::Reply(event)) => event,
-            Ok(PoolEvent::Stopped { slot, index }) => Completion::stopped(slot, index),
-            Ok(PoolEvent::Idle) => continue,
-            Err(error) => {
-                for worker in &mut pool.workers {
-                    if let Some(job) = worker.job.take() {
-                        retire(
-                            worker,
-                            job.index,
-                            eyre!("packing worker disconnected: {error}"),
-                        );
-                    }
-                }
-                break;
+    pool.run_jobs(
+        (0..chunks.len()).filter(|&i| !chunks[i].oversized),
+        |index, reply| {
+            let packed = reply.result.map_err(eyre::Report::msg)?;
+            validate(index, &packed)?;
+            ensure!(
+                results[index].replace(packed).is_none(),
+                "duplicate packing chunk {index}"
+            );
+            Ok(())
+        },
+        |index, error, live| {
+            eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
+            if let Some(candidates) = candidates {
+                candidates.note_failure(Candidates::discard(&candidates.chunk(index)));
             }
-        };
-        let worker = &mut pool.workers[event.slot];
-        // A stopped worker may have had a terminal frame in flight when retired.
-        if worker.job.is_none() && worker.dispatch.is_none() {
-            continue;
-        }
-        let index = event.index;
-        ensure!(
-            worker.job.take().is_some_and(|job| job.index == index),
-            "unexpected completion for packing chunk {index}"
-        );
-        active -= 1;
-        let packed = event
-            .reply
-            .and_then(|reply| reply.result.map_err(eyre::Report::msg))
-            .and_then(|packed| {
-                validate(index, &packed)?;
-                Ok(packed)
-            });
-        match packed {
-            Ok(packed) => {
-                ensure!(
-                    results[index].replace(packed).is_none(),
-                    "duplicate packing chunk {index}"
-                );
-                match submit(worker) {
-                    Ok(sent) => active += usize::from(sent),
-                    Err((index, error)) => retire(worker, index, error),
-                }
-            }
-            Err(error) => retire(worker, index, error),
-        }
-    }
-    Ok(())
+            limit.report_for("packing", live, "worker retired");
+        },
+    )
 }
 
 pub(super) struct Packing {
@@ -380,6 +348,7 @@ pub(super) fn pack_selected(
     limit: Option<WorkerLimit>,
     export_private_mib: Option<u64>,
     mut before: HashSet<super::Words>,
+    candidates: Option<&Candidates>,
 ) -> Result<Packing> {
     let mut results: Vec<Option<PackedChunk>> = (0..chunks.len()).map(|_| None).collect();
     let jobs = chunks.iter().filter(|c| !c.oversized).count();
@@ -402,15 +371,31 @@ pub(super) fn pack_selected(
                 let chunk = chunks
                     .get(index)
                     .ok_or_else(|| eyre!("unknown packing chunk {index}"))?;
-                let result = pack_chunk(units, chunk, budget, Some(src), singletons, true)
-                    .map_err(|error| format!("{error:#}"));
+                let staging = candidates.map(|candidates| candidates.chunk(index));
+                let result = pack_chunk(
+                    units,
+                    chunk,
+                    budget,
+                    Some(src),
+                    singletons,
+                    candidates.zip(staging.as_deref()),
+                    true,
+                )
+                .map_err(|error| format!("{error:#}"));
                 Ok(Reply { index, result })
             }) {
                 Ok(pool) => {
                     workers = count;
-                    run_workers(pool, chunks, &mut results, limit, |index, packed| {
-                        validate_chunk(&chunks[index], packed, units, singletons, budget)
-                    })?;
+                    run_workers(
+                        pool,
+                        chunks,
+                        &mut results,
+                        limit,
+                        candidates,
+                        |index, packed| {
+                            validate_chunk(&chunks[index], packed, units, singletons, budget)
+                        },
+                    )?;
                 }
                 Err(error) => {
                     count = 1;
@@ -435,9 +420,13 @@ pub(super) fn pack_selected(
         coordinator_retries: 0,
     };
     for (index, (chunk, mut result)) in chunks.iter().zip(results).enumerate() {
+        let staging = candidates.map(|candidates| candidates.chunk(index));
         if let Some(packed) = &result {
             if let Err(error) = verify_worker_imports(packed, units, &before) {
                 eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
+                if let Some((candidates, dir)) = candidates.zip(staging.as_deref()) {
+                    candidates.note_failure(Candidates::discard(dir));
+                }
                 result = None;
             }
         }
@@ -460,6 +449,7 @@ pub(super) fn pack_selected(
                     budget,
                     source.as_deref_mut(),
                     singletons,
+                    candidates.zip(staging.as_deref()),
                     false,
                 )
             })?,
@@ -469,6 +459,7 @@ pub(super) fn pack_selected(
                 budget,
                 source.as_deref_mut(),
                 singletons,
+                candidates.zip(staging.as_deref()),
                 false,
             )?,
         };
@@ -487,9 +478,13 @@ pub(super) fn pack_selected(
             });
         }
         out.groups.extend(packed.groups);
-        for (group, boundary, _) in packed.measured {
+        for (group, boundary, padded) in packed.measured {
+            let dir = staging
+                .as_ref()
+                .filter(|_| padded.is_some())
+                .map(|d| d.join(group[0].to_string()));
             ensure!(
-                out.measured.insert(group, boundary).is_none(),
+                out.measured.insert(group, (boundary, dir)).is_none(),
                 "duplicate checked packing group"
             );
         }
@@ -578,6 +573,125 @@ mod tests {
         packed.measured[0].1 .1.rows = 12;
         packed.measured[0].2 = Some(999_999_999);
         assert!(validate_chunk(&chunk, &packed, &units, &singletons, budget).is_err());
+        Ok(())
+    }
+
+    fn certificate_run_dir(label: &str) -> Result<PathBuf> {
+        use std::fs;
+        // Cargo exposes CARGO_TARGET_TMPDIR to integration tests. Use
+        // the same directory for this unit test.
+        let exe = std::env::current_exe()?;
+        let target = exe
+            .ancestors()
+            .find(|path| path.join(".rustc_info.json").is_file())
+            .ok_or_else(|| eyre!("cannot locate Cargo's target directory"))?
+            .join("tmp");
+        fs::create_dir_all(&target)?;
+        let run = (0..)
+            .map(|n| target.join(format!("{label}-{}-{n}", std::process::id())))
+            .find(|path| match fs::create_dir(path) {
+                Ok(()) => true,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
+                Err(error) => panic!("cannot create {}: {error}", path.display()),
+            })
+            .unwrap();
+        Ok(run)
+    }
+
+    #[test]
+    fn failed_candidate_write_leaves_the_plan_usable() -> Result<()> {
+        use super::super::{records, select, Mode, Planning, Selection};
+        use std::fs;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let input = root.join("../../tests/lean/PhaseA.ndjson");
+        let coverage = records(&[root.join("tests/data/phase-a.ndjson")])?;
+        let run = certificate_run_dir("certificate-write")?;
+        let candidates = Candidates::new(&run)?;
+        fs::create_dir(run.join("certificates"))?;
+        fs::write(run.join("certificates/packing"), b"blocks staging writes")?;
+
+        let budget = Budget {
+            rows: 48,
+            memory_mib: 10240,
+        };
+        let (plan, _) = select(
+            &input,
+            &coverage,
+            budget,
+            Mode::Strict,
+            None,
+            &Selection::default(),
+            Planning::Serial,
+            Some(&candidates),
+        )?;
+        let (baseline, _) = select(
+            &input,
+            &coverage,
+            budget,
+            Mode::Strict,
+            None,
+            &Selection::default(),
+            Planning::Serial,
+            None,
+        )?;
+        assert_eq!(serde_json::to_vec(&plan)?, serde_json::to_vec(&baseline)?);
+        assert!(!candidates.writes_enabled());
+        fs::remove_file(run.join("certificates/packing"))?;
+        let cert = Source::new(&input)?.emit(&[0], 1000)?;
+        candidates.write(&"0".repeat(64), &cert);
+        assert!(fs::read_dir(run.join("certificates"))?.next().is_none());
+        pipeline::save_locked(&run, &plan)?;
+        let timing = pipeline::prune_certificates(&plan, &run)?;
+        assert_eq!(timing.kept, 0);
+        assert_eq!(timing.missing, plan.batches.len());
+        fs::remove_dir_all(run)?;
+        Ok(())
+    }
+
+    #[test]
+    fn refill_and_bisection_bound_certificate_files() -> Result<()> {
+        use super::super::{plan_selected_in, records, Mode, Selection, REJECT_STAGED_BOUNDARY};
+        use std::fs;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let input = root.join("../../tests/lean/PhaseA.ndjson");
+        let coverage = records(&[root.join("tests/data/phase-a.ndjson")])?;
+        let run = certificate_run_dir("certificate-bound")?;
+        let budget = Budget {
+            rows: 48,
+            memory_mib: 10240,
+        };
+        pipeline::CERTIFICATE_FILE_SAMPLES.with_borrow_mut(|samples| {
+            *samples = Some((run.join("certificates"), Vec::new()));
+        });
+        REJECT_STAGED_BOUNDARY.set(true);
+        let selected = unsafe {
+            plan_selected_in(
+                &input,
+                &run,
+                &coverage,
+                budget,
+                Mode::Strict,
+                None,
+                &Selection::default(),
+                None,
+            )
+        };
+        let (_, counts) = pipeline::CERTIFICATE_FILE_SAMPLES
+            .with_borrow_mut(Option::take)
+            .unwrap();
+        assert!(!REJECT_STAGED_BOUNDARY.replace(false));
+        let (plan, timings) = selected?;
+        assert_eq!(plan.batches.len(), 5);
+        let certs = timings.certificates.unwrap();
+        assert_eq!(certs.kept, 5);
+        assert_eq!(certs.missing, 0);
+        assert_eq!(fs::read_dir(run.join("certificates"))?.count(), 10);
+        // The refill removes its prefix before writing, and the injected
+        // budget refusal removes the staged certificate before bisection.
+        assert_eq!(counts, [1, 1, 2, 2, 3, 4, 5]);
+        fs::remove_dir_all(run)?;
         Ok(())
     }
 

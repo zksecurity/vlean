@@ -69,14 +69,14 @@ impl Export {
                 // A statement-only export can omit the existential theorem witness. Intake
                 // checks the record with its type in that position; the resolver keeps the
                 // witness absent, so the theorem's axioms stay unknown.
-                let parsed: vlean_export::Line =
-                    if key == "thm" && row[key].get("value").is_none() {
-                        let mut checked = row.clone();
-                        checked[key]["value"] = row[key]["type"].clone();
-                        serde::Deserialize::deserialize(&checked)?
-                    } else {
-                        serde::Deserialize::deserialize(&row)?
-                    };
+                let parsed: vlean_export::Line = if key == "thm" && row[key].get("value").is_none()
+                {
+                    let mut checked = row.clone();
+                    checked[key]["value"] = row[key]["type"].clone();
+                    serde::Deserialize::deserialize(&checked)?
+                } else {
+                    serde::Deserialize::deserialize(&row)?
+                };
                 let recursor_indices = validation.observe(&parsed).map_err(|e| eyre!(e))?;
                 let v = &row[key];
                 match key {

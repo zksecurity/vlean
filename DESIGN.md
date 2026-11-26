@@ -791,10 +791,16 @@ path. A lower layer is lifted with unary empty-path Replace until the keys match
 link is lifted to J0. Binary Replace requires both children to have the same kind, so J0 is
 lifted once when combined with J.
 
-**Reuse and resume.** Every certificate is checked by replay, and every proof natively under
-local keys against its planned statement, before it is stored. A certificate or K proof is
-reused only after validating its actual boundary, and Link and Join outputs only if they verify
-under the current keys at the planned endpoints. Resume validates every Link path and every
+**Reuse and resume.** For an ordinary plan, one certificate worker loads the export
+and checks the source selection for each batch. It reuses a certificate when its
+checksum matches. Without a checksum it replays the certificate against the plan.
+A missing or mismatched certificate is recorded again. If the shared worker fails,
+each batch gets its own scope. K reuses a proof only after native verification under
+the current key against the planned statement, without opening its certificate.
+Before proving, K replays the certificate and checks its boundary. If that check
+rejects an ordinary certificate, the pipeline removes it, records it again and
+retries K in a fresh scope. Link and Join reuse requires native verification under
+the current keys at the planned endpoints. Resume validates every Link path and
 prune witness.
 
 **Native verifier.** The verifier library implements the export-based theorem and strict
@@ -2535,25 +2541,40 @@ singleton starts a serial plan. A failed cut or packing chunk is retried once
 in the coordinator.
 
 On successful runs, worker count, host, memory headroom and scheduling leave
-the plan and its roots unchanged. Peak memory on the serial path can be
-slightly higher than in the previous planner, so a limit close to that peak
-may cause the operating system to kill it. At the recursion limit, the fixed
-recorder entry can move the stack-overflow boundary by a few frames compared
-with the historical serial planner. All worker counts use the same recorder
-entry.
+the plan, certificates and roots unchanged. A tight memory limit can kill serial
+planning at its peak. The fixed recorder entry is the same at every worker count
+and can move the stack-overflow boundary by a few frames near the recursion limit.
 
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. Within those checks it trusts worker measurements,
 batch membership and order, and the completeness and multiplicity of imports.
-Downstream stages treat the plan as untrusted, and the certificate stage
-re-records ordinary batches.
+Downstream stages treat the plan and retained certificates as untrusted.
 
-The `plan_timing` event on stderr reports phase wall times, summed
-worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,
-discarded work and serial retries, including packing chunks completed by
-the coordinator after worker failure. Cut timings identify export indices and
-whether the final reply was used. Chunk batch counts are taken before ordered
-replay. The cut wall time measures coordinator work and waits.
+Planning clears interrupted staging under the run lock and keeps the published
+plan's certificates until replacement. Each packing writer keeps at most one
+unsettled certificate, discards superseded prefixes and moves accepted
+certificates under their statement keys during ordered replay. Singleton
+lookahead retains only measurements. A separate pool records final ordinary
+singletons. The coordinator records them on the fixed planner stack when
+planning serially, when admission declines or when the pool cannot start.
+Execution records any certificate that remains missing.
+
+The work directory stores ordinary certificates as `certificates/<key>.bin`,
+with SHA-256 sidecars at `certificates/<key>.check`. Planning stages candidates
+under `certificates/packing/` and publishes files by rename. It refuses a
+symlinked cache directory. The first cache write failure stops further planner
+cache writes and produces a warning. Planning and execution prune only cache
+files unreferenced by the plan on disk and interrupted staging. Prune failures
+are warnings. If plan publication runs out of space, the coordinator prunes
+against the plan on disk and retries publication.
+
+The `plan_timing` event on stderr reports phase wall times, summed worker CPU
+and elapsed time, per-cut and per-chunk time, queue occupancy, discarded work,
+serial retries and coordinator packing retries. It reports singleton certificate
+recording times and the count, bytes and write time of retained ordinary
+certificates. Cut timings identify export indices and whether the final reply
+was used. Chunk batch counts precede ordered replay. Cut wall time measures
+coordinator work and waits.
 
 #### Command line
 
@@ -2997,8 +3018,9 @@ singleton work, an estimated charge only proposes a batch. The planner replays i
 then refills once against the measured packed work. The returned rule and expression
 counts, the memory reserve and the padded-cell check decide whether the batch fits;
 the exact export sequence and availability of external imports are checked before
-placing it. Speculative probes do not publish a boundary. A rejected trial reports its
-cause, a failed first group is split immediately, and a repriced tail must pass replay
+placing it. Speculative probes stage certificates and publish only accepted boundaries.
+A rejected trial reports its cause, a failed first group is split immediately, and a
+repriced tail must pass replay
 before acceptance. Ordered replay bisects eligible refusals and preserves successful
 subgroups. Internal emitter and replay errors abort the run.
 On the matched 3,450-unit strict prefix, refilling gives 12 batches against 17

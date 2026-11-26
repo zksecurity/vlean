@@ -384,7 +384,7 @@ impl SingletonWorkers {
             self.stats.lookahead_idle += wait.elapsed() * idle as u32;
             let event = match event? {
                 PoolEvent::Reply(event) => event,
-                PoolEvent::Stopped { slot, index } => Completion::stopped(slot, index),
+                PoolEvent::Stopped { slot, index } => self.processes.stopped(slot, index),
                 PoolEvent::Idle => continue,
             };
             self.completed(event);
@@ -880,6 +880,7 @@ mod tests {
         let (complete, receiver) = mpsc::channel();
         let mut pool = SingletonWorkers {
             processes: ProcessPool {
+                label: "selection",
                 workers: Vec::new(),
                 complete: receiver,
             },

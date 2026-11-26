@@ -144,36 +144,20 @@ pub unsafe fn prepare_worker(
                 failed: recovery.failed,
                 ..Default::default()
             };
-            let (plan, timings) = if let Some(limit) = workers {
-                // SAFETY: The scoped worker's caller owns the fork supervisor.
-                unsafe {
-                    crate::plan_selected_forked(
-                        input,
-                        &records,
-                        budget,
-                        crate::Mode::Strict,
-                        Some(&base),
-                        &selection,
-                        limit,
-                    )
-                }?
-            } else {
-                crate::plan_selected_timed(
+            // The workflow supervisor holds the run lock through the scoped worker.
+            let (_, timings) = unsafe {
+                crate::select::plan_selected_locked(
                     input,
+                    run,
                     &records,
                     budget,
                     crate::Mode::Strict,
                     Some(&base),
                     &selection,
-                )?
-            };
-            ensure!(
-                plan.assumed.is_empty(),
-                "strict plan introduced assumptions"
-            );
-            let save = std::time::Instant::now();
-            pipeline::save_locked(run, &plan)?;
-            timings.report_to_stderr(save.elapsed());
+                    workers,
+                )
+            }?;
+            timings.report_to_stderr();
         }
         _ => eyre::bail!("unknown preparation worker"),
     }
@@ -370,7 +354,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     }
     let original_input = input;
     let input = snapshot.as_path();
-    let scopes = pipeline::Scopes::new(&exe, input, work, &lock, true)?;
+    let scopes = pipeline::Scopes::new(&exe, input, work, &lock)?;
     let records = work.join("records.ndjson");
     let record_stamp = work.join("record.sha256");
     let recorded = checksum(&records).ok();

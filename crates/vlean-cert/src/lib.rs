@@ -442,8 +442,12 @@ impl Certificate {
                 if self.boundary.is_some() {
                     writer.write_all(MIXED_MAGIC).map_err(Error::Io)?;
                 }
-                let bytes = options().serialize(self).map_err(Error::Bincode)?;
-                writer.write_all(&bytes).map_err(Error::Io)
+                options()
+                    .serialize_into(writer, self)
+                    .map_err(|error| match *error {
+                        bincode::ErrorKind::Io(error) => Error::Io(error),
+                        _ => Error::Bincode(error),
+                    })
             }
         }
     }

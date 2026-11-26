@@ -18,6 +18,7 @@ pub use cut_jobs::{CutQueueStats, CutTiming};
 mod fork_workers;
 mod packing_chunks;
 pub use packing_chunks::PackingChunkTiming;
+mod singleton_certificates;
 mod singleton_workers;
 pub use singleton_workers::SingletonQueueStats;
 use singleton_workers::{recording_mib, CutReply, SingletonWorkers, WorkerFailure};
@@ -280,6 +281,14 @@ fn try_on_planner_stack<T: Send>(run: impl FnOnce() -> T + Send) -> io::Result<T
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     })
+}
+
+// Keep coordinator trace workers scoped so another process pool can fork
+// after packing and ordered replay.
+fn on_planner_pool<T: Send>(run: impl FnOnce() -> Result<T> + Send) -> Result<T> {
+    rayon::ThreadPoolBuilder::new()
+        .stack_size(PLANNER_STACK)
+        .build_scoped(|thread| thread.run(), |pool| pool.install(run))?
 }
 
 pub(crate) struct Source {
@@ -839,13 +848,34 @@ fn replay_groups(
 
 type MeasuredBoundary = (Vec<Words>, Work);
 
-// A bisected half may start at the same unit as a previously measured parent.
-fn replay_boundary(
-    measured: &mut HashMap<Vec<usize>, MeasuredBoundary>,
-    group: &[usize],
-    replay: impl FnOnce() -> Result<MeasuredBoundary>,
-) -> Result<MeasuredBoundary> {
-    measured.remove(group).map_or_else(replay, Ok)
+#[cfg(test)]
+thread_local! {
+    static REJECT_STAGED_BOUNDARY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn check_replay_imports(
+    imports: &[Words],
+    before: &HashSet<Words>,
+    staged: Option<(&pipeline::Candidates, &Path)>,
+) -> Result<()> {
+    if imports.iter().all(|core| before.contains(core)) {
+        #[cfg(test)]
+        if let Some((candidates, dir)) = staged.filter(|_| REJECT_STAGED_BOUNDARY.replace(false)) {
+            candidates.note_failure(pipeline::Candidates::discard(dir));
+            return Err(BudgetLimit("injected staged batch budget refusal".into()).into());
+        }
+        return Ok(());
+    }
+    if let Some((candidates, dir)) = staged {
+        candidates.note_failure(pipeline::Candidates::discard(dir));
+    }
+    eyre::bail!("unavailable external import")
+}
+
+struct RecordedBoundary {
+    measured: MeasuredBoundary,
+    padded: u64,
+    certificate: vlean_cert::Certificate,
 }
 
 fn checked_boundary(
@@ -855,7 +885,7 @@ fn checked_boundary(
     budget: Budget,
     phase: &mut PhaseTimer,
 ) -> Result<MeasuredBoundary> {
-    Ok(measure_boundary(source, units, group, budget, phase)?.0)
+    Ok(measure_boundary(source, units, group, budget, phase)?.measured)
 }
 
 fn measure_boundary(
@@ -864,7 +894,23 @@ fn measure_boundary(
     group: &[usize],
     budget: Budget,
     phase: &mut PhaseTimer,
-) -> Result<(MeasuredBoundary, u64)> {
+) -> Result<RecordedBoundary> {
+    let (measured, certificate) = record_boundary(source, units, group, budget)?;
+    let padded = source.costs(phase).measure(&certificate)?.padded_cells;
+    budget.check_padded(padded)?;
+    Ok(RecordedBoundary {
+        measured,
+        padded,
+        certificate,
+    })
+}
+
+fn record_boundary(
+    source: &mut Source,
+    units: &[Unit],
+    group: &[usize],
+    budget: Budget,
+) -> Result<(MeasuredBoundary, vlean_cert::Certificate)> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
     let checked = vlean_refcheck::check(&cert)?;
@@ -883,9 +929,7 @@ fn measure_boundary(
         ))
         .into());
     }
-    let padded = source.costs(phase).measure(&cert)?.padded_cells;
-    budget.check_padded(padded)?;
-    Ok(((checked.imports.iter().map(core).collect(), work), padded))
+    Ok(((checked.imports.iter().map(core).collect(), work), cert))
 }
 
 pub fn plan(
@@ -922,7 +966,7 @@ pub fn plan_selected(
     Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
 }
 
-/// Wall-clock phase timings and summed worker time for in-memory planning.
+/// Wall-clock phase timings and summed worker time for planning.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct PlanTimings {
     /// Loading the export and building unit metadata.
@@ -940,6 +984,16 @@ pub struct PlanTimings {
     pub packing: Duration,
     pub ordered_replay: Duration,
     pub replay_rerecordings: usize,
+    #[serde(default)]
+    pub singleton_rerecordings: usize,
+    #[serde(default)]
+    pub singleton_rerecording: Duration,
+    #[serde(default)]
+    pub singleton_worker_rerecordings: usize,
+    #[serde(default)]
+    pub singleton_worker_rerecording_cpu: Duration,
+    #[serde(default)]
+    pub singleton_certificate_wall: Duration,
     pub packing_chunks: Vec<PackingChunkTiming>,
     pub packing_workers: usize,
     /// Chunks completed by the coordinator after falling back from the packing pool.
@@ -951,11 +1005,12 @@ pub struct PlanTimings {
     pub cut_queue: CutQueueStats,
     /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
+    #[serde(default)]
+    pub certificates: Option<pipeline::CertificateTimings>,
 }
 
 impl PlanTimings {
-    pub fn report_to_stderr(&self, save_elapsed: Duration) {
-        let assembly = self.assembly + save_elapsed;
+    pub fn report_to_stderr(&self) {
         let queue = &self.singleton_queue;
         let cuts = &self.cut_queue;
         eprintln!(
@@ -969,7 +1024,20 @@ impl PlanTimings {
                     "cost_model_setup": self.cost_model_setup.as_secs_f64(),
                     "packing": self.packing.as_secs_f64(),
                     "oversized_cuts": self.oversized_cuts.as_secs_f64(),
-                    "assembly": assembly.as_secs_f64(),
+                    "assembly": self.assembly.as_secs_f64(),
+                },
+                "ordinary_certificates": self.certificates.as_ref().map(|certificates| serde_json::json!({
+                    "kept": certificates.kept,
+                    "missing": certificates.missing,
+                    "bytes": certificates.bytes,
+                    "writing_seconds": certificates.writing.as_secs_f64(),
+                })),
+                "singleton_certificates": {
+                    "coordinator_recordings": self.singleton_rerecordings,
+                    "coordinator_seconds": self.singleton_rerecording.as_secs_f64(),
+                    "worker_recordings": self.singleton_worker_rerecordings,
+                    "worker_cpu_seconds": self.singleton_worker_rerecording_cpu.as_secs_f64(),
+                    "wall_seconds": self.singleton_certificate_wall.as_secs_f64(),
                 },
                 "worker_seconds": {
                     "singleton_recording": queue.usage.cpu.as_secs_f64(),
@@ -990,6 +1058,8 @@ impl PlanTimings {
                         "seconds": chunk.elapsed.as_secs_f64(),
                     })).collect::<Vec<_>>(),
                     "replay_rerecordings": self.replay_rerecordings,
+                    "singleton_rerecordings": self.singleton_rerecordings,
+                    "singleton_rerecording_seconds": self.singleton_rerecording.as_secs_f64(),
                 },
                 "oversized_cut_queue": {
                     "dispatched": cuts.dispatched,
@@ -1047,6 +1117,7 @@ pub fn plan_selected_timed(
         base,
         selection,
         Planning::Serial,
+        None,
     )
 }
 
@@ -1076,8 +1147,126 @@ pub unsafe fn plan_selected_forked(
     selection: &Selection,
     workers: WorkerLimit,
 ) -> Result<(Plan, PlanTimings)> {
-    let serial =
-        || on_planner_stack(|| plan_selected_timed(input, records, budget, mode, base, selection));
+    select_forked(input, records, budget, mode, base, selection, workers, None)
+}
+
+/// Plan and publish artifacts under the run directory's exclusive lock.
+///
+/// # Safety
+///
+/// With a worker limit, the caller must own the process and keep it
+/// single-threaded until the workers have forked.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn plan_selected_in(
+    input: &Path,
+    run: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: Option<WorkerLimit>,
+) -> Result<(Plan, PlanTimings)> {
+    let _lock = pipeline::lock_run(run)?;
+    unsafe { plan_selected_locked(input, run, records, budget, mode, base, selection, workers) }
+}
+
+// The caller holds the run lock and satisfies the fork preconditions of plan_selected_in.
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe fn plan_selected_locked(
+    input: &Path,
+    run: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: Option<WorkerLimit>,
+) -> Result<(Plan, PlanTimings)> {
+    let candidates = pipeline::Candidates::new(run)?;
+    let staging = candidates.discard_packing();
+    let cache = staging.is_ok().then_some(&candidates);
+    candidates.note_failure(staging);
+    let result = if let Some(workers) = workers {
+        select_forked(
+            input, records, budget, mode, base, selection, workers, cache,
+        )
+    } else {
+        select(
+            input,
+            records,
+            budget,
+            mode,
+            base,
+            selection,
+            Planning::Serial,
+            cache,
+        )
+    };
+    let (plan, mut timings) = result.inspect_err(|_| {
+        candidates.note_failure(candidates.discard_packing());
+        candidates.report_failure();
+    })?;
+    if mode == Mode::Strict && !plan.assumed.is_empty() {
+        candidates.report_failure();
+        eyre::bail!("strict plan introduced assumptions");
+    }
+    let start = Instant::now();
+    let saved = pipeline::save_locked(run, &plan);
+    let saved = if let Some(error) = saved
+        .as_ref()
+        .err()
+        .filter(|error| pipeline::storage_exhausted(error))
+    {
+        eprintln!("plan publication ran out of storage: {error:#}");
+        let cleared = candidates.discard_unpublished(run);
+        pipeline::save_locked(run, &plan).wrap_err_with(|| match cleared {
+            Ok(()) => "retry plan publication after storage exhaustion".into(),
+            Err(error) => format!(
+                "retry plan publication after failing to prune unpublished certificates: {error:#}"
+            ),
+        })
+    } else {
+        saved
+    };
+    candidates.report_failure();
+    saved?;
+    match pipeline::prune_certificates(&plan, run) {
+        Ok(certificates) => timings.certificates = Some(certificates),
+        Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
+    }
+    timings.assembly += start.elapsed();
+    Ok((plan, timings))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn select_forked(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: WorkerLimit,
+    candidates: Option<&pipeline::Candidates>,
+) -> Result<(Plan, PlanTimings)> {
+    let serial = || {
+        if let Some(candidates) = candidates {
+            candidates.note_failure(candidates.discard_packing());
+        }
+        on_planner_stack(|| {
+            select(
+                input,
+                records,
+                budget,
+                mode,
+                base,
+                selection,
+                Planning::Serial,
+                candidates,
+            )
+        })
+    };
     let planned = select(
         input,
         records,
@@ -1086,6 +1275,7 @@ pub unsafe fn plan_selected_forked(
         base,
         selection,
         Planning::Fork(workers),
+        candidates,
     );
     if let Err(error) = &planned {
         if error.is::<NoSelectionWorkers>() {
@@ -1148,7 +1338,7 @@ impl WorkerLimit {
             return (count, job_reason.into());
         }
         let Some(reserve) = reserve else {
-            return (1, "cannot measure private export memory".into());
+            return (0, "cannot measure private export memory".into());
         };
         match fork_workers::memory_headroom_mib() {
             Ok(headroom) => {
@@ -1162,7 +1352,7 @@ impl WorkerLimit {
                     (count, job_reason.into())
                 }
             }
-            Err(error) => (1, format!("cannot read memory headroom: {error}")),
+            Err(error) => (0, format!("cannot read memory headroom: {error}")),
         }
     }
 
@@ -1203,6 +1393,7 @@ pub fn estimate(
         base,
         selection,
         Planning::Estimate,
+        None,
     )?;
     let mut estimate = estimate_plan(&plan)?;
     estimate["estimates"]["batch_work"] = "sum of singleton records".into();
@@ -1300,6 +1491,7 @@ fn measure_elapsed_cut<T>(
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 fn select(
     input: &Path,
     records: &Coverage,
@@ -1308,6 +1500,7 @@ fn select(
     base: Option<&Manifest>,
     selection: &Selection,
     planning: Planning,
+    candidates: Option<&pipeline::Candidates>,
 ) -> Result<(Plan, PlanTimings)> {
     budget.validate()?;
     let load_start = Instant::now();
@@ -1646,10 +1839,12 @@ fn select(
         packing_limit,
         export_private_mib,
         replay_base.clone(),
+        candidates,
     )?;
-    let finish = || -> Result<(Plan, PlanTimings)> {
+    let finish = || -> Result<_> {
         let replay_start = Instant::now();
         let mut replay_rerecordings = 0;
+        let mut singleton_jobs = Vec::new();
         let mut before = replay_base;
         let mut needed = HashSet::new();
         let mut chosen = Vec::new();
@@ -1658,37 +1853,63 @@ fn select(
                 .iter()
                 .flat_map(|&i| units[i].cores.iter().copied())
                 .collect();
-            let result = if let Some(src) = &mut source {
-                replay_boundary(&mut measured, g, || {
+            let (boundary, staged) = measured.remove(g).unzip();
+            let staged = staged.flatten();
+            let mut recorded = None;
+            let result: Result<MeasuredBoundary> = (|| {
+                let (imports, work) = if let Some(boundary) = boundary {
+                    boundary
+                } else if let Some(src) = &mut source {
                     if let [i] = g {
-                        singletons.remove(i).ok_or_eyre("missing replayed unit")
+                        singletons.remove(i).ok_or_eyre("missing replayed unit")?
                     } else {
                         replay_rerecordings += 1;
-                        checked_boundary(src, &units, g, budget, &mut packing_timer)
+                        let replay = measure_boundary(src, &units, g, budget, &mut packing_timer)?;
+                        recorded = Some(replay.certificate);
+                        replay.measured
                     }
-                })
-            } else {
-                let internal: HashSet<_> = outputs.iter().copied().collect();
-                let imports: BTreeSet<_> = g
-                    .iter()
-                    .flat_map(|&i| units[i].deps.iter().copied())
-                    .filter(|c| !internal.contains(c))
-                    .collect();
-                Ok((
-                    imports.into_iter().collect(),
-                    g.iter()
-                        .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
-                ))
-            };
-            let result = result.and_then(|(imports, rows)| {
-                ensure!(
-                    imports.iter().all(|c| before.contains(c)),
-                    "unavailable external import"
-                );
-                Ok((imports, rows))
-            });
+                } else {
+                    let internal: HashSet<_> = outputs.iter().copied().collect();
+                    let imports: BTreeSet<_> = g
+                        .iter()
+                        .flat_map(|&i| units[i].deps.iter().copied())
+                        .filter(|c| !internal.contains(c))
+                        .collect();
+                    (
+                        imports.into_iter().collect(),
+                        g.iter()
+                            .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
+                    )
+                };
+                check_replay_imports(&imports, &before, candidates.zip(staged.as_deref()))?;
+                Ok((imports, work))
+            })();
             let (imports, work) = result
                 .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
+            if let Some(candidates) = candidates {
+                candidates.note_failure((|| {
+                    let key = pipeline::certificate_key(
+                        imports.iter().copied(),
+                        outputs.iter().copied(),
+                    )?;
+                    if let Some(dir) = staged {
+                        candidates.publish(&dir, &key)?;
+                    } else if candidates.writes_enabled() {
+                        if let Some(cert) = recorded {
+                            candidates.write(&key, &cert);
+                        } else if let [i] = g {
+                            if !splits.contains_key(&units[*i].index) {
+                                singleton_jobs.push(singleton_certificates::Job {
+                                    index: *i,
+                                    key,
+                                    imports: imports.clone(),
+                                });
+                            }
+                        }
+                    }
+                    Ok(())
+                })());
+            }
             needed.extend(imports.iter().copied());
             before.extend(outputs);
             chosen.push(Selected {
@@ -1742,20 +1963,43 @@ fn select(
             packing,
             ordered_replay,
             replay_rerecordings,
+            singleton_rerecordings: 0,
+            singleton_rerecording: Duration::ZERO,
+            singleton_worker_rerecordings: 0,
+            singleton_worker_rerecording_cpu: Duration::ZERO,
+            singleton_certificate_wall: Duration::ZERO,
             packing_chunks,
             packing_workers,
             packing_coordinator_retries,
             oversized_cuts,
             cut_queue,
             assembly: assembly_start.elapsed(),
+            certificates: Default::default(),
         };
-        Ok((plan, timings))
+        Ok((plan, timings, singleton_jobs))
     };
-    if matches!(planning, Planning::Fork(_)) {
-        on_planner_stack(finish)
+    let (plan, mut timings, singleton_jobs) = if matches!(planning, Planning::Fork(_)) {
+        on_planner_pool(finish)?
     } else {
-        finish()
+        finish()?
+    };
+    if let (Some(source), Some(candidates)) = (source.as_mut(), candidates) {
+        let start = Instant::now();
+        let recorded = singleton_certificates::record(
+            source,
+            &units,
+            budget,
+            candidates,
+            &singleton_jobs,
+            packing_limit.map(|limit| (limit, export_private_mib)),
+        );
+        timings.singleton_certificate_wall = start.elapsed();
+        timings.singleton_rerecordings = recorded.coordinator_recordings;
+        timings.singleton_rerecording = recorded.coordinator_time;
+        timings.singleton_worker_rerecordings = recorded.worker_recordings;
+        timings.singleton_worker_rerecording_cpu = recorded.worker_cpu;
     }
+    Ok((plan, timings))
 }
 
 #[cfg(test)]

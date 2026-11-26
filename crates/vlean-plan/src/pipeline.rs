@@ -13,13 +13,20 @@ use std::{
     io::{BufReader, BufWriter, Write},
     path::{Path, PathBuf},
     process::Command,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     time::Instant,
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
 use vlean_join::{prehashed::Assumption, Before, Mode, Vk};
 use vlean_spike::{Engine, F, SC};
+
+mod certificates;
+pub use certificates::CertificateTimings;
+pub(crate) use certificates::{prune as prune_certificates, Candidates};
 
 pub(crate) fn load(run: &Path) -> Result<Plan> {
     let path = run.join("plan.json");
@@ -33,7 +40,6 @@ fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
         .iter()
         .map(|p| digest(p.core))
         .collect::<Result<Vec<_>>>()?;
-    let chain = h::import_fold(&cores)?;
     let xs = b
         .export_payloads
         .iter()
@@ -42,8 +48,22 @@ fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
             Ok::<_, eyre::Report>(h::core(&digest(a)?, &digest(i)?, &digest(x)?))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok((chain, h::export_tree(&xs)))
+    commitments(&cores, &xs)
 }
+fn commitments(imports: &[h::Digest], exports: &[h::Digest]) -> Result<(h::Digest, h::Digest)> {
+    Ok((h::import_fold(imports)?, h::export_tree(exports)))
+}
+
+pub(crate) fn certificate_key(
+    imports: impl IntoIterator<Item = crate::Words>,
+    exports: impl IntoIterator<Item = crate::Words>,
+) -> Result<String> {
+    let imports: Vec<_> = imports.into_iter().map(h::from_u32s).collect();
+    let exports: Vec<_> = exports.into_iter().map(h::from_u32s).collect();
+    let (imports, exports) = commitments(&imports, &exports)?;
+    Ok(certificates::key(&imports, &exports))
+}
+
 fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
     Ok(match stage {
         "certificate"
@@ -55,9 +75,7 @@ fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
         }
         "certificate" | "kernel" => {
             let (a, b) = boundaries(p, i)?;
-            let key = h::to_u32s(&h::compress(&a, &b))
-                .map(|x| format!("{x:08x}"))
-                .concat();
+            let key = certificates::key(&a, &b);
             if stage == "kernel" {
                 run.join("kernel").join(format!("{key}.proof"))
             } else {
@@ -74,32 +92,80 @@ pub(crate) fn publish(
     dest: &Path,
     f: impl FnOnce(&mut BufWriter<File>) -> Result<()>,
 ) -> Result<()> {
+    publish_file(dest, |file| {
+        let mut w = BufWriter::new(file);
+        f(&mut w)?;
+        w.flush()?;
+        Ok(w.get_ref().sync_all()?)
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CERTIFICATE_FILE_SAMPLES: std::cell::RefCell<Option<(PathBuf, Vec<usize>)>>
+        = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn sample_certificate_files(dest: &Path) -> Result<()> {
+    fn count(dir: &Path) -> std::io::Result<usize> {
+        let mut files = 0;
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                files += count(&entry.path())?;
+            } else {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                files += usize::from(name.ends_with(".bin") || name.contains(".partial-"));
+            }
+        }
+        Ok(files)
+    }
+    if dest.extension().is_some_and(|ext| ext == "bin") {
+        CERTIFICATE_FILE_SAMPLES.with_borrow_mut(|sample| -> std::io::Result<()> {
+            if let Some((dir, counts)) = sample.as_mut().filter(|(dir, _)| dest.starts_with(dir)) {
+                counts.push(count(dir)?);
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result<T> {
     fs::create_dir_all(dest.parent().unwrap())
         .wrap_err_with(|| format!("create parent of {dest:?}"))?;
-    // Keep retries independent of abandoned temporary files.
-    let mut seq = 0;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let (tmp, file) = loop {
-        let tmp = dest.with_extension(format!("partial-{}-{seq}", std::process::id()));
+        let tmp = dest.with_extension(format!(
+            "partial-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         match File::create_new(&tmp) {
             Ok(file) => break (tmp, file),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => seq += 1,
-            Err(e) => return Err(e).wrap_err_with(|| format!("stage {dest:?}")),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error).wrap_err_with(|| format!("stage {dest:?}")),
         }
     };
-    let mut w = BufWriter::new(file);
-    f(&mut w).wrap_err_with(|| format!("write {dest:?}"))?;
-    w.flush().wrap_err_with(|| format!("flush {tmp:?}"))?;
-    w.get_ref()
-        .sync_all()
-        .wrap_err_with(|| format!("sync {tmp:?}"))?;
-    drop(w);
-    fs::rename(&tmp, dest).wrap_err_with(|| format!("publish {dest:?}"))
+    let result = (|| {
+        let result = write(file).wrap_err_with(|| format!("write {dest:?}"))?;
+        #[cfg(test)]
+        sample_certificate_files(dest)?;
+        fs::rename(&tmp, dest).wrap_err_with(|| format!("publish {dest:?}"))?;
+        Ok(result)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
 }
 fn read_cert(path: &Path) -> Result<Certificate> {
     Ok(Certificate::read(
         BufReader::new(vlean_verify::wire::open_input(path)?),
         Format::Bincode,
-        1 << 30,
+        certificates::CERTIFICATE_LIMIT,
     )?)
 }
 fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
@@ -136,6 +202,18 @@ fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
     );
     Ok(())
 }
+fn checked_certificate(plan: &Plan, i: usize, path: &Path) -> Result<Certificate> {
+    let cert = read_cert(path)?;
+    check_cert(plan, i, &cert)?;
+    Ok(cert)
+}
+
+fn note_certificate_check(result: Result<()>) {
+    if let Err(error) = result {
+        eprintln!("cannot save certificate checksum: {error:#}");
+    }
+}
+
 pub(crate) fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
     Ok(Proof::decode_from_bytes_using_vk(
         &vk.inner,
@@ -362,8 +440,21 @@ fn kernel_traces(
 fn make_certificate(src: &mut Source, p: &Plan, run: &Path, i: usize, dest: &Path) -> Result<bool> {
     let batch = &p.batches[i];
     check_source(src, p, i)?;
-    if dest.exists() && read_cert(dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
-        return Ok(false);
+    let ordinary = !p.pieces.contains_key(&i);
+    let cached = ordinary
+        .then(|| certificates::matches_check(dest, p.budget.rows))
+        .flatten();
+    match cached {
+        Some(true) => return Ok(false),
+        None => {
+            if let Ok(cert) = checked_certificate(p, i, dest) {
+                if ordinary {
+                    note_certificate_check(certificates::remember(dest, &cert));
+                }
+                return Ok(false);
+            }
+        }
+        Some(false) => {}
     }
     let cert = if let Some(piece) = p.pieces.get(&i) {
         match &piece.certificate {
@@ -374,7 +465,11 @@ fn make_certificate(src: &mut Source, p: &Plan, run: &Path, i: usize, dest: &Pat
         src.emit(&batch.indices, p.budget.recording_limit())?
     };
     check_cert(p, i, &cert)?;
-    publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+    if ordinary {
+        certificates::write(dest, &cert)?;
+    } else {
+        publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+    }
     Ok(true)
 }
 
@@ -414,6 +509,8 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
             make_certificate(&mut src, p, run, i, &dest)
         }
         "kernel" => {
+            let certificate_path = path(p, run, "certificate", i)?;
+            let ordinary = !p.pieces.contains_key(&i);
             let k = vlean_circuit::KernelCircuit::new();
             let e = Engine::new(app_params_with_100_bits_security(24));
             let (pk, vk) = k.keygen(&e);
@@ -434,8 +531,14 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     stark(&vk, x).wrap_err(KernelFailure(i))
                 },
                 || {
-                    let cert = read_cert(&path(&plan, run, "certificate", i)?)?;
-                    check_cert(&plan, i, &cert)?;
+                    let cert =
+                        checked_certificate(&plan, i, &certificate_path).inspect_err(|_| {
+                            if ordinary {
+                                // Removing a rejected file requests a separate recording scope.
+                                let _ = fs::remove_file(&certificate_path);
+                                let _ = fs::remove_file(certificate_path.with_extension("check"));
+                            }
+                        })?;
                     let budget = plan.budget;
 
                     // A large split plan embeds all other piece stores. Once
@@ -567,6 +670,21 @@ pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
     let _lock = lock_run(run)?;
     save_locked(run, plan)
 }
+pub(crate) fn storage_exhausted(error: &eyre::Report) -> bool {
+    use std::io::{Error, ErrorKind};
+
+    error.chain().any(|cause| {
+        let kind = cause
+            .downcast_ref::<Error>()
+            .map(Error::kind)
+            .or_else(|| cause.downcast_ref::<serde_json::Error>()?.io_error_kind());
+        matches!(
+            kind,
+            Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
+        )
+    })
+}
+
 pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<()> {
     publish(&run.join("plan.json"), |w| {
         Ok(serde_json::to_writer(w, plan)?)
@@ -611,8 +729,8 @@ fn validate_plan(plan: &Plan) -> Result<()> {
     }
     Ok(())
 }
-// A failed shared worker may already have published a prefix. The ordinary
-// worker validates those files and only records missing or invalid batches.
+// A shared worker can publish a prefix before failing. Per-batch scopes
+// can reuse that prefix and record any missing or rejected certificates.
 fn ordinary_certificates(
     count: usize,
     mut job: impl FnMut(&str, usize) -> Result<()>,
@@ -721,11 +839,6 @@ fn request_huge_pages(
         }
 }
 
-pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
-    let lock = lock_run(run)?;
-    Scopes::new(bin, input, run, &lock, false)?.execute()
-}
-
 /// Only trace construction, proving and native K proof verification can raise this.
 #[derive(Debug)]
 pub struct KernelFailure(pub usize);
@@ -793,7 +906,6 @@ pub(crate) struct Scopes<'a> {
     input: &'a Path,
     run: &'a Path,
     lock: &'a File,
-    diagnostics: bool,
     slice: Option<(String, u64)>,
 }
 
@@ -803,14 +915,12 @@ impl<'a> Scopes<'a> {
         input: &'a Path,
         run: &'a Path,
         lock: &'a File,
-        diagnostics: bool,
     ) -> Result<Self> {
         Ok(Self {
             bin,
             input,
             run,
             lock,
-            diagnostics,
             slice: worker_slice()?,
         })
     }
@@ -862,11 +972,7 @@ impl<'a> Scopes<'a> {
             .arg(self.run)
             .arg(kind)
             .arg(i.to_string())
-            .stdout(if self.diagnostics {
-                std::process::Stdio::from(std::io::stderr())
-            } else {
-                std::process::Stdio::inherit()
-            });
+            .stdout(std::process::Stdio::from(std::io::stderr()));
         let (status, diagnostic) = if matches!(kind, "kernel" | "record") {
             let mut child = cmd
                 .stderr(std::process::Stdio::piped())
@@ -901,6 +1007,9 @@ impl<'a> Scopes<'a> {
     pub(crate) fn execute(&self) -> Result<()> {
         let plan = load(self.run)?;
         validate_plan(&plan)?;
+        if let Err(error) = prune_certificates(&plan, self.run) {
+            eprintln!("cannot prune unreferenced certificates: {error:#}");
+        }
         let machine = self.slice.as_ref().map(|(_, mib)| *mib);
         let scope_mib = |kind: &str| {
             if uses_plan_memory(kind) {
@@ -943,7 +1052,18 @@ impl<'a> Scopes<'a> {
         let batches: Vec<_> = (0..plan.batches.len()).collect();
         for stage in ["kernel", "link"] {
             paired_jobs(&batches, pair_threads(stage), |i, threads| {
-                launch(stage, i, threads)
+                let result = launch(stage, i, threads);
+                if stage == "kernel"
+                    && result.is_err()
+                    && !plan.pieces.contains_key(&i)
+                    && !path(&plan, self.run, "certificate", i)?.exists()
+                {
+                    eprintln!("re-recording rejected certificate for batch {i}");
+                    launch("certificate", i, threads)?;
+                    launch(stage, i, threads)
+                } else {
+                    result
+                }
             })?;
         }
         let first: Vec<_> = (0..plan.nodes.len())
