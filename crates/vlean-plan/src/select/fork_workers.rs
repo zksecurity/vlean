@@ -340,6 +340,7 @@ impl<R: IndexedReply> ProcessPool<R> {
     /// before letting the caller discard its staging directory.
     pub(super) fn run_jobs(
         mut self,
+        label: &str,
         mut jobs: impl Iterator<Item = usize>,
         mut accept: impl FnMut(usize, R) -> Result<()>,
         mut failed: impl FnMut(usize, eyre::Report, usize),
@@ -359,9 +360,9 @@ impl<R: IndexedReply> ProcessPool<R> {
             worker
                 .dispatch
                 .as_ref()
-                .ok_or_else(|| (index, eyre!("worker unavailable")))?
+                .ok_or_else(|| (index, eyre!("{label} worker unavailable")))?
                 .send(index)
-                .map_err(|error| (index, eyre!("worker dispatch failed: {error}")))?;
+                .map_err(|error| (index, eyre!("{label} worker dispatch failed: {error}")))?;
             worker.job = Some(Job {
                 index,
                 start: Instant::now(),
@@ -382,7 +383,11 @@ impl<R: IndexedReply> ProcessPool<R> {
                 Err(error) => {
                     for worker in &mut self.workers {
                         if let Some(job) = worker.job.take() {
-                            retire(worker, job.index, eyre!("worker disconnected: {error}"));
+                            retire(
+                                worker,
+                                job.index,
+                                eyre!("{label} worker disconnected: {error}"),
+                            );
                         }
                     }
                     break;
@@ -396,7 +401,7 @@ impl<R: IndexedReply> ProcessPool<R> {
             let index = event.index;
             ensure!(
                 worker.job.take().is_some_and(|job| job.index == index),
-                "unexpected completion for job {index}"
+                "unexpected completion for {label} job {index}"
             );
             active -= 1;
             match event.reply.and_then(|reply| accept(index, reply)) {

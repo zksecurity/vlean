@@ -124,6 +124,7 @@ pub(super) fn record(
     match pool {
         Ok(pool) => {
             let result = pool.run_jobs(
+                "singleton certificate",
                 (0..jobs.len()).take_while(|_| candidates.writes_enabled()),
                 |index, reply| {
                     match reply.recording {
