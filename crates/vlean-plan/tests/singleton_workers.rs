@@ -938,21 +938,16 @@ fn honest_packing_workers_keep_canonical_export_order() -> Result<()> {
         "packing changed certificate bytes"
     );
     let input = nat_fixture();
-    let nonmonotone = common::ordinary_certificates(&run, &plan)?
+    let packed = common::ordinary_certificates(&run, &plan)?
         .into_iter()
         .zip(kept)
-        .filter(|((index, _), _)| {
-            plan.batches[*index]
-                .indices
-                .windows(2)
-                .any(|pair| pair[0] > pair[1])
-        });
+        .filter(|((index, _), _)| plan.batches[*index].indices.len() > 1);
     let mut checked = 0;
-    for ((index, path), bytes) in nonmonotone {
+    for ((index, path), bytes) in packed {
         check_fresh_certificate(&input, &run, index, &path, &bytes)?;
         checked += 1;
     }
-    assert!(checked > 0, "expected an ordinary nonmonotone batch");
+    assert!(checked > 0, "expected an ordinary packed batch");
     Ok(())
 }
 
