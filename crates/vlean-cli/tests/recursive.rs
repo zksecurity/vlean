@@ -21,7 +21,14 @@ fn name(s: &str) -> Vec<Component> {
     vec![Component::Str(s.to_owned())]
 }
 fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
-    let o = Command::new(binary)
+    let seconds = if args.first().is_some_and(|arg| *arg == Path::new("plan")) {
+        "180"
+    } else {
+        "3600"
+    };
+    let o = Command::new("timeout")
+        .args(["--kill-after=5s", seconds])
+        .arg(binary)
         .args(args)
         .output()
         .wrap_err_with(|| format!("launch vlean {binary:?} {args:?}"))?;

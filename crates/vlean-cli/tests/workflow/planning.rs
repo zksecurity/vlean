@@ -927,3 +927,78 @@ fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
+    support::in_scratch(|dir| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let export = root.join("tests/lean/PhaseA.ndjson");
+        // Captured from the unmodified a1de18c CLI with a 65-row budget.
+        let legacy = include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json");
+        let legacy_stdout =
+            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json");
+        let legacy_plan = serde_json::from_slice::<Plan>(legacy)?;
+        let manifest = serde_json::to_vec(&legacy_plan.manifest)?;
+        for chunk in ["0", "1000", "45"] {
+            let mut baseline = None;
+            for workers in [1, 2, 4, 8, 16, 0] {
+                let work = dir.join(format!("{chunk}-{workers}"));
+                let mut command = Command::new("timeout");
+                command
+                    .args(["--kill-after=5s", "180"])
+                    .arg(env!("CARGO_BIN_EXE_vlean"))
+                    .arg("plan")
+                    .arg(&export)
+                    .arg("--work-dir")
+                    .arg(&work)
+                    .args(["--rows", "65", "--chunk-rows", chunk, "--json"])
+                    .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000");
+                if workers == 0 {
+                    command.env_remove("VLEAN_PLAN_WORKERS");
+                } else {
+                    command.env("VLEAN_PLAN_WORKERS", workers.to_string());
+                }
+                let output = command.output()?;
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                ensure!(output.status.success(), "{chunk}/{workers}: {stderr}");
+                let timing: Value = serde_json::from_str(
+                    stderr
+                        .lines()
+                        .find(|line| line.starts_with("{\"event\":\"plan_timing\""))
+                        .ok_or_else(|| eyre::eyre!("missing scoped planner timing: {stderr}"))?,
+                )?;
+                if workers > 1 {
+                    assert!(
+                        timing["singleton_queue"]["used"].as_u64().unwrap() > 0,
+                        "{stderr}"
+                    );
+                    if chunk == "45" {
+                        assert!(
+                            timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
+                            "{stderr}"
+                        );
+                    }
+                }
+                let artifacts = [
+                    fs::read(work.join("plan.json"))?,
+                    fs::read(work.join("manifest.json"))?,
+                    output.stdout,
+                ];
+                if chunk != "45" {
+                    assert!(
+                        artifacts[0] == legacy,
+                        "{chunk}/{workers} changed main's plan"
+                    );
+                    assert_eq!(artifacts[1], manifest);
+                    assert_eq!(artifacts[2], legacy_stdout);
+                }
+                if let Some(expected) = &baseline {
+                    ensure!(expected == &artifacts, "{chunk}/{workers} changed output");
+                } else {
+                    baseline = Some(artifacts);
+                }
+            }
+        }
+        Ok(())
+    })
+}

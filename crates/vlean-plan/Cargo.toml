@@ -29,5 +29,9 @@ vlean-link = { path = "../vlean-link" }
 vlean-circuit = { path = "../vlean-circuit" }
 
 [dev-dependencies]
-sha2 = "0.10"
+libtest-mimic = "0.8"
 zstd = "0.14"
+
+[[test]]
+name = "singleton_workers"
+harness = false
