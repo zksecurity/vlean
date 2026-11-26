@@ -435,15 +435,11 @@ fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     let timing = timing(&output.stderr)?;
-    if !cfg!(debug_assertions) && timing["packing_chunks"]["workers"] == 0 {
-        writeln!(
-            io::stderr().lock(),
-            "no packing pool started: nonmonotone worker coverage unavailable\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        )?;
-        return Ok(());
-    }
-    assert!(timing["packing_chunks"]["workers"].as_u64().unwrap() > 1);
+    ensure!(
+        timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
+        "no packing pool started for the nonmonotone group fixture\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert_eq!(timing["packing_chunks"]["coordinator_retries"], 0);
     let plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
     assert!(plan

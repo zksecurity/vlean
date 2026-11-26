@@ -2472,8 +2472,8 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
 ```
 
 `plan` shares one loaded export across singleton recording, oversized cuts
-and chunk packing. A serial fallback after pool admission or a failed
-singleton reloads it.
+and chunk packing. If the selection pool does not start or a required
+singleton worker fails, the serial fallback reloads the export.
 Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
 parallelism. Set it to 1 for serial planning or a higher value to cap the
 pools. A main-thread stack limit below 1 MiB selects serial planning. Host
@@ -2500,11 +2500,12 @@ singleton starts a serial plan. A failed cut or packing chunk is retried once
 in the coordinator.
 
 On successful runs, worker count, host, memory headroom and scheduling leave
-the plan and its roots unchanged. A memory limit close to the planner's own
-peak may still cause the operating system to kill it. At the recursion limit,
-the fixed recorder entry can move the stack-overflow boundary by a few frames
-compared with the historical serial planner. All worker counts use the same
-recorder entry.
+the plan and its roots unchanged. Peak memory on the serial path can be
+slightly higher than in the previous planner, so a limit close to that peak
+may cause the operating system to kill it. At the recursion limit, the fixed
+recorder entry can move the stack-overflow boundary by a few frames compared
+with the historical serial planner. All worker counts use the same recorder
+entry.
 
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. Within those checks it trusts worker measurements,
