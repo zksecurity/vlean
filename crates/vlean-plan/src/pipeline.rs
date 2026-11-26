@@ -378,18 +378,24 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
             let batch = &p.batches[i];
             check_source(&src, p, i)?;
             let ordinary = !p.pieces.contains_key(&i);
-            if ordinary && certificates::matches_check(&dest, p.budget.rows) {
-                return Ok(false);
-            }
-            if let Ok(cert) = checked_certificate(p, i, &dest) {
-                if ordinary {
-                    note_certificate_check(certificates::save_check(
-                        &dest,
-                        &cert,
-                        std::time::Duration::ZERO,
-                    ));
+            let cached = ordinary
+                .then(|| certificates::matches_check(&dest, p.budget.rows))
+                .flatten();
+            match cached {
+                Some(true) => return Ok(false),
+                None => {
+                    if let Ok(cert) = checked_certificate(p, i, &dest) {
+                        if ordinary {
+                            note_certificate_check(certificates::save_check(
+                                &dest,
+                                &cert,
+                                std::time::Duration::ZERO,
+                            ));
+                        }
+                        return Ok(false);
+                    }
                 }
-                return Ok(false);
+                Some(false) => {}
             }
             let cert = if let Some(piece) = p.pieces.get(&i) {
                 match &piece.certificate {

@@ -48,13 +48,14 @@ fn open_check(dest: &Path) -> Result<Check> {
     )?)
 }
 
-pub(super) fn matches_check(dest: &Path, max_rows: u64) -> bool {
-    open_check(dest).is_ok_and(|check| {
+pub(super) fn matches_check(dest: &Path, max_rows: u64) -> Option<bool> {
+    let check = open_check(dest).ok()?;
+    Some(
         dest.file_stem()
             .is_some_and(|key| key == check.key.as_str())
             && check.rows <= max_rows
-            && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes))
-    })
+            && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes)),
+    )
 }
 
 #[derive(Clone)]
