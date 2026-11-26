@@ -220,6 +220,32 @@ fn verify_and_resume_phase_a() -> Result<()> {
         .map(|(_, p)| Ok(fs::read(p)?))
         .collect::<Result<Vec<_>>>()?;
     assert!(certificates.len() >= 3);
+    let failed = common::planner_output(
+        Command::new(&binary)
+            .args([
+                p("plan"),
+                &input,
+                &run,
+                p("--strict"),
+                p("--coverage"),
+                &records,
+            ])
+            .args(["--name", "missingDeclaration"]),
+        std::time::Duration::from_secs(180),
+    )?;
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("unknown selected name"));
+    let preserved = cli(&[p("run"), &input, &run])?;
+    let certificate_events = preserved
+        .lines()
+        .map(serde_json::from_str::<serde_json::Value>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let kept = certificate_events
+        .iter()
+        .filter(|job| job["stage"] == "certificate");
+    assert_eq!(kept.clone().count(), certificates.len());
+    assert!(kept.into_iter().all(|job| job["created"] == false));
+
     fs::remove_file(&certificates[0].1)?;
     fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
     fs::write(&certificates[2].1, &contents[0])?;

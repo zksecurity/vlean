@@ -965,18 +965,19 @@ pub unsafe fn plan_selected_in(
         )
     };
     let (plan, mut timings) = result.inspect_err(|_| {
-        candidates.note_failure(candidates.clear());
+        candidates.note_failure(candidates.discard_packing());
         candidates.report_failure();
     })?;
     let start = Instant::now();
+    let previous = File::open(run.join("plan.json"));
     let saved = pipeline::save_locked_plan(run, &plan);
     let saved = if saved.as_ref().is_err_and(pipeline::storage_exhausted) {
         candidates.note_failure(saved);
-        let cleared = candidates.clear();
+        let cleared = candidates.discard_unpublished(run, previous);
         pipeline::save_locked_plan(run, &plan).wrap_err_with(|| match cleared {
             Ok(()) => "retry plan publication after storage exhaustion".into(),
             Err(error) => format!(
-                "retry plan publication after failing to clear the certificate cache: {error:#}"
+                "retry plan publication after failing to prune unpublished certificates: {error:#}"
             ),
         })
     } else {

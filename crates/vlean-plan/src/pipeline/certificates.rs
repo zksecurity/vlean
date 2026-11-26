@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File},
-    io::{self, BufWriter, Read, Write},
+    io::{self, BufReader, BufWriter, Read, Write},
     os::{fd::AsRawFd, unix::net::UnixDatagram},
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -74,7 +74,7 @@ impl Candidates {
             failure,
             report,
         };
-        candidates.note_failure(candidates.clear());
+        candidates.note_failure(candidates.discard_packing());
         Ok(candidates)
     }
 
@@ -112,10 +112,6 @@ impl Candidates {
                 String::from_utf8_lossy(&message[..bytes])
             );
         }
-    }
-
-    pub(crate) fn clear(&self) -> Result<()> {
-        prune_directory(&self.dir, &HashSet::new())
     }
 
     pub(crate) fn chunk(&self, index: usize) -> PathBuf {
@@ -178,7 +174,22 @@ impl Candidates {
     }
 
     pub(crate) fn discard_packing(&self) -> Result<()> {
-        Self::discard(&self.dir.join("packing"))
+        if cache_directory_exists(&self.dir)? {
+            remove_staging(&self.dir.join("packing"))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn discard_unpublished(&self, run: &Path, previous: io::Result<File>) -> Result<()> {
+        let keep = match previous {
+            Ok(file) => {
+                let plan = serde_json::from_reader(BufReader::new(file))?;
+                retained_paths(&plan, run)?.0
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => HashSet::new(),
+            Err(error) => return Err(error.into()),
+        };
+        prune_directory(&self.dir, &keep)
     }
 }
 
@@ -263,7 +274,7 @@ pub struct CertificateTimings {
     pub writing: Duration,
 }
 
-pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
+fn retained_paths(plan: &Plan, run: &Path) -> Result<(HashSet<PathBuf>, HashSet<PathBuf>)> {
     let dir = run.join("certificates");
     let mut keep = HashSet::new();
     let mut ordinary = HashSet::new();
@@ -277,6 +288,13 @@ pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
             keep.insert(dest);
         }
     }
+    Ok((keep, ordinary))
+}
+
+pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
+    let dir = run.join("certificates");
+    let (keep, ordinary) = retained_paths(plan, run)?;
+    prune_directory(&dir, &keep)?;
     let mut timing = CertificateTimings::default();
     for dest in ordinary {
         if let Some(meta) = dest.metadata().ok().filter(fs::Metadata::is_file) {
@@ -289,17 +307,32 @@ pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
             timing.missing += 1;
         }
     }
-    prune_directory(&dir, &keep)?;
     Ok(timing)
 }
 
-fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
+fn cache_directory_exists(dir: &Path) -> Result<bool> {
     let metadata = match dir.symlink_metadata() {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error.into()),
     };
     ensure!(metadata.is_dir(), "certificate cache is not a directory");
+    Ok(true)
+}
+
+fn remove_staging(path: &Path) -> Result<()> {
+    match path.symlink_metadata() {
+        Ok(metadata) if metadata.is_dir() => Candidates::discard(path),
+        Ok(_) => remove_file(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
+    if !cache_directory_exists(dir)? {
+        return Ok(());
+    }
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -309,11 +342,7 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
         let entry = entry?;
         let name = entry.file_name();
         if name == "packing" {
-            if entry.file_type()?.is_dir() {
-                Candidates::discard(&entry.path())?;
-            } else {
-                fs::remove_file(entry.path())?;
-            }
+            remove_staging(&entry.path())?;
             continue;
         }
         let Some((key, suffix)) = name.to_str().and_then(|s| s.split_once('.')) else {
