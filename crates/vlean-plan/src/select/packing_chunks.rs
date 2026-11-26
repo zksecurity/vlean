@@ -289,7 +289,6 @@ fn run_workers(
     validate: impl Fn(usize, &PackedChunk) -> Result<()>,
 ) -> Result<()> {
     pool.run_jobs(
-        "packing",
         (0..chunks.len()).filter(|&i| !chunks[i].oversized),
         |index, reply| {
             let packed = reply.result.map_err(eyre::Report::msg)?;

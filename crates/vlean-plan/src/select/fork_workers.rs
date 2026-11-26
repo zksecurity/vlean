@@ -271,6 +271,7 @@ impl Worker {
 }
 
 pub(super) struct ProcessPool<R> {
+    pub(super) label: &'static str,
     pub(super) workers: Vec<Worker>,
     pub(super) complete: Receiver<Completion<R>>,
 }
@@ -296,6 +297,7 @@ impl<R: IndexedReply> ProcessPool<R> {
         }
         let (complete, receiver) = mpsc::channel();
         let mut pool = Self {
+            label,
             workers: Vec::with_capacity(count),
             complete: receiver,
         };
@@ -340,11 +342,11 @@ impl<R: IndexedReply> ProcessPool<R> {
     /// before letting the caller discard its staging directory.
     pub(super) fn run_jobs(
         mut self,
-        label: &str,
         mut jobs: impl Iterator<Item = usize>,
         mut accept: impl FnMut(usize, R) -> Result<()>,
         mut failed: impl FnMut(usize, eyre::Report, usize),
     ) -> Result<()> {
+        let label = self.label;
         let mut active = 0;
         let mut live = self.workers.len();
         let mut retire = |worker: &mut Worker, index, error| {
@@ -378,7 +380,7 @@ impl<R: IndexedReply> ProcessPool<R> {
         while active > 0 {
             let event = match self.wait(|_| true) {
                 Ok(PoolEvent::Reply(event)) => event,
-                Ok(PoolEvent::Stopped { slot, index }) => Completion::stopped(slot, index),
+                Ok(PoolEvent::Stopped { slot, index }) => self.stopped(slot, index),
                 Ok(PoolEvent::Idle) => continue,
                 Err(error) => {
                     for worker in &mut self.workers {
@@ -422,18 +424,16 @@ pub(super) enum PoolEvent<R> {
     Idle,
 }
 
-impl<R> Completion<R> {
-    pub(super) fn stopped(slot: usize, index: usize) -> Self {
-        Self {
+impl<R> ProcessPool<R> {
+    pub(super) fn stopped(&self, slot: usize, index: usize) -> Completion<R> {
+        Completion {
             slot,
             index,
             end: Instant::now(),
-            reply: Err(eyre!("worker stopped during job {index}")),
+            reply: Err(eyre!("{} worker stopped during job {index}", self.label)),
         }
     }
-}
 
-impl<R> ProcessPool<R> {
     // Jobs may be compute-bound for minutes. Check kernel stop state when
     // the event stream is quiet without imposing a computation deadline.
     pub(super) fn wait(&self, relevant: impl Fn(usize) -> bool) -> Result<PoolEvent<R>> {
