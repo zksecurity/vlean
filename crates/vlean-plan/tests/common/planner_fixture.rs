@@ -1,6 +1,6 @@
 //! Process entry for exercising library-only selection options on a fork supervisor.
 use eyre::{eyre, Result};
-use std::{fs, path::PathBuf, time::Instant};
+use std::{fs, path::PathBuf};
 use vlean_plan::{Budget, Manifest, Mode, Selection, WorkerLimit};
 
 pub fn run() -> Result<()> {
@@ -64,37 +64,41 @@ pub fn run() -> Result<()> {
     }
     let limit = WorkerLimit::from_env()?;
     let (plan, timings) = if limit.requested > 1 && limit.supervisor_stack_is_usable() {
-        // This isolated fixture process has not started the test harness or other threads.
+        // This fixture process has started no background threads.
         unsafe {
-            vlean_plan::plan_selected_forked(
+            vlean_plan::plan_selected_in(
                 &input,
+                &run,
                 &coverage,
                 budget,
                 mode,
                 base.as_ref(),
                 &selection,
-                limit,
+                Some(limit),
             )
         }?
     } else {
         std::thread::Builder::new()
             .stack_size(128 << 20)
             .spawn(move || {
-                vlean_plan::plan_selected_timed(
-                    &input,
-                    &coverage,
-                    budget,
-                    mode,
-                    base.as_ref(),
-                    &selection,
-                )
+                // With no worker limit this path does not fork.
+                unsafe {
+                    vlean_plan::plan_selected_in(
+                        &input,
+                        &run,
+                        &coverage,
+                        budget,
+                        mode,
+                        base.as_ref(),
+                        &selection,
+                        None,
+                    )
+                }
             })?
             .join()
             .map_err(|_| eyre!("planner thread failed"))??
     };
-    let save = Instant::now();
-    vlean_plan::pipeline::save_plan(&run, &plan)?;
-    timings.report_to_stderr(save.elapsed());
+    timings.report_to_stderr();
     let json = serde_json::to_string(&vlean_plan::workflow::report(&plan))?;
     if let Some(path) = report {
         fs::write(path, &json)?;

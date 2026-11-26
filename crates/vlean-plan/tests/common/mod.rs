@@ -1,3 +1,6 @@
+mod certificate_paths;
+pub use certificate_paths::ordinary_certificates;
+
 use eyre::Result;
 use std::{
     io::{self, Read},

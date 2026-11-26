@@ -1,10 +1,13 @@
 //! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
+#[path = "../../vlean-plan/tests/common/certificate_paths.rs"]
+mod certificate_paths;
 mod support;
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
 };
 use p3_field::PrimeCharacteristicRing;
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::BufReader,
@@ -21,15 +24,23 @@ fn name(s: &str) -> Vec<Component> {
     vec![Component::Str(s.to_owned())]
 }
 fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
+    cli_with_path(binary, args, None)
+}
+
+fn cli_with_path(binary: &Path, args: &[&Path], path: Option<&std::ffi::OsStr>) -> Result<String> {
     let seconds = if args.first().is_some_and(|arg| *arg == Path::new("plan")) {
         "180"
     } else {
         "3600"
     };
-    let o = Command::new("timeout")
-        .args(["--kill-after=5s", seconds])
+    let mut cmd = Command::new("timeout");
+    cmd.args(["--kill-after=5s", seconds])
         .arg(binary)
-        .args(args)
+        .args(args);
+    if let Some(path) = path {
+        cmd.env("PATH", path);
+    }
+    let o = cmd
         .output()
         .wrap_err_with(|| format!("launch vlean {binary:?} {args:?}"))?;
     ensure!(
@@ -134,6 +145,63 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
         .map_err(|err| eyre::eyre!("other key: {err:?}"))?;
     Ok(p.encode_to_vec()?)
 }
+fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> {
+    let certificates = || -> std::io::Result<std::collections::BTreeSet<PathBuf>> {
+        fs::read_dir(run.join("certificates"))?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect()
+    };
+    let cached = certificates()?;
+    let published = ["plan.json", "manifest.json", "plan.sha256", "binding.json"]
+        .map(|name| run.join(name))
+        .into_iter()
+        .chain(cached.iter().cloned())
+        .map(|path| Ok((fs::read(&path)?, path)))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let records = run.join("records.ndjson");
+    let stamp = run.join("record.sha256");
+    let original = fs::read_to_string(&records)?;
+    let original_stamp = fs::read(&stamp)?;
+    let mut invalid = Vec::new();
+    for line in original.lines() {
+        let mut record: serde_json::Value = serde_json::from_str(line)?;
+        if record["name"] == "baseP" {
+            assert_eq!(record["class"], "ok");
+            record["rule_rows"] = 0.into();
+        }
+        serde_json::to_writer(&mut invalid, &record)?;
+        invalid.push(b'\n');
+    }
+    // Keep the recording stamp valid and the plan stamp stale so the
+    // scoped planner receives the measurement and checks it during selection.
+    fs::write(&records, &invalid)?;
+    fs::write(&stamp, format!("{:x}", Sha256::digest(&invalid)))?;
+    let staging = run.join("certificates/packing");
+    fs::create_dir(&staging)?;
+    fs::write(staging.join("interrupted"), b"abandoned staging")?;
+    let failed = Command::new("timeout")
+        .args(["--kill-after=5s", "180"])
+        .arg(binary)
+        .args(args)
+        .output()?;
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert_eq!(failed.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains(r#"missing row count for unit 0 "baseP""#),
+        "{stderr}"
+    );
+    assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
+    // Reaching the planner clears abandoned staging, even on a failed run.
+    assert!(!staging.exists());
+    assert_eq!(certificates()?, cached);
+    for (expected, path) in published {
+        assert_eq!(fs::read(&path)?, expected, "{path:?}");
+    }
+    fs::write(records, original)?;
+    fs::write(stamp, original_stamp)?;
+    Ok(())
+}
+
 #[test]
 fn verify_and_resume_phase_a() -> Result<()> {
     support::in_scratch(check_resume)
@@ -167,22 +235,84 @@ fn check_resume(run: PathBuf) -> Result<()> {
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let p = Path::new;
     let publication = run.join("phase.vlean");
-    let prove = || {
-        cli(
-            &binary,
-            &[
-                p("prove"),
-                &input,
-                p("--work-dir"),
-                &run,
-                p("--rows"),
-                p("65"),
-                p("-o"),
-                &publication,
-            ],
-        )
+    let prove_args = [
+        p("prove"),
+        &input,
+        p("--work-dir"),
+        &run,
+        p("--rows"),
+        p("65"),
+        p("-o"),
+        &publication,
+    ];
+    let prove = || cli(&binary, &prove_args);
+    let plan_args = |rows: &'static str| {
+        [
+            p("plan"),
+            &input,
+            p("--work-dir"),
+            &run,
+            p("--rows"),
+            p(rows),
+        ]
     };
-    prove()?;
+    let create_plan = |rows| -> Result<Plan> {
+        cli(&binary, &plan_args(rows))?;
+        Ok(serde_json::from_reader(File::open(run.join("plan.json"))?)?)
+    };
+    let old_plan = create_plan("48")?;
+    let old = certificate_paths::ordinary_certificates(&run, &old_plan)?;
+    assert_eq!(old.len(), 4);
+    let stale = old
+        .iter()
+        .map(|(_, p)| Ok((p.clone(), fs::read(p)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let plan = create_plan("65")?;
+    let certificates = certificate_paths::ordinary_certificates(&run, &plan)?;
+    let (stale_path, stale) = stale
+        .into_iter()
+        .find(|(path, _)| !certificates.iter().any(|(_, p)| p == path))
+        .expect("a certificate specific to the earlier budget");
+    assert!(!stale_path.exists());
+    assert!(!stale_path.with_extension("check").exists());
+    let contents = certificates
+        .iter()
+        .map(|(_, p)| Ok(fs::read(p)?))
+        .collect::<Result<Vec<_>>>()?;
+    assert!(certificates.len() >= 3);
+    check_failed_replan(&run, &binary, &plan_args("65"))?;
+    let jobs = |report: &str| -> Vec<serde_json::Value> {
+        report
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect()
+    };
+    let certificate_events = jobs(&prove()?);
+    let kept = certificate_events
+        .iter()
+        .filter(|job| job["stage"] == "certificate");
+    assert_eq!(kept.clone().count(), certificates.len());
+    assert!(kept.into_iter().all(|job| job["created"] == false));
+
+    fs::remove_file(&certificates[0].1)?;
+    fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
+    fs::write(&certificates[2].1, &contents[0])?;
+    fs::remove_file(certificates[2].1.with_extension("check"))?;
+    let report = prove()?;
+    assert_eq!(
+        jobs(&report)
+            .into_iter()
+            .filter(|job| job["stage"] == "certificate" && job["created"] == true)
+            .map(|job| job["index"].as_u64().unwrap() as usize)
+            .collect::<Vec<_>>(),
+        certificates[..3]
+            .iter()
+            .map(|(i, _)| *i)
+            .collect::<Vec<_>>()
+    );
+    for ((_, path), bytes) in certificates.iter().zip(&contents) {
+        assert_eq!(fs::read(path)?, *bytes);
+    }
     let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
     let readproof = || fs::read(run.join("final.proof"));
     assert!(m.batches.len() >= 3);
@@ -229,7 +359,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
     assert_eq!(reject(&policy, &w, &proof), "theorem opening endpoint");
     w.path[0].current_on_right = !w.path[0].current_on_right;
     // The right half is a genuine open J0 proof. Its after root is the published root.
-    let plan: Plan = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
     let right = *plan.nodes.last().unwrap().children.last().unwrap();
     let right_proof = fs::read(run.join(format!("joins/{right}.proof")))?;
     assert_eq!(reject(&policy, &w, &right_proof), "before or after root");
@@ -343,17 +472,98 @@ fn check_resume(run: PathBuf) -> Result<()> {
     let other = other_key(&run, &plan)?;
     assert!(reject(&policy, &w, &other).contains("root STARK"));
     fs::rename(&left_path, run.join("withheld-join.proof"))?;
+    fs::write(&stale_path, &stale)?;
+    let partial = certificates[0].1.with_extension("partial-123-0");
+    fs::write(&partial, &contents[0][..16])?;
+    fs::write(&certificates[0].1, &stale)?;
+    let forged = &certificates[1].1;
+    fs::write(forged, &contents[0])?;
+    let check = forged.with_extension("check");
+    let mut hint: serde_json::Value = serde_json::from_reader(File::open(&check)?)?;
+    hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
+    hint["bytes"] = serde_json::json!(contents[0].len());
+    serde_json::to_writer(File::create(check)?, &hint)?;
+    // Make the shared worker fail after publishing its prefix. Restore the
+    // last certificate when the first per-batch scope starts.
+    let (_, blocked) = certificates.last().unwrap();
+    fs::rename(blocked, run.join("fallback-certificate"))?;
+    fs::create_dir(blocked)?;
+    fs::write(
+        run.join("fallback-filename"),
+        blocked.file_name().unwrap().as_encoded_bytes(),
+    )?;
+    let scope_shim = run.join("systemd-run");
+    fs::write(
+        &scope_shim,
+        r#"#!/bin/bash
+PATH=${PATH#*:}
+args=("$@")
+if [[ ${args[-2]} == certificate && ${args[-1]} == 0 ]]; then
+    run=${args[-3]}
+    filename=$(< "$run/fallback-filename")
+    rmdir -- "$run/certificates/$filename" || exit "$?"
+    mv -- "$run/fallback-certificate" "$run/certificates/$filename" || exit "$?"
+fi
+exec systemd-run "$@"
+"#,
+    )?;
+    fs::set_permissions(&scope_shim, fs::Permissions::from_mode(0o700))?;
+    let path = std::env::join_paths(
+        std::iter::once(run.clone()).chain(
+            std::env::var_os("PATH")
+                .iter()
+                .flat_map(std::env::split_paths),
+        ),
+    )?;
+    let report = cli_with_path(&binary, &prove_args, Some(&path))?;
+    assert!(
+        report.contains("retrying certificates in per-batch scopes"),
+        "{report}"
+    );
+    assert!(!stale_path.exists());
+    assert!(!partial.exists());
+    let reported = jobs(&report);
+    let prefix = reported
+        .iter()
+        .filter(|job| job["stage"] == "certificate" && job["index"] == certificates[0].0)
+        .map(|job| job["created"].as_bool().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(prefix, [true, false]);
+    let created = reported
+        .iter()
+        .filter(|v| v["created"] == true)
+        .collect::<Vec<_>>();
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0]["stage"], "certificate");
+    assert_eq!(created[0]["index"], certificates[0].0);
+    assert_eq!(created[1]["stage"], "join");
+    assert_eq!(created[1]["index"], left);
+    assert!(reported
+        .iter()
+        .filter(|v| v["stage"] == "kernel")
+        .all(|v| v["created"] == false));
+    assert_eq!(fs::read(forged)?, contents[0]);
+    verifier.verify(&export, &policy, &w, &readproof()?, None)?;
+
+    let kernel = run
+        .join("kernel")
+        .join(forged.file_name().unwrap())
+        .with_extension("proof");
+    fs::rename(kernel, run.join("withheld-kernel.proof"))?;
     let report = prove()?;
-    let created = report
-        .lines()
-        .map(serde_json::from_str::<serde_json::Value>)
-        .collect::<Result<Vec<_>, _>>()?
+    let created = jobs(&report)
         .into_iter()
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
-    assert_eq!(created.len(), 1);
-    assert_eq!(created[0]["stage"], "join");
-    assert_eq!(created[0]["index"], left);
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0]["stage"], "certificate");
+    assert_eq!(created[1]["stage"], "kernel");
+    for job in created {
+        assert_eq!(job["index"], certificates[1].0);
+    }
+    for ((_, path), bytes) in certificates.iter().zip(&contents) {
+        assert_eq!(fs::read(path)?, *bytes);
+    }
     verifier.verify(&export, &policy, &w, &readproof()?, None)?;
     Ok(())
 }

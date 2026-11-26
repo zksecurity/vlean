@@ -271,6 +271,7 @@ impl Worker {
 }
 
 pub(super) struct ProcessPool<R> {
+    pub(super) label: &'static str,
     pub(super) workers: Vec<Worker>,
     pub(super) complete: Receiver<Completion<R>>,
 }
@@ -296,6 +297,7 @@ impl<R: IndexedReply> ProcessPool<R> {
         }
         let (complete, receiver) = mpsc::channel();
         let mut pool = Self {
+            label,
             workers: Vec::with_capacity(count),
             complete: receiver,
         };
@@ -335,6 +337,85 @@ impl<R: IndexedReply> ProcessPool<R> {
         }
         Ok(pool)
     }
+
+    /// Dispatch one terminal reply per job. Retire and reap a failed writer
+    /// before letting the caller discard its staging directory.
+    pub(super) fn run_jobs(
+        mut self,
+        mut jobs: impl Iterator<Item = usize>,
+        mut accept: impl FnMut(usize, R) -> Result<()>,
+        mut failed: impl FnMut(usize, eyre::Report, usize),
+    ) -> Result<()> {
+        let label = self.label;
+        let mut active = 0;
+        let mut live = self.workers.len();
+        let mut retire = |worker: &mut Worker, index, error| {
+            worker.terminate();
+            worker.reap();
+            live -= 1;
+            failed(index, error, live);
+        };
+        let mut submit = |worker: &mut Worker| {
+            let Some(index) = jobs.next() else {
+                return Ok(false);
+            };
+            worker
+                .dispatch
+                .as_ref()
+                .ok_or_else(|| (index, eyre!("{label} worker unavailable")))?
+                .send(index)
+                .map_err(|error| (index, eyre!("{label} worker dispatch failed: {error}")))?;
+            worker.job = Some(Job {
+                index,
+                start: Instant::now(),
+            });
+            Ok(true)
+        };
+        for worker in &mut self.workers {
+            match submit(worker) {
+                Ok(sent) => active += usize::from(sent),
+                Err((index, error)) => retire(worker, index, error),
+            }
+        }
+        while active > 0 {
+            let event = match self.wait(|_| true) {
+                Ok(PoolEvent::Reply(event)) => event,
+                Ok(PoolEvent::Stopped { slot, index }) => self.stopped(slot, index),
+                Ok(PoolEvent::Idle) => continue,
+                Err(error) => {
+                    for worker in &mut self.workers {
+                        if let Some(job) = worker.job.take() {
+                            retire(
+                                worker,
+                                job.index,
+                                eyre!("{label} worker disconnected: {error}"),
+                            );
+                        }
+                    }
+                    break;
+                }
+            };
+            let worker = &mut self.workers[event.slot];
+            // A stopped worker may have had a terminal frame in flight.
+            if worker.job.is_none() && worker.dispatch.is_none() {
+                continue;
+            }
+            let index = event.index;
+            ensure!(
+                worker.job.take().is_some_and(|job| job.index == index),
+                "unexpected completion for {label} job {index}"
+            );
+            active -= 1;
+            match event.reply.and_then(|reply| accept(index, reply)) {
+                Ok(()) => match submit(worker) {
+                    Ok(sent) => active += usize::from(sent),
+                    Err((index, error)) => retire(worker, index, error),
+                },
+                Err(error) => retire(worker, index, error),
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(super) enum PoolEvent<R> {
@@ -343,18 +424,16 @@ pub(super) enum PoolEvent<R> {
     Idle,
 }
 
-impl<R> Completion<R> {
-    pub(super) fn stopped(slot: usize, index: usize) -> Self {
-        Self {
+impl<R> ProcessPool<R> {
+    pub(super) fn stopped(&self, slot: usize, index: usize) -> Completion<R> {
+        Completion {
             slot,
             index,
             end: Instant::now(),
-            reply: Err(eyre!("worker stopped during job {index}")),
+            reply: Err(eyre!("{} worker stopped during job {index}", self.label)),
         }
     }
-}
 
-impl<R> ProcessPool<R> {
     // Jobs may be compute-bound for minutes. Check kernel stop state when
     // the event stream is quiet without imposing a computation deadline.
     pub(super) fn wait(&self, relevant: impl Fn(usize) -> bool) -> Result<PoolEvent<R>> {
