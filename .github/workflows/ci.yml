@@ -52,17 +52,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --exclude vlean-link --locked --no-run
       # Cheap tests only: skip the tests that generate and verify real proofs, including the
-      # vlean-link suite, and those that need a host with more than 10 GiB of memory.
+      # vlean-link suite, and those that need a host with more than 10 GiB of memory, including
+      # the vlean-plan integration tests.
       - run: >
-          cargo test --workspace --exclude vlean-link --locked --
+          cargo test --workspace --exclude vlean-link --exclude vlean-plan --locked --
           --skip verify_and_resume_phase_a
           --skip phase_a_claims
           --skip comparator_challenge
           --skip planning::
-          --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
           --skip closed_init_tree
           --skip tree_of_toy_proofs
           --skip honest_full_debug_prove_verify
           --skip tests::proving::
-          --skip mixed_admissions_verify_with_the_production_kernel
           --skip link_pin_must_match_the_kernel_recorded_at_key_generation
+      - run: >
+          cargo test -p vlean-plan --lib --locked --
+          --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
+          --skip mixed_admissions_verify_with_the_production_kernel
