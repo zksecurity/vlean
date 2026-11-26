@@ -43,7 +43,8 @@ fn main() -> Result<()> {
     let t = Instant::now();
     e.verify(&vk, &proof).map_err(|e| eyre::eyre!("{e:?}"))?;
     ensure!(
-        proof.public_values[vlean_circuit::EXPORTS_AIR] == vlean_hash::from_u32s(checked.export_root)
+        proof.public_values[vlean_circuit::EXPORTS_AIR]
+            == vlean_hash::from_u32s(checked.export_root)
             && proof.public_values[vlean_circuit::IMPORTS_AIR]
                 == vlean_hash::from_u32s(checked.import_chain),
         "K commitments"
