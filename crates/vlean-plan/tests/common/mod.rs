@@ -86,9 +86,20 @@ pub fn ordinary_certificates(
                 .iter()
                 .map(|item| h::from_u32s(item.core))
                 .collect::<Vec<_>>();
+            let exports = b
+                .export_payloads
+                .iter()
+                .map(|&[address, info, axioms]| {
+                    h::core(
+                        &h::from_u32s(address),
+                        &h::from_u32s(info),
+                        &h::from_u32s(axioms),
+                    )
+                })
+                .collect::<Vec<_>>();
             let key = h::to_u32s(&h::compress(
                 &h::import_fold(&imports)?,
-                &h::from_u32s(b.export_tree),
+                &h::export_tree(&exports),
             ))
             .map(|x| format!("{x:08x}"))
             .concat();
