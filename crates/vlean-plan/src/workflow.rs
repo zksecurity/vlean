@@ -307,7 +307,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
-        chunk_rows,
+        chunk_rows: Some(chunk_rows.unwrap_or_else(|| budget.rows.saturating_mul(11))),
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;

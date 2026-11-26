@@ -95,6 +95,7 @@ fn pack_chunk(
     budget: Budget,
     source: Option<&mut Source>,
     singletons: &HashMap<usize, MeasuredBoundary>,
+    capture_diagnostics: bool,
 ) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
     let mut measured = HashMap::new();
@@ -133,10 +134,16 @@ fn pack_chunk(
             chunk.units,
             budget,
             Some(&mut probe),
-            Some(&mut diagnostics),
+            capture_diagnostics.then_some(&mut diagnostics),
         )
     } else {
-        pack(units, chunk.units, budget, None, Some(&mut diagnostics))
+        pack(
+            units,
+            chunk.units,
+            budget,
+            None,
+            capture_diagnostics.then_some(&mut diagnostics),
+        )
     }
     .map_err(|error| {
         if diagnostics.is_empty() {
@@ -395,7 +402,7 @@ pub(super) fn pack_selected(
                 let chunk = chunks
                     .get(index)
                     .ok_or_else(|| eyre!("unknown packing chunk {index}"))?;
-                let result = pack_chunk(units, chunk, budget, Some(src), singletons)
+                let result = pack_chunk(units, chunk, budget, Some(src), singletons, true)
                     .map_err(|error| format!("{error:#}"));
                 Ok(Reply { index, result })
             }) {
@@ -447,9 +454,23 @@ pub(super) fn pack_selected(
         let packed = match result {
             Some(packed) => packed,
             None if limit.is_some() => on_planner_stack(|| {
-                pack_chunk(units, chunk, budget, source.as_deref_mut(), singletons)
+                pack_chunk(
+                    units,
+                    chunk,
+                    budget,
+                    source.as_deref_mut(),
+                    singletons,
+                    false,
+                )
             })?,
-            None => pack_chunk(units, chunk, budget, source.as_deref_mut(), singletons)?,
+            None => pack_chunk(
+                units,
+                chunk,
+                budget,
+                source.as_deref_mut(),
+                singletons,
+                false,
+            )?,
         };
         for diagnostic in packed.diagnostics {
             eprintln!("{diagnostic}");
