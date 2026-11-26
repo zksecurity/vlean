@@ -854,6 +854,17 @@ pub fn plan_selected_timed(
     )
 }
 
+#[derive(Debug)]
+struct NoSelectionWorkers;
+
+impl std::fmt::Display for NoSelectionWorkers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no selection pool started")
+    }
+}
+
+impl std::error::Error for NoSelectionWorkers {}
+
 /// Plan with copy-on-write recording, cut and packing workers.
 ///
 /// # Safety
@@ -869,6 +880,8 @@ pub unsafe fn plan_selected_forked(
     selection: &Selection,
     workers: WorkerLimit,
 ) -> Result<(Plan, PlanTimings)> {
+    let serial =
+        || on_planner_stack(|| plan_selected_timed(input, records, budget, mode, base, selection));
     let planned = select(
         input,
         records,
@@ -879,11 +892,12 @@ pub unsafe fn plan_selected_forked(
         Planning::Fork(workers),
     );
     if let Err(error) = &planned {
+        if error.is::<NoSelectionWorkers>() {
+            return serial();
+        }
         if let Some(failure) = error.downcast_ref::<WorkerFailure>() {
             workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
-            let (plan, mut timings) = on_planner_stack(|| {
-                plan_selected_timed(input, records, budget, mode, base, selection)
-            })?;
+            let (plan, mut timings) = serial()?;
             timings.singleton_queue = failure.1;
             timings.singleton_queue.serial_retries = 1;
             timings.singleton_worker_recording = failure.1.recording;
@@ -1151,15 +1165,18 @@ fn select(
     let mut splits = std::collections::BTreeMap::new();
     let mut singleton_worker_startup = Duration::ZERO;
     let mut workers = if let (Planning::Fork(limit), Some(src)) = (planning, &mut source) {
-        SingletonWorkers::start(
-            src,
-            &units,
-            budget,
-            selection,
-            &basecores,
-            limit,
-            export_private_mib.unwrap_or(0),
-            &mut singleton_worker_startup,
+        Some(
+            SingletonWorkers::start(
+                src,
+                &units,
+                budget,
+                selection,
+                &basecores,
+                limit,
+                export_private_mib.unwrap_or(0),
+                &mut singleton_worker_startup,
+            )
+            .ok_or(NoSelectionWorkers)?,
         )
     } else {
         None
@@ -1245,8 +1262,6 @@ fn select(
                                 }
                                 exclusive = pool.reserve_for_coordinator(
                                     cut_jobs::cut_mib(u.work, limit, budget), true);
-                            } else if matches!(planning, Planning::Fork(_)) {
-                                exclusive = true;
                             }
                             let mut run = || measure_elapsed_cut(phase, u.index, &mut inline_cuts, |phase| {
                                 let prepared = cut_jobs::PreparedCut::record(src, u, limit)?;
