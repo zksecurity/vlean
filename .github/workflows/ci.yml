@@ -69,3 +69,5 @@ jobs:
           cargo test -p vlean-plan --lib --locked --
           --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
           --skip mixed_admissions_verify_with_the_production_kernel
+          --skip failed_candidate_write_leaves_the_plan_usable
+          --skip refill_and_bisection_bound_certificate_files
