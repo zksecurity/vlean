@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -14,6 +15,7 @@
 static pid_t planner;
 static const char *fault;
 static const char *markers;
+static const char *host_memory;
 static int failed_writer;
 static int packing_published;
 static int export_opened;
@@ -24,6 +26,7 @@ __attribute__((constructor)) static void configure(void) {
     planner = getpid();
     fault = getenv("VLEAN_CERTIFICATE_IO_FAULT");
     markers = getenv("VLEAN_CERTIFICATE_IO_MARKERS");
+    host_memory = getenv("VLEAN_CERTIFICATE_IO_HOST_MEMORY");
 }
 
 static int marker(const char *name, int create) {
@@ -80,6 +83,28 @@ static void observe_selection_fallback(const char *path) {
     }
 }
 
+static int after_packing(const char *name) {
+    return fault && packing_published && planner == getpid() && !strcmp(fault, name);
+}
+
+DIR *opendir(const char *path) {
+    DIR *(*real_opendir)(const char *) = dlsym(RTLD_NEXT, "opendir");
+    if (after_packing("cannot-check-threads") && !strcmp(path, "/proc/self/task")) {
+        errno = EACCES;
+        return NULL;
+    }
+    return real_opendir(path);
+}
+
+pid_t fork(void) {
+    pid_t (*real_fork)(void) = dlsym(RTLD_NEXT, "fork");
+    if (after_packing("cannot-start-pool")) {
+        errno = EAGAIN;
+        return -1;
+    }
+    return real_fork();
+}
+
 int open64(const char *path, int flags, ...) {
     int (*real_open)(const char *, int, ...) = dlsym(RTLD_NEXT, "open64");
     mode_t mode = 0;
@@ -98,13 +123,17 @@ int open64(const char *path, int flags, ...) {
             errno = EACCES;
             return -1;
         }
-        if (!strcmp(fault, "no-headroom") && packing_published &&
-            !strcmp(path, "/proc/meminfo")) {
+        if (after_packing("no-headroom") && !strcmp(path, "/proc/meminfo")) {
             char available[4096];
             if (snprintf(available, sizeof(available), "%s/available", markers) >= sizeof(available))
                 abort();
             return real_open(available, flags, mode);
         }
+        // Keep the admission test independent of host and cgroup headroom.
+        if (host_memory && !strcmp(path, "/proc/meminfo"))
+            return real_open(host_memory, flags, mode);
+        if (host_memory && !strcmp(path, "/proc/self/cgroup"))
+            return real_open("/dev/null", flags, mode);
     }
     return real_open(path, flags, mode);
 }
