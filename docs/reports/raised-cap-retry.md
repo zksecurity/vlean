@@ -131,7 +131,7 @@ At 250,000 rows they cannot be proved on this machine today: the 504,000-row bat
 
 ## 3. Re-plan
 
-The command is `target/release/vlean-plan estimate target/c3-native-init.ndjson target/s3/estimate-after --strict` with nine `--coverage` files in this order: the four S1 files from `s1-init-estimates.json`, then passes 1a, 1b, 1c, 2 and 2b. The runnable `raised-cap-retry/estimate.sh` adds `--chunk-rows 0` for today’s planner. As in S1, a successful retry takes precedence over a resource limit. The baseline was rerun with the current binary on the four S1 files: it reproduced 263 batches and 37,397 declarations. Its imports were 86,968, against 85,747 in `greedy-init-s2/estimates.json`, which came from an earlier binary.
+The command is `target/release/vlean-plan estimate target/c3-native-init.ndjson target/s3/estimate-after --strict` with nine `--coverage` files in this order: the four S1 files from `s1-init-estimates.json`, then passes 1a, 1b, 1c, 2 and 2b. It is saved in `raised-cap-retry/estimate.sh`. As in S1, a successful retry takes precedence over a resource limit. The baseline was rerun with the current binary on the four S1 files: it reproduced 263 batches and 37,397 declarations. Its imports were 86,968, against 85,747 in `greedy-init-s2/estimates.json`, which came from an earlier binary.
 
 | | Before | After |
 |---|---:|---:|

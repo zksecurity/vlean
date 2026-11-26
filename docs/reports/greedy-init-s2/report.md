@@ -129,7 +129,7 @@ The two measured selections also quantify the model’s fit. Their estimates use
 
 ## Reproduce the strict plans and check the publication
 
-Use the export and S1 coverage files with the hashes recorded above. The executable planner performs singleton replay and validates the resulting group boundaries. `estimate` uses the saved scan measurements and static declaration references. The binary accepts repeated `--coverage` arguments. Add `--chunk-rows 0` to the historical planning and estimate commands below when using today’s planner.
+Use the export and S1 coverage files with the hashes recorded above. The executable planner performs singleton replay and validates the resulting group boundaries. `estimate` uses the saved scan measurements and static declaration references. The binary accepts repeated `--coverage` arguments.
 
 ```bash
 export CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
