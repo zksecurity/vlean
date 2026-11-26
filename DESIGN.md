@@ -2542,7 +2542,8 @@ in the coordinator.
 
 On successful runs, worker count, host, memory headroom and scheduling leave
 the plan, certificates and roots unchanged. A tight memory limit can kill serial
-planning at its peak. All worker counts use the same fixed recorder entry.
+planning at its peak. The fixed recorder entry is the same at every worker count
+and can move the stack-overflow boundary by a few frames near the recursion limit.
 
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. Within those checks it trusts worker measurements,
@@ -3017,8 +3018,9 @@ singleton work, an estimated charge only proposes a batch. The planner replays i
 then refills once against the measured packed work. The returned rule and expression
 counts, the memory reserve and the padded-cell check decide whether the batch fits;
 the exact export sequence and availability of external imports are checked before
-placing it. Speculative probes stage certificates and publish only accepted boundaries. A rejected trial reports its
-cause, a failed first group is split immediately, and a repriced tail must pass replay
+placing it. Speculative probes stage certificates and publish only accepted boundaries.
+A rejected trial reports its cause, a failed first group is split immediately, and a
+repriced tail must pass replay
 before acceptance. Ordered replay bisects eligible refusals and preserves successful
 subgroups. Internal emitter and replay errors abort the run.
 On the matched 3,450-unit strict prefix, refilling gives 12 batches against 17
