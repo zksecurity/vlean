@@ -1,3 +1,4 @@
+use bincode::Options;
 use std::collections::BTreeMap;
 use vlean_cert::*;
 
@@ -188,9 +189,26 @@ fn encode(cert: &Certificate, format: Format) -> Vec<u8> {
     cert.write(&mut bytes, format).unwrap();
     bytes
 }
+fn check_binary_encoding(cert: &Certificate) {
+    let mut expected = Vec::new();
+    if cert.boundary.is_some() {
+        expected.extend_from_slice(b"VLCJ\xff\xff\xff\xff\xff\xff\xff\xff");
+    }
+    expected.extend(
+        bincode::DefaultOptions::new()
+            .with_fixint_encoding()
+            .with_little_endian()
+            .reject_trailing_bytes()
+            .serialize(cert)
+            .unwrap(),
+    );
+    assert_eq!(encode(cert, Format::Bincode), expected);
+}
+
 #[test]
 fn round_trip_and_stable_reencoding() {
     let cert = fixture();
+    check_binary_encoding(&cert);
     for format in [Format::Json, Format::Bincode] {
         let bytes = encode(&cert, format);
         let decoded = Certificate::read(bytes.as_slice(), format, bytes.len() as u64).unwrap();
@@ -291,6 +309,7 @@ fn judgment_boundary_order_and_legacy_decoding() {
         provider_rank: 2,
     });
     cert.boundary = Some(mixed);
+    check_binary_encoding(&cert);
     for format in [Format::Json, Format::Bincode] {
         let bytes = encode(&cert, format);
         assert_eq!(
