@@ -924,7 +924,8 @@ pub unsafe fn plan_selected_in(
     }?;
     let start = Instant::now();
     pipeline::save_locked_plan(run, &plan)?;
-    timings.certificates = pipeline::prune_certificates(&plan, run)?;
+    timings.certificates = pipeline::prune_certificates(&plan, run)
+        .wrap_err("prune unreferenced certificates after saving plan")?;
     timings.assembly += start.elapsed();
     Ok((plan, timings))
 }

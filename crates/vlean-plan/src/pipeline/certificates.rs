@@ -1,4 +1,4 @@
-use super::{path, publish};
+use super::{note_certificate_check, path, publish, publish_file};
 use crate::Plan;
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File},
-    io::{self, Read},
+    io::{self, BufWriter, Read, Write},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -80,14 +80,54 @@ impl Candidates {
     }
 }
 
-pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
-    let start = Instant::now();
-    publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
-    save_check(dest, cert, start.elapsed())
+struct HashWriter {
+    file: File,
+    sha: Sha256,
+    bytes: u64,
 }
 
-pub(super) fn save_check(dest: &Path, cert: &Certificate, writing: Duration) -> Result<()> {
+impl Write for HashWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.file.write(buf)?;
+        self.sha.update(&buf[..n]);
+        self.bytes += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
+    let start = Instant::now();
+    let (digest, bytes) = publish_file(dest, |file| {
+        let mut w = BufWriter::new(HashWriter {
+            file,
+            sha: Sha256::new(),
+            bytes: 0,
+        });
+        cert.write(&mut w, Format::Bincode)?;
+        w.flush()?;
+        let hash = w.get_mut();
+        Ok((std::mem::take(&mut hash.sha).finalize().into(), hash.bytes))
+    })?;
+    note_certificate_check(save_check(dest, cert, start.elapsed(), digest, bytes));
+    Ok(())
+}
+
+pub(super) fn remember(dest: &Path, cert: &Certificate) -> Result<()> {
     let (digest, bytes) = fingerprint(dest)?;
+    save_check(dest, cert, Duration::ZERO, digest, bytes)
+}
+
+fn save_check(
+    dest: &Path,
+    cert: &Certificate,
+    writing: Duration,
+    digest: [u8; 32],
+    bytes: u64,
+) -> Result<()> {
     let check = Check {
         key: dest.file_stem().unwrap().to_string_lossy().into_owned(),
         digest,

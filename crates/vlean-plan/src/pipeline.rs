@@ -79,6 +79,14 @@ pub(crate) fn publish(
     dest: &Path,
     f: impl FnOnce(&mut BufWriter<File>) -> Result<()>,
 ) -> Result<()> {
+    publish_file(dest, |file| {
+        let mut w = BufWriter::new(file);
+        f(&mut w)?;
+        Ok(w.flush()?)
+    })
+}
+
+fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result<T> {
     fs::create_dir_all(dest.parent().unwrap())?;
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let tmp = dest.with_extension(format!(
@@ -88,11 +96,9 @@ pub(crate) fn publish(
     ));
     let file = File::create_new(&tmp)?;
     let result = (|| {
-        let mut w = BufWriter::new(file);
-        f(&mut w)?;
-        w.flush()?;
-        drop(w);
-        Ok(fs::rename(&tmp, dest)?)
+        let result = write(file)?;
+        fs::rename(&tmp, dest)?;
+        Ok(result)
     })();
     if result.is_err() {
         let _ = fs::remove_file(tmp);
@@ -386,11 +392,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                 None => {
                     if let Ok(cert) = checked_certificate(p, i, &dest) {
                         if ordinary {
-                            note_certificate_check(certificates::save_check(
-                                &dest,
-                                &cert,
-                                std::time::Duration::ZERO,
-                            ));
+                            note_certificate_check(certificates::remember(&dest, &cert));
                         }
                         return Ok(false);
                     }
@@ -406,13 +408,10 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                 src.emit(&batch.indices, p.budget.recording_limit())?
             };
             check_cert(p, i, &cert)?;
-            publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
             if ordinary {
-                note_certificate_check(certificates::save_check(
-                    &dest,
-                    &cert,
-                    std::time::Duration::ZERO,
-                ));
+                certificates::write(&dest, &cert)?;
+            } else {
+                publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
             }
             Ok(true)
         }
@@ -636,7 +635,9 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
     validate_plan(&plan)?;
-    prune_certificates(&plan, run)?;
+    if let Err(error) = prune_certificates(&plan, run) {
+        eprintln!("cannot prune unreferenced certificates: {error:#}");
+    }
     // A plan is the durable source from which publication can resume after a partial write.
     publish(&run.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
