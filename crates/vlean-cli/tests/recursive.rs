@@ -437,16 +437,26 @@ fn check_resume(run: PathBuf) -> Result<()> {
     hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
     hint["bytes"] = serde_json::json!(contents[0].len());
     serde_json::to_writer(File::create(check)?, &hint)?;
+    // Make the shared worker fail after publishing its prefix. Restore the
+    // last certificate when the first per-batch scope starts.
+    let (_, blocked) = certificates.last().unwrap();
+    fs::rename(blocked, run.join("fallback-certificate"))?;
+    fs::create_dir(blocked)?;
+    fs::write(
+        run.join("fallback-filename"),
+        blocked.file_name().unwrap().as_encoded_bytes(),
+    )?;
     let scope_shim = run.join("systemd-run");
     fs::write(
         &scope_shim,
         r#"#!/bin/bash
 PATH=${PATH#*:}
 args=("$@")
-if [[ ${args[-2]} == certificates ]]; then
-    args[-2]=certificate
-    systemd-run "${args[@]}" || exit "$?"
-    kill -KILL "$$"
+if [[ ${args[-2]} == certificate && ${args[-1]} == 0 ]]; then
+    run=${args[-3]}
+    filename=$(< "$run/fallback-filename")
+    rmdir -- "$run/certificates/$filename" || exit "$?"
+    mv -- "$run/fallback-certificate" "$run/certificates/$filename" || exit "$?"
 fi
 exec systemd-run "$@"
 "#,
