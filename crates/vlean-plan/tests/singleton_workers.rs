@@ -570,6 +570,11 @@ fn failed_packing_worker_retries_the_chunk() -> Result<()> {
         for file in ["plan.json", "manifest.json"] {
             assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
         }
+        let certificate_files = |dir: &Path| -> Result<Vec<Vec<u8>>> {
+            let plan = serde_json::from_reader(fs::File::open(dir.join("plan.json"))?)?;
+            certificate_bytes(dir, &plan)
+        };
+        assert_eq!(certificate_files(&run)?, certificate_files(&serial)?);
     }
     Ok(())
 }

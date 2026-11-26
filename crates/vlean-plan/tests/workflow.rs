@@ -413,7 +413,16 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let scope_shim = run.join("systemd-run");
     fs::write(
         &scope_shim,
-        "#!/bin/sh\nfor arg do\n    [ \"$arg\" != certificates ] || kill -KILL \"$$\"\ndone\nPATH=${PATH#*:}\nexec systemd-run \"$@\"\n",
+        r#"#!/bin/bash
+PATH=${PATH#*:}
+args=("$@")
+if [[ ${args[-2]} == certificates ]]; then
+    args[-2]=certificate
+    systemd-run "${args[@]}" || exit "$?"
+    kill -KILL "$$"
+fi
+exec systemd-run "$@"
+"#,
     )?;
     fs::set_permissions(&scope_shim, fs::Permissions::from_mode(0o700))?;
     let path = std::env::join_paths(
@@ -436,6 +445,12 @@ fn verify_and_resume_phase_a() -> Result<()> {
     assert!(!stale_path.exists());
     assert!(!partial.exists());
     let reported = jobs(&report)?;
+    let prefix = reported
+        .iter()
+        .filter(|job| job["stage"] == "certificate" && job["index"] == certificates[0].0)
+        .map(|job| job["created"].as_bool().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(prefix, [true, false]);
     let created = reported
         .iter()
         .filter(|v| v["created"] == true)
