@@ -510,11 +510,13 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
             serde_json::from_slice(include_bytes!("data/phase-a-legacy-plan.json"))?;
         let root = serde_json::to_value(legacy.manifest.after_root)?;
         assert_ne!(plan_json["manifest"]["after_root"], root);
+        let persisted = certificate_bytes(&run, &serde_json::from_slice(&plan)?)?;
         let payload = (
             plan,
             fs::read(run.join("manifest.json"))?,
             output.stdout,
             fs::read(report)?,
+            persisted,
         );
         if let Some(previous) = &baseline {
             ensure!(
