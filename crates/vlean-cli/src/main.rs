@@ -188,6 +188,12 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
 }
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if matches!(cli.command, Command::Plan(_) | Command::Prove { .. }) {
+        if let Err(e) = WorkerLimit::from_env() {
+            eprintln!("error: {e:#}");
+            return 2.into();
+        }
+    }
     let json = cli.json;
     let comparator = matches!(cli.command, Command::Comparator { .. });
     let worker = matches!(cli.command, Command::Worker { .. });

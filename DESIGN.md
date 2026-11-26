@@ -2707,9 +2707,10 @@ original base and prove the remainder. Successful partial publication exits 0 an
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
-limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
+limit, default 10240), `--chunk-rows N` (cumulative singleton rule rows per packing chunk, default eleven times
+`--rows`, zero to disable chunking), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
-content, base tree, budgets and software/key versions. Rerunning resumes by validating boundaries, certificates,
+content, base tree, budgets, chunk target and software/key versions. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
 internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded
 after layout to `DIR/after.vlist`. A changed planning configuration moves the old pin to `previous-after.vlist` and reports its replacement, even when exclusions prevent a new pin. In a work directory holding such a plan, `prove` produces exactly that

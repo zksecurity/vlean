@@ -929,20 +929,74 @@ fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
 }
 
 #[test]
+fn invalid_worker_counts_fail_before_creating_a_work_directory() -> Result<()> {
+    support::in_scratch(|dir| {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let work = dir.join("work");
+        let publication = dir.join("proof.vlean");
+        for action in ["plan", "prove"] {
+            for value in ["0", "many", "-2"] {
+                let mut command = Command::new("timeout");
+                command
+                    .args(["--kill-after=5s", "180"])
+                    .arg(env!("CARGO_BIN_EXE_vlean"))
+                    .arg(action)
+                    .arg(&input)
+                    .arg("--work-dir")
+                    .arg(&work)
+                    .env("VLEAN_PLAN_WORKERS", value);
+                if action == "prove" {
+                    command.arg("-o").arg(&publication);
+                }
+                let output = command.output()?;
+                assert_eq!(
+                    output.status.code(),
+                    Some(2),
+                    "{action} with {value}: {output:?}"
+                );
+                assert!(output.stdout.is_empty());
+                assert_eq!(
+                    output.stderr,
+                    b"error: VLEAN_PLAN_WORKERS must be a positive integer\n"
+                );
+                assert!(!work.exists());
+                assert!(!publication.exists());
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
 fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let export = root.join("tests/lean/PhaseA.ndjson");
-        // Captured from the unmodified a1de18c CLI with a 65-row budget.
-        let legacy = include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json");
-        let legacy_stdout =
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json");
-        let legacy_plan = serde_json::from_slice::<Plan>(legacy)?;
-        let manifest = serde_json::to_vec(&legacy_plan.manifest)?;
-        for chunk in ["0", "1000", "45"] {
+        // Captured from the unmodified a1de18c CLI. That planner did not chunk.
+        let ordinary: (&[u8], &[u8]) = (
+            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json"),
+            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json"),
+        );
+        let cut: (&[u8], &[u8]) = (
+            include_bytes!("../../../vlean-plan/tests/data/phase-a-cut-legacy-plan.json"),
+            include_bytes!("../../../vlean-plan/tests/data/phase-a-cut-legacy-stdout.json"),
+        );
+        for (rows, chunk, oracle) in [
+            ("65", "0", Some(ordinary)),
+            ("65", "1000", Some(ordinary)),
+            ("65", "45", None),
+            ("12", "0", Some(cut)),
+        ] {
+            let manifest = oracle
+                .map(|(plan, _)| -> Result<_> {
+                    Ok(serde_json::to_vec(
+                        &serde_json::from_slice::<Plan>(plan)?.manifest,
+                    )?)
+                })
+                .transpose()?;
             let mut baseline = None;
             for workers in [1, 2, 4, 8, 16, 0] {
-                let work = dir.join(format!("{chunk}-{workers}"));
+                let work = dir.join(format!("{rows}-{chunk}-{workers}"));
                 let mut command = Command::new("timeout");
                 command
                     .args(["--kill-after=5s", "180"])
@@ -951,7 +1005,7 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
                     .arg(&export)
                     .arg("--work-dir")
                     .arg(&work)
-                    .args(["--rows", "65", "--chunk-rows", chunk, "--json"])
+                    .args(["--rows", rows, "--chunk-rows", chunk, "--json"])
                     .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000");
                 if workers == 0 {
                     command.env_remove("VLEAN_PLAN_WORKERS");
@@ -960,7 +1014,10 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
                 }
                 let output = command.output()?;
                 let stderr = String::from_utf8_lossy(&output.stderr);
-                ensure!(output.status.success(), "{chunk}/{workers}: {stderr}");
+                ensure!(
+                    output.status.success(),
+                    "{rows}/{chunk}/{workers}: {stderr}"
+                );
                 let timing: Value = serde_json::from_str(
                     stderr
                         .lines()
@@ -972,6 +1029,12 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
                         timing["singleton_queue"]["used"].as_u64().unwrap() > 0,
                         "{stderr}"
                     );
+                    if rows == "12" {
+                        assert!(
+                            timing["oversized_cut_queue"]["used"].as_u64().unwrap() > 0,
+                            "{stderr}"
+                        );
+                    }
                     if chunk == "45" {
                         assert!(
                             timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
@@ -984,16 +1047,19 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
                     fs::read(work.join("manifest.json"))?,
                     output.stdout,
                 ];
-                if chunk != "45" {
+                if let Some((legacy, legacy_stdout)) = oracle {
                     assert!(
                         artifacts[0] == legacy,
-                        "{chunk}/{workers} changed main's plan"
+                        "{rows}/{chunk}/{workers} changed main's plan"
                     );
-                    assert_eq!(artifacts[1], manifest);
+                    assert_eq!(Some(&artifacts[1]), manifest.as_ref());
                     assert_eq!(artifacts[2], legacy_stdout);
                 }
                 if let Some(expected) = &baseline {
-                    ensure!(expected == &artifacts, "{chunk}/{workers} changed output");
+                    ensure!(
+                        expected == &artifacts,
+                        "{rows}/{chunk}/{workers} changed output"
+                    );
                 } else {
                     baseline = Some(artifacts);
                 }
