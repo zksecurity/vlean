@@ -263,6 +263,9 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
     };
     for ((index, path), bytes) in ordinary.iter().zip(&encoded) {
         assert_eq!(worker("certificate", *index)?["created"], false);
+        fs::remove_file(path.with_extension("check"))?;
+        assert_eq!(worker("certificate", *index)?["created"], false);
+        assert!(path.with_extension("check").is_file());
         fs::remove_file(path)?;
         assert_eq!(worker("certificate", *index)?["created"], true);
         assert_eq!(fs::read(path)?, *bytes);

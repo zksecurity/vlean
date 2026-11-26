@@ -397,6 +397,9 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let other = other_key(&run, &plan)?;
     assert!(reject(&policy, &w, &other).contains("root STARK"));
     fs::rename(&left_path, run.join("withheld-join.proof"))?;
+    fs::write(&stale_path, &stale)?;
+    let partial = certificates[0].1.with_extension("partial-123-0");
+    fs::write(&partial, &contents[0][..16])?;
     fs::write(&certificates[0].1, &stale)?;
     let forged = &certificates[1].1;
     fs::write(forged, &contents[0])?;
@@ -407,6 +410,8 @@ fn verify_and_resume_phase_a() -> Result<()> {
     hint["bytes"] = serde_json::json!(contents[0].len());
     serde_json::to_writer(File::create(check)?, &hint)?;
     let report = cli(&[p("run"), &input, &run])?;
+    assert!(!stale_path.exists());
+    assert!(!partial.exists());
     let created = jobs(&report)?
         .into_iter()
         .filter(|v| v["created"] == true)

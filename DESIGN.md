@@ -782,8 +782,9 @@ lifted once when combined with J.
 
 **Reuse and resume.** K replays certificates against their planned statements before using them.
 The certificate stage checks the export selection and uses file checksums to skip replay of
-unchanged ordinary certificates. K treats those checksums as cache hints and requests a fresh
-recording if it rejects a file. Proof reuse requires verification under the current keys against
+unchanged ordinary certificates. K treats those checksums as cache hints and checks ordinary
+files even when a proof is reusable, so a corrupt file is replaced on resume. Proof reuse
+requires verification under the current keys against
 the planned statement. Resume validates every Link path and every prune witness.
 
 **Native verifier.** The verifier takes the consumer's selected root, theorem and kernel
