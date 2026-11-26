@@ -982,7 +982,6 @@ pub unsafe fn plan_selected_in(
         candidates.report_failure();
     })?;
     let start = Instant::now();
-    let previous = File::open(run.join("plan.json"));
     let saved = pipeline::save_locked_plan(run, &plan);
     let saved = if let Some(error) = saved
         .as_ref()
@@ -990,7 +989,7 @@ pub unsafe fn plan_selected_in(
         .filter(|error| pipeline::storage_exhausted(error))
     {
         eprintln!("plan publication ran out of storage: {error:#}");
-        let cleared = candidates.discard_unpublished(run, previous);
+        let cleared = candidates.discard_unpublished(run);
         pipeline::save_locked_plan(run, &plan).wrap_err_with(|| match cleared {
             Ok(()) => "retry plan publication after storage exhaustion".into(),
             Err(error) => format!(

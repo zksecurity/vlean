@@ -2523,7 +2523,7 @@ A failed recording leaves the certificate for execution to create.
 
 The first cache failure stops further certificate writes and is reported once.
 If plan publication runs out of space, the coordinator prunes certificates
-unreferenced by the previous plan and retries. Planning and execution prune
+unreferenced by the plan on disk and retries. Planning and execution prune
 files unreferenced by the plan, including interrupted staging.
 
 The `plan_timing` event on stderr reports phase wall times, summed worker CPU

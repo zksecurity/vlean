@@ -178,8 +178,9 @@ impl Candidates {
         Ok(())
     }
 
-    pub(crate) fn discard_unpublished(&self, run: &Path, previous: io::Result<File>) -> Result<()> {
-        let keep = match previous {
+    pub(crate) fn discard_unpublished(&self, run: &Path) -> Result<()> {
+        // The plan rename can succeed before the manifest publication fails.
+        let keep = match File::open(run.join("plan.json")) {
             Ok(file) => {
                 let plan = serde_json::from_reader(BufReader::new(file))?;
                 retained_paths(&plan, run)?.0

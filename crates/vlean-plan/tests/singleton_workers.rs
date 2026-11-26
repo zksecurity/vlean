@@ -824,7 +824,7 @@ fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
 }
 
 #[test]
-fn publication_storage_failure_preserves_previous_certificates() -> Result<()> {
+fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
         return Ok(());
@@ -887,6 +887,24 @@ fn publication_storage_failure_preserves_previous_certificates() -> Result<()> {
             .unwrap()
             > 0
     );
+    plan(&run, 1, &["--strict", "--rows", "65"])?;
+    fs::remove_file(markers.join("publication-failed"))?;
+    let failed_manifest = publish("publication-manifest")?;
+    assert!(!failed_manifest.status.success());
+    let stderr = std::str::from_utf8(&failed_manifest.stderr)?;
+    assert!(
+        stderr.contains("plan publication ran out of storage"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("retry plan publication after storage exhaustion"),
+        "{stderr}"
+    );
+    let bytes = fs::read(run.join("plan.json"))?;
+    assert_eq!(bytes, fs::read(reference.join("plan.json"))?);
+    assert_eq!(fs::read(run.join("manifest.json"))?, manifest_bytes);
+    let plan = serde_json::from_slice(&bytes)?;
+    assert!(certificate_bytes(&run, &plan)? == certificate_bytes(&reference, &plan)?);
     Ok(())
 }
 

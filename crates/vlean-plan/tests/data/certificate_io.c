@@ -111,9 +111,12 @@ int rename(const char *source, const char *dest) {
         if (strstr(source, "/certificates/packing/"))
             packing_published = 1;
         size_t length = strlen(dest);
-        if ((!strcmp(fault, "publication") || !strcmp(fault, "publication-once")) &&
-            length >= 10 && !strcmp(dest + length - 10, "/plan.json") &&
-            (!strcmp(fault, "publication") || !marker("publication-failed", 0))) {
+        int plan_fault = (!strcmp(fault, "publication") || !strcmp(fault, "publication-once")) &&
+                         length >= 10 && !strcmp(dest + length - 10, "/plan.json");
+        int manifest_fault = !strcmp(fault, "publication-manifest") &&
+                             length >= 14 && !strcmp(dest + length - 14, "/manifest.json");
+        if ((plan_fault || manifest_fault) &&
+            (strcmp(fault, "publication-once") || !marker("publication-failed", 0))) {
             marker("publication-failed", 1);
             errno = ENOSPC;
             return -1;
