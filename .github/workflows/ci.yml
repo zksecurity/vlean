@@ -14,6 +14,9 @@ env:
   CARGO_TERM_COLOR: always
   # Overrides target-cpu=native from .cargo/config.toml so cached artifacts run on any runner CPU.
   RUSTFLAGS: -C target-cpu=x86-64-v3
+  # Debug info is not needed in CI and would not fit on the runner disk.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
   lint:
@@ -31,6 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v4
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
@@ -39,6 +46,9 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan downloads toolchains lazily, so fetch it now rather than during the tests.
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.36.0
+          "$HOME/.elan/bin/lake" --version
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --locked --no-run
       # Constraint checks only: skip the tests that generate and verify real proofs. The CLI
