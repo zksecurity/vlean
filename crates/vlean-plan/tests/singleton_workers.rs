@@ -660,6 +660,27 @@ fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
 }
 
 #[test]
+fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("run");
+    let linked = tmp.0.join("linked");
+    fs::create_dir(&run)?;
+    fs::create_dir(&linked)?;
+    let staged = linked.join("packing");
+    fs::create_dir(&staged)?;
+    fs::write(staged.join("retained"), b"leave alone")?;
+    std::os::unix::fs::symlink(&linked, run.join("certificates"))?;
+
+    let output = plan(&run, 2, &["--strict", "--rows", "65"])?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    assert!(stderr.contains("is a symbolic link"));
+    assert_eq!(fs::read(staged.join("retained"))?, b"leave alone");
+    assert_eq!(fs::read_dir(linked)?.count(), 1);
+    assert!(timing(&output.stderr)?["ordinary_certificates"].is_null());
+    Ok(())
+}
+
+#[test]
 fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("nonmonotone");

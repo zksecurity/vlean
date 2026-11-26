@@ -316,6 +316,11 @@ fn cache_directory_exists(dir: &Path) -> Result<bool> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error.into()),
     };
+    ensure!(
+        !metadata.is_symlink(),
+        "certificate cache {} is a symbolic link",
+        dir.display()
+    );
     ensure!(metadata.is_dir(), "certificate cache is not a directory");
     Ok(true)
 }
