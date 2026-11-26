@@ -646,6 +646,7 @@ fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
             .count(),
         1
     );
+    assert!(timing(&output.stderr)?["ordinary_certificates"].is_null());
     assert_eq!(output.stdout, baseline.stdout);
     assert_eq!(
         fs::read(run.join("plan.json"))?,

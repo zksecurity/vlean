@@ -870,7 +870,7 @@ pub struct PlanTimings {
     /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
     #[serde(default)]
-    pub certificates: pipeline::CertificateTimings,
+    pub certificates: Option<pipeline::CertificateTimings>,
 }
 
 pub fn plan_selected_timed(
@@ -986,7 +986,7 @@ pub unsafe fn plan_selected_in(
     candidates.report_failure();
     saved?;
     match pipeline::prune_certificates(&plan, run) {
-        Ok(certificates) => timings.certificates = certificates,
+        Ok(certificates) => timings.certificates = Some(certificates),
         Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
     }
     timings.assembly += start.elapsed();

@@ -176,12 +176,12 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
                         "assembly": timings.assembly.as_secs_f64(),
                     },
-                    "ordinary_certificates": {
-                        "kept": timings.certificates.kept,
-                        "missing": timings.certificates.missing,
-                        "bytes": timings.certificates.bytes,
-                        "writing_seconds": timings.certificates.writing.as_secs_f64(),
-                    },
+                    "ordinary_certificates": timings.certificates.map(|certificates| serde_json::json!({
+                        "kept": certificates.kept,
+                        "missing": certificates.missing,
+                        "bytes": certificates.bytes,
+                        "writing_seconds": certificates.writing.as_secs_f64(),
+                    })),
                     "worker_seconds": {
                         "singleton_recording": queue.usage.cpu.as_secs_f64(),
                         "oversized_cuts": cuts.usage.cpu.as_secs_f64(),
