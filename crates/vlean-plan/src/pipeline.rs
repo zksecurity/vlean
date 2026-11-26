@@ -492,17 +492,6 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
             let k = vlean_circuit::KernelCircuit::new();
             let e = Engine::new(app_params_with_100_bits_security(24));
             let (pk, vk) = k.keygen(&e);
-            let checked = if ordinary {
-                Some(
-                    checked_certificate(p, i, &certificate_path).inspect_err(|_| {
-                        // Only a rejected certificate triggers a separate recording scope.
-                        let _ = fs::remove_file(&certificate_path);
-                        let _ = fs::remove_file(certificate_path.with_extension("check"));
-                    })?,
-                )
-            } else {
-                None
-            };
             let (a, b) = boundaries(p, i)?;
             ensure_proof(
                 &dest,
@@ -520,10 +509,14 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     stark(&vk, x)
                 },
                 || {
-                    let cert = match checked {
-                        Some(cert) => cert,
-                        None => checked_certificate(&plan, i, &certificate_path)?,
-                    };
+                    let cert =
+                        checked_certificate(&plan, i, &certificate_path).inspect_err(|_| {
+                            if ordinary {
+                                // Removing a rejected file requests a separate recording scope.
+                                let _ = fs::remove_file(&certificate_path);
+                                let _ = fs::remove_file(certificate_path.with_extension("check"));
+                            }
+                        })?;
                     let budget = plan.budget;
                     let recovery = memory_recovery(&plan.batches[i]);
                     // A large split plan embeds all other piece stores. Once

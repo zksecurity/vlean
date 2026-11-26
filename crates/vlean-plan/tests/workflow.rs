@@ -223,6 +223,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
     fs::remove_file(&certificates[0].1)?;
     fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
     fs::write(&certificates[2].1, &contents[0])?;
+    fs::remove_file(certificates[2].1.with_extension("check"))?;
     let report = cli(&[p("run"), &input, &run])?;
     let jobs = |report: &str| -> Result<Vec<serde_json::Value>> {
         Ok(report
@@ -412,7 +413,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let scope_shim = run.join("systemd-run");
     fs::write(
         &scope_shim,
-        "#!/bin/sh\nfor arg do\n    [ \"$arg\" != certificates ] || kill -KILL \"$$\"\ndone\nexec /usr/bin/systemd-run \"$@\"\n",
+        "#!/bin/sh\nfor arg do\n    [ \"$arg\" != certificates ] || kill -KILL \"$$\"\ndone\nPATH=${PATH#*:}\nexec systemd-run \"$@\"\n",
     )?;
     fs::set_permissions(&scope_shim, fs::Permissions::from_mode(0o700))?;
     let path = std::env::join_paths(
@@ -434,17 +435,39 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let report = String::from_utf8(output.stdout)?;
     assert!(!stale_path.exists());
     assert!(!partial.exists());
+    let reported = jobs(&report)?;
+    let created = reported
+        .iter()
+        .filter(|v| v["created"] == true)
+        .collect::<Vec<_>>();
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0]["stage"], "certificate");
+    assert_eq!(created[0]["index"], certificates[0].0);
+    assert_eq!(created[1]["stage"], "join");
+    assert_eq!(created[1]["index"], left);
+    assert!(reported
+        .iter()
+        .filter(|v| v["stage"] == "kernel")
+        .all(|v| v["created"] == false));
+    assert_eq!(fs::read(forged)?, contents[0]);
+    verifier.verify(&export, &policy, &w, &readproof()?, None)?;
+
+    let kernel = run
+        .join("kernel")
+        .join(forged.file_name().unwrap())
+        .with_extension("proof");
+    fs::rename(kernel, run.join("withheld-kernel.proof"))?;
+    let report = cli(&[p("run"), &input, &run])?;
     let created = jobs(&report)?
         .into_iter()
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
-    assert_eq!(created.len(), 3);
-    for (job, (index, _)) in created[..2].iter().zip(&certificates) {
-        assert_eq!(job["stage"], "certificate");
-        assert_eq!(job["index"], *index);
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0]["stage"], "certificate");
+    assert_eq!(created[1]["stage"], "kernel");
+    for job in created {
+        assert_eq!(job["index"], certificates[1].0);
     }
-    assert_eq!(created[2]["stage"], "join");
-    assert_eq!(created[2]["index"], left);
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
     }

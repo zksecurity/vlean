@@ -265,7 +265,12 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         assert_eq!(worker("certificate", *index)?["created"], false);
         fs::remove_file(path.with_extension("check"))?;
         assert_eq!(worker("certificate", *index)?["created"], false);
-        assert!(path.with_extension("check").is_file());
+        let check = path.with_extension("check");
+        let mut hint: serde_json::Value = serde_json::from_reader(fs::File::open(&check)?)?;
+        hint["rows"] = serde_json::json!(plan.budget.rows + 1);
+        serde_json::to_writer(fs::File::create(check)?, &hint)?;
+        assert_eq!(worker("certificate", *index)?["created"], true);
+        assert_eq!(fs::read(path)?, *bytes);
         fs::remove_file(path)?;
         assert_eq!(worker("certificate", *index)?["created"], true);
         assert_eq!(fs::read(path)?, *bytes);
