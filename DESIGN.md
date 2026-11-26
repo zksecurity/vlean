@@ -2472,7 +2472,8 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
 ```
 
 `plan` shares one loaded export across singleton recording, oversized cuts
-and chunk packing. The serial retry of a failed singleton reloads it.
+and chunk packing. A serial fallback after pool admission or a failed
+singleton reloads it.
 Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
 parallelism. Set it to 1 for serial planning or a higher value to cap the
 pools. A main-thread stack limit below 1 MiB selects serial planning. Host
@@ -2499,10 +2500,10 @@ in the coordinator.
 
 On successful runs, worker count, host, memory headroom and scheduling leave
 the plan and its roots unchanged. A memory limit close to the planner's own
-peak may still cause the operating system to kill it. At the recursion limit, the fixed recorder
-entry can move the stack-overflow boundary by a few frames compared with
-the historical serial planner. All worker counts use the same recorder
-entry.
+peak may still cause the operating system to kill it. At the recursion limit,
+the fixed recorder entry can move the stack-overflow boundary by a few frames
+compared with the historical serial planner. All worker counts use the same
+recorder entry.
 
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. Within those checks it trusts worker measurements,
@@ -2681,14 +2682,15 @@ same rule to coverage counts, so their boundaries can differ.
 Within each chunk, ready units are placed in dependency order. Workers can pack
 chunks independently against the same export, and the coordinator concatenates
 their batches in chunk order before the final import checks. Each chunk can
-end with a partially filled batch. Both default and explicit sizing reserve memory for each
-worker's trace and its private copy of the export prefix. The timing event reports each chunk's
-packing time and the coordinator's ordered replay time. Because
+end with a partially filled batch. Both default and explicit sizing reserve
+memory for each worker's trace and its private copy of the export prefix.
+The timing event reports each chunk's packing time and the coordinator's
+ordered replay time. Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
 singleton work, an estimated charge only proposes a batch. The planner replays it,
 then refills once against the measured packed work. The returned rule and expression
 counts, the memory reserve and the padded-cell check decide whether the batch fits;
-the exact export sequence and availability of external imports are checked before
+dependency order and availability of external imports are checked before
 placing it. Speculative probes do not publish a boundary. A rejected trial reports its
 cause, a failed first group is split immediately, and a repriced tail must pass replay
 before acceptance. Bisection follows admission order so the first half can provide for
