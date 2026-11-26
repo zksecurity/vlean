@@ -1,6 +1,6 @@
 # VLean
 
-VLean (Verifiable Lean) produces a cryptographic proof that a set of Lean 4 declarations is accepted by the Lean kernel. Someone who holds the proof can be convinced that a theorem was type-checked without running the kernel, and without re-checking the libraries the theorem depends on.
+VLean (Verifiable Lean) produces a cryptographic proof that a set of Lean 4 declarations is derivable in the reference theory, subject to the intended divergences in [DESIGN.md section 5.5](DESIGN.md#55-reference-and-intended-divergences). A verifier can check that a theorem has a derivation without running the kernel or re-checking its libraries.
 
 Disclaimer: this is research code at an early stage, mostly written my agents under human supervision.
 
@@ -17,8 +17,6 @@ The main features and ideas of VLean proofs are:
 ## Architecture
 
 The planner and proving pipeline produce a four-batch proof from the checked-in PhaseA export. The native verifier authenticates the proof and both public roots under locally generated circuit keys, then checks the theorem against the consumer’s export and axiom policy. Build, prove, resume and verify commands are in [DESIGN.md section 10.10](DESIGN.md#1010-planner-pipeline-and-verifier).
-
-The planner records singletons, cuts oversized units and packs export-order chunks in worker processes. Workers and ordinary coordinator selection use one Rayon thread each. The coordinator gives a cut running alone the serial Rayon width. Faults on cuts and packing chunks are retried in the coordinator. A required singleton fault restarts planning serially and reloads the export. Only `plan` reads `VLEAN_PLAN_WORKERS`. Set it to 1 to run serially or use a higher value to cap the pool. Memory headroom limits worker admission in both cases. The worker count and host leave plan bytes unchanged. `--chunk-rows` controls packing boundaries and can change the root. It defaults to eleven times the batch row cap, and `--chunk-rows 0` keeps the original ranges between oversized units.
 
 The kernel is written as a Plonky3 circuit, based on the [SWIRL](https://openvm.dev/swirl.pdf) proof system by OpenVM. This choice has been made because we want to build a bus-centric architecture, which suits well for expression manipulation and term checking.
 

@@ -496,7 +496,7 @@ mod tests {
     use super::*;
     #[test]
     fn failed_sign_attempt_restores_rows_and_memoised_subfacts() {
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let zeros = env.store.levels.mk(LevelNode::Max(0, 0));
         let one = env.store.levels.one();
         let mixed = env.store.levels.mk(LevelNode::Max(zeros, one));

@@ -1,6 +1,8 @@
-use super::{core, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Work};
+use super::{
+    core, Budget, BudgetLimit, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Work,
+};
 use crate::cut::{self, Cost, Piece};
-use eyre::{ensure, eyre, Result, WrapErr};
+use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use vlean_cert::Certificate;
@@ -11,11 +13,9 @@ pub(super) fn may_split(unit: &Unit, source: &Source) -> bool {
 }
 
 pub(super) fn can_retry(reason: &str, selection: &Selection) -> bool {
-    reason == "over budget" || (selection.record_rows.is_some() && reason == "resource-limit")
-}
-
-pub(super) fn needs_cut(error: &str) -> bool {
-    error == "over budget" || error.starts_with("K trace has ")
+    reason.starts_with("row budget exceeded")
+        || reason.starts_with("memory budget exceeded")
+        || (selection.record_rows.is_some() && reason == "resource-limit")
 }
 
 pub(super) fn row_limit(selection: &Selection) -> u64 {
@@ -52,12 +52,13 @@ pub(super) struct PreparedCut {
 impl PreparedCut {
     pub(super) fn record(source: &mut Source, unit: &Unit, limit: u64) -> Result<Self> {
         let cert = source.emit(&[unit.index], limit).map_err(|err| {
-            if err.to_string() == "over budget" {
-                eyre!(
+            if err.is::<BudgetLimit>() {
+                BudgetLimit(format!(
                     "whole derivation of {} exceeded the recording limit of \
                      {limit} rule rows before cutting",
                     unit.entries[0].name
-                )
+                ))
+                .into()
             } else {
                 err
             }

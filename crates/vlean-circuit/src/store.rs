@@ -147,6 +147,8 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     };
     let mut recognized = c(0);
     let mut literal = c(0);
+    let mut binary = c(0);
+    let mut binder = c(0);
     for &kind in kinds {
         let eq = s.is_zero(&valid, expr.kind.clone() - c(kind));
         let g = s.and(valid.clone(), eq);
@@ -199,38 +201,18 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
                     [target.lbr, target.fvb, target.lpb, target.ax],
                 );
             }
-            APP | LAM | PI | LET => {
-                s.lt(&g, x.clone(), id.clone());
-                s.lt(&g, y.clone(), id.clone());
-                let a = expression(&mut s, &g, x.clone());
-                let b = expression(&mut s, &g, y.clone());
-                let b_lbr = if matches!(kind, LAM | PI) {
-                    s.pred(&g, b.lbr)
-                } else {
-                    b.lbr
-                };
-                let (lbr, fvb, lpb, extra_ax) = if kind == LET {
-                    s.lt(&g, z.clone(), id.clone());
-                    let d = expression(&mut s, &g, z.clone());
-                    let lbr = s.pred(&g, d.lbr);
-                    let lb = s.maximum(&g, b_lbr, lbr);
-                    let fb = s.maximum(&g, b.fvb, d.fvb);
-                    let lp = s.maximum(&g, b.lpb, d.lpb);
-                    (lb, fb, lp, d.ax)
-                } else {
-                    (b_lbr, b.fvb, b.lpb, c(0))
-                };
-                s.max(&g, a.lbr, lbr, expr.lbr.clone());
-                s.max(&g, a.fvb, fvb, expr.fvb.clone());
-                s.max(&g, a.lpb, lpb, expr.lpb.clone());
-                s.lookup(
-                    Bus::AxiomUnion,
-                    [expr.ax.clone(), a.ax, b.ax, extra_ax],
-                    g.clone(),
-                );
+            APP | LAM | PI => {
+                binary = binary + g.clone();
+                if kind != APP {
+                    binder = binder + g;
+                }
             }
+            LET => composite(&mut s, &g, &expr, id.clone(), None),
             _ => unreachable!(),
         }
+    }
+    if arity == 2 {
+        composite(&mut s, &binary, &expr, id.clone(), Some(binder));
     }
     if arity == 1 {
         let digest = s.digest("literal-hash");
@@ -243,6 +225,38 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     s.eq(c(1), recognized, valid.clone());
     s.provide(Bus::Expr, std::iter::once(id).chain(row), valid);
     s
+}
+
+/// A binary constructor carries the LAM + PI selector. LET has a third child.
+fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>) {
+    let [x, y, z] = &expr.fields;
+    s.lt(g, x.clone(), id.clone());
+    s.lt(g, y.clone(), id.clone());
+    let a = expression(s, g, x.clone());
+    let b = expression(s, g, y.clone());
+    let (lbr, fvb, lpb, extra_ax) = if let Some(binder) = binary_binder {
+        let zero = s.is_zero(&binder, b.lbr.clone());
+        let decrement = s.and(binder, c(1) - zero);
+        (b.lbr - decrement, b.fvb, b.lpb, c(0))
+    } else {
+        s.lt(g, z.clone(), id);
+        let d = expression(s, g, z.clone());
+        let body = s.pred(g, d.lbr);
+        (
+            s.maximum(g, b.lbr, body),
+            s.maximum(g, b.fvb, d.fvb),
+            s.maximum(g, b.lpb, d.lpb),
+            d.ax,
+        )
+    };
+    s.max(g, a.lbr, lbr, expr.lbr.clone());
+    s.max(g, a.fvb, fvb, expr.fvb.clone());
+    s.max(g, a.lpb, lpb, expr.lpb.clone());
+    s.lookup(
+        Bus::AxiomUnion,
+        [expr.ax.clone(), a.ax, b.ax, extra_ax],
+        g.clone(),
+    );
 }
 
 fn attributes(s: &mut Spec, g: &E, expr: &Expr, [lbr, fvb, lpb, ax]: [E; 4]) {
@@ -386,6 +400,46 @@ pub(crate) fn slot_air() -> Spec {
     let imported = s.is_zero(&v, slot.rank.clone());
     let im = s.and(v.clone(), imported);
     let adm = v.clone() - im.clone();
+    let depth = s.input("name-depth");
+    s.range(&adm, depth.clone());
+    let empty = s.is_zero(&adm, depth.clone());
+    let anon = s.and(adm.clone(), empty);
+    let ind = s.is_zero(&adm, slot.kind.clone() - c(IND));
+    let scoped = s.flag(&adm, "macro-scoped");
+    let inductive = s.and(adm.clone(), ind.clone());
+    let scoped_inductive = s.and(inductive, scoped.clone());
+    s.eq(scoped_inductive, ty.kind, c(SORT));
+    s.eq(anon.clone(), ind, c(0));
+    s.digest_eq(
+        &anon,
+        &slot.name,
+        &vlean_hash::to_u32s(&vlean_hash::name_anon()).map(c),
+    );
+    s.lookup(
+        Bus::NamePrefix,
+        [depth, scoped].into_iter().chain(slot.name.clone()),
+        adm.clone() - anon,
+    );
+    // The first limbs of the fixed names are distinct. Select at most one candidate,
+    // then compare its entire name so a first-limb collision imposes no restriction.
+    let mut candidate_name: D = std::array::from_fn(|_| c(0));
+    let mut candidate_address: D = std::array::from_fn(|_| c(0));
+    let mut found = c(0);
+    let mut prefixes = std::collections::HashSet::new();
+    for entry in vlean_hash::reserved::reserved_names() {
+        let name = vlean_hash::to_u32s(&entry.name);
+        let address = vlean_hash::to_u32s(&entry.address);
+        assert!(prefixes.insert(name[0]));
+        let pick = s.is_zero(&adm, slot.name[0].clone() - c(name[0]));
+        for i in 0..8 {
+            candidate_name[i] = candidate_name[i].clone() + pick.clone().scale(name[i]);
+            candidate_address[i] = candidate_address[i].clone() + pick.clone().scale(address[i]);
+        }
+        found = found + pick;
+    }
+    let candidate = s.and(adm.clone(), found);
+    let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
+    s.digest_eq(&reserved, &slot.address, &candidate_address);
     s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
     let published = s.flag(&adm, "exported");
     let selected = s.and(adm.clone(), published);

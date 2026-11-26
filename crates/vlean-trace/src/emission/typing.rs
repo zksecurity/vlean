@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn stuck_reduction_survives_witness_rollback_but_errors_are_retried() {
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let prop = env.store.sort(0);
         let ty = env.store.levels.succ(0);
         let type_ = env.store.sort(ty);

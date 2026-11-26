@@ -261,3 +261,276 @@ fn circuit_checks_each_pinned_address() {
     binary_cases(check);
     other_cases(check);
 }
+
+#[test]
+fn kernel_names_require_the_init_address_at_admission() {
+    let m = Mutations::new();
+    let original = emit(PHASE, &["polyId"]);
+    m.honest(&original);
+    vlean_refcheck::check(&original).unwrap();
+    for name in ["Nat.add", "outParam", "semiOutParam"] {
+        let mut cert = original.clone();
+        let pin = hash::reserved::reserved_names()
+            .iter()
+            .find(|p| p.spelling == name)
+            .unwrap();
+        let slot = cert
+            .slots
+            .rows
+            .iter_mut()
+            .find(|r| matches!(r.node.role, vlean_cert::SlotRole::Admitted { .. }))
+            .unwrap();
+        slot.node.name = hash::to_u32s(&pin.name);
+        assert!(vlean_refcheck::check(&cert)
+            .unwrap_err()
+            .to_string()
+            .contains("reserved kernel name"));
+        m.reject(&m.traces(&cert), nested::Expect::Air("slot-store"), name);
+    }
+}
+
+#[test]
+fn defaulted_direct_field_publishes_the_lean_recursor() {
+    let (cert, imported) = emit_with_importer(
+        include_str!("../../../../tests/lean/AnnotatedDirect.ndjson"),
+        &["DefaultNat.rec"],
+    );
+    assert!(cert.rules.iter().any(|r| r.rule == "adm-family-block"));
+    assert!(cert.rules.iter().any(|r| r.rule == "annotation-step"));
+    let batch = vlean_refcheck::check(&cert).unwrap();
+    let rec = imported
+        .decls
+        .iter()
+        .find(|d| imported.name_string(d.name) == "DefaultNat.rec")
+        .unwrap();
+    assert_eq!(batch.exports[0].address, hash::to_u32s(&rec.address));
+    assert_eq!(batch.exports[0].info, hash::to_u32s(&rec.info));
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+}
+
+#[test]
+fn imported_inductive_name_cannot_change_field_annotation_recognition() {
+    let mut cert = emit(
+        include_str!("../../../../tests/lean/AnnotatedDirect.ndjson"),
+        &["NatListField.rec"],
+    );
+    let checked = vlean_refcheck::check(&cert).unwrap();
+    let name = |n| hash::to_u32s(&hash::name_str(&hash::name_anon(), n).unwrap());
+    let imported = cert
+        .slots
+        .rows
+        .iter_mut()
+        .find(|s| s.node.name == name("List"))
+        .unwrap();
+    assert_eq!(imported.node.role, vlean_cert::SlotRole::Imported);
+    imported.node.name = name("outParam");
+    let id = imported.id(cert.slots.providers).unwrap();
+    assert!(cert
+        .rules
+        .iter()
+        .any(|r| r.rule == "annotation-const" && number(r, "c") == id));
+    assert_eq!(vlean_refcheck::check(&cert).unwrap(), checked);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let mut step = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "annotation-const" && number(r, "c") == id)
+        .unwrap()
+        .clone();
+    let ExprNode::App { argument, .. } = cert.stores.expressions.rows[number(&step, "e") as usize]
+        .node
+        .node
+    else {
+        panic!("expected List Nat")
+    };
+    step.rule = "annotation-step".into();
+    for field in ["inner", "out"] {
+        step.fields.insert(field.into(), Field::Integer(argument));
+    }
+    cert.rules.push(step);
+    assert!(vlean_refcheck::check(&cert)
+        .unwrap_err()
+        .to_string()
+        .contains("invalid binder annotation"));
+    m.reject(
+        &m.traces(&cert),
+        nested::Expect::Air("group-occurs"),
+        "unbound imported name cannot enable an annotation step",
+    );
+    cert.rules.pop();
+    cert.rules
+        .retain(|r| !(r.rule == "annotation-const" && number(r, "c") == id));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    m.reject(
+        &m.traces(&cert),
+        nested::Expect::Bus(crate::air::Bus::Annotation),
+        "missing annotation identity for a direct field",
+    );
+}
+
+#[test]
+fn wrapped_fields_and_empty_families_admit_only_their_nonreserved_controls() {
+    let fixture = include_str!("../../../../tests/lean/AnnotatedDirect.ndjson");
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (exports, name, reserved) in [
+        (
+            &["outParamX", "DirectWrapped.rec"][..],
+            "outParamX",
+            "outParam",
+        ),
+        (
+            &["outParamX", "IndexedWrapped.rec"],
+            "outParamX",
+            "outParam",
+        ),
+        (&["EmptyWrapper.rec"], "EmptyWrapper", "outParam"),
+        (&["Nat.addX"], "Nat.addX", "Nat.add"),
+    ] {
+        let (mut cert, mut source) = emit_with_importer(fixture, exports);
+        vlean_refcheck::check(&cert).unwrap();
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
+        let id = source
+            .decls
+            .iter()
+            .find(|d| source.name_string(d.name) == name)
+            .unwrap()
+            .name;
+        let digest = hash::to_u32s(&source.name_digest(id));
+        let pin = hash::reserved::reserved_names()
+            .iter()
+            .find(|p| p.spelling == reserved)
+            .unwrap();
+        let slot = cert
+            .slots
+            .rows
+            .iter_mut()
+            .find(|r| r.node.name == digest)
+            .unwrap();
+        assert!(matches!(
+            slot.node.role,
+            vlean_cert::SlotRole::Admitted { .. }
+        ));
+        slot.node.name = hash::to_u32s(&pin.name);
+        assert!(vlean_refcheck::check(&cert).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, name);
+    }
+}
+
+#[test]
+fn admission_excludes_the_nested_root_component() {
+    use vlean_cert::NameComponent;
+    let source = include_str!("../../../../tests/lean/NestedNames.ndjson");
+    let names = [
+        "NestedNameSource",
+        "NestedNameField",
+        "NestedNameField.mk",
+        "NestedNameField.rec",
+        "Allowed._nested.value",
+    ];
+    let cert = emit(source, &names);
+    let m = Mutations::new();
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    for parts in [vec!["_nested"], vec!["_nested", "List_1"]] {
+        let mut cert = cert.clone();
+        let slot = &mut cert
+            .slots
+            .rows
+            .iter_mut()
+            .find(|r| r.node.name_components == [NameComponent::Str("NestedNameSource".into())])
+            .unwrap()
+            .node;
+        slot.name_components = parts
+            .iter()
+            .map(|s| NameComponent::Str((*s).into()))
+            .collect();
+        slot.name = hash::to_u32s(
+            &parts
+                .iter()
+                .fold(hash::name_anon(), |p, s| hash::name_str(&p, s).unwrap()),
+        );
+        cert.rules.retain(|r| r.rule != "digest");
+        assert!(vlean_refcheck::check(&cert)
+            .unwrap_err()
+            .to_string()
+            .contains("reserved _nested prefix"));
+        m.reject(
+            &m.traces(&cert),
+            nested::Expect::Air("name-chunk"),
+            "reserved root",
+        );
+    }
+}
+
+#[test]
+fn macro_scoped_inductives_require_a_sort_as_the_declared_type() {
+    use vlean_cert::NameComponent::{Num, Str};
+    let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
+    let original = emit(source, &["Box", "Box.mk", "Box.rec"]);
+    let m = Mutations::new();
+    // A scoped type can itself be declared by nesting through an unscoped container.
+    let nested = source.replace(r#""pre":0,"str":"T""#, r#""pre":0,"str":"_hyg""#);
+    let declared = emit(&nested, &["_hyg", "_hyg.node", "_hyg.rec", "_hyg.rec_1"]);
+    vlean_refcheck::check(&declared).unwrap();
+    m.honest(&declared);
+    let empty = emit(INDUCTIVES, &["Empty", "Empty.rec"]);
+    let namespace = |suffix: &[vlean_cert::NameComponent]| {
+        let mut name = vec![Str("Box".into()), Str("_@".into()), Str("Module".into())];
+        name.extend_from_slice(suffix);
+        name
+    };
+    let long_numeral = Num("22300745198530623141535718272648361505980416".into());
+    for (name, unscoped) in [
+        (namespace(&[Str("_hyg".into())]), false),
+        (
+            namespace(&[Str("_hyg".into()), Num("1".into()), long_numeral.clone()]),
+            false,
+        ),
+        (
+            namespace(&[Str("_hyg".into()), Num("1".into()), Str("Container".into())]),
+            true,
+        ),
+        (namespace(&[Str("_hyh".into()), long_numeral.clone()]), true),
+        (vec![long_numeral], true),
+    ] {
+        for (source, owner, sort) in [(&original, "Box", false), (&empty, "Empty", true)] {
+            let mut cert = source.clone();
+            for row in &mut cert.slots.rows {
+                let parts = &mut row.node.name_components;
+                if parts.first() != Some(&Str(owner.into())) {
+                    continue;
+                }
+                parts.splice(..1, name.clone());
+                let hash = parts.iter().fold(hash::name_anon(), |p, part| match part {
+                    Str(s) => hash::name_str(&p, s).unwrap(),
+                    Num(n) => hash::name_num(&p, n).unwrap(),
+                });
+                row.node.name = hash::to_u32s(&hash);
+            }
+            cert.rules.retain(|r| r.rule != "digest");
+            if unscoped || sort {
+                vlean_refcheck::check(&cert).unwrap();
+                m.honest(&cert);
+            } else {
+                assert!(vlean_refcheck::check(&cert)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("macro-scoped inductive name"));
+                m.reject(
+                    &m.traces(&cert),
+                    nested::Expect::Air("slot-store"),
+                    "macro-scoped inductive",
+                );
+            }
+        }
+    }
+}

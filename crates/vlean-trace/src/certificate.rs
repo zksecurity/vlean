@@ -43,6 +43,7 @@ struct Addressed {
 #[derive(Clone)]
 pub(crate) struct BlockOpening {
     pub address: c::Digest,
+    pub specifications: std::sync::Arc<[Vec<c::Digest>]>,
     pub specs: std::sync::Arc<[c::Digest]>,
     pub universes: u64,
     pub params: u64,
@@ -77,6 +78,11 @@ impl Boundary {
             .iter()
             .map(|block| BlockOpening {
                 address: h::to_u32s(&block.address),
+                specifications: block
+                    .specifications
+                    .iter()
+                    .map(h::IndSpec::opening)
+                    .collect(),
                 specs: block.member_specs.iter().map(h::to_u32s).collect(),
                 universes: block.universes,
                 params: block.params,
@@ -108,9 +114,17 @@ impl Boundary {
         Ok(Self { entries })
     }
     fn get(&self, n: N) -> R<&Addressed> {
-        self.entries.get(&n).ok_or_else(|| {
+        let entry = self.entries.get(&n).ok_or_else(|| {
             KernelError::operational(format!("no addressed interface for constant {n}"))
-        })
+        })?;
+        if h::reserved::reserved_address(&h::from_u32s(entry.name))
+            .is_some_and(|address| h::to_u32s(&address) != entry.address)
+        {
+            return error(format!(
+                "reserved kernel name at another address for constant {n}"
+            ));
+        }
+        Ok(entry)
     }
     pub(crate) fn block_opening(&self, name: N) -> R<BlockOpening> {
         self.get(name)?
@@ -219,6 +233,7 @@ impl Boundary {
         let root = h::block_address_from_specs(u, params, &members)?;
         let block = BlockOpening {
             address: h::to_u32s(&root),
+            specifications: specs.iter().map(h::IndSpec::opening).collect(),
             specs: members.iter().map(h::to_u32s).collect(),
             universes: u,
             params,
@@ -841,6 +856,36 @@ impl<'a> Materializer<'a> {
         let admitted = self.r.admissions().get(&n).cloned();
         let bind_value = admitted.is_some() || self.unfolded.contains(&u64::from(n));
         let ax = self.axiom_set(frozen.axioms.clone())?;
+        let mut name_components = Vec::new();
+        if admitted.is_some() || kind == c::SlotKind::Constructor {
+            let mut cursor = n;
+            loop {
+                use vlean_import::NameNode;
+                let (parent, component) = match &self.env.names[cursor as usize] {
+                    NameNode::Anon => break,
+                    NameNode::Str(p, s) => (*p, c::NameComponent::Str(s.clone())),
+                    NameNode::Num(p, s) => (*p, c::NameComponent::Num(s.clone())),
+                };
+                name_components.push(component);
+                cursor = parent;
+            }
+            name_components.reverse();
+            if admitted.is_some() && kind == c::SlotKind::Inductive && name_components.is_empty() {
+                return error("anonymous inductive name");
+            }
+            if admitted.is_some()
+                && kind == c::SlotKind::Inductive
+                && c::name_has_macro_scopes(&name_components)
+                && !matches!(self.env.store.node(c.ty), KExpr::Sort(_))
+            {
+                return error("macro-scoped inductive name");
+            }
+            if admitted.is_some()
+                && matches!(name_components.first(), Some(c::NameComponent::Str(s)) if s == "_nested")
+            {
+                return error("admitted declaration uses the reserved _nested prefix");
+            }
+        }
         let id =
             append(
                 &mut self.cert.slots,
@@ -850,6 +895,7 @@ impl<'a> Materializer<'a> {
                     ty: 0,
                     value: None,
                     name: frozen.name,
+                    name_components,
                     ax,
                     role: admitted.as_ref().map_or(c::SlotRole::Imported, |a| {
                         c::SlotRole::Admitted { rank: a.rank }

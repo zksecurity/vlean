@@ -198,6 +198,9 @@ impl Recording {
                 "nonrecursive constructor field must be closed and block-free",
             );
         }
+        if self.strip_annotations(tc, field)? != field {
+            return Self::unsupported("annotated constructor field requires a family telescope");
+        }
         let block = self.expression_array(&[self_ty]);
         let (inferred, check) = self.infer(tc, field, false)?;
         let (sort, red) = self.reduce(tc, inferred, true)?;

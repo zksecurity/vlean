@@ -89,10 +89,10 @@ impl Rule<'_> {
         let [e, out, id, ty] = ["e", "e_prime", "c", "t"].map(|name| self.n(name));
         let forward = form == "nat-succ-lit";
         let successor = form != "nat-zero";
-        if forward {
-            self.need(Bus::NatBounded, [out.clone()]);
-        }
         let literal = if forward { out.clone() } else { e.clone() };
+        if successor {
+            self.need(Bus::NatBounded, [literal.clone()]);
+        }
         let count = self.ex(literal.clone(), NAT, &[]).fields[0].clone();
         self.need(Bus::LiteralValid, [literal.clone()]);
         let head = if successor {
@@ -141,7 +141,7 @@ impl Rule<'_> {
         let [_, us, _] = self.ex(op, CONST, std::slice::from_ref(&id)).fields;
         let [seq, ..] = self.la(us);
         self.eq(seq, c(0));
-        if matches!(form, "nat-add" | "nat-sub" | "nat-sub-trunc" | "nat-mul") {
+        if !form.starts_with("nat-beq-") && !form.starts_with("nat-ble-") {
             self.need(Bus::NatBounded, [out.clone()]);
         }
         let add = form == "nat-add";

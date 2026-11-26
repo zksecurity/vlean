@@ -743,7 +743,7 @@ impl Recording {
             (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) if c == d && i == j => {
                 let mut premises = Vec::new();
                 self.optional_eq(tc, x, y, 0, &mut premises)?;
-                return self.push(
+                self.push(
                     tc,
                     "defeq-proj",
                     &[
@@ -756,7 +756,7 @@ impl Recording {
                     ],
                     &premises,
                     true,
-                );
+                )
             }
             (ExprNode::Const(c, us), ExprNode::Const(d, vs)) if c == d => {
                 let us = tc.env.store.llist(us).to_vec();
@@ -829,7 +829,7 @@ mod tests {
 
     #[test]
     fn canonical_comparison_propagates_cap_and_scope_errors() {
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let one = env.store.levels.one();
         let a = env.store.sort(one);
         let b = env.store.sort(0);
@@ -860,7 +860,7 @@ mod tests {
 
     #[test]
     fn result_check_compares_constant_arguments_and_always_rolls_back() {
-        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let mut env = crate::env::Env::default();
         let u = env.store.levels.param(10);
         let v = env.store.levels.param(11);
         let positive = env.store.levels.succ(v);
@@ -904,7 +904,6 @@ mod tests {
             names: vec![],
             prims: Default::default(),
             quot_initialized: false,
-            types_with_mdata: Default::default(),
         };
         let zero = env.store.sort(0);
         let one = env.store.levels.succ(0);

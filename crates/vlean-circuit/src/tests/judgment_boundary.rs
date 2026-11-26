@@ -5,6 +5,10 @@ use std::sync::{Mutex, OnceLock};
 use vlean_cert::{ArrayNode, ExpressionArray, Fields, Format};
 use vlean_refcheck::{CheckedBatch, Error};
 
+#[expect(
+    clippy::module_inception,
+    reason = "shared replay tests refer to super::judgment_boundary"
+)]
 #[path = "../../../vlean-refcheck/tests/replay/judgment_boundary.rs"]
 mod judgment_boundary;
 #[path = "../../../vlean-refcheck/tests/replay/judgment_boundary_projection.rs"]
@@ -71,7 +75,7 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
                         || reason.contains("prior public declaration")
                         || reason.contains("carried type is open or out of scope")
                     {
-                        Some(Bus::Range)
+                        Some(Bus::Range12)
                     } else if reason.contains("missing exact judgment export provider") {
                         let kind = cert
                             .boundary
@@ -393,7 +397,7 @@ fn judgment_boundary_rebuilt_openings() {
             "mode" => Bus::BatchMode,
             "unselected fact" => Bus::Check,
             "closed digest" => Bus::ExprHash,
-            "wrong export rank" => Bus::Range,
+            "wrong export rank" => Bus::Range12,
             "wrong export position" => Bus::JudgmentExport,
             "leaf selects slot" => Bus::DeclarationExportOccurrence,
             _ => unreachable!(),
@@ -541,7 +545,7 @@ fn judgment_boundary_lvlleq_export_rank_must_be_positive() {
         &circuit,
         &vk,
         &traces,
-        Failure::Bus(Bus::Range),
+        Failure::Bus(Bus::Range12),
         "rank-zero LvlLeq re-export",
     );
 }
@@ -572,7 +576,7 @@ fn judgment_boundary_local_slot_rejected_with_zero_bounds() {
         &circuit,
         &vk,
         &traces,
-        Failure::Bus(Bus::Range),
+        Failure::Bus(Bus::Range12),
         "zero bounds above a local slot",
     );
 }
@@ -631,7 +635,10 @@ fn judgment_boundary_inventory_fingerprint() {
     };
     for (i, air) in vk.inner.per_air.iter_mut().enumerate() {
         let name = circuit.air_name(i).unwrap();
-        if !name.starts_with("open-expression-")
+        if !name.starts_with("name-")
+            && !name.starts_with("nested-name-")
+            && !name.starts_with("nested-selected-")
+            && !name.starts_with("open-expression-")
             && !name.starts_with("judgment-")
             && !matches!(
                 name,

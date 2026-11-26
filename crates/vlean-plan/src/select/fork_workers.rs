@@ -304,7 +304,7 @@ impl<R: IndexedReply> ProcessPool<R> {
         let parent = unsafe { libc::getpid() };
         for _ in 0..count {
             let (local, child) = UnixStream::pair().wrap_err("open worker sockets")?;
-            // The standalone CLI owns the still single-threaded process.
+            // The scoped planning worker owns the still single-threaded process.
             let pid = unsafe { libc::fork() };
             if pid == 0 {
                 drop(local);

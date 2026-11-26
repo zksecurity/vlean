@@ -6,13 +6,14 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File},
-    io::{self, BufReader, BufWriter, Read, Write},
+    io::{self, BufWriter, Read, Write},
     os::{fd::AsRawFd, unix::net::UnixDatagram},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
+use vlean_verify::wire;
 
 pub(super) fn key(imports: &h::Digest, exports: &h::Digest) -> String {
     h::to_u32s(&h::compress(imports, exports))
@@ -32,7 +33,7 @@ struct Check {
 }
 
 fn fingerprint(dest: &Path) -> Result<([u8; 32], u64)> {
-    let mut file = File::open(dest)?.take(CERTIFICATE_LIMIT + 1);
+    let mut file = wire::open_input(dest)?.take(CERTIFICATE_LIMIT + 1);
     let mut sha = Sha256::new();
     let bytes = io::copy(&mut file, &mut sha)?;
     ensure!(
@@ -44,7 +45,7 @@ fn fingerprint(dest: &Path) -> Result<([u8; 32], u64)> {
 
 fn open_check(dest: &Path) -> Result<Check> {
     Ok(serde_json::from_reader(
-        File::open(dest.with_extension("check"))?.take(1024),
+        wire::open_input(&dest.with_extension("check"))?.take(1024),
     )?)
 }
 
@@ -180,13 +181,16 @@ impl Candidates {
 
     pub(crate) fn discard_unpublished(&self, run: &Path) -> Result<()> {
         // The plan rename can succeed before the manifest publication fails.
-        let keep = match File::open(run.join("plan.json")) {
-            Ok(file) => {
-                let plan = serde_json::from_reader(BufReader::new(file))?;
-                retained_paths(&plan, run)?.0
+        let keep = match super::load(run) {
+            Ok(plan) => retained_paths(&plan, run)?.0,
+            Err(error)
+                if error
+                    .downcast_ref::<io::Error>()
+                    .is_some_and(|error| error.kind() == io::ErrorKind::NotFound) =>
+            {
+                HashSet::new()
             }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => HashSet::new(),
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
         prune_directory(&self.dir, &keep)
     }

@@ -1,23 +1,18 @@
 //! Port of the parts of `kernel/declaration.cpp` and `environment.cpp` that the type checker reads,
-//! and a loader from lean4export NDJSON (via `vlean-import`'s parser).
+//! and a loader from lean4export NDJSON (via `vlean-export`).
 
 use std::collections::HashMap;
 
 use num_bigint::BigUint;
-use vlean_import::{parse_line, InductiveDecl, NameNode};
+use vlean_export::{parse_line, InductiveDecl, NameNode};
+use vlean_import::Import;
 
 use crate::{
     expr::{ExprNode, Store, E, N},
     level::{LevelNode, L},
 };
 
-/// `reducibility_hints`
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hints {
-    Opaque,
-    Abbrev,
-    Regular(u32),
-}
+pub use vlean_export::Hints;
 
 /// `compare(reducibility_hints, reducibility_hints)`: negative means unfold the first.
 pub fn compare_hints(h1: Hints, h2: Hints) -> i32 {
@@ -191,12 +186,27 @@ pub struct Env {
     pub prims: Prims,
     /// Whether the four quotient constants are installed (`is_quot_initialized`).
     pub quot_initialized: bool,
-    /// Constants whose exported type contains `mdata`, which the store erases. The kernel's
-    /// expression equality does not, so fixed-type comparisons reject these.
-    pub types_with_mdata: std::collections::HashSet<N>,
+}
+
+impl Default for Env {
+    fn default() -> Self {
+        Self::from_tables(Store::new(), vec![NameNode::Anon])
+    }
 }
 
 impl Env {
+    fn from_tables(store: Store, names: Vec<NameNode>) -> Self {
+        let mut env = Self {
+            store,
+            names,
+            consts: HashMap::new(),
+            prims: Prims::default(),
+            quot_initialized: false,
+        };
+        env.prims = prims(&env);
+        env
+    }
+
     pub fn get(&self, n: N) -> Option<&ConstInfo> {
         self.consts.get(&n)
     }
@@ -252,14 +262,28 @@ impl Env {
 
 /// The returned environment has no constants added yet; the declarations are in export order.
 pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), String> {
+    load_inner(reader, None)
+}
+
+/// Build the addressed import and the recording environment from the same parsed records.
+pub fn load_with_import(
+    reader: impl std::io::BufRead,
+) -> Result<(Env, Vec<Declaration>, Import), String> {
+    let mut import = Import::new();
+    let (env, decls) = load_inner(reader, Some(&mut import))?;
+    Ok((env, decls, import))
+}
+
+fn load_inner(
+    reader: impl std::io::BufRead,
+    mut import: Option<&mut Import>,
+) -> Result<(Env, Vec<Declaration>), String> {
     let mut store = Store::new();
     let mut names: Vec<NameNode> = vec![NameNode::Anon];
     // export index -> arena id
     let mut lv: Vec<L> = vec![crate::level::ZERO];
     let mut ex: Vec<E> = vec![];
-    // export index -> whether the expression contains `mdata`
-    let mut md: Vec<u32> = vec![];
-    let mut types_with_mdata = std::collections::HashSet::new();
+    let mut validation = vlean_export::Validation::default();
     let mut decls = vec![];
     let set = |v: &mut Vec<u32>, i: u32, x: u32| {
         let i = i as usize;
@@ -268,21 +292,38 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
         }
         v[i] = x;
     };
-    for (lineno, line) in reader.lines().enumerate() {
-        let line = line.map_err(|e| e.to_string())?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
-        let ln = |v: &Vec<u32>, i: u32| v[i as usize];
+    for (index, line) in reader.lines().enumerate() {
+        let lineno = index + 1;
+        let line = line.map_err(|e| format!("line {lineno}: {e}"))?;
+        let l = if let Some(import) = import.as_deref_mut() {
+            let Some(record) = import.decode_next(&line).map_err(|e| e.to_string())? else {
+                continue;
+            };
+            import
+                .parsed_line(record.clone(), &line)
+                .map_err(|e| e.to_string())?;
+            record
+        } else {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let record = parse_line(&line).map_err(|e| format!("line {lineno}: {e:#}"))?;
+            validation
+                .observe(&record)
+                .map_err(|e| format!("line {lineno}: {e}"))?;
+            record
+        };
+        let level = |i: u32| {
+            lv.get(i as usize)
+                .copied()
+                .filter(|&id| id != u32::MAX)
+                .ok_or_else(|| format!("line {lineno}: unknown level {i}"))
+        };
         if l.meta.is_some() {
             continue;
         } else if let Some(i) = l.in_ {
             let node = if let Some(s) = l.str {
-                NameNode::Str(
-                    s["pre"].as_u64().unwrap() as u32,
-                    s["str"].as_str().unwrap().to_string(),
-                )
+                NameNode::Str(s.pre, s.str)
             } else {
                 let n = l.num.unwrap();
                 NameNode::Num(n.pre, n.i.to_string())
@@ -294,11 +335,11 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             names[i] = node;
         } else if let Some(i) = l.il {
             let node = if let Some(x) = l.succ {
-                LevelNode::Succ(ln(&lv, x))
+                LevelNode::Succ(level(x)?)
             } else if let Some([a, b]) = l.max {
-                LevelNode::Max(ln(&lv, a), ln(&lv, b))
+                LevelNode::Max(level(a)?, level(b)?)
             } else if let Some([a, b]) = l.imax {
-                LevelNode::IMax(ln(&lv, a), ln(&lv, b))
+                LevelNode::IMax(level(a)?, level(b)?)
             } else {
                 LevelNode::Param(l.param.unwrap())
             };
@@ -306,28 +347,13 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             let id = store.levels.mk(node);
             set(&mut lv, i, id);
         } else if let Some(i) = l.ie {
-            let children = if let Some(a) = &l.app {
-                vec![a.f, a.arg]
-            } else if let Some(b) = &l.lam {
-                vec![b.ty, b.body]
-            } else if let Some(b) = &l.forall_e {
-                vec![b.ty, b.body]
-            } else if let Some(b) = &l.let_e {
-                vec![b.ty, b.value, b.body]
-            } else if let Some(p) = &l.proj {
-                vec![p.e]
-            } else {
-                vec![]
-            };
-            let has = l.mdata.is_some() || children.iter().any(|&c| md[c as usize] == 1);
-            set(&mut md, i, u32::from(has));
             let e = |x: u32| ex[x as usize];
             let node = if let Some(x) = l.bvar {
                 ExprNode::BVar(x as u32)
             } else if let Some(x) = l.sort {
-                ExprNode::Sort(ln(&lv, x))
+                ExprNode::Sort(level(x)?)
             } else if let Some(c) = l.const_ {
-                let us: Vec<L> = c.us.iter().map(|&u| ln(&lv, u)).collect();
+                let us: Vec<L> = c.us.iter().map(|&u| level(u)).collect::<Result<_, _>>()?;
                 let ll = store.mk_llist(&us);
                 ExprNode::Const(c.name, ll)
             } else if let Some(a) = l.app {
@@ -360,35 +386,10 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             set(&mut ex, i, id);
         } else {
             let e = |x: u32| ex[x as usize];
-            let mut note = |name: N, ty: u32| {
-                if md[ty as usize] == 1 {
-                    types_with_mdata.insert(name);
-                }
-            };
-            for (name, ty) in [
-                l.axiom.as_ref().map(|d| (d.name, d.ty)),
-                l.def.as_ref().map(|d| (d.name, d.ty)),
-                l.thm.as_ref().map(|d| (d.name, d.ty)),
-                l.opaque.as_ref().map(|d| (d.name, d.ty)),
-                l.quot.as_ref().map(|d| (d.name, d.ty)),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                note(name, ty);
-            }
-            if let Some(d) = &l.inductive {
-                for t in &d.types {
-                    note(t.name, t.ty);
-                }
-                for c in &d.ctors {
-                    note(c.name, c.ty);
-                }
-                for r in &d.recs {
-                    note(r.name, r.ty);
-                }
-            }
             if let Some(d) = l.axiom {
+                if d.is_unsafe {
+                    continue;
+                }
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
                     lparams: d.level_params,
@@ -399,18 +400,13 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                 if d.safety != "safe" {
                     continue;
                 }
-                let hints = match &d.hints {
-                    serde_json::Value::String(s) if s == "opaque" => Hints::Opaque,
-                    serde_json::Value::String(s) if s == "abbrev" => Hints::Abbrev,
-                    v => Hints::Regular(v["regular"].as_u64().unwrap_or(0) as u32),
-                };
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
                     lparams: d.level_params,
                     ty: e(d.ty),
                     kind: ConstKind::Def {
                         value: e(d.value),
-                        hints,
+                        hints: d.hints,
                     },
                 }));
             } else if let Some(d) = l.thm {
@@ -421,6 +417,9 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                     kind: ConstKind::Thm { value: e(d.value) },
                 }));
             } else if let Some(d) = l.opaque {
+                if d.is_unsafe {
+                    continue;
+                }
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
                     lparams: d.level_params,
@@ -442,20 +441,19 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                     kind: ConstKind::Quot(k),
                 }));
             } else if let Some(d) = l.inductive {
+                if d.types.iter().any(|t| t.is_unsafe) {
+                    continue;
+                }
                 decls.push(inductive(d, &ex)?);
             }
         }
     }
-    let mut env = Env {
-        store,
-        consts: HashMap::new(),
-        names,
-        prims: Prims::default(),
-        quot_initialized: false,
-        types_with_mdata,
-    };
-    env.prims = prims(&env);
-    Ok((env, decls))
+    if let Some(import) = import {
+        import.finish().map_err(|e| e.to_string())?;
+    } else {
+        validation.finish()?;
+    }
+    Ok((Env::from_tables(store, names), decls))
 }
 
 fn inductive(d: InductiveDecl, ex: &[E]) -> Result<Declaration, String> {
@@ -603,6 +601,25 @@ pub(crate) fn name_string(names: &[NameNode], n: N) -> String {
             } else {
                 format!("{pre}.{s}")
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod loader_tests {
+    use super::*;
+
+    #[test]
+    fn reject_forward_and_missing_level_references() {
+        for input in [
+            r#"{"il":7,"succ":99}
+{"unknown":1}"#,
+            r#"{"il":7,"succ":0}
+{"il":8,"max":[0,3]}"#,
+        ] {
+            assert!(
+                matches!(load_with_import(format!("{{\"meta\":{{\"format\":{{\"version\":\"3.1.0\"}}}}}}\n{input}").as_bytes()), Err(e) if e.contains("level order"))
+            );
         }
     }
 }

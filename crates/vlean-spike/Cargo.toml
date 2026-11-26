@@ -23,6 +23,7 @@ p3-baby-bear = { workspace = true }
 itertools = { workspace = true }
 tracing = { workspace = true }
 eyre = { workspace = true }
+rustc-hash.workspace = true
 
 [dev-dependencies]
 vlean-hash = { path = "../vlean-hash" }

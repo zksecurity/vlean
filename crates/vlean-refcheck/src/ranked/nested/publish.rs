@@ -415,6 +415,10 @@ impl Replay<'_, '_> {
                     .push(Link::Inner(seal, [i, nctors, offset], rules));
 
                 let source = self.stores.slots.get(c)?;
+                require(
+                    source.role != SlotRole::Imported,
+                    "nested block member must be admitted locally",
+                )?;
                 let source_name = canonical(source.name)?;
                 let name = if original {
                     hash::name_str(&source_name, "rec")?

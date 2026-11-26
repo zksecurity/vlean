@@ -1,6 +1,6 @@
 use super::{
     fork_workers::{wait_for_coordinator_threads, IndexedReply, ProcessPool},
-    measure_boundary, on_planner_pool, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit,
+    measure_boundary, on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer, Source, Unit,
     WorkerLimit,
 };
 use crate::pipeline::{self, Candidates};
@@ -22,10 +22,12 @@ pub(super) fn chunks<'a>(
     units: &[Unit],
     limit: u64,
     oversized: impl Fn(usize) -> bool,
+    isolated: impl Fn(usize) -> bool,
 ) -> (Vec<Chunk<'a>>, bool) {
     let mut out = Vec::new();
     let mut used_limit = false;
-    for range in selected.chunk_by(|a, b| !oversized(*a) && !oversized(*b)) {
+    let boundary = |index| oversized(index) || isolated(index);
+    for range in selected.chunk_by(|a, b| !boundary(*a) && !boundary(*b)) {
         if oversized(range[0]) {
             out.push(Chunk {
                 units: range,
@@ -96,14 +98,19 @@ fn pack_chunk(
     source: Option<&mut Source>,
     singletons: &HashMap<usize, MeasuredBoundary>,
     staging: Option<(&Candidates, &Path)>,
+    capture_diagnostics: bool,
 ) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
     let mut measured = HashMap::new();
     let mut diagnostics = Vec::new();
-    let groups = if chunk.oversized {
+    let replayed = source.is_some();
+    let mut groups = if chunk.oversized {
         Ok(vec![chunk.units.to_vec()])
     } else if let Some(source) = source {
-        let mut probe = |group: &[usize], confirmed: usize| {
+        let mut probe = |proposal: &[usize], confirmed: usize| {
+            let mut ordered = proposal.to_vec();
+            ordered.sort_unstable();
+            let group = ordered.as_slice();
             let (boundary, padded, recorded) = if let [i] = group {
                 (
                     singletons
@@ -122,16 +129,19 @@ fn pack_chunk(
                 )
             };
             let work = boundary.1;
-            if confirmed != 0 {
-                measured.remove(&group[..confirmed]);
-            }
+            let previous = (confirmed != 0).then(|| {
+                let mut previous = proposal[..confirmed].to_vec();
+                previous.sort_unstable();
+                measured.remove(&previous);
+                previous[0]
+            });
             if let Some((candidates, staging)) = staging {
                 let dir = staging.join(group[0].to_string());
                 candidates.note_failure((|| {
                     // A successful refill supersedes its prefix before a new
                     // temporary file can occupy the same candidate slot.
-                    if confirmed != 0 {
-                        Candidates::discard(&dir)?;
+                    if let Some(previous) = previous {
+                        Candidates::discard(&staging.join(previous.to_string()))?;
                     }
                     if let Some(cert) = recorded {
                         let key = pipeline::certificate_key(
@@ -151,10 +161,16 @@ fn pack_chunk(
             chunk.units,
             budget,
             Some(&mut probe),
-            Some(&mut diagnostics),
+            capture_diagnostics.then_some(&mut diagnostics),
         )
     } else {
-        pack(units, chunk.units, budget, None, Some(&mut diagnostics))
+        pack(
+            units,
+            chunk.units,
+            budget,
+            None,
+            capture_diagnostics.then_some(&mut diagnostics),
+        )
     }
     .map_err(|error| {
         if let Some((candidates, dir)) = staging {
@@ -166,6 +182,11 @@ fn pack_chunk(
             error.wrap_err(diagnostics.join("\n"))
         }
     })?;
+    if replayed {
+        for group in &mut groups {
+            group.sort_unstable();
+        }
+    }
     // Only final groups can contribute a boundary to ordered replay.
     let final_groups: HashSet<_> = groups.iter().collect();
     measured.retain(|group, _| {
@@ -358,6 +379,7 @@ pub(super) fn pack_selected(
                     Some(src),
                     singletons,
                     candidates.zip(staging.as_deref()),
+                    true,
                 )
                 .map_err(|error| format!("{error:#}"));
                 Ok(Reply { index, result })
@@ -420,7 +442,7 @@ pub(super) fn pack_selected(
         }
         let packed = match result {
             Some(packed) => packed,
-            None if limit.is_some() => on_planner_pool(|| {
+            None if limit.is_some() => on_planner_stack(|| {
                 pack_chunk(
                     units,
                     chunk,
@@ -428,6 +450,7 @@ pub(super) fn pack_selected(
                     source.as_deref_mut(),
                     singletons,
                     candidates.zip(staging.as_deref()),
+                    false,
                 )
             })?,
             None => pack_chunk(
@@ -437,6 +460,7 @@ pub(super) fn pack_selected(
                 source.as_deref_mut(),
                 singletons,
                 candidates.zip(staging.as_deref()),
+                false,
             )?,
         };
         for diagnostic in packed.diagnostics {
@@ -487,14 +511,14 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let selected = [0, 1, 2, 3, 4, 5, 6];
-        let (cut, limited) = chunks(&selected, &units, 10, |i| i == 2);
+        let (cut, limited) = chunks(&selected, &units, 10, |i| i == 2, |_| false);
         assert!(limited);
         assert_eq!(
             cut.iter().map(|c| c.units).collect::<Vec<_>>(),
             [&[0][..], &[1], &[2], &[3], &[4, 5, 6]]
         );
         assert!(cut[2].oversized);
-        let (legacy, limited) = chunks(&selected, &units, 0, |i| i == 2);
+        let (legacy, limited) = chunks(&selected, &units, 0, |i| i == 2, |_| false);
         assert!(!limited);
         assert_eq!(
             legacy.iter().map(|c| c.units).collect::<Vec<_>>(),
@@ -617,7 +641,7 @@ mod tests {
         let cert = Source::new(&input)?.emit(&[0], 1000)?;
         candidates.write(&"0".repeat(64), &cert);
         assert!(fs::read_dir(run.join("certificates"))?.next().is_none());
-        pipeline::save_locked_plan(&run, &plan)?;
+        pipeline::save_locked(&run, &plan)?;
         let timing = pipeline::prune_certificates(&plan, &run)?;
         assert_eq!(timing.kept, 0);
         assert_eq!(timing.missing, plan.batches.len());

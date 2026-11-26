@@ -11,6 +11,7 @@ use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_symmetric::Permutation;
 
 pub mod quotient;
+pub mod reserved;
 pub mod term;
 
 pub type Digest = [F; 8];
@@ -103,6 +104,9 @@ pub enum HashError {
 
 impl std::fmt::Display for HashError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Self::BadNatLiteral(value) = self {
+            return write!(f, "invalid natural number literal {value:?}");
+        }
         write!(f, "{self:?}")
     }
 }
@@ -359,6 +363,16 @@ pub struct IndSpec {
     pub name: Digest,
     pub ty: Digest,
     pub ctors: Vec<(Digest, Digest)>,
+}
+
+impl IndSpec {
+    /// The block-relative type followed by ordered constructor name/type pairs.
+    pub fn opening(&self) -> Vec<[u32; 8]> {
+        std::iter::once(&self.ty)
+            .chain(self.ctors.iter().flat_map(|(name, ty)| [name, ty]))
+            .map(to_u32s)
+            .collect()
+    }
 }
 
 pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {

@@ -1,6 +1,10 @@
-//! Address calculation from the user's kernel export. Only the selected statement's
-//! address closure is visited, so theorem proof terms need no declarations.
-use eyre::{bail, ensure, eyre, OptionExt, Result};
+//! Consumer-side interpretation of kernel exports. Statement addresses are independent
+//! of proof terms. Only the axiom-bound calculation follows proof dependencies.
+mod hash;
+use crate::wire::{interface, Declaration, Hex, Preimage};
+use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
+use hash::Missing;
+pub use hash::{DeclarationHash, ExportName};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -22,96 +26,7 @@ fn array(v: &Value) -> Result<&[Value]> {
 fn numbers(v: &Value) -> Result<Vec<u64>> {
     array(v)?.iter().map(num).collect()
 }
-fn variant<'a>(v: &'a Value, names: &[&'static str]) -> Result<(&'static str, &'a Value)> {
-    let mut present = names.iter().filter_map(|&n| v.get(n).map(|x| (n, x)));
-    let first = present.next().ok_or_eyre("unknown export record")?;
-    ensure!(present.next().is_none(), "ambiguous export record");
-    Ok(first)
-}
-
-// Check declaration and term objects. Exporter metadata, mdata payloads and
-// reducibility hints do not enter the kernel statement encoding.
-fn fields(kind: &str, obj: &Value) -> Result<()> {
-    let allowed = match kind {
-        "str" => "pre str",
-        "num" => "pre i",
-        "app" => "fn arg",
-        "const" => "name us",
-        "lam" | "forallE" => "name binderInfo type body",
-        "letE" => "name type value body nondep",
-        "proj" => "typeName idx struct",
-        "axiom" => "name type levelParams isUnsafe",
-        "thm" => "name type levelParams value all",
-        "def" => "name type levelParams value all hints safety",
-        "opaque" => "name type levelParams value all isUnsafe",
-        "quot" => "name type levelParams kind",
-        "inductive" => "types ctors recs",
-        "types" => "name type levelParams numParams numIndices all ctors numNested isRec isUnsafe isReflexive",
-        "ctors" => "name type levelParams numParams numFields cidx induct isUnsafe",
-        "recs" => "name type levelParams numParams numIndices numMotives numMinors rules k isUnsafe all",
-        "rules" => "ctor nfields rhs",
-        _ => return Ok(()),
-    };
-    let obj = obj.as_object().ok_or_eyre("expected export object")?;
-    for key in obj.keys() {
-        ensure!(
-            allowed.split_ascii_whitespace().any(|f| key == f),
-            "unexpected {kind} field {key}"
-        );
-    }
-    if matches!(kind, "inductive" | "recs") {
-        for field in ["types", "ctors", "recs", "rules"] {
-            if let Some(rows) = obj.get(field) {
-                for row in array(rows)? {
-                    fields(field, row)?;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Every constructor record has one owner and one place in that owner's list.
-fn constructor_records(block: &Value) -> Result<()> {
-    let mut expected = HashMap::new();
-    for t in array(&block["types"])? {
-        for (i, n) in numbers(&t["ctors"])?.into_iter().enumerate() {
-            ensure!(
-                expected.insert(n, (t, i)).is_none(),
-                "duplicate constructor membership"
-            );
-        }
-    }
-    let mut field_counts = HashMap::new();
-    for c in array(&block["ctors"])? {
-        let n = num(&c["name"])?;
-        let (owner, i) = expected
-            .remove(&n)
-            .ok_or_eyre("duplicate or unlisted constructor")?;
-        ensure!(
-            c["induct"] == owner["name"] && num(&c["cidx"])? == i as u64,
-            "constructor owner or index"
-        );
-        ensure!(
-            c["numParams"] == owner["numParams"] && c["levelParams"] == owner["levelParams"],
-            "constructor parameters"
-        );
-        field_counts.insert(n, num(&c["numFields"])?);
-    }
-    ensure!(expected.is_empty(), "missing constructor record");
-    for rec in array(&block["recs"])? {
-        for rule in array(&rec["rules"])? {
-            if let Some(&count) = field_counts.get(&num(&rule["ctor"])?) {
-                ensure!(
-                    count == num(&rule["nfields"])?,
-                    "constructor rule field count"
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
+use vlean_export::variant;
 #[derive(Clone, Copy)]
 enum Decl {
     Simple(usize),
@@ -123,6 +38,7 @@ pub struct Export {
     levels: Table,
     expressions: Table,
     declarations: Vec<(String, Value)>,
+    declaration_lines: Vec<usize>,
     by_name: HashMap<Digest, Decl>,
     display_names: HashMap<String, Vec<Digest>>,
 }
@@ -132,137 +48,131 @@ impl Export {
         let mut s = Self::default();
         s.names.insert(0, h::name_anon());
         let mut display = HashMap::from([(0, String::new())]);
+        let mut validation = vlean_export::Validation::default();
         let mut header = false;
-        for line in reader.lines() {
+        for (line_num, line) in reader.lines().enumerate() {
             let line = line?;
             if line.trim().is_empty() {
                 continue;
             }
-            serde_json::from_str::<crate::json::UniqueFields>(&line)?;
-            let row: Value = serde_json::from_str(&line)?;
-            let (key, v) = variant(
-                &row,
-                &[
-                    "meta",
-                    "in",
-                    "il",
-                    "ie",
-                    "axiom",
-                    "def",
-                    "thm",
-                    "opaque",
-                    "quot",
-                    "inductive",
-                ],
-            )?;
-            ensure!(key == "meta" || header, "missing export header");
-            let field_count = if matches!(key, "in" | "il" | "ie") {
-                2
-            } else {
-                1
-            };
-            ensure!(
-                row.as_object().is_some_and(|o| o.len() == field_count),
-                "unexpected export row fields"
-            );
-            for (kind, obj) in row.as_object().unwrap() {
-                fields(kind, obj)?;
-            }
-            match key {
-                "meta" => {
+            (|| -> Result<()> {
+                let (key, row) = vlean_export::parse_record(&line)?;
+                if key == "meta" {
+                    ensure!(!header, "duplicate export header");
                     ensure!(
-                        !header && row["meta"]["format"]["version"] == "3.1.0",
-                        "export format"
+                        row["meta"]["format"]["version"] == "3.1.0",
+                        "expected export format 3.1.0, found {}",
+                        row["meta"]["format"]["version"]
                     );
                     header = true;
                 }
-                "in" => {
-                    let (kind, part) = variant(&row, &["str", "num"])?;
-                    let prefix = s.name(num(&part["pre"])?)?;
-                    let digest = if kind == "str" {
-                        h::name_str(&prefix, string(&part["str"])?)?
-                    } else {
-                        h::name_num(&prefix, &part["i"].to_string())?
-                    };
-                    let prefix = &display[&num(&part["pre"])?];
-                    let component = if kind == "str" {
-                        string(&part["str"])?.to_owned()
-                    } else {
-                        part["i"].to_string()
-                    };
-                    let spelling = if prefix.is_empty() {
-                        component
-                    } else {
-                        format!("{prefix}.{component}")
-                    };
-                    display.insert(num(v)?, spelling);
-                    ensure!(
-                        s.names.insert(num(v)?, digest).is_none(),
-                        "duplicate name index"
-                    );
-                }
-                "il" | "ie" => {
-                    let id = num(v)?;
-                    ensure!(key == "ie" || id != 0, "level zero redefined");
-                    let table = if key == "ie" {
-                        &mut s.expressions
-                    } else {
-                        &mut s.levels
-                    };
-                    ensure!(
-                        table.insert(id, line.into_boxed_str()).is_none(),
-                        "duplicate term index"
-                    );
-                }
-                _ => {
-                    let index = s.declarations.len();
-                    if key == "inductive" {
-                        let types = array(&v["types"])?;
-                        ensure!(!types.is_empty(), "empty block");
+                // A statement-only export can omit the existential theorem witness. Intake
+                // checks the record with its type in that position; the resolver keeps the
+                // witness absent, so the theorem's axioms stay unknown.
+                let parsed: vlean_export::Line = if key == "thm" && row[key].get("value").is_none()
+                {
+                    let mut checked = row.clone();
+                    checked[key]["value"] = row[key]["type"].clone();
+                    serde::Deserialize::deserialize(&checked)?
+                } else {
+                    serde::Deserialize::deserialize(&row)?
+                };
+                let recursor_indices = validation.observe(&parsed).map_err(|e| eyre!(e))?;
+                let v = &row[key];
+                match key {
+                    "meta" => {}
+                    "in" => {
+                        let (kind, part) = variant(&row, &["str", "num"])?;
+                        let prefix = s.name(num(&part["pre"])?)?;
+                        let digest = if kind == "str" {
+                            h::name_str(&prefix, string(&part["str"])?)?
+                        } else {
+                            h::name_num(&prefix, &part["i"].to_string())?
+                        };
+                        let prefix = &display[&num(&part["pre"])?];
+                        let component = if kind == "str" {
+                            string(&part["str"])?.to_owned()
+                        } else {
+                            part["i"].to_string()
+                        };
+                        let spelling = if prefix.is_empty() {
+                            component
+                        } else {
+                            format!("{prefix}.{component}")
+                        };
+                        display.insert(num(v)?, spelling);
                         ensure!(
-                            types
-                                .iter()
-                                .all(|t| t["levelParams"] == types[0]["levelParams"]
-                                    && t["numParams"] == types[0]["numParams"]),
-                            "inconsistent mutual block parameters"
+                            s.names.insert(num(v)?, digest).is_none(),
+                            "duplicate name index"
                         );
-                        constructor_records(v)?;
-                        let mut expected = HashMap::new();
-                        for (i, t) in types.iter().enumerate() {
-                            let name = s.name(num(&t["name"])?)?;
-                            s.bind(name, Decl::Member(index, h::role::INDUCTIVE, i as u64, 0))?;
-                            for (j, c) in numbers(&t["ctors"])?.into_iter().enumerate() {
+                    }
+                    "il" | "ie" => {
+                        let id = num(v)?;
+                        ensure!(key == "ie" || id != 0, "level zero redefined");
+                        let table = if key == "ie" {
+                            &mut s.expressions
+                        } else {
+                            &mut s.levels
+                        };
+                        ensure!(
+                            table.insert(id, line.into_boxed_str()).is_none(),
+                            "duplicate term index"
+                        );
+                    }
+                    _ => {
+                        let index = s.declarations.len();
+                        if key == "inductive" {
+                            let types = array(&v["types"])?;
+                            for (i, t) in types.iter().enumerate() {
+                                let name = s.name(num(&t["name"])?)?;
+                                s.bind(name, Decl::Member(index, h::role::INDUCTIVE, i as u64, 0))?;
+                                for (j, c) in numbers(&t["ctors"])?.into_iter().enumerate() {
+                                    s.bind(
+                                        s.name(c)?,
+                                        Decl::Member(
+                                            index,
+                                            h::role::CONSTRUCTOR,
+                                            i as u64,
+                                            j as u64,
+                                        ),
+                                    )?;
+                                }
+                            }
+                            let recs = array(&v["recs"])?;
+                            for (r, i) in recs.iter().zip(recursor_indices) {
                                 s.bind(
-                                    s.name(c)?,
-                                    Decl::Member(index, h::role::CONSTRUCTOR, i as u64, j as u64),
+                                    s.name(num(&r["name"])?)?,
+                                    Decl::Member(index, h::role::RECURSOR, i as u64, 0),
                                 )?;
                             }
-                            expected.insert(h::name_str(&name, "rec")?, i as u64);
+                        } else {
+                            s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
                         }
-                        let recs = array(&v["recs"])?;
-                        let first = s.name(num(&types[0]["name"])?)?;
-                        for i in types.len()..recs.len() {
-                            expected.insert(
-                                h::name_str(&first, &format!("rec_{}", 1 + i - types.len()))?,
-                                i as u64,
-                            );
-                        }
-                        for r in recs {
-                            let name = s.name(num(&r["name"])?)?;
-                            let i = expected
-                                .remove(&name)
-                                .ok_or_eyre("unexpected recursor name")?;
-                            s.bind(name, Decl::Member(index, h::role::RECURSOR, i, 0))?;
-                        }
-                        ensure!(expected.is_empty(), "missing recursor");
-                    } else {
-                        s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
+                        s.declaration_lines.push(line_num + 1);
+                        s.declarations.push((key.into(), v.clone()));
                     }
-                    s.declarations.push((key.into(), v.clone()));
                 }
-            }
+                Ok(())
+            })()
+            .map_err(|e| {
+                if let Some(json) = e.downcast_ref::<serde_json::Error>() {
+                    // Nested export objects are decoded from their own text, so a cause
+                    // can carry an inner position; the column is the one in this line.
+                    let detail = json.to_string();
+                    let cause = detail
+                        .split_once(" at line ")
+                        .map_or(detail.as_str(), |(s, _)| s);
+                    if json.line() == 0 {
+                        eyre!("line {}: {cause}", line_num + 1)
+                    } else {
+                        eyre!("line {}: {cause} (column {})", line_num + 1, json.column())
+                    }
+                } else {
+                    eyre!("line {}: {e:#}", line_num + 1)
+                }
+            })?;
         }
-        ensure!(header, "missing export header");
+        validation.finish().map_err(|e| eyre!(e))?;
         for (id, spelling) in display {
             let digest = s.name(id)?;
             if s.by_name.contains_key(&digest) {
@@ -270,6 +180,12 @@ impl Export {
             }
         }
         Ok(s)
+    }
+    fn declaration_name(&self, name: &Digest) -> &str {
+        self.display_names
+            .iter()
+            .find_map(|(label, names)| names.contains(name).then_some(label.as_str()))
+            .unwrap_or("<anonymous>")
     }
     fn bind(&mut self, n: Digest, d: Decl) -> Result<()> {
         ensure!(
@@ -279,7 +195,10 @@ impl Export {
         Ok(())
     }
     fn name(&self, n: u64) -> Result<Digest> {
-        self.names.get(&n).copied().ok_or_eyre("unknown name")
+        self.names
+            .get(&n)
+            .copied()
+            .ok_or_else(|| eyre!("unknown name index {n}"))
     }
     pub(super) fn is_axiom(&self, n: Digest) -> bool {
         matches!(self.by_name.get(&n), Some(Decl::Simple(i)) if self.declarations[*i].0 == "axiom")
@@ -307,7 +226,8 @@ pub(super) struct Resolver<'a> {
     export: &'a Export,
     addresses: HashMap<Digest, Digest>,
     blocks: HashMap<usize, Digest>,
-    active: HashSet<usize>,
+    pending: Option<Vec<Digest>>,
+    axiom_sets: HashMap<usize, Option<Vec<Digest>>>,
 }
 impl<'a> Resolver<'a> {
     pub(super) fn new(export: &'a Export) -> Self {
@@ -315,55 +235,104 @@ impl<'a> Resolver<'a> {
             export,
             addresses: HashMap::new(),
             blocks: HashMap::new(),
-            active: HashSet::new(),
+            pending: None,
+            axiom_sets: HashMap::new(),
         }
     }
     fn address(&mut self, name: Digest) -> Result<Digest> {
-        if let Some(&a) = self.addresses.get(&name) {
-            return Ok(a);
+        if let Some(&addr) = self.addresses.get(&name) {
+            return Ok(addr);
         }
-        let decl = *self
-            .export
-            .by_name
-            .get(&name)
-            .ok_or_eyre("missing declaration in statement closure")?;
-        let i = match decl {
-            Decl::Simple(i) | Decl::Member(i, ..) => i,
-        };
-        ensure!(self.active.insert(i), "cyclic declaration address");
-        let addr = match decl {
-            Decl::Simple(i) => self.simple(i)?.address,
-            Decl::Member(i, r, k, j) => h::member_address(&self.block(i)?, r, k, j)?,
-        };
-        self.active.remove(&i);
-        self.addresses.insert(name, addr);
-        Ok(addr)
+        // While discovering dependencies the term digest is provisional. Recompute it
+        // after the dependencies have their final addresses, before caching the result.
+        if let Some(deps) = &mut self.pending {
+            deps.push(name);
+            return Ok(h::name_anon());
+        }
+        let mut stack = vec![(name, false)];
+        let mut active = HashSet::new();
+        while let Some((n, finish)) = stack.pop() {
+            if self.addresses.contains_key(&n) {
+                continue;
+            }
+            let decl = *self
+                .export
+                .by_name
+                .get(&n)
+                .ok_or(Missing("missing declaration in statement closure"))?;
+            let i = match decl {
+                Decl::Simple(i) | Decl::Member(i, ..) => i,
+            };
+            if !finish {
+                ensure!(
+                    active.insert(i),
+                    "cyclic declaration address at {:?}",
+                    self.export.declaration_name(&n)
+                );
+            }
+            self.pending = Some(Vec::new());
+            let value = match decl {
+                Decl::Simple(i) => self.simple(i).map(|d| d.address),
+                Decl::Member(i, r, k, j) => self
+                    .block(i)
+                    .and_then(|b| Ok(h::member_address(&b, r, k, j)?)),
+            };
+            let deps = self.pending.take().unwrap();
+            let addr = value.wrap_err_with(|| {
+                format!(
+                    "declaration on export line {}",
+                    self.export.declaration_lines[i]
+                )
+            })?;
+            if deps.is_empty() {
+                self.addresses.insert(n, addr);
+                active.remove(&i);
+            } else {
+                ensure!(!finish, "unresolved declaration dependency");
+                stack.push((n, true));
+                stack.extend(deps.into_iter().rev().map(|d| (d, false)));
+            }
+        }
+        Ok(self.addresses[&name])
     }
     fn simple(&mut self, i: usize) -> Result<h::AddrInfo> {
+        as_info(&self.simple_preimages(i)?)
+    }
+    fn simple_preimages(&mut self, i: usize) -> Result<Declaration> {
         let (kind, d) = &self.export.declarations[i];
         let name = self.export.name(num(&d["name"])?)?;
         let params = numbers(&d["levelParams"])?;
         let u = params.len() as u64;
         let mut terms = Terms::new(self, params, HashMap::new())?;
         let ty = terms.expr(num(&d["type"])?)?;
+        let pair = |a, i, extra: Option<Digest>| {
+            let mut ap = vec![name, ty];
+            ap.extend(extra);
+            let mut ip = vec![ty];
+            if a == 49 {
+                ip.extend(extra)
+            }
+            [Preimage::new(a, &[u], &ap), Preimage::new(i, &[u], &ip)]
+        };
         Ok(match kind.as_str() {
-            "thm" => h::theorem(u, &name, &ty)?,
+            "thm" => pair(50, 66, None),
             "axiom" => {
                 ensure!(d["isUnsafe"] == false, "unsafe axiom");
-                h::axiom(u, &name, &ty)?
+                pair(48, 64, None)
             }
             "def" => {
                 ensure!(d["safety"] == "safe", "unsafe or partial definition");
-                h::definition(u, &name, &ty, &terms.expr(num(&d["value"])?)?)?
+                pair(49, 65, Some(terms.expr(num(&d["value"])?)?))
             }
             "opaque" => {
                 ensure!(d["isUnsafe"] == false, "unsafe opaque");
-                h::opaque(u, &name, &ty, &terms.expr(num(&d["value"])?)?)?
+                pair(51, 67, Some(terms.expr(num(&d["value"])?)?))
             }
             "quot" => {
                 let pkg = h::quotient::package();
                 ensure!(
-                    self.address(h::name_str(&h::name_anon(), "Eq")?)? == pkg.eq,
+                    self.address(h::name_str(&h::name_anon(), "Eq")?)? == pkg.eq
+                        || self.pending.as_ref().is_some_and(|p| !p.is_empty()),
                     "quotient Eq"
                 );
                 let k = match string(&d["kind"])? {
@@ -375,10 +344,15 @@ impl<'a> Resolver<'a> {
                 };
                 let m = &pkg.members[k];
                 ensure!(
-                    name == m.name && u == m.universes && ty == m.ty,
+                    name == m.name
+                        && u == m.universes
+                        && (ty == m.ty || self.pending.as_ref().is_some_and(|p| !p.is_empty())),
                     "quotient signature"
                 );
-                m.hashes
+                [
+                    Preimage::new(56, &[k as u64], &[h::quot_package(&pkg.eq)]),
+                    Preimage::new(72, &[u], &[ty]),
+                ]
             }
             _ => bail!("unsupported declaration kind"),
         })
@@ -417,7 +391,9 @@ impl<'a> Resolver<'a> {
             });
         }
         let a = h::block_address(u, num(&types[0]["numParams"])?, &specs)?;
-        self.blocks.insert(i, a);
+        if self.pending.as_ref().is_none_or(Vec::is_empty) {
+            self.blocks.insert(i, a);
+        }
         Ok(a)
     }
 }
@@ -427,6 +403,8 @@ struct Terms<'a, 'e> {
     params: Vec<Digest>,
     relative: HashMap<Digest, u64>,
     expressions: HashMap<u64, Digest>,
+    incomplete: bool,
+    dependencies: Option<HashSet<Digest>>,
     levels: HashMap<u64, Digest>,
 }
 impl<'a, 'e> Terms<'a, 'e> {
@@ -448,104 +426,167 @@ impl<'a, 'e> Terms<'a, 'e> {
             params,
             relative,
             expressions: HashMap::new(),
+            incomplete: false,
+            dependencies: None,
             levels: HashMap::from([(0, h::level_zero())]),
         })
     }
-    fn level(&mut self, id: u64) -> Result<Digest> {
-        if let Some(&h) = self.levels.get(&id) {
-            return Ok(h);
-        }
-        let e = self.resolver.export;
-        let row = serde_json::from_str(e.levels.get(&id).ok_or_eyre("unknown level")?)?;
-        let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
-        let mut child = |x: &Value| {
-            let n = num(x)?;
-            ensure!(n < id, "level order");
-            self.level(n)
-        };
-        let value = match key {
-            "param" => {
-                let p = e.name(num(v)?)?;
-                h::level_param(
-                    self.params
-                        .iter()
-                        .position(|x| *x == p)
-                        .ok_or_eyre("unbound universe")? as u64,
-                )?
-            }
-            "succ" => h::level_succ(&child(v)?),
-            _ => {
-                ensure!(array(v)?.len() == 2, "binary level");
-                let a = child(&v[0])?;
-                let b = child(&v[1])?;
-                if key == "max" {
-                    h::level_max(&a, &b)
-                } else {
-                    h::level_imax(&a, &b)
+    fn reference(&mut self, name: Digest) -> Result<Digest> {
+        if let Some(deps) = &mut self.dependencies {
+            deps.insert(name);
+            // Dependency collection discards the term digest. Continue checking siblings
+            // when this constant's address is unavailable.
+            match self.resolver.address(name) {
+                Err(e) if e.is::<Missing>() => {
+                    self.incomplete = true;
+                    Ok(h::name_anon())
                 }
+                result => result,
             }
-        };
-        self.levels.insert(id, value);
-        Ok(value)
+        } else {
+            self.resolver.address(name)
+        }
+    }
+    fn level(&mut self, id: u64) -> Result<Digest> {
+        let mut stack = vec![(id, None)];
+        while let Some((id, ready)) = stack.pop() {
+            if self.levels.contains_key(&id) {
+                continue;
+            }
+            let entering = ready.is_none();
+            let row: Value = match ready {
+                Some(row) => row,
+                None => serde_json::from_str(
+                    self.resolver
+                        .export
+                        .levels
+                        .get(&id)
+                        .ok_or_else(|| eyre!("unknown level {id}"))?,
+                )?,
+            };
+            let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
+            if entering {
+                let children = match key {
+                    "param" => vec![],
+                    "succ" => vec![num(v)?],
+                    _ => numbers(v)?,
+                };
+                stack.push((id, Some(row)));
+                for child in children.into_iter().rev() {
+                    ensure!(child < id, "level order (cyclic or forward reference)");
+                    stack.push((child, None));
+                }
+                continue;
+            }
+            let e = self.resolver.export;
+            let child = |x: &Value| -> Result<Digest> { Ok(self.levels[&num(x)?]) };
+            let value = match key {
+                "param" => {
+                    let p = e.name(num(v)?)?;
+                    h::level_param(
+                        self.params
+                            .iter()
+                            .position(|x| *x == p)
+                            .ok_or_eyre("unbound universe")? as u64,
+                    )?
+                }
+                "succ" => h::level_succ(&child(v)?),
+                _ => {
+                    ensure!(array(v)?.len() == 2, "binary level");
+                    let a = child(&v[0])?;
+                    let b = child(&v[1])?;
+                    if key == "max" {
+                        h::level_max(&a, &b)
+                    } else {
+                        h::level_imax(&a, &b)
+                    }
+                }
+            };
+            self.levels.insert(id, value);
+        }
+        Ok(self.levels[&id])
     }
     fn expr(&mut self, id: u64) -> Result<Digest> {
-        if let Some(&h) = self.expressions.get(&id) {
-            return Ok(h);
-        }
-        let e = self.resolver.export;
-        let row = serde_json::from_str(
-            e.expressions
-                .get(&id)
-                .ok_or_else(|| eyre!("unknown expression {id}"))?,
-        )?;
-        let (key, v) = variant(
-            &row,
-            &[
-                "bvar", "sort", "app", "const", "lam", "forallE", "letE", "proj", "natVal",
-                "strVal", "mdata",
-            ],
-        )?;
-        let mut child = |k: &str| {
-            let n = num(&v[k])?;
-            ensure!(n < id, "expression order");
-            self.expr(n)
-        };
-        let value = match key {
-            "bvar" => h::expr_bvar(num(v)?)?,
-            "sort" => h::expr_sort(&self.level(num(v)?)?),
-            "natVal" => h::expr_nat(string(v)?)?,
-            "strVal" => h::expr_str(string(v)?)?,
-            "app" => h::expr_app(&child("fn")?, &child("arg")?),
-            "lam" => h::expr_lam(&child("type")?, &child("body")?),
-            "forallE" => h::expr_pi(&child("type")?, &child("body")?),
-            "letE" => h::expr_let(&child("type")?, &child("value")?, &child("body")?),
-            "mdata" => child("expr")?,
-            "proj" => {
-                let x = child("struct")?;
-                let n = e.name(num(&v["typeName"])?)?;
-                ensure!(
-                    !self.relative.contains_key(&n),
-                    "block-relative projection owner"
-                );
-                h::expr_proj(&self.resolver.address(n)?, num(&v["idx"])?, &x)?
+        let mut stack = vec![(id, None)];
+        while let Some((id, ready)) = stack.pop() {
+            if self.expressions.contains_key(&id) {
+                continue;
             }
-            "const" => {
-                let us = numbers(&v["us"])?
-                    .into_iter()
-                    .map(|i| self.level(i))
+            let e = self.resolver.export;
+            let entering = ready.is_none();
+            let row: Value = match ready {
+                Some(row) => row,
+                None => serde_json::from_str(
+                    e.expressions
+                        .get(&id)
+                        .ok_or_else(|| eyre!("unknown expression {id}"))?,
+                )?,
+            };
+            let (key, v) = variant(
+                &row,
+                &[
+                    "bvar", "sort", "app", "const", "lam", "forallE", "letE", "proj", "natVal",
+                    "strVal", "mdata",
+                ],
+            )?;
+            let fields: &[&str] = match key {
+                "app" => &["fn", "arg"],
+                "lam" | "forallE" => &["type", "body"],
+                "letE" => &["type", "value", "body"],
+                "mdata" => &["expr"],
+                "proj" => &["struct"],
+                _ => &[],
+            };
+            if entering && !fields.is_empty() {
+                let children = fields
+                    .iter()
+                    .map(|k| num(&v[k]))
                     .collect::<Result<Vec<_>>>()?;
-                let us = h::level_list(&us)?;
-                let n = e.name(num(&v["name"])?)?;
-                if let Some(&k) = self.relative.get(&n) {
-                    h::expr_self(k, &us)?
-                } else {
-                    h::expr_const(&self.resolver.address(n)?, &us)
+                stack.push((id, Some(row)));
+                for child in children.into_iter().rev() {
+                    ensure!(child < id, "expression order (cyclic or forward reference)");
+                    stack.push((child, None));
                 }
+                continue;
             }
-            _ => unreachable!(),
-        };
-        self.expressions.insert(id, value);
-        Ok(value)
+            let child = |k: &str| -> Result<Digest> { Ok(self.expressions[&num(&v[k])?]) };
+            let value = match key {
+                "bvar" => h::expr_bvar(num(v)?)?,
+                "sort" => h::expr_sort(&self.level(num(v)?)?),
+                "natVal" => h::expr_nat(string(v)?)?,
+                "strVal" => h::expr_str(string(v)?)?,
+                "app" => h::expr_app(&child("fn")?, &child("arg")?),
+                "lam" => h::expr_lam(&child("type")?, &child("body")?),
+                "forallE" => h::expr_pi(&child("type")?, &child("body")?),
+                "letE" => h::expr_let(&child("type")?, &child("value")?, &child("body")?),
+                "mdata" => child("expr")?,
+                "proj" => {
+                    let x = child("struct")?;
+                    let n = e.name(num(&v["typeName"])?)?;
+                    ensure!(
+                        !self.relative.contains_key(&n),
+                        "block-relative projection owner"
+                    );
+                    h::expr_proj(&self.reference(n)?, num(&v["idx"])?, &x)?
+                }
+                "const" => {
+                    let us = numbers(&v["us"])?
+                        .into_iter()
+                        .map(|i| self.level(i))
+                        .collect::<Result<Vec<_>>>()?;
+                    let us = h::level_list(&us)?;
+                    let n = e.name(num(&v["name"])?)?;
+                    if let Some(&k) = self.relative.get(&n) {
+                        h::expr_self(k, &us)?
+                    } else {
+                        h::expr_const(&self.reference(n)?, &us)
+                    }
+                }
+                _ => unreachable!(),
+            };
+            self.expressions.insert(id, value);
+        }
+        Ok(self.expressions[&id])
     }
 }
 
@@ -556,19 +597,24 @@ impl Resolver<'_> {
         address: Digest,
         info: Digest,
     ) -> Result<()> {
+        self.match_preimages(spelling, address.into(), info.into())
+            .map(|_| ())
+    }
+    fn match_preimages(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {
         let names = self
             .export
             .display_names
             .get(spelling)
-            .ok_or_eyre("missing publication declaration")?;
-        for name in names {
-            let result = self.interpreted(*name);
-            self.active.clear();
-            if result.is_ok_and(|ai| ai.address == address && ai.info == info) {
-                return Ok(());
+            .ok_or_else(|| eyre!("missing publication declaration {spelling:?}"))?;
+        for &name in names {
+            let result = self.preimages(name);
+            if let Ok(decl) = result {
+                if interface(&decl)? == (address, info) {
+                    return Ok(decl);
+                }
             }
         }
-        bail!("publication declaration interface mismatch for {spelling}")
+        bail!("publication declaration interface mismatch for {spelling:?}")
     }
 }
 impl Export {
@@ -578,19 +624,30 @@ impl Export {
 }
 impl Resolver<'_> {
     fn interpreted(&mut self, name: Digest) -> Result<h::AddrInfo> {
+        as_info(&self.preimages(name)?)
+    }
+    fn preimages(&mut self, name: Digest) -> Result<Declaration> {
         let export = self.export;
         let decl = *export
             .by_name
             .get(&name)
-            .ok_or_eyre("unknown assumed declaration")?;
+            .ok_or_eyre("unknown declaration name")?;
 
-        let Decl::Member(i, role, _, _) = decl else {
+        let i = match decl {
+            Decl::Simple(i) | Decl::Member(i, ..) => i,
+        };
+        self.decl_preimages(name, decl)
+            .wrap_err_with(|| format!("declaration on export line {}", export.declaration_lines[i]))
+    }
+    fn decl_preimages(&mut self, name: Digest, decl: Decl) -> Result<Declaration> {
+        let export = self.export;
+        let Decl::Member(i, role, pos, j) = decl else {
             let Decl::Simple(i) = decl else {
                 unreachable!()
             };
-            return self.simple(i);
+            return self.simple_preimages(i);
         };
-        let address = self.address(name)?;
+        let address = Preimage::new(54, &[role, pos, j], &[self.block(i)?]);
         let d = &export.declarations[i].1;
         let group = match role {
             h::role::INDUCTIVE => "types",
@@ -616,15 +673,18 @@ impl Resolver<'_> {
         let ty = terms.expr(num(&m["type"])?)?;
         let np = num(&m["numParams"])?;
         let info = match role {
-            h::role::INDUCTIVE => h::inductive_info(
-                u,
-                np,
-                num(&m["numIndices"])?,
-                array(&m["ctors"])?.len() as u64,
-                m["isRec"].as_bool().ok_or_eyre("isRec")?,
-                &ty,
-            )?,
-            h::role::CONSTRUCTOR => h::constructor_info(u, np, num(&m["numFields"])?, &ty)?,
+            h::role::INDUCTIVE => Preimage::new(
+                68,
+                &[
+                    u,
+                    np,
+                    num(&m["numIndices"])?,
+                    array(&m["ctors"])?.len() as u64,
+                    m["isRec"].as_bool().ok_or_eyre("isRec")? as u64,
+                ],
+                &[ty],
+            ),
+            h::role::CONSTRUCTOR => Preimage::new(69, &[u, np, num(&m["numFields"])?], &[ty]),
             _ => {
                 let mut rules = vec![];
                 for rule in array(&m["rules"])? {
@@ -634,19 +694,45 @@ impl Resolver<'_> {
                         rhs: terms.expr(num(&rule["rhs"])?)?,
                     });
                 }
-                h::recursor_info(&h::RecursorInfo {
-                    u,
-                    num_params: np,
-                    num_indices: num(&m["numIndices"])?,
-                    num_motives: num(&m["numMotives"])?,
-                    num_minors: num(&m["numMinors"])?,
-                    k: m["k"].as_bool().ok_or_eyre("recursor flag")?,
-                    ty,
-                    rules,
-                })?
+                let mut payload = vec![ty];
+                for r in &rules {
+                    payload.push(h::rec_rule(r)?)
+                }
+                Preimage::new(
+                    70,
+                    &[
+                        u,
+                        np,
+                        num(&m["numIndices"])?,
+                        num(&m["numMotives"])?,
+                        num(&m["numMinors"])?,
+                        m["k"].as_bool().ok_or_eyre("recursor flag")? as u64,
+                        rules.len() as u64,
+                    ],
+                    &payload,
+                )
             }
         };
-        Ok(h::AddrInfo { address, info })
+        Ok([address, info])
+    }
+}
+
+fn as_info(decl: &Declaration) -> Result<h::AddrInfo> {
+    let (a, i) = interface(decl)?;
+    Ok(h::AddrInfo {
+        address: a.digest(),
+        info: i.digest(),
+    })
+}
+
+/// Resolves display hints against both digests, sharing dependency hashes across a publication.
+pub struct DeclarationIndex<'a>(Resolver<'a>);
+impl<'a> DeclarationIndex<'a> {
+    pub fn new(export: &'a Export) -> Self {
+        Self(Resolver::new(export))
+    }
+    pub fn opening(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {
+        self.0.match_preimages(spelling, address, info)
     }
 }
 

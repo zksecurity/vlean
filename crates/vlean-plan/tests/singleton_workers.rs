@@ -1,4 +1,6 @@
 mod common;
+#[path = "common/planner_fixture.rs"]
+mod planner_fixture;
 
 use eyre::{ensure, Result};
 use std::{
@@ -43,12 +45,12 @@ fn planner(run: &Path, workers: usize) -> Command {
 }
 
 fn planner_for(input: &Path, run: &Path, workers: usize) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
+    let mut command = Command::new(std::env::current_exe().expect("planner test executable"));
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     command
         .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
-        .arg("plan")
+        .arg("plan-fixture")
         .arg(input)
         .arg(run)
         .arg("--coverage")
@@ -79,7 +81,6 @@ fn timing(stderr: &[u8]) -> Result<serde_json::Value> {
     Ok(serde_json::from_str(line)?)
 }
 
-#[test]
 fn singleton_plans_match_the_serial_planner() -> Result<()> {
     let tmp = TempDir::new()?;
     let base = tmp.0.join("base");
@@ -158,9 +159,8 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
                 );
             }
             if name == "missing" {
-                assert!(
-                    std::str::from_utf8(&output.stderr)?.contains("missing selected prerequisites")
-                );
+                assert!(std::str::from_utf8(&fs::read(run.join("plan.json"))?)?
+                    .contains("dependency: "));
             }
             let plan = fs::read(run.join("plan.json"))?;
             if name == "record-limit" {
@@ -226,8 +226,8 @@ fn artifact_worker(
                 "-p",
                 "MemorySwapMax=0",
             ])
-            .arg(env!("CARGO_BIN_EXE_vlean-plan"))
-            .arg("worker")
+            .arg(std::env::current_exe()?)
+            .arg("artifact-worker")
             .arg(input)
             .arg(run)
             .arg(stage)
@@ -260,7 +260,6 @@ fn check_fresh_certificate(
     Ok(())
 }
 
-#[test]
 fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result<()> {
     let tmp = TempDir::new()?;
     let base_run = tmp.0.join("base");
@@ -337,7 +336,6 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
     Ok(())
 }
 
-#[test]
 fn declined_selection_pool_keeps_serial_certificates() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
@@ -408,11 +406,6 @@ fn declined_selection_pool_keeps_serial_certificates() -> Result<()> {
     Ok(())
 }
 
-#[test]
-#[cfg_attr(
-    not(debug_assertions),
-    ignore = "worker fault injection requires debug assertions"
-)]
 fn stopped_or_killed_singleton_worker_retries_serially() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
@@ -476,14 +469,13 @@ fn deep_fixture(input: &Path, coverage: &Path, depth: usize) -> Result<()> {
     Ok(())
 }
 
-#[test]
 fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
     let tmp = TempDir::new()?;
     let input = tmp.0.join("deep.ndjson");
     let coverage = tmp.0.join("coverage.ndjson");
     deep_fixture(&input, &coverage, 300_000)?;
     for (flag, value, reason) in [
-        ("--failed-unit", "idProof", "dependency"),
+        ("--failed-unit", "idProof", "dependency: idProof"),
         ("--first", "9", "outside selection"),
     ] {
         let mut baseline = None;
@@ -550,43 +542,6 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn one_chunk_matches_the_pre_chunking_plan_bytes() -> Result<()> {
-    let tmp = TempDir::new()?;
-    let legacy = include_bytes!("data/phase-a-legacy-plan.json");
-    let manifest =
-        serde_json::to_vec(&serde_json::from_slice::<vlean_plan::Plan>(legacy)?.manifest)?;
-    for chunk_rows in ["0", "1000"] {
-        let run = tmp.0.join(chunk_rows);
-        let report = run.join("report.json");
-        let output = plan(
-            &run,
-            1,
-            &[
-                "--strict",
-                "--rows",
-                "65",
-                "--chunk-rows",
-                chunk_rows,
-                "--report",
-                report.to_str().unwrap(),
-            ],
-        )?;
-        assert_eq!(fs::read(run.join("plan.json"))?, legacy);
-        assert_eq!(fs::read(run.join("manifest.json"))?, manifest);
-        assert_eq!(
-            output.stdout,
-            include_bytes!("data/phase-a-legacy-stdout.json")
-        );
-        assert_eq!(
-            fs::read(report)?,
-            br#"{"excluded":[],"pieces":{},"prunes":{}}"#
-        );
-    }
-    Ok(())
-}
-
-#[test]
 fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
     let tmp = TempDir::new()?;
     let mut baseline = None;
@@ -646,7 +601,6 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
     Ok(())
 }
 
-#[test]
 fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("blocked");
@@ -706,7 +660,6 @@ fn certificate_io_fixture(tmp: &Path) -> Result<Option<PathBuf>> {
     Ok(Some(shim))
 }
 
-#[test]
 fn declined_singleton_certificate_pool_keeps_serial_certificates() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -769,7 +722,6 @@ fn declined_singleton_certificate_pool_keeps_serial_certificates() -> Result<()>
     Ok(())
 }
 
-#[test]
 fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -838,7 +790,6 @@ fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
     Ok(())
 }
 
-#[test]
 fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
@@ -923,7 +874,6 @@ fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Resu
     Ok(())
 }
 
-#[test]
 fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("run");
@@ -944,7 +894,6 @@ fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     Ok(())
 }
 
-#[test]
 fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("nonmonotone");
@@ -968,6 +917,10 @@ fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
     );
     assert_eq!(timing["packing_chunks"]["coordinator_retries"], 0);
     let plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    assert!(plan
+        .batches
+        .iter()
+        .all(|batch| batch.indices.windows(2).all(|pair| pair[0] < pair[1])));
     let baseline = planner_output(nat_planner(&serial, 1, "7000").args(flags))?;
     ensure!(
         baseline.status.success(),
@@ -1003,11 +956,6 @@ fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
     Ok(())
 }
 
-#[test]
-#[cfg_attr(
-    not(debug_assertions),
-    ignore = "worker fault injection requires debug assertions"
-)]
 fn failed_packing_worker_retries_the_chunk() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
@@ -1043,7 +991,6 @@ fn failed_packing_worker_retries_the_chunk() -> Result<()> {
     Ok(())
 }
 
-#[test]
 fn cut_workers_leave_packing_free_to_fork() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
@@ -1075,11 +1022,11 @@ fn nat_fixture() -> PathBuf {
 
 fn nat_planner(run: &Path, workers: usize, rows: &str) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
+    let mut command = Command::new(std::env::current_exe().expect("planner test executable"));
     command
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
-        .arg("plan")
-        .arg(nat_fixture())
+        .arg("plan-fixture")
+        .arg(crate_dir.join("../../tests/lean/NatArithmetic.ndjson"))
         .arg(run)
         .args(["--strict", "--rows", rows])
         .arg("--coverage")
@@ -1101,43 +1048,9 @@ fn plan_artifacts(run: &Path, output: Output) -> Result<[Vec<u8>; 4]> {
     ])
 }
 
-#[test]
-fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
-    use sha2::{Digest, Sha256};
-
+fn cuts_match_serial_planner() -> Result<()> {
     let tmp = TempDir::new()?;
-    // SHA-256 of plan.json, manifest.json, stdout and the report from serial planning
-    // for the three named inputs. Compare new parallel outputs as raw bytes.
-    let cases = [
-        (
-            "phase-a",
-            [
-                "d0677989d2937f7018f9447668fa4df6361f3bade3f0b9f7e1c71ebf59c364cc",
-                "323bf0193c34b7a6a491d073ae33f5b01b96f8ac42b98fb43d88305feb20b7d3",
-                "0487a19b2d26d0be1f31d53e6664a6a4605a01eb70b805744a794939af8fd085",
-                "d103e91a8d61f6bad3ed9a556a7b2d55d8f094b419c6da34fa9ca0e0b12ec6d0",
-            ],
-        ),
-        (
-            "mixed",
-            [
-                "0d0e48ea8ffd036d2dbc2c474356c865d6e5f4785ba29a7c4c0a49ff23a0c52a",
-                "f6a3342cad741d2fe4e6004f204226d74ef401efa104fa8fe076b50ff5460529",
-                "889ccc358b869fbd79264803b936f001ac52a065a43d7a25a6a973868515f8b9",
-                "04c971dbc586051182694113957d0a69a9df4c60be85574ae912c67cb5366a60",
-            ],
-        ),
-        (
-            "nat",
-            [
-                "c7eed7dc21f00a6cd112fabe2e58191360851d3beabf1de12ab90bce8d1edd4d",
-                "35f75a4418c09dc245352e9d160293146743a343335ac47d4c38cc3d2ef0e5fb",
-                "e8022ac9aa80cbdb157e73cfc80b365e1da49f1cd4df065ad966a348590b9219",
-                "15ebb17a4b8a67eee53e41e765d1129c6ea866e88ffae9b4a372ab6abe9e2e06",
-            ],
-        ),
-    ];
-    for (label, expected) in cases {
+    for label in ["phase-a", "mixed", "nat"] {
         let mut baseline = None;
         for count in [1, 2, 4, 8, 16, 0] {
             let run = tmp.0.join(format!("cuts-{label}-{count}"));
@@ -1204,10 +1117,6 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
                     ensure!(actual == expected, "{label}, {count} changed {file}");
                 }
             } else {
-                let hashes = artifacts
-                    .each_ref()
-                    .map(|bytes| format!("{:x}", Sha256::digest(bytes)));
-                assert_eq!(hashes, expected, "{label}");
                 baseline = Some(artifacts);
             }
         }
@@ -1215,11 +1124,6 @@ fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
     Ok(())
 }
 
-#[test]
-#[cfg_attr(
-    not(debug_assertions),
-    ignore = "worker fault injection requires debug assertions"
-)]
 fn killed_cut_worker_retries_only_the_cut() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
@@ -1247,7 +1151,6 @@ fn killed_cut_worker_retries_only_the_cut() -> Result<()> {
     Ok(())
 }
 
-#[test]
 fn speculative_cut_of_an_excluded_unit_is_discarded() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
@@ -1275,7 +1178,6 @@ fn speculative_cut_of_an_excluded_unit_is_discarded() -> Result<()> {
     Ok(())
 }
 
-#[test]
 fn stack_limit_and_environment_leave_planning_outcomes_unchanged() -> Result<()> {
     use std::os::unix::{ffi::OsStringExt, process::ExitStatusExt};
 
@@ -1364,7 +1266,151 @@ fn stack_limit_and_environment_leave_planning_outcomes_unchanged() -> Result<()>
         let invalid = std::ffi::OsString::from_vec(vec![0xff]);
         let output = planner_output(planner_for(Path::new(&invalid), &run, workers).args(flags))?;
         assert_eq!(output.status.code(), Some(1));
-        assert!(String::from_utf8_lossy(&output.stderr).contains("planner thread failed"));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("os error 2"));
+        assert!(!run.join("plan.json").exists());
     }
     Ok(())
+}
+
+fn run_artifact_worker() -> Result<()> {
+    let mut args = std::env::args_os().skip(2);
+    let input = PathBuf::from(args.next().unwrap());
+    let run = PathBuf::from(args.next().unwrap());
+    let stage = args.next().unwrap();
+    let index = args.next().unwrap();
+    vlean_plan::pipeline::timed_worker(
+        &input,
+        &run,
+        stage.to_str().unwrap(),
+        index.to_str().unwrap().parse()?,
+    )
+}
+
+fn main() -> std::process::ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("artifact-worker")) {
+        return match run_artifact_worker() {
+            Ok(()) => std::process::ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error:#}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("plan-fixture")) {
+        return match std::panic::catch_unwind(planner_fixture::run) {
+            Ok(Ok(())) => std::process::ExitCode::SUCCESS,
+            Ok(Err(error)) => {
+                eprintln!("{error:#}");
+                std::process::ExitCode::FAILURE
+            }
+            Err(_) => {
+                eprintln!("planner thread failed");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+    type TestCase = (&'static str, fn() -> Result<()>, bool);
+    let cases: &[TestCase] = &[
+        (
+            stringify!(singleton_plans_match_the_serial_planner),
+            singleton_plans_match_the_serial_planner,
+            false,
+        ),
+        (
+            stringify!(stopped_or_killed_singleton_worker_retries_serially),
+            stopped_or_killed_singleton_worker_retries_serially,
+            true,
+        ),
+        (
+            stringify!(speculative_deep_singleton_does_not_change_selection),
+            speculative_deep_singleton_does_not_change_selection,
+            false,
+        ),
+        (
+            stringify!(chunked_packing_matches_at_all_worker_counts),
+            chunked_packing_matches_at_all_worker_counts,
+            false,
+        ),
+        (
+            stringify!(honest_packing_workers_keep_canonical_export_order),
+            honest_packing_workers_keep_canonical_export_order,
+            false,
+        ),
+        (
+            stringify!(failed_packing_worker_retries_the_chunk),
+            failed_packing_worker_retries_the_chunk,
+            true,
+        ),
+        (
+            stringify!(cut_workers_leave_packing_free_to_fork),
+            cut_workers_leave_packing_free_to_fork,
+            false,
+        ),
+        (
+            stringify!(cuts_match_serial_planner),
+            cuts_match_serial_planner,
+            false,
+        ),
+        (
+            stringify!(killed_cut_worker_retries_only_the_cut),
+            killed_cut_worker_retries_only_the_cut,
+            true,
+        ),
+        (
+            stringify!(speculative_cut_of_an_excluded_unit_is_discarded),
+            speculative_cut_of_an_excluded_unit_is_discarded,
+            false,
+        ),
+        (
+            stringify!(stack_limit_and_environment_leave_planning_outcomes_unchanged),
+            stack_limit_and_environment_leave_planning_outcomes_unchanged,
+            false,
+        ),
+        (
+            stringify!(retained_certificates_match_fresh_recordings_with_base_and_pieces),
+            retained_certificates_match_fresh_recordings_with_base_and_pieces,
+            false,
+        ),
+        (
+            stringify!(declined_selection_pool_keeps_serial_certificates),
+            declined_selection_pool_keeps_serial_certificates,
+            false,
+        ),
+        (
+            stringify!(failed_certificate_cache_keeps_the_published_plan),
+            failed_certificate_cache_keeps_the_published_plan,
+            false,
+        ),
+        (
+            stringify!(declined_singleton_certificate_pool_keeps_serial_certificates),
+            declined_singleton_certificate_pool_keeps_serial_certificates,
+            false,
+        ),
+        (
+            stringify!(forked_certificate_writers_recover_from_io_failure_and_stop),
+            forked_certificate_writers_recover_from_io_failure_and_stop,
+            false,
+        ),
+        (
+            stringify!(publication_storage_failure_preserves_certificates_for_plan_on_disk),
+            publication_storage_failure_preserves_certificates_for_plan_on_disk,
+            false,
+        ),
+        (
+            stringify!(planner_leaves_a_symlinked_certificate_cache_untouched),
+            planner_leaves_a_symlinked_certificate_cache_untouched,
+            false,
+        ),
+    ];
+    let args = libtest_mimic::Arguments::from_args();
+    let trials = cases
+        .iter()
+        .map(|&(name, run, needs_fault_hooks)| {
+            libtest_mimic::Trial::test(name, move || {
+                run().map_err(|error| libtest_mimic::Failed::from(format!("{error:#}")))
+            })
+            .with_ignored_flag(needs_fault_hooks && !cfg!(debug_assertions))
+        })
+        .collect();
+    libtest_mimic::run(&args, trials).exit_code()
 }

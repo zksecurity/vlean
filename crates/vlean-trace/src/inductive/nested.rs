@@ -528,6 +528,17 @@ impl Expansion<'_> {
             if induct != info.name || c.lparams.len() != levels.len() {
                 return err("nested container constructor has an inconsistent parent or universes");
             }
+            let eligible = match &self.names[c.name as usize] {
+                NameNode::Num(parent, _) => *parent == info.name,
+                NameNode::Str(parent, s) => {
+                    *parent == info.name
+                        && !(s.contains('_') && s.ends_with(|c: char| c.is_ascii_digit()))
+                }
+                NameNode::Anon => false,
+            };
+            if !eligible {
+                return err("nested container constructor requires an unambiguous child name");
+            }
             let name = replace_prefix(self.names, c.name, info.name, aux);
             let ty = specialize(store, c, levels, params, container_params)?;
             ctor_names.push(name);
@@ -674,7 +685,17 @@ fn mentions(store: &Store, expr: E, members: &[N]) -> bool {
     )
 }
 
-fn reserved(names: &[NameNode], mut name: N) -> bool {
+pub(super) fn has_macro_scopes(names: &[NameNode], mut name: N) -> bool {
+    loop {
+        match &names[name as usize] {
+            NameNode::Anon => return false,
+            NameNode::Str(_, s) => return s == "_hyg",
+            NameNode::Num(parent, _) => name = *parent,
+        }
+    }
+}
+
+pub(crate) fn reserved(names: &[NameNode], mut name: N) -> bool {
     loop {
         match &names[name as usize] {
             NameNode::Anon => return false,

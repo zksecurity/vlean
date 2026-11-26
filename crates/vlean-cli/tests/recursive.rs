@@ -1,0 +1,804 @@
+//! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
+#[path = "../../vlean-plan/tests/common/certificate_paths.rs"]
+mod certificate_paths;
+mod support;
+use eyre::{ensure, Result, WrapErr};
+use openvm_stark_backend::{
+    codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
+};
+use p3_field::PrimeCharacteristicRing;
+use std::{
+    fs::{self, File},
+    io::BufReader,
+    os::{fd::AsRawFd, unix::fs::PermissionsExt},
+    path::{Path, PathBuf},
+    process::Command,
+};
+use vlean_hash as h;
+use vlean_plan::{Manifest, Plan};
+use vlean_spike::{Engine, F, SC};
+use vlean_verify::{AcceptedNode, Component, Export, Opening, UserPolicy, Verifier};
+
+fn name(s: &str) -> Vec<Component> {
+    vec![Component::Str(s.to_owned())]
+}
+fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
+    cli_with_path(binary, args, None)
+}
+
+fn cli_with_path(binary: &Path, args: &[&Path], path: Option<&std::ffi::OsStr>) -> Result<String> {
+    let seconds = if args.first().is_some_and(|arg| *arg == Path::new("plan")) {
+        "180"
+    } else {
+        "3600"
+    };
+    let mut cmd = Command::new("timeout");
+    cmd.args(["--kill-after=5s", seconds])
+        .arg(binary)
+        .args(args);
+    if let Some(path) = path {
+        cmd.env("PATH", path);
+    }
+    let o = cmd
+        .output()
+        .wrap_err_with(|| format!("launch vlean {binary:?} {args:?}"))?;
+    ensure!(
+        o.status.success(),
+        "vlean {args:?} exited with {}\n{}\n{}",
+        o.status,
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    Ok(String::from_utf8(o.stderr)?)
+}
+
+fn opening(m: &Manifest, b: usize, i: usize) -> Result<Opening> {
+    let e = &m.batches[b][i];
+    Ok(Opening {
+        address: e.address,
+        axioms: e.axioms.clone(),
+        axiom_set: h::to_u32s(&h::axiom_set(
+            &e.axioms
+                .iter()
+                .copied()
+                .map(h::from_u32s)
+                .collect::<Vec<_>>(),
+        )?),
+        path: m.batch_opening(b, i)?,
+    })
+}
+
+fn position(manifest: &Manifest, theorem: &str) -> (usize, usize) {
+    manifest
+        .batches
+        .iter()
+        .enumerate()
+        .find_map(|(i, batch)| {
+            batch
+                .iter()
+                .position(|entry| entry.name == theorem)
+                .map(|j| (i, j))
+        })
+        .expect("theorem in fixture")
+}
+
+// Reconstruct the policy from the known PhaseA declarations and the canonical
+// tree shape. The verifier checks these assumptions against the open proof.
+fn policy_prefix(manifest: &Manifest, count: usize) -> Vec<AcceptedNode> {
+    fn tree<T>(
+        items: &[T],
+        out: &mut Vec<AcceptedNode>,
+        leaf: &impl Fn(&T, &mut Vec<AcceptedNode>),
+    ) {
+        if let [item] = items {
+            leaf(item, out);
+        } else {
+            let (l, r) = items.split_at(h::largest_power_of_two_below(items.len()));
+            tree(l, out, leaf);
+            tree(r, out, leaf);
+            out.push(AcceptedNode::Branch);
+        }
+    }
+    let mut out = Vec::new();
+    tree(&manifest.batches[..count], &mut out, &|batch, out| {
+        tree(batch, out, &|e, out| {
+            let axioms: &[&str] = match e.name.as_str() {
+                "baseP" | "throughDelta" | "throughLet" => &["baseP"],
+                "baseProof" | "useAxiom" => &["baseP", "baseProof"],
+                _ => &[],
+            };
+            out.push(AcceptedNode::Entry {
+                declaration: name(&e.name),
+                axioms: axioms.iter().map(|s| name(s)).collect(),
+            });
+        })
+    });
+    out
+}
+
+fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
+    // A separate transcript key over the same AIRs and roots. Authenticate the sample
+    // under that key before using it in the production verifier negative test.
+    let (first, j) = vlean_join::generate_keys()?;
+    let n = plan.nodes.last().unwrap();
+    assert_eq!(n.layer, 2);
+    let mut pk = j.proving_key().clone();
+    pk.vk_pre_hash[0] += F::ONE;
+    let vk = pk.get_vk();
+    let e = Engine::new(pk.params.clone());
+    let children = n
+        .children
+        .iter()
+        .map(|i| {
+            Ok(Proof::<SC>::decode_from_bytes_using_vk(
+                &first.proving_key().get_vk().inner,
+                &fs::read(run.join(format!("joins/{i}.proof")))?,
+            )?)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let ctx = j.proving_ctx(&children, vlean_join::Mode::Replace(&[]))?;
+    let p = e
+        .prove(&e.device().transport_pk_to_device(&pk), ctx)
+        .map_err(|e| eyre::eyre!("{e:?}"))?;
+    e.verify(&vk, &p)
+        .map_err(|err| eyre::eyre!("other key: {err:?}"))?;
+    Ok(p.encode_to_vec()?)
+}
+#[test]
+fn verify_and_resume_phase_a() -> Result<()> {
+    support::in_scratch(check_resume)
+}
+fn check_resume(run: PathBuf) -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let input = dir.join("../../tests/lean/PhaseA.ndjson");
+    let executable = File::open(env!("CARGO_BIN_EXE_vlean"))?;
+    let binary = PathBuf::from(format!(
+        "/proc/{}/fd/{}",
+        std::process::id(),
+        executable.as_raw_fd()
+    ));
+    let scope = Command::new("systemd-run")
+        .args([
+            "--scope",
+            "-q",
+            "-p",
+            "MemoryMax=10G",
+            "-p",
+            "MemorySwapMax=0",
+            "true",
+        ])
+        .output()
+        .wrap_err("workflow requires systemd-run and cgroup v2 memory scopes")?;
+    ensure!(
+        scope.status.success(),
+        "workflow requires permission to start a memory-limited systemd scope: {}",
+        String::from_utf8_lossy(&scope.stderr)
+    );
+    eprintln!("PhaseA workflow artifacts: {}", run.display());
+    let p = Path::new;
+    let publication = run.join("phase.vlean");
+    let prove_args = [
+        p("prove"),
+        &input,
+        p("--work-dir"),
+        &run,
+        p("--rows"),
+        p("65"),
+        p("-o"),
+        &publication,
+    ];
+    let prove = || cli(&binary, &prove_args);
+    let create_plan = |rows: &str| -> Result<Plan> {
+        cli(
+            &binary,
+            &[
+                p("plan"),
+                &input,
+                p("--work-dir"),
+                &run,
+                p("--rows"),
+                p(rows),
+            ],
+        )?;
+        Ok(serde_json::from_reader(File::open(run.join("plan.json"))?)?)
+    };
+    let old_plan = create_plan("48")?;
+    let old = certificate_paths::ordinary_certificates(&run, &old_plan)?;
+    assert_eq!(old.len(), 4);
+    let stale = old
+        .iter()
+        .map(|(_, p)| Ok((p.clone(), fs::read(p)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let plan = create_plan("65")?;
+    let certificates = certificate_paths::ordinary_certificates(&run, &plan)?;
+    let (stale_path, stale) = stale
+        .into_iter()
+        .find(|(path, _)| !certificates.iter().any(|(_, p)| p == path))
+        .expect("a certificate specific to the earlier budget");
+    assert!(!stale_path.exists());
+    assert!(!stale_path.with_extension("check").exists());
+    let contents = certificates
+        .iter()
+        .map(|(_, p)| Ok(fs::read(p)?))
+        .collect::<Result<Vec<_>>>()?;
+    assert!(certificates.len() >= 3);
+    let failed = Command::new(&binary)
+        .args([
+            p("plan"),
+            &input,
+            p("--work-dir"),
+            &run,
+            p("--rows"),
+            p("0"),
+        ])
+        .output()?;
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("--rows"));
+    let jobs = |report: &str| -> Vec<serde_json::Value> {
+        report
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect()
+    };
+    let certificate_events = jobs(&prove()?);
+    let kept = certificate_events
+        .iter()
+        .filter(|job| job["stage"] == "certificate");
+    assert_eq!(kept.clone().count(), certificates.len());
+    assert!(kept.into_iter().all(|job| job["created"] == false));
+
+    fs::remove_file(&certificates[0].1)?;
+    fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
+    fs::write(&certificates[2].1, &contents[0])?;
+    fs::remove_file(certificates[2].1.with_extension("check"))?;
+    let report = prove()?;
+    assert_eq!(
+        jobs(&report)
+            .into_iter()
+            .filter(|job| job["stage"] == "certificate" && job["created"] == true)
+            .map(|job| job["index"].as_u64().unwrap() as usize)
+            .collect::<Vec<_>>(),
+        certificates[..3]
+            .iter()
+            .map(|(i, _)| *i)
+            .collect::<Vec<_>>()
+    );
+    for ((_, path), bytes) in certificates.iter().zip(&contents) {
+        assert_eq!(fs::read(path)?, *bytes);
+    }
+    let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
+    let readproof = || fs::read(run.join("final.proof"));
+    assert!(m.batches.len() >= 3);
+    let export = Export::read(BufReader::new(File::open(&input)?))?;
+    let mut policy = UserPolicy {
+        root: m.after_root,
+        theorem: name("useAxiom"),
+        allowed_axioms: vec![name("baseP"), name("baseProof")],
+        before: vec![],
+    };
+    let (batch, entry) = position(&m, "useAxiom");
+    let mut w = opening(&m, batch, entry)?;
+    let verifier = Verifier::local()?;
+    let proof = readproof()?;
+    assert!(
+        !verifier
+            .verify(&export, &policy, &w, &proof, None)?
+            .conditional
+    );
+    let reject = |p: &UserPolicy, w: &Opening, b: &[u8]| {
+        verifier
+            .verify(&export, p, w, b, None)
+            .err()
+            .expect("must reject")
+            .to_string()
+    };
+    // Same hashed statement and allowed list, distinct native rejection reasons.
+    policy.theorem = name("idProof");
+    assert_eq!(reject(&policy, &w, &proof), "theorem address");
+    policy.theorem = name("useAxiom");
+    let ax = w.axioms.pop().unwrap();
+    assert_eq!(reject(&policy, &w, &proof), "axiom set digest");
+    w.axioms.push(ax);
+    let allowed = policy.allowed_axioms.pop().unwrap();
+    assert_eq!(
+        reject(&policy, &w, &proof),
+        format!(
+            "axiom outside allowlist: {}",
+            vlean_verify::wire::Hex::from(h::from_u32s(ax))
+        )
+    );
+    policy.allowed_axioms.push(allowed);
+    w.path[0].current_on_right = !w.path[0].current_on_right;
+    assert_eq!(reject(&policy, &w, &proof), "theorem opening endpoint");
+    w.path[0].current_on_right = !w.path[0].current_on_right;
+    // The right half is a genuine open J0 proof. Its after root is the published root.
+    let right = *plan.nodes.last().unwrap().children.last().unwrap();
+    let right_proof = fs::read(run.join(format!("joins/{right}.proof")))?;
+    assert_eq!(reject(&policy, &w, &right_proof), "before or after root");
+    let left = plan.nodes.last().unwrap().children[0];
+    let left_path = run.join(format!("joins/{left}.proof"));
+    let left_proof = fs::read(&left_path)?;
+    let closed = verifier.verify(&export, &policy, &w, &right_proof, Some(&left_proof))?;
+    closed.require_unconditional()?;
+    assert_eq!(closed.before_basis, "closed_prior");
+    assert_eq!(closed.prior_proof_sha256.as_ref().unwrap().len(), 64);
+    for invalid_prior in [&right_proof, &proof] {
+        assert_eq!(
+            verifier
+                .verify(&export, &policy, &w, &right_proof, Some(invalid_prior))
+                .err()
+                .unwrap()
+                .to_string(),
+            "before or after root"
+        );
+    }
+    // An interpreted assumption whose content the consumer knows cannot stand in for the full before tree.
+    policy.before.push(AcceptedNode::Entry {
+        declaration: name("baseP"),
+        axioms: vec![name("baseP")],
+    });
+    assert_eq!(reject(&policy, &w, &right_proof), "before or after root");
+    assert!(verifier
+        .verify(&export, &policy, &w, &right_proof, Some(&left_proof))
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("or a closed prior"));
+    let prefix = h::largest_power_of_two_below(m.batches.len());
+    policy.before = policy_prefix(&m, prefix);
+    let (other_batch, other_entry) = position(&m, "idProof");
+    assert!(other_batch >= prefix);
+    let other_opening = opening(&m, other_batch, other_entry)?;
+    policy.theorem = name("idProof");
+    assert_eq!(
+        reject(&policy, &other_opening, &right_proof),
+        "theorem check rests on explicit assumptions"
+    );
+    let conditional =
+        verifier.verify_allow_assumptions(&export, &policy, &other_opening, &right_proof, None)?;
+    assert!(conditional.require_unconditional().is_err());
+    assert_eq!(conditional.before_basis, "assumptions");
+    assert!(conditional.theorem_assumption_index.is_none());
+    assert!(conditional.assumed_axioms_missing_self.is_empty());
+    assert!(conditional.conditional);
+    assert_eq!(
+        conditional.assumed_triples_in_leaf_order.len(),
+        m.batches[..prefix].iter().map(Vec::len).sum::<usize>()
+    );
+    for (triple, entry) in conditional
+        .assumed_triples_in_leaf_order
+        .iter()
+        .zip(m.batches[..prefix].iter().flatten())
+    {
+        assert_eq!((triple.address, triple.info), (entry.address, entry.info));
+        assert_eq!(
+            triple.axiom_set,
+            h::to_u32s(&h::axiom_set(
+                &entry
+                    .axioms
+                    .iter()
+                    .copied()
+                    .map(h::from_u32s)
+                    .collect::<Vec<_>>()
+            )?)
+        );
+    }
+    // A unary lift of the last link retains the earlier admitted theorem.
+    policy.theorem = name("useAxiom");
+    let last = m.batches.len() - 1;
+    assert!(batch < last);
+    policy.before = policy_prefix(&m, last);
+    let occurrence = m.batches[..batch].iter().map(Vec::len).sum::<usize>() + entry;
+    let self_case = |bytes: &[u8]| -> Result<()> {
+        let checked = verifier.verify_allow_assumptions(&export, &policy, &w, bytes, None)?;
+        ensure!(
+            checked.theorem_assumption_index == Some(occurrence),
+            "assumed theorem occurrence"
+        );
+        ensure!(
+            checked.require_unconditional().is_err(),
+            "conditional result accepted as unconditional"
+        );
+        Ok(())
+    };
+    {
+        let e = Engine::new(openvm_stark_sdk::config::app_params_with_100_bits_security(
+            24,
+        ));
+        let (_, k) = vlean_circuit::KernelCircuit::new().keygen(&e);
+        let l = vlean_link::LinkProver::new(std::sync::Arc::new(k))?;
+        let last = Proof::<SC>::decode_from_bytes_using_vk(
+            &l.pk.get_vk().inner,
+            &fs::read(run.join(format!("links/{last}.proof")))?,
+        )?;
+        drop(l);
+        let (first, _) = vlean_join::generate_keys()?;
+        let proof = first
+            .prove(&[last], vlean_join::Mode::Replace(&[]))?
+            .encode_to_vec()?;
+        self_case(&proof)?;
+    }
+    policy.before.clear();
+    let link = fs::read(run.join("links/0.proof"))?;
+    let msg = reject(&policy, &w, &link);
+    assert_eq!(msg, "final proof does not use the join frame");
+    let other = other_key(&run, &plan)?;
+    assert!(reject(&policy, &w, &other).contains("root STARK"));
+    fs::rename(&left_path, run.join("withheld-join.proof"))?;
+    fs::write(&stale_path, &stale)?;
+    let partial = certificates[0].1.with_extension("partial-123-0");
+    fs::write(&partial, &contents[0][..16])?;
+    fs::write(&certificates[0].1, &stale)?;
+    let forged = &certificates[1].1;
+    fs::write(forged, &contents[0])?;
+    let check = forged.with_extension("check");
+    let mut hint: serde_json::Value = serde_json::from_reader(File::open(&check)?)?;
+    use sha2::{Digest, Sha256};
+    hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
+    hint["bytes"] = serde_json::json!(contents[0].len());
+    serde_json::to_writer(File::create(check)?, &hint)?;
+    let scope_shim = run.join("systemd-run");
+    fs::write(
+        &scope_shim,
+        r#"#!/bin/bash
+PATH=${PATH#*:}
+args=("$@")
+if [[ ${args[-2]} == certificates ]]; then
+    args[-2]=certificate
+    systemd-run "${args[@]}" || exit "$?"
+    kill -KILL "$$"
+fi
+exec systemd-run "$@"
+"#,
+    )?;
+    fs::set_permissions(&scope_shim, fs::Permissions::from_mode(0o700))?;
+    let path = std::env::join_paths(
+        std::iter::once(run.clone()).chain(
+            std::env::var_os("PATH")
+                .iter()
+                .flat_map(std::env::split_paths),
+        ),
+    )?;
+    let report = cli_with_path(&binary, &prove_args, Some(&path))?;
+    assert!(
+        report.contains("retrying certificates in per-batch scopes"),
+        "{report}"
+    );
+    assert!(!stale_path.exists());
+    assert!(!partial.exists());
+    let reported = jobs(&report);
+    let prefix = reported
+        .iter()
+        .filter(|job| job["stage"] == "certificate" && job["index"] == certificates[0].0)
+        .map(|job| job["created"].as_bool().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(prefix, [true, false]);
+    let created = reported
+        .iter()
+        .filter(|v| v["created"] == true)
+        .collect::<Vec<_>>();
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0]["stage"], "certificate");
+    assert_eq!(created[0]["index"], certificates[0].0);
+    assert_eq!(created[1]["stage"], "join");
+    assert_eq!(created[1]["index"], left);
+    assert!(reported
+        .iter()
+        .filter(|v| v["stage"] == "kernel")
+        .all(|v| v["created"] == false));
+    assert_eq!(fs::read(forged)?, contents[0]);
+    verifier.verify(&export, &policy, &w, &readproof()?, None)?;
+
+    let kernel = run
+        .join("kernel")
+        .join(forged.file_name().unwrap())
+        .with_extension("proof");
+    fs::rename(kernel, run.join("withheld-kernel.proof"))?;
+    let report = prove()?;
+    let created = jobs(&report)
+        .into_iter()
+        .filter(|v| v["created"] == true)
+        .collect::<Vec<_>>();
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0]["stage"], "certificate");
+    assert_eq!(created[1]["stage"], "kernel");
+    for job in created {
+        assert_eq!(job["index"], certificates[1].0);
+    }
+    for ((_, path), bytes) in certificates.iter().zip(&contents) {
+        assert_eq!(fs::read(path)?, *bytes);
+    }
+    verifier.verify(&export, &policy, &w, &readproof()?, None)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "production split K, Link, Join and Rearrange proofs"]
+fn judgment_split_e2e() -> Result<()> {
+    support::in_scratch(check_split)
+}
+fn check_split(run: PathBuf) -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let input = dir.join("../../tests/lean/IdProof.ndjson");
+    let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
+    let p = Path::new;
+    let publication = run.join("split.vlean");
+    let args = [
+        p("prove"),
+        &input,
+        p("--work-dir"),
+        &run,
+        p("--rows"),
+        p("12"),
+        p("-o"),
+        &publication,
+    ];
+    // Interrupt the production pipeline immediately after certificate zero.
+    let wrapper = run.join("systemd-run");
+    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = certificate:1 ]; then exit 75; fi\nexec \"$SYSTEMD_RUN\" \"$@\"\n")?;
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+    let path = std::env::var_os("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("systemd-run"))
+        .find(|p| p.is_file())
+        .expect("systemd-run on PATH");
+    let path =
+        std::env::join_paths(std::iter::once(run.clone()).chain(std::env::split_paths(&path)))?;
+    let interrupted = Command::new(bin)
+        .args(args)
+        .env("PATH", path)
+        .env("SYSTEMD_RUN", real)
+        .output()?;
+    ensure!(
+        !interrupted.status.success()
+            && String::from_utf8_lossy(&interrupted.stderr).contains("certificate worker 1"),
+        "unexpected interruption: {}",
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
+    let plan: Plan = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
+    ensure!(
+        plan.pieces.len() > 1 && plan.prunes.len() == 1,
+        "expected split and prune"
+    );
+    ensure!(
+        plan.manifest.before_root == h::to_u32s(&h::empty()),
+        "strict E"
+    );
+    // A valid producer certificate from a different job cannot be resumed as piece one.
+    let expected = vlean_refcheck::check(
+        plan.pieces[&1]
+            .certificate
+            .as_ref()
+            .expect("IdProof embeds its pieces"),
+    )?;
+    let key = h::to_u32s(&h::compress(
+        &h::from_u32s(expected.import_chain),
+        &h::from_u32s(expected.export_root),
+    ))
+    .map(|x| format!("{x:08x}"))
+    .concat();
+    let stale = run.join(format!("certificates/{key}.bin"));
+    plan.pieces[&0]
+        .certificate
+        .as_ref()
+        .expect("IdProof embeds its pieces")
+        .write(File::create(&stale)?, vlean_cert::Format::Bincode)?;
+    let output = cli(bin, &args)?;
+    fs::write(run.join("jobs.log"), &output)?;
+    ensure!(
+        output
+            .lines()
+            .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+            .any(|x| x["stage"] == "certificate" && x["index"] == 0 && x["created"] == false),
+        "first job was not resumed"
+    );
+    let replaced = vlean_cert::Certificate::read(
+        BufReader::new(File::open(stale)?),
+        vlean_cert::Format::Bincode,
+        1 << 24,
+    )?;
+    ensure!(
+        vlean_refcheck::check(&replaced)?.exports == expected.exports,
+        "stale piece survived resume"
+    );
+    let export = Export::read(BufReader::new(File::open(&input)?))?;
+    let policy = UserPolicy {
+        root: plan.manifest.after_root,
+        theorem: name("idProof"),
+        allowed_axioms: vec![],
+        before: vec![],
+    };
+    let proof = fs::read(run.join("final.proof"))?;
+    let open = opening(&plan.manifest, 0, 0)?;
+    let publication = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
+    let verifier = Verifier::local()?;
+    verifier
+        .verify_publication(&export, &policy, &open, &proof, &publication)?
+        .require_unconditional()?;
+    // The last two links extend the first two. Their unpruned root contains the
+    // theorem. A closed proof of the mixed prefix discharges its assumptions.
+    let end = plan.nodes[plan.prunes.keys().next().copied().unwrap()].children[0];
+    let [left, right] = plan.nodes[end].children.as_slice() else {
+        eyre::bail!("expected balanced split tree")
+    };
+    let prior = fs::read(run.join(format!("joins/{left}.proof")))?;
+    let extension = fs::read(run.join(format!("joins/{right}.proof")))?;
+    let mut mixed_policy = policy;
+    mixed_policy.root = plan.nodes[*right].after;
+    let mut mixed_open = open;
+    let [vlean_plan::pieces::Item::Open { path, .. }] =
+        plan.prunes.values().next().unwrap().items.as_slice()
+    else {
+        eyre::bail!("expected theorem leaf")
+    };
+    mixed_open.path = path.clone();
+    verifier
+        .verify(
+            &export,
+            &mixed_policy,
+            &mixed_open,
+            &extension,
+            Some(&prior),
+        )?
+        .require_unconditional()?;
+    // Authenticate the same mixed root and its complete physical leaf layout.
+    // Give every judgment a real declaration's display name to test typed openings.
+    let mixed_manifest = |count: usize| -> Result<vlean_plan::Manifest> {
+        let mut m: Manifest = serde_json::from_value(serde_json::to_value(&plan.manifest)?)?;
+        m.after_root = plan.batches[count - 1].after;
+        m.batches = plan.batches[..count]
+            .iter()
+            .map(|b| {
+                b.export_payloads
+                    .iter()
+                    .map(|p| vlean_plan::Entry {
+                        name: "idProof".into(),
+                        address: p[0],
+                        info: p[1],
+                        axioms: vec![],
+                    })
+                    .collect()
+            })
+            .collect();
+        Ok(m)
+    };
+    let physical = mixed_manifest(plan.batches.len())?;
+    mixed_policy.before =
+        policy_prefix(&physical, h::largest_power_of_two_below(plan.batches.len()));
+    assert_eq!(
+        verifier
+            .verify_allow_assumptions(&export, &mixed_policy, &mixed_open, &extension, None)
+            .err()
+            .unwrap()
+            .to_string(),
+        "before or after root"
+    );
+    mixed_policy.before.clear();
+    let mixed_publication: vlean_verify::Publication =
+        serde_json::from_value(serde_json::to_value(&physical)?)?;
+    ensure!(
+        physical.after_root == mixed_policy.root,
+        "unexpected mixed endpoint"
+    );
+    assert!(mixed_publication
+        .check_layout(&export, mixed_policy.root)
+        .unwrap_err()
+        .to_string()
+        .contains("interface mismatch"));
+    // Send corrupted and missing judgment openings to Link with the actual K proof.
+    let (_, vk) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
+        openvm_stark_sdk::config::app_params_with_100_bits_security(24),
+    ));
+    let batch = plan.batches.last().unwrap();
+    let all = batch
+        .imports
+        .iter()
+        .map(|o| vlean_hash::from_u32s(o.core))
+        .collect::<Vec<_>>();
+    let imports = h::import_fold(&all)?;
+    let cores = batch
+        .export_payloads
+        .iter()
+        .map(|d| {
+            h::core(
+                &h::from_u32s(d[0]),
+                &h::from_u32s(d[1]),
+                &h::from_u32s(d[2]),
+            )
+        })
+        .collect::<Vec<_>>();
+    let key = h::to_u32s(&h::compress(&imports, &h::export_tree(&cores)))
+        .map(|x| format!("{x:08x}"))
+        .concat();
+    let child = Proof::<SC>::decode_from_bytes_using_vk(
+        &vk.inner,
+        &fs::read(run.join(format!("kernel/{key}.proof")))?,
+    )?;
+    let link = vlean_link::LinkProver::new(std::sync::Arc::new(vk))?;
+    let convert = |path: &[vlean_plan::Step]| {
+        path.iter()
+            .map(|s| vlean_link::Level {
+                sibling: h::from_u32s(s.sibling),
+                current_on_right: s.current_on_right,
+            })
+            .collect::<Vec<_>>()
+    };
+    let anchor_path = convert(&batch.anchor_path);
+    let mut paths = batch
+        .imports
+        .iter()
+        .map(|i| convert(&i.path))
+        .collect::<Vec<_>>();
+    let payloads = batch
+        .export_payloads
+        .iter()
+        .map(|p| p.map(h::from_u32s))
+        .collect::<Vec<_>>();
+    let check = |paths: &[Vec<vlean_link::Level>]| {
+        let openings = paths
+            .iter()
+            .zip(&all)
+            .map(|(path, &core)| vlean_link::Opening {
+                path: path.clone(),
+                core,
+            })
+            .collect::<Vec<_>>();
+        link.proving_ctx(
+            &child,
+            &vlean_link::Boundary {
+                before: h::from_u32s(batch.before),
+                anchor: h::from_u32s(batch.anchor),
+                anchor_path: &anchor_path,
+                append: batch.append,
+                imports: &openings,
+                export_payloads: &payloads,
+            },
+        )
+        .err()
+    };
+    assert!(check(&paths[..paths.len() - 1])
+        .unwrap()
+        .to_string()
+        .contains("boundary mismatch"));
+    let j = plan.pieces[&(plan.batches.len() - 1)]
+        .imports
+        .iter()
+        .position(|o| matches!(o, vlean_plan::pieces::Occurrence::Judgment { .. }))
+        .unwrap();
+    let producer = plan
+        .batches
+        .iter()
+        .position(|b| b.export_leaves.contains(&h::to_u32s(&h::leaf(&all[j]))))
+        .unwrap();
+    let correct = paths[j].clone();
+    paths[j] = convert(&physical.batch_opening(producer, 0)?);
+    assert!(check(&paths)
+        .unwrap()
+        .to_string()
+        .contains("opening does not reach"));
+    // Attempt to reuse the producer's own path just after its insertion. If it
+    // was the last producer, take an earlier tree where the fact is absent.
+    if producer + 1 < plan.batches.len() - 1 {
+        paths[j] = convert(&mixed_manifest(producer + 1)?.batch_opening(producer, 0)?);
+    } else {
+        paths[j] = convert(&mixed_manifest(1)?.batch_opening(0, 0)?);
+    }
+    assert!(check(&paths)
+        .unwrap()
+        .to_string()
+        .contains("opening does not reach"));
+    paths[j] = correct;
+    paths[j][0].sibling = h::empty();
+    assert!(check(&paths)
+        .unwrap()
+        .to_string()
+        .contains("opening does not reach"));
+    println!(
+        "split {} K proofs, {} recursive nodes, final root {:?}, verified from E; jobs {}",
+        plan.pieces.len(),
+        plan.nodes.len() - plan.pieces.len(),
+        plan.manifest.after_root,
+        run.display()
+    );
+    Ok(())
+}

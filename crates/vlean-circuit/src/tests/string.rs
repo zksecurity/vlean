@@ -847,26 +847,33 @@ fn literal_hash_checks_unicode_scalar_boundaries() {
                 .constraint_idx
                 .iter()
                 .all(|&i| values[i] == F::ZERO));
-            // A 28-bit comparison opens (lo, hi, 16*hi) on the Range bus.
+            // The low limbs are canonical low 16 bits in the honest split.
             // Give the prover an alternative witness with legal 12-bit high
             // limbs. A wrapped difference must then fail the local equation.
             let ranges: Vec<_> = dag
                 .interactions
                 .iter()
+                .filter(|x| x.bus_index == Bus::Range12.index() && values[x.count] != F::ZERO)
+                .map(|x| x.message[0])
+                .collect();
+            let lows: Vec<_> = dag
+                .interactions
+                .iter()
                 .filter(|x| x.bus_index == Bus::Range.index() && values[x.count] != F::ZERO)
                 .map(|x| x.message[0])
                 .collect();
+            assert!(lows
+                .iter()
+                .all(|&i| values[i].as_canonical_u32() < (1 << 16)));
             let legal = char::from_u32(digit).is_some() && high == (digit >= 0xe000);
             assert_eq!(
                 ranges
                     .iter()
-                    .all(|&i| values[i].as_canonical_u32() < 1 << 16),
+                    .all(|&i| values[i].as_canonical_u32() < 1 << 12),
                 legal,
                 "digit={digit:#x}, high={high}"
             );
-            let (splits, remainder) = ranges.as_chunks::<3>();
-            assert!(remainder.is_empty());
-            for &[_, high_limb, _] in splits {
+            for &high_limb in &ranges {
                 use openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode;
                 let SymbolicExpressionNode::Variable(hi) = &dag.constraints.nodes[high_limb] else {
                     panic!("expected a literal-hash high limb");
@@ -874,9 +881,12 @@ fn literal_hash_checks_unicode_scalar_boundaries() {
                 row[hi.index] = F::from_u32(row[hi.index].as_canonical_u32() & 0xfff);
             }
             let constrained = eval_all(&dag.constraints.nodes, &row, &row, &[], true, true);
+            assert!(lows
+                .iter()
+                .all(|&i| constrained[i].as_canonical_u32() < (1 << 16)));
             assert!(ranges
                 .iter()
-                .all(|&i| constrained[i].as_canonical_u32() < 1 << 16));
+                .all(|&i| constrained[i].as_canonical_u32() < 1 << 12));
             assert_eq!(
                 dag.constraints
                     .constraint_idx

@@ -3,17 +3,27 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0
 export LEAN_PATH="$PWD/tests/lean${LEAN_PATH:+:$LEAN_PATH}"
-exporter="${VLEAN_EXPORTER:-lean4export}"
+exporter="${VLEAN_EXPORTER:-$(lean --print-prefix)/bin/leanexport}"
 lean tests/lean/PhaseA.lean -o tests/lean/PhaseA.olean
 "$exporter" PhaseA -- baseP baseProof polyId deltaId letId idProof useAxiom propAlias throughDelta throughLet > tests/lean/PhaseA.ndjson
+"$exporter" PhaseA -- baseProof > tests/lean/PhaseBase.ndjson
+"$exporter" PhaseA -- idProof > tests/lean/IdProof.ndjson
+lean tests/lean/PhaseThird.lean -o tests/lean/PhaseThird.olean
+"$exporter" PhaseThird -- topP > tests/lean/PhaseThird.ndjson
+lean tests/lean/JudgmentBoundary.lean -o tests/lean/JudgmentBoundary.olean
+"$exporter" JudgmentBoundary -- judgmentSeed JudgmentIndex > tests/lean/JudgmentBoundary.ndjson
+"$exporter" Init -- Quot Quot.mk Quot.ind Quot.lift > tests/lean/QuotBase.ndjson
 lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Excluded -- hiddenLiteral > tests/lean/Excluded.ndjson
+"$exporter" Init -- optParam autoParam outParam semiOutParam eagerReduce > tests/lean/KernelNames.ndjson
 "$exporter" Init -- id Function.comp Function.const Eq.symm Eq.trans > tests/lean/InitSelected.ndjson
 "$exporter" Init -- OrElse.recOn HAnd.noConfusionType Std.Rci.size.eq_1 compareLex.eq_1 > tests/lean/InitRecorderFailures.ndjson
 "$exporter" Init -- Vector.attach_mk > tests/lean/VectorAttach.ndjson
 "$exporter" Init -- exists_true_left > tests/lean/ExistsTrueLeft.ndjson
 lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
 "$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson
+lean tests/lean/AnnotatedDirect.lean -o tests/lean/AnnotatedDirect.olean
+"$exporter" AnnotatedDirect -- DefaultNat NatListField DirectWrapped IndexedWrapped EmptyWrapper Nat.addX > tests/lean/AnnotatedDirect.ndjson
 lean tests/lean/InductiveAdmission.lean -o tests/lean/InductiveAdmission.olean
 "$exporter" InductiveAdmission -- Nat Bool Eq Prod Empty PEmpty False True LeftTree RightTree SmallChoice eliminateEmpty Chain PropCycle NatBox UniverseBox And Exists IndexedField Acc BranchPair List Or FamilyEmpty VecLike LeftIndex RightIndex LeftProp RightProp MaxLeft MaxRight ConvLeft ConvRight ReducedShape ReducedField ErasedField AxiomLeft AxiomRight AnnotatedField AnnotatedRec AnnotatedIndex computedValue ComputedIndex computedListValue computedTruth computedIdentity Ticket convertedTicketValue Package.carrier Package.value packageValue computedProjection ProofPackage.witness ProofPackage.identity packageEta computedFromPackage > tests/lean/InductiveAdmission.ndjson
 lean tests/lean/NestedAdmission.lean -o tests/lean/NestedAdmission.olean
@@ -26,3 +36,13 @@ lean tests/lean/QuotientCases.lean -o tests/lean/QuotientCases.olean
 "$exporter" QuotientCases -- quotIndMajor wrongQuot quotLiftTail > tests/lean/QuotientCases.ndjson
 lean tests/lean/Step6String.lean -o tests/lean/Step6String.olean
 "$exporter" Step6String -- stringEmptyEq stringScalarsEq stringIota String.toByteArray_empty stringLength1 stringLength6 stringLength7 stringLength14 stringLength15 stringRightAlias > tests/lean/Step6String.ndjson
+lean tests/lean/PowGuard.lean -o tests/lean/PowGuard.olean
+"$exporter" PowGuard -- powGuard > tests/lean/PowGuard.ndjson
+lean tests/lean/NestedNames.lean -o tests/lean/NestedNames.olean
+"$exporter" NestedNames -- NestedNameField Allowed._nested.value > tests/lean/NestedNames.ndjson
+lean tests/lean/NestedConstructorNames.lean -o tests/lean/NestedConstructorNames.olean
+"$exporter" NestedConstructorNames -- T > tests/lean/NestedConstructorNames.ndjson
+lean tests/lean/MetadataPositions.lean -o tests/lean/MetadataPositions.olean
+"$exporter" MetadataPositions -- MetadataUnit metadataValue MetadataField Eq Quot > tests/lean/MetadataPositions.ndjson
+lean tests/lean/MetadataAnnotation.lean
+lean tests/lean/ReducibilityHints.lean

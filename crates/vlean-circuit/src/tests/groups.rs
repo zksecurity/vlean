@@ -569,7 +569,7 @@ fn non_boolean_selectors_are_rejected_by_selector_booleanity() {
 }
 
 /// A fixture with product uses under non-zero gates: the binder annotations of
-/// `AnnotatedField` are stripped by `annotation-step`, whose name comparison (`digest_equal`)
+/// `AnnotatedField` are stripped by `annotation-step`, whose address comparison (`digest_equal`)
 /// gates each limb's `is_zero` by the equality of the previous limbs. `RightIndex` adds rows of
 /// `annotation-const`, which shares its product slots in `group-occurs`.
 const PRODUCTS: &[&str] = &["AnnotatedField.rec", "RightIndex.rec"];
@@ -658,9 +658,8 @@ fn a_shared_product_slot_is_checked_under_each_members_selector() {
     }
     // On a row of `annotation-const` the same slot holds that member's product, defined under
     // its own selector: forging it fails `annotation-const`'s definition and nothing of
-    // `annotation-step`. (Its uses of the slot have zero gates on honest rows, since an ordinary
-    // constant's name differs from every annotation name in the first limb, so the complement
-    // mutation needs the synthetic group below.)
+    // `annotation-step`. (This fixture has no live use of the slot in that member, so the complement
+    // mutation uses the synthetic group below.)
     let (air, r) = fixture
         .member_rows()
         .into_iter()
@@ -1009,7 +1008,7 @@ fn quotient_member_constraint_and_interaction_inventory() {
     let (_, vk) = circuit.keygen(&engine());
     let key = &vk.inner.per_air[air].symbolic_constraints;
     assert_eq!(key.constraints.constraint_idx.len(), 556);
-    assert_eq!(key.interactions.len(), 317);
+    assert_eq!(key.interactions.len(), 255);
     let entries: Vec<_> = group
         .members()
         .iter()
@@ -1031,12 +1030,12 @@ fn quotient_member_constraint_and_interaction_inventory() {
     assert_eq!(
         entries,
         [
-            (71, 30),
-            (71, 30),
-            (71, 30),
-            (71, 30),
-            (118, 77),
-            (116, 76),
+            (65, 24),
+            (65, 24),
+            (65, 24),
+            (65, 24),
+            (99, 58),
+            (97, 57),
             (76, 11),
             (76, 11),
             (76, 11),
@@ -1076,11 +1075,11 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(45, 31), (80, 53), (38, 28), (52, 34), (81, 55), (109, 79)]
+        [(38, 24), (70, 43), (32, 22), (43, 25), (66, 40), (89, 59)]
     );
     for (n, i, interactions, constraints) in [
-        ("literal-hash", 6, 183, 216),
-        ("literal-chunk", 8, 206, 252),
+        ("literal-hash", 6, 129, 216),
+        ("literal-chunk", 8, 144, 252),
     ] {
         let (table, _) = fixture.circuit.locate(n).unwrap();
         let key = &fixture.vk.inner.per_air[table].symbolic_constraints;
@@ -1096,7 +1095,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
     assert_eq!(key.constraints.constraint_idx.len(), 139);
-    assert_eq!(key.interactions.len(), 280);
+    assert_eq!(key.interactions.len(), 213);
 }
 
 mod quotient_string;
