@@ -18,6 +18,7 @@ pub use cut_jobs::{CutQueueStats, CutTiming};
 mod fork_workers;
 mod packing_chunks;
 pub use packing_chunks::PackingChunkTiming;
+mod singleton_certificates;
 mod singleton_workers;
 pub use singleton_workers::SingletonQueueStats;
 use singleton_workers::{recording_mib, CutReply, SingletonWorkers, WorkerFailure};
@@ -851,6 +852,12 @@ pub struct PlanTimings {
     pub singleton_rerecordings: usize,
     #[serde(default)]
     pub singleton_rerecording: Duration,
+    #[serde(default)]
+    pub singleton_worker_rerecordings: usize,
+    #[serde(default)]
+    pub singleton_worker_rerecording_cpu: Duration,
+    #[serde(default)]
+    pub singleton_certificate_wall: Duration,
     pub packing_chunks: Vec<PackingChunkTiming>,
     pub packing_workers: usize,
     /// Chunks completed by the coordinator after falling back from the packing pool.
@@ -1522,11 +1529,10 @@ fn select(
         replay_base.clone(),
         candidates,
     )?;
-    let finish = || -> Result<(Plan, PlanTimings)> {
+    let finish = || -> Result<_> {
         let replay_start = Instant::now();
         let mut replay_rerecordings = 0;
-        let mut singleton_rerecordings = 0;
-        let mut singleton_rerecording = Duration::ZERO;
+        let mut singleton_jobs = Vec::new();
         let mut before = replay_base;
         let mut needed = HashSet::new();
         let mut chosen = Vec::new();
@@ -1579,15 +1585,13 @@ fn select(
                     } else if candidates.writes_enabled() {
                         if let Some(cert) = recorded {
                             candidates.write(&key, &cert);
-                        } else if let ([i], Some(src)) = (g, source.as_mut()) {
+                        } else if let [i] = g {
                             if !splits.contains_key(&units[*i].index) {
-                                singleton_rerecordings += 1;
-                                let start = Instant::now();
-                                let recorded = record_boundary(src, &units, g, budget);
-                                singleton_rerecording += start.elapsed();
-                                let ((recorded_imports, _), certificate) = recorded?;
-                                ensure!(recorded_imports == imports, "singleton imports changed");
-                                candidates.write(&key, &certificate);
+                                singleton_jobs.push(singleton_certificates::Job {
+                                    index: *i,
+                                    key,
+                                    imports: imports.clone(),
+                                });
                             }
                         }
                     }
@@ -1644,8 +1648,11 @@ fn select(
             packing,
             ordered_replay,
             replay_rerecordings,
-            singleton_rerecordings,
-            singleton_rerecording,
+            singleton_rerecordings: 0,
+            singleton_rerecording: Duration::ZERO,
+            singleton_worker_rerecordings: 0,
+            singleton_worker_rerecording_cpu: Duration::ZERO,
+            singleton_certificate_wall: Duration::ZERO,
             packing_chunks,
             packing_workers,
             packing_coordinator_retries,
@@ -1654,13 +1661,30 @@ fn select(
             assembly: assembly_start.elapsed(),
             certificates: Default::default(),
         };
-        Ok((plan, timings))
+        Ok((plan, timings, singleton_jobs))
     };
-    if matches!(planning, Planning::Fork(_)) {
-        on_planner_stack(finish)
+    let (plan, mut timings, singleton_jobs) = if matches!(planning, Planning::Fork(_)) {
+        on_planner_stack(finish)?
     } else {
-        finish()
+        finish()?
+    };
+    if let (Some(source), Some(candidates)) = (source.as_mut(), candidates) {
+        let start = Instant::now();
+        let recorded = singleton_certificates::record(
+            source,
+            &units,
+            budget,
+            candidates,
+            &singleton_jobs,
+            packing_limit.map(|limit| (limit, export_private_mib)),
+        );
+        timings.singleton_certificate_wall = start.elapsed();
+        timings.singleton_rerecordings = recorded.coordinator_recordings;
+        timings.singleton_rerecording = recorded.coordinator_time;
+        timings.singleton_worker_rerecordings = recorded.worker_recordings;
+        timings.singleton_worker_rerecording_cpu = recorded.worker_cpu;
     }
+    Ok((plan, timings))
 }
 
 #[cfg(test)]

@@ -204,6 +204,13 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "singleton_rerecordings": timings.singleton_rerecordings,
                         "singleton_rerecording_seconds": timings.singleton_rerecording.as_secs_f64(),
                     },
+                    "singleton_certificates": {
+                        "coordinator_recordings": timings.singleton_rerecordings,
+                        "coordinator_seconds": timings.singleton_rerecording.as_secs_f64(),
+                        "worker_recordings": timings.singleton_worker_rerecordings,
+                        "worker_cpu_seconds": timings.singleton_worker_rerecording_cpu.as_secs_f64(),
+                        "wall_seconds": timings.singleton_certificate_wall.as_secs_f64(),
+                    },
                     "oversized_cut_queue": {
                         "dispatched": cuts.dispatched,
                         "distant_dispatched": cuts.distant_dispatched,

@@ -2514,7 +2514,10 @@ Planning clears the certificate cache under the run lock. Singleton lookahead
 keeps only boundary measurements. Each packing worker stages certificates by
 chunk and discards a superseded prefix before writing its refill. The coordinator
 discards staging for rejected groups and jobs. During ordered replay it moves
-accepted certificates to their statement keys and records ordinary singletons.
+accepted certificates to their statement keys. A separate worker pool records
+final ordinary singletons, one in-progress certificate per worker. The serial
+planner records them itself. A failed recording leaves the certificate for
+execution to create.
 The first cache failure stops further certificate writes and is reported once.
 If plan publication runs out of space, the coordinator clears the certificate
 cache and retries. Planning and execution prune files unreferenced by the plan,

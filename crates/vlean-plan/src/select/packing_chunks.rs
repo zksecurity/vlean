@@ -1,5 +1,5 @@
 use super::{
-    fork_workers::{wait_for_coordinator_threads, IndexedReply, Job, ProcessPool},
+    fork_workers::{wait_for_coordinator_threads, IndexedReply, ProcessPool},
     measure_boundary, on_planner_stack, pack, Budget, MeasuredBoundary, PhaseTimer,
     RecordedBoundary, Source, Unit, WorkerLimit,
 };
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 pub(super) struct Chunk<'a> {
@@ -303,105 +303,32 @@ fn verify_worker_imports(
 }
 
 fn run_workers(
-    mut pool: ProcessPool<Reply>,
+    pool: ProcessPool<Reply>,
     chunks: &[Chunk<'_>],
     results: &mut [Option<PackedChunk>],
     limit: WorkerLimit,
     candidates: Option<&Candidates>,
     validate: impl Fn(usize, &PackedChunk) -> Result<()>,
 ) -> Result<()> {
-    use super::fork_workers::{Completion, PoolEvent, Worker};
-
-    fn retry(index: usize, error: &eyre::Report) {
-        eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
-    }
-
-    let mut jobs = (0..chunks.len()).filter(|&i| !chunks[i].oversized);
-    let mut active = 0;
-    let mut live = pool.workers.len();
-    let mut retire = |worker: &mut Worker, index: usize, error: eyre::Report| {
-        retry(index, &error);
-        worker.terminate();
-        worker.reap();
-        if let Some(candidates) = candidates {
-            candidates.note_failure(Candidates::discard(&candidates.chunk(index)));
-        }
-        live -= 1;
-        limit.report_for("packing", live, "worker retired");
-    };
-    let mut submit = |worker: &mut Worker| {
-        let Some(index) = jobs.next() else {
-            return Ok(false);
-        };
-        worker
-            .dispatch
-            .as_ref()
-            .ok_or_else(|| (index, eyre!("packing worker unavailable")))?
-            .send(index)
-            .map_err(|error| (index, eyre!("packing worker dispatch failed: {error}")))?;
-        worker.job = Some(Job {
-            index,
-            start: Instant::now(),
-        });
-        Ok(true)
-    };
-    for worker in &mut pool.workers {
-        match submit(worker) {
-            Ok(sent) => active += usize::from(sent),
-            Err((index, error)) => retire(worker, index, error),
-        }
-    }
-    while active > 0 {
-        let event = match pool.wait(|_| true) {
-            Ok(PoolEvent::Reply(event)) => event,
-            Ok(PoolEvent::Stopped { slot, index }) => Completion::stopped(slot, index),
-            Ok(PoolEvent::Idle) => continue,
-            Err(error) => {
-                for worker in &mut pool.workers {
-                    if let Some(job) = worker.job.take() {
-                        retire(
-                            worker,
-                            job.index,
-                            eyre!("packing worker disconnected: {error}"),
-                        );
-                    }
-                }
-                break;
+    pool.run_jobs(
+        (0..chunks.len()).filter(|&i| !chunks[i].oversized),
+        |index, reply| {
+            let packed = reply.result.map_err(eyre::Report::msg)?;
+            validate(index, &packed)?;
+            ensure!(
+                results[index].replace(packed).is_none(),
+                "duplicate packing chunk {index}"
+            );
+            Ok(())
+        },
+        |index, error, live| {
+            eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
+            if let Some(candidates) = candidates {
+                candidates.note_failure(Candidates::discard(&candidates.chunk(index)));
             }
-        };
-        let worker = &mut pool.workers[event.slot];
-        // A stopped worker may have had a terminal frame in flight when retired.
-        if worker.job.is_none() && worker.dispatch.is_none() {
-            continue;
-        }
-        let index = event.index;
-        ensure!(
-            worker.job.take().is_some_and(|job| job.index == index),
-            "unexpected completion for packing chunk {index}"
-        );
-        active -= 1;
-        let packed = event
-            .reply
-            .and_then(|reply| reply.result.map_err(eyre::Report::msg))
-            .and_then(|packed| {
-                validate(index, &packed)?;
-                Ok(packed)
-            });
-        match packed {
-            Ok(packed) => {
-                ensure!(
-                    results[index].replace(packed).is_none(),
-                    "duplicate packing chunk {index}"
-                );
-                match submit(worker) {
-                    Ok(sent) => active += usize::from(sent),
-                    Err((index, error)) => retire(worker, index, error),
-                }
-            }
-            Err(error) => retire(worker, index, error),
-        }
-    }
-    Ok(())
+            limit.report_for("packing", live, "worker retired");
+        },
+    )
 }
 
 pub(super) struct Packing {

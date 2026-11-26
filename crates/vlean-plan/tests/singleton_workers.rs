@@ -598,6 +598,11 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
             serde_json::from_slice(include_bytes!("data/phase-a-legacy-plan.json"))?;
         let root = serde_json::to_value(legacy.manifest.after_root)?;
         assert_ne!(plan_json["manifest"]["after_root"], root);
+        if workers > 1 {
+            let singleton = &timing["singleton_certificates"];
+            assert_eq!(singleton["coordinator_recordings"], 0);
+            assert!(singleton["worker_recordings"].as_u64().unwrap() > 0);
+        }
         let persisted = certificate_bytes(&run, &serde_json::from_slice(&plan)?)?;
         let payload = (
             plan,

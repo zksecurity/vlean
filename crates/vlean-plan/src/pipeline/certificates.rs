@@ -122,6 +122,13 @@ impl Candidates {
         self.dir.join("packing").join(index.to_string())
     }
 
+    pub(crate) fn singleton(&self, index: usize) -> PathBuf {
+        self.dir
+            .join("packing")
+            .join("singletons")
+            .join(index.to_string())
+    }
+
     pub(crate) fn write(&self, key: &str, cert: &Certificate) {
         self.write_at(&self.dir, key, cert);
     }
