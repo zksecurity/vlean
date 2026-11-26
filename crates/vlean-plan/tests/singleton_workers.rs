@@ -744,8 +744,8 @@ fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     let linked = tmp.0.join("linked");
     fs::create_dir(&run)?;
     fs::create_dir(&linked)?;
-    let staged = linked.join("packing");
-    fs::create_dir(&staged)?;
+    let staged = linked.join("packing/0/0");
+    fs::create_dir_all(&staged)?;
     fs::write(staged.join("retained"), b"leave alone")?;
     std::os::unix::fs::symlink(&linked, run.join("certificates"))?;
 

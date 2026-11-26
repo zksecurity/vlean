@@ -958,16 +958,12 @@ pub unsafe fn plan_selected_in(
 ) -> Result<(Plan, PlanTimings)> {
     let _lock = pipeline::lock_run(run)?;
     let candidates = pipeline::Candidates::new(run)?;
+    let staging = candidates.discard_packing();
+    let cache = staging.is_ok().then_some(&candidates);
+    candidates.note_failure(staging);
     let result = if let Some(workers) = workers {
         select_forked(
-            input,
-            records,
-            budget,
-            mode,
-            base,
-            selection,
-            workers,
-            Some(&candidates),
+            input, records, budget, mode, base, selection, workers, cache,
         )
     } else {
         select(
@@ -978,7 +974,7 @@ pub unsafe fn plan_selected_in(
             base,
             selection,
             Planning::Serial,
-            Some(&candidates),
+            cache,
         )
     };
     let (plan, mut timings) = result.inspect_err(|_| {

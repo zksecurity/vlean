@@ -69,13 +69,11 @@ impl Candidates {
         let (failure, report) = UnixDatagram::pair()?;
         failure.set_nonblocking(true)?;
         report.set_nonblocking(true)?;
-        let candidates = Self {
+        Ok(Self {
             dir: run.join("certificates"),
             failure,
             report,
-        };
-        candidates.note_failure(candidates.discard_packing());
-        Ok(candidates)
+        })
     }
 
     pub(crate) fn writes_enabled(&self) -> bool {
