@@ -1,6 +1,6 @@
 use super::{
     fork_workers::{wait_for_coordinator_threads, IndexedReply, ProcessPool, WorkerUsage},
-    record_boundary, recording_mib, Budget, Source, Unit, Words, WorkerLimit,
+    record_boundary, recording_mib, try_on_planner_stack, Budget, Source, Unit, Words, WorkerLimit,
 };
 use crate::pipeline::Candidates;
 use eyre::{ensure, Result};
@@ -63,6 +63,20 @@ fn record_in_coordinator(
     timing
 }
 
+fn record_on_planner_stack(
+    source: &mut Source,
+    units: &[Unit],
+    budget: Budget,
+    candidates: &Candidates,
+    jobs: &[Job],
+) -> Timings {
+    try_on_planner_stack(|| record_in_coordinator(source, units, budget, candidates, jobs))
+        .unwrap_or_else(|error| {
+            eprintln!("cannot start singleton certificate recorder: {error:#}");
+            Timings::default()
+        })
+}
+
 pub(super) fn record(
     source: &mut Source,
     units: &[Unit],
@@ -102,7 +116,7 @@ pub(super) fn record(
     };
     if let Some(reason) = decline {
         limit.report_for("singleton certificate", 0, reason);
-        return record_in_coordinator(source, units, budget, candidates, jobs);
+        return record_on_planner_stack(source, units, budget, candidates, jobs);
     }
 
     let pool = ProcessPool::start("singleton certificate", count, |index| {
@@ -153,7 +167,7 @@ pub(super) fn record(
         }
         Err(error) => {
             eprintln!("cannot start singleton certificate workers: {error:#}");
-            return record_in_coordinator(source, units, budget, candidates, jobs);
+            return record_on_planner_stack(source, units, budget, candidates, jobs);
         }
     }
     timing
