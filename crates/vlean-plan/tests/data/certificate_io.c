@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static pid_t planner;
@@ -15,6 +16,8 @@ static const char *fault;
 static const char *markers;
 static int failed_writer;
 static int packing_published;
+static int staging_seeded;
+static int fallback_checked;
 
 __attribute__((constructor)) static void configure(void) {
     planner = getpid();
@@ -44,6 +47,33 @@ static void wait_for(const char *name) {
     abort();
 }
 
+static void observe_selection_fallback(const char *path) {
+    const char *run = getenv("VLEAN_CERTIFICATE_IO_RUN");
+    const char *name = strrchr(path, '/');
+    if (!run || !markers)
+        abort();
+    if (!name)
+        return;
+    if (!staging_seeded && !strcmp(path, "/proc/meminfo")) {
+        char source[4096], cache[4096], staging[4096];
+        if (snprintf(source, sizeof(source), "%s/packing", markers) >= sizeof(source) ||
+            snprintf(cache, sizeof(cache), "%s/certificates", run) >= sizeof(cache) ||
+            snprintf(staging, sizeof(staging), "%s/packing", cache) >= sizeof(staging))
+            abort();
+        if (mkdir(cache, 0700) || rename(source, staging))
+            abort();
+        staging_seeded = 1;
+        marker("staging-seeded", 1);
+    } else if (staging_seeded && !fallback_checked && !strcmp(name, "/PhaseA.ndjson")) {
+        char staged[4096];
+        if (snprintf(staged, sizeof(staged), "%s/certificates/packing", run) >= sizeof(staged))
+            abort();
+        if (access(staged, F_OK) && errno == ENOENT)
+            marker("staging-cleared-at-reload", 1);
+        fallback_checked = 1;
+    }
+}
+
 int open64(const char *path, int flags, ...) {
     int (*real_open)(const char *, int, ...) = dlsym(RTLD_NEXT, "open64");
     mode_t mode = 0;
@@ -54,6 +84,8 @@ int open64(const char *path, int flags, ...) {
         va_end(args);
     }
     if (fault && planner == getpid()) {
+        if (!strcmp(fault, "selection-fallback"))
+            observe_selection_fallback(path);
         if ((!strcmp(fault, "unmeasured-export") && !strcmp(path, "/proc/self/smaps_rollup")) ||
             (!strcmp(fault, "unreadable-headroom") && packing_published &&
              !strcmp(path, "/proc/meminfo"))) {

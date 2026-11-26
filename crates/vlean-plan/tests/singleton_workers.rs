@@ -344,23 +344,41 @@ fn declined_selection_pool_keeps_serial_certificates() -> Result<()> {
     let run = tmp.0.join("low-memory");
     let flags = ["--strict", "--rows", "65", "--chunk-rows", "45"];
     let baseline = plan(&serial, 1, &flags)?;
-    let mut planner = planner(&run, 4);
-    planner.args(flags);
-    let output = planner_output(
-        Command::new("systemd-run")
-            .args([
-                "--scope",
-                "-q",
-                "-p",
-                "MemoryMax=384M",
-                "-p",
-                "MemorySwapMax=0",
-            ])
-            .env_remove("VLEAN_PLAN_TEST_HEADROOM_MIB")
-            .env("VLEAN_PLAN_WORKERS", "4")
-            .arg(planner.get_program())
-            .args(planner.get_args()),
-    )?;
+    let planner = planner(&run, 4);
+    let shim = certificate_io_fixture(&tmp.0)?;
+    let abandoned = Path::new("packing/0/0/certificate.partial-1");
+    let staging = if shim.is_some() {
+        tmp.0.join(abandoned)
+    } else {
+        run.join("certificates").join(abandoned)
+    };
+    fs::create_dir_all(staging.parent().unwrap())?;
+    fs::write(staging, b"abandoned")?;
+    let mut command = Command::new("systemd-run");
+    command
+        .args([
+            "--scope",
+            "-q",
+            "-p",
+            "MemoryMax=384M",
+            "-p",
+            "MemorySwapMax=0",
+        ])
+        .env_remove("VLEAN_PLAN_TEST_HEADROOM_MIB")
+        .env("VLEAN_PLAN_WORKERS", "4");
+    if let Some(shim) = &shim {
+        command
+            .arg("env")
+            .arg(format!("LD_PRELOAD={}", shim.display()))
+            .arg("VLEAN_CERTIFICATE_IO_FAULT=selection-fallback")
+            .arg(format!("VLEAN_CERTIFICATE_IO_MARKERS={}", tmp.0.display()))
+            .arg(format!("VLEAN_CERTIFICATE_IO_RUN={}", run.display()));
+    }
+    command
+        .arg(planner.get_program())
+        .args(planner.get_args())
+        .args(flags);
+    let output = planner_output(&mut command)?;
     let stderr = std::str::from_utf8(&output.stderr)?;
     ensure!(
         output.status.success()
@@ -382,6 +400,11 @@ fn declined_selection_pool_keeps_serial_certificates() -> Result<()> {
         certificate_bytes(&run, &plan)? == certificate_bytes(&serial, &plan)?,
         "declined selection pool changed certificate bytes"
     );
+    if shim.is_some() {
+        assert!(tmp.0.join("staging-seeded").exists());
+        assert!(tmp.0.join("staging-cleared-at-reload").exists());
+    }
+    assert!(!run.join("certificates").join(abandoned).exists());
     Ok(())
 }
 
