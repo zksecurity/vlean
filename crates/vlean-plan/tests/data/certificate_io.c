@@ -16,6 +16,7 @@ static const char *fault;
 static const char *markers;
 static int failed_writer;
 static int packing_published;
+static int export_opened;
 static int staging_seeded;
 static int fallback_checked;
 
@@ -54,7 +55,9 @@ static void observe_selection_fallback(const char *path) {
         abort();
     if (!name)
         return;
-    if (!staging_seeded && !strcmp(path, "/proc/meminfo")) {
+    // Budget validation reads meminfo before loading the export. Wait for
+    // the selection admission check, which runs after that load.
+    if (!staging_seeded && export_opened && !strcmp(path, "/proc/meminfo")) {
         char source[4096], cache[4096], staging[4096];
         if (snprintf(source, sizeof(source), "%s/packing", markers) >= sizeof(source) ||
             snprintf(cache, sizeof(cache), "%s/certificates", run) >= sizeof(cache) ||
@@ -64,13 +67,16 @@ static void observe_selection_fallback(const char *path) {
             abort();
         staging_seeded = 1;
         marker("staging-seeded", 1);
-    } else if (staging_seeded && !fallback_checked && !strcmp(name, "/PhaseA.ndjson")) {
-        char staged[4096];
-        if (snprintf(staged, sizeof(staged), "%s/certificates/packing", run) >= sizeof(staged))
-            abort();
-        if (access(staged, F_OK) && errno == ENOENT)
-            marker("staging-cleared-at-reload", 1);
-        fallback_checked = 1;
+    } else if (!strcmp(name, "/PhaseA.ndjson")) {
+        export_opened = 1;
+        if (staging_seeded && !fallback_checked) {
+            char staged[4096];
+            if (snprintf(staged, sizeof(staged), "%s/certificates/packing", run) >= sizeof(staged))
+                abort();
+            if (access(staged, F_OK) && errno == ENOENT)
+                marker("staging-cleared-at-reload", 1);
+            fallback_checked = 1;
+        }
     }
 }
 
