@@ -894,7 +894,7 @@ fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     Ok(())
 }
 
-fn honest_packing_workers_keep_nonmonotone_groups() -> Result<()> {
+fn honest_packing_workers_keep_canonical_export_order() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("nonmonotone");
     let serial = tmp.0.join("serial");
