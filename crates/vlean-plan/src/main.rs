@@ -176,7 +176,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
                         "assembly": timings.assembly.as_secs_f64(),
                     },
-                    "certificates": {
+                    "ordinary_certificates": {
                         "kept": timings.certificates.kept,
                         "missing": timings.certificates.missing,
                         "bytes": timings.certificates.bytes,

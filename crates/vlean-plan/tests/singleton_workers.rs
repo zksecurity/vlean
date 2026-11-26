@@ -230,10 +230,10 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
     assert!(!ordinary.is_empty());
     let encoded = certificate_bytes(&run, &plan)?;
     let times = timing(&output.stderr)?;
-    assert_eq!(times["certificates"]["kept"], ordinary.len());
-    assert_eq!(times["certificates"]["missing"], 0);
+    assert_eq!(times["ordinary_certificates"]["kept"], ordinary.len());
+    assert_eq!(times["ordinary_certificates"]["missing"], 0);
     assert_eq!(
-        times["certificates"]["bytes"],
+        times["ordinary_certificates"]["bytes"],
         encoded.iter().map(Vec::len).sum::<usize>()
     );
     let worker = |stage: &str, index: usize| -> Result<serde_json::Value> {
