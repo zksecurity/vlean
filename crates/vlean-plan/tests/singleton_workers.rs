@@ -338,6 +338,59 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
 }
 
 #[test]
+fn declined_selection_pool_keeps_serial_certificates() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let serial = tmp.0.join("serial");
+    let run = tmp.0.join("low-memory");
+    let flags = ["--strict", "--rows", "65", "--chunk-rows", "45"];
+    let baseline = plan(&serial, 1, &flags)?;
+    let abandoned = run.join("certificates/packing/0/0");
+    fs::create_dir_all(&abandoned)?;
+    fs::write(abandoned.join("certificate.partial-1"), b"abandoned")?;
+
+    let mut planner = planner(&run, 4);
+    planner.args(flags);
+    let output = planner_output(
+        Command::new("systemd-run")
+            .args([
+                "--scope",
+                "-q",
+                "-p",
+                "MemoryMax=384M",
+                "-p",
+                "MemorySwapMax=0",
+            ])
+            .env_remove("VLEAN_PLAN_TEST_HEADROOM_MIB")
+            .env("VLEAN_PLAN_WORKERS", "4")
+            .arg(planner.get_program())
+            .args(planner.get_args()),
+    )?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    ensure!(
+        output.status.success()
+            && stderr.contains("selection workers requested 4, using 1: available memory"),
+        "{stderr}"
+    );
+    let timings = timing(&output.stderr)?;
+    assert_eq!(timings["singleton_queue"]["workers"], 0);
+    assert_eq!(timings["packing_chunks"]["workers"], 0);
+    assert_eq!(output.stdout, baseline.stdout);
+    let bytes = fs::read(run.join("plan.json"))?;
+    assert_eq!(bytes, fs::read(serial.join("plan.json"))?);
+    assert_eq!(
+        fs::read(run.join("manifest.json"))?,
+        fs::read(serial.join("manifest.json"))?
+    );
+    let plan: vlean_plan::Plan = serde_json::from_slice(&bytes)?;
+    ensure!(
+        certificate_bytes(&run, &plan)? == certificate_bytes(&serial, &plan)?,
+        "declined selection pool changed certificate bytes"
+    );
+    assert!(!abandoned.exists());
+    Ok(())
+}
+
+#[test]
 #[cfg_attr(
     not(debug_assertions),
     ignore = "worker fault injection requires debug assertions"
