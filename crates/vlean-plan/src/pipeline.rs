@@ -89,12 +89,18 @@ pub(crate) fn publish(
 fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result<T> {
     fs::create_dir_all(dest.parent().unwrap())?;
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let tmp = dest.with_extension(format!(
-        "partial-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let file = File::create_new(&tmp)?;
+    let (tmp, file) = loop {
+        let tmp = dest.with_extension(format!(
+            "partial-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        match File::create_new(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.into()),
+        }
+    };
     let result = (|| {
         let result = write(file)?;
         fs::rename(&tmp, dest)?;
@@ -418,6 +424,9 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
         "kernel" => {
             let certificate_path = path(p, run, "certificate", i)?;
             let ordinary = !p.pieces.contains_key(&i);
+            let k = vlean_circuit::KernelCircuit::new();
+            let e = Engine::new(app_params_with_100_bits_security(24));
+            let (pk, vk) = k.keygen(&e);
             let checked = if ordinary {
                 Some(
                     checked_certificate(p, i, &certificate_path).inspect_err(|_| {
@@ -429,9 +438,6 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
             } else {
                 None
             };
-            let k = vlean_circuit::KernelCircuit::new();
-            let e = Engine::new(app_params_with_100_bits_security(24));
-            let (pk, vk) = k.keygen(&e);
             let (a, b) = boundaries(p, i)?;
             ensure_proof(
                 &dest,
@@ -691,6 +697,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
                 && !plan.pieces.contains_key(&i)
                 && !path(&plan, run, "certificate", i)?.exists()
             {
+                eprintln!("re-recording rejected certificate for batch {i}");
                 job("certificate", i)?;
                 job(stage, i)?;
             } else {

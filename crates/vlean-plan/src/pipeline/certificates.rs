@@ -167,9 +167,9 @@ pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
     for dest in ordinary {
         if let Some(meta) = dest.metadata().ok().filter(fs::Metadata::is_file) {
             timing.kept += 1;
-            timing.bytes += meta.len();
+            timing.bytes = timing.bytes.saturating_add(meta.len());
             if let Ok(check) = open_check(&dest) {
-                timing.writing += check.writing;
+                timing.writing = timing.writing.saturating_add(check.writing);
             }
         } else {
             timing.missing += 1;
