@@ -659,10 +659,8 @@ fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
-    let tmp = TempDir::new()?;
-    let shim = tmp.0.join("certificate_io.so");
+fn certificate_io_fixture(tmp: &Path) -> Result<PathBuf> {
+    let shim = tmp.join("certificate_io.so");
     let compiler = Command::new("cc")
         .args(["-shared", "-fPIC", "-o"])
         .arg(&shim)
@@ -674,6 +672,13 @@ fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
         "certificate I/O fixture: {}",
         String::from_utf8_lossy(&compiler.stderr)
     );
+    Ok(shim)
+}
+
+#[test]
+fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let shim = certificate_io_fixture(&tmp.0)?;
     let flags = ["--strict", "--rows", "65", "--chunk-rows", "45"];
     let serial = tmp.0.join("serial");
     let baseline = plan(&serial, 1, &flags)?;
@@ -734,6 +739,71 @@ fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
             _ => unreachable!(),
         }
     }
+    Ok(())
+}
+
+#[test]
+fn publication_storage_failure_preserves_previous_certificates() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let shim = certificate_io_fixture(&tmp.0)?;
+    let run = tmp.0.join("run");
+    let reference = tmp.0.join("reference");
+    let markers = tmp.0.join("markers");
+    fs::create_dir(&markers)?;
+    let proposed = ["--strict", "--rows", "48"];
+    plan(&reference, 1, &proposed)?;
+    plan(&run, 1, &["--strict", "--rows", "65"])?;
+    let plan_bytes = fs::read(run.join("plan.json"))?;
+    let manifest_bytes = fs::read(run.join("manifest.json"))?;
+    let previous = serde_json::from_slice(&plan_bytes)?;
+    let certificates = certificate_bytes(&run, &previous)?;
+    assert_ne!(plan_bytes, fs::read(reference.join("plan.json"))?);
+    let publish = |fault: &str| {
+        planner_output(
+            planner(&run, 1)
+                .args(proposed)
+                .env("LD_PRELOAD", &shim)
+                .env("VLEAN_CERTIFICATE_IO_FAULT", fault)
+                .env("VLEAN_CERTIFICATE_IO_MARKERS", &markers),
+        )
+    };
+
+    let failed = publish("publication")?;
+    assert!(!failed.status.success());
+    let stderr = std::str::from_utf8(&failed.stderr)?;
+    assert!(
+        stderr.contains("plan publication ran out of storage"),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains("stopped saving planned certificates:"),
+        "{stderr}"
+    );
+    assert_eq!(fs::read(run.join("plan.json"))?, plan_bytes);
+    assert_eq!(fs::read(run.join("manifest.json"))?, manifest_bytes);
+    assert!(certificate_bytes(&run, &previous)? == certificates);
+
+    fs::remove_file(markers.join("publication-failed"))?;
+    let retried = publish("publication-once")?;
+    let stderr = std::str::from_utf8(&retried.stderr)?;
+    ensure!(retried.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("plan publication ran out of storage"),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains("stopped saving planned certificates:"),
+        "{stderr}"
+    );
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(fs::read(run.join(file))?, fs::read(reference.join(file))?);
+    }
+    assert!(
+        timing(&retried.stderr)?["ordinary_certificates"]["missing"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
     Ok(())
 }
 

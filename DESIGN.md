@@ -785,8 +785,9 @@ checks the selection for each batch. It uses file checksums as hints to skip rep
 unchanged certificates. If the shared worker fails, the pipeline retries in per-batch scopes.
 Proof reuse requires verification under the current keys against the planned statement.
 A retained certificate is unchecked while K reuses its proof, and K replays it against the
-planned statement before any proving. If K rejects an ordinary certificate, the pipeline records it again and retries in a fresh scope. Resume
-validates every Link path and every prune witness.
+planned statement before any proving. If K rejects an ordinary certificate, the pipeline
+records it again and retries in a fresh scope. Resume validates every Link path and every
+prune witness.
 
 **Native verifier.** The verifier takes the consumer's selected root, theorem and kernel
 export, the allowed axioms named in that export, the opening and the final proof. It generates
@@ -2511,19 +2512,19 @@ batch membership and order, and the completeness and multiplicity of imports.
 Downstream stages treat the plan and retained certificates as untrusted.
 
 Planning clears interrupted staging under the run lock and keeps the published
-plan’s certificates until replacement. Singleton lookahead
-keeps only boundary measurements. Each packing worker stages certificates by
-chunk and discards a superseded prefix before writing its refill. Workers and
-the coordinator discard staging for rejected groups and jobs. During ordered
-replay the coordinator moves
-accepted certificates to their statement keys. A separate worker pool records
-final ordinary singletons, one in-progress certificate per worker. The serial
-planner records them itself. A failed recording leaves the certificate for
-execution to create.
+plan’s certificates until replacement. Singleton lookahead keeps only boundary
+measurements. Each packing worker stages certificates by chunk and discards a
+superseded prefix before writing its refill. Workers and the coordinator discard
+staging for rejected groups and jobs. During ordered replay the coordinator
+moves accepted certificates to their statement keys. A separate worker pool
+records final ordinary singletons, one in-progress certificate per worker. The
+serial planner records them itself. A failed recording leaves the certificate
+for execution to create.
+
 The first cache failure stops further certificate writes and is reported once.
 If plan publication runs out of space, the coordinator prunes certificates
-unreferenced by the previous plan and retries. Planning and execution prune files unreferenced by the plan,
-including interrupted staging.
+unreferenced by the previous plan and retries. Planning and execution prune
+files unreferenced by the plan, including interrupted staging.
 
 The `plan_timing` event on stderr reports phase wall times, summed worker CPU
 and elapsed time, per-cut and per-chunk time, queue occupancy, and discarded

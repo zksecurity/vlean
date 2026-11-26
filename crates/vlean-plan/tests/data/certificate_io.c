@@ -33,7 +33,7 @@ static int marker(const char *name, int create) {
 }
 
 static void wait_for(const char *name) {
-    for (int i = 0; i < 5000; i++) {
+    for (int i = 0; i < 60000; i++) {
         if (marker(name, 0))
             return;
         usleep(1000);
@@ -43,8 +43,19 @@ static void wait_for(const char *name) {
 
 int rename(const char *source, const char *dest) {
     int (*real_rename)(const char *, const char *) = dlsym(RTLD_NEXT, "rename");
-    if (!fault || !markers || planner == getpid())
+    if (!fault || !markers)
         return real_rename(source, dest);
+    if (planner == getpid()) {
+        size_t length = strlen(dest);
+        if ((!strcmp(fault, "publication") || !strcmp(fault, "publication-once")) &&
+            length >= 10 && !strcmp(dest + length - 10, "/plan.json") &&
+            (!strcmp(fault, "publication") || !marker("publication-failed", 0))) {
+            marker("publication-failed", 1);
+            errno = ENOSPC;
+            return -1;
+        }
+        return real_rename(source, dest);
+    }
     const char *job = strstr(dest, "/certificates/packing/");
     size_t length = strlen(dest);
     if (!job || length < 4 || strcmp(dest + length - 4, ".bin"))
