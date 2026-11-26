@@ -858,11 +858,12 @@ fn check_replay_imports(
     before: &HashSet<Words>,
     staged: Option<(&pipeline::Candidates, &Path)>,
 ) -> Result<()> {
-    let imports_available = imports.iter().all(|core| before.contains(core));
-    #[cfg(test)]
-    let imports_available =
-        imports_available && !(staged.is_some() && REJECT_STAGED_BOUNDARY.replace(false));
-    if imports_available {
+    if imports.iter().all(|core| before.contains(core)) {
+        #[cfg(test)]
+        if let Some((candidates, dir)) = staged.filter(|_| REJECT_STAGED_BOUNDARY.replace(false)) {
+            candidates.note_failure(pipeline::Candidates::discard(dir));
+            return Err(BudgetLimit("injected staged batch budget refusal".into()).into());
+        }
         return Ok(());
     }
     if let Some((candidates, dir)) = staged {
