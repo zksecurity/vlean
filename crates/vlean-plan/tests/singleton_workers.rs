@@ -137,6 +137,7 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
     ];
     for &(name, flags) in cases {
         let mut outputs = Vec::new();
+        let mut certificates = Vec::new();
         for workers in [1, 2, 4] {
             let run = tmp.0.join(format!("{name}-{workers}"));
             let report = run.join("report.json");
@@ -167,6 +168,8 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
                     "whole derivation of idProof exceeded the recording limit of 5 rule rows"
                 ));
             }
+            let decoded = serde_json::from_slice(&plan)?;
+            certificates.push(certificate_bytes(&run, &decoded)?);
             outputs.push([
                 plan,
                 fs::read(run.join("manifest.json"))?,
@@ -175,6 +178,9 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
             ]);
         }
         let serial = &outputs[0];
+        for parallel in &certificates[1..] {
+            assert_eq!(parallel, &certificates[0], "{name}");
+        }
         for (parallel, workers) in outputs[1..].iter().zip([2, 4]) {
             // Use a per-file comparison to identify the first change without
             // printing the raw certificate bytes in a failed assertion.
@@ -190,6 +196,98 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
                 );
             }
         }
+    }
+    Ok(())
+}
+
+fn certificate_bytes(run: &Path, plan: &vlean_plan::Plan) -> Result<Vec<Vec<u8>>> {
+    let certificates = common::ordinary_certificates(run, plan)?;
+    let files = fs::read_dir(run.join("certificates"))?.collect::<io::Result<Vec<_>>>()?;
+    assert_eq!(files.len(), 2 * certificates.len());
+    certificates
+        .into_iter()
+        .map(|(_, path)| Ok(fs::read(path)?))
+        .collect()
+}
+
+#[test]
+fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let base_run = tmp.0.join("base");
+    plan(&base_run, 1, &["--strict", "--first", "2", "--rows", "65"])?;
+    let base = base_run.join("manifest.json");
+    let run = tmp.0.join("extension");
+    let output = plan(
+        &run,
+        4,
+        &["--strict", "--base", base.to_str().unwrap(), "--rows", "12"],
+    )?;
+    let mut plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    let base: vlean_plan::Manifest = serde_json::from_slice(&fs::read(base)?)?;
+    assert_eq!(plan.manifest.before_root, base.after_root);
+    assert!(!plan.pieces.is_empty());
+    let ordinary = common::ordinary_certificates(&run, &plan)?;
+    assert!(!ordinary.is_empty());
+    let encoded = certificate_bytes(&run, &plan)?;
+    let times = timing(&output.stderr)?;
+    assert_eq!(times["certificates"]["kept"], ordinary.len());
+    assert_eq!(times["certificates"]["missing"], 0);
+    assert_eq!(
+        times["certificates"]["bytes"],
+        encoded.iter().map(Vec::len).sum::<usize>()
+    );
+    let worker = |stage: &str, index: usize| -> Result<serde_json::Value> {
+        let output = planner_output(
+            Command::new("systemd-run")
+                .args([
+                    "--scope",
+                    "-q",
+                    "-p",
+                    "MemoryMax=10G",
+                    "-p",
+                    "MemorySwapMax=0",
+                ])
+                .arg(env!("CARGO_BIN_EXE_vlean-plan"))
+                .arg("worker")
+                .arg(fixture())
+                .arg(&run)
+                .arg(stage)
+                .arg(index.to_string()),
+        )?;
+        ensure!(
+            output.status.success(),
+            "{stage} {index}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    for ((index, path), bytes) in ordinary.iter().zip(&encoded) {
+        assert_eq!(worker("certificate", *index)?["created"], false);
+        fs::remove_file(path)?;
+        assert_eq!(worker("certificate", *index)?["created"], true);
+        assert_eq!(fs::read(path)?, *bytes);
+    }
+
+    fs::create_dir(run.join("pieces"))?;
+    let mut pieces = Vec::new();
+    for (&i, piece) in &mut plan.pieces {
+        let path = run.join("pieces").join(format!("{i}.bin"));
+        let mut bytes = Vec::new();
+        piece
+            .certificate
+            .take()
+            .unwrap()
+            .write(&mut bytes, vlean_cert::Format::Bincode)?;
+        fs::write(&path, &bytes)?;
+        pieces.push((path, bytes));
+    }
+    serde_json::to_writer(fs::File::create(run.join("plan.json"))?, &plan)?;
+    assert_eq!(
+        worker("piece-certificates", *plan.pieces.keys().next().unwrap())?["created"],
+        false
+    );
+    for (path, bytes) in pieces {
+        assert_eq!(fs::read(path)?, bytes);
     }
     Ok(())
 }
@@ -228,6 +326,13 @@ fn stopped_or_killed_singleton_worker_retries_serially() -> Result<()> {
         for file in ["plan.json", "manifest.json"] {
             assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
         }
+        let read_plan = |dir: &Path| -> Result<vlean_plan::Plan> {
+            Ok(serde_json::from_slice(&fs::read(dir.join("plan.json"))?)?)
+        };
+        assert_eq!(
+            certificate_bytes(&run, &read_plan(&run)?)?,
+            certificate_bytes(&serial, &read_plan(&serial)?)?
+        );
     }
     Ok(())
 }

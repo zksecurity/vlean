@@ -150,9 +150,8 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/PhaseA.ndjson");
     let records = dir.join("tests/data/phase-a.ndjson");
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dir.join("../../target"));
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    fs::create_dir_all(target)?;
     for fixture in [&input, &records] {
         ensure!(fixture.is_file(), "missing workflow fixture {fixture:?}");
     }
@@ -182,23 +181,69 @@ fn verify_and_resume_phase_a() -> Result<()> {
         "workflow requires permission to start a memory-limited systemd scope: {}",
         String::from_utf8_lossy(&scope.stderr)
     );
-    let run = fresh_run(&target)?;
+    let run = fresh_run(target)?;
     eprintln!("PhaseA workflow artifacts: {}", run.display());
     let cli = |args: &[&Path]| cli(&binary, args);
     let p = Path::new;
-    cli(&[
-        p("plan"),
-        &input,
-        &run,
-        p("--strict"),
-        p("--rows"),
-        p("65"),
-        p("--memory-mib"),
-        p("10240"),
-        p("--coverage"),
-        &records,
-    ])?;
-    cli(&[p("run"), &input, &run])?;
+    let create_plan = |rows: &str| -> Result<Plan> {
+        cli(&[
+            p("plan"),
+            &input,
+            &run,
+            p("--strict"),
+            p("--rows"),
+            p(rows),
+            p("--memory-mib"),
+            p("10240"),
+            p("--coverage"),
+            &records,
+        ])?;
+        Ok(serde_json::from_reader(File::open(run.join("plan.json"))?)?)
+    };
+    let old_plan = create_plan("48")?;
+    let old = common::ordinary_certificates(&run, &old_plan)?;
+    assert_eq!(old.len(), 4);
+    let stale = old
+        .iter()
+        .map(|(_, p)| Ok((p.clone(), fs::read(p)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let plan = create_plan("65")?;
+    let certificates = common::ordinary_certificates(&run, &plan)?;
+    let (stale_path, stale) = stale
+        .into_iter()
+        .find(|(path, _)| !certificates.iter().any(|(_, p)| p == path))
+        .expect("a certificate specific to the earlier budget");
+    assert!(!stale_path.exists());
+    assert!(!stale_path.with_extension("check").exists());
+    let contents = certificates
+        .iter()
+        .map(|(_, p)| Ok(fs::read(p)?))
+        .collect::<Result<Vec<_>>>()?;
+    assert!(certificates.len() >= 3);
+    fs::remove_file(&certificates[0].1)?;
+    fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
+    fs::write(&certificates[2].1, &contents[0])?;
+    let report = cli(&[p("run"), &input, &run])?;
+    let jobs = |report: &str| -> Result<Vec<serde_json::Value>> {
+        Ok(report
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<_, _>>()?)
+    };
+    assert_eq!(
+        jobs(&report)?
+            .into_iter()
+            .filter(|job| job["stage"] == "certificate" && job["created"] == true)
+            .map(|job| job["index"].as_u64().unwrap() as usize)
+            .collect::<Vec<_>>(),
+        certificates[..3]
+            .iter()
+            .map(|(i, _)| *i)
+            .collect::<Vec<_>>()
+    );
+    for ((_, path), bytes) in certificates.iter().zip(&contents) {
+        assert_eq!(fs::read(path)?, *bytes);
+    }
     let m: Manifest = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
     let readproof = || fs::read(run.join("final.proof"));
     assert!(m.batches.len() >= 3);
@@ -239,7 +284,6 @@ fn verify_and_resume_phase_a() -> Result<()> {
     assert_eq!(reject(&policy, &w, &proof), "theorem opening endpoint");
     w.path[0].current_on_right = !w.path[0].current_on_right;
     // The right half is a genuine open J0 proof. Its after root is the published root.
-    let plan: Plan = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
     let right = *plan.nodes.last().unwrap().children.last().unwrap();
     let right_proof = fs::read(run.join(format!("joins/{right}.proof")))?;
     assert_eq!(reject(&policy, &w, &right_proof), "before or after root");
@@ -353,17 +397,30 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let other = other_key(&run, &plan)?;
     assert!(reject(&policy, &w, &other).contains("root STARK"));
     fs::rename(&left_path, run.join("withheld-join.proof"))?;
+    fs::write(&certificates[0].1, &stale)?;
+    let forged = &certificates[1].1;
+    fs::write(forged, &contents[0])?;
+    let check = forged.with_extension("check");
+    let mut hint: serde_json::Value = serde_json::from_reader(File::open(&check)?)?;
+    use sha2::{Digest, Sha256};
+    hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
+    hint["bytes"] = serde_json::json!(contents[0].len());
+    serde_json::to_writer(File::create(check)?, &hint)?;
     let report = cli(&[p("run"), &input, &run])?;
-    let created = report
-        .lines()
-        .map(serde_json::from_str::<serde_json::Value>)
-        .collect::<Result<Vec<_>, _>>()?
+    let created = jobs(&report)?
         .into_iter()
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
-    assert_eq!(created.len(), 1);
-    assert_eq!(created[0]["stage"], "join");
-    assert_eq!(created[0]["index"], left);
+    assert_eq!(created.len(), 3);
+    for (job, (index, _)) in created[..2].iter().zip(&certificates) {
+        assert_eq!(job["stage"], "certificate");
+        assert_eq!(job["index"], *index);
+    }
+    assert_eq!(created[2]["stage"], "join");
+    assert_eq!(created[2]["index"], left);
+    for ((_, path), bytes) in certificates.iter().zip(&contents) {
+        assert_eq!(fs::read(path)?, *bytes);
+    }
     verifier.verify(&export, &policy, &w, &readproof()?, None)?;
     fs::remove_dir_all(&run).wrap_err_with(|| format!("remove completed workflow {run:?}"))?;
     Ok(())

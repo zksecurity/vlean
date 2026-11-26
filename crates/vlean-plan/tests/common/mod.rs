@@ -69,3 +69,30 @@ fn finish_planner(mut child: Child, deadline: Duration) -> Result<Output> {
         })
     })
 }
+
+pub fn ordinary_certificates(
+    run: &std::path::Path,
+    plan: &vlean_plan::Plan,
+) -> Result<Vec<(usize, std::path::PathBuf)>> {
+    use vlean_hash as h;
+
+    plan.batches
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !plan.pieces.contains_key(i))
+        .map(|(i, b)| {
+            let imports = b
+                .imports
+                .iter()
+                .map(|item| h::from_u32s(item.core))
+                .collect::<Vec<_>>();
+            let key = h::to_u32s(&h::compress(
+                &h::import_fold(&imports)?,
+                &h::from_u32s(b.export_tree),
+            ))
+            .map(|x| format!("{x:08x}"))
+            .concat();
+            Ok((i, run.join("certificates").join(format!("{key}.bin"))))
+        })
+        .collect()
+}
