@@ -9,7 +9,7 @@ use p3_field::PrimeCharacteristicRing;
 use std::{
     fs::{self, File},
     io::{BufReader, ErrorKind},
-    os::fd::AsRawFd,
+    os::{fd::AsRawFd, unix::fs::PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -409,7 +409,29 @@ fn verify_and_resume_phase_a() -> Result<()> {
     hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
     hint["bytes"] = serde_json::json!(contents[0].len());
     serde_json::to_writer(File::create(check)?, &hint)?;
-    let report = cli(&[p("run"), &input, &run])?;
+    let scope_shim = run.join("systemd-run");
+    fs::write(
+        &scope_shim,
+        "#!/bin/sh\nfor arg do\n    [ \"$arg\" != certificates ] || kill -KILL \"$$\"\ndone\nexec /usr/bin/systemd-run \"$@\"\n",
+    )?;
+    fs::set_permissions(&scope_shim, fs::Permissions::from_mode(0o700))?;
+    let path = std::env::join_paths(
+        std::iter::once(run.clone()).chain(
+            std::env::var_os("PATH")
+                .iter()
+                .flat_map(std::env::split_paths),
+        ),
+    )?;
+    let output = common::planner_output(
+        Command::new(&binary)
+            .args([p("run"), &input, &run])
+            .env("PATH", path),
+        std::time::Duration::from_secs(600),
+    )?;
+    let diagnostics = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{diagnostics}");
+    assert!(diagnostics.contains("retrying certificates in per-batch scopes"));
+    let report = String::from_utf8(output.stdout)?;
     assert!(!stale_path.exists());
     assert!(!partial.exists());
     let created = jobs(&report)?

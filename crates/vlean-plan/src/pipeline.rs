@@ -366,6 +366,49 @@ fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
     }
 }
 
+fn make_certificate(src: &mut Source, p: &Plan, run: &Path, i: usize, dest: &Path) -> Result<bool> {
+    let batch = &p.batches[i];
+    check_source(src, p, i)?;
+    let ordinary = !p.pieces.contains_key(&i);
+    let cached = ordinary
+        .then(|| certificates::matches_check(dest, p.budget.rows))
+        .flatten();
+    match cached {
+        Some(true) => return Ok(false),
+        None => {
+            if let Ok(cert) = checked_certificate(p, i, dest) {
+                if ordinary {
+                    note_certificate_check(certificates::remember(dest, &cert));
+                }
+                return Ok(false);
+            }
+        }
+        Some(false) => {}
+    }
+    let cert = if let Some(piece) = p.pieces.get(&i) {
+        match &piece.certificate {
+            Some(c) => c.clone(),
+            None => read_cert(&run.join("pieces").join(format!("{i}.bin")))?,
+        }
+    } else {
+        src.emit(&batch.indices, p.budget.recording_limit())?
+    };
+    check_cert(p, i, &cert)?;
+    if ordinary {
+        certificates::write(dest, &cert)?;
+    } else {
+        publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+    }
+    Ok(true)
+}
+
+fn uses_plan_memory(stage: &str) -> bool {
+    matches!(
+        stage,
+        "kernel" | "certificate" | "certificates" | "piece-certificates"
+    )
+}
+
 fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let plan = load(run)?;
     let p = &plan;
@@ -387,39 +430,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     match stage {
         "certificate" => {
             let mut src = Source::new(input)?;
-            let batch = &p.batches[i];
-            check_source(&src, p, i)?;
-            let ordinary = !p.pieces.contains_key(&i);
-            let cached = ordinary
-                .then(|| certificates::matches_check(&dest, p.budget.rows))
-                .flatten();
-            match cached {
-                Some(true) => return Ok(false),
-                None => {
-                    if let Ok(cert) = checked_certificate(p, i, &dest) {
-                        if ordinary {
-                            note_certificate_check(certificates::remember(&dest, &cert));
-                        }
-                        return Ok(false);
-                    }
-                }
-                Some(false) => {}
-            }
-            let cert = if let Some(piece) = p.pieces.get(&i) {
-                match &piece.certificate {
-                    Some(c) => c.clone(),
-                    None => read_cert(&run.join("pieces").join(format!("{i}.bin")))?,
-                }
-            } else {
-                src.emit(&batch.indices, p.budget.recording_limit())?
-            };
-            check_cert(p, i, &cert)?;
-            if ordinary {
-                certificates::write(&dest, &cert)?;
-            } else {
-                publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
-            }
-            Ok(true)
+            make_certificate(&mut src, p, run, i, &dest)
         }
         "kernel" => {
             let certificate_path = path(p, run, "certificate", i)?;
@@ -637,6 +648,24 @@ fn validate_plan(plan: &Plan) -> Result<()> {
     }
     Ok(())
 }
+// A shared worker can publish a prefix before failing. Per-batch scopes
+// can reuse that prefix and record any missing or rejected certificates.
+fn ordinary_certificates(
+    count: usize,
+    mut job: impl FnMut(&str, usize) -> Result<()>,
+) -> Result<()> {
+    if count > 1 {
+        match job("certificates", 0) {
+            Ok(()) => return Ok(()),
+            Err(error) => eprintln!("retrying certificates in per-batch scopes after {error:#}"),
+        }
+    }
+    for i in 0..count {
+        job("certificate", i)?;
+    }
+    Ok(())
+}
+
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
@@ -656,7 +685,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
                 "-p",
                 &format!(
                     "MemoryMax={}M",
-                    if matches!(kind, "kernel" | "certificate" | "piece-certificates") {
+                    if uses_plan_memory(kind) {
                         plan.budget.memory_mib
                     } else {
                         10240
@@ -672,7 +701,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(kind)
             .arg(i.to_string())
             .status()?;
-        if !status.success() && matches!(kind, "kernel" | "certificate" | "piece-certificates") {
+        if !status.success() && uses_plan_memory(kind) {
             eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
         }
         ensure!(
@@ -686,8 +715,12 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
         job("piece-certificates", first)?;
     }
-    for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
-        job("certificate", i)?;
+    if plan.pieces.is_empty() {
+        ordinary_certificates(plan.batches.len(), job)?;
+    } else {
+        for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
+            job("certificate", i)?;
+        }
     }
     for stage in ["kernel", "link"] {
         for i in 0..plan.batches.len() {
@@ -722,7 +755,7 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
     let limit = fs::read_to_string(dir.join("memory.max"))?;
     ensure!(
         limit.trim().parse::<u64>().is_ok_and(|n| n
-            <= if matches!(stage, "kernel" | "certificate" | "piece-certificates") {
+            <= if uses_plan_memory(stage) {
                 load(run).map_or(0, |p| p.budget.memory_mib.saturating_mul(1 << 20))
             } else {
                 10 << 30
@@ -730,15 +763,37 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
             && fs::read_to_string(dir.join("memory.swap.max"))?.trim() == "0",
         "proof worker requires a swap-free scope within the stage budget"
     );
-    let start = Instant::now();
-    let created = worker(input, run, stage, i)?;
-    let peak = fs::read_to_string(dir.join("memory.peak"))?
-        .trim()
-        .parse::<u64>()?;
-    println!(
-        "{}",
-        serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})
-    );
+    let mut start = Instant::now();
+    let mut report = |stage: &str, i: usize, created: bool| -> Result<()> {
+        let peak = fs::read_to_string(dir.join("memory.peak"))?
+            .trim()
+            .parse::<u64>()?;
+        println!(
+            "{}",
+            serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})
+        );
+        start = Instant::now();
+        Ok(())
+    };
+    if stage == "certificates" {
+        let plan = load(run)?;
+        ensure!(
+            plan.pieces.is_empty(),
+            "expected ordinary certificate batches"
+        );
+        let mut source = Source::new(input)?;
+        report("certificate_source", 0, false)?;
+        for j in 0..plan.batches.len() {
+            let dest = path(&plan, run, "certificate", j)?;
+            let created =
+                make_certificate(&mut source, &plan, run, j, &dest).wrap_err_with(|| {
+                    format!("certificate batch {j}, units {:?}", plan.batches[j].units)
+                })?;
+            report("certificate", j, created)?;
+        }
+    } else {
+        report(stage, i, worker(input, run, stage, i)?)?;
+    }
     Ok(())
 }
 
