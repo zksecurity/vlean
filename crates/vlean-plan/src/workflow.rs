@@ -354,7 +354,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     }
     let original_input = input;
     let input = snapshot.as_path();
-    let scopes = pipeline::Scopes::new(&exe, input, work, &lock, true)?;
+    let scopes = pipeline::Scopes::new(&exe, input, work, &lock)?;
     let records = work.join("records.ndjson");
     let record_stamp = work.join("record.sha256");
     let recorded = checksum(&records).ok();

@@ -78,9 +78,6 @@ pub fn run() -> Result<()> {
             )
         }?
     } else {
-        if limit.requested > 1 {
-            limit.report(1, "insufficient main-thread stack for the fork supervisor");
-        }
         std::thread::Builder::new()
             .stack_size(128 << 20)
             .spawn(move || {

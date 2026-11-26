@@ -688,8 +688,8 @@ mod tests {
         assert_eq!(certs.kept, 5);
         assert_eq!(certs.missing, 0);
         assert_eq!(fs::read_dir(run.join("certificates"))?.count(), 10);
-        // Replacing a refill prefix and discarding the rejected packed
-        // certificate both happen before recording its replacements.
+        // The refill removes its prefix before writing, and the injected
+        // budget refusal removes the staged certificate before bisection.
         assert_eq!(counts, [1, 1, 2, 2, 3, 4, 5]);
         fs::remove_dir_all(run)?;
         Ok(())

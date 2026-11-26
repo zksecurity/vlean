@@ -495,7 +495,7 @@ pub fn aggregate(
             .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
     }
     let executable = format!("/proc/{}/exe", std::process::id());
-    crate::pipeline::Scopes::new(Path::new(&executable), first, &run, &lock, true)?.launch(
+    crate::pipeline::Scopes::new(Path::new(&executable), first, &run, &lock)?.launch(
         "aggregate",
         0,
         10240,

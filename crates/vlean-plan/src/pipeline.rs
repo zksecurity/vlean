@@ -839,17 +839,6 @@ fn request_huge_pages(
         }
 }
 
-pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
-    let lock = lock_run(run)?;
-    let plan = load(run)?;
-    validate_plan(&plan)?;
-    // Repair a manifest write interrupted after the plan was published.
-    publish(&run.join("manifest.json"), |w| {
-        Ok(serde_json::to_writer(w, &plan.manifest)?)
-    })?;
-    Scopes::new(bin, input, run, &lock, false)?.execute()
-}
-
 /// Only trace construction, proving and native K proof verification can raise this.
 #[derive(Debug)]
 pub struct KernelFailure(pub usize);
@@ -917,7 +906,6 @@ pub(crate) struct Scopes<'a> {
     input: &'a Path,
     run: &'a Path,
     lock: &'a File,
-    diagnostics: bool,
     slice: Option<(String, u64)>,
 }
 
@@ -927,14 +915,12 @@ impl<'a> Scopes<'a> {
         input: &'a Path,
         run: &'a Path,
         lock: &'a File,
-        diagnostics: bool,
     ) -> Result<Self> {
         Ok(Self {
             bin,
             input,
             run,
             lock,
-            diagnostics,
             slice: worker_slice()?,
         })
     }
@@ -986,11 +972,7 @@ impl<'a> Scopes<'a> {
             .arg(self.run)
             .arg(kind)
             .arg(i.to_string())
-            .stdout(if self.diagnostics {
-                std::process::Stdio::from(std::io::stderr())
-            } else {
-                std::process::Stdio::inherit()
-            });
+            .stdout(std::process::Stdio::from(std::io::stderr()));
         let (status, diagnostic) = if matches!(kind, "kernel" | "record") {
             let mut child = cmd
                 .stderr(std::process::Stdio::piped())
