@@ -577,6 +577,10 @@ pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<()> {
 }
 fn validate_plan(plan: &Plan) -> Result<()> {
     plan.budget.validate()?;
+    ensure!(
+        plan.chunk_rows != Some(0),
+        "invalid packing chunk row limit"
+    );
     let final_node = plan
         .nodes
         .last()
@@ -820,6 +824,10 @@ impl<'a> Scopes<'a> {
         threads: Option<usize>,
     ) -> Result<()> {
         let mut cmd = Command::new("systemd-run");
+        if matches!(kind, "plan" | "recover-plan") && scope_oom_policy_available() {
+            // A child killed by the cgroup must leave its supervisor alive to retry.
+            cmd.args(["-p", "OOMPolicy=continue"]);
+        }
         if request_huge_pages(
             kind,
             batch_mib,
@@ -1012,6 +1020,27 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
         report(stage, i, worker(input, run, stage, i)?)?;
     }
     Ok(())
+}
+
+fn scope_oom_policy_available() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        // Earlier systemd versions did not apply an OOM policy to scopes.
+        Command::new("systemd-run")
+            .arg("--version")
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| {
+                std::str::from_utf8(&output.stdout)
+                    .ok()?
+                    .split_ascii_whitespace()
+                    .nth(1)?
+                    .parse::<u32>()
+                    .ok()
+            })
+            .is_some_and(|version| version >= 253)
+    })
 }
 
 #[cfg(test)]

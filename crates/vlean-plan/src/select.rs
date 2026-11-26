@@ -3,14 +3,24 @@ use eyre::{eyre, WrapErr};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
-    io::{BufRead, BufReader},
+    io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 use vlean_import::Import;
 use vlean_trace::{
     certificate::{self, Boundary},
     env::{self, ConstInfo, Declaration, Env},
 };
+
+mod cut_jobs;
+pub use cut_jobs::{CutQueueStats, CutTiming};
+mod fork_workers;
+mod packing_chunks;
+pub use packing_chunks::PackingChunkTiming;
+mod singleton_workers;
+pub use singleton_workers::SingletonQueueStats;
+use singleton_workers::{recording_mib, CutReply, SingletonWorkers, WorkerFailure};
 
 #[derive(Debug)]
 pub(crate) struct BudgetLimit(pub(crate) String);
@@ -25,10 +35,49 @@ fn declaration_refusal(error: &eyre::Report) -> bool {
     // Recording already checked this declaration. Only identified unsupported
     // rules may fail again during emission; an emitter invariant aborts the run.
     error.is::<BudgetLimit>()
+        || error.is::<UncoveredDeclaration>()
         || error
             .downcast_ref::<vlean_trace::tc::KernelError>()
             .is_some_and(|e| e.refusal().uncovered())
 }
+
+// Preserve the serial distinction between expected refusals and internal errors
+// across the worker wire. Other failures use the transport's serial retry path.
+#[derive(Deserialize, Serialize)]
+enum WorkerRefusal {
+    Budget(String),
+    Uncovered(String),
+}
+
+impl WorkerRefusal {
+    fn from_report(error: eyre::Report) -> Result<Self> {
+        if error.is::<BudgetLimit>() {
+            Ok(Self::Budget(format!("{error:#}")))
+        } else if declaration_refusal(&error) {
+            Ok(Self::Uncovered(format!("{error:#}")))
+        } else {
+            Err(error)
+        }
+    }
+
+    fn into_report(self) -> eyre::Report {
+        match self {
+            Self::Budget(message) => BudgetLimit(message).into(),
+            Self::Uncovered(message) => UncoveredDeclaration(message).into(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct UncoveredDeclaration(String);
+
+impl std::fmt::Display for UncoveredDeclaration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for UncoveredDeclaration {}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
@@ -93,7 +142,7 @@ impl Budget {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
 struct Work {
     rows: u64,
     expressions: u64,
@@ -216,6 +265,23 @@ struct Unit {
     work: Work,
     reason: Option<String>,
 }
+const PLANNER_STACK: usize = 128 << 20;
+
+fn on_planner_stack<T: Send>(run: impl FnOnce() -> Result<T> + Send) -> Result<T> {
+    try_on_planner_stack(run)
+        .unwrap_or_else(|error| panic!("cannot start planner stack thread: {error}"))
+}
+
+fn try_on_planner_stack<T: Send>(run: impl FnOnce() -> T + Send) -> io::Result<T> {
+    std::thread::scope(|scope| {
+        Ok(std::thread::Builder::new()
+            .stack_size(PLANNER_STACK)
+            .spawn_scoped(scope, run)?
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    })
+}
+
 pub(crate) struct Source {
     present: HashSet<Words>,
     cores: Vec<Words>,
@@ -225,6 +291,8 @@ pub(crate) struct Source {
     decls: Vec<Declaration>,
     boundary: Boundary,
     costs: Option<crate::cut::KernelCosts>,
+    cost_model_setup: Duration,
+    prefix_time: Duration,
 }
 impl Source {
     #[cfg(test)]
@@ -264,13 +332,23 @@ impl Source {
             decls,
             boundary,
             costs: None,
+            cost_model_setup: Duration::ZERO,
+            prefix_time: Duration::ZERO,
         })
     }
     // A small rule/store count can still generate a large structural trace.
-    fn costs(&mut self) -> &crate::cut::KernelCosts {
-        self.costs.get_or_insert_with(crate::cut::KernelCosts::new)
+    fn costs(&mut self, phase: &mut PhaseTimer) -> &crate::cut::KernelCosts {
+        self.costs.get_or_insert_with(|| {
+            phase.exclude(|| {
+                let start = Instant::now();
+                let costs = crate::cut::KernelCosts::new();
+                self.cost_model_setup += start.elapsed();
+                costs
+            })
+        })
     }
     fn prefix(&mut self, index: usize) {
+        let start = Instant::now();
         if self.next > index {
             self.env.consts.clear();
             self.env.quot_initialized = false;
@@ -282,6 +360,7 @@ impl Source {
             }
         }
         self.next = index;
+        self.prefix_time += start.elapsed();
     }
     /// K permits a subset of its admissions as exports. A planned unit
     /// always publishes all its public members, including auxiliary recursors.
@@ -335,6 +414,18 @@ impl Source {
     }
 
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
+        // Keep the recorder entry frame identical across planner callers.
+        // Emission is serial: it must not borrow the caller's Rayon pool
+        // while the caller is joining this thread.
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows))
+    }
+
+    #[inline(never)]
+    fn emit_on_stack(
+        &mut self,
+        indices: &[usize],
+        max_rows: u64,
+    ) -> Result<vlean_cert::Certificate> {
         let last = *indices.iter().max().ok_or_eyre("empty admission batch")?;
         ensure!(last < self.decls.len(), "unit index outside export");
         ensure!(
@@ -579,7 +670,15 @@ fn pack(
     selected: &[usize],
     budget: Budget,
     mut measure: Option<&mut GroupProbe<'_>>,
+    mut diagnostics: Option<&mut Vec<String>>,
 ) -> Result<Vec<Vec<usize>>> {
+    let mut report = |message: String| {
+        if let Some(log) = diagnostics.as_mut() {
+            log.push(message);
+        } else {
+            eprintln!("{message}");
+        }
+    };
     let providers: HashMap<_, _> = selected
         .iter()
         .flat_map(|&i| units[i].cores.iter().map(move |&c| (c, i)))
@@ -660,14 +759,17 @@ fn pack(
                         } else {
                             confirmed + (batch.len() - confirmed) / 2
                         };
-                        eprintln!("rejected packed trial of {} units: {error:#}", batch.len());
+                        report(format!(
+                            "rejected packed trial of {} units: {error:#}",
+                            batch.len()
+                        ));
                         if shorter > split {
                             match probe(&batch[..shorter], confirmed) {
                                 Ok(_) => split = shorter,
                                 Err(err) if !declaration_refusal(&err) => return Err(err),
-                                Err(err) => {
-                                    eprintln!("rejected shorter trial of {shorter} units: {err:#}")
-                                }
+                                Err(err) => report(format!(
+                                    "rejected shorter trial of {shorter} units: {err:#}"
+                                )),
                             }
                         }
                         let tail = batch.split_off(split);
@@ -751,7 +853,18 @@ fn checked_boundary(
     units: &[Unit],
     group: &[usize],
     budget: Budget,
+    phase: &mut PhaseTimer,
 ) -> Result<MeasuredBoundary> {
+    Ok(measure_boundary(source, units, group, budget, phase)?.0)
+}
+
+fn measure_boundary(
+    source: &mut Source,
+    units: &[Unit],
+    group: &[usize],
+    budget: Budget,
+    phase: &mut PhaseTimer,
+) -> Result<(MeasuredBoundary, u64)> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
     let checked = vlean_refcheck::check(&cert)?;
@@ -770,8 +883,9 @@ fn checked_boundary(
         ))
         .into());
     }
-    budget.check_padded(source.costs().measure(&cert)?.padded_cells)?;
-    Ok((checked.imports.iter().map(core).collect(), work))
+    let padded = source.costs(phase).measure(&cert)?.padded_cells;
+    budget.check_padded(padded)?;
+    Ok(((checked.imports.iter().map(core).collect(), work), padded))
 }
 
 pub fn plan(
@@ -786,6 +900,8 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
+    /// Cumulative singleton rows per chunk. Zero keeps each range between oversized units intact.
+    pub chunk_rows: Option<u64>,
     /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
     pub isolated: HashSet<usize>,
@@ -803,7 +919,271 @@ pub fn plan_selected(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<Plan> {
-    select(input, records, budget, mode, base, selection, false)
+    Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
+}
+
+/// Wall-clock phase timings and summed worker time for in-memory planning.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct PlanTimings {
+    /// Loading the export and building unit metadata.
+    pub export_load: Duration,
+    /// Wall time spent recording singletons, including dispatch and collection.
+    pub singleton_recording: Duration,
+    /// Sum of child recording durations, including speculative attempts.
+    pub singleton_worker_recording: Duration,
+    pub singleton_queue: SingletonQueueStats,
+    /// Preparing the export for copy-on-write and starting worker processes.
+    pub singleton_worker_startup: Duration,
+    /// Initializing the kernel trace cost model.
+    pub cost_model_setup: Duration,
+    /// Greedy packing, including speculative probes and ordered batch replay.
+    pub packing: Duration,
+    pub ordered_replay: Duration,
+    pub replay_rerecordings: usize,
+    pub packing_chunks: Vec<PackingChunkTiming>,
+    pub packing_workers: usize,
+    /// Chunks completed by the coordinator after falling back from the packing pool.
+    #[serde(default)]
+    pub packing_coordinator_retries: usize,
+    /// Coordinator wall time checking, waiting for, or running cuts.
+    pub oversized_cuts: Duration,
+    #[serde(default)]
+    pub cut_queue: CutQueueStats,
+    /// Assembling the tree and openings and refining the plan with cut pieces.
+    pub assembly: Duration,
+}
+
+impl PlanTimings {
+    pub fn report_to_stderr(&self, save_elapsed: Duration) {
+        let assembly = self.assembly + save_elapsed;
+        let queue = &self.singleton_queue;
+        let cuts = &self.cut_queue;
+        eprintln!(
+            "{}",
+            serde_json::json!({
+                "event": "plan_timing",
+                "seconds": {
+                    "export_load": self.export_load.as_secs_f64(),
+                    "singleton_recording": self.singleton_recording.as_secs_f64(),
+                    "singleton_worker_startup": self.singleton_worker_startup.as_secs_f64(),
+                    "cost_model_setup": self.cost_model_setup.as_secs_f64(),
+                    "packing": self.packing.as_secs_f64(),
+                    "oversized_cuts": self.oversized_cuts.as_secs_f64(),
+                    "assembly": assembly.as_secs_f64(),
+                },
+                "worker_seconds": {
+                    "singleton_recording": queue.usage.cpu.as_secs_f64(),
+                    "oversized_cuts": cuts.usage.cpu.as_secs_f64(),
+                },
+                "worker_elapsed_seconds": {
+                    "singleton_recording": self.singleton_worker_recording.as_secs_f64(),
+                    "oversized_cuts": cuts.recording.as_secs_f64(),
+                },
+                "packing_chunks": {
+                    "workers": self.packing_workers,
+                    "coordinator_retries": self.packing_coordinator_retries,
+                    "ordered_replay_seconds": self.ordered_replay.as_secs_f64(),
+                    "chunks": self.packing_chunks.iter().map(|chunk| serde_json::json!({
+                        "units": chunk.units,
+                        "singleton_rows": chunk.singleton_rows,
+                        "pre_replay_batches": chunk.batches,
+                        "seconds": chunk.elapsed.as_secs_f64(),
+                    })).collect::<Vec<_>>(),
+                    "replay_rerecordings": self.replay_rerecordings,
+                },
+                "oversized_cut_queue": {
+                    "dispatched": cuts.dispatched,
+                    "distant_dispatched": cuts.distant_dispatched,
+                    "used": cuts.used,
+                    "discarded": cuts.discarded,
+                    "discarded_faults": cuts.discarded_faults,
+                    "cancelled": cuts.cancelled,
+                    "max_in_flight": cuts.max_in_flight,
+                    "serial_retries": cuts.serial_retries,
+                    "busy_seconds": cuts.busy.as_secs_f64(),
+                    "cuts": cuts.cuts.iter().map(|cut| serde_json::json!({
+                        "unit": cut.unit,
+                        "seconds": cut.elapsed.as_secs_f64(),
+                        "worker": cut.worker,
+                        "terminal_used": cut.used,
+                    })).collect::<Vec<_>>(),
+                },
+                "singleton_queue": {
+                    "workers": queue.workers,
+                    "dispatched": queue.dispatched,
+                    "collected": queue.collected,
+                    "used": queue.used,
+                    "discarded": queue.discarded,
+                    "discarded_faults": queue.discarded_faults,
+                    "cancelled": queue.cancelled,
+                    "max_in_flight": queue.max_in_flight,
+                    "coordinator_recordings": queue.coordinator_recordings,
+                    "serial_retries": queue.serial_retries,
+                    "busy_seconds": queue.busy.as_secs_f64(),
+                    "wall_seconds": queue.wall.as_secs_f64(),
+                    "lookahead_idle_seconds": queue.lookahead_idle.as_secs_f64(),
+                    "prefix_seconds": queue.prefix_time.as_secs_f64(),
+                    "minor_faults": queue.usage.minor_faults,
+                    "major_faults": queue.usage.major_faults,
+                },
+            })
+        );
+    }
+}
+
+pub fn plan_selected_timed(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+) -> Result<(Plan, PlanTimings)> {
+    select(
+        input,
+        records,
+        budget,
+        mode,
+        base,
+        selection,
+        Planning::Serial,
+    )
+}
+
+#[derive(Debug)]
+struct NoSelectionWorkers;
+
+impl std::fmt::Display for NoSelectionWorkers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no selection pool started")
+    }
+}
+
+impl std::error::Error for NoSelectionWorkers {}
+
+/// Plan with copy-on-write recording, cut and packing workers.
+///
+/// # Safety
+///
+/// The caller must own the process and keep it single-threaded until workers
+/// have forked.
+pub unsafe fn plan_selected_forked(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: WorkerLimit,
+) -> Result<(Plan, PlanTimings)> {
+    let serial =
+        || on_planner_stack(|| plan_selected_timed(input, records, budget, mode, base, selection));
+    let planned = select(
+        input,
+        records,
+        budget,
+        mode,
+        base,
+        selection,
+        Planning::Fork(workers),
+    );
+    if let Err(error) = &planned {
+        if error.is::<NoSelectionWorkers>() {
+            return serial();
+        }
+        if let Some(failure) = error.downcast_ref::<WorkerFailure>() {
+            workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
+            let (plan, mut timings) = serial()?;
+            timings.singleton_queue = failure.1;
+            timings.singleton_queue.serial_retries = 1;
+            timings.singleton_worker_recording = failure.1.recording;
+            let mut interrupted_cuts = failure.2.clone();
+            interrupted_cuts.cuts.append(&mut timings.cut_queue.cuts);
+            timings.cut_queue = interrupted_cuts;
+            timings.cut_queue.cuts.sort_by_key(|cut| cut.unit);
+            return Ok((plan, timings));
+        }
+    }
+    planned
+}
+
+#[derive(Clone, Copy)]
+pub struct WorkerLimit {
+    pub requested: usize,
+}
+
+impl WorkerLimit {
+    /// Read the scoped planning worker's requested parallelism.
+    pub fn from_env() -> Result<Self> {
+        let requested = match std::env::var("VLEAN_PLAN_WORKERS") {
+            Ok(value) => value
+                .parse::<std::num::NonZeroUsize>()
+                .map_err(|_| eyre!("VLEAN_PLAN_WORKERS must be a positive integer"))?
+                .get(),
+            Err(std::env::VarError::NotPresent) => {
+                std::thread::available_parallelism().map_or(1, |count| count.get())
+            }
+            Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
+        };
+        Ok(Self { requested })
+    }
+
+    /// The fork supervisor itself needs room for stack frames outside recording.
+    pub fn supervisor_stack_is_usable(self) -> bool {
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        let usable = (unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut limit) }) == 0
+            && limit.rlim_cur >= 1 << 20;
+        if !usable {
+            self.report(1, "insufficient main-thread stack for the fork supervisor");
+        }
+        usable
+    }
+
+    fn bounded_count(self, jobs: usize, reserve: Option<u64>, job_reason: &str) -> (usize, String) {
+        let count = jobs.min(self.requested);
+        if count <= 1 {
+            return (count, job_reason.into());
+        }
+        let Some(reserve) = reserve else {
+            return (1, "cannot measure private export memory".into());
+        };
+        match fork_workers::memory_headroom_mib() {
+            Ok(headroom) => {
+                let slots = (headroom / reserve) as usize;
+                if slots < count {
+                    (
+                        slots,
+                        format!("available memory ({reserve} MiB per worker)"),
+                    )
+                } else {
+                    (count, job_reason.into())
+                }
+            }
+            Err(error) => (1, format!("cannot read memory headroom: {error}")),
+        }
+    }
+
+    pub fn report(self, used: usize, reason: &str) {
+        self.report_for("selection", used, reason);
+    }
+
+    pub(crate) fn report_for(self, phase: &str, used: usize, reason: &str) {
+        let _ = writeln!(
+            io::stderr().lock(),
+            "{phase} workers requested {}, using {used}: {reason}",
+            self.requested
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Planning {
+    Estimate,
+    Serial,
+    Fork(WorkerLimit),
 }
 
 /// Only statistics leave estimate mode. No certificate or executable plan is published.
@@ -815,7 +1195,15 @@ pub fn estimate(
     base: Option<&Manifest>,
     selection: &Selection,
 ) -> Result<serde_json::Value> {
-    let plan = select(input, records, budget, mode, base, selection, true)?;
+    let (plan, _) = select(
+        input,
+        records,
+        budget,
+        mode,
+        base,
+        selection,
+        Planning::Estimate,
+    )?;
     let mut estimate = estimate_plan(&plan)?;
     estimate["estimates"]["batch_work"] = "sum of singleton records".into();
     Ok(estimate)
@@ -863,6 +1251,55 @@ pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     Ok(serde_json::json!({"estimates":stats}))
 }
 
+struct PhaseTimer {
+    start: Instant,
+    elapsed: Duration,
+}
+
+impl PhaseTimer {
+    fn start() -> Self {
+        Self {
+            start: Instant::now(),
+            elapsed: Duration::ZERO,
+        }
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.elapsed + self.start.elapsed()
+    }
+
+    fn exclude<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        self.elapsed = self.elapsed();
+        let result = f();
+        self.start = Instant::now();
+        result
+    }
+}
+
+fn measure_elapsed<T>(elapsed: &mut Duration, f: impl FnOnce(&mut PhaseTimer) -> T) -> T {
+    let mut timer = PhaseTimer::start();
+    let result = f(&mut timer);
+    *elapsed += timer.elapsed();
+    result
+}
+
+fn measure_elapsed_cut<T>(
+    phase: &mut PhaseTimer,
+    unit: usize,
+    timings: &mut Vec<CutTiming>,
+    run: impl FnOnce(&mut PhaseTimer) -> T,
+) -> T {
+    let start = phase.elapsed();
+    let result = run(phase);
+    timings.push(CutTiming {
+        unit,
+        elapsed: phase.elapsed().saturating_sub(start),
+        worker: false,
+        used: true,
+    });
+    result
+}
+
 fn select(
     input: &Path,
     records: &Coverage,
@@ -870,10 +1307,18 @@ fn select(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    estimate_only: bool,
-) -> Result<Plan> {
+    planning: Planning,
+) -> Result<(Plan, PlanTimings)> {
     budget.validate()?;
-    let mut source = (!estimate_only).then(|| Source::new(input)).transpose()?;
+    let load_start = Instant::now();
+    let private_before = matches!(planning, Planning::Fork(_))
+        .then(|| fork_workers::private_memory_mib().ok())
+        .flatten();
+    let mut source = match planning {
+        Planning::Fork(_) => Some(on_planner_stack(|| Source::new(input))?),
+        Planning::Serial => Some(Source::new(input)?),
+        Planning::Estimate => None,
+    };
     let mut units = match &source {
         Some(s) => {
             let groups = s
@@ -885,6 +1330,15 @@ fn select(
         }
         None => estimate_units(input, records, budget)?,
     };
+    let export_private_mib = private_before.and_then(|before| {
+        fork_workers::private_memory_mib()
+            .ok()
+            .map(|after| after.saturating_sub(before))
+    });
+    let export_load = load_start.elapsed();
+    let mut singleton_recording = Duration::ZERO;
+    let mut oversized_cuts = Duration::ZERO;
+    let mut inline_cuts = Vec::new();
     let names: HashSet<_> = units
         .iter()
         .flat_map(|u| u.entries.iter().map(|e| &e.name))
@@ -950,259 +1404,358 @@ fn select(
     let mut selected = Vec::new();
     let mut singletons = HashMap::new();
     let mut splits = std::collections::BTreeMap::new();
-    // Select on the original export prefix. Its dependencies are earlier Lean
-    // declarations; single-unit replay exposes the additional kernel imports.
-    for i in 0..units.len() {
-        let u = &units[i];
-        if u.cores.iter().all(|c| basecores.contains(c)) {
-            inventory.skipped.push(u.entries[0].name.clone());
-            continue;
-        }
-        let outside = selection.first.is_some_and(|n| selected.len() >= n)
-            || (!selection.names.is_empty()
-                && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
-        let may_split = source
-            .as_ref()
-            .is_some_and(|s| matches!(s.decls[u.index], Declaration::Simple(_)));
-        let mut reason = u
-            .reason
-            .clone()
-            .filter(|r| {
-                !(may_split
-                    && (r.starts_with("row budget exceeded")
-                        || r.starts_with("memory budget exceeded")
-                        || (selection.record_rows.is_some() && r == "resource-limit")))
-            })
-            .or_else(|| {
-                selection
-                    .failed
-                    .get(&u.index)
-                    .map(|reason| format!("reproducible singleton K proof failure: {reason}"))
-            })
-            .or_else(|| outside.then(|| "outside selection".into()))
-            .or_else(|| {
-                (mode == Mode::Strict)
-                    .then(|| missing_dependency(&u.deps, &available))
-                    .flatten()
-            });
-        if reason.is_none() {
-            if let Some(src) = &mut source {
-                let measured = checked_boundary(src, &units, &[i], budget).or_else(|err| {
-                    if !may_split
-                        || !err.is::<BudgetLimit>()
-                    {
-                        return Err(err);
-                    }
-                    let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
-                    let cert = src.emit(&[u.index], limit).map_err(|e| {
-                        if e.is::<BudgetLimit>() {
-                            BudgetLimit(format!("whole derivation of {} exceeded the recording limit of {limit} rule rows before cutting", u.entries[0].name)).into()
-                        } else {
-                            e
-                        }
-                    })?;
-                    let checked = vlean_refcheck::check(&cert)?;
-                    src.check_exports(&[u.index], checked.exports.iter().map(core))?;
-                    let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
-                    if imports.iter().all(|k| available.contains(k)) {
-                        let pieces = crate::cut::split(
-                            &cert,
-                            budget,
-                            src.costs(),
-                        )?;
-                        let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
-                        let glued =
-                            crate::cut::glue(&inputs).wrap_err("reassembling cut declaration")?;
-                        let replay = vlean_refcheck::check(&glued)
-                            .wrap_err("replaying reassembled declaration")?;
-                        ensure!(
-                            replay.exports == checked.exports,
-                            "reassembled declaration changed its triple"
-                        );
-                        src.check_exports(&[u.index], replay.exports.iter().map(core))?;
-                        splits.insert(u.index, pieces);
-                    }
-                    Ok((
-                        imports,
-                        Work::new(
-                            cert.rules.len() as u64,
-                            cert.stores.expressions.rows.len() as u64,
-                        ),
-                    ))
-                });
-                match measured {
-                    Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
-                        reason = missing_dependency(&imports, &available);
-                    }
-                    Ok((imports, work)) => {
-                        let u = &mut units[i];
-                        u.deps.extend_from_slice(&imports);
-                        u.deps.sort_unstable();
-                        u.deps.dedup();
-                        u.work = work;
-                        singletons.insert(i, (imports, work));
-                    }
-                    Err(e) if declaration_refusal(&e) => {
-                        reason = Some(format!("certificate: {e:#}"))
-                    }
-                    Err(e) => {
-                        return Err(e).wrap_err_with(|| {
-                            format!("planning declaration {:?}", u.entries[0].name)
-                        })
-                    }
-                }
-            }
-        }
-        let u = &units[i];
-        if let Some(reason) = reason {
-            inventory.excluded.push(Exclusion {
-                unit: u.entries[0].name.clone(),
-                members: u.entries.iter().map(|e| e.name.clone()).collect(),
-                reason: reason.clone(),
-            });
-            for (e, c) in u.entries.iter().zip(&u.cores) {
-                if basecores.contains(c) {
-                    continue;
-                }
-                if mode == Mode::Assume {
-                    assumptions.push((e.clone(), reason.clone()));
-                    available.insert(*c);
-                } else {
-                    excluded.push(Refusal {
-                        name: e.name.clone(),
-                        address: Some(e.address),
-                        reason: reason.clone(),
-                    });
-                }
-            }
-        } else {
-            inventory.covered.push(u.entries[0].name.clone());
-            selected.push(i);
-            available.extend(&u.cores);
-        }
-    }
-    // Keep only the last successful measurement for each starting unit. Speculative
-    // extensions neither publish imports nor consume a singleton's checked result.
-    let mut measured = HashMap::new();
-    let groups = if let Some(src) = source.as_mut() {
-        let mut probe = |proposal: &[usize], confirmed: usize| {
-            let mut ordered = proposal.to_vec();
-            ordered.sort_unstable();
-            let group = ordered.as_slice();
-            let boundary = if let [i] = group {
-                singletons
-                    .get(i)
-                    .ok_or_eyre("missing replayed unit")?
-                    .clone()
-            } else {
-                checked_boundary(src, &units, group, budget)?
-            };
-            let work = boundary.1;
-            if confirmed != 0 {
-                let mut previous = proposal[..confirmed].to_vec();
-                previous.sort_unstable();
-                measured.remove(&previous);
-            }
-            measured.insert(group.to_vec(), boundary);
-            Ok(work)
-        };
-        let mut groups = vec![];
-        for range in selected.chunk_by(|a, b| {
-            [a, b].iter().all(|i| {
-                !splits.contains_key(&units[**i].index)
-                    && !selection.isolated.contains(&units[**i].index)
-            })
-        }) {
-            if range.len() == 1 && splits.contains_key(&units[range[0]].index) {
-                groups.push(range.to_vec());
-            } else {
-                groups.extend(pack(&units, range, budget, Some(&mut probe))?);
-            }
-        }
-        for group in &mut groups {
-            group.sort_unstable();
-        }
-        groups
+    let mut singleton_worker_startup = Duration::ZERO;
+    let mut workers = if let (Planning::Fork(limit), Some(src)) = (planning, &mut source) {
+        Some(
+            SingletonWorkers::start(
+                src,
+                &units,
+                budget,
+                selection,
+                &basecores,
+                limit,
+                export_private_mib.unwrap_or(0),
+                &mut singleton_worker_startup,
+            )
+            .ok_or(NoSelectionWorkers)?,
+        )
     } else {
-        pack(&units, &selected, budget, None)?
+        None
     };
-    let mut before = basecores.clone();
-    for (e, _) in &assumptions {
-        before.insert(h::to_u32s(&e.core()?));
-    }
-    let mut needed = HashSet::new();
-    let mut chosen = Vec::new();
-    replay_groups(groups, |g| {
-        let outputs: Vec<_> = g
-            .iter()
-            .flat_map(|&i| units[i].cores.iter().copied())
-            .collect();
-        let result = if let Some(src) = &mut source {
-            replay_boundary(&mut measured, g, || {
-                if let [i] = g {
-                    singletons.remove(i).ok_or_eyre("missing replayed unit")
-                } else {
-                    checked_boundary(src, &units, g, budget)
+    let mut select_units = || -> Result<()> {
+        // Select on the original export prefix. Its dependencies are earlier Lean
+        // declarations; single-unit replay exposes the additional kernel imports.
+        for i in 0..units.len() {
+            if let Some(workers) = &mut workers {
+                let speculate = selection.first.is_none_or(|first| selected.len() < first);
+                measure_elapsed(&mut singleton_recording, |_| {
+                    workers.advance(i, &units, speculate)
+                });
+            }
+            let u = &units[i];
+            if u.cores.iter().all(|c| basecores.contains(c)) {
+                inventory.skipped.push(u.entries[0].name.clone());
+                continue;
+            }
+            let outside = selection.first.is_some_and(|n| selected.len() >= n)
+                || (!selection.names.is_empty()
+                    && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
+            let may_split = source
+                .as_ref()
+                .is_some_and(|src| cut_jobs::may_split(u, src));
+            let mut reason =
+                u.reason
+                    .clone()
+                    .filter(|r| !(may_split && cut_jobs::can_retry(r, selection)))
+                    .or_else(|| {
+                        selection.failed.get(&u.index).map(|reason| {
+                            format!("reproducible singleton K proof failure: {reason}")
+                        })
+                    })
+                    .or_else(|| outside.then(|| "outside selection".into()))
+                    .or_else(|| {
+                        (mode == Mode::Strict)
+                            .then(|| missing_dependency(&u.deps, &available))
+                            .flatten()
+                    });
+            if reason.is_none() {
+                if let Some(src) = &mut source {
+                    let measured = measure_elapsed(&mut singleton_recording, |phase| {
+                        if let Some(pool) = &mut workers {
+                            if let Some(reply) = pool.record(i, &units)? {
+                                return Ok(reply);
+                            }
+                            pool.reserve_for_coordinator(
+                                recording_mib(u.work, budget.recording_limit()),
+                                false,
+                            );
+                        }
+                        Ok::<_, eyre::Report>(checked_boundary(src, &units, &[i], budget, phase))
+                    })?;
+                    let measured = measured.or_else(|error| {
+                        if !may_split || !error.is::<BudgetLimit>() {
+                            return Err(error);
+                        }
+                        measure_elapsed(&mut oversized_cuts, |phase| {
+                            let limit = cut_jobs::row_limit(selection);
+                            let mut exclusive = false;
+                            if let Some(pool) = &mut workers {
+                                let replied = pool.cut(i, &units, &available).and_then(|reply| {
+                                    Ok(match reply {
+                                        Some(CutReply::MissingImports(boundary)) => Some(Ok(boundary)),
+                                        Some(CutReply::Rejected(error)) => Some(Err(error.into_report())),
+                                        Some(CutReply::Finished(boundary, pieces)) => {
+                                            let pieces = cut_jobs::checked_pieces(src, u, budget, pieces)?;
+                                            splits.insert(u.index, pieces);
+                                            Some(Ok(boundary))
+                                        }
+                                        None => None,
+                                    })
+                                });
+                                match replied {
+                                    Ok(Some(outcome)) => return outcome,
+                                    Ok(None) => {}
+                                    Err(error) => {
+                                        if let Planning::Fork(workers) = planning {
+                                            workers.report_for("cut", 1, &format!(
+                                                "unit {}: {error:#}. Retrying the cut in the coordinator",
+                                                u.index,
+                                            ));
+                                        }
+                                        pool.note_cut_retry();
+                                    }
+                                }
+                                exclusive = pool.reserve_for_coordinator(
+                                    cut_jobs::cut_mib(u.work, limit, budget), true);
+                            }
+                            let mut run = || measure_elapsed_cut(phase, u.index, &mut inline_cuts, |phase| {
+                                let prepared = cut_jobs::PreparedCut::record(src, u, limit)?;
+                                if prepared.boundary.0.iter().all(|c| available.contains(c)) {
+                                    splits.insert(u.index, prepared.split(src, u, budget, phase)?);
+                                }
+                                Ok(prepared.boundary)
+                            });
+                            if exclusive {
+                                // A sole cut gets the same Rayon width as a serial plan.
+                                rayon::ThreadPoolBuilder::new()
+                                    .stack_size(PLANNER_STACK)
+                                    .build_scoped(|thread| thread.run(), |pool| pool.install(&mut run))
+                                    .unwrap_or_else(|error| {
+                                        eprintln!("cannot start exclusive cut Rayon pool: {error}");
+                                        run()
+                                    })
+                            } else {
+                                run()
+                            }
+                        })
+                    });
+                    match measured {
+                        Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
+                            reason = missing_dependency(&imports, &available);
+                        }
+                        Ok((imports, work)) => {
+                            let u = &mut units[i];
+                            u.deps.extend_from_slice(&imports);
+                            u.deps.sort_unstable();
+                            u.deps.dedup();
+                            u.work = work;
+                            singletons.insert(i, (imports, work));
+                        }
+                        Err(e) if declaration_refusal(&e) => {
+                            reason = Some(format!("certificate: {e:#}"))
+                        }
+                        Err(e) => {
+                            return Err(e).wrap_err_with(|| {
+                                format!("planning declaration {:?}", u.entries[0].name)
+                            })
+                        }
+                    }
                 }
-            })
-        } else {
-            let internal: HashSet<_> = outputs.iter().copied().collect();
-            let imports: BTreeSet<_> = g
-                .iter()
-                .flat_map(|&i| units[i].deps.iter().copied())
-                .filter(|c| !internal.contains(c))
-                .collect();
-            Ok((
-                imports.into_iter().collect(),
-                g.iter()
-                    .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
-            ))
-        };
-        let result = result.and_then(|(imports, rows)| {
-            ensure!(
-                imports.iter().all(|c| before.contains(c)),
-                "unavailable external import"
-            );
-            Ok((imports, rows))
-        });
-        let (imports, work) = result
-            .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
-        needed.extend(imports.iter().copied());
-        before.extend(outputs);
-        chosen.push(Selected {
-            indices: g.iter().map(|&i| units[i].index).collect(),
-            units: g
-                .iter()
-                .map(|&i| units[i].entries[0].name.clone())
-                .collect(),
-            entries: g
-                .iter()
-                .flat_map(|&i| units[i].cores.iter().zip(&units[i].entries))
-                .filter(|(core, _)| !basecores.contains(*core))
-                .map(|(_, e)| e.clone())
-                .collect(),
-            imports,
-            rows: work.rows,
-            estimate_mib: work.mib(),
-        });
-        Ok(())
-    })?;
-    let mut retained = Vec::new();
-    for (e, reason) in assumptions {
-        if needed.remove(&h::to_u32s(&e.core()?)) {
-            retained.push((e, reason));
-        } else {
-            excluded.push(Refusal {
-                name: e.name,
-                address: Some(e.address),
-                reason,
-            });
+            }
+            let u = &units[i];
+            if let Some(reason) = reason {
+                inventory.excluded.push(Exclusion {
+                    unit: u.entries[0].name.clone(),
+                    members: u.entries.iter().map(|e| e.name.clone()).collect(),
+                    reason: reason.clone(),
+                });
+                for (e, c) in u.entries.iter().zip(&u.cores) {
+                    if basecores.contains(c) {
+                        continue;
+                    }
+                    if mode == Mode::Assume {
+                        assumptions.push((e.clone(), reason.clone()));
+                        available.insert(*c);
+                    } else {
+                        excluded.push(Refusal {
+                            name: e.name.clone(),
+                            address: Some(e.address),
+                            reason: reason.clone(),
+                        });
+                    }
+                }
+            } else {
+                inventory.covered.push(u.entries[0].name.clone());
+                selected.push(i);
+                available.extend(&u.cores);
+            }
         }
+        Ok(())
+    };
+    if let Planning::Fork(limit) = planning {
+        // Native trace measurement and cuts may use Rayon. Keep its threads
+        // scoped to selection so the main thread can safely fork packing jobs.
+        let result = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .stack_size(128 << 20)
+            .build_scoped(
+                |thread| thread.run(),
+                |pool| pool.install(&mut select_units),
+            );
+        match result {
+            Ok(result) => result?,
+            Err(error) => {
+                limit.report_for(
+                    "selection",
+                    1,
+                    &format!("cannot isolate coordinator trace threads: {error}"),
+                );
+                on_planner_stack(select_units)?;
+            }
+        }
+    } else {
+        select_units()?;
     }
-    let mut logical = assemble(budget, base, retained, excluded, chosen, vec![])
-        .wrap_err("place ordered batches")?;
-    logical.inventory = inventory;
-    crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))
+    let (singleton_queue, mut cut_queue) =
+        workers.take().map_or_else(Default::default, |mut pool| {
+            measure_elapsed(&mut singleton_recording, |_| pool.stop())
+        });
+    cut_queue.cuts.extend(inline_cuts);
+    cut_queue.cuts.sort_by_key(|cut| cut.unit);
+    let mut packing_timer = PhaseTimer::start();
+    let chunk_rows = selection
+        .chunk_rows
+        .unwrap_or_else(|| budget.rows.saturating_mul(11));
+    let (chunks, used_chunk_limit) = packing_chunks::chunks(
+        &selected,
+        &units,
+        chunk_rows,
+        |i| splits.contains_key(&units[i].index),
+        |i| source.is_some() && selection.isolated.contains(&units[i].index),
+    );
+    let packing_limit = match planning {
+        Planning::Fork(limit) => Some(limit),
+        _ => None,
+    };
+    let mut replay_base = basecores.clone();
+    for (entry, _) in &assumptions {
+        replay_base.insert(h::to_u32s(&entry.core()?));
+    }
+    let packing_chunks::Packing {
+        groups,
+        mut measured,
+        timings: packing_chunks,
+        workers: packing_workers,
+        coordinator_retries: packing_coordinator_retries,
+    } = packing_chunks::pack_selected(
+        source.as_mut(),
+        &units,
+        &chunks,
+        &singletons,
+        budget,
+        packing_limit,
+        export_private_mib,
+        replay_base.clone(),
+    )?;
+    let finish = || -> Result<(Plan, PlanTimings)> {
+        let replay_start = Instant::now();
+        let mut replay_rerecordings = 0;
+        let mut before = replay_base;
+        let mut needed = HashSet::new();
+        let mut chosen = Vec::new();
+        replay_groups(groups, |g| {
+            let outputs: Vec<_> = g
+                .iter()
+                .flat_map(|&i| units[i].cores.iter().copied())
+                .collect();
+            let result = if let Some(src) = &mut source {
+                replay_boundary(&mut measured, g, || {
+                    if let [i] = g {
+                        singletons.remove(i).ok_or_eyre("missing replayed unit")
+                    } else {
+                        replay_rerecordings += 1;
+                        checked_boundary(src, &units, g, budget, &mut packing_timer)
+                    }
+                })
+            } else {
+                let internal: HashSet<_> = outputs.iter().copied().collect();
+                let imports: BTreeSet<_> = g
+                    .iter()
+                    .flat_map(|&i| units[i].deps.iter().copied())
+                    .filter(|c| !internal.contains(c))
+                    .collect();
+                Ok((
+                    imports.into_iter().collect(),
+                    g.iter()
+                        .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
+                ))
+            };
+            let result = result.and_then(|(imports, rows)| {
+                ensure!(
+                    imports.iter().all(|c| before.contains(c)),
+                    "unavailable external import"
+                );
+                Ok((imports, rows))
+            });
+            let (imports, work) = result
+                .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
+            needed.extend(imports.iter().copied());
+            before.extend(outputs);
+            chosen.push(Selected {
+                indices: g.iter().map(|&i| units[i].index).collect(),
+                units: g
+                    .iter()
+                    .map(|&i| units[i].entries[0].name.clone())
+                    .collect(),
+                entries: g
+                    .iter()
+                    .flat_map(|&i| units[i].cores.iter().zip(&units[i].entries))
+                    .filter(|(core, _)| !basecores.contains(*core))
+                    .map(|(_, entry)| entry.clone())
+                    .collect(),
+                imports,
+                rows: work.rows,
+                estimate_mib: work.mib(),
+            });
+            Ok(())
+        })?;
+        let ordered_replay = replay_start.elapsed();
+        let packing = packing_timer.elapsed();
+        let assembly_start = Instant::now();
+        let mut retained = Vec::new();
+        for (e, reason) in assumptions {
+            if needed.remove(&h::to_u32s(&e.core()?)) {
+                retained.push((e, reason));
+            } else {
+                excluded.push(Refusal {
+                    name: e.name,
+                    address: Some(e.address),
+                    reason,
+                });
+            }
+        }
+        let mut logical = assemble(budget, base, retained, excluded, chosen, vec![])
+            .wrap_err("place ordered batches")?;
+        logical.inventory = inventory;
+        let mut plan =
+            crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))?;
+        plan.chunk_rows = used_chunk_limit.then_some(chunk_rows);
+        let timings = PlanTimings {
+            export_load,
+            singleton_recording,
+            singleton_worker_recording: singleton_queue.recording,
+            singleton_queue,
+            singleton_worker_startup,
+            cost_model_setup: source
+                .as_ref()
+                .map_or(Duration::ZERO, |src| src.cost_model_setup),
+            packing,
+            ordered_replay,
+            replay_rerecordings,
+            packing_chunks,
+            packing_workers,
+            packing_coordinator_retries,
+            oversized_cuts,
+            cut_queue,
+            assembly: assembly_start.elapsed(),
+        };
+        Ok((plan, timings))
+    };
+    if matches!(planning, Planning::Fork(_)) {
+        on_planner_stack(finish)
+    } else {
+        finish()
+    }
 }
 
 #[cfg(test)]
@@ -1287,10 +1840,10 @@ mod tests {
         let selected: Vec<_> = (0..units.len()).collect();
         let expected = vec![vec![1, 4, 3], vec![0, 2]];
         for indices in [&selected[..], &[4, 3, 2, 1, 0][..]] {
-            assert_eq!(pack(&units, indices, budget, None)?, expected);
+            assert_eq!(pack(&units, indices, budget, None, None)?, expected);
         }
         units[3].deps.push(word(0));
-        assert!(pack(&units, &selected, budget, None)
+        assert!(pack(&units, &selected, budget, None, None)
             .unwrap_err()
             .to_string()
             .contains("cycle"));
@@ -1326,6 +1879,7 @@ mod tests {
                 }
                 Ok(work)
             }),
+            None,
         )?;
         assert!(rejected > 0);
         assert_eq!(groups, [vec![0, 1, 2, 3], vec![4, 5, 6, 7]]);
@@ -1360,6 +1914,7 @@ mod tests {
                 }
                 Ok(Work::new(7, 0))
             }),
+            None,
         )?;
         assert_eq!(failed, 1);
         assert_eq!(groups, [vec![0, 1], vec![2, 3, 4, 5], vec![6, 7, 8, 9]]);
