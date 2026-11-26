@@ -784,8 +784,8 @@ lifted once when combined with J.
 checks the selection for each batch. It uses file checksums as hints to skip replay of
 unchanged certificates. If the shared worker fails, the pipeline retries in per-batch scopes.
 Proof reuse requires verification under the current keys against the planned statement.
-Before proving, K replays the certificate against the planned statement. If K rejects an
-ordinary certificate, the pipeline records it again and retries in a fresh scope. Resume
+A retained certificate is unchecked while K reuses its proof, and K replays it against the
+planned statement before any proving. If K rejects an ordinary certificate, the pipeline records it again and retries in a fresh scope. Resume
 validates every Link path and every prune witness.
 
 **Native verifier.** The verifier takes the consumer's selected root, theorem and kernel
