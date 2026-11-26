@@ -2513,8 +2513,9 @@ Downstream stages treat the plan and retained certificates as untrusted.
 Planning clears interrupted staging under the run lock and keeps the published
 plan’s certificates until replacement. Singleton lookahead
 keeps only boundary measurements. Each packing worker stages certificates by
-chunk and discards a superseded prefix before writing its refill. The coordinator
-discards staging for rejected groups and jobs. During ordered replay it moves
+chunk and discards a superseded prefix before writing its refill. Workers and
+the coordinator discard staging for rejected groups and jobs. During ordered
+replay the coordinator moves
 accepted certificates to their statement keys. A separate worker pool records
 final ordinary singletons, one in-progress certificate per worker. The serial
 planner records them itself. A failed recording leaves the certificate for
