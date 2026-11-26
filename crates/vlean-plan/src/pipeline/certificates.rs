@@ -7,6 +7,7 @@ use std::{
     collections::HashSet,
     fs::{self, File},
     io::{self, BufWriter, Read, Write},
+    os::{fd::AsRawFd, unix::net::UnixDatagram},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -59,15 +60,58 @@ pub(super) fn matches_check(dest: &Path, max_rows: u64) -> Option<bool> {
 
 pub(crate) struct Candidates {
     dir: PathBuf,
+    failure: UnixDatagram,
+    report: UnixDatagram,
 }
 
 impl Candidates {
     pub(crate) fn new(run: &Path) -> Result<Self> {
-        let dir = run.join("certificates");
-        fs::create_dir_all(&dir)?;
-        let candidates = Self { dir };
-        candidates.clear()?;
+        let (failure, report) = UnixDatagram::pair()?;
+        failure.set_nonblocking(true)?;
+        report.set_nonblocking(true)?;
+        let candidates = Self {
+            dir: run.join("certificates"),
+            failure,
+            report,
+        };
+        candidates.note_failure(candidates.clear());
         Ok(candidates)
+    }
+
+    pub(crate) fn writes_enabled(&self) -> bool {
+        // Each fork inherits these sockets. Leave the first failure queued
+        // until all writers have stopped so every process sees the latch.
+        let mut fd = libc::pollfd {
+            fd: self.report.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        loop {
+            let ready = unsafe { libc::poll(&mut fd, 1, 0) };
+            if ready >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return ready == 0;
+            }
+        }
+    }
+
+    pub(crate) fn note_failure(&self, result: Result<()>) {
+        if let Err(error) = result {
+            if self.writes_enabled() {
+                let message = format!("{error:#}");
+                let bytes = message.as_bytes();
+                let _ = self.failure.send(&bytes[..bytes.len().min(2048)]);
+            }
+        }
+    }
+
+    pub(crate) fn report_failure(&self) {
+        let mut message = [0; 2048];
+        if let Ok(bytes) = self.report.recv(&mut message) {
+            eprintln!(
+                "stopped saving planned certificates: {}",
+                String::from_utf8_lossy(&message[..bytes])
+            );
+        }
     }
 
     pub(crate) fn clear(&self) -> Result<()> {
@@ -78,8 +122,19 @@ impl Candidates {
         self.dir.join("packing").join(index.to_string())
     }
 
-    pub(crate) fn write(&self, key: &str, cert: &Certificate) -> Result<()> {
-        write_candidate(&self.dir, key, cert)
+    pub(crate) fn write(&self, key: &str, cert: &Certificate) {
+        self.write_at(&self.dir, key, cert);
+    }
+
+    pub(crate) fn write_at(&self, dir: &Path, key: &str, cert: &Certificate) {
+        if self.writes_enabled() {
+            let dest = dir.join(format!("{key}.bin"));
+            let result = (|| {
+                let (writing, digest, bytes) = encode(&dest, cert)?;
+                save_check(&dest, cert, writing, digest, bytes)
+            })();
+            self.note_failure(result.wrap_err_with(|| format!("save {}", dest.display())));
+        }
     }
 
     pub(crate) fn publish(&self, group: &Path, key: &str) -> Result<()> {
@@ -103,7 +158,14 @@ impl Candidates {
 
     pub(crate) fn discard(dir: &Path) -> Result<()> {
         match fs::remove_dir_all(dir) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                Ok(())
+            }
             result => Ok(result?),
         }
     }
@@ -118,10 +180,6 @@ fn remove_file(path: &Path) -> Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => Ok(result?),
     }
-}
-
-pub(crate) fn write_candidate(group: &Path, key: &str, cert: &Certificate) -> Result<()> {
-    write(&group.join(format!("{key}.bin")), cert)
 }
 
 struct HashWriter {
@@ -143,7 +201,7 @@ impl Write for HashWriter {
     }
 }
 
-pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
+fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> {
     let start = Instant::now();
     let (digest, bytes) = publish_file(dest, |file| {
         let mut w = BufWriter::new(HashWriter {
@@ -156,7 +214,12 @@ pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
         let hash = w.get_mut();
         Ok((std::mem::take(&mut hash.sha).finalize().into(), hash.bytes))
     })?;
-    note_certificate_check(save_check(dest, cert, start.elapsed(), digest, bytes));
+    Ok((start.elapsed(), digest, bytes))
+}
+
+pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
+    let (writing, digest, bytes) = encode(dest, cert)?;
+    note_certificate_check(save_check(dest, cert, writing, digest, bytes));
     Ok(())
 }
 

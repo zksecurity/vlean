@@ -200,6 +200,8 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                             "seconds": chunk.elapsed.as_secs_f64(),
                         })).collect::<Vec<_>>(),
                         "replay_rerecordings": timings.replay_rerecordings,
+                        "singleton_rerecordings": timings.singleton_rerecordings,
+                        "singleton_rerecording_seconds": timings.singleton_rerecording.as_secs_f64(),
                     },
                     "oversized_cut_queue": {
                         "dispatched": cuts.dispatched,

@@ -26,7 +26,7 @@ use vlean_spike::{Engine, F, SC};
 
 mod certificates;
 pub use certificates::CertificateTimings;
-pub(crate) use certificates::{prune as prune_certificates, write_candidate, Candidates};
+pub(crate) use certificates::{prune as prune_certificates, Candidates};
 
 fn load(run: &Path) -> Result<Plan> {
     Ok(serde_json::from_reader(BufReader::new(File::open(
@@ -651,6 +651,21 @@ pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
     save_locked_plan(run, plan)
 }
 
+pub(crate) fn storage_exhausted(error: &eyre::Report) -> bool {
+    use std::io::{Error, ErrorKind};
+
+    error.chain().any(|cause| {
+        let kind = cause
+            .downcast_ref::<Error>()
+            .map(Error::kind)
+            .or_else(|| cause.downcast_ref::<serde_json::Error>()?.io_error_kind());
+        matches!(
+            kind,
+            Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
+        )
+    })
+}
+
 pub(crate) fn save_locked_plan(run: &Path, plan: &Plan) -> Result<()> {
     publish(&run.join("plan.json"), |w| {
         Ok(serde_json::to_writer(w, plan)?)
@@ -748,6 +763,9 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(kind)
             .arg(i.to_string())
             .status()?;
+        if !status.success() && kind == "certificates" {
+            eyre::bail!("shared certificate worker failed ({status})");
+        }
         if !status.success() && uses_plan_memory(kind) {
             eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
         }

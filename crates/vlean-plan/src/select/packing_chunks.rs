@@ -95,7 +95,7 @@ fn pack_chunk(
     budget: Budget,
     source: Option<&mut Source>,
     singletons: &HashMap<usize, MeasuredBoundary>,
-    staging: Option<&Path>,
+    staging: Option<(&Candidates, &Path)>,
 ) -> Result<PackedChunk> {
     pack_chunk_with(
         units,
@@ -117,7 +117,7 @@ fn pack_chunk_with(
     budget: Budget,
     record: Option<impl FnMut(&[usize], &mut PhaseTimer) -> Result<RecordedBoundary>>,
     singletons: &HashMap<usize, MeasuredBoundary>,
-    staging: Option<&Path>,
+    staging: Option<(&Candidates, &Path)>,
 ) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
     let mut measured = HashMap::new();
@@ -147,8 +147,9 @@ fn pack_chunk_with(
             if confirmed != 0 {
                 measured.remove(&group[..confirmed]);
             }
-            if let Some(dir) = staging.map(|d| d.join(group[0].to_string())) {
-                pipeline::note_candidate_result((|| {
+            if let Some((candidates, staging)) = staging {
+                let dir = staging.join(group[0].to_string());
+                candidates.note_failure((|| {
                     // A successful refill supersedes its prefix before a new
                     // temporary file can occupy the same candidate slot.
                     if confirmed != 0 {
@@ -159,7 +160,7 @@ fn pack_chunk_with(
                             boundary.0.iter().copied(),
                             group.iter().flat_map(|&i| units[i].cores.iter().copied()),
                         )?;
-                        pipeline::write_candidate(&dir, &key, &cert)?;
+                        candidates.write_at(&dir, &key, &cert);
                     }
                     Ok(())
                 })());
@@ -178,8 +179,8 @@ fn pack_chunk_with(
         pack(units, chunk.units, budget, None, Some(&mut diagnostics))
     }
     .map_err(|error| {
-        if let Some(dir) = staging {
-            pipeline::note_candidate_result(Candidates::discard(dir));
+        if let Some((candidates, dir)) = staging {
+            candidates.note_failure(Candidates::discard(dir));
         }
         if diagnostics.is_empty() {
             error
@@ -191,8 +192,8 @@ fn pack_chunk_with(
     let final_groups: HashSet<_> = groups.iter().collect();
     measured.retain(|group, _| {
         let keep = final_groups.contains(group);
-        if let Some(dir) = staging.filter(|_| !keep) {
-            pipeline::note_candidate_result(Candidates::discard(&dir.join(group[0].to_string())));
+        if let Some((candidates, dir)) = staging.filter(|_| !keep) {
+            candidates.note_failure(Candidates::discard(&dir.join(group[0].to_string())));
         }
         keep
     });
@@ -325,16 +326,15 @@ fn run_workers(
     let mut jobs = (0..chunks.len()).filter(|&i| !chunks[i].oversized);
     let mut active = 0;
     let mut live = pool.workers.len();
-    let mut retire = |worker: &mut Worker, index: usize, error: eyre::Report| -> Result<()> {
+    let mut retire = |worker: &mut Worker, index: usize, error: eyre::Report| {
         retry(index, &error);
         worker.terminate();
         worker.reap();
         if let Some(candidates) = candidates {
-            Candidates::discard(&candidates.chunk(index))?;
+            candidates.note_failure(Candidates::discard(&candidates.chunk(index)));
         }
         live -= 1;
         limit.report_for("packing", live, "worker retired");
-        Ok(())
     };
     let mut submit = |worker: &mut Worker| {
         let Some(index) = jobs.next() else {
@@ -355,7 +355,7 @@ fn run_workers(
     for worker in &mut pool.workers {
         match submit(worker) {
             Ok(sent) => active += usize::from(sent),
-            Err((index, error)) => retire(worker, index, error)?,
+            Err((index, error)) => retire(worker, index, error),
         }
     }
     while active > 0 {
@@ -370,7 +370,7 @@ fn run_workers(
                             worker,
                             job.index,
                             eyre!("packing worker disconnected: {error}"),
-                        )?;
+                        );
                     }
                 }
                 break;
@@ -405,7 +405,7 @@ fn run_workers(
                     // The ready queue can prefer a newly released unit. Run
                     // this chunk locally while keeping its worker available.
                     if let Some(candidates) = candidates {
-                        Candidates::discard(&candidates.chunk(index))?;
+                        candidates.note_failure(Candidates::discard(&candidates.chunk(index)));
                     }
                     eprintln!(
                         "packing chunk {index}: recomputing locally to preserve serial order"
@@ -413,10 +413,10 @@ fn run_workers(
                 }
                 match submit(worker) {
                     Ok(sent) => active += usize::from(sent),
-                    Err((index, error)) => retire(worker, index, error)?,
+                    Err((index, error)) => retire(worker, index, error),
                 }
             }
-            Err(error) => retire(worker, index, error)?,
+            Err(error) => retire(worker, index, error),
         }
     }
     Ok(())
@@ -469,7 +469,7 @@ pub(super) fn pack_selected(
                     budget,
                     Some(src),
                     singletons,
-                    staging.as_deref(),
+                    candidates.zip(staging.as_deref()),
                 )
                 .map_err(|error| format!("{error:#}"));
                 Ok(Reply { index, result })
@@ -513,8 +513,8 @@ pub(super) fn pack_selected(
         if let Some(packed) = &result {
             if let Err(error) = verify_worker_imports(packed, units, &before) {
                 eprintln!("packing chunk {index}: {error:#}. Retrying in the coordinator");
-                if let Some(dir) = &staging {
-                    Candidates::discard(dir)?;
+                if let Some((candidates, dir)) = candidates.zip(staging.as_deref()) {
+                    candidates.note_failure(Candidates::discard(dir));
                 }
                 result = None;
             }
@@ -535,7 +535,7 @@ pub(super) fn pack_selected(
                     budget,
                     source.as_deref_mut(),
                     singletons,
-                    staging.as_deref(),
+                    candidates.zip(staging.as_deref()),
                 )
             })?,
             None => pack_chunk(
@@ -544,7 +544,7 @@ pub(super) fn pack_selected(
                 budget,
                 source.as_deref_mut(),
                 singletons,
-                staging.as_deref(),
+                candidates.zip(staging.as_deref()),
             )?,
         };
         for diagnostic in packed.diagnostics {
@@ -659,11 +659,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn refill_and_bisection_bound_certificate_files() -> Result<()> {
-        use super::super::{check_replay_imports, replay_groups, Work};
+    fn certificate_run_dir(label: &str) -> Result<PathBuf> {
         use std::fs;
-
         // Cargo exposes CARGO_TARGET_TMPDIR to integration tests. Use
         // the same directory for this unit test.
         let exe = std::env::current_exe()?;
@@ -674,13 +671,63 @@ mod tests {
             .join("tmp");
         fs::create_dir_all(&target)?;
         let run = (0..)
-            .map(|n| target.join(format!("certificate-bound-{}-{n}", std::process::id())))
+            .map(|n| target.join(format!("{label}-{}-{n}", std::process::id())))
             .find(|path| match fs::create_dir(path) {
                 Ok(()) => true,
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
                 Err(error) => panic!("cannot create {}: {error}", path.display()),
             })
             .unwrap();
+        Ok(run)
+    }
+
+    #[test]
+    fn failed_candidate_write_leaves_the_plan_usable() -> Result<()> {
+        use super::super::{records, select, Mode, Planning, Selection};
+        use std::fs;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let input = root.join("../../tests/lean/PhaseA.ndjson");
+        let coverage = records(&[root.join("tests/data/phase-a.ndjson")])?;
+        let run = certificate_run_dir("certificate-write")?;
+        let candidates = Candidates::new(&run)?;
+        fs::create_dir(run.join("certificates"))?;
+        fs::write(run.join("certificates/packing"), b"blocks staging writes")?;
+
+        let budget = Budget {
+            rows: 48,
+            memory_mib: 10240,
+        };
+        let (plan, _) = select(
+            &input,
+            &coverage,
+            budget,
+            Mode::Strict,
+            None,
+            &Selection::default(),
+            Planning::Serial,
+            Some(&candidates),
+        )?;
+        assert_eq!(plan.batches.len(), 4);
+        assert!(!candidates.writes_enabled());
+        fs::remove_file(run.join("certificates/packing"))?;
+        let cert = Source::new(&input)?.emit(&[0], 1000)?;
+        candidates.write(&"0".repeat(64), &cert);
+        assert!(fs::read_dir(run.join("certificates"))?.next().is_none());
+        pipeline::save_locked_plan(&run, &plan)?;
+        let timing = pipeline::prune_certificates(&plan, &run)?;
+        assert_eq!(timing.kept, 0);
+        assert_eq!(timing.missing, plan.batches.len());
+        fs::remove_dir_all(run)?;
+        Ok(())
+    }
+
+    #[test]
+    fn refill_and_bisection_bound_certificate_files() -> Result<()> {
+        use super::super::{check_replay_imports, replay_groups, Work};
+        use std::fs;
+
+        let run = certificate_run_dir("certificate-bound")?;
         let candidates = Candidates::new(&run)?;
         let chunk_dir = candidates.chunk(0);
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
@@ -724,7 +771,7 @@ mod tests {
                 })
             }),
             &HashMap::new(),
-            Some(&chunk_dir),
+            Some((&candidates, &chunk_dir)),
         )?;
         assert_eq!(packed.groups, [vec![0, 1, 2, 3], vec![4, 5, 6, 7]]);
         assert!(!packed.diagnostics.is_empty());
@@ -741,11 +788,11 @@ mod tests {
             if let Some(imports) = measured.remove(group) {
                 let dir = chunk_dir.join(group[0].to_string());
                 assert!(dir.is_dir());
-                check_replay_imports(&imports, &before, Some(&dir))?;
+                check_replay_imports(&imports, &before, Some((&candidates, &dir)))?;
                 candidates.publish(&dir, &pipeline::certificate_key(imports, exports.clone())?)?;
             } else {
                 assert!(!chunk_dir.join("0").exists());
-                candidates.write(&pipeline::certificate_key([], exports.clone())?, &cert)?;
+                candidates.write(&pipeline::certificate_key([], exports.clone())?, &cert);
             }
             before.extend(exports);
             chosen.push(group.to_vec());

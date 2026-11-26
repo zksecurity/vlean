@@ -735,13 +735,13 @@ type MeasuredBoundary = (Vec<Words>, Work);
 fn check_replay_imports(
     imports: &[Words],
     before: &HashSet<Words>,
-    staged: Option<&Path>,
+    staged: Option<(&pipeline::Candidates, &Path)>,
 ) -> Result<()> {
     if imports.iter().all(|core| before.contains(core)) {
         return Ok(());
     }
-    if let Some(dir) = staged {
-        pipeline::note_candidate_result(pipeline::Candidates::discard(dir));
+    if let Some((candidates, dir)) = staged {
+        candidates.note_failure(pipeline::Candidates::discard(dir));
     }
     eyre::bail!("unavailable external import")
 }
@@ -769,6 +769,22 @@ fn measure_boundary(
     budget: Budget,
     phase: &mut PhaseTimer,
 ) -> Result<RecordedBoundary> {
+    let (measured, certificate) = record_boundary(source, units, group, budget)?;
+    let padded = source.costs(phase).measure(&certificate)?.padded_cells;
+    budget.check_padded(padded)?;
+    Ok(RecordedBoundary {
+        measured,
+        padded,
+        certificate,
+    })
+}
+
+fn record_boundary(
+    source: &mut Source,
+    units: &[Unit],
+    group: &[usize],
+    budget: Budget,
+) -> Result<(MeasuredBoundary, vlean_cert::Certificate)> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
     let checked = vlean_refcheck::check(&cert)?;
@@ -778,13 +794,7 @@ fn measure_boundary(
         cert.stores.expressions.rows.len() as u64,
     );
     ensure!(work.fits(budget), "over budget");
-    let padded = source.costs(phase).measure(&cert)?.padded_cells;
-    budget.check_padded(padded)?;
-    Ok(RecordedBoundary {
-        measured: (checked.imports.iter().map(core).collect(), work),
-        padded,
-        certificate: cert,
-    })
+    Ok(((checked.imports.iter().map(core).collect(), work), cert))
 }
 
 pub fn plan(
@@ -837,6 +847,10 @@ pub struct PlanTimings {
     pub packing: Duration,
     pub ordered_replay: Duration,
     pub replay_rerecordings: usize,
+    #[serde(default)]
+    pub singleton_rerecordings: usize,
+    #[serde(default)]
+    pub singleton_rerecording: Duration,
     pub packing_chunks: Vec<PackingChunkTiming>,
     pub packing_workers: usize,
     /// Coordinator wall time checking, waiting for, or running cuts.
@@ -930,12 +944,25 @@ pub unsafe fn plan_selected_in(
         )
     };
     let (plan, mut timings) = result.inspect_err(|_| {
+        candidates.report_failure();
         pipeline::note_candidate_result(candidates.clear());
     })?;
     let start = Instant::now();
-    pipeline::save_locked_plan(run, &plan)?;
-    timings.certificates = pipeline::prune_certificates(&plan, run)
-        .wrap_err("prune unreferenced certificates after saving plan")?;
+    let saved = pipeline::save_locked_plan(run, &plan);
+    let saved = if saved.as_ref().is_err_and(pipeline::storage_exhausted) {
+        candidates.note_failure(saved);
+        candidates
+            .clear()
+            .and_then(|()| pipeline::save_locked_plan(run, &plan))
+    } else {
+        saved
+    };
+    candidates.report_failure();
+    saved?;
+    match pipeline::prune_certificates(&plan, run) {
+        Ok(certificates) => timings.certificates = certificates,
+        Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
+    }
     timings.assembly += start.elapsed();
     Ok((plan, timings))
 }
@@ -965,7 +992,7 @@ fn select_forked(
         if let Some(failure) = error.downcast_ref::<WorkerFailure>() {
             workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
             if let Some(candidates) = candidates {
-                candidates.discard_packing()?;
+                candidates.note_failure(candidates.discard_packing());
             }
             let (plan, mut timings) = on_planner_stack(|| {
                 select(
@@ -1472,6 +1499,8 @@ fn select(
     let finish = || -> Result<(Plan, PlanTimings)> {
         let replay_start = Instant::now();
         let mut replay_rerecordings = 0;
+        let mut singleton_rerecordings = 0;
+        let mut singleton_rerecording = Duration::ZERO;
         let mut before = replay_base;
         let mut needed = HashSet::new();
         let mut chosen = Vec::new();
@@ -1508,7 +1537,7 @@ fn select(
                             .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
                     )
                 };
-                check_replay_imports(&imports, &before, staged.as_deref())?;
+                check_replay_imports(&imports, &before, candidates.zip(staged.as_deref()))?;
                 Ok((imports, work))
             })();
             let (imports, work) = result
@@ -1520,15 +1549,20 @@ fn select(
                         outputs.iter().copied(),
                     )?;
                     if let Some(dir) = staged {
-                        candidates.publish(&dir, &key)?;
-                    } else if let Some(cert) = recorded {
-                        candidates.write(&key, &cert)?;
-                    } else if let ([i], Some(src)) = (g, source.as_mut()) {
-                        if !splits.contains_key(&units[*i].index) {
-                            let replay =
-                                measure_boundary(src, &units, g, budget, &mut packing_timer)?;
-                            ensure!(replay.measured.0 == imports, "singleton imports changed");
-                            candidates.write(&key, &replay.certificate)?;
+                        candidates.note_failure(candidates.publish(&dir, &key));
+                    } else if candidates.writes_enabled() {
+                        if let Some(cert) = recorded {
+                            candidates.write(&key, &cert);
+                        } else if let ([i], Some(src)) = (g, source.as_mut()) {
+                            if !splits.contains_key(&units[*i].index) {
+                                singleton_rerecordings += 1;
+                                let start = Instant::now();
+                                let recorded = record_boundary(src, &units, g, budget);
+                                singleton_rerecording += start.elapsed();
+                                let ((recorded_imports, _), certificate) = recorded?;
+                                ensure!(recorded_imports == imports, "singleton imports changed");
+                                candidates.write(&key, &certificate);
+                            }
                         }
                     }
                     Ok(())
@@ -1584,6 +1618,8 @@ fn select(
             packing,
             ordered_replay,
             replay_rerecordings,
+            singleton_rerecordings,
+            singleton_rerecording,
             packing_chunks,
             packing_workers,
             oversized_cuts,
