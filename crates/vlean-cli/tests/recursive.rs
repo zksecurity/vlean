@@ -7,6 +7,7 @@ use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
 };
 use p3_field::PrimeCharacteristicRing;
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::BufReader,
@@ -144,6 +145,63 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
         .map_err(|err| eyre::eyre!("other key: {err:?}"))?;
     Ok(p.encode_to_vec()?)
 }
+fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> {
+    let certificates = || -> std::io::Result<std::collections::BTreeSet<PathBuf>> {
+        fs::read_dir(run.join("certificates"))?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect()
+    };
+    let cached = certificates()?;
+    let published = ["plan.json", "manifest.json", "plan.sha256", "binding.json"]
+        .map(|name| run.join(name))
+        .into_iter()
+        .chain(cached.iter().cloned())
+        .map(|path| Ok((fs::read(&path)?, path)))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let records = run.join("records.ndjson");
+    let stamp = run.join("record.sha256");
+    let original = fs::read_to_string(&records)?;
+    let original_stamp = fs::read(&stamp)?;
+    let mut invalid = Vec::new();
+    for line in original.lines() {
+        let mut record: serde_json::Value = serde_json::from_str(line)?;
+        if record["name"] == "baseP" {
+            assert_eq!(record["class"], "ok");
+            record["rule_rows"] = 0.into();
+        }
+        serde_json::to_writer(&mut invalid, &record)?;
+        invalid.push(b'\n');
+    }
+    // Keep the recording stamp valid and the plan stamp stale so the
+    // scoped planner receives the measurement and checks it during selection.
+    fs::write(&records, &invalid)?;
+    fs::write(&stamp, format!("{:x}", Sha256::digest(&invalid)))?;
+    let staging = run.join("certificates/packing");
+    fs::create_dir(&staging)?;
+    fs::write(staging.join("interrupted"), b"abandoned staging")?;
+    let failed = Command::new("timeout")
+        .args(["--kill-after=5s", "180"])
+        .arg(binary)
+        .args(args)
+        .output()?;
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert_eq!(failed.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains(r#"missing row count for unit 0 "baseP""#),
+        "{stderr}"
+    );
+    assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
+    // Reaching the planner clears abandoned staging, even on a failed run.
+    assert!(!staging.exists());
+    assert_eq!(certificates()?, cached);
+    for (expected, path) in published {
+        assert_eq!(fs::read(&path)?, expected, "{path:?}");
+    }
+    fs::write(records, original)?;
+    fs::write(stamp, original_stamp)?;
+    Ok(())
+}
+
 #[test]
 fn verify_and_resume_phase_a() -> Result<()> {
     support::in_scratch(check_resume)
@@ -188,18 +246,18 @@ fn check_resume(run: PathBuf) -> Result<()> {
         &publication,
     ];
     let prove = || cli(&binary, &prove_args);
-    let create_plan = |rows: &str| -> Result<Plan> {
-        cli(
-            &binary,
-            &[
-                p("plan"),
-                &input,
-                p("--work-dir"),
-                &run,
-                p("--rows"),
-                p(rows),
-            ],
-        )?;
+    let plan_args = |rows: &'static str| {
+        [
+            p("plan"),
+            &input,
+            p("--work-dir"),
+            &run,
+            p("--rows"),
+            p(rows),
+        ]
+    };
+    let create_plan = |rows| -> Result<Plan> {
+        cli(&binary, &plan_args(rows))?;
         Ok(serde_json::from_reader(File::open(run.join("plan.json"))?)?)
     };
     let old_plan = create_plan("48")?;
@@ -222,18 +280,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         .map(|(_, p)| Ok(fs::read(p)?))
         .collect::<Result<Vec<_>>>()?;
     assert!(certificates.len() >= 3);
-    let failed = Command::new(&binary)
-        .args([
-            p("plan"),
-            &input,
-            p("--work-dir"),
-            &run,
-            p("--rows"),
-            p("0"),
-        ])
-        .output()?;
-    assert!(!failed.status.success());
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("--rows"));
+    check_failed_replan(&run, &binary, &plan_args("65"))?;
     let jobs = |report: &str| -> Vec<serde_json::Value> {
         report
             .lines()
@@ -433,7 +480,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
     fs::write(forged, &contents[0])?;
     let check = forged.with_extension("check");
     let mut hint: serde_json::Value = serde_json::from_reader(File::open(&check)?)?;
-    use sha2::{Digest, Sha256};
     hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
     hint["bytes"] = serde_json::json!(contents[0].len());
     serde_json::to_writer(File::create(check)?, &hint)?;
