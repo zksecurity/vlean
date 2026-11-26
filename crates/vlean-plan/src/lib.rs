@@ -8,8 +8,9 @@ pub mod tree;
 pub mod workflow;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
-    estimate, estimate_plan, plan, plan_selected, records, Budget, Coverage, Mode, Record,
-    Selection, StoreRows,
+    estimate, estimate_plan, plan, plan_selected, plan_selected_forked, plan_selected_timed,
+    records, Budget, Coverage, CutQueueStats, CutTiming, Mode, PackingChunkTiming, PlanTimings,
+    Record, Selection, SingletonQueueStats, StoreRows, WorkerLimit,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};
@@ -54,6 +55,8 @@ pub struct ProofNode {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
     pub budget: Budget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk_rows: Option<u64>,
     pub manifest: Manifest,
     pub batches: Vec<Batch>,
     pub nodes: Vec<ProofNode>,
@@ -263,6 +266,7 @@ fn assemble(
     }
     Ok(Plan {
         budget,
+        chunk_rows: None,
         manifest,
         batches,
         nodes,
@@ -323,6 +327,9 @@ impl Plan {
             "max_anchor_path":self.batches.iter().map(|b|b.anchor_path.len()).max(),"links":self.batches.len(),
             "joins":self.nodes.iter().filter(|n|n.children.len()==2).count(),"lifts":self.nodes.iter().enumerate().filter(|(i,n)|n.children.len()==1 && !self.prunes.contains_key(i)).count(),
             "before_root":self.manifest.before_root,"after_root":self.manifest.after_root});
+        if let Some(chunk_rows) = self.chunk_rows {
+            stats["chunk_rows"] = json!(chunk_rows);
+        }
         if !self.prunes.is_empty() {
             stats["prunes"] = json!(self.prunes.len());
             stats["pieces"] = json!(self.pieces.len());

@@ -1,5 +1,7 @@
 //! Locked, content-bound planning and publication from a Lean export.
-use crate::{pipeline, publication, tree::Arena, Budget, Entry, Manifest, Plan, Token};
+use crate::{
+    pipeline, publication, tree::Arena, Budget, Entry, Manifest, Plan, Token, WorkerLimit,
+};
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -21,6 +23,8 @@ struct Binding {
     initial: Hex,
     rows: u64,
     memory_mib: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chunk_rows: Option<u64>,
 }
 struct ExportInput {
     file: fs::File,
@@ -99,7 +103,18 @@ struct PlanStamp {
     plan: String,
     recovery: Recovery,
 }
-pub fn prepare_worker(input: &Path, run: &Path, stage: &str) -> Result<()> {
+/// Prepare the export coverage or save the ordered plan in its memory scope.
+///
+/// # Safety
+///
+/// With `workers` set, call on the process main thread before starting any
+/// background work. The process must be single-threaded at each fork.
+pub unsafe fn prepare_worker(
+    input: &Path,
+    run: &Path,
+    stage: &str,
+    workers: Option<WorkerLimit>,
+) -> Result<()> {
     let config: Binding = read(&run.join("binding.json"))?;
     pipeline::check_scope(&pipeline::scope_directory()?, config.memory_mib)?;
     let budget = Budget {
@@ -122,23 +137,43 @@ pub fn prepare_worker(input: &Path, run: &Path, stage: &str) -> Result<()> {
             } else {
                 Recovery::default()
             };
-            let plan = crate::plan_selected(
-                input,
-                &crate::records(&[records])?,
-                budget,
-                crate::Mode::Strict,
-                Some(&base),
-                &crate::Selection {
-                    isolated: recovery.isolated,
-                    failed: recovery.failed,
-                    ..Default::default()
-                },
-            )?;
+            let records = crate::records(&[records])?;
+            let selection = crate::Selection {
+                chunk_rows: config.chunk_rows,
+                isolated: recovery.isolated,
+                failed: recovery.failed,
+                ..Default::default()
+            };
+            let (plan, timings) = if let Some(limit) = workers {
+                // SAFETY: The scoped worker's caller owns the fork supervisor.
+                unsafe {
+                    crate::plan_selected_forked(
+                        input,
+                        &records,
+                        budget,
+                        crate::Mode::Strict,
+                        Some(&base),
+                        &selection,
+                        limit,
+                    )
+                }?
+            } else {
+                crate::plan_selected_timed(
+                    input,
+                    &records,
+                    budget,
+                    crate::Mode::Strict,
+                    Some(&base),
+                    &selection,
+                )?
+            };
             ensure!(
                 plan.assumed.is_empty(),
                 "strict plan introduced assumptions"
             );
+            let save = std::time::Instant::now();
             pipeline::save_locked(run, &plan)?;
+            timings.report_to_stderr(save.elapsed());
         }
         _ => eyre::bail!("unknown preparation worker"),
     }
@@ -179,6 +214,7 @@ pub struct Request<'a> {
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
     pub budget: Budget,
+    pub chunk_rows: Option<u64>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,
     pub partial: bool,
@@ -238,6 +274,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         initial,
         bases,
         budget,
+        chunk_rows,
         work,
         output,
         partial,
@@ -270,6 +307,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
+        chunk_rows: Some(chunk_rows.unwrap_or_else(|| budget.rows.saturating_mul(11))),
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -286,6 +324,10 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             (binding.initial != previous.initial, "initial tree"),
             (binding.rows != previous.rows, "row budget"),
             (binding.memory_mib != previous.memory_mib, "memory budget"),
+            (
+                binding.chunk_rows != previous.chunk_rows,
+                "packing chunk row limit",
+            ),
         ]
         .into_iter()
         .filter_map(|(diff, name)| diff.then_some(name))

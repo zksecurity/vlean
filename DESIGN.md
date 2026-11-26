@@ -2505,6 +2505,56 @@ threads when both scopes fit. If both kernels reject their witnesses, partial
 recovery isolates the lower batch index first. An operational failure aborts the
 pair. If a shared certificate worker fails, each batch gets its own scope.
 
+The scoped planning worker for `vlean plan` and `vlean prove` shares one
+loaded export across singleton recording, oversized cuts and chunk packing. If the selection pool does not start or a required
+singleton worker fails, the serial fallback reloads the export.
+Only the planning and recovery workers read `VLEAN_PLAN_WORKERS`. The default is the available CPU
+parallelism. Set it to 1 for serial planning or a higher value to cap the
+pools. A main-thread stack limit below 1 MiB selects serial planning. Host
+and cgroup memory headroom limit both explicit and default
+worker counts. Planning uses the serial path if no selection pool starts,
+including when admission leaves at most one worker. Cuts share a memory
+reservation with singleton recordings.
+A cut runs at the serial Rayon width on the serial path or when no worker
+jobs are reserved. If the cut cannot share memory with active
+jobs, the coordinator drains those jobs before running it alone. Ordinary selection and
+worker jobs use one Rayon thread on fixed stacks. A stopped or unresponsive
+speculative worker can be retired during the drain. Healthy drained workers
+remain in the pool. Supported systemd versions use `OOMPolicy=continue` for
+planning scopes so the supervisor can retry a worker killed by the memory limit.
+
+Selection workers take candidates ahead of the coordinator within a lookahead
+of four times the pool size. With no `--first` limit, a spare slot can also probe
+and cut one coverage-identified oversized unit beyond that window. It can
+use up to a quarter of available memory. A failed budget check on a simple
+declaration can queue a cut in the same pool. The cut worker sends the whole declaration's
+imports before searching for pieces. The coordinator checks those imports
+against the available prefix and consumes outcomes in export order. Unused
+work can be discarded without waiting. A transport fault on a required
+singleton starts a serial plan. A failed cut or packing chunk is retried once
+in the coordinator.
+
+On successful runs, worker count, host, memory headroom and scheduling leave
+the plan and its roots unchanged. Peak memory on the serial path can be
+slightly higher than in the previous planner, so a limit close to that peak
+may cause the operating system to kill it. At the recursion limit, the fixed
+recorder entry can move the stack-overflow boundary by a few frames compared
+with the historical serial planner. All worker counts use the same recorder
+entry.
+
+The coordinator checks worker replies for structure, budget and consistency
+with its own results. Within those checks it trusts worker measurements,
+batch membership and order, and the completeness and multiplicity of imports.
+Downstream stages treat the plan as untrusted, and the certificate stage
+re-records ordinary batches.
+
+The `plan_timing` event on stderr reports phase wall times, summed
+worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,
+discarded work and serial retries, including packing chunks completed by
+the coordinator after worker failure. Cut timings identify export indices and
+whether the final reply was used. Chunk batch counts are taken before ordered
+replay. The cut wall time measures coordinator work and waits.
+
 #### Command line
 
 ```text
@@ -2657,9 +2707,10 @@ original base and prove the remainder. Successful partial publication exits 0 an
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
-limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
+limit, default 10240), `--chunk-rows N` (cumulative singleton rule rows per packing chunk, default eleven times
+`--rows`, zero to disable chunking), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
-content, base tree, budgets and software/key versions. Rerunning resumes by validating boundaries, certificates,
+content, base tree, budgets, chunk target and software/key versions. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
 internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded
 after layout to `DIR/after.vlist`. A changed planning configuration moves the old pin to `previous-after.vlist` and reports its replacement, even when exclusions prevent a new pin. In a work directory holding such a plan, `prove` produces exactly that
@@ -2927,7 +2978,20 @@ certificate. The 10,240 MiB default admits up to
 inside that limit when run directly, although its 88,126,700 padded cells
 exceed the planner's cutoff (section 13, question 19).
 
-**Packing.** Ready units are placed in dependency order. Because
+**Packing.** The planner partitions selected units in export order by
+cumulative singleton rule rows. `--chunk-rows N` starts a new chunk before
+adding a unit that would exceed N rows. An indivisible unit may exceed the
+target. The count restarts at oversized cuts and isolated recovery units.
+The default target is eleven times `--rows`. Use `--chunk-rows 0` for the
+unchunked layout between those boundaries. The workflow binds the requested
+target to the work directory, and the plan records it when it adds a boundary.
+
+Workers pack chunks independently. The coordinator concatenates them in
+chunk order and checks imports against the earlier batches. Each chunk can
+end with a partially filled batch. Both default and explicit worker counts
+reserve memory for worker traces and private export prefix pages. Ready units
+are placed in dependency order, and groups are recorded in export order.
+Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
 singleton work, an estimated charge only proposes a batch. The planner replays it,
 then refills once against the measured packed work. The returned rule and expression
@@ -2935,8 +2999,8 @@ counts, the memory reserve and the padded-cell check decide whether the batch fi
 the exact export sequence and availability of external imports are checked before
 placing it. Speculative probes do not publish a boundary. A rejected trial reports its
 cause, a failed first group is split immediately, and a repriced tail must pass replay
-before acceptance. Bisection follows admission order so the first half can provide for
-the second even when export indices run backwards; it preserves successful subgroups.
+before acceptance. Ordered replay bisects eligible refusals and preserves successful
+subgroups. Internal emitter and replay errors abort the run.
 On the matched 3,450-unit strict prefix, refilling gives 12 batches against 17
 ([matched batch measurements](docs/reports/certificate-reuse/matched-plans.json)).
 

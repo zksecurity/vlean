@@ -10,6 +10,7 @@ libc.workspace = true
 sha2 = "0.10.9"
 vlean-coverage = { path = "../vlean-coverage" }
 eyre.workspace = true
+rayon = "1"
 serde.workspace = true
 serde_json.workspace = true
 openvm-stark-backend.workspace = true
@@ -28,4 +29,9 @@ vlean-link = { path = "../vlean-link" }
 vlean-circuit = { path = "../vlean-circuit" }
 
 [dev-dependencies]
+libtest-mimic = "0.8"
 zstd = "0.14"
+
+[[test]]
+name = "singleton_workers"
+harness = false

@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
+use vlean_plan::WorkerLimit;
 use vlean_verify::wire::{self, Hex, Options};
 
 #[derive(Parser)]
@@ -169,6 +170,9 @@ struct Planning {
     /// Maximum rule rows per physical K batch.
     #[arg(long,default_value_t=250000,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     rows: u64,
+    /// Cumulative singleton rule rows per packing chunk (default 11 times --rows, 0 to disable).
+    #[arg(long, value_name = "N")]
+    chunk_rows: Option<u64>,
     /// Memory limit for recording and K workers in MiB.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
@@ -184,6 +188,12 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
 }
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if matches!(cli.command, Command::Plan(_) | Command::Prove { .. }) {
+        if let Err(e) = WorkerLimit::from_env() {
+            eprintln!("error: {e:#}");
+            return 2.into();
+        }
+    }
     let json = cli.json;
     let comparator = matches!(cli.command, Command::Comparator { .. });
     let worker = matches!(cli.command, Command::Worker { .. });
@@ -270,25 +280,40 @@ fn main() -> ExitCode {
         return 2.into();
     }
     // Prover and recorder code still walks kernel terms recursively.
-    let result = if matches!(
-        cli.command,
-        Command::Hash { .. }
-            | Command::Comparator { .. }
-            | Command::Verify { .. }
-            | Command::Open { .. }
-    ) {
-        run(cli)
-    } else {
-        std::thread::Builder::new()
-            .stack_size(128 << 20)
-            .spawn(move || run(cli))
-            .wrap_err(vlean_cli::StartupError)
-            .and_then(|thread| {
-                thread
-                    .join()
-                    .map_err(|_| eyre::eyre!("command thread failed"))?
+    let workers = match &cli.command {
+        Command::Worker { stage, .. } if matches!(stage.as_str(), "plan" | "recover-plan") => {
+            WorkerLimit::from_env().map(|limit| {
+                Some(limit)
+                    .filter(|limit| limit.requested > 1 && limit.supervisor_stack_is_usable())
             })
+        }
+        _ => Ok(None),
     };
+    let result = workers.and_then(|workers| {
+        if workers.is_some() {
+            // This scoped process is still on its original OS thread.
+            std::panic::catch_unwind(|| run(cli, workers))
+                .map_err(|_| eyre::eyre!("command thread failed"))?
+        } else if matches!(
+            cli.command,
+            Command::Hash { .. }
+                | Command::Comparator { .. }
+                | Command::Verify { .. }
+                | Command::Open { .. }
+        ) {
+            run(cli, None)
+        } else {
+            std::thread::Builder::new()
+                .stack_size(128 << 20)
+                .spawn(move || run(cli, None))
+                .wrap_err(vlean_cli::StartupError)
+                .and_then(|thread| {
+                    thread
+                        .join()
+                        .map_err(|_| eyre::eyre!("command thread failed"))?
+                })
+        }
+    });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -349,7 +374,7 @@ fn check_output(output: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn run(cli: Cli) -> Result<()> {
+fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
     if let Command::Open { output, .. }
     | Command::Prove { output, .. }
     | Command::Aggregate { output, .. } = &cli.command
@@ -420,7 +445,9 @@ fn run(cli: Cli) -> Result<()> {
             index,
         } => {
             if matches!(stage.as_str(), "record" | "plan" | "recover-plan") {
-                vlean_plan::workflow::prepare_worker(&input, &run, &stage)?;
+                // SAFETY: A parallel scoped planning worker runs on its main
+                // thread and has started no other threads.
+                unsafe { vlean_plan::workflow::prepare_worker(&input, &run, &stage, workers) }?;
             } else {
                 vlean_plan::pipeline::timed_worker(&input, &run, &stage, index)?;
             }
@@ -523,6 +550,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         initial: p.initial.as_deref(),
         bases: &p.base,
         budget,
+        chunk_rows: p.chunk_rows,
         work: &work,
         output: output.as_deref(),
         partial,
