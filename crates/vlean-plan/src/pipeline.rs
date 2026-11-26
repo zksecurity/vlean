@@ -26,7 +26,7 @@ use vlean_spike::{Engine, F, SC};
 
 mod certificates;
 pub use certificates::CertificateTimings;
-pub(crate) use certificates::{prune as prune_certificates, Candidates};
+pub(crate) use certificates::{prune as prune_certificates, write_candidate, Candidates};
 
 fn load(run: &Path) -> Result<Plan> {
     Ok(serde_json::from_reader(BufReader::new(File::open(
@@ -40,7 +40,6 @@ fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
         .iter()
         .map(|p| digest(p.core))
         .collect::<Result<Vec<_>>>()?;
-    let chain = h::import_fold(&cores)?;
     let xs = b
         .export_payloads
         .iter()
@@ -49,8 +48,22 @@ fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
             Ok::<_, eyre::Report>(h::core(&digest(a)?, &digest(i)?, &digest(x)?))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok((chain, h::export_tree(&xs)))
+    commitments(&cores, &xs)
 }
+fn commitments(imports: &[h::Digest], exports: &[h::Digest]) -> Result<(h::Digest, h::Digest)> {
+    Ok((h::import_fold(imports)?, h::export_tree(exports)))
+}
+
+pub(crate) fn certificate_key(
+    imports: impl IntoIterator<Item = crate::Words>,
+    exports: impl IntoIterator<Item = crate::Words>,
+) -> Result<String> {
+    let imports: Vec<_> = imports.into_iter().map(h::from_u32s).collect();
+    let exports: Vec<_> = exports.into_iter().map(h::from_u32s).collect();
+    let (imports, exports) = commitments(&imports, &exports)?;
+    Ok(certificates::key(&imports, &exports))
+}
+
 fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
     Ok(match stage {
         "certificate"
@@ -86,6 +99,39 @@ pub(crate) fn publish(
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CERTIFICATE_FILE_SAMPLES: std::cell::RefCell<Option<(PathBuf, Vec<usize>)>>
+        = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn sample_certificate_files(dest: &Path) -> Result<()> {
+    fn count(dir: &Path) -> std::io::Result<usize> {
+        let mut files = 0;
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                files += count(&entry.path())?;
+            } else {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                files += usize::from(name.ends_with(".bin") || name.contains(".partial-"));
+            }
+        }
+        Ok(files)
+    }
+    if dest.extension().is_some_and(|ext| ext == "bin") {
+        CERTIFICATE_FILE_SAMPLES.with_borrow_mut(|sample| -> std::io::Result<()> {
+            if let Some((dir, counts)) = sample.as_mut().filter(|(dir, _)| dest.starts_with(dir)) {
+                counts.push(count(dir)?);
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result<T> {
     fs::create_dir_all(dest.parent().unwrap())?;
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -103,6 +149,8 @@ fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result
     };
     let result = (|| {
         let result = write(file)?;
+        #[cfg(test)]
+        sample_certificate_files(dest)?;
         fs::rename(&tmp, dest)?;
         Ok(result)
     })();
@@ -156,6 +204,12 @@ fn checked_certificate(plan: &Plan, i: usize, path: &Path) -> Result<Certificate
     let cert = read_cert(path)?;
     check_cert(plan, i, &cert)?;
     Ok(cert)
+}
+
+pub(crate) fn note_candidate_result(result: Result<()>) {
+    if let Err(error) = result {
+        eprintln!("cannot save planned certificate: {error:#}");
+    }
 }
 
 fn note_certificate_check(result: Result<()>) {

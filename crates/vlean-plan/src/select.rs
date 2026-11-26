@@ -227,7 +227,6 @@ pub(crate) struct Source {
     costs: Option<crate::cut::KernelCosts>,
     cost_model_setup: Duration,
     prefix_time: Duration,
-    certificates: Option<pipeline::Candidates>,
 }
 impl Source {
     #[cfg(test)]
@@ -269,7 +268,6 @@ impl Source {
             costs: None,
             cost_model_setup: Duration::ZERO,
             prefix_time: Duration::ZERO,
-            certificates: None,
         })
     }
     // A small rule/store count can still generate a large structural trace.
@@ -734,13 +732,24 @@ fn replay_groups(
 
 type MeasuredBoundary = (Vec<Words>, Work);
 
-// A bisected half may start at the same unit as a previously measured parent.
-fn replay_boundary(
-    measured: &mut HashMap<Vec<usize>, MeasuredBoundary>,
-    group: &[usize],
-    replay: impl FnOnce() -> Result<MeasuredBoundary>,
-) -> Result<MeasuredBoundary> {
-    measured.remove(group).map_or_else(replay, Ok)
+fn check_replay_imports(
+    imports: &[Words],
+    before: &HashSet<Words>,
+    staged: Option<&Path>,
+) -> Result<()> {
+    if imports.iter().all(|core| before.contains(core)) {
+        return Ok(());
+    }
+    if let Some(dir) = staged {
+        pipeline::note_candidate_result(pipeline::Candidates::discard(dir));
+    }
+    eyre::bail!("unavailable external import")
+}
+
+struct RecordedBoundary {
+    measured: MeasuredBoundary,
+    padded: u64,
+    certificate: vlean_cert::Certificate,
 }
 
 fn checked_boundary(
@@ -750,7 +759,7 @@ fn checked_boundary(
     budget: Budget,
     phase: &mut PhaseTimer,
 ) -> Result<MeasuredBoundary> {
-    Ok(measure_boundary(source, units, group, budget, phase)?.0)
+    Ok(measure_boundary(source, units, group, budget, phase)?.measured)
 }
 
 fn measure_boundary(
@@ -759,7 +768,7 @@ fn measure_boundary(
     group: &[usize],
     budget: Budget,
     phase: &mut PhaseTimer,
-) -> Result<(MeasuredBoundary, u64)> {
+) -> Result<RecordedBoundary> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
     let checked = vlean_refcheck::check(&cert)?;
@@ -771,13 +780,11 @@ fn measure_boundary(
     ensure!(work.fits(budget), "over budget");
     let padded = source.costs(phase).measure(&cert)?.padded_cells;
     budget.check_padded(padded)?;
-    if let Some(candidates) = &source.certificates {
-        // Persistence failures must never affect selection or bisection.
-        if let Err(error) = candidates.write(&cert, &checked) {
-            eprintln!("cannot save certificate: {error:#}");
-        }
-    }
-    Ok(((checked.imports.iter().map(core).collect(), work), padded))
+    Ok(RecordedBoundary {
+        measured: (checked.imports.iter().map(core).collect(), work),
+        padded,
+        certificate: cert,
+    })
 }
 
 pub fn plan(
@@ -899,7 +906,7 @@ pub unsafe fn plan_selected_in(
 ) -> Result<(Plan, PlanTimings)> {
     let _lock = pipeline::lock_run(run)?;
     let candidates = pipeline::Candidates::new(run)?;
-    let (plan, mut timings) = if let Some(workers) = workers {
+    let result = if let Some(workers) = workers {
         select_forked(
             input,
             records,
@@ -921,7 +928,10 @@ pub unsafe fn plan_selected_in(
             Planning::Serial,
             Some(&candidates),
         )
-    }?;
+    };
+    let (plan, mut timings) = result.inspect_err(|_| {
+        pipeline::note_candidate_result(candidates.clear());
+    })?;
     let start = Instant::now();
     pipeline::save_locked_plan(run, &plan)?;
     timings.certificates = pipeline::prune_certificates(&plan, run)
@@ -954,6 +964,9 @@ fn select_forked(
     if let Err(error) = &planned {
         if let Some(failure) = error.downcast_ref::<WorkerFailure>() {
             workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
+            if let Some(candidates) = candidates {
+                candidates.discard_packing()?;
+            }
             let (plan, mut timings) = on_planner_stack(|| {
                 select(
                     input,
@@ -1165,9 +1178,6 @@ fn select(
         Planning::Serial => Some(Source::new(input)?),
         Planning::Estimate => None,
     };
-    if let Some(source) = &mut source {
-        source.certificates = candidates.cloned();
-    }
     let mut units = match &source {
         Some(s) => {
             let groups = s
@@ -1457,6 +1467,7 @@ fn select(
         packing_limit,
         export_private_mib,
         replay_base.clone(),
+        candidates,
     )?;
     let finish = || -> Result<(Plan, PlanTimings)> {
         let replay_start = Instant::now();
@@ -1469,37 +1480,60 @@ fn select(
                 .iter()
                 .flat_map(|&i| units[i].cores.iter().copied())
                 .collect();
-            let result = if let Some(src) = &mut source {
-                replay_boundary(&mut measured, g, || {
+            let (boundary, staged) = measured.remove(g).unzip();
+            let staged = staged.flatten();
+            let mut recorded = None;
+            let result: Result<MeasuredBoundary> = (|| {
+                let (imports, work) = if let Some(boundary) = boundary {
+                    boundary
+                } else if let Some(src) = &mut source {
                     if let [i] = g {
-                        singletons.remove(i).ok_or_eyre("missing replayed unit")
+                        singletons.remove(i).ok_or_eyre("missing replayed unit")?
                     } else {
                         replay_rerecordings += 1;
-                        checked_boundary(src, &units, g, budget, &mut packing_timer)
+                        let replay = measure_boundary(src, &units, g, budget, &mut packing_timer)?;
+                        recorded = Some(replay.certificate);
+                        replay.measured
                     }
-                })
-            } else {
-                let internal: HashSet<_> = outputs.iter().copied().collect();
-                let imports: BTreeSet<_> = g
-                    .iter()
-                    .flat_map(|&i| units[i].deps.iter().copied())
-                    .filter(|c| !internal.contains(c))
-                    .collect();
-                Ok((
-                    imports.into_iter().collect(),
-                    g.iter()
-                        .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
-                ))
-            };
-            let result = result.and_then(|(imports, rows)| {
-                ensure!(
-                    imports.iter().all(|c| before.contains(c)),
-                    "unavailable external import"
-                );
-                Ok((imports, rows))
-            });
+                } else {
+                    let internal: HashSet<_> = outputs.iter().copied().collect();
+                    let imports: BTreeSet<_> = g
+                        .iter()
+                        .flat_map(|&i| units[i].deps.iter().copied())
+                        .filter(|c| !internal.contains(c))
+                        .collect();
+                    (
+                        imports.into_iter().collect(),
+                        g.iter()
+                            .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
+                    )
+                };
+                check_replay_imports(&imports, &before, staged.as_deref())?;
+                Ok((imports, work))
+            })();
             let (imports, work) = result
                 .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
+            if let Some(candidates) = candidates {
+                pipeline::note_candidate_result((|| {
+                    let key = pipeline::certificate_key(
+                        imports.iter().copied(),
+                        outputs.iter().copied(),
+                    )?;
+                    if let Some(dir) = staged {
+                        candidates.publish(&dir, &key)?;
+                    } else if let Some(cert) = recorded {
+                        candidates.write(&key, &cert)?;
+                    } else if let ([i], Some(src)) = (g, source.as_mut()) {
+                        if !splits.contains_key(&units[*i].index) {
+                            let replay =
+                                measure_boundary(src, &units, g, budget, &mut packing_timer)?;
+                            ensure!(replay.measured.0 == imports, "singleton imports changed");
+                            candidates.write(&key, &replay.certificate)?;
+                        }
+                    }
+                    Ok(())
+                })());
+            }
             needed.extend(imports.iter().copied());
             before.extend(outputs);
             chosen.push(Selected {

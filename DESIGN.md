@@ -2507,10 +2507,13 @@ entry.
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. It trusts in-budget measurements it cannot verify
 without recording again. Downstream stages treat the plan and retained certificates as untrusted.
-The process that measures an ordinary certificate publishes it by checked statement under the
-run lock. After publication, only keys referenced by the plan are retained in the certificate
-cache. Execution also prunes the cache after validating the plan, so an interrupted planner
-can leave files without making them part of the next run.
+Planning clears the replaceable certificate cache under the run lock. Singleton lookahead
+keeps only boundary measurements. A packing worker stages certificates in its chunk's
+directory and removes a superseded prefix before writing a refill. The coordinator discards
+files from rejected groups and jobs, and moves certificates of accepted groups to their
+statement keys during ordered replay. It records accepted ordinary singletons there as well.
+Planning and execution prune files unreferenced by the published plan, including staged
+certificates left by an interrupted planner.
 
 The `plan_timing` event on stderr reports phase wall times, summed
 worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,

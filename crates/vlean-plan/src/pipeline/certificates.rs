@@ -12,7 +12,6 @@ use std::{
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
-use vlean_refcheck::CheckedBatch;
 
 pub(super) fn key(imports: &h::Digest, exports: &h::Digest) -> String {
     h::to_u32s(&h::compress(imports, exports))
@@ -58,7 +57,6 @@ pub(super) fn matches_check(dest: &Path, max_rows: u64) -> Option<bool> {
     )
 }
 
-#[derive(Clone)]
 pub(crate) struct Candidates {
     dir: PathBuf,
 }
@@ -67,17 +65,63 @@ impl Candidates {
     pub(crate) fn new(run: &Path) -> Result<Self> {
         let dir = run.join("certificates");
         fs::create_dir_all(&dir)?;
-        Ok(Self { dir })
+        let candidates = Self { dir };
+        candidates.clear()?;
+        Ok(candidates)
     }
 
-    pub(crate) fn write(&self, cert: &Certificate, checked: &CheckedBatch) -> Result<()> {
-        let key = key(
-            &h::from_u32s(checked.import_chain),
-            &h::from_u32s(checked.export_root),
-        );
-        let dest = self.dir.join(format!("{key}.bin"));
-        write(&dest, cert)
+    pub(crate) fn clear(&self) -> Result<()> {
+        prune_directory(&self.dir, &HashSet::new())
     }
+
+    pub(crate) fn chunk(&self, index: usize) -> PathBuf {
+        self.dir.join("packing").join(index.to_string())
+    }
+
+    pub(crate) fn write(&self, key: &str, cert: &Certificate) -> Result<()> {
+        write_candidate(&self.dir, key, cert)
+    }
+
+    pub(crate) fn publish(&self, group: &Path, key: &str) -> Result<()> {
+        let name = format!("{key}.bin");
+        let src = group.join(&name);
+        let dest = self.dir.join(name);
+        let result = (|| {
+            if src.try_exists()? {
+                fs::rename(&src, &dest)?;
+                remove_file(&dest.with_extension("check"))?;
+                let check = src.with_extension("check");
+                if check.try_exists()? {
+                    fs::rename(check, dest.with_extension("check"))?;
+                }
+            }
+            Ok(())
+        })();
+        let cleanup = Self::discard(group);
+        result.and(cleanup)
+    }
+
+    pub(crate) fn discard(dir: &Path) -> Result<()> {
+        match fs::remove_dir_all(dir) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            result => Ok(result?),
+        }
+    }
+
+    pub(crate) fn discard_packing(&self) -> Result<()> {
+        Self::discard(&self.dir.join("packing"))
+    }
+}
+
+fn remove_file(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => Ok(result?),
+    }
+}
+
+pub(crate) fn write_candidate(group: &Path, key: &str, cert: &Certificate) -> Result<()> {
+    write(&group.join(format!("{key}.bin")), cert)
 }
 
 struct HashWriter {
@@ -175,14 +219,33 @@ pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
             timing.missing += 1;
         }
     }
-    let entries = match fs::read_dir(&dir) {
+    prune_directory(&dir, &keep)?;
+    Ok(timing)
+}
+
+fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
+    let metadata = match dir.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    ensure!(metadata.is_dir(), "certificate cache is not a directory");
+    let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(timing),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error.into()),
     };
     for entry in entries {
         let entry = entry?;
         let name = entry.file_name();
+        if name == "packing" {
+            if entry.file_type()?.is_dir() {
+                Candidates::discard(&entry.path())?;
+            } else {
+                fs::remove_file(entry.path())?;
+            }
+            continue;
+        }
         let Some((key, suffix)) = name.to_str().and_then(|s| s.split_once('.')) else {
             continue;
         };
@@ -197,5 +260,5 @@ pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
             fs::remove_file(entry.path())?;
         }
     }
-    Ok(timing)
+    Ok(())
 }
