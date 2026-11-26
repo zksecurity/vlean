@@ -292,36 +292,6 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
     Ok(fs::rename(staged, out)?)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn embed_edits_only_the_selected_occurrence() -> Result<()> {
-        let mut a = Arena::default();
-        let filler = a.empty();
-        let slot = a.empty();
-        let old = a.node(filler, slot);
-        let replacement = a.leaf(&Entry {
-            name: "T".into(),
-            address: [1; 8],
-            info: [2; 8],
-            axioms: vec![],
-        })?;
-        let from = locate(&a, old, "R")?;
-        assert!(locate(&a, old, "RR").is_err());
-        let edited = replace(&mut a, old, from, replacement);
-        let m = manifest(&a, edited, a.tokens(old), a.words(old), &HashMap::new());
-        let mut consumer = Arena::default();
-        let root = consumer.read(&m)?;
-        assert_eq!(
-            consumer.words(root),
-            h::to_u32s(&h::node(&h::empty(), &a.nodes[replacement].digest))
-        );
-        assert!(m.leaf_opening(0)?.1[0].current_on_right);
-        Ok(())
-    }
-}
-
 /// Serialize a finished run, retaining its nonempty before tree by reference.
 pub fn write_publication(
     manifest: &Manifest,
@@ -562,4 +532,34 @@ pub(crate) fn aggregate_worker(run: &Path) -> Result<bool> {
         Ok(w.write_all(&joined.encode_to_vec()?)?)
     })?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn embed_edits_only_the_selected_occurrence() -> Result<()> {
+        let mut a = Arena::default();
+        let filler = a.empty();
+        let slot = a.empty();
+        let old = a.node(filler, slot);
+        let replacement = a.leaf(&Entry {
+            name: "T".into(),
+            address: [1; 8],
+            info: [2; 8],
+            axioms: vec![],
+        })?;
+        let from = locate(&a, old, "R")?;
+        assert!(locate(&a, old, "RR").is_err());
+        let edited = replace(&mut a, old, from, replacement);
+        let m = manifest(&a, edited, a.tokens(old), a.words(old), &HashMap::new());
+        let mut consumer = Arena::default();
+        let root = consumer.read(&m)?;
+        assert_eq!(
+            consumer.words(root),
+            h::to_u32s(&h::node(&h::empty(), &a.nodes[replacement].digest))
+        );
+        assert!(m.leaf_opening(0)?.1[0].current_on_right);
+        Ok(())
+    }
 }
