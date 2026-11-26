@@ -2475,13 +2475,13 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
 ```
 
 `plan` shares one loaded export across singleton recording, oversized cuts
-and chunk packing. If the selection pool does not start or a required
-singleton worker fails, the serial fallback reloads the export.
+and chunk packing. Planning uses the serial path and reloads the export if
+no selection pool starts or a required singleton worker fails.
 Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
 parallelism. Set it to 1 for serial planning or a higher value to cap the
 pools. A main-thread stack limit below 1 MiB selects serial planning. Host
-and cgroup memory headroom limit both explicit and default
-worker counts. The selection pool requires admission for at least two workers.
+and cgroup memory headroom limit both explicit and default worker counts.
+Admission for at most one selection worker leaves planning on the serial path.
 Cuts share a memory reservation with singleton recordings.
 A cut runs at the serial Rayon width on the serial path or when no worker
 jobs are reserved. If the cut cannot share memory with active
