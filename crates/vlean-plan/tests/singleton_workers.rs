@@ -684,6 +684,54 @@ fn certificate_io_fixture(tmp: &Path) -> Result<Option<PathBuf>> {
 }
 
 #[test]
+fn declined_singleton_certificate_pool_keeps_serial_certificates() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let serial = tmp.0.join("serial");
+    let flags = ["--strict", "--rows", "65", "--chunk-rows", "45"];
+    let baseline = plan(&serial, 1, &flags)?;
+    let expected_plan = fs::read(serial.join("plan.json"))?;
+    let decoded = serde_json::from_slice(&expected_plan)?;
+    let expected = certificate_bytes(&serial, &decoded)?;
+    fs::write(tmp.0.join("available"), b"MemAvailable: 0 kB\n")?;
+
+    for (fault, reason) in [
+        ("unmeasured-export", "cannot measure private export memory"),
+        ("unreadable-headroom", "cannot read memory headroom"),
+        ("no-headroom", "available memory"),
+    ] {
+        let run = tmp.0.join(fault);
+        let output = planner_output(
+            planner(&run, 2)
+                .args(flags)
+                .env_remove("VLEAN_PLAN_TEST_HEADROOM_MIB")
+                .env("LD_PRELOAD", &shim)
+                .env("VLEAN_CERTIFICATE_IO_FAULT", fault)
+                .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0),
+        )?;
+        let stderr = std::str::from_utf8(&output.stderr)?;
+        ensure!(output.status.success(), "{fault}: {stderr}");
+        assert!(
+            stderr.contains(&format!(
+                "singleton certificate workers requested 2, using 0: {reason}"
+            )),
+            "{stderr}"
+        );
+        let timings = timing(&output.stderr)?;
+        assert_eq!(timings["singleton_queue"]["workers"], 2);
+        let singleton = &timings["singleton_certificates"];
+        assert_eq!(singleton["worker_recordings"], 0);
+        assert!(singleton["coordinator_recordings"].as_u64().unwrap() > 0);
+        assert_eq!(output.stdout, baseline.stdout);
+        assert_eq!(fs::read(run.join("plan.json"))?, expected_plan);
+        assert!(certificate_bytes(&run, &decoded)? == expected);
+    }
+    Ok(())
+}
+
+#[test]
 fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {

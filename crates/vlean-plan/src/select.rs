@@ -1080,7 +1080,7 @@ impl WorkerLimit {
             return (count, job_reason.into());
         }
         let Some(reserve) = reserve else {
-            return (1, "cannot measure private export memory".into());
+            return (0, "cannot measure private export memory".into());
         };
         match fork_workers::memory_headroom_mib() {
             Ok(headroom) => {
@@ -1094,7 +1094,7 @@ impl WorkerLimit {
                     (count, job_reason.into())
                 }
             }
-            Err(error) => (1, format!("cannot read memory headroom: {error}")),
+            Err(error) => (0, format!("cannot read memory headroom: {error}")),
         }
     }
 

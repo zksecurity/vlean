@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@ static pid_t planner;
 static const char *fault;
 static const char *markers;
 static int failed_writer;
+static int packing_published;
 
 __attribute__((constructor)) static void configure(void) {
     planner = getpid();
@@ -42,11 +44,40 @@ static void wait_for(const char *name) {
     abort();
 }
 
+int open64(const char *path, int flags, ...) {
+    int (*real_open)(const char *, int, ...) = dlsym(RTLD_NEXT, "open64");
+    mode_t mode = 0;
+    if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) {
+        va_list args;
+        va_start(args, flags);
+        mode = va_arg(args, mode_t);
+        va_end(args);
+    }
+    if (fault && planner == getpid()) {
+        if ((!strcmp(fault, "unmeasured-export") && !strcmp(path, "/proc/self/smaps_rollup")) ||
+            (!strcmp(fault, "unreadable-headroom") && packing_published &&
+             !strcmp(path, "/proc/meminfo"))) {
+            errno = EACCES;
+            return -1;
+        }
+        if (!strcmp(fault, "no-headroom") && packing_published &&
+            !strcmp(path, "/proc/meminfo")) {
+            char available[4096];
+            if (snprintf(available, sizeof(available), "%s/available", markers) >= sizeof(available))
+                abort();
+            return real_open(available, flags, mode);
+        }
+    }
+    return real_open(path, flags, mode);
+}
+
 int rename(const char *source, const char *dest) {
     int (*real_rename)(const char *, const char *) = dlsym(RTLD_NEXT, "rename");
     if (!fault || !markers)
         return real_rename(source, dest);
     if (planner == getpid()) {
+        if (strstr(source, "/certificates/packing/"))
+            packing_published = 1;
         size_t length = strlen(dest);
         if ((!strcmp(fault, "publication") || !strcmp(fault, "publication-once")) &&
             length >= 10 && !strcmp(dest + length - 10, "/plan.json") &&

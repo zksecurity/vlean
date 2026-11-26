@@ -2518,8 +2518,8 @@ superseded prefix before writing its refill. Workers and the coordinator discard
 staging for rejected groups and jobs. During ordered replay the coordinator
 moves accepted certificates to their statement keys. A separate worker pool
 records final ordinary singletons, one in-progress certificate per worker. The
-serial planner records them itself. A failed recording leaves the certificate
-for execution to create.
+coordinator records them when planning serially or when the pool cannot start.
+A failed recording leaves the certificate for execution to create.
 
 The first cache failure stops further certificate writes and is reported once.
 If plan publication runs out of space, the coordinator prunes certificates
