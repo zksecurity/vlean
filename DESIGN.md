@@ -2477,9 +2477,10 @@ Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
 parallelism. Set it to 1 for serial planning or a higher value to cap the
 pools. A main-thread stack limit below 1 MiB selects serial planning. Host
 and cgroup memory headroom limit both explicit and default
-worker counts. Cuts share a memory reservation with singleton recordings.
-A cut runs alone at the serial Rayon width when no selection pool is active
-or no worker jobs are reserved. If the cut cannot share memory with active
+worker counts. If admission leaves at most one selection worker, planning
+uses the serial path. Cuts share a memory reservation with singleton recordings.
+A cut runs at the serial Rayon width on the serial path or when no worker
+jobs are reserved. If the cut cannot share memory with active
 jobs, the coordinator drains those jobs before running it alone. Ordinary selection and
 worker jobs use one Rayon thread on fixed stacks. A stopped or unresponsive
 speculative worker can be retired during the drain. Healthy drained workers
@@ -2496,20 +2497,23 @@ work can be discarded without waiting. A transport fault on a required
 singleton starts a serial plan. A failed cut or packing chunk is retried once
 in the coordinator.
 
-On successful runs, worker count, memory headroom and scheduling leave the
-plan and its roots unchanged. At the recursion limit, the fixed recorder
+On successful runs, worker count, host, memory headroom and scheduling leave
+the plan and its roots unchanged. A memory limit close to the planner's own
+peak may still cause the operating system to kill it. At the recursion limit, the fixed recorder
 entry can move the stack-overflow boundary by a few frames compared with
 the historical serial planner. All worker counts use the same recorder
 entry.
 
 The coordinator checks worker replies for structure, budget and consistency
-with its own results. It trusts in-budget measurements it cannot verify
-without recording again. Downstream stages treat the plan as untrusted, and
-the certificate stage re-records ordinary batches.
+with its own results. Within those checks it trusts worker measurements,
+batch membership and order, and the completeness and multiplicity of imports.
+Downstream stages treat the plan as untrusted, and the certificate stage
+re-records ordinary batches.
 
 The `plan_timing` event on stderr reports phase wall times, summed
 worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,
-discarded work and serial retries. Cut timings identify export indices and
+discarded work and serial retries, including packing chunks completed by
+the coordinator after worker failure. Cut timings identify export indices and
 whether the final reply was used. Chunk batch counts are taken before ordered
 replay. The cut wall time measures coordinator work and waits.
 
@@ -2677,7 +2681,7 @@ same rule to coverage counts, so their boundaries can differ.
 Within each chunk, ready units are placed in dependency order. Workers can pack
 chunks independently against the same export, and the coordinator concatenates
 their batches in chunk order before the final import checks. Each chunk can
-end with a partially filled batch. Automatic sizing reserves memory for each
+end with a partially filled batch. Both default and explicit sizing reserve memory for each
 worker's trace and its private copy of the export prefix. The timing event reports each chunk's
 packing time and the coordinator's ordered replay time. Because
 certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
