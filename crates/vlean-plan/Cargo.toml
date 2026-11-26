@@ -11,6 +11,7 @@ libc.workspace = true
 rayon = "1"
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 openvm-stark-backend.workspace = true
 p3-field.workspace = true
 p3-matrix.workspace = true
@@ -27,5 +28,4 @@ vlean-link = { path = "../vlean-link" }
 vlean-circuit = { path = "../vlean-circuit" }
 
 [dev-dependencies]
-sha2 = "0.10"
 zstd = "0.14"

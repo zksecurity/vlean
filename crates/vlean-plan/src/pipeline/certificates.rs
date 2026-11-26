@@ -1,0 +1,160 @@
+use super::{path, publish};
+use crate::Plan;
+use eyre::{ensure, Result, WrapErr};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs::{self, File},
+    io::{self, Read},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use vlean_cert::{Certificate, Format};
+use vlean_hash as h;
+use vlean_refcheck::CheckedBatch;
+
+pub(super) fn key(imports: &h::Digest, exports: &h::Digest) -> String {
+    h::to_u32s(&h::compress(imports, exports))
+        .map(|x| format!("{x:08x}"))
+        .concat()
+}
+
+pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
+
+#[derive(Serialize, Deserialize)]
+struct Check {
+    key: String,
+    digest: [u8; 32],
+    rows: u64,
+    bytes: u64,
+    writing: Duration,
+}
+
+fn fingerprint(dest: &Path) -> Result<([u8; 32], u64)> {
+    let mut file = File::open(dest)?.take(CERTIFICATE_LIMIT + 1);
+    let mut sha = Sha256::new();
+    let bytes = io::copy(&mut file, &mut sha)?;
+    ensure!(
+        bytes <= CERTIFICATE_LIMIT,
+        "certificate exceeds file size limit"
+    );
+    Ok((sha.finalize().into(), bytes))
+}
+
+fn open_check(dest: &Path) -> Result<Check> {
+    Ok(serde_json::from_reader(
+        File::open(dest.with_extension("check"))?.take(1024),
+    )?)
+}
+
+pub(super) fn matches_check(dest: &Path, max_rows: u64) -> bool {
+    open_check(dest).is_ok_and(|check| {
+        dest.file_stem()
+            .is_some_and(|key| key == check.key.as_str())
+            && check.rows <= max_rows
+            && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes))
+    })
+}
+
+#[derive(Clone)]
+pub(crate) struct Candidates {
+    dir: PathBuf,
+}
+
+impl Candidates {
+    pub(crate) fn new(run: &Path) -> Result<Self> {
+        let dir = run.join("certificates");
+        fs::create_dir_all(&dir)?;
+        Ok(Self { dir })
+    }
+
+    pub(crate) fn write(&self, cert: &Certificate, checked: &CheckedBatch) -> Result<()> {
+        let key = key(
+            &h::from_u32s(checked.import_chain),
+            &h::from_u32s(checked.export_root),
+        );
+        let dest = self.dir.join(format!("{key}.bin"));
+        write(&dest, cert)
+    }
+}
+
+pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
+    let start = Instant::now();
+    publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+    save_check(dest, cert, start.elapsed())
+}
+
+pub(super) fn save_check(dest: &Path, cert: &Certificate, writing: Duration) -> Result<()> {
+    let (digest, bytes) = fingerprint(dest)?;
+    let check = Check {
+        key: dest.file_stem().unwrap().to_string_lossy().into_owned(),
+        digest,
+        rows: cert.rules.len() as u64,
+        bytes,
+        writing,
+    };
+    publish(&dest.with_extension("check"), |w| {
+        Ok(serde_json::to_writer(w, &check)?)
+    })
+    .wrap_err_with(|| format!("write certificate checksum for {}", dest.display()))
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct CertificateTimings {
+    pub kept: usize,
+    pub missing: usize,
+    pub bytes: u64,
+    pub writing: Duration,
+}
+
+pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
+    let dir = run.join("certificates");
+    let mut keep = HashSet::new();
+    let mut ordinary = HashSet::new();
+    for i in 0..plan.batches.len() {
+        let dest = path(plan, run, "certificate", i)?;
+        if dest.parent() == Some(&dir) {
+            if !plan.pieces.contains_key(&i) {
+                ordinary.insert(dest.clone());
+                keep.insert(dest.with_extension("check"));
+            }
+            keep.insert(dest);
+        }
+    }
+    let mut timing = CertificateTimings::default();
+    for dest in ordinary {
+        if let Some(meta) = dest.metadata().ok().filter(fs::Metadata::is_file) {
+            timing.kept += 1;
+            timing.bytes += meta.len();
+            if let Ok(check) = open_check(&dest) {
+                timing.writing += check.writing;
+            }
+        } else {
+            timing.missing += 1;
+        }
+    }
+    let entries = match fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(timing),
+        Err(error) => return Err(error.into()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some((key, suffix)) = name.to_str().and_then(|s| s.split_once('.')) else {
+            continue;
+        };
+        if key.len() == 64
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && (matches!(suffix, "bin" | "check") || suffix.starts_with("partial-"))
+            && !keep.contains(&entry.path())
+            && !entry.file_type()?.is_dir()
+        {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(timing)
+}

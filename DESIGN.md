@@ -780,11 +780,11 @@ path. A lower layer is lifted with unary empty-path Replace until the keys match
 link is lifted to J0. Binary Replace requires both children to have the same kind, so J0 is
 lifted once when combined with J.
 
-**Reuse and resume.** Every certificate is checked by replay, and every proof natively under
-local keys against its planned statement, before it is stored. A certificate or K proof is
-reused only after validating its actual boundary, and Link and Join outputs only if they verify
-under the current keys at the planned endpoints. Resume validates every Link path and every
-prune witness.
+**Reuse and resume.** K replays certificates against their planned statements before using them.
+The certificate stage checks the export selection and uses file checksums to skip replay of
+unchanged ordinary certificates. K treats those checksums as cache hints and requests a fresh
+recording if it rejects a file. Proof reuse requires verification under the current keys against
+the planned statement. Resume validates every Link path and every prune witness.
 
 **Native verifier.** The verifier takes the consumer's selected root, theorem and kernel
 export, the allowed axioms named in that export, the opening and the final proof. It generates
@@ -2504,12 +2504,16 @@ entry.
 
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. It trusts in-budget measurements it cannot verify
-without recording again. Downstream stages treat the plan as untrusted, and
-the certificate stage re-records ordinary batches.
+without recording again. Downstream stages treat the plan and retained certificates as untrusted.
+The process that measures an ordinary certificate publishes it by checked statement under the
+run lock. After publication, only keys referenced by the plan are retained in the certificate
+cache. Execution also prunes the cache after validating the plan, so an interrupted planner
+can leave files without making them part of the next run.
 
 The `plan_timing` event on stderr reports phase wall times, summed
 worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,
-discarded work and serial retries. Cut timings identify export indices and
+discarded work and serial retries. Certificate totals count retained ordinary files, their
+encoded bytes, and their summed writing time. Cut timings identify export indices and
 whether the final reply was used. Chunk batch counts are taken before ordered
 replay. The cut wall time measures coordinator work and waits.
 

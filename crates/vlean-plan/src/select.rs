@@ -227,6 +227,7 @@ pub(crate) struct Source {
     costs: Option<crate::cut::KernelCosts>,
     cost_model_setup: Duration,
     prefix_time: Duration,
+    certificates: Option<pipeline::Candidates>,
 }
 impl Source {
     #[cfg(test)]
@@ -268,6 +269,7 @@ impl Source {
             costs: None,
             cost_model_setup: Duration::ZERO,
             prefix_time: Duration::ZERO,
+            certificates: None,
         })
     }
     // A small rule/store count can still generate a large structural trace.
@@ -769,6 +771,12 @@ fn measure_boundary(
     ensure!(work.fits(budget), "over budget");
     let padded = source.costs(phase).measure(&cert)?.padded_cells;
     budget.check_padded(padded)?;
+    if let Some(candidates) = &source.certificates {
+        // Persistence failures must never affect selection or bisection.
+        if let Err(error) = candidates.write(&cert, &checked) {
+            eprintln!("cannot save certificate: {error:#}");
+        }
+    }
     Ok(((checked.imports.iter().map(core).collect(), work), padded))
 }
 
@@ -804,7 +812,7 @@ pub fn plan_selected(
     Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
 }
 
-/// Wall-clock phase timings and summed worker time for in-memory planning.
+/// Wall-clock phase timings and summed worker time for planning.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct PlanTimings {
     /// Loading the export and building unit metadata.
@@ -830,6 +838,8 @@ pub struct PlanTimings {
     pub cut_queue: CutQueueStats,
     /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
+    #[serde(default)]
+    pub certificates: pipeline::CertificateTimings,
 }
 
 pub fn plan_selected_timed(
@@ -848,6 +858,7 @@ pub fn plan_selected_timed(
         base,
         selection,
         Planning::Serial,
+        None,
     )
 }
 
@@ -866,6 +877,69 @@ pub unsafe fn plan_selected_forked(
     selection: &Selection,
     workers: WorkerLimit,
 ) -> Result<(Plan, PlanTimings)> {
+    select_forked(input, records, budget, mode, base, selection, workers, None)
+}
+
+/// Plan and publish artifacts under the run directory's exclusive lock.
+///
+/// # Safety
+///
+/// With a worker limit, the caller must own the process and keep it
+/// single-threaded until the workers have forked.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn plan_selected_in(
+    input: &Path,
+    run: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: Option<WorkerLimit>,
+) -> Result<(Plan, PlanTimings)> {
+    let _lock = pipeline::lock_run(run)?;
+    let candidates = pipeline::Candidates::new(run)?;
+    let (plan, mut timings) = if let Some(workers) = workers {
+        select_forked(
+            input,
+            records,
+            budget,
+            mode,
+            base,
+            selection,
+            workers,
+            Some(&candidates),
+        )
+    } else {
+        select(
+            input,
+            records,
+            budget,
+            mode,
+            base,
+            selection,
+            Planning::Serial,
+            Some(&candidates),
+        )
+    }?;
+    let start = Instant::now();
+    pipeline::save_locked_plan(run, &plan)?;
+    timings.certificates = pipeline::prune_certificates(&plan, run)?;
+    timings.assembly += start.elapsed();
+    Ok((plan, timings))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn select_forked(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: WorkerLimit,
+    candidates: Option<&pipeline::Candidates>,
+) -> Result<(Plan, PlanTimings)> {
     let planned = select(
         input,
         records,
@@ -874,12 +948,22 @@ pub unsafe fn plan_selected_forked(
         base,
         selection,
         Planning::Fork(workers),
+        candidates,
     );
     if let Err(error) = &planned {
         if let Some(failure) = error.downcast_ref::<WorkerFailure>() {
             workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
             let (plan, mut timings) = on_planner_stack(|| {
-                plan_selected_timed(input, records, budget, mode, base, selection)
+                select(
+                    input,
+                    records,
+                    budget,
+                    mode,
+                    base,
+                    selection,
+                    Planning::Serial,
+                    candidates,
+                )
             })?;
             timings.singleton_queue = failure.1;
             timings.singleton_queue.serial_retries = 1;
@@ -961,6 +1045,7 @@ pub fn estimate(
         base,
         selection,
         Planning::Estimate,
+        None,
     )?;
     let mut estimate = estimate_plan(&plan)?;
     estimate["estimates"]["batch_work"] = "sum of singleton records".into();
@@ -1058,6 +1143,7 @@ fn measure_elapsed_cut<T>(
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 fn select(
     input: &Path,
     records: &Coverage,
@@ -1066,6 +1152,7 @@ fn select(
     base: Option<&Manifest>,
     selection: &Selection,
     planning: Planning,
+    candidates: Option<&pipeline::Candidates>,
 ) -> Result<(Plan, PlanTimings)> {
     budget.validate()?;
     let load_start = Instant::now();
@@ -1077,6 +1164,9 @@ fn select(
         Planning::Serial => Some(Source::new(input)?),
         Planning::Estimate => None,
     };
+    if let Some(source) = &mut source {
+        source.certificates = candidates.cloned();
+    }
     let mut units = match &source {
         Some(s) => {
             let groups = s
@@ -1464,6 +1554,7 @@ fn select(
             oversized_cuts,
             cut_queue,
             assembly: assembly_start.elapsed(),
+            certificates: Default::default(),
         };
         Ok((plan, timings))
     };

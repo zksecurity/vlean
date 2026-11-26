@@ -2,7 +2,6 @@ use eyre::{ensure, eyre, Result};
 use std::{
     fs::File,
     path::{Path, PathBuf},
-    time::Instant,
 };
 use vlean_plan::{Budget, Manifest, Mode, WorkerLimit};
 
@@ -149,34 +148,19 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                 println!("{stats}");
                 return Ok(());
             }
-            // Parallel plans run on the original thread. Other entry points keep
-            // the serial library API and do not fork.
-            let (plan, timings) = if let Some(workers) = workers {
-                // The original CLI thread has not started any background work.
-                unsafe {
-                    vlean_plan::plan_selected_forked(
-                        Path::new(&input),
-                        &records,
-                        budget,
-                        mode,
-                        base.as_ref(),
-                        &selection,
-                        workers,
-                    )
-                }?
-            } else {
-                vlean_plan::plan_selected_timed(
+            // With workers, the original CLI thread has not started background work.
+            let (plan, timings) = unsafe {
+                vlean_plan::plan_selected_in(
                     Path::new(&input),
+                    &run,
                     &records,
                     budget,
                     mode,
                     base.as_ref(),
                     &selection,
-                )?
-            };
-            let save_start = Instant::now();
-            vlean_plan::pipeline::save_plan(&run, &plan)?;
-            let assembly = timings.assembly + save_start.elapsed();
+                    workers,
+                )
+            }?;
             let queue = &timings.singleton_queue;
             let cuts = &timings.cut_queue;
             eprintln!(
@@ -190,7 +174,13 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                         "cost_model_setup": timings.cost_model_setup.as_secs_f64(),
                         "packing": timings.packing.as_secs_f64(),
                         "oversized_cuts": timings.oversized_cuts.as_secs_f64(),
-                        "assembly": assembly.as_secs_f64(),
+                        "assembly": timings.assembly.as_secs_f64(),
+                    },
+                    "certificates": {
+                        "kept": timings.certificates.kept,
+                        "missing": timings.certificates.missing,
+                        "bytes": timings.certificates.bytes,
+                        "writing_seconds": timings.certificates.writing.as_secs_f64(),
                     },
                     "worker_seconds": {
                         "singleton_recording": queue.usage.cpu.as_secs_f64(),

@@ -1,4 +1,4 @@
-//! Sequential proof jobs. Only a job that passes native validation reaches its artifact path.
+//! Sequential proof jobs and their reusable artifacts.
 use crate::{
     select::{core, Source},
     tree::{digest, Arena},
@@ -13,13 +13,20 @@ use std::{
     io::{BufReader, BufWriter, Write},
     path::{Path, PathBuf},
     process::Command,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     time::Instant,
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
 use vlean_join::{prehashed::Assumption, Before, Mode, Vk};
 use vlean_spike::{Engine, F, SC};
+
+mod certificates;
+pub use certificates::CertificateTimings;
+pub(crate) use certificates::{prune as prune_certificates, Candidates};
 
 fn load(run: &Path) -> Result<Plan> {
     Ok(serde_json::from_reader(BufReader::new(File::open(
@@ -55,9 +62,7 @@ fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
         }
         "certificate" | "kernel" => {
             let (a, b) = boundaries(p, i)?;
-            let key = h::to_u32s(&h::compress(&a, &b))
-                .map(|x| format!("{x:08x}"))
-                .concat();
+            let key = certificates::key(&a, &b);
             if stage == "kernel" {
                 run.join("kernel").join(format!("{key}.proof"))
             } else {
@@ -75,19 +80,30 @@ pub(crate) fn publish(
     f: impl FnOnce(&mut BufWriter<File>) -> Result<()>,
 ) -> Result<()> {
     fs::create_dir_all(dest.parent().unwrap())?;
-    let tmp = dest.with_extension(format!("partial-{}", std::process::id()));
-    let mut w = BufWriter::new(File::create(&tmp)?);
-    f(&mut w)?;
-    w.flush()?;
-    drop(w);
-    fs::rename(tmp, dest)?;
-    Ok(())
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let tmp = dest.with_extension(format!(
+        "partial-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let file = File::create_new(&tmp)?;
+    let result = (|| {
+        let mut w = BufWriter::new(file);
+        f(&mut w)?;
+        w.flush()?;
+        drop(w);
+        Ok(fs::rename(&tmp, dest)?)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
 }
 fn read_cert(path: &Path) -> Result<Certificate> {
     Ok(Certificate::read(
         BufReader::new(File::open(path)?),
         Format::Bincode,
-        1 << 30,
+        certificates::CERTIFICATE_LIMIT,
     )?)
 }
 fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
@@ -124,6 +140,18 @@ fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
     );
     Ok(())
 }
+fn checked_certificate(plan: &Plan, i: usize, path: &Path) -> Result<Certificate> {
+    let cert = read_cert(path)?;
+    check_cert(plan, i, &cert)?;
+    Ok(cert)
+}
+
+fn note_certificate_check(result: Result<()>) {
+    if let Err(error) = result {
+        eprintln!("cannot save certificate checksum: {error:#}");
+    }
+}
+
 pub(crate) fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
     Ok(Proof::decode_from_bytes_using_vk(&vk.inner, &fs::read(p)?)?)
 }
@@ -349,7 +377,18 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
             let mut src = Source::new(input)?;
             let batch = &p.batches[i];
             check_source(&src, p, i)?;
-            if dest.exists() && read_cert(&dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
+            let ordinary = !p.pieces.contains_key(&i);
+            if ordinary && certificates::matches_check(&dest, p.budget.rows) {
+                return Ok(false);
+            }
+            if let Ok(cert) = checked_certificate(p, i, &dest) {
+                if ordinary {
+                    note_certificate_check(certificates::save_check(
+                        &dest,
+                        &cert,
+                        std::time::Duration::ZERO,
+                    ));
+                }
                 return Ok(false);
             }
             let cert = if let Some(piece) = p.pieces.get(&i) {
@@ -362,9 +401,29 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
             };
             check_cert(p, i, &cert)?;
             publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+            if ordinary {
+                note_certificate_check(certificates::save_check(
+                    &dest,
+                    &cert,
+                    std::time::Duration::ZERO,
+                ));
+            }
             Ok(true)
         }
         "kernel" => {
+            let certificate_path = path(p, run, "certificate", i)?;
+            let ordinary = !p.pieces.contains_key(&i);
+            let checked = if ordinary {
+                Some(
+                    checked_certificate(p, i, &certificate_path).inspect_err(|_| {
+                        // Only a rejected certificate triggers a separate recording scope.
+                        let _ = fs::remove_file(&certificate_path);
+                        let _ = fs::remove_file(certificate_path.with_extension("check"));
+                    })?,
+                )
+            } else {
+                None
+            };
             let k = vlean_circuit::KernelCircuit::new();
             let e = Engine::new(app_params_with_100_bits_security(24));
             let (pk, vk) = k.keygen(&e);
@@ -385,8 +444,10 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     stark(&vk, x)
                 },
                 || {
-                    let cert = read_cert(&path(&plan, run, "certificate", i)?)?;
-                    check_cert(&plan, i, &cert)?;
+                    let cert = match checked {
+                        Some(cert) => cert,
+                        None => checked_certificate(&plan, i, &certificate_path)?,
+                    };
                     let budget = plan.budget;
                     let recovery = memory_recovery(&plan.batches[i]);
                     // A large split plan embeds all other piece stores. Once
@@ -510,7 +571,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
         _ => eyre::bail!("unknown stage"),
     }
 }
-fn lock_run(run: &Path) -> Result<File> {
+pub(crate) fn lock_run(run: &Path) -> Result<File> {
     fs::create_dir_all(run)?;
     let lock = File::create(run.join("run.lock"))?;
     lock.try_lock().wrap_err("run already active")?;
@@ -518,6 +579,10 @@ fn lock_run(run: &Path) -> Result<File> {
 }
 pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
     let _lock = lock_run(run)?;
+    save_locked_plan(run, plan)
+}
+
+pub(crate) fn save_locked_plan(run: &Path, plan: &Plan) -> Result<()> {
     publish(&run.join("plan.json"), |w| {
         Ok(serde_json::to_writer(w, plan)?)
     })?;
@@ -565,6 +630,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
     validate_plan(&plan)?;
+    prune_certificates(&plan, run)?;
     // A plan is the durable source from which publication can resume after a partial write.
     publish(&run.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
