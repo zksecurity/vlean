@@ -2512,7 +2512,7 @@ keeps only boundary measurements. A packing worker stages certificates in its ch
 directory and removes a superseded prefix before writing a refill. The coordinator discards
 files from rejected groups and jobs, and moves certificates of accepted groups to their
 statement keys during ordered replay. It records accepted ordinary singletons there as well.
-The first write failure disables further certificate writes and the coordinator reports it.
+The first cache failure disables further certificate writes and the coordinator reports it.
 If saving the plan runs out of space, the coordinator clears the certificate cache and
 retries publication. Planning and execution prune files unreferenced by the published plan,
 including staged certificates left by an interrupted planner.

@@ -944,16 +944,20 @@ pub unsafe fn plan_selected_in(
         )
     };
     let (plan, mut timings) = result.inspect_err(|_| {
+        candidates.note_failure(candidates.clear());
         candidates.report_failure();
-        pipeline::note_candidate_result(candidates.clear());
     })?;
     let start = Instant::now();
     let saved = pipeline::save_locked_plan(run, &plan);
     let saved = if saved.as_ref().is_err_and(pipeline::storage_exhausted) {
         candidates.note_failure(saved);
-        candidates
-            .clear()
-            .and_then(|()| pipeline::save_locked_plan(run, &plan))
+        let cleared = candidates.clear();
+        pipeline::save_locked_plan(run, &plan).wrap_err_with(|| match cleared {
+            Ok(()) => "retry plan publication after storage exhaustion".into(),
+            Err(error) => format!(
+                "retry plan publication after failing to clear the certificate cache: {error:#}"
+            ),
+        })
     } else {
         saved
     };
@@ -1543,13 +1547,13 @@ fn select(
             let (imports, work) = result
                 .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
             if let Some(candidates) = candidates {
-                pipeline::note_candidate_result((|| {
+                candidates.note_failure((|| {
                     let key = pipeline::certificate_key(
                         imports.iter().copied(),
                         outputs.iter().copied(),
                     )?;
                     if let Some(dir) = staged {
-                        candidates.note_failure(candidates.publish(&dir, &key));
+                        candidates.publish(&dir, &key)?;
                     } else if candidates.writes_enabled() {
                         if let Some(cert) = recorded {
                             candidates.write(&key, &cert);

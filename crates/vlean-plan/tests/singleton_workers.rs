@@ -539,6 +539,41 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
 }
 
 #[test]
+fn failed_certificate_cache_keeps_the_published_plan() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("blocked");
+    let serial = tmp.0.join("serial");
+    let flags = ["--strict", "--rows", "65", "--chunk-rows", "100"];
+    let baseline = plan(&serial, 1, &flags)?;
+    fs::create_dir(&run)?;
+    fs::write(run.join("certificates"), b"blocks certificate storage")?;
+    let output = plan(&run, 2, &flags)?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    assert_eq!(
+        stderr
+            .matches("stopped saving planned certificates:")
+            .count(),
+        1
+    );
+    assert_eq!(
+        stderr
+            .matches("cannot prune unreferenced certificates:")
+            .count(),
+        1
+    );
+    assert_eq!(output.stdout, baseline.stdout);
+    assert_eq!(
+        fs::read(run.join("plan.json"))?,
+        fs::read(serial.join("plan.json"))?
+    );
+    assert_eq!(
+        fs::read(run.join("manifest.json"))?,
+        fs::read(serial.join("manifest.json"))?
+    );
+    Ok(())
+}
+
+#[test]
 fn failed_packing_worker_retries_the_chunk() -> Result<()> {
     if !cfg!(debug_assertions) {
         // Write through stderr so release suites show the skip under capture.

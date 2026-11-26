@@ -708,7 +708,17 @@ mod tests {
             Planning::Serial,
             Some(&candidates),
         )?;
-        assert_eq!(plan.batches.len(), 4);
+        let (baseline, _) = select(
+            &input,
+            &coverage,
+            budget,
+            Mode::Strict,
+            None,
+            &Selection::default(),
+            Planning::Serial,
+            None,
+        )?;
+        assert_eq!(serde_json::to_vec(&plan)?, serde_json::to_vec(&baseline)?);
         assert!(!candidates.writes_enabled());
         fs::remove_file(run.join("certificates/packing"))?;
         let cert = Source::new(&input)?.emit(&[0], 1000)?;

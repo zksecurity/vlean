@@ -206,12 +206,6 @@ fn checked_certificate(plan: &Plan, i: usize, path: &Path) -> Result<Certificate
     Ok(cert)
 }
 
-pub(crate) fn note_candidate_result(result: Result<()>) {
-    if let Err(error) = result {
-        eprintln!("cannot save planned certificate: {error:#}");
-    }
-}
-
 fn note_certificate_check(result: Result<()>) {
     if let Err(error) = result {
         eprintln!("cannot save certificate checksum: {error:#}");
