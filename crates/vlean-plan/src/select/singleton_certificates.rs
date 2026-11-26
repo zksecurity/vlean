@@ -33,7 +33,7 @@ pub(super) struct Timings {
 #[derive(Deserialize, Serialize)]
 struct Reply {
     index: usize,
-    recording: Option<Duration>,
+    recording: std::result::Result<Option<Duration>, String>,
 }
 
 impl IndexedReply for Reply {
@@ -99,12 +99,15 @@ pub(super) fn record(
         let job = &jobs[index];
         let recording = if candidates.writes_enabled() {
             let usage = WorkerUsage::read();
-            let cert = job.record(source, units, budget)?;
-            let cpu = WorkerUsage::read().since(usage).cpu;
-            candidates.write_at(&candidates.singleton(index), &job.key, &cert);
-            Some(cpu)
+            job.record(source, units, budget)
+                .map(|cert| {
+                    let cpu = WorkerUsage::read().since(usage).cpu;
+                    candidates.write_at(&candidates.singleton(index), &job.key, &cert);
+                    Some(cpu)
+                })
+                .map_err(|error| format!("{error:#}"))
         } else {
-            None
+            Ok(None)
         };
         Ok(Reply { index, recording })
     });
@@ -113,12 +116,18 @@ pub(super) fn record(
             let result = pool.run_jobs(
                 (0..jobs.len()).take_while(|_| candidates.writes_enabled()),
                 |index, reply| {
-                    if let Some(cpu) = reply.recording {
-                        timing.worker_recordings += 1;
-                        timing.worker_cpu += cpu;
-                        candidates.note_failure(
-                            candidates.publish(&candidates.singleton(index), &jobs[index].key),
-                        );
+                    match reply.recording {
+                        Ok(Some(cpu)) => {
+                            timing.worker_recordings += 1;
+                            timing.worker_cpu += cpu;
+                            candidates.note_failure(
+                                candidates.publish(&candidates.singleton(index), &jobs[index].key),
+                            );
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            eprintln!("singleton certificate {index} unavailable: {error}")
+                        }
                     }
                     Ok(())
                 },
