@@ -678,7 +678,17 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     }
     for stage in ["kernel", "link"] {
         for i in 0..plan.batches.len() {
-            job(stage, i)?
+            let result = job(stage, i);
+            if result.is_err()
+                && stage == "kernel"
+                && !plan.pieces.contains_key(&i)
+                && !path(&plan, run, "certificate", i)?.exists()
+            {
+                job("certificate", i)?;
+                job(stage, i)?;
+            } else {
+                result?;
+            }
         }
     }
     for (i, node) in plan.nodes.iter().enumerate() {
