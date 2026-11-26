@@ -2480,8 +2480,8 @@ Only `plan` reads `VLEAN_PLAN_WORKERS`. The default is the available CPU
 parallelism. Set it to 1 for serial planning or a higher value to cap the
 pools. A main-thread stack limit below 1 MiB selects serial planning. Host
 and cgroup memory headroom limit both explicit and default
-worker counts. The selection pool requires admission for at least two workers. Cuts share a memory
-reservation with singleton recordings.
+worker counts. The selection pool requires admission for at least two workers.
+Cuts share a memory reservation with singleton recordings.
 A cut runs at the serial Rayon width on the serial path or when no worker
 jobs are reserved. If the cut cannot share memory with active
 jobs, the coordinator drains those jobs before running it alone. Ordinary selection and
@@ -2501,7 +2501,9 @@ singleton starts a serial plan. A failed cut or packing chunk is retried once
 in the coordinator.
 
 On successful runs, worker count, host, memory headroom and scheduling leave
-the plan and its roots unchanged. All worker counts use the same recorder entry.
+the plan and its roots unchanged. A tight memory limit can kill serial planning
+at its peak. The fixed recorder entry is the same at every worker count and can
+move the stack-overflow boundary by a few frames near the recursion limit.
 
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. Within those checks it trusts worker measurements,
@@ -2510,11 +2512,13 @@ Downstream stages treat the plan and retained certificates as untrusted.
 
 Planning clears the certificate cache under the run lock. Singleton lookahead
 keeps only boundary measurements. Each packing worker stages certificates by
-chunk and discards a superseded prefix before writing its refill. During ordered
-replay the coordinator moves accepted certificates to their statement keys and
-records ordinary singletons. Cache errors are advisory. If plan publication runs
-out of space, the coordinator clears the certificate cache and retries. Planning
-and execution prune files unreferenced by the plan, including interrupted staging.
+chunk and discards a superseded prefix before writing its refill. The coordinator
+discards staging for rejected groups and jobs. During ordered replay it moves
+accepted certificates to their statement keys and records ordinary singletons.
+The first cache failure stops further certificate writes and is reported once.
+If plan publication runs out of space, the coordinator clears the certificate
+cache and retries. Planning and execution prune files unreferenced by the plan,
+including interrupted staging.
 
 The `plan_timing` event on stderr reports phase wall times, summed worker CPU
 and elapsed time, per-cut and per-chunk time, queue occupancy, and discarded
