@@ -132,6 +132,7 @@ impl Facts {
             )?;
         }
         for e in publication.within {
+            stores.public_expression(e)?;
             let ax = stores.expressions.get(e)?.ax;
             let included = stores.axiom_union(&[publication.ax, ax], None)?;
             require(

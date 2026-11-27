@@ -17,6 +17,7 @@ impl Replay<'_, '_> {
             self.premise(0, Fact::NestedTemplatesChecked(prefix, hidden))?;
             self.structural
                 .premise(StructuralFact::ScopeClear(recipe, hidden))?;
+            self.stores.public_expression(recipe)?;
             self.premise(1, Fact::Check(recipe, ty))?;
         } else {
             require(
@@ -55,7 +56,17 @@ impl Replay<'_, '_> {
         self.premise(0, Fact::NestedCompiled(context))?;
         self.premise(
             1,
-            Fact::FamilySeal([shadows, shadow_recs, u, np, count, nminors, is_rec, large]),
+            Fact::FamilySeal([
+                shadows,
+                shadow_recs,
+                u,
+                np,
+                count,
+                nminors,
+                is_rec,
+                large,
+                1,
+            ]),
         )?;
         let len = |array| self.stores.expression_arrays.get(array).map(|a| a.len);
         require(

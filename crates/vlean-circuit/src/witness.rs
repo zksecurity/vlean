@@ -134,6 +134,7 @@ impl Witness {
     }
 
     fn stores(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
+        let mut private_exprs = FxHashMap::default();
         for row in &cert.stores.expressions.rows {
             use ExprNode::*;
             let e = &row.node;
@@ -181,6 +182,31 @@ impl Witness {
                 ],
                 &digests,
             )?;
+            let private = e.node.mentions_private(
+                |slot| {
+                    cert.slots
+                        .rows
+                        .get(slot as usize)
+                        .map(|row| row.node.role.is_private())
+                        .ok_or_else(|| eyre!("missing slot {slot}"))
+                },
+                |child| {
+                    private_exprs
+                        .get(&child)
+                        .copied()
+                        .ok_or_else(|| eyre!("missing expression child {child}"))
+                },
+            )?;
+            private_exprs.insert(id, private);
+            let stored = self
+                .rows
+                .get_mut(&format!("expression-{}", row.tag))
+                .unwrap();
+            field(stored.last_mut().unwrap(), "private", u64::from(private))?;
+            self.records.insert(
+                (Bus::ExprPrivate, integer(id)?),
+                vec![F::from_bool(private)],
+            );
         }
         let mut flags: Vec<[bool; 2]> = Vec::with_capacity(cert.stores.levels.rows.len());
         for row in &cert.stores.levels.rows {
@@ -255,10 +281,8 @@ impl Witness {
         let exports: FxHashSet<_> = cert.declaration_exports().collect();
         for row in &cert.slots.rows {
             let slot = &row.node;
-            let rank = match slot.role {
-                SlotRole::Imported => 0,
-                SlotRole::Admitted { rank } => rank,
-            };
+            let rank = slot.role.admission_rank().unwrap_or(0);
+            let private = slot.role.is_private();
             self.store(
                 "slot-store",
                 Bus::Slot,
@@ -278,6 +302,12 @@ impl Witness {
                     ("address", hashes.values[&Node::Address(row.seq)]),
                 ],
             )?;
+            let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
+            field(slot_row, "private", u64::from(private))?;
+            self.records.insert(
+                (Bus::SlotPrivate, integer(row.seq)?),
+                vec![F::from_bool(private)],
+            );
             if rank != 0 {
                 let scoped = self.name_components(&slot.name_components)?;
                 let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
@@ -626,6 +656,11 @@ impl Witness {
                     let ax = &self.family_axioms[&(block, rank)];
                     let complete = family.group.last().expect("opened block");
                     if rule.rule == "adm-family-block" {
+                        let first = *family_axioms::array_slots(cert, block)?
+                            .first()
+                            .ok_or_else(|| eyre!("empty inductive family"))?;
+                        let private = cert.slots.rows[first as usize].node.role.is_private();
+                        field(&mut row, "private", u64::from(private))?;
                         field(&mut row, "group-axioms", *ax.group.last().unwrap())?;
                         field(&mut row, "group-recursive", complete.recursive.into())?;
                         field(&mut row, "group-erasable", complete.erasable.into())?;

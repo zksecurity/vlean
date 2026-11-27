@@ -40,6 +40,7 @@ impl Rule<'_> {
             self.array(false, templates.clone(), prefix.clone(), recipe.clone());
             self.premise(0, Bus::NestedTemplatesChecked, [prefix, hidden.clone()]);
             self.need(Bus::ScopeClear, [recipe.clone(), hidden.clone()]);
+            self.need(Bus::ExprPrivate, [recipe.clone(), c(0)]);
             self.premise(1, Bus::Check, [recipe, ty]);
         } else {
             let [snoc, ..] = self.ea(templates.clone());
@@ -85,6 +86,7 @@ impl Rule<'_> {
                 nminors,
                 is_rec,
                 large.clone(),
+                c(1),
             ],
         );
         self.eq(ctor_sources, source_ctors);

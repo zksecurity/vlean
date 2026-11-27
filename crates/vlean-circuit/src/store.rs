@@ -132,6 +132,7 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     s.sequence(seq.clone());
     let id = seq.scale(4) + c(arity as u32);
     s.range(&valid, id.clone());
+    let private = s.flag(&valid, "private");
     let row = EXPR_FIELDS.map(|name| s.input(name));
     let expr = Expr::from(row.clone());
     for x in [expr.lbr.clone(), expr.fvb.clone(), expr.lpb.clone()] {
@@ -158,6 +159,24 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
             if kind != BVAR {
                 s.eq(g.clone(), field.clone(), c(0));
             }
+        }
+        let has_private = |s: &mut Spec, bus, key| s.record::<1>(bus, key, &g)[0].clone();
+        let private_child = match kind {
+            CONST => has_private(&mut s, Bus::SlotPrivate, x.clone()),
+            PROJ => {
+                let owner = has_private(&mut s, Bus::SlotPrivate, x.clone());
+                let target = has_private(&mut s, Bus::ExprPrivate, z.clone());
+                s.bit_or(owner, target)
+            }
+            FVAR => has_private(&mut s, Bus::ExprPrivate, y.clone()),
+            APP | LAM | PI | LET => {
+                // The composite branch checks these expressions using the shared selector.
+                c(0)
+            }
+            _ => c(0),
+        };
+        if !matches!(kind, APP | LAM | PI | LET) {
+            s.eq(g.clone(), private.clone(), private_child);
         }
         match kind {
             BVAR => {
@@ -207,12 +226,19 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
                     binder = binder + g;
                 }
             }
-            LET => composite(&mut s, &g, &expr, id.clone(), None),
+            LET => composite(&mut s, &g, &expr, id.clone(), None, private.clone()),
             _ => unreachable!(),
         }
     }
     if arity == 2 {
-        composite(&mut s, &binary, &expr, id.clone(), Some(binder));
+        composite(
+            &mut s,
+            &binary,
+            &expr,
+            id.clone(),
+            Some(binder),
+            private.clone(),
+        );
     }
     if arity == 1 {
         let digest = s.digest("literal-hash");
@@ -223,21 +249,24 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
         );
     }
     s.eq(c(1), recognized, valid.clone());
+    s.provide(Bus::ExprPrivate, [id.clone(), private], valid.clone());
     s.provide(Bus::Expr, std::iter::once(id).chain(row), valid);
     s
 }
 
 /// A binary constructor carries the LAM + PI selector. LET has a third child.
-fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>) {
+fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>, private: E) {
     let [x, y, z] = &expr.fields;
     s.lt(g, x.clone(), id.clone());
     s.lt(g, y.clone(), id.clone());
     let a = expression(s, g, x.clone());
     let b = expression(s, g, y.clone());
-    let (lbr, fvb, lpb, extra_ax) = if let Some(binder) = binary_binder {
+    let [a_private] = s.record(Bus::ExprPrivate, x.clone(), g);
+    let [b_private] = s.record(Bus::ExprPrivate, y.clone(), g);
+    let (lbr, fvb, lpb, extra_ax, extra_private) = if let Some(binder) = binary_binder {
         let zero = s.is_zero(&binder, b.lbr.clone());
         let decrement = s.and(binder, c(1) - zero);
-        (b.lbr - decrement, b.fvb, b.lpb, c(0))
+        (b.lbr - decrement, b.fvb, b.lpb, c(0), c(0))
     } else {
         s.lt(g, z.clone(), id);
         let d = expression(s, g, z.clone());
@@ -247,8 +276,12 @@ fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>) 
             s.maximum(g, b.fvb, d.fvb),
             s.maximum(g, b.lpb, d.lpb),
             d.ax,
+            s.record::<1>(Bus::ExprPrivate, z.clone(), g)[0].clone(),
         )
     };
+    let tail_private = s.bit_or(b_private, extra_private);
+    let any_private = s.bit_or(a_private, tail_private);
+    s.eq(g.clone(), private, any_private);
     s.max(g, a.lbr, lbr, expr.lbr.clone());
     s.max(g, a.fvb, fvb, expr.fvb.clone());
     s.max(g, a.lpb, lpb, expr.lpb.clone());
@@ -389,11 +422,18 @@ pub(crate) fn slot_air() -> Spec {
     s.range(&v, slot.u.clone());
     s.range(&v, slot.rank.clone());
     s.boolean(v.clone(), slot.has_value.clone());
+    let private = s.flag(&v, "private");
+    let public = v.clone() - private.clone();
+    s.lt(&private, c(0), slot.rank.clone());
+    s.le(&private, c(IND), slot.kind.clone());
+    s.le(&private, slot.kind.clone(), c(REC));
+    s.lookup(Bus::ExprPrivate, [slot.ty.clone(), c(0)], public);
     let ty = expression(&mut s, &v, slot.ty.clone());
     declaration_expr(&mut s, &v, &ty, slot.u.clone());
     let has = s.and(v.clone(), slot.has_value.clone());
     let value = expression(&mut s, &has, slot.value.clone());
     declaration_expr(&mut s, &has, &value, slot.u.clone());
+    s.lookup(Bus::ExprPrivate, [slot.value.clone(), c(0)], has.clone());
     s.eq(v.clone() - has.clone(), slot.value.clone(), c(0));
     s.lt(&has, c(AXIOM), slot.kind.clone());
     s.le(&has, slot.kind.clone(), c(OPAQUE));
@@ -443,6 +483,7 @@ pub(crate) fn slot_air() -> Spec {
     s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
     let published = s.flag(&adm, "exported");
     let selected = s.and(adm.clone(), published);
+    s.eq(selected.clone(), private.clone(), c(0));
     s.provide_once(Bus::DeclarationExportOccurrence, [id.clone()], selected);
     s.lookup(Bus::Imported, [id.clone()], im);
     for kind in [IND, CTOR, REC] {
@@ -451,6 +492,7 @@ pub(crate) fn slot_air() -> Spec {
         s.lookup(Bus::BatchMode, [c(0)], gate);
     }
     s.lookup(Bus::Admitted, [id.clone(), slot.rank], adm);
+    s.provide(Bus::SlotPrivate, [id.clone(), private], v.clone());
     s.provide(Bus::Slot, std::iter::once(id).chain(row), v);
     s
 }

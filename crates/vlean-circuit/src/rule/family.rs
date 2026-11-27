@@ -259,7 +259,7 @@ impl Rule<'_> {
         .map(|key| self.n(key))
     }
 
-    fn family_group_context(&self, root: D) -> Vec<E> {
+    fn family_group_context(&self, root: D, private: E) -> Vec<E> {
         self.family_target_key()
             .into_iter()
             .chain([
@@ -269,6 +269,7 @@ impl Rule<'_> {
                 self.n("ax"),
                 self.n("first"),
                 self.rank.clone(),
+                private,
             ])
             .chain(root)
             .collect()
@@ -341,7 +342,8 @@ impl Rule<'_> {
             tag::ADDR_BLOCK,
             &[u.clone(), nparams.clone(), count.clone()],
         );
-        let context = self.family_group_context(chain.clone());
+        let private = self.s.flag(&self.g, "private");
+        let context = self.family_group_context(chain.clone(), private.clone());
         let recursive = self.s.flag(&self.g, "group-recursive");
         let erasable = self.s.flag(&self.g, "group-erasable");
         self.s.provide_once(
@@ -389,6 +391,7 @@ impl Rule<'_> {
                 nminors,
                 recursive,
                 large,
+                private,
             ],
         );
         self.give(Bus::BlockDone, [block, first, last, c(0)]);
@@ -540,7 +543,9 @@ impl Rule<'_> {
             ["recursive", "erasable", "nullary"].map(|key| self.s.flag(&self.g, key));
         let [spec_chain, rule_chain] = ["spec-chain", "rule-chain"].map(|key| self.s.digest(key));
         let root = self.s.digest("root");
-        let group = self.family_group_context(root.clone());
+        let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
+        self.need(Bus::SlotPrivate, [rec_id.clone(), private.clone()]);
+        let group = self.family_group_context(root.clone(), private);
         let global_rec = self.s.flag(&self.g, "group-recursive");
         self.need(
             Bus::FamilyGroup,
@@ -785,6 +790,11 @@ impl Rule<'_> {
         let ctor = slot(&mut self.s, &self.g, ctor_id.clone());
         self.eq(ctor.kind.clone(), c(CTOR));
         self.eq(ctor.u.clone(), ind.u.clone());
+        let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
+        self.need(Bus::SlotPrivate, [ctor_id.clone(), private.clone()]);
+        let public = self.g.clone() - private.clone();
+        self.s
+            .lookup(Bus::ExprPrivate, [self.n("rhs"), c(0)], public);
         let root = self.s.digest("root");
         let nidx = self.n("nidx");
         let context = self.family_context(nidx.clone(), root.clone());
@@ -915,6 +925,18 @@ impl Rule<'_> {
         self.give(
             Bus::RecItem,
             [self.n("r"), j.clone()].into_iter().chain(rule.clone()),
+        );
+        self.s.provide(
+            Bus::PrivateRecItem,
+            [
+                self.n("r"),
+                j.clone(),
+                ctor_id.clone(),
+                nfields.clone(),
+                self.n("rhs"),
+                self.rank.clone(),
+            ],
+            private,
         );
         let rule_next = self.s.compress(&self.g, rule_prev, rule);
         let is_rec = self.s.flag(&self.g, "is_rec");

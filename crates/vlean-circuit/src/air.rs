@@ -179,6 +179,9 @@ pub(crate) enum Bus {
     NestedNameChild,
     NestedSelectedSpec,
     NestedSelectedBlock,
+    SlotPrivate,
+    ExprPrivate,
+    PrivateRecItem,
 }
 
 impl Bus {
@@ -478,6 +481,10 @@ impl Spec {
         let out = self.push(Column::Product(left.clone(), right.clone()));
         self.polynomial(Row::Every, c(1), left, right, out.clone());
         out
+    }
+
+    pub fn bit_or(&mut self, left: E, right: E) -> E {
+        left.clone() + right.clone() - self.and(left, right)
     }
 
     pub fn is_zero(&mut self, gate: &E, diff: E) -> E {

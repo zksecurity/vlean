@@ -312,6 +312,7 @@ impl Rule<'_> {
                     ),
                     self.g.clone(),
                 );
+                self.need(Bus::SlotPrivate, [rec_id.clone(), c(0)]);
                 let rec = slot(&mut self.s, &self.g, rec_id.clone());
                 let rec_ty: D = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
                 let seed = self.s.tagged(
@@ -419,6 +420,7 @@ impl Rule<'_> {
                     self.le(original_types, i.clone());
                     self.s.record(Bus::Address, ctor_id.clone(), &self.g)
                 };
+                self.need(Bus::ExprPrivate, [rhs.clone(), c(0)]);
                 let rhs_digest = self.s.record(Bus::ExprHash, rhs.clone(), &self.g);
                 let rule = self.s.tagged(
                     &self.g,

@@ -73,7 +73,7 @@ impl Recording {
         ctors: &[ConstInfo],
         opts: Options,
     ) -> R<()> {
-        self.admit_inductive_family(env, &copy.types, &copy.ctors, &copy.recs, opts)?;
+        self.admit_inductive_family(env, &copy.types, &copy.ctors, &copy.recs, opts, true)?;
         let rank = self.last_admission_rank;
         let mut tc = TypeChecker::new(env, opts);
         let entries = |tc: &mut TypeChecker<'_>, refs: &[ConstInfo]| {

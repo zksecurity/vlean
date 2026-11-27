@@ -29,7 +29,7 @@ impl Boundary {
                     .any(|e| matches!(e, ExportEntry::Judgment { .. }));
             let admits_block_member = || {
                 stores.slots.iter().any(|(_, slot)| {
-                    matches!(slot.role, SlotRole::Admitted { .. })
+                    slot.role.admission_rank().is_some()
                         && matches!(
                             slot.kind,
                             SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
@@ -115,7 +115,7 @@ impl Boundary {
         judgment_imports: Vec<(Core, CheckedOpening)>,
     ) -> Result<CheckedBatch> {
         for (id, slot) in stores.slots.iter() {
-            if let SlotRole::Admitted { rank } = slot.role {
+            if let Some(rank) = slot.role.admission_rank() {
                 if let Some(expected) = hash::reserved::reserved_address(&canonical(slot.name)?) {
                     require(
                         hashes.address(stores, id)? == expected,

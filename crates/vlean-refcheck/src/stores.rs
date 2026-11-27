@@ -1,7 +1,7 @@
 use rustc_hash::FxHashMap;
 use vlean_cert::{
     ArrayNode, AxiomSet, Certificate, ExprNode, Expression, ExpressionArray, Id, Level, LevelArray,
-    LevelNode, Slot, SlotKind, SlotRole, Store,
+    LevelNode, Slot, SlotKind, Store,
 };
 use vlean_hash as hash;
 
@@ -64,6 +64,7 @@ pub(crate) struct Stores<'a> {
     pub level_arrays: Table<'a, LevelArray>,
     pub slots: Table<'a, Slot>,
     pub axioms: Table<'a, AxiomSet>,
+    private_exprs: FxHashMap<Id, bool>,
     level_flags: FxHashMap<Id, (bool, bool)>,
     empty_axioms: hash::Digest,
     unions: FxHashMap<Vec<Id>, hash::Digest>,
@@ -105,6 +106,7 @@ impl<'a> Stores<'a> {
             level_arrays: Table::new("level array", &cert.stores.level_arrays)?,
             slots: Table::new("slot", &cert.slots)?,
             axioms,
+            private_exprs: FxHashMap::default(),
             level_flags: FxHashMap::default(),
             empty_axioms: hash::axiom_set(&[])?,
             unions: FxHashMap::default(),
@@ -238,7 +240,15 @@ impl<'a> Stores<'a> {
                     "slot kind has no value",
                 )?;
             }
-            if let SlotRole::Admitted { rank } = slot.role {
+            require(
+                !slot.role.is_private()
+                    || matches!(
+                        slot.kind,
+                        SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
+                    ),
+                "private slot must be an inductive member",
+            )?;
+            if let Some(rank) = slot.role.admission_rank() {
                 if rank == 0 || rank >= rank_limit {
                     return Err(Error(format!("slot {id} admission rank out of range")));
                 }
@@ -258,10 +268,29 @@ impl<'a> Stores<'a> {
             }
         }
         // The union cache is disjoint from the expression table.
-        let expressions: Vec<_> = self.expressions.iter().collect();
+        let mut expressions: Vec<_> = self.expressions.iter().collect();
+        expressions.sort_unstable_by_key(|&(id, _)| id);
         for (id, expression) in expressions {
             self.validate_expression(id, expression)
                 .map_err(|error| Error(format!("expression {id}: {error}")))?;
+            let private = expression.node.mentions_private(
+                |slot| Ok(self.slots.get(slot)?.role.is_private()),
+                |child| {
+                    self.private_exprs
+                        .get(&child)
+                        .copied()
+                        .ok_or_else(|| Error("missing expression child".into()))
+                },
+            )?;
+            self.private_exprs.insert(id, private);
+        }
+        for (_, slot) in self.slots.iter() {
+            if !slot.role.is_private() {
+                self.public_expression(slot.ty)?;
+            }
+            if let Some(value) = slot.value {
+                self.public_expression(value)?;
+            }
         }
         for (id, array) in self.expression_arrays.iter() {
             let attrs = match array.node {
@@ -283,6 +312,13 @@ impl<'a> Stores<'a> {
             )?;
         }
         Ok(())
+    }
+
+    pub fn public_expression(&self, id: Id) -> Result<()> {
+        require(
+            self.private_exprs.get(&id) == Some(&false),
+            "public expression mentions a private inductive member",
+        )
     }
 
     fn validate_expression(&mut self, id: Id, expression: &Expression) -> Result<()> {

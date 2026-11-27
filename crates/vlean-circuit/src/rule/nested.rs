@@ -118,6 +118,8 @@ impl Rule<'_> {
         } else {
             ind.clone()
         };
+        self.need(Bus::SlotPrivate, [ind.clone(), c(0)]);
+        self.need(Bus::SlotPrivate, [source.clone(), c(0)]);
         self.premise(0, Bus::ConstType, [source.clone(), u.clone(), ty.clone()]);
         let [_, _, _, nlevels, _] = self.la(levels.clone());
         self.eq(nlevels, u);
@@ -132,6 +134,7 @@ impl Rule<'_> {
         self.inst(tail, reversed, instance.clone());
         self.need(Bus::LocalsAfter, [params.clone(), c(0)]);
         self.need(Bus::ClosePi, [instance, params.clone(), out.clone()]);
+        self.need(Bus::ExprPrivate, [out.clone(), c(0)]);
         self.conclusion(Bus::NestedCopy, [ind, source, levels, args, params, out]);
     }
 
@@ -166,6 +169,7 @@ impl Rule<'_> {
             .fields;
         self.need(Bus::Spine, [e.clone(), head, all.clone()]);
         self.need(Bus::IndMember, [container.clone(), block.clone(), c(0)]);
+        self.need(Bus::SlotPrivate, [container.clone(), c(0)]);
         self.premise(
             0,
             Bus::IndData,

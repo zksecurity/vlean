@@ -40,7 +40,7 @@ impl<'a> Digests<'a> {
             _ => unreachable!(),
         };
         require(
-            slot.kind == kind && matches!(slot.role, vlean_cert::SlotRole::Admitted { .. }),
+            slot.kind == kind && slot.role.admission_rank().is_some(),
             "nested block contains a slot of the wrong kind or role",
         )?;
         let address = hash::member_address(root, role, i, j)?;
@@ -106,6 +106,7 @@ impl<'a> Digests<'a> {
                         vlean_cert::SlotRole::Admitted { rank: q } => {
                             q < rank && facts.admitted(slot, q)
                         }
+                        vlean_cert::SlotRole::Private { .. } => false,
                     };
                     require(
                         available,

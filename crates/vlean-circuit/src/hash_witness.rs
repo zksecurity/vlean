@@ -793,12 +793,13 @@ impl<'a> Hashes<'a> {
                         .iter()
                         .filter_map(|n| match *n {
                             Node::Open(child) => Some(self.slot_bounds[&child]),
-                            Node::Address(slot) => {
-                                Some(match self.cert.slots.rows[slot as usize].node.role {
-                                    SlotRole::Imported => 0,
-                                    SlotRole::Admitted { rank } => rank,
-                                })
-                            }
+                            Node::Address(slot) => Some(
+                                self.cert.slots.rows[slot as usize]
+                                    .node
+                                    .role
+                                    .admission_rank()
+                                    .unwrap_or(0),
+                            ),
                             _ => None,
                         })
                         .max()

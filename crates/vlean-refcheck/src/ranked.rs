@@ -52,7 +52,8 @@ pub(crate) enum Fact {
     NestedCompiled([u64; 9]),
     NestedRestore([u64; 8], Id, Id, Id),
     NestedRestored([u64; 8], u64, Id, Id),
-    FamilySeal([u64; 8]),
+    FamilySeal([u64; 9]),
+    PrivateRecItem([u64; 5]),
     NestedMaps([u64; 9], [u64; 8], [u64; 7], u64, Id),
     NestedTemplatesChecked(Id, Id),
     NestedRecType([u64; 9], [u64; 8], [u64; 9], [u64; 4]),
@@ -300,6 +301,10 @@ impl Facts {
             let recursive = replay.n("is_rec") == 1;
             let item = rec_rule(stores, hashes, id, rhs, fields)?;
             self.rec_item(rec, j, item);
+            if stores.slots.get(id)?.role.is_private() {
+                self.judgments
+                    .insert((Fact::PrivateRecItem([rec, j, id, fields, rhs]), rank));
+            }
             self.constructor(id, params, fields, rank);
             if recursive {
                 self.recursive_blocks.insert((owner, rank));
@@ -316,7 +321,7 @@ impl Facts {
             Fact::Admitted(id)
         } else if name == "adm-family-block" {
             let expected = stores.axioms.get(replay.n("ax"))?.digest;
-            let (roots, generated) = replay.family_block()?;
+            let (roots, generated, private) = replay.family_block()?;
             let inferred = stores.axiom_union(&roots, None)?;
             require(
                 hash::to_u32s(&inferred) == expected,
@@ -340,6 +345,7 @@ impl Facts {
                 stores.expression_arrays.get(n("minors"))?.len,
                 u64::from(self.recursive_blocks.contains(&(block, rank))),
                 n("large"),
+                u64::from(private),
             ])
         } else if name == "adm-family" {
             let ids = replay.family_admission()?;
@@ -1046,6 +1052,13 @@ impl Replay<'_, '_> {
             _ => self.optional_red(1, n("major"), n("major_reduced"))?,
         }
         let rhs = n("rhs");
+        require(
+            self.stores.slots.get(ctor)?.role.is_private() == slot.role.is_private(),
+            "iota constructor and recursor have different visibility",
+        )?;
+        if !slot.role.is_private() {
+            self.stores.public_expression(rhs)?;
+        }
         self.stores.declaration_expr(rhs, slot.u)?;
         let item = rec_rule(self.stores, hashes, ctor, rhs, fields)?;
         require(

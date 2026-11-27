@@ -15,7 +15,7 @@ impl Replay<'_, '_> {
         self.family_entry("block", "entry", id)?;
         require(
             ind.kind == SlotKind::Inductive
-                && ind.role == (SlotRole::Admitted { rank: last })
+                && ind.role.admission_rank() == Some(last)
                 && self.facts.spans.contains(&(block, self.rank, last))
                 && self
                     .facts
@@ -106,7 +106,7 @@ impl Replay<'_, '_> {
         ))
     }
 
-    pub(super) fn family_block(&self) -> Result<(Vec<Id>, Vec<Id>)> {
+    pub(super) fn family_block(&self) -> Result<(Vec<Id>, Vec<Id>, bool)> {
         use StructuralFact::*;
         let n = |key| self.n(key);
         let (owner, first, last) = (n("block"), n("first"), self.rank);
@@ -137,6 +137,7 @@ impl Replay<'_, '_> {
         let mut generated = Vec::new();
         let mut total = 0;
         let mut erasable = true;
+        let mut visibility = None;
         for i in 0..count {
             let member = self
                 .facts
@@ -147,6 +148,11 @@ impl Replay<'_, '_> {
             require(
                 field("offset") == total,
                 "minor order differs from constructor order",
+            )?;
+            let private = self.stores.slots.get(field("c"))?.role.is_private();
+            require(
+                visibility.get_or_insert(private) == &private,
+                "inductive family mixes private and public members",
             )?;
             own_types.insert(field("c"));
             roots.push(self.stores.slots.get(field("c"))?.ty);
@@ -192,7 +198,7 @@ impl Replay<'_, '_> {
         require(n("large") == u64::from(large), "incorrect elimination mode")?;
 
         let external = self.block_external_axioms(roots, &own_types)?;
-        Ok((external, generated))
+        Ok((external, generated, visibility.expect("nonempty family")))
     }
 
     pub(in crate::ranked) fn block_external_axioms(
@@ -244,6 +250,10 @@ impl Replay<'_, '_> {
         let n = |key| self.n(key);
         let (id, rec_id) = (n("c"), n("r"));
         let (ind, rec) = (self.stores.slots.get(id)?, self.stores.slots.get(rec_id)?);
+        require(
+            ind.role.is_private() == rec.role.is_private(),
+            "recursor and inductive type have different visibility",
+        )?;
         let (block, first, last) = (n("block"), n("first"), self.rank);
         let group = self.facts.family_seal(block, last)?;
         for key in [
@@ -375,7 +385,7 @@ impl Replay<'_, '_> {
     fn family_member(&self, member: &vlean_cert::Slot) -> Result<()> {
         let expected = self.stores.axioms.get(self.n("ax"))?;
         require(
-            member.role == (SlotRole::Admitted { rank: self.rank })
+            member.role.admission_rank() == Some(self.rank)
                 && member.value.is_none()
                 && self.stores.axioms.get(member.ax)?.digest == expected.digest,
             "invalid family member rank, value or axiom set",
@@ -506,6 +516,13 @@ impl Replay<'_, '_> {
             self.stores.slots.get(slot)?,
             self.stores.slots.get(n("r"))?,
         );
+        require(
+            ind.role.is_private() == ctor.role.is_private(),
+            "constructor and inductive type have different visibility",
+        )?;
+        if !ind.role.is_private() {
+            self.stores.public_expression(n("rhs"))?;
+        }
         require(
             ctor.kind == SlotKind::Constructor
                 && ctor.u == ind.u

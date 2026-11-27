@@ -14,7 +14,7 @@ pub(super) struct NestedAxioms {
     pub group: Vec<Id>,
 }
 
-fn array_slots(cert: &Certificate, mut array: Id) -> Result<Vec<Id>> {
+pub(super) fn array_slots(cert: &Certificate, mut array: Id) -> Result<Vec<Id>> {
     let mut slots = Vec::new();
     while let ArrayNode::Snoc { prefix, entry } =
         cert.stores.expression_arrays.rows[array as usize].node.node

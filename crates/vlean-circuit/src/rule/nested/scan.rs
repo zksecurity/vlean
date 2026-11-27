@@ -91,6 +91,8 @@ impl Rule<'_> {
         );
         self.ex(private_entry, CONST, &[ctor]);
         self.need(Bus::Get, [raw.clone(), j.clone(), ty.clone()]);
+        self.need(Bus::ExprPrivate, [ty.clone(), c(0)]);
+        self.need(Bus::ExprPrivate, [body.clone(), c(0)]);
         let [_, _, _, len, _, _] = self.ea(params.clone());
         self.eq(len, np);
         let [_, _, _, len, _] = self.la(levels.clone());
@@ -112,6 +114,11 @@ impl Rule<'_> {
             active.clone(),
             item.fields[0].clone(),
             original_ctor.clone(),
+        );
+        self.s.lookup(
+            Bus::SlotPrivate,
+            [original_ctor.clone(), c(0)],
+            active.clone(),
         );
         let public = slot(&mut self.s, &active, original_ctor);
         self.s.lt(&active, c(0), public.rank);
@@ -225,6 +232,7 @@ impl Rule<'_> {
                     self.need(Bus::Get, [block, i.clone(), original_entry.clone()]);
                     self.ex(original_entry, CONST, std::slice::from_ref(&orig));
                     let parent = slot(&mut self.s, &self.g, parent);
+                    self.need(Bus::SlotPrivate, [orig.clone(), c(0)]);
                     let output = slot(&mut self.s, &self.g, orig);
                     self.lt(c(0), output.rank.clone());
                     self.lt(c(0), parent.rank.clone());

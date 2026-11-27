@@ -170,11 +170,18 @@ impl Recording {
                 ctors.to_vec(),
                 vec![rec.clone()],
             )?;
-            r.publish_admission(ind, SlotKind::Inductive, None, ind.name as u64, rank);
+            r.publish_admission(ind, SlotKind::Inductive, None, ind.name as u64, rank, false);
             for ctor in ctors {
-                r.publish_admission(ctor, SlotKind::Constructor, None, ctor.name as u64, rank);
+                r.publish_admission(
+                    ctor,
+                    SlotKind::Constructor,
+                    None,
+                    ctor.name as u64,
+                    rank,
+                    false,
+                );
             }
-            r.publish_admission(rec, SlotKind::Recursor, None, rec.name as u64, rank);
+            r.publish_admission(rec, SlotKind::Recursor, None, rec.name as u64, rank, false);
             Ok(())
         });
         self.arena_retention = Some(env.store.retention_stamp());

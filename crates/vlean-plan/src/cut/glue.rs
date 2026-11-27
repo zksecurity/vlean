@@ -208,7 +208,7 @@ pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
         load!(c.stores.level_arrays, La);
         for r in &c.slots.rows {
             let mut slot = r.node.clone();
-            if let SlotRole::Admitted { rank } = &mut slot.role {
+            if let SlotRole::Admitted { rank } | SlotRole::Private { rank } = &mut slot.role {
                 *rank += rank_base;
             }
             world.data.insert(

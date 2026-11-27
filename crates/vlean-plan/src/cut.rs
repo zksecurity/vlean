@@ -317,7 +317,7 @@ impl Derivation<'_> {
             .collect();
         let mut c = stores::restrict(source, rules, MixedBoundary { imports, exports });
         for r in &mut c.slots.rows {
-            if let SlotRole::Admitted { rank } = &mut r.node.role {
+            if let SlotRole::Admitted { rank } | SlotRole::Private { rank } = &mut r.node.role {
                 *rank = *ranks
                     .get(rank)
                     .ok_or_else(|| eyre::eyre!("piece references an uncompleted local slot"))?;

@@ -67,6 +67,8 @@ impl Replay<'_, '_> {
             ),
         )?;
         self.premise(2, Fact::ConstType(k, u, new_ty))?;
+        self.stores.public_expression(ty)?;
+        self.stores.public_expression(body)?;
         let private_entry = n("private_entry");
         self.structural
             .premise(Get(shadow_ctors, shadow_offset + j, private_entry))?;
@@ -93,7 +95,7 @@ impl Replay<'_, '_> {
             self.check_const_entry(entry, original_ctor)?;
             let public = self.stores.slots.get(original_ctor)?;
             require(
-                public.role != SlotRole::Imported,
+                matches!(public.role, SlotRole::Admitted { .. }),
                 "nested block member must be admitted locally",
             )?;
             require(
@@ -187,7 +189,8 @@ impl Replay<'_, '_> {
                     let (output, shadow) =
                         (self.stores.slots.get(c)?, self.stores.slots.get(parent)?);
                     require(
-                        output.role != SlotRole::Imported && shadow.role != SlotRole::Imported,
+                        matches!(output.role, SlotRole::Admitted { .. })
+                            && shadow.role != SlotRole::Imported,
                         "nested block member must be admitted locally",
                     )?;
                     require(

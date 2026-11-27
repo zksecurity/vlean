@@ -8,6 +8,7 @@ use vlean_cert::SlotKind;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdmittedDeclaration {
     pub rank: u64,
+    pub private: bool,
     pub kind: SlotKind,
     pub lparams: Vec<N>,
     pub ty: E,
@@ -167,8 +168,15 @@ impl Recording {
                 vec![],
                 vec![rec.clone()],
             )?;
-            r.publish_admission(&ind, SlotKind::Inductive, None, ind.name as u64, rank);
-            r.publish_admission(&rec, SlotKind::Recursor, None, rec.name as u64, rank);
+            r.publish_admission(
+                &ind,
+                SlotKind::Inductive,
+                None,
+                ind.name as u64,
+                rank,
+                false,
+            );
+            r.publish_admission(&rec, SlotKind::Recursor, None, rec.name as u64, rank, false);
             Ok(())
         });
         // Only our own block check could have rolled back after validation.
@@ -214,7 +222,7 @@ impl Recording {
                 true,
                 self.last_admission_rank,
             )?;
-            self.publish_admission(c, k.slot_kind(), None, axioms, rank);
+            self.publish_admission(c, k.slot_kind(), None, axioms, rank, false);
             return Ok(rank);
         }
         let (name, kind, value) = match c.kind {
@@ -260,7 +268,7 @@ impl Recording {
         }
         // Previous admission is an ordering bound, not a fabricated rule premise.
         let rank = self.push_with_floor(name, &fields, &ps, true, self.last_admission_rank)?;
-        self.publish_admission(c, kind, value, axioms, rank);
+        self.publish_admission(c, kind, value, axioms, rank, false);
         Ok(rank)
     }
 
@@ -271,11 +279,13 @@ impl Recording {
         value: Option<E>,
         axioms: u64,
         rank: u64,
+        private: bool,
     ) {
         self.admission_insert(
             c.name,
             AdmittedDeclaration {
                 rank,
+                private,
                 kind,
                 lparams: c.lparams.clone(),
                 ty: c.ty,

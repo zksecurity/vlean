@@ -886,22 +886,25 @@ impl<'a> Materializer<'a> {
                 return error("admitted declaration uses the reserved _nested prefix");
             }
         }
-        let id =
-            append(
-                &mut self.cert.slots,
-                c::Slot {
-                    kind: kind.clone(),
-                    u: c.lparams.len() as u64,
-                    ty: 0,
-                    value: None,
-                    name: frozen.name,
-                    name_components,
-                    ax,
-                    role: admitted.as_ref().map_or(c::SlotRole::Imported, |a| {
+        let id = append(
+            &mut self.cert.slots,
+            c::Slot {
+                kind: kind.clone(),
+                u: c.lparams.len() as u64,
+                ty: 0,
+                value: None,
+                name: frozen.name,
+                name_components,
+                ax,
+                role: admitted.as_ref().map_or(c::SlotRole::Imported, |a| {
+                    if a.private {
+                        c::SlotRole::Private { rank: a.rank }
+                    } else {
                         c::SlotRole::Admitted { rank: a.rank }
-                    }),
-                },
-            );
+                    }
+                }),
+            },
+        );
         self.slots.insert(n, id);
         let ty = self.expr(c.ty, &c.lparams)?;
         let ty_hash = self.digest(c.ty, &c.lparams)?;
@@ -1403,7 +1406,7 @@ fn record_inductive(
             }
         }
     }
-    r.admit_inductive_family(env, types, ctors, recs, opts)
+    r.admit_inductive_family(env, types, ctors, recs, opts, false)
 }
 
 // Check the syntax needed by the scan's target predicate independently of recording.

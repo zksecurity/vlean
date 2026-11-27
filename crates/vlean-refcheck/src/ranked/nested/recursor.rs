@@ -110,6 +110,12 @@ impl Replay<'_, '_> {
             self.premise_rank(3) == private,
             "restored constructor metadata comes from the wrong block",
         )?;
+        require(
+            self.facts
+                .judgments
+                .contains(&(Fact::PrivateRecItem([old, j, k, nfields, old_rhs]), private)),
+            "restoration must start with the exact private computation rule",
+        )?;
         let digest = rec_rule(self.stores, hashes, k, old_rhs, nfields)?;
         require(
             self.facts.rec_items.contains(&(old, j, digest)),

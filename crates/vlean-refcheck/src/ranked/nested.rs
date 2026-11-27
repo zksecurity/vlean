@@ -92,6 +92,12 @@ impl Replay<'_, '_> {
         } else {
             ind
         };
+        require(
+            !self.stores.slots.get(ind)?.role.is_private()
+                && !self.stores.slots.get(source)?.role.is_private(),
+            "nested copy requires a public source",
+        )?;
+        self.stores.public_expression(out)?;
         self.premise(0, Fact::ConstType(source, u, ty))?;
         require(
             self.stores.level_arrays.get(levels)?.len == u
@@ -143,6 +149,10 @@ impl Replay<'_, '_> {
             ));
         };
         require(slot == container, "wrong nested container slot")?;
+        require(
+            !self.stores.slots.get(container)?.role.is_private(),
+            "nested container must be public",
+        )?;
         self.structural
             .premise(StructuralFact::Member(container, block, 0))?;
         self.premise(0, Fact::IndData(container, [np, ni, nctors, is_rec]))?;

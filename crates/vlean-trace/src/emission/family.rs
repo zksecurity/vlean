@@ -91,6 +91,7 @@ impl Recording {
         ctors: &[ConstInfo],
         recs: &[ConstInfo],
         opts: Options,
+        private: bool,
     ) -> R<()> {
         self.validate_retained_arena(env)?;
         if types
@@ -402,7 +403,14 @@ impl Recording {
                 (recs, SlotKind::Recursor),
             ] {
                 for member in members {
-                    r.publish_admission(member, kind.clone(), None, member.name as u64, last);
+                    r.publish_admission(
+                        member,
+                        kind.clone(),
+                        None,
+                        member.name as u64,
+                        last,
+                        private,
+                    );
                 }
             }
             Ok(())
@@ -460,7 +468,7 @@ impl Recording {
                 true,
                 floor,
             )?;
-            self.publish_admission(ty, SlotKind::Inductive, None, ty.name as u64, first);
+            self.publish_admission(ty, SlotKind::Inductive, None, ty.name as u64, first, false);
             tc.env.add(ty.clone());
         }
         Ok((first, stage))

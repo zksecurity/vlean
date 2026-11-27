@@ -118,7 +118,18 @@ impl Rule<'_> {
         );
         self.ex(ctor_entry, CONST, std::slice::from_ref(&k));
         let rank = self.premise(3, Bus::CtorData, [k.clone(), np.clone(), nfields.clone()]);
-        self.eq(rank, private);
+        self.eq(rank, private.clone());
+        self.need(
+            Bus::PrivateRecItem,
+            [
+                old.clone(),
+                j.clone(),
+                k.clone(),
+                nfields.clone(),
+                old_rhs.clone(),
+                private,
+            ],
+        );
         let ctor_addr = self.s.record(Bus::Address, k, &self.g);
         let old_digest = self.s.record(Bus::ExprHash, old_rhs.clone(), &self.g);
         let rule_digest = self.s.tagged(

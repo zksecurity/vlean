@@ -401,6 +401,11 @@ impl Structural {
             "ctor-parent" => {
                 use vlean_cert::SlotKind;
                 let root = digest_field(&row.fields, "root")?;
+                require(
+                    stores.slots.get(n("c"))?.role.is_private()
+                        == stores.slots.get(n("k"))?.role.is_private(),
+                    "constructor and its parent have different visibility",
+                )?;
                 for (id, kind, role, j) in [
                     (n("c"), SlotKind::Inductive, vlean_hash::role::INDUCTIVE, 0),
                     (

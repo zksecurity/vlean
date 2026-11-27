@@ -448,6 +448,8 @@ impl Rule<'_> {
     fn ctor_parent(&mut self) {
         let [ind, ctor, i, j] = ["c", "k", "i", "j"].map(|name| self.n(name));
         let root = self.s.digest("root");
+        let [private] = self.s.record(Bus::SlotPrivate, ind.clone(), &self.g);
+        self.need(Bus::SlotPrivate, [ctor.clone(), private]);
         for (id, kind, role, position) in [
             (ind.clone(), IND, c(0), c(0)),
             (ctor.clone(), CTOR, c(1), j.clone()),
@@ -577,7 +579,7 @@ impl Rule<'_> {
     }
 
     fn bit_or(&mut self, left: E, right: E) -> E {
-        left.clone() + right.clone() - self.s.and(left, right)
+        self.s.bit_or(left, right)
     }
 
     fn level_substitution(&mut self, substitute: bool, form: &str) {
@@ -1252,6 +1254,10 @@ impl Rule<'_> {
             .fields;
         let ctor_slot = slot(&mut self.s, &self.g, ctor.clone());
         self.eq(ctor_slot.kind, c(CTOR));
+        let [private] = self.s.record(Bus::SlotPrivate, rec.clone(), &self.g);
+        self.need(Bus::SlotPrivate, [ctor.clone(), private.clone()]);
+        let public = self.g.clone() - private;
+        self.s.lookup(Bus::ExprPrivate, [rhs.clone(), c(0)], public);
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
         if k_like {
