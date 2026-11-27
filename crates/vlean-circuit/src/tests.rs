@@ -1640,13 +1640,12 @@ fn higher_order_recursive_fields_need_block_free_domains_and_an_inductive_target
 #[test]
 fn admission_intervals_cannot_interleave() {
     let mut cert = emit(INDUCTIVES, &["Empty.rec", "Nat.rec", "NatBox.rec"]);
-    let ranks: Vec<_> = cert
+    // The last row is the `NatBox` admission, which closes the batch's last interval.
+    let last_rank = cert.rules.iter().filter_map(|row| row.rank).max().unwrap();
+    assert!(cert
         .rules
         .iter()
-        .filter(|row| vlean_cert::schema::is_point_admission(&row.rule))
-        .map(|row| row.rank.unwrap())
-        .collect();
-    let last_rank = *ranks.iter().max().unwrap();
+        .any(|row| row.rule == "adm-direct" && row.rank == Some(last_rank)));
     let owner = number(
         cert.rules.iter().find(|r| r.rule == "ctor-field").unwrap(),
         "block",
