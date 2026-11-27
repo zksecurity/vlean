@@ -367,14 +367,21 @@ fn mixed_order_and_repeated_occurrences() {
     );
 }
 
+/// A ranked row with integer fields; a `DefEq` rule row is strict unless `fields` says otherwise.
 pub(super) fn row(name: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
+    let mut fields: vlean_cert::Fields = fields
+        .iter()
+        .map(|(k, v)| (k.to_string(), Field::Integer(*v)))
+        .collect();
+    if name.starts_with("defeq-") {
+        fields
+            .entry("strict".to_owned())
+            .or_insert(Field::Integer(1));
+    }
     RuleInstance {
         rule: name.to_owned(),
         rank: Some(rank),
-        fields: fields
-            .iter()
-            .map(|(k, v)| (k.to_string(), Field::Integer(*v)))
-            .collect(),
+        fields,
     }
 }
 
@@ -1072,6 +1079,25 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
                 &[("a", dst), ("b", src), ("premise_0_rank", 8)],
                 9,
             ));
+            // The reduction ends at the sort, which `whnf_core` leaves unchanged.
+            p.stores.expression_arrays.rows.push(Row {
+                seq: 0,
+                tag: 0,
+                node: vlean_cert::ExpressionArray {
+                    node: vlean_cert::ArrayNode::Nil,
+                    len: 0,
+                    lbr: 0,
+                    fvb: 0,
+                },
+            });
+            for (rule, fields) in [
+                ("spine-head", &[("e", dst), ("as", 0)][..]),
+                ("shape-other", &[("e", dst), ("head", dst), ("args", 0)]),
+            ] {
+                let mut r = row(rule, fields, 0);
+                r.rank = None;
+                p.rules.push(r);
+            }
             kind = JudgmentKind::DefEq;
             mixed(&mut p).exports[0] = ExportEntry::Judgment {
                 opening: fact(kind, dst, src),
@@ -1171,6 +1197,8 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
                     FieldType::Slot => new_slot,
                     FieldType::Expression => expr[&n(rule, name)],
                     FieldType::LevelArray => levels,
+                    // The empty argument list of the shape rows.
+                    FieldType::ExpressionArray if n(rule, name) == 0 => 0,
                     FieldType::Natural => continue,
                     _ => panic!("unexpected delta fixture operand"),
                 };

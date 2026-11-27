@@ -109,17 +109,19 @@ impl Recording {
         let mut ps = vec![(0, rank), (3, self.constant_fact_rank(info)?)];
         self.optional_red(expanded, normalized, red, 1, &mut ps)?;
         self.optional_eq(tc, normalized, b, 2, &mut ps)?;
-        self.push(
+        self.push_defeq(
             tc,
             "defeq-string",
-            &[
+            (a, b),
+            vec![
                 ("a", a as u64),
                 ("b", b as u64),
                 ("expanded", expanded as u64),
                 ("normalized", normalized as u64),
             ],
             &ps,
-            true,
+            &[(2, normalized, b)],
+            false,
         )
     }
 }

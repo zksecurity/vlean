@@ -440,13 +440,33 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "stuck-const",
             "stuck-proj",
             "stuck-rec",
+            "stuck-rec-one",
+            "stuck-rec-opaque",
+            "stuck-quot",
             "stuck-succ",
-            "defeq-red-nat",
-            "defeq-app-nat",
+            "defeq-red-ev",
+            "defeq-app-ev",
+            "defeq-delta-nat",
+            // Structure eta in iota consumes `Stuck`; grouped so that it does not activate
+            // this group from a standalone AIR.
+            "red-iota-eta",
         ],
     ),
     // `NatSafe` evidence: consumed by the standalone `red-iota-succ`, so kept narrow.
     ("group-nat-safe", &["nat-safe-red", "nat-safe-stuck"]),
+    // `whnf_core` normality: `Shape` for the plain `defeq-app` and `defeq-red`, `Normal` for
+    // the evidence variants and the rarer comparisons (`docs/rules.md` section 7.4).
+    ("group-shape", &["shape-const", "shape-other"]),
+    (
+        "group-normal",
+        &[
+            "normal-shape",
+            "normal-stuck",
+            "normal-partial-rec",
+            "normal-partial-quot",
+            "normal-proj",
+        ],
+    ),
 ];
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.

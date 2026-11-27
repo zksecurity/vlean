@@ -112,7 +112,10 @@ impl Recording {
                 ("value", value as u64),
             ]);
             let mut premises = vec![(0, rank)];
-            self.optional_eq(tc, proj, value, 1, &mut premises)?;
+            // `EtaFields` carries no mode: the comparison must hold in eager mode as well.
+            if proj != value {
+                premises.push((1, self.strict_defeq(tc, proj, value)?));
+            }
             rank = self.push(tc, "eta-fields-snoc", &row, &premises, true)?;
             p = xs;
         }
@@ -126,9 +129,19 @@ impl Recording {
         let mut premises = vec![(0, qa), (1, qb), (3, s.ind_rank), (4, s.ctor_rank)];
         self.optional_eq(tc, ty_a, ty_b, 2, &mut premises)?;
         premises.push((5, self.record_eta_fields(tc, s.ind, a, &s.fields, false)?));
+        premises.push((6, self.normal(tc, a, 2)?));
+        premises.push((7, self.normal(tc, b, 2)?));
         let mut row = s.row(self, a, b, ty_a);
         row.push(("B", ty_b as u64));
-        self.push(tc, "defeq-struct", &row, &premises, true)
+        self.push_defeq(
+            tc,
+            "defeq-struct",
+            (a, b),
+            row,
+            &premises,
+            &[(2, ty_a, ty_b)],
+            false,
+        )
     }
 
     pub(super) fn record_eta_major(

@@ -20,7 +20,8 @@ pub(crate) enum Fact {
     Check(Id, Id),
     Infer(Id, Id),
     Red(Id, Id),
-    DefEq(Id, Id),
+    /// `DefEq(a, b, m)`: `m = 1` holds in the kernel's eager-reduction mode, `m = 0` outside it.
+    DefEq(Id, Id, u64),
     Leq(Id, u64, Id, u64),
     LevelArraysEqual(Id, Id),
     ConstType(Id, u64, Id),
@@ -63,6 +64,7 @@ pub(crate) enum Fact {
     NestedRoot([u64; 9], vlean_cert::Digest),
     Stuck(Id, u64),
     NatSafe(Id, Id),
+    Normal(Id, u64),
 }
 
 /// The seal that completed an admission interval `(block, last rank)`. Family and nested
@@ -175,13 +177,18 @@ impl Facts {
             Check => Fact::Check(l, r),
             Infer => Fact::Infer(l, r),
             Red => Fact::Red(l, r),
-            DefEq => Fact::DefEq(l, r),
+            DefEq => Fact::DefEq(l, r, 1),
             LvlLeq => Fact::Leq(l, opening.kl, r, opening.kr),
         }
     }
 
+    /// An imported `DefEq` judgment holds in both modes: only a strict fact is exported.
     pub fn import_judgment(&mut self, opening: &vlean_cert::Judgment) {
-        self.judgments.insert((Self::boundary_fact(opening), 0));
+        let fact = Self::boundary_fact(opening);
+        if let Fact::DefEq(a, b, _) = fact {
+            self.judgments.insert((Fact::DefEq(a, b, 0), 0));
+        }
+        self.judgments.insert((fact, 0));
     }
 
     pub fn derived_judgment(&self, opening: &vlean_cert::Judgment, rank: u64) -> Result<()> {
@@ -239,6 +246,8 @@ impl Facts {
             replay.stuck(hashes)?
         } else if name.starts_with("nat-safe-") {
             replay.nat_safe()?
+        } else if let Some(form) = name.strip_prefix("normal-") {
+            replay.normal(form)?
         } else if name.starts_with("string-") {
             replay.string_rule(hashes)?
         } else if name.starts_with("proj-cursor-") {
@@ -461,7 +470,7 @@ impl Facts {
             return Err(Error("unsupported ranked rule".into()));
         };
         match conclusion {
-            Fact::Check(e, t) | Fact::Infer(e, t) | Fact::Red(e, t) | Fact::DefEq(e, t) => {
+            Fact::Check(e, t) | Fact::Infer(e, t) | Fact::Red(e, t) | Fact::DefEq(e, t, _) => {
                 require(
                     stores.expressions.get(e)?.lbr == 0 && stores.expressions.get(t)?.lbr == 0,
                     "judgment expression has loose bound variables",
@@ -471,6 +480,14 @@ impl Facts {
         }
         crate::dependencies::conclusion(conclusion, rank);
         self.judgments.insert((conclusion, rank));
+        // A strict `DefEq` row also holds in eager-reduction mode.
+        if let Fact::DefEq(a, b, 0) = conclusion {
+            let strict = number(&row.fields, "strict");
+            require(strict <= 1, "non-Boolean strict flag")?;
+            if strict == 1 {
+                self.judgments.insert((Fact::DefEq(a, b, 1), rank));
+            }
+        }
         Ok(())
     }
 }
@@ -497,13 +514,17 @@ fn rec_rule(
     })?)
 }
 
-const PREMISE_KEYS: [&str; 6] = [
+const PREMISE_KEYS: [&str; 10] = [
     "premise_0_rank",
     "premise_1_rank",
     "premise_2_rank",
     "premise_3_rank",
     "premise_4_rank",
     "premise_5_rank",
+    "premise_6_rank",
+    "premise_7_rank",
+    "premise_8_rank",
+    "premise_9_rank",
 ];
 
 impl Replay<'_, '_> {
@@ -535,11 +556,17 @@ impl Replay<'_, '_> {
         Ok(())
     }
 
-    fn optional_eq(&self, index: usize, left: Id, right: Id) -> Result<()> {
+    /// `DefEq(left, right, mode)` at `index`, omitted exactly when the ids are equal.
+    fn optional_eq(&self, index: usize, left: Id, right: Id, mode: u64) -> Result<()> {
         if left != right {
-            self.premise(index, Fact::DefEq(left, right))?;
+            self.premise(index, Fact::DefEq(left, right, mode))?;
         }
         Ok(())
+    }
+
+    /// The mode of the premises of a `DefEq` rule row.
+    fn strict(&self) -> u64 {
+        self.n("strict")
     }
 
     fn expr(&self, field: &str, expected: ExprNode) -> Result<()> {
@@ -770,7 +797,7 @@ impl Replay<'_, '_> {
                     .premise(StructuralFact::LInstS(n("t"), levels, n("T")))?;
                 n("T")
             }
-            "app" => {
+            "app" | "app-open" => {
                 self.expr(
                     "e",
                     ExprNode::App {
@@ -789,7 +816,12 @@ impl Replay<'_, '_> {
                 self.optional_red(1, n("F"), n("P"))?;
                 if checking {
                     self.premise(2, Check(n("a"), n("A_prime")))?;
-                    self.optional_eq(3, n("A_prime"), n("A"))?;
+                    // `infer_app` compares in eager mode for an `eagerReduce _ _` argument.
+                    let open = form == "app-open";
+                    self.optional_eq(3, n("A_prime"), n("A"), u64::from(!open))?;
+                    if open {
+                        self.not_eager(n("a"), hashes)?;
+                    }
                 }
                 self.inst(n("B"), self.singleton(n("a"))?, n("R"))?;
                 n("R")
@@ -874,7 +906,7 @@ impl Replay<'_, '_> {
                     self.expr("sort_u", ExprNode::Sort { level: n("u") })?;
                     self.optional_red(1, n("S"), n("sort_u"))?;
                     self.premise(2, Check(n("v"), n("V")))?;
-                    self.optional_eq(3, n("V"), n("A"))?;
+                    self.optional_eq(3, n("V"), n("A"), 0)?;
                 }
                 self.premise(if checking { 4 } else { 0 }, typing(n("b_prime"), n("T")))?;
                 n("T")
@@ -1074,8 +1106,10 @@ impl Replay<'_, '_> {
             }
             "red-iota-string" => self.string_major(n("major"), n("major_reduced"), 1, 2)?,
             "red-iota-eta" => {
+                // Structure eta applies to the major's `whnf`, not a constructor application.
                 self.optional_red(1, n("major"), n("eta_target"))?;
                 self.premise(2, Fact::EtaMajor(n("eta_target"), n("major_reduced")))?;
+                self.premise(3, Fact::Stuck(n("eta_target"), 1))?;
             }
             _ => self.optional_red(1, n("major"), n("major_reduced"))?,
         }
@@ -1115,7 +1149,7 @@ impl Replay<'_, '_> {
         )?;
         self.premise(2, Fact::Infer(n("major"), n("major_type")))?;
         self.optional_red(3, n("major_type"), n("family"))?;
-        self.optional_eq(4, n("major"), n("major_reduced"))?;
+        self.optional_eq(4, n("major"), n("major_reduced"), 1)?;
         let slot = n("family_slot");
         self.expr("family_head", ExprNode::Const { slot, levels })?;
         require(
@@ -1142,9 +1176,14 @@ impl Replay<'_, '_> {
         let a = n("a");
         let rule = self.row.rule.as_str();
         let b = if rule == "defeq-eta" { n("f") } else { n("b") };
+        let strict = self.strict();
         match rule {
-            "defeq-string" => self.string_defeq(a, b, hashes)?,
-            "defeq-struct" => self.structure_equality(a, b)?,
+            "defeq-string" => self.string_defeq(a, b, strict, hashes)?,
+            "defeq-struct" => {
+                self.structure_equality(a, b, strict)?;
+                self.premise(6, Fact::Normal(a, 2))?;
+                self.premise(7, Fact::Normal(b, 2))?;
+            }
             "defeq-proj" => {
                 let shape = |target| ExprNode::Proj {
                     structure: n("c"),
@@ -1153,7 +1192,9 @@ impl Replay<'_, '_> {
                 };
                 self.expr("a", shape(n("x")))?;
                 self.expr("b", shape(n("y")))?;
-                self.optional_eq(0, n("x"), n("y"))?;
+                self.optional_eq(0, n("x"), n("y"), strict)?;
+                self.premise(1, Fact::Normal(a, 1))?;
+                self.premise(2, Fact::Normal(b, 1))?;
             }
             "defeq-unit" => {
                 let (ind, ctor, params) = (n("c"), n("k"), n("params"));
@@ -1179,15 +1220,26 @@ impl Replay<'_, '_> {
                 self.premise(2, Fact::IndData(ind, [np, 0, 1, 0]))?;
                 self.premise(3, Fact::CtorData(ctor, np, 0))?;
                 self.premise(4, Infer(b, n("B")))?;
-                self.optional_eq(5, n("T"), n("B"))?;
+                self.optional_eq(5, n("T"), n("B"), strict)?;
+                self.premise(6, Fact::Normal(a, 2))?;
+                self.premise(7, Fact::Normal(b, 2))?;
             }
-            "defeq-symm" => self.premise(0, DefEq(b, a))?,
-            "defeq-red" | "defeq-red-nat" => {
+            "defeq-symm" => self.premise(0, DefEq(b, a, strict))?,
+            "defeq-red" | "defeq-red-ev" => {
                 self.premise(0, Red(a, n("a_prime")))?;
-                self.optional_eq(1, n("a_prime"), b)?;
-                self.other_side(a, b, hashes)?;
+                self.optional_eq(1, n("a_prime"), b, strict)?;
+                let end = n("a_prime") == b;
+                if rule == "defeq-red" {
+                    // Where the derivation ends, the kernel has `b` after `whnf_core`.
+                    if end {
+                        self.structural.premise(StructuralFact::Shape(b))?;
+                    }
+                } else {
+                    self.reduction_sides(a, b, end, hashes)?;
+                }
             }
-            "defeq-app" | "defeq-app-nat" => {
+            "defeq-delta-nat" => self.delta_open(a, b, hashes)?,
+            "defeq-app" | "defeq-app-ev" => {
                 self.expr(
                     "a",
                     ExprNode::App {
@@ -1202,9 +1254,15 @@ impl Replay<'_, '_> {
                         argument: n("y"),
                     },
                 )?;
-                self.optional_eq(0, n("f"), n("g"))?;
-                self.optional_eq(1, n("x"), n("y"))?;
-                self.congruence_sides(a, b, hashes)?;
+                self.optional_eq(0, n("f"), n("g"), strict)?;
+                self.optional_eq(1, n("x"), n("y"), strict)?;
+                if rule == "defeq-app" {
+                    // `is_def_eq_app` runs after `whnf_core` left both sides unchanged.
+                    self.structural.premise(StructuralFact::Shape(a))?;
+                    self.structural.premise(StructuralFact::Shape(b))?;
+                } else {
+                    self.congruence_sides(a, b, hashes)?;
+                }
             }
             "defeq-lam" | "defeq-pi" => {
                 let node = if rule == "defeq-lam" {
@@ -1214,11 +1272,11 @@ impl Replay<'_, '_> {
                 };
                 self.expr("a", node(n("A"), n("s")))?;
                 self.expr("b", node(n("A_prime"), n("t")))?;
-                self.optional_eq(0, n("A"), n("A_prime"))?;
+                self.optional_eq(0, n("A"), n("A_prime"), strict)?;
                 let args = self.fresh("z", n("A"), &[a, b])?;
                 self.inst(n("s"), args, n("s_prime"))?;
                 self.inst(n("t"), args, n("t_prime"))?;
-                self.optional_eq(1, n("s_prime"), n("t_prime"))?;
+                self.optional_eq(1, n("s_prime"), n("t_prime"), strict)?;
             }
             "defeq-sort" => {
                 let (u, v) = (n("u"), n("v"));
@@ -1271,7 +1329,7 @@ impl Replay<'_, '_> {
                 )?;
                 self.premise(0, Infer(b, n("F")))?;
                 self.optional_red(1, n("F"), n("P"))?;
-                self.optional_eq(2, n("A"), n("A_prime"))?;
+                self.optional_eq(2, n("A"), n("A_prime"), strict)?;
                 let args = self.fresh("z", n("A"), &[a, b])?;
                 self.expr(
                     "y",
@@ -1281,7 +1339,9 @@ impl Replay<'_, '_> {
                     },
                 )?;
                 self.inst(n("s"), args, n("s_prime"))?;
-                self.optional_eq(3, n("s_prime"), n("y"))?;
+                self.optional_eq(3, n("s_prime"), n("y"), strict)?;
+                // `try_eta_expansion` runs on the result of the full `whnf_core`.
+                self.premise(4, Fact::Normal(b, 2))?;
             }
             "defeq-irrel" => {
                 self.premise(0, Infer(a, n("P")))?;
@@ -1293,11 +1353,15 @@ impl Replay<'_, '_> {
                     "proof irrelevance outside Prop",
                 )?;
                 self.premise(3, Infer(b, n("Q")))?;
-                self.optional_eq(4, n("P"), n("Q"))?;
+                self.optional_eq(4, n("P"), n("Q"), strict)?;
+                // `is_def_eq_proof_irrel` runs after the first `whnf_core`.
+                self.premise(5, Fact::Normal(a, 1))?;
+                self.premise(6, Fact::Normal(b, 1))?;
             }
             _ => return Err(Error("unsupported equality rule".into())),
         }
-        Ok(DefEq(a, b))
+        require(strict <= 1, "non-Boolean strict flag")?;
+        Ok(DefEq(a, b, 0))
     }
 
     fn check_ctor_field(&self) -> Result<(Id, Id, Id)> {
@@ -1390,7 +1454,7 @@ impl Replay<'_, '_> {
                 )?;
             }
             self.optional_red(1, cursor, pi)?;
-            self.optional_eq(2, a, x_type)?;
+            self.optional_eq(2, a, x_type, 0)?;
             require(
                 array(p)?.fvb <= n("d"),
                 "telescope local is not fresh for the prefix",
@@ -1499,7 +1563,7 @@ impl Replay<'_, '_> {
                 "admission value does not match slot",
             )?;
             self.premise(2, Check(n("v"), n("V")))?;
-            self.optional_eq(3, n("V"), slot.ty)?;
+            self.optional_eq(3, n("V"), slot.ty, 0)?;
         }
         if kind == SlotKind::Theorem {
             require(

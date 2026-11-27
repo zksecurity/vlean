@@ -850,6 +850,8 @@ const HOT_PATH_GROUPS: &[&str] = &[
     "group-nat-safe",
     "group-level-combine",
     "group-level-normal",
+    "group-shape",
+    "group-normal",
 ];
 
 /// A bus that a standalone AIR looks up and that only group members provide activates that group
@@ -1082,7 +1084,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(38, 24), (70, 43), (32, 22), (43, 25), (66, 40), (89, 59)]
+        [(38, 24), (70, 43), (32, 22), (49, 28), (66, 40), (89, 59)]
     );
     for (n, i, interactions, constraints) in [
         ("literal-hash", 6, 129, 216),
@@ -1101,8 +1103,8 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         );
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
-    assert_eq!(key.constraints.constraint_idx.len(), 139);
-    assert_eq!(key.interactions.len(), 213);
+    assert_eq!(key.constraints.constraint_idx.len(), 144);
+    assert_eq!(key.interactions.len(), 216);
 }
 
 mod quotient_string;

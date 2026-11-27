@@ -194,12 +194,8 @@ fn push<T>(store: &mut vlean_cert::Store<T>, node: T) -> u64 {
 
 fn ranked(rule: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
     RuleInstance {
-        rule: rule.into(),
-        fields: fields
-            .iter()
-            .map(|&(k, v)| (k.into(), Field::Integer(v)))
-            .collect(),
         rank: Some(rank),
+        ..super::quotient::rule(rule, fields)
     }
 }
 

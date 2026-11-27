@@ -100,7 +100,13 @@ fn check_premises(r: &Recording) {
                     }
                 }
             }
-            provided.insert((fact(&schema.conclusion, row), rank));
+            let conclusion = fact(&schema.conclusion, row);
+            // A strict `DefEq` row also provides its fact outside eager mode.
+            if conclusion.0 == "DefEq" && conclusion.1[2] == 1 {
+                let (a, b) = (conclusion.1[0], conclusion.1[1]);
+                provided.insert((("DefEq".into(), vec![a, b, 0]), rank));
+            }
+            provided.insert((conclusion, rank));
             if row.rule.starts_with("adm-") {
                 assert!(rank > previous_admission);
                 previous_admission = rank;

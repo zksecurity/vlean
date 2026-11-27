@@ -361,6 +361,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         fields: Fields::from([
             ("a".into(), Field::Integer(a)),
             ("b".into(), Field::Integer(a)),
+            ("strict".into(), Field::Integer(1)),
             ("premise_0_rank".into(), Field::Integer(1)),
         ]),
         rank: Some(1),
@@ -643,7 +644,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         .unwrap_err()
         .to_string();
     assert!(error.contains(&format!(
-        "(defeq-eta): missing ranked premise 2 DefEq({a}, {b}) at {unprovided}"
+        "(defeq-eta): missing ranked premise 2 DefEq({a}, {b}, 1) at {unprovided}"
     )));
     reject(
         "eta without its domain equality",

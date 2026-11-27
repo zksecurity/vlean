@@ -191,6 +191,8 @@ pub(crate) enum Bus {
     NatOp,
     Stuck,
     NatSafe,
+    Shape,
+    Normal,
 }
 
 impl Bus {

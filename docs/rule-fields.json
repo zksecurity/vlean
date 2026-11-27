@@ -1597,7 +1597,49 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(A_prime,A)",
+          "fact": "DefEq(A_prime,A,1)",
+          "optional_equal": [
+            "A_prime",
+            "A"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "check-app-open",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "F": "expression",
+        "P": "expression",
+        "A": "expression",
+        "B": "expression",
+        "A_prime": "expression",
+        "R": "expression",
+        "args": "expression_array",
+        "nil": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,R)",
+      "premises": [
+        {
+          "fact": "Check(f,F)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(F,P)",
+          "optional_equal": [
+            "F",
+            "P"
+          ]
+        },
+        {
+          "fact": "Check(a,A_prime)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(A_prime,A,0)",
           "optional_equal": [
             "A_prime",
             "A"
@@ -1678,7 +1720,7 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(V,A)",
+          "fact": "DefEq(V,A,0)",
           "optional_equal": [
             "V",
             "A"
@@ -4034,6 +4076,168 @@
       ]
     },
     {
+      "rule": "stuck-rec-one",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "r": "slot",
+        "us": "level_array",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "before_major": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "major": "expression",
+        "m": "expression",
+        "major_type": "expression",
+        "family": "expression",
+        "family_head": "expression",
+        "family_args": "expression_array",
+        "I": "slot",
+        "ls": "level_array",
+        "np": "natural",
+        "ni": "natural",
+        "nc": "natural",
+        "recursive": "natural",
+        "k": "slot",
+        "nf": "natural",
+        "structure": "natural",
+        "S": "expression",
+        "sort_l": "expression",
+        "l": "level"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=1",
+      "premises": [
+        {
+          "fact": "RecData(r, prefix_count, index_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major,m)",
+          "optional_equal": [
+            "major",
+            "m"
+          ]
+        },
+        {
+          "fact": "Stuck(m)=1",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(major,major_type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major_type,family)",
+          "optional_equal": [
+            "major_type",
+            "family"
+          ]
+        },
+        {
+          "fact": "IndData(I)=(np,ni,nc,recursive)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k, np, nf)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(family,S)",
+          "optional_equal": null,
+          "present_if": "structure"
+        },
+        {
+          "fact": "Red(S,sort_l)",
+          "optional_equal": [
+            "S",
+            "sort_l"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "stuck-rec-opaque",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "r": "slot",
+        "us": "level_array",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "before_major": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "major": "expression",
+        "m": "expression",
+        "m_head": "expression",
+        "m_args": "expression_array",
+        "np": "natural",
+        "k": "natural",
+        "thm": "natural",
+        "m_stuck": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=1",
+      "premises": [
+        {
+          "fact": "RecData(r, prefix_count, index_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major,m)",
+          "optional_equal": [
+            "major",
+            "m"
+          ]
+        },
+        {
+          "fact": "Stuck(m)=1",
+          "optional_equal": null,
+          "present_if": "m_stuck"
+        },
+        {
+          "fact": "RecK(r, np)",
+          "optional_equal": null,
+          "present_if": "k"
+        }
+      ]
+    },
+    {
+      "rule": "stuck-quot",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array",
+        "prefix": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "major": "expression",
+        "m": "expression",
+        "n": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=1",
+      "premises": [
+        {
+          "fact": "Red(major,m)",
+          "optional_equal": [
+            "major",
+            "m"
+          ]
+        },
+        {
+          "fact": "Stuck(m)=n",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "nat-safe-red",
       "fields": {
         "e": "expression",
@@ -4060,6 +4264,113 @@
       "premises": [
         {
           "fact": "Stuck(e)=0",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "shape-const",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "Shape(e)",
+      "premises": []
+    },
+    {
+      "rule": "shape-other",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "Shape(e)",
+      "premises": []
+    },
+    {
+      "rule": "normal-shape",
+      "fields": {
+        "e": "expression",
+        "l": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Normal(e,l)",
+      "premises": []
+    },
+    {
+      "rule": "normal-stuck",
+      "fields": {
+        "e": "expression",
+        "l": "natural",
+        "n": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Normal(e,l)",
+      "premises": [
+        {
+          "fact": "Stuck(e)=n",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "normal-partial-rec",
+      "fields": {
+        "e": "expression",
+        "l": "natural",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array",
+        "np": "natural",
+        "ni": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Normal(e,l)",
+      "premises": [
+        {
+          "fact": "RecData(c, np, ni)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "normal-partial-quot",
+      "fields": {
+        "e": "expression",
+        "l": "natural",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Normal(e,l)",
+      "premises": []
+    },
+    {
+      "rule": "normal-proj",
+      "fields": {
+        "e": "expression",
+        "l": "natural",
+        "head": "expression",
+        "args": "expression_array",
+        "s": "slot",
+        "i": "natural",
+        "x": "expression",
+        "x_head": "expression",
+        "x_args": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Normal(e,l)",
+      "premises": [
+        {
+          "fact": "Normal(x,1)",
           "optional_equal": null
         }
       ]
@@ -4394,7 +4705,7 @@
           ]
         },
         {
-          "fact": "DefEq(major,major_reduced)",
+          "fact": "DefEq(major,major_reduced,1)",
           "optional_equal": [
             "major",
             "major_reduced"
@@ -4447,6 +4758,10 @@
         {
           "fact": "EtaMajor(eta_target,major_reduced)",
           "optional_equal": null
+        },
+        {
+          "fact": "Stuck(eta_target)=1",
+          "optional_equal": null
         }
       ]
     },
@@ -4492,13 +4807,14 @@
       "rule": "defeq-symm",
       "fields": {
         "a": "expression",
-        "b": "expression"
+        "b": "expression",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
-          "fact": "DefEq(b,a)",
+          "fact": "DefEq(b,a,strict)",
           "optional_equal": null
         }
       ]
@@ -4508,17 +4824,18 @@
       "fields": {
         "a": "expression",
         "b": "expression",
-        "a_prime": "expression"
+        "a_prime": "expression",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
           "fact": "Red(a,a_prime)",
           "optional_equal": null
         },
         {
-          "fact": "DefEq(a_prime,b)",
+          "fact": "DefEq(a_prime,b,strict)",
           "optional_equal": [
             "a_prime",
             "b"
@@ -4527,30 +4844,75 @@
       ]
     },
     {
-      "rule": "defeq-red-nat",
+      "rule": "defeq-red-ev",
       "fields": {
         "a": "expression",
         "b": "expression",
         "a_prime": "expression",
-        "b_safe": "expression"
+        "b_safe": "expression",
+        "strict": "natural",
+        "b_normal": "natural",
+        "proof": "natural",
+        "P": "expression",
+        "S": "expression",
+        "sort_l": "expression",
+        "l": "level",
+        "b_full": "expression"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
           "fact": "Red(a,a_prime)",
           "optional_equal": null
         },
         {
-          "fact": "DefEq(a_prime,b)",
+          "fact": "DefEq(a_prime,b,strict)",
           "optional_equal": [
             "a_prime",
             "b"
           ]
         },
         {
-          "fact": "NatSafe(b,b_safe)",
-          "optional_equal": null
+          "fact": "NatSafe(b_full,b_safe)",
+          "optional_equal": [
+            "b_full",
+            "b_safe"
+          ]
+        },
+        {
+          "fact": "Normal(b_full,2)",
+          "optional_equal": null,
+          "present_if": "b_normal"
+        },
+        {
+          "fact": "Normal(b,1)",
+          "optional_equal": null,
+          "present_if": "proof"
+        },
+        {
+          "fact": "Infer(b,P)",
+          "optional_equal": null,
+          "present_if": "proof"
+        },
+        {
+          "fact": "Infer(P,S)",
+          "optional_equal": null,
+          "present_if": "proof"
+        },
+        {
+          "fact": "Red(S,sort_l)",
+          "optional_equal": [
+            "S",
+            "sort_l"
+          ]
+        },
+        {
+          "fact": "Red(b,b_full)",
+          "optional_equal": [
+            "b",
+            "b_full"
+          ]
         }
       ]
     },
@@ -4562,20 +4924,21 @@
         "f": "expression",
         "x": "expression",
         "g": "expression",
-        "y": "expression"
+        "y": "expression",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
-          "fact": "DefEq(f,g)",
+          "fact": "DefEq(f,g,strict)",
           "optional_equal": [
             "f",
             "g"
           ]
         },
         {
-          "fact": "DefEq(x,y)",
+          "fact": "DefEq(x,y,strict)",
           "optional_equal": [
             "x",
             "y"
@@ -4584,7 +4947,7 @@
       ]
     },
     {
-      "rule": "defeq-app-nat",
+      "rule": "defeq-app-ev",
       "fields": {
         "a": "expression",
         "b": "expression",
@@ -4593,20 +4956,23 @@
         "g": "expression",
         "y": "expression",
         "a_safe": "expression",
-        "b_safe": "expression"
+        "b_safe": "expression",
+        "strict": "natural",
+        "a_normal": "natural",
+        "b_normal": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
-          "fact": "DefEq(f,g)",
+          "fact": "DefEq(f,g,strict)",
           "optional_equal": [
             "f",
             "g"
           ]
         },
         {
-          "fact": "DefEq(x,y)",
+          "fact": "DefEq(x,y,strict)",
           "optional_equal": [
             "x",
             "y"
@@ -4625,6 +4991,71 @@
             "b",
             "b_safe"
           ]
+        },
+        {
+          "fact": "Normal(a,2)",
+          "optional_equal": null,
+          "present_if": "a_normal"
+        },
+        {
+          "fact": "Normal(b,2)",
+          "optional_equal": null,
+          "present_if": "b_normal"
+        }
+      ]
+    },
+    {
+      "rule": "defeq-delta-nat",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "a_prime": "expression",
+        "op": "expression",
+        "c": "slot",
+        "t": "expression",
+        "v": "expression",
+        "args": "expression_array",
+        "b_safe": "expression",
+        "strict": "natural",
+        "b_normal": "natural",
+        "b_full": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b,strict)",
+      "premises": [
+        {
+          "fact": "ConstValue(c)=v",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(a_prime,b,strict)",
+          "optional_equal": [
+            "a_prime",
+            "b"
+          ]
+        },
+        {
+          "fact": "NatSafe(b_full,b_safe)",
+          "optional_equal": [
+            "b_full",
+            "b_safe"
+          ]
+        },
+        {
+          "fact": "Normal(b_full,2)",
+          "optional_equal": null,
+          "present_if": "b_normal"
+        },
+        {
+          "fact": "Red(b,b_full)",
+          "optional_equal": [
+            "b",
+            "b_full"
+          ]
         }
       ]
     },
@@ -4642,20 +5073,21 @@
         "t_prime": "expression",
         "args": "expression_array",
         "nil": "expression_array",
-        "d": "natural"
+        "d": "natural",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
-          "fact": "DefEq(A,A_prime)",
+          "fact": "DefEq(A,A_prime,strict)",
           "optional_equal": [
             "A",
             "A_prime"
           ]
         },
         {
-          "fact": "DefEq(s_prime,t_prime)",
+          "fact": "DefEq(s_prime,t_prime,strict)",
           "optional_equal": [
             "s_prime",
             "t_prime"
@@ -4677,20 +5109,21 @@
         "t_prime": "expression",
         "args": "expression_array",
         "nil": "expression_array",
-        "d": "natural"
+        "d": "natural",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
-          "fact": "DefEq(A,A_prime)",
+          "fact": "DefEq(A,A_prime,strict)",
           "optional_equal": [
             "A",
             "A_prime"
           ]
         },
         {
-          "fact": "DefEq(s_prime,t_prime)",
+          "fact": "DefEq(s_prime,t_prime,strict)",
           "optional_equal": [
             "s_prime",
             "t_prime"
@@ -4705,10 +5138,11 @@
         "b": "expression",
         "u": "level",
         "v": "level",
-        "n": "level"
+        "n": "level",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": []
     },
     {
@@ -4718,10 +5152,11 @@
         "b": "expression",
         "c": "slot",
         "us": "level_array",
-        "vs": "level_array"
+        "vs": "level_array",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
           "fact": "LvlEqA(us,vs)",
@@ -4745,10 +5180,11 @@
         "s_prime": "expression",
         "args": "expression_array",
         "nil": "expression_array",
-        "d": "natural"
+        "d": "natural",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,f)",
+      "conclusion": "DefEq(a,f,strict)",
       "premises": [
         {
           "fact": "Infer(f,F)",
@@ -4762,18 +5198,22 @@
           ]
         },
         {
-          "fact": "DefEq(A,A_prime)",
+          "fact": "DefEq(A,A_prime,strict)",
           "optional_equal": [
             "A",
             "A_prime"
           ]
         },
         {
-          "fact": "DefEq(s_prime,y)",
+          "fact": "DefEq(s_prime,y,strict)",
           "optional_equal": [
             "s_prime",
             "y"
           ]
+        },
+        {
+          "fact": "Normal(f,2)",
+          "optional_equal": null
         }
       ]
     },
@@ -4786,10 +5226,11 @@
         "S": "expression",
         "sort_l": "expression",
         "Q": "expression",
-        "l": "level"
+        "l": "level",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
           "fact": "Infer(a,P)",
@@ -4811,11 +5252,19 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(P,Q)",
+          "fact": "DefEq(P,Q,strict)",
           "optional_equal": [
             "P",
             "Q"
           ]
+        },
+        {
+          "fact": "Normal(a,1)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Normal(b,1)",
+          "optional_equal": null
         }
       ]
     },
@@ -4827,17 +5276,26 @@
         "x": "expression",
         "y": "expression",
         "c": "slot",
-        "i": "natural"
+        "i": "natural",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
-          "fact": "DefEq(x,y)",
+          "fact": "DefEq(x,y,strict)",
           "optional_equal": [
             "x",
             "y"
           ]
+        },
+        {
+          "fact": "Normal(a,1)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Normal(b,1)",
+          "optional_equal": null
         }
       ]
     },
@@ -4872,7 +5330,7 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(proj,value)",
+          "fact": "DefEq(proj,value,1)",
           "optional_equal": [
             "proj",
             "value"
@@ -4892,10 +5350,11 @@
         "params": "expression_array",
         "fields": "expression_array",
         "args": "expression_array",
-        "B": "expression"
+        "B": "expression",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
           "fact": "Infer(a,A)",
@@ -4906,7 +5365,7 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(A,B)",
+          "fact": "DefEq(A,B,strict)",
           "optional_equal": [
             "A",
             "B"
@@ -4922,6 +5381,14 @@
         },
         {
           "fact": "EtaFields(c,a,fields,0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Normal(a,2)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Normal(b,2)",
           "optional_equal": null
         }
       ]
@@ -5009,10 +5476,11 @@
         "head": "expression",
         "params": "expression_array",
         "c": "slot",
-        "k": "slot"
+        "k": "slot",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
           "fact": "Infer(a,A)",
@@ -5038,11 +5506,19 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(T,B)",
+          "fact": "DefEq(T,B,strict)",
           "optional_equal": [
             "T",
             "B"
           ]
+        },
+        {
+          "fact": "Normal(a,2)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Normal(b,2)",
+          "optional_equal": null
         }
       ]
     },
@@ -5105,7 +5581,7 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(V,t)",
+          "fact": "DefEq(V,t,0)",
           "optional_equal": [
             "V",
             "t"
@@ -5145,7 +5621,7 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(V,t)",
+          "fact": "DefEq(V,t,0)",
           "optional_equal": [
             "V",
             "t"
@@ -5185,7 +5661,7 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(V,t)",
+          "fact": "DefEq(V,t,0)",
           "optional_equal": [
             "V",
             "t"
@@ -7963,7 +8439,7 @@
           ]
         },
         {
-          "fact": "DefEq(A,X)",
+          "fact": "DefEq(A,X,0)",
           "optional_equal": [
             "A",
             "X"
@@ -8322,14 +8798,14 @@
           ]
         },
         {
-          "fact": "DefEq(alpha,ctor_alpha)",
+          "fact": "DefEq(alpha,ctor_alpha,1)",
           "optional_equal": [
             "alpha",
             "ctor_alpha"
           ]
         },
         {
-          "fact": "DefEq(relation,ctor_relation)",
+          "fact": "DefEq(relation,ctor_relation,1)",
           "optional_equal": [
             "relation",
             "ctor_relation"
@@ -8387,14 +8863,14 @@
           ]
         },
         {
-          "fact": "DefEq(alpha,ctor_alpha)",
+          "fact": "DefEq(alpha,ctor_alpha,1)",
           "optional_equal": [
             "alpha",
             "ctor_alpha"
           ]
         },
         {
-          "fact": "DefEq(relation,ctor_relation)",
+          "fact": "DefEq(relation,ctor_relation,1)",
           "optional_equal": [
             "relation",
             "ctor_relation"
@@ -8490,10 +8966,11 @@
         "a": "expression",
         "b": "expression",
         "expanded": "expression",
-        "normalized": "expression"
+        "normalized": "expression",
+        "strict": "natural"
       },
       "ranked": true,
-      "conclusion": "DefEq(a,b)",
+      "conclusion": "DefEq(a,b,strict)",
       "premises": [
         {
           "fact": "StringExpansion(a,expanded)",
@@ -8507,7 +8984,7 @@
           ]
         },
         {
-          "fact": "DefEq(normalized,b)",
+          "fact": "DefEq(normalized,b,strict)",
           "optional_equal": [
             "normalized",
             "b"

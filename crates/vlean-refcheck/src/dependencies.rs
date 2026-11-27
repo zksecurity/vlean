@@ -85,7 +85,7 @@ fn opening(f: ranked::Fact) -> Option<Judgment> {
         Check(a, b) => (JudgmentKind::Check, a, 0, b, 0),
         Infer(a, b) => (JudgmentKind::Infer, a, 0, b, 0),
         Red(a, b) => (JudgmentKind::Red, a, 0, b, 0),
-        DefEq(a, b) => (JudgmentKind::DefEq, a, 0, b, 0),
+        DefEq(a, b, _) => (JudgmentKind::DefEq, a, 0, b, 0),
         Leq(a, k, b, l) => (JudgmentKind::LvlLeq, a, k, b, l),
         _ => return None,
     };

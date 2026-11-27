@@ -276,6 +276,7 @@ fn rejects_rank_cycle_and_out_of_range_rank() {
         fields: Fields::from([
             ("a".into(), Field::Integer(a)),
             ("b".into(), Field::Integer(a)),
+            ("strict".into(), Field::Integer(1)),
             ("premise_0_rank".into(), Field::Integer(1)),
         ]),
         rank: Some(1),
@@ -385,7 +386,7 @@ fn rejects_eta_without_its_domain_equality() {
         .unwrap();
     reject(
         &cert,
-        &format!("(defeq-eta): missing ranked premise 2 DefEq({a}, {b}) at {unprovided}"),
+        &format!("(defeq-eta): missing ranked premise 2 DefEq({a}, {b}, 1) at {unprovided}"),
     );
 
     // Removing the shared provider itself must also leave an unsatisfied lookup.
@@ -402,7 +403,7 @@ fn rejects_eta_without_its_domain_equality() {
             }) == b)
     });
     assert_eq!(cert.rules.len() + 1, len);
-    reject(&cert, &format!("DefEq({a}, {b}) at {rank}"));
+    reject(&cert, &format!("DefEq({a}, {b}, 1) at {rank}"));
 }
 
 #[test]
@@ -645,7 +646,7 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
         })
         .collect();
     for (index, premise) in schema.premises.iter().enumerate() {
-        if premise.optional_equal.is_none() {
+        if premise.optional_equal.is_none() && premise.present_if.is_none() {
             fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
         }
     }

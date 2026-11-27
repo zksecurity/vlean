@@ -5,6 +5,7 @@ mod groups;
 mod judgment_boundary;
 mod levels;
 mod mutation_sweep;
+mod nat_guard_review;
 mod nat_guards;
 mod natural_mutations;
 mod negative_nat_certificates;
@@ -4233,16 +4234,18 @@ fn application_congruence_cannot_compare_past_the_power_evaluation_guard() {
     assert_eq!(genuine.decls[pow].address, hash::nat_pow_address());
     let cert = nat_guards::genuine(source, &["pow"], &[]);
     assert!(cert.rules.iter().any(|r| r.rule == "defeq-app"));
+    // Plain congruence relates only `Shape` terms, and the shape row of the power fails: it
+    // is a primitive application, which `reduce_nat` evaluates.
     let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
     assert!(
-        error.contains("congruence on a primitive application needs evaluation evidence"),
+        error.contains("shape head is not normal under whnf_core or is a primitive application"),
         "{error}"
     );
     let m = nested::Mutations::new();
     let traces = m.traces(&cert);
     assert_eq!(
         m.failing_airs(&traces),
-        std::collections::BTreeSet::from(["defeq-app".to_string()])
+        std::collections::BTreeSet::from(["group-shape".to_string()])
     );
-    m.reject(&traces, nested::Expect::Air("defeq-app"), "powGuard");
+    m.reject(&traces, nested::Expect::Air("group-shape"), "powGuard");
 }

@@ -19,7 +19,8 @@ impl Rule<'_> {
             );
             let gate = self.s.and(self.g.clone(), exact.clone());
             self.s.eq(gate, proj.clone(), val.clone());
-            self.optional(1, Bus::DefEq, proj, val);
+            // `EtaFields` carries no mode: the comparison must hold in eager mode as well.
+            self.defeq_optional(1, proj, val, c(1));
         }
         self.conclusion(Bus::EtaFields, [ind, a, fields, exact]);
     }
@@ -44,12 +45,12 @@ impl Rule<'_> {
         levels
     }
 
-    pub(super) fn structure_equality(&mut self, a: E, b: E) {
+    pub(super) fn structure_equality(&mut self, a: E, b: E, strict: E) {
         self.structure_constructor(b.clone(), 3);
         let [ty_a, ty_b] = ["A", "B"].map(|name| self.n(name));
         self.premise(0, Bus::Infer, [a.clone(), ty_a.clone()]);
         self.premise(1, Bus::Infer, [b, ty_b.clone()]);
-        self.optional(2, Bus::DefEq, ty_a, ty_b);
+        self.defeq_optional(2, ty_a, ty_b, strict);
         self.premise(5, Bus::EtaFields, [self.n("c"), a, self.n("fields"), c(0)]);
     }
 

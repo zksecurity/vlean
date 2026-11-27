@@ -332,8 +332,14 @@ impl Witness {
                     self.records
                         .insert((Bus::Address, integer(id)?), hash.to_vec());
                     let class = vlean_hash::reserved::nat_primitive_class(&hash);
-                    self.records
-                        .insert((Bus::NatOp, integer(id)?), vec![F::from_u32(class)]);
+                    let elim = matches!(
+                        cert.slots.rows[id as usize].node.kind,
+                        SlotKind::Recursor | SlotKind::QuotLift | SlotKind::QuotInd
+                    );
+                    self.records.insert(
+                        (Bus::NatOp, integer(id)?),
+                        vec![F::from_u32(class), F::from_bool(elim)],
+                    );
                     continue;
                 }
                 Node::BlockExpr(block, id) => {

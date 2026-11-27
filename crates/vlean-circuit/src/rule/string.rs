@@ -72,14 +72,14 @@ impl Rule<'_> {
         self.conclusion(Bus::StringList, [literal, i, xs]);
     }
 
-    pub(super) fn string_defeq(&mut self, a: E, b: E) {
+    pub(super) fn string_defeq(&mut self, a: E, b: E, strict: E) {
         let expanded = self.n("expanded");
         let normalized = self.n("normalized");
         self.premise(0, Bus::StringExpansion, [a, expanded.clone()]);
         let (head, _) = self.string_app(b.clone());
         self.string_constant(head, vlean_hash::string_of_list_address(), false, 3);
         self.optional(1, Bus::Red, expanded, normalized.clone());
-        self.optional(2, Bus::DefEq, normalized, b);
+        self.defeq_optional(2, normalized, b, strict);
     }
 
     pub(super) fn string_major(&mut self, target: E, major: E, before: usize, start: usize) {

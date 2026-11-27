@@ -90,19 +90,131 @@ impl Recording {
     /// Returns zero without emitting a fact for identical ids; callers must omit
     /// the optional premise in that case. Non-reflexive successes return a rank.
     pub fn defeq(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        Ok(self.defeq_mode(tc, a, b)?.0)
+    }
+
+    /// `defeq` with the strictness of the fact: whether it holds in the kernel's
+    /// eager-reduction mode. In eager mode only strict facts are found or derived.
+    pub(super) fn defeq_mode(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<(u64, bool)> {
         if a == b {
-            return Ok(0);
+            return Ok((0, true));
         }
-        let query = Query::Equal(a, b);
-        if let Some((_, rank)) = self.lookup(query) {
-            return Ok(rank);
+        let eager = tc.eager();
+        for strict in [true, false] {
+            if strict || !eager {
+                if let Some((_, rank)) = self.lookup(Query::Equal(a, b, strict)) {
+                    return Ok((rank, strict));
+                }
+            }
         }
-        let rank = self.attempt(|s| match s.prior_equality(tc, a, b)? {
-            Some(rank) => Ok(rank),
-            None => s.defeq_core(tc, a, b),
+        let (rank, strict) = self.attempt(|s| match s.prior_equality(tc, a, b, eager)? {
+            Some((rank, strict)) => {
+                if strict {
+                    s.mark_strict(a, b, rank);
+                }
+                Ok((rank, strict))
+            }
+            None => {
+                let rank = s.defeq_core(tc, a, b)?;
+                Ok((rank, s.strict_fact(a, b, rank)))
+            }
         })?;
-        self.remember(query, b, rank);
+        if eager && !strict {
+            return Err(KernelError::operational(
+                "eager comparison produced a fact outside eager mode".into(),
+            ));
+        }
+        self.remember(Query::Equal(a, b, strict), b, rank);
+        Ok((rank, strict))
+    }
+
+    /// A fact that holds in eager mode, as `red-iota-k`, `red-quot-*` and `eta-fields` need:
+    /// their facts carry no mode.
+    pub(super) fn strict_defeq(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        let saved = tc.set_eager(true);
+        let result = self.defeq_mode(tc, a, b);
+        tc.set_eager(saved);
+        Ok(result?.0)
+    }
+
+    /// Whether the `DefEq(a, b)` fact at `rank` holds in eager mode.
+    pub(super) fn strict_fact(&self, a: E, b: E, rank: u64) -> bool {
+        a == b
+            || self.memo.contains_key(&self.key(
+                "strict-defeq",
+                &[],
+                vec![a as u64, b as u64, rank],
+            ))
+    }
+
+    fn mark_strict(&mut self, a: E, b: E, rank: u64) {
+        let key = self.key("strict-defeq", &[], vec![a as u64, b as u64, rank]);
+        self.memo_insert(key, 1);
+    }
+
+    /// Push a `DefEq` rule row for `DefEq(a, b)`. `equalities` are its `DefEq` premises
+    /// `(index, left, right)`; the row is strict unless it uses a free-variable exemption or
+    /// one of them is not.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn push_defeq(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        rule: &str,
+        conclusion: (E, E),
+        fields: Vec<(&'static str, u64)>,
+        premises: &[(usize, u64)],
+        equalities: &[(usize, E, E)],
+        exempt: bool,
+    ) -> R<u64> {
+        self.push_defeq_scoped(
+            tc, rule, conclusion, fields, premises, equalities, exempt, None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn push_defeq_scoped(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        rule: &str,
+        (a, b): (E, E),
+        mut fields: Vec<(&'static str, u64)>,
+        premises: &[(usize, u64)],
+        equalities: &[(usize, E, E)],
+        exempt: bool,
+        source: Option<&[N]>,
+    ) -> R<u64> {
+        let strict = !exempt
+            && equalities.iter().all(|&(index, x, y)| {
+                x == y
+                    || premises
+                        .iter()
+                        .find(|(i, _)| *i == index)
+                        .is_some_and(|&(_, rank)| self.strict_fact(x, y, rank))
+            });
+        if tc.eager() && !strict {
+            return Err(KernelError::operational(
+                "eager comparison used a free-variable exemption".into(),
+            ));
+        }
+        fields.push(("strict", u64::from(strict)));
+        let rank = self.push_in_scope(rule, &fields, premises, true, 0, (Some(tc), source))?;
+        if strict {
+            self.mark_strict(a, b, rank);
+        }
         Ok(rank)
+    }
+
+    /// `defeq-symm`: `DefEq(a, b)` from `DefEq(b, a)` at `rank`.
+    pub(super) fn push_symm(&mut self, tc: &TypeChecker<'_>, a: E, b: E, rank: u64) -> R<u64> {
+        self.push_defeq(
+            tc,
+            "defeq-symm",
+            (a, b),
+            vec![("a", a as u64), ("b", b as u64)],
+            &[(0, rank)],
+            &[(0, b, a)],
+            false,
+        )
     }
     fn defeq_core(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         if tc.env.store.lbr(a) != 0 || tc.env.store.lbr(b) != 0 {
@@ -122,10 +234,11 @@ impl Recording {
                     }
                     result => result?,
                 };
-                return self.push(
+                return self.push_defeq(
                     tc,
                     "defeq-sort",
-                    &[
+                    (a, b),
+                    vec![
                         ("a", a as u64),
                         ("b", b as u64),
                         ("u", u as u64),
@@ -133,7 +246,8 @@ impl Recording {
                         ("n", n as u64),
                     ],
                     &[],
-                    true,
+                    &[],
+                    false,
                 );
             }
             (ExprNode::Lam(at, s), ExprNode::Lam(bt, t))
@@ -150,10 +264,11 @@ impl Recording {
                 } else {
                     "defeq-pi"
                 };
-                return self.push(
+                return self.push_defeq(
                     tc,
                     name,
-                    &[
+                    (a, b),
+                    vec![
                         ("a", a as u64),
                         ("b", b as u64),
                         ("A", at as u64),
@@ -168,7 +283,8 @@ impl Recording {
                         ("d", d),
                     ],
                     &ps,
-                    true,
+                    &[(0, at, bt), (1, sp, tp)],
+                    false,
                 );
             }
             _ => (),
@@ -268,13 +384,7 @@ impl Recording {
                     return if literal == a {
                         Ok(rank)
                     } else {
-                        self.push(
-                            tc,
-                            "defeq-symm",
-                            &[("a", a as u64), ("b", b as u64)],
-                            &[(0, rank)],
-                            true,
-                        )
+                        self.push_symm(tc, a, b, rank)
                     };
                 }
             }
@@ -334,6 +444,18 @@ impl Recording {
             _ => 0,
         };
         if da.is_some() || db.is_some() {
+            // Lazy delta unfolds a primitive without evaluating it in an open comparison
+            // outside eager mode, and always below two arguments.
+            if order <= 0 && da.is_some() {
+                if let Some(Some(rank)) = self.alternative(|r| r.open_unfold(tc, a, b))? {
+                    return Ok(rank);
+                }
+            }
+            if order >= 0 && db.is_some() {
+                if let Some(Some(rank)) = self.alternative(|r| r.open_unfold(tc, b, a))? {
+                    return self.push_symm(tc, a, b, rank);
+                }
+            }
             let (an, ar) = if order <= 0 && da.is_some() {
                 self.delta_step(tc, a)?
             } else {
@@ -391,13 +513,7 @@ impl Recording {
             (ExprNode::Lam(..), _) => return self.eta(tc, a, b),
             (_, ExprNode::Lam(..)) => {
                 let r = self.eta(tc, b, a)?;
-                return self.push(
-                    tc,
-                    "defeq-symm",
-                    &[("a", a as u64), ("b", b as u64)],
-                    &[(0, r)],
-                    true,
-                );
+                return self.push_symm(tc, a, b, r);
             }
             _ => (),
         }
@@ -405,13 +521,7 @@ impl Recording {
             return Ok(rank);
         }
         if let Some(rank) = self.alternative(|r| r.structure_equality(tc, b, a))? {
-            return self.push(
-                tc,
-                "defeq-symm",
-                &[("a", a as u64), ("b", b as u64)],
-                &[(0, rank)],
-                true,
-            );
+            return self.push_symm(tc, a, b, rank);
         }
         if let Some(rank) = self.alternative(|r| r.unit_equality(tc, a, b, ty))? {
             return Ok(rank);
@@ -491,10 +601,13 @@ impl Recording {
         let mut premises = vec![(0, a_rank), (2, ind_rank), (3, ctor_rank), (4, b_rank)];
         self.optional_red(ty, reduced, red, 1, &mut premises)?;
         self.optional_eq(tc, reduced, other, 5, &mut premises)?;
-        self.push(
+        premises.push((6, self.normal(tc, a, 2)?));
+        premises.push((7, self.normal(tc, b, 2)?));
+        self.push_defeq(
             tc,
             "defeq-unit",
-            &[
+            (a, b),
+            vec![
                 ("a", a as u64),
                 ("b", b as u64),
                 ("A", ty as u64),
@@ -506,7 +619,8 @@ impl Recording {
                 ("k", ctor as u64),
             ],
             &premises,
-            true,
+            &[(5, reduced, other)],
+            false,
         )
     }
 
@@ -520,31 +634,21 @@ impl Recording {
     ) -> R<u64> {
         // Nest the two reductions; no DefEq transitivity rule is assumed.
         let inner = if bn != b {
-            let mut ps = vec![(0, br.unwrap())];
-            self.optional_eq(tc, bn, an, 1, &mut ps)?;
-            let mut fields = vec![("a", b as u64), ("b", an as u64), ("a_prime", bn as u64)];
-            let rule = self.reduction_rule(tc, b, an, &mut fields, &mut ps)?;
-            let r = self.push(tc, rule, &fields, &ps, true)?;
-            self.push(
-                tc,
-                "defeq-symm",
-                &[("a", an as u64), ("b", b as u64)],
-                &[(0, r)],
-                true,
-            )?
+            let rest = if bn != an {
+                Some(self.defeq(tc, bn, an)?)
+            } else {
+                None
+            };
+            let r = self.push_reduction(tc, (b, an, bn), br.unwrap(), rest)?;
+            self.push_symm(tc, an, b, r)?
         } else {
             self.defeq(tc, an, b)?
         };
         if an == a {
             return Ok(inner);
         }
-        let mut ps = vec![(0, ar.unwrap())];
-        if an != b {
-            ps.push((1, inner));
-        }
-        let mut fields = vec![("a", a as u64), ("b", b as u64), ("a_prime", an as u64)];
-        let rule = self.reduction_rule(tc, a, b, &mut fields, &mut ps)?;
-        self.push(tc, rule, &fields, &ps, true)
+        let inner = (an != b).then_some(inner);
+        self.push_reduction(tc, (a, b, an), ar.unwrap(), inner)
     }
 
     pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
@@ -603,10 +707,13 @@ impl Recording {
         let mut ps = vec![(0, pr), (1, sr), (3, qr)];
         self.optional_red(s, sort_l, red, 2, &mut ps)?;
         self.optional_eq(tc, p, q, 4, &mut ps)?;
-        self.push(
+        ps.push((5, self.normal(tc, a, 1)?));
+        ps.push((6, self.normal(tc, b, 1)?));
+        self.push_defeq(
             tc,
             "defeq-irrel",
-            &[
+            (a, b),
+            vec![
                 ("a", a as u64),
                 ("b", b as u64),
                 ("P", p as u64),
@@ -616,7 +723,8 @@ impl Recording {
                 ("l", l as u64),
             ],
             &ps,
-            true,
+            &[(4, p, q)],
+            false,
         )
     }
     fn literal_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
@@ -709,10 +817,13 @@ impl Recording {
             (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) if c == d && i == j => {
                 let mut premises = Vec::new();
                 self.optional_eq(tc, x, y, 0, &mut premises)?;
-                self.push(
+                premises.push((1, self.normal(tc, a, 1)?));
+                premises.push((2, self.normal(tc, b, 1)?));
+                self.push_defeq(
                     tc,
                     "defeq-proj",
-                    &[
+                    (a, b),
+                    vec![
                         ("a", a as u64),
                         ("b", b as u64),
                         ("x", x as u64),
@@ -721,7 +832,8 @@ impl Recording {
                         ("i", i as u64),
                     ],
                     &premises,
-                    true,
+                    &[(0, x, y)],
+                    false,
                 )
             }
             (ExprNode::Const(c, us), ExprNode::Const(d, vs)) if c == d => {
@@ -744,10 +856,11 @@ impl Recording {
                 let r = self.level_eq_array(tc, &us, &vs)?;
                 let u = self.level_array(&us);
                 let v = self.level_array(&vs);
-                self.push(
+                self.push_defeq(
                     tc,
                     "defeq-const",
-                    &[
+                    (a, b),
+                    vec![
                         ("a", a as u64),
                         ("b", b as u64),
                         ("c", c as u64),
@@ -755,7 +868,8 @@ impl Recording {
                         ("vs", v),
                     ],
                     &[(0, r)],
-                    true,
+                    &[],
+                    false,
                 )
             }
             _ => Err(KernelError::not_applicable("no congruence rule")),
@@ -778,10 +892,12 @@ impl Recording {
         let y = tc.env.store.app(f, z);
         let sp = self.instantiate(tc, s, &[z], 0)?;
         self.optional_eq(tc, sp, y, 3, &mut ps)?;
-        self.push(
+        ps.push((4, self.normal(tc, f, 2)?));
+        self.push_defeq(
             tc,
             "defeq-eta",
-            &[
+            (a, f),
+            vec![
                 ("a", a as u64),
                 ("A", at as u64),
                 ("s", s as u64),
@@ -798,7 +914,8 @@ impl Recording {
                 ("d", d),
             ],
             &ps,
-            true,
+            &[(2, at, ap), (3, sp, y)],
+            false,
         )
     }
 }
