@@ -129,6 +129,9 @@ enum Command {
         /// Consumer's Lean kernel export for requested inductive members and initial or strict interface checks.
         #[arg(long, value_name = "FILE")]
         export: Option<PathBuf>,
+        /// Keep initial entries that the export cannot resolve and list them in the verdict.
+        #[arg(long, requires_all = ["initial", "export"])]
+        allow_unresolved_initial: bool,
         /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
@@ -331,7 +334,15 @@ fn main() -> ExitCode {
             } else {
                 eprintln!("{e:#}");
             }
-            if verify || (comparator && !e.is::<vlean_cli::StartupError>()) {
+            if let Some(entries) = e
+                .downcast_ref::<wire::UnresolvedInitial>()
+                .filter(|_| verify && json)
+            {
+                println!(
+                    "{}",
+                    serde_json::json!({"result": "rejected", "initial": {"unresolved": entries.0}})
+                );
+            } else if verify || (comparator && !e.is::<vlean_cli::StartupError>()) {
                 println!(
                     "{}",
                     if json {
@@ -498,6 +509,7 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             allow_axiom,
             no_axioms: _,
             allow_any_axioms,
+            allow_unresolved_initial,
             strict_publication,
             export,
             base,
@@ -512,6 +524,7 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             opt.strict = strict_publication.zip(export.clone());
             opt.export = export;
             opt.bases = base;
+            opt.allow_unresolved_initial = allow_unresolved_initial;
             let v = wire::verify(&claim, &opt)?;
             if cli.json {
                 println!("{}", serde_json::to_string(&v)?)
@@ -660,6 +673,16 @@ fn write_human(v: &wire::Verdict, mut out: impl std::io::Write) -> Result<()> {
             addresses(&v.assumed_axioms_missing_self)
         )?;
     }
+    if let Some(entries) = &v.initial.unresolved {
+        writeln!(
+            out,
+            "Initial entries unresolved by export: {}",
+            entries.len()
+        )?;
+        for entry in entries {
+            writeln!(out, "  {:?} {}", entry.name, entry.address)?;
+        }
+    }
     writeln!(out, "Proven root: {}", v.after)?;
     for p in &v.proven {
         let axioms = addresses(&p.axioms);
@@ -702,6 +725,7 @@ mod tests {
             initial: wire::Initial {
                 basis: "trusted",
                 trusted: vec![premise()],
+                unresolved: None,
             },
             assumed_axioms_missing_self: vec![h],
             proven: vec![premise()],

@@ -6,8 +6,9 @@ mod unique;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
 pub use layers::{
-    expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify, Initial,
-    InitialRequired, Options, Premise, Selector, Verdict,
+    expanded_list, expanded_list_for_output, open, open_for_output, protect_bases, verify,
+    AxiomPolicy, DisallowedAxiom, Initial, InitialRequired, MissingAddress, Options, Premise,
+    Selector, UnresolvedInitial, UnresolvedInitialEntry, Verdict,
 };
 use std::{
     collections::{HashMap, HashSet},

@@ -671,7 +671,7 @@ impl Resolver<'_> {
         address: Hex,
         info: Hex,
         coordinates: Option<&[u64]>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         ensure!(
             self.export
                 .display_names
@@ -680,11 +680,19 @@ impl Resolver<'_> {
             "initial declaration interface mismatch for {spelling:?}"
         );
         if self.export.by_name.contains_key(&name) {
-            ensure!(
-                interface(&self.preimages(name)?)? == (address, info),
-                "initial declaration interface mismatch for {spelling:?}"
-            );
-        } else if let Some(coordinates) = coordinates {
+            match self.preimages(name) {
+                Ok(declaration) => {
+                    ensure!(
+                        interface(&declaration)? == (address, info),
+                        "initial declaration interface mismatch for {spelling:?}"
+                    );
+                    return Ok(true);
+                }
+                Err(error) if error.is::<Missing>() => (),
+                Err(error) => return Err(error),
+            }
+        }
+        if let Some(coordinates) = coordinates {
             // The member address commits to the relative interface. Check it
             // independently when the ordinary info claims an unknown name.
             for (&candidate, &decl) in &self.export.by_name {
@@ -698,7 +706,7 @@ impl Resolver<'_> {
                 );
             }
         }
-        Ok(())
+        Ok(false)
     }
 
     fn match_preimages(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {

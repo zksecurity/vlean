@@ -316,6 +316,7 @@ pub struct Options {
     pub strict: Option<(PathBuf, PathBuf)>,
     pub export: Option<PathBuf>,
     pub bases: Vec<PathBuf>,
+    pub allow_unresolved_initial: bool,
 }
 
 impl Options {
@@ -331,6 +332,7 @@ impl Options {
             strict: None,
             export: None,
             bases: Vec::new(),
+            allow_unresolved_initial: false,
         })
     }
 }
@@ -371,7 +373,29 @@ pub struct Premise {
 pub struct Initial {
     pub basis: &'static str,
     pub trusted: Vec<Premise>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unresolved: Option<Vec<UnresolvedInitialEntry>>,
 }
+#[derive(Debug, Serialize)]
+pub struct UnresolvedInitialEntry {
+    pub name: String,
+    pub address: Hex,
+}
+
+#[derive(Debug)]
+pub struct UnresolvedInitial(pub Vec<UnresolvedInitialEntry>);
+
+impl std::fmt::Display for UnresolvedInitial {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "initial export could not resolve:")?;
+        for entry in &self.0 {
+            write!(f, "\n  {:?} {}", entry.name, entry.address)?;
+        }
+        Ok(())
+    }
+}
+impl std::error::Error for UnresolvedInitial {}
+
 #[derive(Serialize)]
 pub struct Verdict {
     pub result: &'static str,
@@ -409,10 +433,15 @@ impl Verifier {
         )
     }
 }
-fn initial_entries(
-    chain: LayerChain<'_>,
-    export: Option<&Export>,
-) -> Result<(Vec<Premise>, Vec<Hex>)> {
+#[derive(Default)]
+struct InitialEntries {
+    trusted: Vec<Premise>,
+    missing_self: Vec<Hex>,
+    unresolved: Option<Vec<UnresolvedInitialEntry>>,
+}
+
+fn initial_entries(chain: LayerChain<'_>, export: Option<&Export>) -> Result<InitialEntries> {
+    let mut unresolved = export.map(|_| Vec::new());
     let mut trusted = Vec::new();
     let mut missing_self = Vec::new();
     let mut resolver = export.map(crate::export::Resolver::new);
@@ -427,9 +456,14 @@ fn initial_entries(
                 );
             }
         }
-        if let Some(resolver) = &mut resolver {
+        if let (Some(resolver), Some(unresolved)) = (&mut resolver, &mut unresolved) {
             let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].1.as_slice());
-            resolver.check_initial_interface(spelling, name, address, info, coordinates)?;
+            if !resolver.check_initial_interface(spelling, name, address, info, coordinates)? {
+                unresolved.push(UnresolvedInitialEntry {
+                    name: spelling.into(),
+                    address,
+                });
+            }
         }
         if decl[0].0 == h::tag::ADDR_AXIOM && axioms.binary_search(&address).is_err() {
             missing_self.push(address);
@@ -442,7 +476,11 @@ fn initial_entries(
         });
         Ok(())
     })?;
-    Ok((trusted, missing_self))
+    Ok(InitialEntries {
+        trusted,
+        missing_self,
+        unresolved,
+    })
 }
 #[derive(Debug)]
 pub struct InitialRequired;
@@ -468,7 +506,11 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         claim.before
     );
     let conditional = claim.before != Hex::empty();
-    let (trusted, missing_self) = match (initial, opt.initial.as_deref()) {
+    let InitialEntries {
+        trusted,
+        missing_self,
+        unresolved,
+    } = match (initial, opt.initial.as_deref()) {
         (Some(doc), Some(p)) => {
             ensure!(
                 doc.kind != Kind::Claim && doc.after == claim.before,
@@ -479,9 +521,16 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         }
         _ => {
             ensure!(!conditional, InitialRequired);
-            (vec![], vec![])
+            InitialEntries::default()
         }
     };
+    if !opt.allow_unresolved_initial
+        && unresolved
+            .as_ref()
+            .is_some_and(|entries| !entries.is_empty())
+    {
+        return Err(UnresolvedInitial(unresolved.unwrap()).into());
+    }
     if let Some((p, export)) = &opt.strict {
         let doc = Document::load(p)?;
         ensure!(
@@ -574,6 +623,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         initial: Initial {
             basis: if conditional { "trusted" } else { "empty" },
             trusted,
+            unresolved,
         },
         proven,
     })
@@ -709,10 +759,9 @@ mod tests {
             entry.clone(),
             entry,
         ])?;
-        let (trusted, missing) =
-            initial_entries(LayerChain::new(Path::new("initial"), doc, &[]), None)?;
-        assert_eq!(trusted.len(), 2);
-        assert_eq!(missing, [Hex::from(ai.address); 2]);
+        let entries = initial_entries(LayerChain::new(Path::new("initial"), doc, &[]), None)?;
+        assert_eq!(entries.trusted.len(), 2);
+        assert_eq!(entries.missing_self, [Hex::from(ai.address); 2]);
         Ok(())
     }
 }

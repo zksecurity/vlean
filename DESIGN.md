@@ -2585,7 +2585,7 @@ vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
-vlean verify CLAIM [--initial FILE] [--export FILE] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
+vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
 vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
 vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
@@ -2782,6 +2782,8 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
    subtree or mismatch rejects. An initial publication supplies trusted interfaces and bounds even when it
    carries a proof. Reject a reserved name at any address other than its pin. When `--export` is
    supplied, also compare both the address and info of each initial declaration the export can resolve.
+   Reject unresolved entries by default. With `--allow-unresolved-initial`, keep them as premises
+   and report their names and addresses. A resolved mismatch always rejects.
 3. In strict mode, audit the complete publication against the supplied export as described below.
 4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
    layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
@@ -2819,6 +2821,9 @@ Result: accepted
 JSON success is `{"result":"accepted","conditional":C,"before":P,"after":R,"initial":S,"assumed_axioms_missing_self":A,"proven":O}`. C is true exactly when P differs from E. A lists the addresses of trusted axioms missing themselves, in the same order as the human report. S is
 `{"basis":"empty","trusted":[]}` or `{"basis":"trusted","trusted":[...]}`. Trusted entries (left-to-right, all
 occurrences) and O (all openings in claim order) contain `{address,info,axioms}` with the actual address lists.
+When an initial export audit runs, the human verdict lists unresolved initial entries and S includes
+`unresolved` with their names and addresses. Rejection for unresolved entries reports the same
+list on stderr and, in JSON mode, under `initial.unresolved`.
 Each opening also has a boolean `premise`. When its full core occurs in the initial set, the human suffix is ` (trusted premise)`; otherwise it is empty.
 The proof of a claim authenticates membership. `--strict-publication PUB --export FILE` additionally requires P
 = E, the same proof bytes and roots in PUB, resolves its entire tree, and recomputes each address and info from
