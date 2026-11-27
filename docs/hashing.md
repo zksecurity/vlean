@@ -138,8 +138,8 @@ Tags 7 to 15, 28 to 31, 35 to 47, 62 to 63, 74 to 79, 88 to 89, and 91 and above
 
 ### Header counts and arities
 
-Divide each count below by N = p^8 for its fraction of the eight-limb space.
-These are header-format counts under scalar range checks. Store availability,
+These counts describe the header format under scalar range checks. Section 2
+gives the security analysis for the feed-forward compression. Store availability,
 trace-height limits, and equality to a particular declaration may further
 restrict a use site. K's `Spec::range` reconstructs the value from a 16-bit low limb and a
 12-bit high limb, each checked against its own range table, hence R = 2^28. The native
@@ -178,8 +178,6 @@ F(M,a,t) counts padded inline strings by length. It is one for length zero,
 plus the sum of a^(n−1) times (a−1 if t else a) for n=1 through 6,
 plus (M−7)a^6 for 7 ≤ n < M. The nonzero final Nat digit is outside the
 header for n>6. Recursor k and inductive isRec are boolean even on import.
-The INFO_REC fraction is about 2^−78.3 in K. These counts describe the header blocks, which all start from the same state. The same count with B replacing R
-in native INFO_REC gives about 2^−66.3.
 
 Fixed arities come from constructor-specific lookups. Level arrays begin at
 length zero and each snoc adds one. Axiom prefixes count from one to the
@@ -194,17 +192,8 @@ state depends on the final list length as well as the prefix array id.
 Only lists with the same header may share that prefix computation.
 Names follow the native traversal. Opaque digests do not certify a new opening.
 
-The largest K header domains by scalar checks are NAME_NUM and EXPR_NAT, approximately
-2^−75.3 of the state space. For a prescribed nonzero block count its
-fraction is at most 8d^6/N, approximately 2^−100.3. Its blocks must also
-pass the digit and padding checks. For EXPR_STR, the corresponding fractions
-are about 2^−98.7 across all K lengths and 2^−123.7 at fixed positive block
-count. Native NAME_NUM and EXPR_NAT have header fraction about 2^−73.3,
-and native NAME_STR and EXPR_STR about 2^−96.7, since the native count bound
-is 30 bits. A valid header hit still requires compatible suffix length and
-payload fields, including the prefix name for a native name.
-INFO_REC at a prescribed rule count has
-fraction 2R^5/N, approximately 2^−106.3. At a K recursor import the type
+Literal and name openings also constrain the suffix length, digits or characters,
+and padding. At a K recursor import the type
 digest can remain opaque: `bind-type` gates the expression lookup, while
 RecData, the rule chain and (when k=1) RecK are independent of that flag.
 A rule item is a supplied digest until a consumer opens it.
