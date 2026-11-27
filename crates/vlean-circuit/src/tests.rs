@@ -3121,10 +3121,10 @@ fn natural_literal_indices_bind_all_their_digits() {
     let mut cert = emit(LITERALS, &["LiteralIndex.rec"]);
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
-    // Preserve the chunk data while supplying a different inline digit.
+    // Preserve the chunk data while supplying a different absorbed header.
     let (air, rows) = rule_rows(&circuit, &traces, "literal-chunk");
     let start = witness_column(&circuit, "literal-chunk", "start");
-    let header = witness_column(&circuit, "literal-chunk", "header.2");
+    let header = witness_column(&circuit, "literal-chunk", "initial.2");
     let mut bad = traces.clone();
     let matrix = &mut bad[air].as_mut().unwrap().matrix;
     let row = rows

@@ -17,57 +17,86 @@ fn last_path_output_matches_context() {
     }
 }
 
+// Compression lookups of one row whose output is not the raw permutation half
+// of their input, so that no stock Poseidon2 row can supply them.
+fn unsupplied_compressions(f: &Fixture, table: usize, row: usize) -> Vec<Vec<F>> {
+    let messages = row_messages(f, table, row).at_bus.remove(&HASH);
+    messages
+        .into_iter()
+        .flatten()
+        .map(|(m, _)| m)
+        .filter(|m| hash::permute(m[..16].try_into().unwrap())[..8] != m[16..])
+        .collect()
+}
+
+fn import_seed_lookup(total: F, acc: Digest) -> Vec<F> {
+    [ZERO, header(tag::IMPORTS, total), acc].concat()
+}
+
+// The first row looks up its accumulator as the absorbed IMPORTS header; only
+// the compression lookup binds it, so the row's equations still hold.
 #[test]
 fn first_import_accumulator_binds_tag_and_count() {
     let mut f = Fixture::standard();
     f.check_row(1);
-    for limb in 0..8 {
-        f.row::<ImportRow<F>>(1, 0).acc[limb] += F::ONE;
-        rejected(|| f.check_row(1), "ImportAir");
-        f.row::<ImportRow<F>>(1, 0).acc[limb] -= F::ONE;
+    assert!(unsupplied_compressions(&f, 1, 0).is_empty());
+    let honest = *f.row::<ImportRow<F>>(1, 0);
+    assert_eq!(honest.first, F::ONE);
+    assert_eq!(
+        honest.acc,
+        hash::hash_tagged(tag::IMPORTS, &[2], &[]).unwrap()
+    );
+    let mut starts: Vec<Digest> = (0..8)
+        .map(|limb| {
+            let mut acc = honest.acc;
+            acc[limb] += F::ONE;
+            acc
+        })
+        .collect();
+    // A ZERO start omits the IMPORTS tag and count. The bare header was the
+    // start state before headers were absorbed from ZERO.
+    starts.extend([ZERO, header(tag::IMPORTS, honest.total)]);
+    for acc in starts {
+        let row = f.row::<ImportRow<F>>(1, 0);
+        row.acc = acc;
+        row.next_acc = hash::compress(&acc, &row.core);
+        assert_eq!(
+            unsupplied_compressions(&f, 1, 0),
+            [import_seed_lookup(honest.total, acc)]
+        );
     }
-    // A ZERO start, which omits the IMPORTS tag and count, is rejected.
-    f.row::<ImportRow<F>>(1, 0).acc = ZERO;
-    rejected(|| f.check_row(1), "ImportAir");
+    let row = f.row::<ImportRow<F>>(1, 0);
+    *row = honest;
+    row.total += F::ONE;
+    assert_eq!(
+        unsupplied_compressions(&f, 1, 0),
+        [import_seed_lookup(honest.total + F::ONE, honest.acc)]
+    );
 }
 
 #[test]
 fn empty_import_end_binds_the_complete_empty_fold() {
     let mut f = Fixture::new(0, &payloads(), export_root());
     let row = f.row::<ImportRow<F>>(1, 0);
-    assert_eq!(row.end, F::ONE);
+    assert_eq!((row.end, row.first), (F::ONE, F::ONE));
     let empty = hash::import_fold(&[]).unwrap();
     assert_eq!(row.acc, empty);
     f.check_row(1);
-    let dag = openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag::from(
-        get_symbolic_builder(
-            &*f.airs[1],
-            &TraceWidth {
-                common_main: f.traces[1].common_main.width,
-                cached_mains: vec![],
-                preprocessed: None,
-            },
-        )
-        .constraints(),
-    );
-    for seed in [hash::header(hash::tag::IMPORTS, &[0]).unwrap(), ZERO] {
-        f.row::<ImportRow<F>>(1, 0).acc = seed;
-        let trace = &f.traces[1].common_main;
-        let values = vlean_spike::interactions::eval_all(
-            &dag.constraints.nodes,
-            &trace.row_slice(0).unwrap(),
-            &trace.row_slice(1 % trace.height()).unwrap(),
-            &[],
-            true,
-            trace.height() == 1,
-        );
-        // ImportAir has nine scalar checks, then seven equations per limb.
-        // The second equation of each limb binds the first end row to the empty fold.
+    assert!(unsupplied_compressions(&f, 1, 0).is_empty());
+    // The bare header, ZERO, and the empty fold without feed-forward or a ZERO
+    // start (the previous encoding) are all unsupplied.
+    let bare = hash::header(tag::IMPORTS, &[0]).unwrap();
+    let previous: Digest = hash::permute([bare, ZERO].concat().try_into().unwrap())[..8]
+        .try_into()
+        .unwrap();
+    for seed in [bare, ZERO, previous] {
         assert_ne!(seed, empty);
-        for limb in 0..8 {
-            let constraint = dag.constraints.constraint_idx[9 + 7 * limb + 1];
-            assert_eq!(values[constraint], seed[limb] - empty[limb]);
-        }
+        f.row::<ImportRow<F>>(1, 0).acc = seed;
+        f.check_row(1);
+        assert_eq!(
+            unsupplied_compressions(&f, 1, 0),
+            [import_seed_lookup(F::ZERO, seed)]
+        );
     }
 }
 
@@ -293,9 +322,12 @@ fn signed_interactions_by_row_kind() {
         0,
         &[(0, 1), (PV, -16), (2, 3), (END, 1), (DOUBLE, 1)],
     );
-    check(&short, 1, 0, &[(PATH, 1), (HASH, 2)]);
-    check(&f, 1, 0, &[(HASH, 2), (PATH, 1)]);
+    check(&short, 1, 0, &[(PATH, 1), (HASH, 3)]);
+    check(&f, 1, 0, &[(HASH, 3), (PATH, 1)]);
+    check(&f, 1, 1, &[(HASH, 2), (PATH, 1)]);
     check(&f, 1, 2, &[(END, -1)]);
+    let empty = Fixture::new(0, &payloads(), export_root());
+    check(&empty, 1, 0, &[(HASH, 1), (END, -1)]);
     check(&f, 1, 3, &[]);
     check(&f, 2, 0, &[(2, 1), (PATH, -1), (PATH, 1), (HASH, 2)]);
     check(&f, 2, 2, &[(PATH, -1)]);
