@@ -3071,7 +3071,8 @@ On the matched strict 3,450-unit prefix, reuse reduced the certificates from
 K uses the production app(24) parameters. L uses the leaf preset and both joins use
 the internal preset. Each key must meet the VK-specific 100-bit floor (section 8.12 says where
 it is checked); WHIR is the limiting term for all four keys. The default app preset's 100-AIR inventory
-assumption is exceeded (section 8.12). Registered budgets:
+assumption is exceeded (section 8.12). The last production-key measurements preceded
+the per-batch name check and the hash version 6 changes:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
@@ -3080,8 +3081,8 @@ assumption is exceeded (section 8.12). Registered budgets:
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
-K uses 157 buses. Its largest individual width, interaction count and scalar constraint count are 646,
-651 and 644. The larger cached K table adds one column and one constraint to L’s AIR 19.
+In that measurement K used 157 buses. Its largest individual width, interaction count and scalar
+constraint count were 646, 651 and 644. The larger cached K table adds one column and one constraint to L’s AIR 19.
 This changes the J0 pin. J0’s inventory stays fixed, so the recursive J pin is reproduced. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
