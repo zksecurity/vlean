@@ -1095,7 +1095,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
     assert_eq!(key.constraints.constraint_idx.len(), 139);
-    assert_eq!(key.interactions.len(), 213);
+    assert_eq!(key.interactions.len(), 216);
 }
 
 mod quotient_string;
