@@ -3,9 +3,6 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
     Some(match rule {
         "get-last" | "get-prev" => ("Get", &["a", "i", "e"]),
         "lget-last" | "lget-prev" => ("LGet", &["a", "i", "e"]),
-        "lsub-param-hit" => ("LSubst", &["l", "i", "w", "w"]),
-        "lsub-param-miss" | "lsub-zero" => ("LSubst", &["l", "i", "w", "l"]),
-        "lsub-succ" | "lsub-max" | "lsub-imax" => ("LSubst", &["l", "i", "w", "l_prime"]),
         "linstl-skip" | "linstl-zero" => ("LInstL", &["l", "us", "l"]),
         "linstl-param" => ("LInstL", &["l", "us", "u"]),
         "linstl-succ" | "linstl-max" | "linstl-imax" => ("LInstL", &["l", "us", "l_prime"]),
@@ -42,9 +39,19 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "spine-head" => ("Spine", &["e", "e", "as"]),
         "lz-zero" | "lz-max" | "lz-imax" => ("LZero", &["l"]),
         "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => ("LPos", &["l"]),
-        "leq-split" | "leq-zero" | "leq-param" | "leq-succ-l" | "leq-succ-r" | "leq-max-l"
-        | "leq-max-r1" | "leq-max-r2" | "leq-imax-l0" | "leq-imax-l+" | "leq-imax-r0"
-        | "leq-imax-r1" | "leq-imax-r2" => ("LvlLeq", &["u", "ku", "v", "kv"]),
+        r if r.starts_with("geq-") => ("LvlLeq", &["u", "0", "v", "0"]),
+        r if r.starts_with("llt-") => ("LLt", &["a", "b"]),
+        "lflat-leaf" => ("LFlat", &["t", "t"]),
+        "lflat-l" | "lflat-r" => ("LFlat", &["m", "t"]),
+        "lnorm-atom" => ("LNorm", &["l", "l"]),
+        "lnorm-imax" | "lnorm-max" => ("LNorm", &["l", "n"]),
+        "lnorm-arg" => ("LArg", &["r", "x"]),
+        "lnlist-one" => ("LNList", &["r", "k", "args", "out", "x", "kx"]),
+        "lnlist-snoc" => ("LNList", &["r", "k", "args", "out", "x", "maxoff"]),
+        "ldom-max" => ("LDom", &["m", "args"]),
+        "ldom-leaf" => ("LDom", &["t", "args"]),
+        "ldomn-max" => ("LDomN", &["m", "args"]),
+        "ldomn-leaf" => ("LDomN", &["a", "args"]),
         "lvleqa-nil" | "lvleqa-snoc" => ("LvlEqA", &["us", "vs"]),
         "check-fvar" => ("Check", &["e", "A"]),
         "check-string" | "check-nat" | "check-sort" | "check-const" | "check-let" | "check-pi"

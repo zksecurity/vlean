@@ -1,6 +1,6 @@
-//! Simplifying universe instantiation (`docs/rules.md` section 3.10): the honest rows of the
-//! nested fixtures, and every combination case with its side condition, in both the reference
-//! checker and the AIR debugger.
+//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10):
+//! the honest rows of the nested fixtures, and every combination case with its side condition,
+//! in both the reference checker and the AIR debugger.
 
 use vlean_cert::{Certificate, Field, Level, LevelNode, Row, RuleInstance};
 use vlean_spike::kernel::circuit::proving_ctx;
@@ -12,9 +12,9 @@ use vlean_spike::{Engine, SC};
 
 const NESTED: &str = include_str!("../../../../tests/lean/NestedAdmission.ndjson");
 
-/// Rule families of the simplifying instantiation and the array lookups it uses.
+/// Rule families of the simplifying instantiation and the array lookups and level order it uses.
 const FAMILIES: &[&str] = &[
-    "linsts", "linstls", "linstas", "loffset", "lmax", "limax", "lget",
+    "linsts", "linstls", "linstas", "loffset", "lmax", "limax", "lget", "llt",
 ];
 
 struct Checker {
@@ -317,6 +317,43 @@ fn every_combination_case_checks_its_side_condition() {
     let pair = |rule: &str, a, b| row(rule, &[("a", a), ("b", b)]);
     let absorb = |rule: &str, a, b, x, y| row(rule, &[("a", a), ("b", b), ("x", x), ("y", y)]);
     let triple = |rule: &str, a, b, out| row(rule, &[("a", a), ("b", b), ("out", out)]);
+    // `limax-plain` names the order of its arguments, which shows that they differ.
+    let imax_plain =
+        |a, b, out, d| row("limax-plain", &[("a", a), ("b", b), ("out", out), ("d", d)]);
+    // `lmax-plain` with the bases, offsets and order bits of `docs/rules.md` section 3.10.
+    let max_plain = |a, b, out, (base_a, ka): (u64, u64), (base_b, kb): (u64, u64), d_base| {
+        row(
+            "lmax-plain",
+            &[
+                ("a", a),
+                ("b", b),
+                ("out", out),
+                ("base_a", base_a),
+                ("base_b", base_b),
+                ("ka", ka),
+                ("kb", kb),
+                ("d_base", d_base),
+                ("d_al", 0),
+                ("d_ar", 0),
+                ("d_bl", 0),
+                ("d_br", 0),
+            ],
+        )
+    };
+    // The kernel's parameter order: `u < v`.
+    let order = row(
+        "llt-param",
+        &[
+            ("a", u),
+            ("b", v),
+            ("x", u),
+            ("y", v),
+            ("ka", 0),
+            ("kb", 0),
+            ("i", 0),
+            ("j", 1),
+        ],
+    );
     // Every case, with side conditions that hold. `max 1 1'` with two identifiers for zero is a
     // numeral comparison; the other cases compare identifiers.
     let accepted = [
@@ -329,20 +366,19 @@ fn every_combination_case_checks_its_side_condition() {
         absorb("lmax-absorb-l", max_uv, v, u, v),
         offset(su, ssu, ssu, u, 1, 2),
         offset(ssu, su, ssu, u, 2, 1),
-        triple("lmax-plain", u, v, max_uv),
-        triple("lmax-plain", v, su, max_v_su),
+        max_plain(u, v, max_uv, (u, 0), (v, 0), 0),
+        max_plain(v, su, max_v_su, (v, 0), (u, 1), 1),
         triple("limax-pos", v, su, max_v_su),
         triple("limax-pos", one, one, one),
         pair("limax-zero-r", u, zero),
         pair("limax-zero-l", zero2, u),
         row("limax-one-l", &[("a", one), ("b", u), ("z", zero)]),
         row("limax-same", &[("a", imax_uv)]),
-        triple("limax-plain", u, v, imax_uv),
-        triple("limax-plain", one, u, imax_one_u),
-        triple("limax-plain", v, su, imax_vsu),
+        imax_plain(u, v, imax_uv, 0),
     ];
     // `limax-pos` uses the `LMaxS` facts of `lmax-plain` (v, su) and `lmax-same` (one).
     cert.rules.extend(offsets);
+    cert.rules.push(order);
     cert.rules.push(row("lmax-same", &[("a", one)]));
     let mut good = cert.clone();
     good.rules.extend(accepted);
@@ -384,10 +420,18 @@ fn every_combination_case_checks_its_side_condition() {
         absorb("lmax-absorb-l", max_two_one, v, u, v),
         "absorbed argument is not a child of the other maximum",
     );
-    // A plain result must be the maximum node itself.
+    // A plain result must be the maximum node itself, of arguments with distinct bases.
     reject(
-        triple("lmax-plain", u, v, imax_uv),
+        max_plain(u, v, imax_uv, (u, 0), (v, 0), 0),
         "maximum result is not the maximum node",
+    );
+    reject(
+        max_plain(v, u, max_uv, (v, 0), (u, 0), 0),
+        "maximum result is not the maximum node",
+    );
+    reject(
+        max_plain(v, su, max_v_su, (v, 0), (u, 1), 0),
+        "missing structural premise LLt",
     );
     // `max a b = b` with a different `a`: no rule provides it, so a consumer fails.
     reject(
@@ -416,15 +460,27 @@ fn every_combination_case_checks_its_side_condition() {
     reject(pair("limax-zero-l", one, u), "left argument is not zero");
     reject(
         row("limax-one-l", &[("a", two), ("b", u), ("z", one)]),
-        "left argument is not one",
+        "left argument is not one, or the right one is positive",
     );
     reject(
         row("limax-one-l", &[("a", su), ("b", v), ("z", u)]),
-        "left argument is not one",
+        "left argument is not one, or the right one is positive",
     );
     reject(
-        triple("limax-plain", u, v, max_uv),
+        imax_plain(u, v, max_uv, 0),
         "imax result is not the imax node",
+    );
+    // `mk_imax` simplifies `imax 1 u` to `u` and `imax v (u+1)` to `max v (u+1)`, and a
+    // positive right argument makes `imax 1 b` the maximum `max 1 b`.
+    reject(imax_plain(one, u, imax_one_u, 0), "imax simplifies");
+    reject(imax_plain(v, su, imax_vsu, 1), "imax simplifies");
+    reject(
+        imax_plain(u, v, imax_uv, 1),
+        "missing structural premise LLt",
+    );
+    reject(
+        row("limax-one-l", &[("a", one), ("b", su), ("z", zero)]),
+        "left argument is not one, or the right one is positive",
     );
     // Offsets are a function: a successor is not a base, and a step adds exactly one.
     reject(

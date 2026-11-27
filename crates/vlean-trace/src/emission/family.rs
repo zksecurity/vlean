@@ -177,15 +177,16 @@ impl Recording {
                     &mut serial,
                 )?;
                 let common = *result_level.get_or_insert(level);
-                if level != common {
-                    for (i, (lhs, rhs)) in
-                        [(level, common), (common, level)].into_iter().enumerate()
-                    {
-                        let q = r.level_leq(&mut tc, lhs, 0, rhs, 0)?;
-                        recursor.premises.push((i, q));
-                        rank_floor = rank_floor.max(q);
-                    }
-                }
+                // `check_inductive_types`: the same universe up to `is_equivalent`.
+                let normal = if level != common
+                    && crate::lenient::skip(crate::lenient::Check::ForgeLevelLeq)
+                {
+                    r.attempt(|r| r.level_eq(&mut tc, level, common))
+                        .unwrap_or(level)
+                } else {
+                    r.level_eq(&mut tc, level, common)?
+                };
+                recursor.row.push(("n", normal as u64));
                 for &(_, rank) in &recursor.premises {
                     rank_floor = rank_floor.max(rank);
                 }
@@ -499,8 +500,8 @@ impl Recording {
             _ if crate::lenient::skip(crate::lenient::Check::ForgeSort) => ZERO,
             _ => return Self::unsupported("expected the family telescope to end in a sort"),
         };
-        let mut premises = vec![(2, telescope.rank)];
-        self.optional_red(terminal, result_sort, red, 3, &mut premises)?;
+        let mut premises = vec![(0, telescope.rank)];
+        self.optional_red(terminal, result_sort, red, 1, &mut premises)?;
         self.ordered_locals(tc, &binders, 0)?;
         let full_indices = self.concat_with(Some(tc), params, &indices)?;
         let major_type = self.apps(tc, ind_const, &binders)?;
@@ -883,7 +884,7 @@ impl Recording {
             let next_erasable = erasable && (visible || tc.normalizes_to_zero(field_level));
             premises.push((0, rank));
             if !prop {
-                premises.push((3, self.level_leq(tc, field_level, 0, ctx.level, 0)?));
+                premises.push((3, self.level_leq(tc, field_level, ctx.level)?));
             }
             let next = self.expression_snoc(p, x);
             let domains = self.expression_snoc(previous_domains, domain);

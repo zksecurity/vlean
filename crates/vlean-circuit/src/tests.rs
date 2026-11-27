@@ -3839,28 +3839,33 @@ fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
 }
 
 #[test]
-fn mutual_universe_equivalence_needs_both_earlier_inequalities() {
+fn mutual_universe_equivalence_needs_equal_normal_forms() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
+    // `Type (max u v)` and `Type (max v u)` have one normal form; their spellings differ.
     let mut cert = emit(INDUCTIVES, &["MaxRight.rec"]);
     let member = cert
         .rules
         .iter_mut()
         .find(|row| row.rule == "adm-family" && number(row, "result_level") != number(row, "l"))
         .unwrap();
-    let rank = member.rank.unwrap();
-    member
-        .fields
-        .insert("premise_1_rank".into(), Field::Integer(rank));
-    assert!(vlean_refcheck::check(&cert).is_err());
-    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
-    reject_trace(
-        &engine,
-        &circuit,
-        &traces,
-        "mutual universe inequality at the seal rank",
+    assert_ne!(number(member, "n"), number(member, "result_level"));
+    let spelled = number(member, "result_level");
+    member.fields.insert("n".into(), Field::Integer(spelled));
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("missing structural premise LNorm"),
+        "{error}"
     );
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    let m = nested::Mutations::new();
+    m.reject(
+        &traces,
+        nested::Expect::Bus(crate::air::Bus::LNorm),
+        "mutual universe spelling",
+    );
+    reject_trace(&engine, &circuit, &traces, "mutual universe spelling");
 }
 
 #[test]
@@ -4104,10 +4109,10 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
 
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    let (padding, None) = circuit.locate("lsub-param-hit").unwrap() else {
+    let (padding, None) = circuit.locate("linstls-skip").unwrap() else {
         panic!("expected standalone substitution table")
     };
-    let (live, None) = circuit.locate("lsub-zero").unwrap() else {
+    let (live, None) = circuit.locate("linstls-param").unwrap() else {
         panic!("expected standalone substitution table")
     };
     assert!(padding < live);
@@ -4121,9 +4126,9 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
             public_values: vec![],
         });
     }
-    // Both rows encode LSubst(0, 0, 0) = 0, but only the second is active.
+    // Both rows encode LInstLS(0, 0) = 0, but only the second is active.
     let count = F::from_u32(9);
-    let mut requests = [((crate::air::Bus::LSubst.index(), vec![F::ZERO; 4]), count)]
+    let mut requests = [((crate::air::Bus::LInstLS.index(), vec![F::ZERO; 3]), count)]
         .into_iter()
         .collect();
     crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);

@@ -1,8 +1,8 @@
 use super::*;
 impl Recording {
-    /// Compare all universe occurrences using the catalogue's complete order,
-    /// then let the port compare the resulting expressions. This check is not
-    /// part of the witness, even on success.
+    /// Identify universe occurrences with equal kernel normal forms, then let the port
+    /// compare the resulting expressions. This check is not part of the witness, even on
+    /// success.
     pub(crate) fn result_agrees(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -73,9 +73,7 @@ impl Recording {
     ) -> R<L> {
         for &r in representatives.iter() {
             let cp = self.checkpoint();
-            let equal = self
-                .level_leq(tc, l, 0, r, 0)
-                .and_then(|_| self.level_leq(tc, r, 0, l, 0));
+            let equal = self.level_eq(tc, l, r);
             self.rollback(cp);
             if match equal {
                 Ok(_) => true,
@@ -113,8 +111,7 @@ impl Recording {
         // The kernel's quick binding/sort cases precede lazy delta.
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Sort(u), ExprNode::Sort(v)) => {
-                let uv = self.level_leq(tc, u, 0, v, 0)?;
-                let vu = self.level_leq(tc, v, 0, u, 0)?;
+                let n = self.level_eq(tc, u, v)?;
                 return self.push(
                     tc,
                     "defeq-sort",
@@ -123,8 +120,9 @@ impl Recording {
                         ("b", b as u64),
                         ("u", u as u64),
                         ("v", v as u64),
+                        ("n", n as u64),
                     ],
-                    &[(0, uv), (1, vu)],
+                    &[],
                     true,
                 );
             }
@@ -591,11 +589,14 @@ impl Recording {
         let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
             return Err(KernelError::not_applicable("equality failed"));
         };
-        let lr = self.level_leq(tc, l, 0, 0, 0)?;
+        // `is_prop`: the sort's level `normalizes_to_zero`.
+        if !tc.normalizes_to_zero(l) {
+            return Err(KernelError::not_applicable("equality failed"));
+        }
         let (q, qr) = self.infer(tc, b, true)?;
-        let mut ps = vec![(0, pr), (1, sr), (3, lr), (4, qr)];
+        let mut ps = vec![(0, pr), (1, sr), (3, qr)];
         self.optional_red(s, sort_l, red, 2, &mut ps)?;
-        self.optional_eq(tc, p, q, 5, &mut ps)?;
+        self.optional_eq(tc, p, q, 4, &mut ps)?;
         self.push(
             tc,
             "defeq-irrel",
@@ -607,7 +608,6 @@ impl Recording {
                 ("sort_l", sort_l as u64),
                 ("Q", q as u64),
                 ("l", l as u64),
-                ("zero", 0),
             ],
             &ps,
             true,

@@ -133,20 +133,11 @@ lget-prev     a = lsnoc(p, tail)   i < len(p)    LGet(p, i) = e   ==>  LGet(a, i
 
 ### 3.2 Level substitution and instantiation
 
-`LSubst(l, i, w) = l'` replaces `param i` by `w` (used for case splits, section 5):
-
-```
-lsub-param-hit    l = param i                       ==>  LSubst(l, i, w) = w
-lsub-param-miss   l = param j      j != i           ==>  LSubst(l, i, w) = l
-lsub-zero         l = zero                          ==>  LSubst(l, i, w) = l
-lsub-succ         l = succ a    LSubst(a, i, w) = a'    l' = succ a'          ==>  LSubst(l, i, w) = l'
-lsub-max          l = max a b   LSubst(a, ...) = a'   LSubst(b, ...) = b'   l' = max a' b'   ==>  ...
-lsub-imax         likewise with imax
-```
-
-`j != i` is a nonzero difference (the circuit tests `j - i` with an is-zero gadget).
 `LInstL(l, us) = l'` replaces every `param i` by `LGet(us, i)`, and `LInstA(vs, us) = vs'` maps
-it over a level array, cell by cell:
+it over a level array, cell by cell. This positional substitution renames an inductive's
+universe parameters into its recursor's scope (section 9), where the kernel uses the same
+parameter names and does not instantiate; every instantiation the kernel performs is `LInstS`
+(section 3.10):
 
 ```
 linstl-skip    lpb(l) = 0                                          ==>  LInstL(l, us) = l
@@ -177,8 +168,9 @@ linst-proj     e = proj(c, i, x)    LInst(x, us) = x'    e' = proj(c, i, x')    
 ```
 
 Every row requires `fvb(e) = 0` (section 1), so no fact exists for a term with free variables.
-`LInst` never simplifies. Its simplifying counterpart `LInstS`, which reproduces the kernel's
-`instantiate_lparams` exactly, is section 3.10.
+`LInst` never simplifies. The kernel's `instantiate_lparams`, used for the type of a constant,
+the value of an unfolded definition, a recursor rule, a projection's constructor type and
+nested specialization, is `LInstS` (section 3.10).
 
 ### 3.4 Instantiation of bound variables
 
@@ -276,7 +268,8 @@ lp-max-r    l = max a b     LPos(b)                        ==>  LPos(l)
 lp-imax     l = imax a b    LPos(b)                        ==>  LPos(l)
 ```
 
-A `param` is neither; it must be split first (section 5).
+A `param` is neither. These are the store's `zero` and `positive` attributes, the kernel's
+`normalizes_to_zero` and `is_not_zero`.
 
 ### 3.9 Inductive structural relations
 
@@ -538,18 +531,18 @@ hash, these facts hold only for the block structure that the addresses commit to
 `TemplateAbsent` (nested translation) and `NatAdd` (literal arithmetic) are structural too; they
 are displayed with their only users in sections 9.3 and 7.1.
 
-### 3.10 Simplifying universe instantiation
+### 3.10 Universe instantiation and level constructors
 
 Lean's kernel instantiates universe parameters with `instantiate` (`kernel/level.cpp`), which
-rebuilds a `max` or `imax` node whose children changed with `mk_max` or `mk_imax`, and those
-simplify; a node whose children did not change is returned unchanged (`update_max`). Nested
-specialization (section 9.3) copies a container's types with this instantiation, so the
-auxiliary types carry the kernel's simplified universes and their hashes match Lean's export.
-`LInstS`, `LInstLS`, and `LInstAS` are that instantiation as local rules: the recursion of
-`LInst`, `LInstL`, and `LInstA` (sections 3.2 and 3.3), except that a `max` or `imax` node is
-rebuilt through a combination relation `LMaxS` or `LIMaxS` with one rule per branch of `mk_max`
-and `mk_imax`, plus the plain node. `LOffset` peels successors. Like every structural relation
-they are memoised facts without rank, defined by recursion on store identifiers.
+rebuilds a `max` or `imax` node with `mk_max` or `mk_imax` unless both instantiated children are
+the very objects it started from (`update_max` tests pointer identity). The argument levels of
+an instantiation come from the declaration being checked and share no object with the
+environment's constant, so every node that mentions a parameter is rebuilt; a node without
+parameters is kept. `LInstS`, `LInstLS`, and `LInstAS` are that instantiation as local rules: the
+recursion of `LInst`, `LInstL`, and `LInstA` (sections 3.2 and 3.3), except that a `max` or `imax`
+node with `lpb > 0` is rebuilt through `LMaxS` or `LIMaxS`, which are exactly the kernel's
+`mk_max` and `mk_imax`. `LOffset` peels successors. Like every structural relation they are
+memoised facts without rank, defined by recursion on store identifiers.
 
 ```
 linsts-skip     lpb(e) = 0                                                       ==>  LInstS(e, us) = e
@@ -561,8 +554,9 @@ linsts-lam, linsts-pi, linsts-let, linsts-proj    likewise, as linst-*
 linstls-skip    lpb(l) = 0                                                       ==>  LInstLS(l, us) = l
 linstls-param   l = param i    LGet(us, i) = u                                   ==>  LInstLS(l, us) = u
 linstls-succ    l = succ a     LInstLS(a, us) = a'    l' = succ a'               ==>  LInstLS(l, us) = l'
-linstls-max     l = max a b    LInstLS(a, us) = a'    LInstLS(b, us) = b'    LMaxS(a', b') = l'    ==>  LInstLS(l, us) = l'
-linstls-imax    l = imax a b   LInstLS(a, us) = a'    LInstLS(b, us) = b'    LIMaxS(a', b') = l'   ==>  LInstLS(l, us) = l'
+linstls-max     l = max a b    lpb(l) > 0    LInstLS(a, us) = a'    LInstLS(b, us) = b'    LMaxS(a', b') = l'
+                ==>  LInstLS(l, us) = l'
+linstls-imax    likewise with imax and LIMaxS
 linstas-nil     vs = lnil    vs' = lnil                                          ==>  LInstAS(vs, us) = vs'
 linstas-snoc    vs = lsnoc(p, u)    vs' = lsnoc(p', u')    LInstAS(p, us) = p'    LInstLS(u, us) = u'
                 ==>  LInstAS(vs, us) = vs'
@@ -579,14 +573,18 @@ lmax-absorb-r   b = max x y    a = x or a = y                                   
 lmax-absorb-l   a = max x y    b = x or b = y                                    ==>  LMaxS(a, b) = a
 lmax-offset     LOffset(a) = (base, ka)    LOffset(b) = (base, kb)
                 out = a if ka >= kb, out = b if ka < kb                          ==>  LMaxS(a, b) = out
-lmax-plain      out = max a b                                                    ==>  LMaxS(a, b) = out
+lmax-plain      out = max a b    kind(a) != zero    kind(b) != zero
+                LOffset(a) = (base_a, ka)    LOffset(b) = (base_b, kb)    base_a != base_b
+                if b = max x y: a != x, a != y        if a = max x y: b != x, b != y
+                                                                                 ==>  LMaxS(a, b) = out
 
 limax-pos       positive(b)    LMaxS(a, b) = out                                 ==>  LIMaxS(a, b) = out
 limax-zero-r    b = zero                                                         ==>  LIMaxS(a, b) = b
 limax-zero-l    a = zero                                                         ==>  LIMaxS(a, b) = b
-limax-one-l     a = succ z     z = zero                                          ==>  LIMaxS(a, b) = b
+limax-one-l     a = succ z     z = zero    not positive(b)                       ==>  LIMaxS(a, b) = b
 limax-same                                                                       ==>  LIMaxS(a, a) = a
-limax-plain     out = imax a b                                                   ==>  LIMaxS(a, b) = out
+limax-plain     out = imax a b    not positive(b)    kind(b) != zero    kind(a) != zero
+                a is not succ zero    a != b                                     ==>  LIMaxS(a, b) = out
 ```
 
 Side conditions. `x = zero`, `l = succ a`, `out = max a b` are lookups of the store entry, as
@@ -594,61 +592,47 @@ in section 1; `kind(l) != succ` reads the kind of `l`'s entry. `a = x or a = y` 
 identifiers, as the single constraint `(a - x)(a - y) = 0`. `ka` and `kb` are range-checked
 naturals; the choice of `out` is a witness bit with `kb <= ka` on one side and `ka < kb` on
 the other, both range checks of the difference (section 1), so the result is determined by the
-offsets. `positive(b)` is the level store's `positive` attribute, which the store computes from
-the children (`succ` is positive, `max` if either child is, `imax` if its right child is,
-`zero` and `param` are not) and which the prover cannot choose. It is exactly the kernel's
-`is_not_zero`, and the least predicate closed under the `LPos` rules of section 3.8, so no new
-relation is needed for it and no row is spent on it.
+offsets. `positive(b)` is the level store's `positive` attribute, the kernel's `is_not_zero`,
+which the store computes from the children and the prover cannot choose. `p != q` is an `LLt`
+fact (section 5) in either direction, chosen by a witness bit (`d_base`, `d_al`, `d_ar`, `d_bl`,
+`d_br`, `d`); `LLt` is a strict order on structures, so it shows that the levels differ even
+where a prover stores one structure under two identifiers.
 
-The kernel's order of tests is: `mk_max` takes `explicit` (both arguments are numerals
-`succ^k zero`, then the deeper one), `same`, `zero-l`, `zero-r`, `absorb-r`, `absorb-l`,
-`offset` (equal bases after peeling successors, then the larger offset), and otherwise the plain
-node; `mk_imax` takes `pos`, `zero-r`, `zero-l` or `one-l`, `same`, and otherwise the plain node.
-The rules do not enforce this order; see soundness and canonicity below.
+**Exactness.** The kernel's order of tests is: `mk_max` takes `explicit` (both arguments are
+numerals `succ^k zero`, then the deeper one), `same`, `zero-l`, `zero-r`, `absorb-r`,
+`absorb-l`, `offset` (equal bases after peeling successors, then the larger offset), and
+otherwise the plain node; `mk_imax` takes `pos`, `zero-r`, `zero-l` or `one-l`, `same`, and
+otherwise the plain node. Every rule concludes the kernel's result (up to identifiers of equal
+structures) whenever its premises hold, even if an earlier branch applies too:
 
-**Soundness principle.** Write `[l]ρ` for the value of a level under an assignment `ρ` of
-natural numbers to its parameters. Every combination rule is a semantic identity: for every
-`ρ`, `[out]ρ = max([a]ρ, [b]ρ)` for `LMaxS(a, b) = out`, and `[out]ρ = imax([a]ρ, [b]ρ)` for
-`LIMaxS(a, b) = out`, where `imax(x, y)` is `0` when `y = 0` and `max(x, y)` otherwise. Case by
-case, given true premises:
-
-| Rule | Identity it relies on |
+| Rule | Why it agrees with the kernel |
 |---|---|
-| `loffset-base`, `loffset-succ` | `[l]ρ = [base]ρ + k`, by `[succ a]ρ = [a]ρ + 1` |
-| `lmax-explicit` | `a` and `b` are the numerals `ka` and `kb` (any identifier of `zero` is `0`), and `max(ka, kb)` is the larger |
-| `lmax-same` | `max(x, x) = x` |
-| `lmax-zero-l`, `lmax-zero-r` | `max(0, y) = y`, `max(x, 0) = x` |
-| `lmax-absorb-r` | `max(x, max(x, y)) = max(x, y)` and `max(y, max(x, y)) = max(x, y)` |
-| `lmax-absorb-l` | `max(max(x, y), x) = max(x, y)` and `max(max(x, y), y) = max(x, y)` |
-| `lmax-offset` | `max(n + ka, n + kb) = n + max(ka, kb)`, with `n = [base]ρ` the same for both because the base identifier is the same |
-| `lmax-plain` | definition of `max` |
-| `limax-pos` | `positive(b)` implies `[b]ρ >= 1` for every `ρ` (induction on `b`), so `imax(x, y) = max(x, y)` |
-| `limax-zero-r` | `imax(x, 0) = 0` |
-| `limax-zero-l` | `imax(0, y) = y`: `0` if `y = 0`, else `max(0, y) = y` |
-| `limax-one-l` | `imax(1, y) = y`: `0` if `y = 0`, else `max(1, y) = y` because `y >= 1` |
-| `limax-same` | `imax(x, x) = x`: `0` if `x = 0`, else `max(x, x)` |
-| `limax-plain` | definition of `imax` |
+| `lmax-explicit` | first branch |
+| `lmax-same` | the explicit branch returns the first of two equal numerals |
+| `lmax-zero-l`, `lmax-zero-r` | the explicit and same branches return the other argument, or an equal one |
+| `lmax-absorb-r`, `lmax-absorb-l` | a child is never equal to its parent; the zero branch returns the same result |
+| `lmax-offset` | earlier branches with equal bases return the argument with the larger offset; a proper successor of a base is not a child of it |
+| `lmax-plain` | distinct bases exclude the explicit, same and offset branches; the kind and child conditions exclude the others |
+| `limax-pos`, `limax-zero-r`, `limax-zero-l`, `limax-same` | each is the kernel's branch or gives the same result as an earlier one |
+| `limax-one-l` | for a positive `b` the kernel returns `max 1 b`, so `b` is required not positive |
+| `limax-plain` | the conditions exclude every earlier branch |
 
-By induction on the derivation, `LInstLS(l, us) = l'` implies `[l']ρ = [l]σ` with
-`σ(i) = [LGet(us, i)]ρ`, i.e. `l'` is equivalent to the pure substitution `LInstL(l, us)`, and
-`LInstS(e, us) = e'` implies that `e'` is the pure substitution `LInst(e, us)` with every level
-replaced by an equivalent level, whichever applicable cases a prover picks. A prover can at most
-choose a different but equivalent spelling. Every condition that two levels are the same is an
-identifier equality, which is sound because equal identifiers are the same term (section 8.4).
-No rule concludes anything from two identifiers being different: a second identifier for `zero`
-or for a parameter only makes a case inapplicable (`lmax-explicit` accepts numerals over
-different identifiers of `zero`, because it tests the kind, not the identifier).
+The honest tracer records exactly the branch that the port's `mk_max` and `mk_imax` take and
+refuses to emit if the certified result differs from the port's `instantiate_lparams`. The
+reference checker's test `accepted_combination_rows_are_the_kernels_constructors` checks every
+accepted row of these rules against a transcription of `mk_max` and `mk_imax`.
 
-**Canonicity.** The honest tracer records exactly the branch that the port's `mk_max` and
-`mk_imax` take, and refuses to emit if the certified result differs from the port's `instantiate_lparams`, so
-the auxiliary types are Lean's canonical terms and their hashes match the export. Where the
-kernel keeps a node with unchanged children (`update_max`), the tracer records `linstls-max` or
-`linstls-imax` with the plain case, whose result `max a b` is that node in a deduplicated
-store. There is no separate rule for it: the plain case is valid in any case, and a
-`keep` rule would add a row form without adding a fact. The rules do not force the kernel's
-order of tests or its choice among applicable cases. Two certificates can therefore spell a
-specialized container type with different equivalent universes; this is the principle "sound
-for any prover, canonical for an honest one" of `DESIGN.md` section 8.9.
+**Level equivalence.** Each rule is also a semantic identity: for every assignment `ρ` of
+natural numbers, `[out]ρ = max([a]ρ, [b]ρ)` for `LMaxS(a, b) = out` and `[out]ρ = imax([a]ρ,
+[b]ρ)` for `LIMaxS(a, b) = out`. By induction, `LInstLS(l, us) = l'` implies `[l']ρ = [l]σ` with
+`σ(i) = [LGet(us, i)]ρ`, so `LInstS(e, us)` is the pure substitution `LInst(e, us)` with every
+level replaced by an equivalent level.
+
+**Model.** The kernel's result depends on pointer sharing, which a declaration's content does
+not fix: when the argument levels are the very objects of the constant's type, `update_max`
+keeps a node and does not simplify it. These rules model the run in which no such object is
+shared, which is the case when a declaration's own levels are freshly allocated, as when it is
+built from an export.
 
 ## 4. Judgments
 
@@ -658,11 +642,11 @@ for any prover, canonical for an honest one" of `DESIGN.md` section 8.9.
 | `Infer(e, T)` | `(e, T, r)` | if `e` is well-typed, `T` is its type |
 | `Red(e, e')` | `(e, e', r)` | if `e` is well-typed, `e'` is well-typed and definitionally equal to `e`, reached by catalog head steps at symbolic parameters (DESIGN 8.14.2) |
 | `DefEq(a, b)` | `(a, b, r)` | if `a` and `b` are well-typed, they are definitionally equal |
-| `LvlLeq(u, ku, v, kv)` | `(u, ku, v, kv, r)` | `u + ku <= v + kv` under every assignment of the universe parameters |
+| `LvlLeq(u, ku, v, kv)` | `(u, ku, v, kv, r)` | with `ku = kv = 0`, the kernel's `is_geq(v, u)` (section 5), which implies `u <= v` under every assignment of the universe parameters |
 | `LvlEqA(us, vs)` | `(us, vs, r)` | the level arrays have equal lengths and pairwise equivalent entries |
 
-`ku`, `kv` are small natural offsets (decision 35); `LvlLeq(u, v)` abbreviates
-`LvlLeq(u, 0, v, 0)`.
+`ku`, `kv` are natural offsets carried by the judgment format; every rule concludes them zero.
+`LvlLeq(u, v)` abbreviates `LvlLeq(u, 0, v, 0)`.
 
 Decision 95 defines validity of an exported judgment by finite derivability from constant facts of valid declarations in the catalog of the tree’s kernel key. The readings in the table, typed DefEq and structural support inclusion are corollaries of that derivability.
 
@@ -825,62 +809,122 @@ identification to typing before it.
 
 ## 5. Universe levels
 
-Decision 35: certificates by case split. A split on parameter `i` replaces it by `zero` and
-by `succ (param i)`; every natural number is 0 or `n + 1` with `n` again arbitrary, so the two
-cases together cover every assignment. After every parameter that occurs in the second argument of
-an `imax` has been split, each such argument is `LZero` or `LPos`, and the decomposition rules
-apply.
+The kernel compares universe levels by normal forms (`kernel/level.cpp`): `is_equivalent(a, b)`
+is `normalize(a) == normalize(b)`, and `is_geq(a, b)` runs `is_geq_core` on `normalize(a)` and
+`normalize(b)`, normalizing again at every recursive call. K reproduces both functions; it does
+not decide the semantic order of levels. The kernel sorts universe parameters by name, which an
+address does not bind; K orders `param i` by its position `i`. K's verdict on a declaration is
+therefore the kernel's verdict on the same content with universe parameters named in the order of
+their positions, and, for an inductive, after the name `u` that the kernel gives the eliminator's
+universe parameter. Lean 4.36.0 accepts `T.{u,v} : Sort (max u (v+1)) → Sort (imax u (v+1))`
+and rejects the same declaration with the parameter names swapped.
+
+**Order.** `LLt(a, b)` is `is_norm_lt(a, b)`, which compares the bases of `a` and `b` after
+peeling successors: by kind in the kernel's order `zero < max < imax < param`, parameters by
+position, `max` and `imax` nodes by their left children and then by their right children, and
+equal bases by offset.
 
 ```
-leq-split      LSubst(u, i, zero) = u0   LSubst(v, i, zero) = v0
-               LSubst(u, i, w) = u1      LSubst(v, i, w) = v1      w = succ (param i)
-               LvlLeq(u0, ku, v0, kv) @<r      LvlLeq(u1, ku, v1, kv) @<r
-               ----------------------------------------------------------
-               LvlLeq(u, ku, v, kv) @r
-
-leq-zero       u = zero         ku <= kv                                  ==>  LvlLeq(u, ku, v, kv) @r
-leq-param      u = param i      v = param i      ku <= kv                 ==>  LvlLeq(u, ku, v, kv) @r
-leq-succ-l     u = succ a       LvlLeq(a, ku + 1, v, kv) @<r              ==>  LvlLeq(u, ku, v, kv) @r
-leq-succ-r     v = succ b       LvlLeq(u, ku, b, kv + 1) @<r              ==>  LvlLeq(u, ku, v, kv) @r
-leq-max-l      u = max a b      LvlLeq(a, ku, v, kv) @<r   LvlLeq(b, ku, v, kv) @<r   ==>  LvlLeq(u, ku, v, kv) @r
-leq-max-r1     v = max a b      LvlLeq(u, ku, a, kv) @<r                  ==>  LvlLeq(u, ku, v, kv) @r
-leq-max-r2     v = max a b      LvlLeq(u, ku, b, kv) @<r                  ==>  LvlLeq(u, ku, v, kv) @r
-leq-imax-l0    u = imax a b     LZero(b)    LvlLeq(zero, ku, v, kv) @<r    ==>  LvlLeq(u, ku, v, kv) @r
-leq-imax-l+    u = imax a b     LPos(b)     LvlLeq(a, ku, v, kv) @<r   LvlLeq(b, ku, v, kv) @<r   ==>  ...
-leq-imax-r0    v = imax a b     LZero(b)    LvlLeq(u, ku, zero, kv) @<r    ==>  LvlLeq(u, ku, v, kv) @r
-leq-imax-r1    v = imax a b     LPos(b)     LvlLeq(u, ku, a, kv) @<r       ==>  LvlLeq(u, ku, v, kv) @r
-leq-imax-r2    v = imax a b     LPos(b)     LvlLeq(u, ku, b, kv) @<r       ==>  LvlLeq(u, ku, v, kv) @r
-
-lvleqa-nil     us = lnil     vs = lnil                                     ==>  LvlEqA(us, vs) @r
-lvleqa-snoc    us = lsnoc(p, u)   vs = lsnoc(p', v)   LvlEqA(p, p') @<r
-               LvlLeq(u, v) @<r   LvlLeq(v, u) @<r                          ==>  LvlEqA(us, vs) @r
+llt-offset    LOffset(a) = (base, ka)    LOffset(b) = (base, kb)    ka < kb           ==>  LLt(a, b)
+llt-zero      LOffset(a) = (x, ka)    LOffset(b) = (y, kb)    x = zero    kind(y) != zero
+              ==>  LLt(a, b)
+llt-max       as llt-zero with    x = max _ _    y = imax _ _ or param _              ==>  LLt(a, b)
+llt-imax      as llt-zero with    x = imax _ _    y = param _                          ==>  LLt(a, b)
+llt-param     as llt-zero with    x = param i    y = param j    i < j                  ==>  LLt(a, b)
+llt-lhs       as llt-zero with    x = K p q    y = K p' q'    K is max or imax    LLt(p, p')
+              ==>  LLt(a, b)
+llt-rhs       as llt-zero with    x = K p q    y = K p q'    K is max or imax    LLt(q, q')
+              ==>  LLt(a, b)
 ```
 
-`leq-zero` also serves a constant left side `succ^k zero`, which `leq-succ-l` turns into
-`zero` with offset `k`.
+`is_norm_lt` is a strict total order on structures: every derivable `LLt(a, b)` holds, and then
+`a` and `b` differ. `llt-rhs` needs equal left children by identifier, so a second identifier
+for one structure can only make a fact underivable.
 
-**Soundness.** Each rule is valid for every assignment: `succ a + k = a + (k + 1)`;
-`max a b + k <= v` iff both are; `x <= max a b` if `x <= a` or `x <= b`; `imax a b` is `0` when `b`
-is `0` and `max a b` when `b > 0`; `LZero` and `LPos` are sound by induction on the level; the split
-rule covers all assignments. This is lean4lean's `VLevel.LE` (`∀ ls, a.eval ls <= b.eval ls`).
+**Normal form.** `LNorm(l) = n` is `normalize(l)`. With `LOffset(l) = (r, k)`: a `zero` or
+`param` base is its own normal form; for `r = imax a b` the result is `succ^k` of `mk_imax` of
+the normal forms of `a` and `b`; for a `max` node `r` it is the kernel's fold of `rargs`.
+`LFlat(m, t)` says that `t` is a leaf of the `max` tree of `m` (`push_max_args`), and
+`LArg(r, x)` that `x` is one of the kernel's `args` for `r`: a leaf of the normal form of a leaf
+of `r`.
 
-**Completeness.** Suppose `u + ku <= v + kv` holds for every assignment. Split every parameter
-occurring in the second argument of an `imax` in `u` or `v` (finitely many; a split substitutes
-but does not remove `imax`). After the splits, every parameter in such an argument occurs under a
-`succ`, so the sign of every `imax` second argument is decided bottom-up: `LZero` and `LPos` are
-derivable for its sub-levels from the leaves up, and then for the argument itself. Then every
-`imax` resolves. The left side decomposes through `max`, `succ`, and `imax` into atoms `zero + k` and
-`param i + k`. For an atom `x` of the left side, `x <= v'` holds for every assignment, where `v'`
-is the right side; decomposing `v'` through `succ` and the resolved `imax` gives a maximum of atoms,
-and an atom is below a maximum of atoms for all assignments iff it is below one of them: for
-`param i + k`, make `param i` large and every other parameter zero, which leaves only right atoms
-`param i + k'` able to dominate, and those need `k' >= k`; for `zero + k`, make every parameter
-zero, which makes each right atom equal to its offset, so some right atom has offset at least `k`.
-Offsets are accumulated by `leq-succ-l` and `leq-succ-r`, so the atom rules compare `zero + k` with
-any atom of offset `>= k` (`leq-zero`) and `param i + k` with `param i + k'` (`leq-param`). Hence a
-derivation exists. Its size is linear in the sizes of `u` and `v` for each combination of split
-cases, so at most `2^s` times that for `s` split parameters. Lean's own `is_geq` is a sound but
-incomplete approximation of the same order, so this system accepts every level inequality the kernel accepts.
+```
+lflat-leaf    kind(t) != max                                                      ==>  LFlat(t, t)
+lflat-l       m = max a b    LFlat(a, t)                                          ==>  LFlat(m, t)
+lflat-r       m = max a b    LFlat(b, t)                                          ==>  LFlat(m, t)
+lnorm-arg     r = max _ _    LFlat(r, t)    LNorm(t) = nt    LFlat(nt, x)         ==>  LArg(r, x)
+
+lnorm-atom    LOffset(l) = (r, k)    r = zero or r = param _                      ==>  LNorm(l) = l
+lnorm-imax    LOffset(l) = (r, k)    r = imax a b    LNorm(a) = a'    LNorm(b) = b'
+              LIMaxS(a', b') = m    LOffset(m) = (c, km)    LOffset(n) = (c, km + k)   ==>  LNorm(l) = n
+lnorm-max     LOffset(l) = (r, k)    r = max _ _    LNList(r, k, args) = (n, first, maxoff)
+              LDom(r, args)                                                        ==>  LNorm(l) = n
+
+lnlist-one    args = lsnoc(lnil, x)    LArg(r, x)    LOffset(x) = (c, kx)    LOffset(out) = (c, kx + k)
+              ==>  LNList(r, k, args) = (out, x, kx)
+lnlist-snoc   args = lsnoc(p, x)    p != lnil    LNList(r, k, p) = (o, y, m)    LArg(r, x)
+              LOffset(x) = (c, kx)    LOffset(y) = (c_y, ky)    LLt(c, c_y)
+              LOffset(xs) = (c, kx + k)    LMaxS(xs, o) = out    maxoff = max(kx, m)
+              m < kx if c = zero                       ==>  LNList(r, k, args) = (out, x, maxoff)
+
+ldom-max      m = max a b    LDom(a, args)    LDom(b, args)                       ==>  LDom(m, args)
+ldom-leaf     kind(t) != max    LNorm(t) = nt    LDomN(nt, args)                  ==>  LDom(t, args)
+ldomn-max     m = max a b    LDomN(a, args)    LDomN(b, args)                     ==>  LDomN(m, args)
+ldomn-leaf    kind(a) != max    LGet(args, i) = x    LOffset(a) = (c, ka)    LOffset(x) = (c_x, kx)
+              ka <= kx    c_x = c or c = zero                                    ==>  LDomN(a, args)
+```
+
+`args` holds the kernel's `rargs` from the largest to the least, so the last cell is the least
+argument and `LNList` folds `mk_max` from the right as `mk_max(buffer)` does. These rows force
+`args` to be exactly `rargs`: consecutive bases are strictly increasing, so the entries have
+distinct bases in the kernel's sorted order; each entry is an argument (`LArg`); every argument
+is dominated (`LDom`, `LDomN`), so every base occurs and its entry has the largest offset of its
+base. A numeral is kept only when no other entry has an offset as large (the `lnlist-snoc`
+condition, on the least entry); a numeral that is dropped is dominated by an entry with an
+offset at least its own, as the kernel requires. The output is the fold with `k` successors on
+every entry, through the exact `LMaxS` of section 3.10, including its simplification when an
+entry is a successor of the fold of the entries after it.
+
+**Comparison.** `LvlLeq(u, 0, v, 0)` is `is_geq(v, u)`: each rule normalizes both sides,
+`LNorm(v) = n1` and `LNorm(u) = n2`, and is one branch of `is_geq_core(n1, n2)`. Its premises are
+again `is_geq` facts, which normalize again.
+
+```
+geq-eq        LNorm(v) = n    LNorm(u) = n                                         ==>  LvlLeq(u,0,v,0) @r
+geq-zero      LNorm(u) = n2    n2 = zero                                           ==>  LvlLeq(u,0,v,0) @r
+geq-max-r     n2 = max a b    LvlLeq(a,0,n1,0) @<r    LvlLeq(b,0,n1,0) @<r         ==>  LvlLeq(u,0,v,0) @r
+geq-max-l     kind(n2) != max    n1 = max a b    c = a or c = b    LvlLeq(n2,0,c,0) @<r
+              ==>  LvlLeq(u,0,v,0) @r
+geq-imax-r    n2 = imax a b    LvlLeq(a,0,n1,0) @<r    LvlLeq(b,0,n1,0) @<r        ==>  LvlLeq(u,0,v,0) @r
+geq-imax-l    kind(n2) not max or imax    n1 = imax a b    LvlLeq(n2,0,b,0) @<r    ==>  LvlLeq(u,0,v,0) @r
+geq-offset    kind(n2) not max or imax    kind(n1) != imax
+              LOffset(n1) = (b1, k1)    LOffset(n2) = (b2, k2)    b1 = b2 or b2 = zero    k2 <= k1
+              ==>  LvlLeq(u,0,v,0) @r
+geq-succ      kind(n2) not max or imax    kind(n1) != imax
+              LOffset(n1) = (b1, k)    LOffset(n2) = (b2, k)    k > 0    LvlLeq(b2,0,b1,0) @<r
+              ==>  LvlLeq(u,0,v,0) @r
+```
+
+The kind conditions reproduce the fall-through of `is_geq_core`: a `max` or `imax` right side
+returns its conjunction, a `max` left side returns only on success, and the offset comparison is
+reached when neither side is an `imax` and the right side is not a `max`. `geq-succ` does not
+show that the offset comparison failed: where that comparison applies with equal offsets it
+succeeds too.
+
+**Consumers.** Level equality is `is_equivalent`: `defeq-sort` (the kernel's
+`quick_is_def_eq` on two sorts), `lvleqa-snoc` (`is_def_eq` on universe lists) and the mutual
+universe check of `adm-family` (`check_inductive_types`) look up `LNorm(u) = n` and `LNorm(v) = n`
+with one `n`, and skip the lookups for equal identifiers. `ctor-field` and `family-fields-snoc` require
+`LvlLeq(l_a, 0, l, 0)`, the `is_geq` of `check_constructors`; `family-fields-prop` covers its
+`normalizes_to_zero` alternative. Proof irrelevance and theorem admission require the store's
+`zero` attribute of the sort's level, which is the kernel's `is_prop`.
+
+**Well-foundedness.** Order the unranked facts by the identifier of their first argument, then,
+for a `max` node, `LDom` before `LNList` before `LNorm`, and for any other node `LNorm` before
+`LDom`. Every premise above is smaller in that order: `lnorm-max` with `l = succ^k r` uses `r <= l`
+and a `max` node `r`; `LArg(r, x)` normalizes a leaf strictly below `r`; `ldom-leaf` normalizes
+its own non-`max` subject; `LNList` recurses on the array prefix, and `LDomN`, `LFlat`, `LLt`
+and `LOffset` recurse on children.
 
 ## 6. Typing
 
@@ -893,7 +937,7 @@ check-fvar     e = fvar(d, A)                                                   
 check-sort     e = sort l     T = sort (succ l)                                 ==>  Check(e, T) @r
 
 check-const    e = const(c, us)     ConstType(c) = (n, t) @q     q < r
-               len(us) = n     LInst(t, us) = T                                 ==>  Check(e, T) @r
+               len(us) = n     LInstS(t, us) = T                                ==>  Check(e, T) @r
 
 check-app      e = app f a
                Check(f, F) @<r     Red(F, P) @<r (optional)     P = pi A B
@@ -910,7 +954,7 @@ check-pi       e = pi A b
                Check(A, S) @<r     Red(S, sort u) @<r (optional)
                x = fvar(d, A)      d >= fvb(e)
                Inst(b, [x], 0) = b'      Check(b', S') @<r    Red(S', sort v) @<r (optional)
-               T = sort (imax u v)                                              ==>  Check(e, T) @r
+               LIMaxS(u, v) = w     T = sort w                                  ==>  Check(e, T) @r
 
 check-let      e = let A v b
                Check(A, S) @<r     Red(S, sort u) @<r (optional)
@@ -991,7 +1035,7 @@ check-proj
   constructor
     CtorOf(k, c, 0)    CtorData(k) = (np, nf) @q    ConstType(k) = (u, ctor_ty) @q    q < r
                                                                      [3], [4], same rank q
-    i < nf    LInst(ctor_ty, us) = shifted
+    i < nf    LInstS(ctor_ty, us) = shifted
   field
     Concat(params, fields) = args    len(fields) = i
     ProjResult(c, x, family, shifted, args, np, T) @<r               [5]
@@ -1099,7 +1143,7 @@ rule in the basic typing group has an `Infer` premise; `check-proj` consumes Inf
 red-beta       e = app f a     f = lam A b     Inst(b, [a], 0) = e'            ==>  Red(e, e') @r
 red-zeta       e = let A v b   Inst(b, [v], 0) = e'                            ==>  Red(e, e') @r
 red-delta      e = const(c, us)   ConstValue(c) = v @q   ConstType(c) = (n, _) @q   q < r
-               len(us) = n     LInst(v, us) = e'                               ==>  Red(e, e') @r
+               len(us) = n     LInstS(v, us) = e'                              ==>  Red(e, e') @r
 red-app        e = app f a     Red(f, f') @<r     e' = app f' a                ==>  Red(e, e') @r
 red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               ==>  Red(e, e2) @r
 ```
@@ -1382,7 +1426,7 @@ red-iota
     lbr(rhs) = 0    fvb(rhs) = 0    lpb(rhs) <= u(r)
     RecItem(r, j, hash(REC_RULE [len(fields)]; Address(k), H(rhs)))
   result
-    LInst(rhs, us) = rhs_shifted    Apps(rhs_shifted, prefix) = prefix_app
+    LInstS(rhs, us) = rhs_shifted    Apps(rhs_shifted, prefix) = prefix_app
     Apps(prefix_app, fields) = field_app    Apps(field_app, tail) = e'
   ------------------------------------------------------------------------------
   Red(e, e') @r
@@ -1487,14 +1531,14 @@ defeq-lam      a = lam A s     b = lam A' t    DefEq(A, A') @<r (opt.)
                z = fvar(d, A)     d >= fvb(a), fvb(b)
                Inst(s, [z], 0) = s'     Inst(t, [z], 0) = t'     DefEq(s', t') @<r (opt.)   ==>  DefEq(a, b) @r
 defeq-pi       likewise with pi
-defeq-sort     a = sort u     b = sort v     LvlLeq(u, v) @<r     LvlLeq(v, u) @<r   ==>  DefEq(a, b) @r
+defeq-sort     a = sort u     b = sort v     LNorm(u) = n     LNorm(v) = n          ==>  DefEq(a, b) @r
 defeq-const    a = const(c, us)   b = const(c, vs)   LvlEqA(us, vs) @<r        ==>  DefEq(a, b) @r
 defeq-eta      a = lam A s     Infer(f, F) @<r     Red(F, P) @<r (opt.)     P = pi A' B
                DefEq(A, A') @<r (opt.)
                z = fvar(d, A)     d >= fvb(a), fvb(f)     y = app f z
                Inst(s, [z], 0) = s'     DefEq(s', y) @<r (opt.)                ==>  DefEq(a, f) @r
 defeq-irrel    Infer(a, P) @<r     Infer(P, S) @<r     Red(S, sort l) @<r (opt.)
-               LvlLeq(l, zero) @<r     Infer(b, Q) @<r     DefEq(P, Q) @<r (opt.)   ==>  DefEq(a, b) @r
+               zero(l)     Infer(b, Q) @<r     DefEq(P, Q) @<r (opt.)          ==>  DefEq(a, b) @r
 ```
 
 `defeq-const` requires the same slot. There is no transitivity rule (section 8.7, decision 16);
@@ -1515,9 +1559,10 @@ lambdas, which compares domains.
 
 **Soundness.** `defeq-symm`: `symm`. `defeq-red`: `trans` with the `Red` step. `defeq-app`,
 `defeq-lam`, `defeq-pi`: `appDF`, `lamDF`, `forallEDF` (with `defeqDF` and unique typing to align
-the types). `defeq-sort`: `sortDF` with `≈` from `LvlLeq` in both directions. `defeq-const`:
+the types). `defeq-sort`: `sortDF` with `≈` from equal normal forms (`normalize` preserves the value
+under every assignment). `defeq-const`:
 `constDF`. `defeq-eta`: `eta` after aligning `A` and `A'`. `defeq-irrel`: `proofIrrel`, since `P`
-is a proposition (`S ≡ sort 0` because `l ≈ 0`) and `a, b : P` (`Q ≡ P`). Section 7 records the
+is a proposition (`S ≡ sort 0` because `zero(l)` gives `l ≈ 0`) and `a, b : P` (`Q ≡ P`). Section 7 records the
 remaining injectivity obligations behind the unique-typing and conversion steps.
 
 ### Projections, structure eta, and unit-like types
@@ -1668,7 +1713,7 @@ adm-def        Slot(c, definition, u, t, v)   t as for axioms   lbr(v) = 0   fvb
                ------------------------------------------------------------
                ConstType(c) = (u, t) @q    ConstValue(c) = v @q    Admitted(c) @q    ax = ax(t) ∪ ax(v)
 
-adm-thm        as adm-def with kind theorem, plus  LvlLeq(l, zero) @<q;  provides no ConstValue
+adm-thm        as adm-def with kind theorem, plus  zero(l);  provides no ConstValue
 adm-opaque     as adm-def with kind opaque;  provides no ConstValue
 ```
 
@@ -2007,10 +2052,9 @@ adm-family
     ind_const = const(c, shifted)
     Concat(params, indices) = full_indices    LocalsAfter(full_indices, 0)
     shared_params = nil if i = 0, shared_params = params if i > 0
-    OpenTele(t_shifted, block, shared_params, 0, full_indices, domains, terminal) @<q   [2]
-    result_sort = sort result_level    Red(terminal, result_sort) @<q (optional)          [3]
-    LvlLeq(result_level, 0, l, 0) @<q [0]    LvlLeq(l, 0, result_level, 0) @<q [1]
-      (both omitted when result_level = l)
+    OpenTele(t_shifted, block, shared_params, 0, full_indices, domains, terminal) @<q   [0]
+    result_sort = sort result_level    Red(terminal, result_sort) @<q (optional)          [1]
+    LNorm(result_level) = n    LNorm(l) = n    (both omitted when result_level = l)
   constructors
     n = len(ctors) = len(rhses)    offset is the member's first minor (adm-family-block)
     has_k = [zero(l) ∧ len(block) = 1 ∧ n = 1 ∧ constructor 0 has no fields]
@@ -2126,10 +2170,8 @@ The seal and its rows check the shared binders, constructor results, positivity,
 and elimination, as Lean's `add_inductive` does (`check_inductive_types`, `check_constructors`,
 `check_positivity`, `elim_only_at_universe_zero`, `init_K_target`, `mk_rec_infos`,
 `declare_recursors`, `mk_rec_rules` in `inductive.cpp`), before any constructor or recursor fact
-is provided; the provisional type facts require the same completion. Two universe inequalities
-establish that every type's result universe equals the block's, semantically; like
-`defeq-sort`, this identifies equivalent levels that the kernel's `is_equivalent` may treat as
-distinct, which is sound. The soundness argument relies on Lean's construction of a recursor
+is provided; the provisional type facts require the same completion. Every type's result
+universe has the block's normal form, the kernel's `is_equivalent`. The soundness argument relies on Lean's construction of a recursor
 from strictly positive constructor types, including the reduction used to expose recursive
 field telescopes. The member addresses use the original block-relative types, and their infos
 use the normal type and computation rule digests.
@@ -2918,7 +2960,7 @@ rule of the theory and vlean needs none.
 | `infer_constant`: unsafe or partial constants in safe declarations | not needed: such constants have no address (section 5.5) |
 | `check_level`, undeclared universe parameters | `lpb <= u` at admission |
 | `ensure_sort_core`, `ensure_pi_core` | optional `Red` premises to `sort` and `pi` |
-| `is_prop` | `LvlLeq(l, zero)` after `Red` to `sort l` |
+| `is_prop` | the `zero` attribute (`normalizes_to_zero`) of `l` after `Red` to `sort l` |
 | `whnf_core`: beta, `let` | `red-beta`, `red-zeta` |
 | `whnf_fvar`: let-bound free variables | not needed: `let` substitutes its value (decision 17) |
 | `unfold_definition`, `is_delta` | `red-delta`; theorems are not unfolded (divergence, section 5.5) |
@@ -2996,11 +3038,10 @@ Named intermediate objects have these precise meanings:
   red-zeta, `snoc(nil,v)`; in check/infer-lam and check/infer-pi, `snoc(nil,x)`; in defeq-lam,
   defeq-pi and defeq-eta, `snoc(nil,z)`. Repeated uses in one rule share that array id.
 - `succ_l` is the level node `succ l` in check/infer-sort. `sort_u`, `sort_v`, `sort_l` are
-  expression nodes `sort u`, `sort v`, `sort l`. `imax_uv` is the explicit level `imax u v` in
-  check/infer-pi. All are ids, not descriptions to be matched by content search.
-- `zero` is an explicit zero level where the display had an inline zero in a premise. In
-  leq-split, `p_i` is the explicit `param i` and `w = succ p_i`; `u0,v0` are substitutions by
-  `zero` and `u1,v1` by `w`. Fixed numeric zero offsets are literals, not store references.
+  expression nodes `sort u`, `sort v`, `sort l`. `imax_uv` is `LIMaxS(u, v)`, the kernel's
+  `mk_imax`, in check/infer-pi. All are ids, not descriptions to be matched by content search.
+- `zero` is an explicit zero level where the display had an inline zero in a premise. Fixed
+  numeric zero offsets are literals, not store references.
 - `tail` is the discarded snoc entry in get-prev/lget-prev. In abs-hit/abs-keep, the source is
   `e = fvar(fv_level,A)`; abs-hit's result is `e_prime = bvar(k+j)`. In red-delta the unnamed
   constant type is `t`. Axioms have no value field in the admission rule schema.
@@ -3011,7 +3052,7 @@ Named intermediate objects have these precise meanings:
 All abbreviated families are expanded as follows; each resulting rule is listed separately:
 
 - `lget-last`/`lget-prev` are get-last/get-prev over level arrays; their entry fields are levels.
-- `lsub-imax` is lsub-max with both input/output nodes imax. `linstl-*` is the unambiguous
+- `linstl-*` is the unambiguous
   spelling for level instantiation (the paper's `linst-param` is `linstl-param`), distinct from
   expression `linst-*`. linstl-zero preserves zero; linstl-param looks up `LGet(us,i)=u`;
   linstl-succ/max/imax recurse over the corresponding children and rebuild the same constructor;
@@ -3055,12 +3096,6 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `ind-member-snoc` | E: `entry`; EA: `block, p`; N: `bit, inner`; C: `c, t` | `Member(c,block)=bit` | — |
 | `lget-last` | LA: `a, p`; L: `e`; N: `i` | `LGet(a,i)=e` | — |
 | `lget-prev` | LA: `a, p`; L: `e, tail`; N: `i` | `LGet(a,i)=e` | — |
-| `lsub-param-hit` | L: `l, w`; N: `i` | `LSubst(l,i,w)=w` | — |
-| `lsub-param-miss` | L: `l, w`; N: `i, j` | `LSubst(l,i,w)=l` | — |
-| `lsub-zero` | L: `l, w`; N: `i` | `LSubst(l,i,w)=l` | — |
-| `lsub-succ` | L: `l, w, a, a_prime, l_prime`; N: `i` | `LSubst(l,i,w)=l_prime` | — |
-| `lsub-max` | L: `l, w, a, b, a_prime, b_prime, l_prime`; N: `i` | `LSubst(l,i,w)=l_prime` | — |
-| `lsub-imax` | L: `l, w, a, b, a_prime, b_prime, l_prime`; N: `i` | `LSubst(l,i,w)=l_prime` | — |
 | `linstl-skip` | L: `l`; LA: `us` | `LInstL(l,us)=l` | — |
 | `linstl-param` | L: `l, u`; LA: `us`; N: `i` | `LInstL(l,us)=u` | — |
 | `linstl-zero` | L: `l`; LA: `us` | `LInstL(l,us)=l` | — |
@@ -3101,13 +3136,33 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `lmax-absorb-r` | L: `a, b, x, y` | `LMaxS(a,b)=b` | — |
 | `lmax-absorb-l` | L: `a, b, x, y` | `LMaxS(a,b)=a` | — |
 | `lmax-offset` | L: `a, b, out, base`; N: `ka, kb` | `LMaxS(a,b)=out` | — |
-| `lmax-plain` | L: `a, b, out` | `LMaxS(a,b)=out` | — |
+| `lmax-plain` | L: `a, b, out, base_a, base_b`; N: `ka, kb, d_base, d_al, d_ar, d_bl, d_br` | `LMaxS(a,b)=out` | — |
 | `limax-pos` | L: `a, b, out` | `LIMaxS(a,b)=out` | — |
 | `limax-zero-r` | L: `a, b` | `LIMaxS(a,b)=b` | — |
 | `limax-zero-l` | L: `a, b` | `LIMaxS(a,b)=b` | — |
 | `limax-one-l` | L: `a, b, z` | `LIMaxS(a,b)=b` | — |
 | `limax-same` | L: `a` | `LIMaxS(a,a)=a` | — |
-| `limax-plain` | L: `a, b, out` | `LIMaxS(a,b)=out` | — |
+| `limax-plain` | L: `a, b, out`; N: `d` | `LIMaxS(a,b)=out` | — |
+| `llt-offset` | L: `a, b, base`; N: `ka, kb` | `LLt(a,b)` | — |
+| `llt-zero` | L: `a, b, x, y`; N: `ka, kb` | `LLt(a,b)` | — |
+| `llt-max` | L: `a, b, x, y`; N: `ka, kb` | `LLt(a,b)` | — |
+| `llt-imax` | L: `a, b, x, y`; N: `ka, kb` | `LLt(a,b)` | — |
+| `llt-param` | L: `a, b, x, y`; N: `ka, kb, i, j` | `LLt(a,b)` | — |
+| `llt-lhs` | L: `a, b, x, y, p, q, p_prime, q_prime`; N: `ka, kb` | `LLt(a,b)` | — |
+| `llt-rhs` | L: `a, b, x, y, p, q, q_prime`; N: `ka, kb` | `LLt(a,b)` | — |
+| `lflat-leaf` | L: `t` | `LFlat(t,t)` | — |
+| `lflat-l` | L: `m, a, b, t` | `LFlat(m,t)` | — |
+| `lflat-r` | L: `m, a, b, t` | `LFlat(m,t)` | — |
+| `lnorm-atom` | L: `l, r`; N: `k` | `LNorm(l)=l` | — |
+| `lnorm-imax` | L: `l, r, a, b, a_prime, b_prime, m, base, n`; N: `k, km` | `LNorm(l)=n` | — |
+| `lnorm-max` | L: `l, r, n, first`; LA: `args`; N: `k, maxoff` | `LNorm(l)=n` | — |
+| `lnorm-arg` | L: `r, t, nt, x` | `LArg(r,x)` | — |
+| `lnlist-one` | L: `r, x, base, out`; LA: `args, nil`; N: `k, kx` | `LNList(r,k,args)=(out,x,kx)` | — |
+| `lnlist-snoc` | L: `r, x, base, xs, y, base_y, o, out`; LA: `args, p`; N: `k, kx, ky, m, maxoff` | `LNList(r,k,args)=(out,x,maxoff)` | — |
+| `ldom-max` | L: `m, a, b`; LA: `args` | `LDom(m,args)` | — |
+| `ldom-leaf` | L: `t, nt`; LA: `args` | `LDom(t,args)` | — |
+| `ldomn-max` | L: `m, a, b`; LA: `args` | `LDomN(m,args)` | — |
+| `ldomn-leaf` | L: `a, x, base_a, base_x`; LA: `args`; N: `i, ka, kx` | `LDomN(a,args)` | — |
 | `inst-skip` | E: `e`; EA: `s`; N: `k` | `Inst(e,s,k)=e` | — |
 | `inst-var` | E: `e, x`; EA: `s`; N: `k, i` | `Inst(e,s,k)=x` | — |
 | `abs-skip` | E: `e`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e` | — |
@@ -3144,21 +3199,16 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `lp-max-l` | L: `l, a, b` | `LPos(l)` | — |
 | `lp-max-r` | L: `l, a, b` | `LPos(l)` | — |
 | `lp-imax` | L: `l, a, b` | `LPos(l)` | — |
-| `leq-split` | L: `u, v, zero, p_i, w, u0, v0, u1, v1`; N: `ku, kv, i` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u0,ku,v0,kv)`; 1: `LvlLeq(u1,ku,v1,kv)` |
-| `leq-zero` | L: `u, v`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | — |
-| `leq-param` | L: `u, v`; N: `ku, kv, i` | `LvlLeq(u,ku,v,kv)` @r | — |
-| `leq-succ-l` | L: `u, v, a`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(a,ku+1,v,kv)` |
-| `leq-succ-r` | L: `u, v, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,b,kv+1)` |
-| `leq-max-l` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(a,ku,v,kv)`; 1: `LvlLeq(b,ku,v,kv)` |
-| `leq-max-r1` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,a,kv)` |
-| `leq-max-r2` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,b,kv)` |
-| `leq-imax-l0` | L: `u, v, a, b, zero`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(zero,ku,v,kv)` |
-| `leq-imax-l+` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(a,ku,v,kv)`; 1: `LvlLeq(b,ku,v,kv)` |
-| `leq-imax-r0` | L: `u, v, a, b, zero`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,zero,kv)` |
-| `leq-imax-r1` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,a,kv)` |
-| `leq-imax-r2` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,b,kv)` |
+| `geq-eq` | L: `u, v, n` | `LvlLeq(u,0,v,0)` @r | — |
+| `geq-zero` | L: `u, v, n2` | `LvlLeq(u,0,v,0)` @r | — |
+| `geq-max-r` | L: `u, v, n1, n2, a, b` | `LvlLeq(u,0,v,0)` @r | 0: `LvlLeq(a,0,n1,0)`; 1: `LvlLeq(b,0,n1,0)` |
+| `geq-max-l` | L: `u, v, n1, n2, a, b, c` | `LvlLeq(u,0,v,0)` @r | 0: `LvlLeq(n2,0,c,0)` |
+| `geq-imax-r` | L: `u, v, n1, n2, a, b` | `LvlLeq(u,0,v,0)` @r | 0: `LvlLeq(a,0,n1,0)`; 1: `LvlLeq(b,0,n1,0)` |
+| `geq-imax-l` | L: `u, v, n1, n2, a, b` | `LvlLeq(u,0,v,0)` @r | 0: `LvlLeq(n2,0,b,0)` |
+| `geq-offset` | L: `u, v, n1, n2, b1, b2`; N: `k1, k2` | `LvlLeq(u,0,v,0)` @r | — |
+| `geq-succ` | L: `u, v, n1, n2, b1, b2`; N: `k` | `LvlLeq(u,0,v,0)` @r | 0: `LvlLeq(b2,0,b1,0)` |
 | `lvleqa-nil` | LA: `us, vs` | `LvlEqA(us,vs)` @r | — |
-| `lvleqa-snoc` | LA: `us, vs, p, p_prime`; L: `u, v` | `LvlEqA(us,vs)` @r | 0: `LvlEqA(p,p_prime)`; 1: `LvlLeq(u,0,v,0)`; 2: `LvlLeq(v,0,u,0)` |
+| `lvleqa-snoc` | LA: `us, vs, p, p_prime`; L: `u, v, n` | `LvlEqA(us,vs)` @r | 0: `LvlEqA(p,p_prime)` |
 | `check-fvar` | E: `e, A`; N: `d` | `Check(e,A)` @r | — |
 | `check-string` | E: `e, T, t`; C: `c`; LA: `us` | `Check(e,T)` @r | 0: `ConstType(c)=(0,t)` |
 | `check-nat` | E: `e, T, t`; C: `c`; LA: `us` | `Check(e,T)` @r | 0: `ConstType(c)=(0,t)` |
@@ -3241,10 +3291,10 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `defeq-app` | E: `a, b, f, x, g, y` | `DefEq(a,b)` @r | 0: `DefEq(f,g)` ? (`f=g`); 1: `DefEq(x,y)` ? (`x=y`) |
 | `defeq-lam` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
 | `defeq-pi` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
-| `defeq-sort` | E: `a, b`; L: `u, v` | `DefEq(a,b)` @r | 0: `LvlLeq(u,0,v,0)`; 1: `LvlLeq(v,0,u,0)` |
+| `defeq-sort` | E: `a, b`; L: `u, v, n` | `DefEq(a,b)` @r | — |
 | `defeq-const` | E: `a, b`; C: `c`; LA: `us, vs` | `DefEq(a,b)` @r | 0: `LvlEqA(us,vs)` |
 | `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime`; EA: `args, nil`; N: `d` | `DefEq(a,f)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime)` ? (`A=A_prime`); 3: `DefEq(s_prime,y)` ? (`s_prime=y`) |
-| `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l, zero` | `DefEq(a,b)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `LvlLeq(l,0,zero,0)`; 4: `Infer(b,Q)`; 5: `DefEq(P,Q)` ? (`P=Q`) |
+| `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l` | `DefEq(a,b)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `Infer(b,Q)`; 4: `DefEq(P,Q)` ? (`P=Q`) |
 | `defeq-proj` | E: `a, b, x, y`; C: `c`; N: `i` | `DefEq(a,b)` @r | 0: `DefEq(x,y)` ? (`x=y`) |
 | `eta-fields-nil` | E: `a`; EA: `fields`; C: `c`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | — |
 | `eta-fields-snoc` | E: `a, proj, value`; EA: `fields, p`; C: `c`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | 0: `EtaFields(c,a,p,exact)`; 1: `DefEq(proj,value)` ? (`proj=value`) |
@@ -3254,7 +3304,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `defeq-unit` | E: `A, B, T, a, b, head`; EA: `params`; C: `c, k` | `DefEq(a,b)` @r | 0: `Infer(a,A)`; 1: `Red(A,T)` ? (`A=T`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, 0)`; 4: `Infer(b,B)`; 5: `DefEq(T,B)` ? (`T=B`) |
 | `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
 | `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
-| `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l, zero`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`); 4: `LvlLeq(l,0,zero,0)` |
+| `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
 | `adm-empty` | C: `c, r` | `Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)` @r | — |
 | `adm-opaque` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
 | `lam-prefix-nil` | E: `e, t` | `LamPrefix(t,e,0)=e` | — |
@@ -3295,8 +3345,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `adm-family-type` | E: `S, entry, sort`; EA: `block`; C: `c`; N: `i, last` | `FamilyType(block,c,last), ConstType(c,u,t)` @r | 0: `Check(t,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
 | `family-fields-nil` | L: `l`; EA: `block, domains, fields, result_indices` | `FamilyFields(block,fields,domains,result_indices,l)=1` @r | — |
 | `family-fields-prop` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, domains, fields, p, previous_domains, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,domains,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
-| `family-fields-snoc` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, domains, fields, p, previous_domains, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,domains,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `Leq(field_level,0,l,0)` |
-| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, result_level`; EA: `block, ctors, domains, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset`; AX: `ax` | `Admitted(c), Admitted(r)` @r | 0: `LvlLeq(result_level,0,l,0)` ? (`result_level=l`); 1: `LvlLeq(l,0,result_level,0)` ? (`result_level=l`); 2: `OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)`; 3: `Red(terminal,result_sort)` ? (`terminal=result_sort`) |
+| `family-fields-snoc` | EA: `block, p, fields, result_indices, domains, previous_domains`; E: `x, A, S, sort`; L: `l, field_level`; N: `visible, erasable, prefix_erasable` | `FamilyFields(block,fields,domains,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `LvlLeq(field_level,0,l,0)` |
+| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, n, result_level`; EA: `block, ctors, domains, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset`; AX: `ax` | `Admitted(c), Admitted(r)` @r | 0: `OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)`; 1: `Red(terminal,result_sort)` ? (`terminal=result_sort`) |
 | `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, domains, fields, full_domains, full_fields, full_result_indices, hyps, minor_binders, minors, motives, param_domains, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, i, is_rec, j, large, nidx, offset`; AX: `ax` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,domains,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,full_fields,full_domains,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=is_rec` |
 | `contains-nil` | E: `x`; EA: `xs` | `Contains(xs,x)=0` | — |
 | `contains-snoc` | E: `tail, x`; EA: `p, xs`; N: `bit, inner` | `Contains(xs,x)=bit` | — |

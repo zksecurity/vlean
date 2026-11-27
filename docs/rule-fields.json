@@ -58,86 +58,6 @@
       "premises": []
     },
     {
-      "rule": "lsub-param-hit",
-      "fields": {
-        "l": "level",
-        "w": "level",
-        "i": "natural"
-      },
-      "ranked": false,
-      "conclusion": "LSubst(l,i,w)=w",
-      "premises": []
-    },
-    {
-      "rule": "lsub-param-miss",
-      "fields": {
-        "l": "level",
-        "w": "level",
-        "i": "natural",
-        "j": "natural"
-      },
-      "ranked": false,
-      "conclusion": "LSubst(l,i,w)=l",
-      "premises": []
-    },
-    {
-      "rule": "lsub-zero",
-      "fields": {
-        "l": "level",
-        "w": "level",
-        "i": "natural"
-      },
-      "ranked": false,
-      "conclusion": "LSubst(l,i,w)=l",
-      "premises": []
-    },
-    {
-      "rule": "lsub-succ",
-      "fields": {
-        "l": "level",
-        "w": "level",
-        "a": "level",
-        "a_prime": "level",
-        "l_prime": "level",
-        "i": "natural"
-      },
-      "ranked": false,
-      "conclusion": "LSubst(l,i,w)=l_prime",
-      "premises": []
-    },
-    {
-      "rule": "lsub-max",
-      "fields": {
-        "l": "level",
-        "w": "level",
-        "a": "level",
-        "b": "level",
-        "a_prime": "level",
-        "b_prime": "level",
-        "l_prime": "level",
-        "i": "natural"
-      },
-      "ranked": false,
-      "conclusion": "LSubst(l,i,w)=l_prime",
-      "premises": []
-    },
-    {
-      "rule": "lsub-imax",
-      "fields": {
-        "l": "level",
-        "w": "level",
-        "a": "level",
-        "b": "level",
-        "a_prime": "level",
-        "b_prime": "level",
-        "l_prime": "level",
-        "i": "natural"
-      },
-      "ranked": false,
-      "conclusion": "LSubst(l,i,w)=l_prime",
-      "premises": []
-    },
-    {
       "rule": "linstl-skip",
       "fields": {
         "l": "level",
@@ -665,7 +585,16 @@
       "fields": {
         "a": "level",
         "b": "level",
-        "out": "level"
+        "out": "level",
+        "base_a": "level",
+        "base_b": "level",
+        "ka": "natural",
+        "kb": "natural",
+        "d_base": "natural",
+        "d_al": "natural",
+        "d_ar": "natural",
+        "d_bl": "natural",
+        "d_br": "natural"
       },
       "ranked": false,
       "conclusion": "LMaxS(a,b)=out",
@@ -727,10 +656,297 @@
       "fields": {
         "a": "level",
         "b": "level",
-        "out": "level"
+        "out": "level",
+        "d": "natural"
       },
       "ranked": false,
       "conclusion": "LIMaxS(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "llt-offset",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "base": "level",
+        "ka": "natural",
+        "kb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LLt(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "llt-zero",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level",
+        "ka": "natural",
+        "kb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LLt(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "llt-max",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level",
+        "ka": "natural",
+        "kb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LLt(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "llt-imax",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level",
+        "ka": "natural",
+        "kb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LLt(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "llt-param",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level",
+        "ka": "natural",
+        "kb": "natural",
+        "i": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LLt(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "llt-lhs",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level",
+        "ka": "natural",
+        "kb": "natural",
+        "p": "level",
+        "q": "level",
+        "p_prime": "level",
+        "q_prime": "level"
+      },
+      "ranked": false,
+      "conclusion": "LLt(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "llt-rhs",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level",
+        "ka": "natural",
+        "kb": "natural",
+        "p": "level",
+        "q": "level",
+        "q_prime": "level"
+      },
+      "ranked": false,
+      "conclusion": "LLt(a,b)",
+      "premises": []
+    },
+    {
+      "rule": "lflat-leaf",
+      "fields": {
+        "t": "level"
+      },
+      "ranked": false,
+      "conclusion": "LFlat(t,t)",
+      "premises": []
+    },
+    {
+      "rule": "lflat-l",
+      "fields": {
+        "m": "level",
+        "a": "level",
+        "b": "level",
+        "t": "level"
+      },
+      "ranked": false,
+      "conclusion": "LFlat(m,t)",
+      "premises": []
+    },
+    {
+      "rule": "lflat-r",
+      "fields": {
+        "m": "level",
+        "a": "level",
+        "b": "level",
+        "t": "level"
+      },
+      "ranked": false,
+      "conclusion": "LFlat(m,t)",
+      "premises": []
+    },
+    {
+      "rule": "lnorm-atom",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LNorm(l)=l",
+      "premises": []
+    },
+    {
+      "rule": "lnorm-imax",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "a": "level",
+        "b": "level",
+        "a_prime": "level",
+        "b_prime": "level",
+        "m": "level",
+        "base": "level",
+        "n": "level",
+        "k": "natural",
+        "km": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LNorm(l)=n",
+      "premises": []
+    },
+    {
+      "rule": "lnorm-max",
+      "fields": {
+        "l": "level",
+        "r": "level",
+        "n": "level",
+        "first": "level",
+        "args": "level_array",
+        "k": "natural",
+        "maxoff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LNorm(l)=n",
+      "premises": []
+    },
+    {
+      "rule": "lnorm-arg",
+      "fields": {
+        "r": "level",
+        "t": "level",
+        "nt": "level",
+        "x": "level"
+      },
+      "ranked": false,
+      "conclusion": "LArg(r,x)",
+      "premises": []
+    },
+    {
+      "rule": "lnlist-one",
+      "fields": {
+        "r": "level",
+        "x": "level",
+        "base": "level",
+        "out": "level",
+        "args": "level_array",
+        "nil": "level_array",
+        "k": "natural",
+        "kx": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LNList(r,k,args)=(out,x,kx)",
+      "premises": []
+    },
+    {
+      "rule": "lnlist-snoc",
+      "fields": {
+        "r": "level",
+        "x": "level",
+        "base": "level",
+        "xs": "level",
+        "y": "level",
+        "base_y": "level",
+        "o": "level",
+        "out": "level",
+        "args": "level_array",
+        "p": "level_array",
+        "k": "natural",
+        "kx": "natural",
+        "ky": "natural",
+        "m": "natural",
+        "maxoff": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LNList(r,k,args)=(out,x,maxoff)",
+      "premises": []
+    },
+    {
+      "rule": "ldom-max",
+      "fields": {
+        "m": "level",
+        "a": "level",
+        "b": "level",
+        "args": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LDom(m,args)",
+      "premises": []
+    },
+    {
+      "rule": "ldom-leaf",
+      "fields": {
+        "t": "level",
+        "nt": "level",
+        "args": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LDom(t,args)",
+      "premises": []
+    },
+    {
+      "rule": "ldomn-max",
+      "fields": {
+        "m": "level",
+        "a": "level",
+        "b": "level",
+        "args": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LDomN(m,args)",
+      "premises": []
+    },
+    {
+      "rule": "ldomn-leaf",
+      "fields": {
+        "a": "level",
+        "x": "level",
+        "base_a": "level",
+        "base_x": "level",
+        "args": "level_array",
+        "i": "natural",
+        "ka": "natural",
+        "kx": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LDomN(a,args)",
       "premises": []
     },
     {
@@ -1097,253 +1313,144 @@
       "premises": []
     },
     {
-      "rule": "leq-split",
+      "rule": "geq-eq",
       "fields": {
         "u": "level",
         "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "zero": "level",
-        "p_i": "level",
-        "w": "level",
-        "u0": "level",
-        "v0": "level",
-        "u1": "level",
-        "v1": "level",
-        "i": "natural"
+        "n": "level"
       },
       "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
-      "premises": [
-        {
-          "fact": "LvlLeq(u0,ku,v0,kv)",
-          "optional_equal": null
-        },
-        {
-          "fact": "LvlLeq(u1,ku,v1,kv)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "leq-zero",
-      "fields": {
-        "u": "level",
-        "v": "level",
-        "ku": "natural",
-        "kv": "natural"
-      },
-      "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "conclusion": "LvlLeq(u,0,v,0)",
       "premises": []
     },
     {
-      "rule": "leq-param",
+      "rule": "geq-zero",
       "fields": {
         "u": "level",
         "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "i": "natural"
+        "n2": "level"
       },
       "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "conclusion": "LvlLeq(u,0,v,0)",
       "premises": []
     },
     {
-      "rule": "leq-succ-l",
+      "rule": "geq-max-r",
       "fields": {
         "u": "level",
         "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "a": "level"
-      },
-      "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
-      "premises": [
-        {
-          "fact": "LvlLeq(a,ku+1,v,kv)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "leq-succ-r",
-      "fields": {
-        "u": "level",
-        "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "b": "level"
-      },
-      "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
-      "premises": [
-        {
-          "fact": "LvlLeq(u,ku,b,kv+1)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "leq-max-l",
-      "fields": {
-        "u": "level",
-        "v": "level",
-        "ku": "natural",
-        "kv": "natural",
+        "n1": "level",
+        "n2": "level",
         "a": "level",
         "b": "level"
       },
       "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "conclusion": "LvlLeq(u,0,v,0)",
       "premises": [
         {
-          "fact": "LvlLeq(a,ku,v,kv)",
+          "fact": "LvlLeq(a,0,n1,0)",
           "optional_equal": null
         },
         {
-          "fact": "LvlLeq(b,ku,v,kv)",
+          "fact": "LvlLeq(b,0,n1,0)",
           "optional_equal": null
         }
       ]
     },
     {
-      "rule": "leq-max-r1",
+      "rule": "geq-max-l",
       "fields": {
         "u": "level",
         "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "a": "level",
-        "b": "level"
-      },
-      "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
-      "premises": [
-        {
-          "fact": "LvlLeq(u,ku,a,kv)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "leq-max-r2",
-      "fields": {
-        "u": "level",
-        "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "a": "level",
-        "b": "level"
-      },
-      "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
-      "premises": [
-        {
-          "fact": "LvlLeq(u,ku,b,kv)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "leq-imax-l0",
-      "fields": {
-        "u": "level",
-        "v": "level",
-        "ku": "natural",
-        "kv": "natural",
+        "n1": "level",
+        "n2": "level",
         "a": "level",
         "b": "level",
-        "zero": "level"
+        "c": "level"
       },
       "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "conclusion": "LvlLeq(u,0,v,0)",
       "premises": [
         {
-          "fact": "LvlLeq(zero,ku,v,kv)",
+          "fact": "LvlLeq(n2,0,c,0)",
           "optional_equal": null
         }
       ]
     },
     {
-      "rule": "leq-imax-l+",
+      "rule": "geq-imax-r",
       "fields": {
         "u": "level",
         "v": "level",
-        "ku": "natural",
-        "kv": "natural",
+        "n1": "level",
+        "n2": "level",
         "a": "level",
         "b": "level"
       },
       "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "conclusion": "LvlLeq(u,0,v,0)",
       "premises": [
         {
-          "fact": "LvlLeq(a,ku,v,kv)",
+          "fact": "LvlLeq(a,0,n1,0)",
           "optional_equal": null
         },
         {
-          "fact": "LvlLeq(b,ku,v,kv)",
+          "fact": "LvlLeq(b,0,n1,0)",
           "optional_equal": null
         }
       ]
     },
     {
-      "rule": "leq-imax-r0",
+      "rule": "geq-imax-l",
       "fields": {
         "u": "level",
         "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "a": "level",
-        "b": "level",
-        "zero": "level"
-      },
-      "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
-      "premises": [
-        {
-          "fact": "LvlLeq(u,ku,zero,kv)",
-          "optional_equal": null
-        }
-      ]
-    },
-    {
-      "rule": "leq-imax-r1",
-      "fields": {
-        "u": "level",
-        "v": "level",
-        "ku": "natural",
-        "kv": "natural",
+        "n1": "level",
+        "n2": "level",
         "a": "level",
         "b": "level"
       },
       "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "conclusion": "LvlLeq(u,0,v,0)",
       "premises": [
         {
-          "fact": "LvlLeq(u,ku,a,kv)",
+          "fact": "LvlLeq(n2,0,b,0)",
           "optional_equal": null
         }
       ]
     },
     {
-      "rule": "leq-imax-r2",
+      "rule": "geq-offset",
       "fields": {
         "u": "level",
         "v": "level",
-        "ku": "natural",
-        "kv": "natural",
-        "a": "level",
-        "b": "level"
+        "n1": "level",
+        "n2": "level",
+        "b1": "level",
+        "b2": "level",
+        "k1": "natural",
+        "k2": "natural"
       },
       "ranked": true,
-      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "conclusion": "LvlLeq(u,0,v,0)",
+      "premises": []
+    },
+    {
+      "rule": "geq-succ",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "n1": "level",
+        "n2": "level",
+        "b1": "level",
+        "b2": "level",
+        "k": "natural"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,0,v,0)",
       "premises": [
         {
-          "fact": "LvlLeq(u,ku,b,kv)",
+          "fact": "LvlLeq(b2,0,b1,0)",
           "optional_equal": null
         }
       ]
@@ -1366,21 +1473,14 @@
         "p": "level_array",
         "p_prime": "level_array",
         "u": "level",
-        "v": "level"
+        "v": "level",
+        "n": "level"
       },
       "ranked": true,
       "conclusion": "LvlEqA(us,vs)",
       "premises": [
         {
           "fact": "LvlEqA(p,p_prime)",
-          "optional_equal": null
-        },
-        {
-          "fact": "LvlLeq(u,0,v,0)",
-          "optional_equal": null
-        },
-        {
-          "fact": "LvlLeq(v,0,u,0)",
           "optional_equal": null
         }
       ]
@@ -3826,20 +3926,12 @@
         "a": "expression",
         "b": "expression",
         "u": "level",
-        "v": "level"
+        "v": "level",
+        "n": "level"
       },
       "ranked": true,
       "conclusion": "DefEq(a,b)",
-      "premises": [
-        {
-          "fact": "LvlLeq(u,0,v,0)",
-          "optional_equal": null
-        },
-        {
-          "fact": "LvlLeq(v,0,u,0)",
-          "optional_equal": null
-        }
-      ]
+      "premises": []
     },
     {
       "rule": "defeq-const",
@@ -3916,8 +4008,7 @@
         "S": "expression",
         "sort_l": "expression",
         "Q": "expression",
-        "l": "level",
-        "zero": "level"
+        "l": "level"
       },
       "ranked": true,
       "conclusion": "DefEq(a,b)",
@@ -3936,10 +4027,6 @@
             "S",
             "sort_l"
           ]
-        },
-        {
-          "fact": "LvlLeq(l,0,zero,0)",
-          "optional_equal": null
         },
         {
           "fact": "Infer(b,Q)",
@@ -4259,8 +4346,7 @@
         "l": "level",
         "ax": "axiom_set",
         "v": "expression",
-        "V": "expression",
-        "zero": "level"
+        "V": "expression"
       },
       "ranked": true,
       "conclusion": "Admitted(c)",
@@ -4286,10 +4372,6 @@
             "V",
             "t"
           ]
-        },
-        {
-          "fact": "LvlLeq(l,0,zero,0)",
-          "optional_equal": null
         }
       ]
     },
@@ -6746,7 +6828,7 @@
           ]
         },
         {
-          "fact": "Leq(field_level,0,l,0)",
+          "fact": "LvlLeq(field_level,0,l,0)",
           "optional_equal": null
         }
       ]
@@ -6796,25 +6878,12 @@
         "offset": "natural",
         "shared_params": "expression_array",
         "terminal": "expression",
-        "domains": "expression_array"
+        "domains": "expression_array",
+        "n": "level"
       },
       "ranked": true,
       "conclusion": "Admitted(c), Admitted(r)",
       "premises": [
-        {
-          "fact": "LvlLeq(result_level,0,l,0)",
-          "optional_equal": [
-            "result_level",
-            "l"
-          ]
-        },
-        {
-          "fact": "LvlLeq(l,0,result_level,0)",
-          "optional_equal": [
-            "result_level",
-            "l"
-          ]
-        },
         {
           "fact": "OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)",
           "optional_equal": null

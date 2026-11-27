@@ -204,8 +204,8 @@ The semantic consequences follow from the catalog argument. In any supported
 well-formed telescope at a symbolic parameter count, Check gives typing, Infer
 gives typing conditional on a typed subject, Red preserves the type and gives
 conversion on a typed subject, and DefEq on typed subjects gives equality at
-one common type. LvlLeq gives its offset inequality at every numeric
-assignment. Check, Infer and Red preserve transitive structural support even
+one common type. LvlLeq gives the kernel's `is_geq`, which implies the
+inequality at every numeric assignment. Check, Infer and Red preserve transitive structural support even
 when a typing antecedent fails. The same derivations have these consequences
 in well-formed extensions preserving the checking closure. A judgment import
 assumes the derivation and supplies its exact conclusion as a premise.
@@ -1014,8 +1014,8 @@ ordered by identifier, so they need no rank.
 |---|---|
 | `Inst(e, sigma, k) = e'` | sigma is an array of n expressions, each with `lbr` zero. Bound variable k + j becomes `sigma[j]` for j below n. k grows by one under each binder. There is no rule for a bound variable at k + n or above, so a fact exists only when `lbr(e)` is at most k + n, and no index is ever lowered. |
 | `Abs(e, sigma, d, k) = e'` | the opposite direction. sigma is an array of n free-variable nodes with fv-levels d + n - 1 down to d (innermost binder first). The node `sigma[j]`, matched by identifier, becomes bound variable k + j. k grows by one under each binder. Every other node is unchanged. The caller must check that `fvb(e')` is at most d. |
-| `LInst(e, ls) = e'` | replace universe parameter i by `ls[i]` in every level inside e, without normalising. Defined when `lpb(e)` is at most the length of ls. A companion fact does the same on a single level. |
-| `LInstS(e, ls) = e'` | the same substitution as Lean's `instantiate_lparams` performs it: a `max` or `imax` node whose children changed is rebuilt through one rule per simplification of the kernel's `mk_max` or `mk_imax`, each a semantic identity (`docs/rules.md` section 3.10). Used only by nested specialization. |
+| `LInst(e, ls) = e'` | replace universe parameter i by `ls[i]` in every level inside e, without normalising. Defined when `lpb(e)` is at most the length of ls. A companion fact does the same on a single level. Used only to rename an inductive's parameters into its recursor's scope, where the kernel does not instantiate. |
+| `LInstS(e, ls) = e'` | the substitution as Lean's `instantiate_lparams` performs it with argument levels that share no object with the constant: every `max` or `imax` node that mentions a parameter is rebuilt by exactly the kernel's `mk_max` or `mk_imax` (`docs/rules.md` section 3.10). Used for constant types, definition values, recursor rules, projections and nested specialization. |
 | `Spine(e) = (head, args)` | e is `head` applied to the entries of the array `args` in order, and `head` is not an application. Used in both directions. |
 | `OpenTele` | a relation that opens a Pi telescope prefix against an array of fresh or shared locals, relative to an inductive block (rule catalog section 3.9). Closing is `ClosePi` and `CloseLam`. |
 | `Occurs(e, block) = bit` | 1 if a constant node for one of the block's inductive slots occurs in e, otherwise 0. A total function: both values are certified. |
@@ -1033,9 +1033,10 @@ cached flags the C++ kernel uses for the same purpose.
 | `Infer(e, T)` | if e is well-typed, T is its type. Arguments are not re-checked. Mirrors the kernel's infer-only mode. |
 | `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. Head reduction and pinned primitive computation produce this judgment. A primitive rule may certify its operands by definitional equality, as for `Nat.ble`. |
 | `DefEq(a, b)` | if a and b are well-typed, they are definitionally equal |
-| `LvlLeq(u, v)` | u is at most v under every assignment of universe parameters |
+| `LvlLeq(u, v)` | the kernel's `is_geq(v, u)` on normal forms, with universe parameters ordered by position (`docs/rules.md` section 5); it implies that u is at most v under every assignment |
 
-Level equality is `LvlLeq` in both directions.
+Level equality is the kernel's `is_equivalent`: equal normal forms, the structural relation
+`LNorm` of `docs/rules.md` section 5.
 
 Five properties of this set matter.
 
@@ -1107,7 +1108,7 @@ check-lam
 check-const
   e = const c ls                                             c is a slot
   ConstType(c) = (n, t) @q        q < r        length(ls) = n        constant fact, section 8.8
-  LInst(t, ls) = T
+  LInstS(t, ls) = T
   -----------------------------------------------
   Check(e, T) @r
 
@@ -3473,15 +3474,13 @@ decimal digits. A constructor named `I.rec_k` conflicts only when the block publ
 auxiliary recursor.
 
 **Universe spelling.** Specialization instantiates the container's universes with the
-simplifying instantiation `LInstS` of `docs/rules.md` section 3.10: one rule per simplification
-of Lean's `mk_max` and `mk_imax`, each a semantic identity, so the specialized universes of any
-certificate are equivalent to the pure substitution. The honest recorder records the branches
-the port takes and so reproduces the kernel's spelling; a prover may choose another equivalent
-spelling, which yields a distinct recursor info at the same address. Every core binds the
-address, info, and axiom set. The port recognizes unchanged universe children (`update_max`) by
-hash-consed identifier, while the pinned kernel uses pointer identity; where the two differ, the
-recorder would emit a spelling that is valid but differs from Lean's, with a different info hash.
-The pinned `Init` and `Std` scans showed no such case.
+instantiation `LInstS` of `docs/rules.md` section 3.10, which is exactly Lean's
+`instantiate_lparams` with freshly allocated argument levels: every `max` or `imax` node that
+mentions a parameter is rebuilt by the kernel's `mk_max` or `mk_imax`, one rule per branch with
+evidence that no earlier branch applies. The kernel keeps a node whose instantiated children are
+pointer-identical to the old ones (`update_max`); arguments that share objects with the
+container are not modelled, so where Lean's run shared them its spelling, and the info hash,
+would differ from K's.
 
 No honest fixture reaches `linsts-proj`, `nested-expand-proj`, and `nested-restore-proj`
 (elaborated constructor types contain no primitive projection, and neither do the kernel's
@@ -3885,14 +3884,14 @@ others are drafting choices and can be revisited without that care.
 | 29 | Tree hashing | vlean's own Merkle path AIR on the recursion circuit's Poseidon2 bus instead of OpenVM's sub-AIRs | Draft |
 | 32 | Literals in addresses | Nat as base-2^24 digits; String as Unicode scalar values | User |
 | 33 | Block-member infos | Only fields the kernel reads when checking dependents; Lean's informational fields (`isReflexive`, `numNested`, `cidx`, `all`) are not hashed | User |
-| 35 | Level order certificates | Case split on a universe parameter (zero / successor), then decomposition with offsets; positive `LZero`/`LPos` facts resolve `imax` (`docs/rules.md` section 5) | User |
+| 35 | Level order certificates | The kernel's comparison: normal forms (`normalize`) checked by order, membership and domination rows, and `is_geq` one rule per branch; parameters ordered by position (`docs/rules.md` section 5) | Draft |
 | 36 | Arrays | Snoc cells in a store (prefix sharing); entry lookup by a memoised walk from the end | User |
 | 38 | Nested inductive types | Supported, with the encoding of row 52. They cannot be dropped: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses | User |
 | 48 | Admission intervals | Reserve a disjoint rank interval for each staged inductive block. Its ordered type array identifies the interval. Provisional type facts require completion by the same block, and other admissions use point intervals (section 8.9) | Draft |
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). With one AIR per rule K had 313 AIRs, above the recursion verifier's limit of 256 | User |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 in `rust-toolchain.toml` and the workspace `rust-version`; the dependency pins declare older minimum versions and build unchanged (Appendix D) | User |
-| 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules | Draft |
-| 52 | Nested block encoding | The block address is that of `docs/hashing.md` section 5.2 over the original types and constructor specs only; members are the original types, constructors and recursors, and the auxiliary recursors continue the recursor index after the types (`docs/hashing.md` section 8). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.9). Left open by the user ("leave it open, but assume for now it's fine"): a root built on it is provisional until the user confirms | Draft; left open by the user |
+| 51 | Universe instantiation | One local rule per `mk_max`/`mk_imax` branch, with evidence that no earlier branch applies, so the result is the kernel's (`docs/rules.md` section 3.10) | Draft |
+| 52 | Nested block encoding | The block address is that of `docs/hashing.md` section 5.2 over the original types and constructor specs only; members are the original types, constructors and recursors, and the auxiliary recursors continue the recursor index after the types (`docs/hashing.md` section 8). Universe spellings in a specialized container are the kernel's (`docs/rules.md` section 3.10). Left open by the user ("leave it open, but assume for now it's fine"): a root built on it is provisional until the user confirms | Draft; left open by the user |
 | 53 | Certificate version | Certificates carry no version; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User |
 | 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged, not that a derivation be unique, so the circuit does not reject duplicate rows or duplicate admission chains. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User |
 | 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations | User |

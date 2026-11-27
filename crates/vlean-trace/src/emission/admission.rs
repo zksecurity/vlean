@@ -254,9 +254,11 @@ impl Recording {
             self.optional_eq(tc, vt, c.ty, 3, &mut ps)?;
             fields.extend([("v", v as u64), ("V", vt as u64)]);
         }
-        if kind == SlotKind::Theorem {
-            ps.push((4, self.level_leq(tc, l, 0, 0, 0)?));
-            fields.push(("zero", 0));
+        // `add_theorem` requires `is_prop(type)`: the level `normalizes_to_zero`.
+        if kind == SlotKind::Theorem && !tc.normalizes_to_zero(l) {
+            return Err(KernelError::operational(
+                "theorem type is not a proposition".into(),
+            ));
         }
         // Previous admission is an ordering bound, not a fabricated rule premise.
         let rank = self.push_with_floor(name, &fields, &ps, true, self.last_admission_rank)?;

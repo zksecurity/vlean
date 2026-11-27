@@ -479,7 +479,7 @@ impl Member<'_> {
         let chain = self.hash(header, addr);
         let item = self.hash(chain, ty);
         self.need(Bus::RecItem, [r, self.inputs["j"]].into_iter().chain(item));
-        self.need(Bus::LInst, self.names(["rhs", "us", "rhs_shifted"]));
+        self.need(Bus::LInstS, self.names(["rhs", "us", "rhs_shifted"]));
         for names in [
             ["rhs_shifted", "prefix", "prefix_app"],
             ["prefix_app", "fields", "field_app"],

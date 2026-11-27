@@ -261,9 +261,9 @@ fn rejects_missing_structural_provider() {
     assert_eq!(ty, n(typing, "T"));
     let len = cert.rules.len();
     cert.rules
-        .retain(|row| !(row.rule == "linst-skip" && n(row, "e") == ty && n(row, "us") == args));
+        .retain(|row| !(row.rule == "linsts-skip" && n(row, "e") == ty && n(row, "us") == args));
     assert!(cert.rules.len() < len);
-    reject(&cert, "missing structural premise LInst");
+    reject(&cert, "missing structural premise LInstS");
 }
 
 #[test]

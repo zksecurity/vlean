@@ -64,7 +64,8 @@ pub enum Check {
     ForgeIndexOccurrence,
     /// Write `IndApp` with parameters, universes or index count other than the block's.
     ForgeApplication,
-    /// Cite rank 1 as the premise of a false universe inequality.
+    /// Cite rank 1 as the premise of a false universe inequality, and give one side's normal
+    /// form as the common normal form of two inequivalent universes.
     ForgeLevelLeq,
     /// Cite rank 1 as the premise of a false definitional equality of binder domains.
     ForgeDefEq,

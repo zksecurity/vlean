@@ -236,16 +236,10 @@ mod tests {
         assert!(r.rules().is_empty());
         r.set_row_limit(None);
         let mut env = crate::env::Env::default();
-        let one = env.store.levels.one();
         let param = env.store.levels.param(42);
-        let mut tc = checker(&mut env);
-        let overflow = r
-            .alternative(|r| r.level_leq(&mut tc, one, u64::MAX, 0, 0))
-            .unwrap_err();
-        assert_eq!(overflow.0, "level offset overflow");
-        let scope = r
-            .alternative(|r| r.level_leq(&mut tc, param, 0, param, 0))
-            .unwrap_err();
+        let other = env.store.levels.param(43);
+        let tc = checker(&mut env);
+        let scope = r.alternative(|r| r.llt(&tc, param, other)).unwrap_err();
         assert_eq!(scope.0, "undeclared universe parameter");
         assert!(!r.row_limit_hit());
         let mut next = false;

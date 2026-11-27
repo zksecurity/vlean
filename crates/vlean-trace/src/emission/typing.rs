@@ -68,7 +68,7 @@ impl Recording {
                         "undeclared universe parameter".into(),
                     ));
                 }
-                let ty = self.instantiate_lparams(tc, info.ty, &info.lparams, &us)?;
+                let ty = self.instantiate_lparams_simplifying(tc, info.ty, &info.lparams, &us)?;
                 let us = self.level_array(&us);
                 fs.extend([
                     ("c", c as u64),
@@ -149,7 +149,8 @@ impl Recording {
                     let ExprNode::Sort(v) = tc.env.store.node(sort_v) else {
                         return Err(KernelError::operational("type expected".into()));
                     };
-                    let im = tc.env.store.levels.mk(LevelNode::IMax(u.unwrap(), v));
+                    // `infer_pi`: `mk_imax` of the domain and body sorts.
+                    let im = self.limaxs(tc, u.unwrap(), v)?;
                     let ty = tc.env.store.sort(im);
                     fs.extend([
                         ("S_prime", bt as u64),
@@ -291,7 +292,7 @@ impl Recording {
                 if us.len() != info.lparams.len() {
                     return Err(KernelError::operational("universe arity".into()));
                 }
-                let out = self.instantiate_lparams(tc, value, &info.lparams, &us)?;
+                let out = self.instantiate_lparams_simplifying(tc, value, &info.lparams, &us)?;
                 let us = self.level_array(&us);
                 let q = self.constant_fact_rank(&info)?;
                 let r = self.push_in_scope(

@@ -280,7 +280,11 @@ impl<'a> Admit<'a> {
             if first {
                 self.result_level = lvl;
                 self.is_not_zero = self.env.store.levels.is_not_zero(lvl);
-            } else if !self.env.store.levels.is_equivalent(lvl, self.result_level)
+            } else if !self
+                .env
+                .store
+                .levels
+                .is_equivalent(lvl, self.result_level, &self.lparams)
                 && !lenient::skip(Check::MutualUniverse)
             {
                 return err("mutually inductive types must live in the same universe");
@@ -335,7 +339,7 @@ impl<'a> Admit<'a> {
                             Err(error) => return Err(error),
                         };
                         let rl = self.result_level;
-                        let ok = self.env.store.levels.is_geq(rl, sl)
+                        let ok = self.env.store.levels.is_geq(rl, sl, &self.lparams)
                             || self.tc().normalizes_to_zero(rl);
                         if !ok && !lenient::skip(Check::FieldUniverse) {
                             return err("constructor argument universe level too big");

@@ -579,7 +579,7 @@ mod corpus {
     use super::*;
     use std::{fs::File, io::BufReader, path::Path};
     #[test]
-    fn five_cut_kinds_from_recorded_theorem() -> Result<()> {
+    fn four_cut_kinds_from_recorded_theorem() -> Result<()> {
         use vlean_cert::JudgmentKind::*;
         let file =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-same.bin");
@@ -600,7 +600,8 @@ mod corpus {
         let rows = d.region(admitted);
         let costs = KernelCosts::new();
         let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
-        for kind in [Check, Infer, Red, DefEq, LvlLeq] {
+        // `LvlLeq` is consumed only inside inductive admissions, which exclude boundaries.
+        for kind in [Check, Infer, Red, DefEq] {
             let id = *rows
                 .iter()
                 .find(|&&i| d.graph[i].judgment.is_some_and(|j| j.kind == kind))

@@ -853,14 +853,14 @@ pub fn forgeries() -> Vec<Forgery> {
         Forgery {
             name: "mutual_universes_forged_leq",
             case: "mutual_different_sorts",
-            forged: "`adm-family` citing rank 1 for the universe equality of `Type` and `Prop`",
+            forged: "`adm-family` giving one side's normal form for the universe equality of `Type` and `Prop`",
             skip: &[MutualUniverse, ForgeLevelLeq],
             edit: None,
         },
         Forgery {
             name: "mutual_field_universe_forged_leq",
             case: "mutual_field_universe_in_larger_sort",
-            forged: "rank 1 for the universe equality and for the field bound",
+            forged: "one side's normal form for the universe equality, rank 1 for the field bound",
             skip: &[MutualUniverse, FieldUniverse, ForgeLevelLeq],
             edit: None,
         },

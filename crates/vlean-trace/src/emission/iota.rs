@@ -94,7 +94,7 @@ impl Recording {
             return Self::unsupported("constructor is missing fields");
         };
         let levels = tc.env.store.llist(levels).to_vec();
-        let rhs = self.instantiate_lparams(tc, rule.rhs, &info.lparams, &levels)?;
+        let rhs = self.instantiate_lparams_simplifying(tc, rule.rhs, &info.lparams, &levels)?;
         let prefix = &args[..prefix_count];
         let indices = &args[prefix_count..major_pos];
         let tail = &args[major_pos + 1..];

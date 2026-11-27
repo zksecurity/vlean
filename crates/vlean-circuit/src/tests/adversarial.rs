@@ -63,7 +63,10 @@ const FORGED: &[(&str, Circuit)] = &[
     ("constructor_parameters_forged_defeq", DEFEQ),
     ("field_universe_forged_leq", LEQ),
     ("polymorphic_field_universe_forged_leq", LEQ),
-    ("mutual_universes_forged_leq", LEQ),
+    (
+        "mutual_universes_forged_leq",
+        Rejected(&[Expect::Bus(Bus::LNorm)]),
+    ),
     ("mutual_field_universe_forged_leq", LEQ),
     (
         "type_not_a_sort_at_level_zero",
