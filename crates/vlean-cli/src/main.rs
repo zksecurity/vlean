@@ -680,7 +680,11 @@ fn write_human(v: &wire::Verdict, mut out: impl std::io::Write) -> Result<()> {
             entries.len()
         )?;
         for entry in entries {
-            writeln!(out, "  {:?} {}", entry.name, entry.address)?;
+            writeln!(
+                out,
+                "  label {:?} {} (name digest {})",
+                entry.label, entry.address, entry.name_digest
+            )?;
         }
     }
     writeln!(out, "Proven root: {}", v.after)?;
@@ -735,17 +739,18 @@ mod tests {
         assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{h}]\nProven root: {h}\nProven: {h} axioms=[] (trusted premise)\nResult: accepted (conditional on 1 trusted declarations)\n"));
         let mut verdict = verdict;
         verdict.initial.unresolved = Some(vec![wire::UnresolvedInitialEntry {
-            name: "unlisted".into(),
+            label: "unlisted".into(),
             address: h,
+            name_digest: h,
         }]);
         let mut out = Vec::new();
         write_human(&verdict, &mut out)?;
         assert!(String::from_utf8(out)?.contains(&format!(
-            "Initial entries unresolved by export: 1\n  \"unlisted\" {h}"
+            "Initial entries unresolved by export: 1\n  label \"unlisted\" {h} (name digest {h})"
         )));
         assert_eq!(
             serde_json::to_value(&verdict)?["initial"]["unresolved"],
-            serde_json::json!([{"name":"unlisted","address":h}])
+            serde_json::json!([{"label":"unlisted","address":h,"name_digest":h}])
         );
         Ok(())
     }

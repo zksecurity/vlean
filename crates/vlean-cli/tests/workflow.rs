@@ -663,6 +663,38 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     assert!(openings
         .iter()
         .any(|p| p["address"] == id_address && p["premise"] == false));
+    // The empty export leaves the authenticated base entries unresolved.
+    fs::write(
+        dir.join("partial.ndjson"),
+        "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
+    )?;
+    let audit = [
+        "verify",
+        id,
+        "--no-axioms",
+        "--address",
+        &id_address,
+        "--initial",
+        "base.vlean",
+        "--export",
+        "partial.ndjson",
+        "--allow-unresolved-initial",
+    ];
+    let human = cli(&audit, 0)?;
+    assert!(human.contains(&format!(
+        "Initial entries unresolved by export: {}",
+        expected.len()
+    )));
+    let mut audit = audit.to_vec();
+    audit.push("--json");
+    let accepted: Value = serde_json::from_str(&cli(&audit, 0)?)?;
+    assert_eq!(accepted["result"], "accepted");
+    let unresolved = accepted["initial"]["unresolved"].as_array().unwrap();
+    assert_eq!(unresolved.len(), expected.len());
+    for (entry, premise) in unresolved.iter().zip(&expected) {
+        assert_eq!(entry["address"], premise["address"]);
+        assert!(human.contains(entry["name_digest"].as_str().unwrap()));
+    }
     let base_doc = Document::load(&dir.join("base.vlean"))?;
     let mut list = base_doc.records().to_vec();
     list.pop();
@@ -2070,6 +2102,23 @@ fn verify_flag_matrix() -> Result<()> {
                     "{label}: {stderr}"
                 );
             }
+            if label == "missing address only" {
+                assert!(
+                    stderr.contains(&format!("requested address missing: {o}")),
+                    "{stderr}"
+                );
+            }
+        }
+        for prerequisite in [
+            ["--initial", "assumed.vlist"],
+            ["--export", "partial.ndjson"],
+        ] {
+            let mut args = base.to_vec();
+            args.extend(["--no-axioms", "--address", a, "--allow-unresolved-initial"]);
+            args.extend(prerequisite);
+            let (code, stdout, stderr) = run_cli(&dir, &args)?;
+            assert_eq!(code, 2);
+            assert!(stdout.is_empty() && stderr.contains("required"), "{stderr}");
         }
         Ok(())
     })
@@ -2252,12 +2301,9 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             "{err}"
         );
         // A statement nobody proved, as a trusted theorem under a fresh name.
+        let cheat_name = Hex::from(h::name_str(&h::name_anon(), "cheat")?);
         let cheat = [
-            Preimage(
-                tag::ADDR_THM,
-                vec![0],
-                vec![Hex::from(h::name_str(&h::name_anon(), "cheat")?), body],
-            ),
+            Preimage(tag::ADDR_THM, vec![0], vec![cheat_name, body]),
             Preimage(tag::INFO_THM, vec![0], vec![body]),
         ];
         let address = conditional_opening(&dir, "cheat", cheat)?;
@@ -2286,7 +2332,7 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         );
         assert_eq!(
             serde_json::from_str::<Value>(&stdout)?,
-            json!({"result":"rejected", "initial":{"unresolved":[{"name":"cheat","address":address}]}})
+            json!({"result":"rejected", "initial":{"unresolved":[{"label":"cheat","address":address,"name_digest":cheat_name}]}})
         );
         args.push("--allow-unresolved-initial");
         let (code, _, stderr) = run_cli(&dir, &args)?;
@@ -2296,7 +2342,7 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
     })
 }
 
-/// The consumer hasher reproduces all reserved pins from the fresh export.
+/// The consumer hasher reproduces every reserved pin from the Lean fixtures.
 #[test]
 fn cli_hash_matches_all_reserved_pins() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

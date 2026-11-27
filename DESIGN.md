@@ -2783,7 +2783,7 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
    carries a proof. Reject a reserved name at any address other than its pin. When `--export` is
    supplied, also compare both the address and info of each initial declaration the export can resolve.
    Reject unresolved entries by default. With `--allow-unresolved-initial`, keep them as premises
-   and report their names and addresses. A resolved mismatch always rejects.
+   and report their publication labels, addresses and committed name digests. A resolved mismatch always rejects.
 3. In strict mode, audit the complete publication against the supplied export as described below.
 4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
    layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
@@ -2822,7 +2822,7 @@ JSON success is `{"result":"accepted","conditional":C,"before":P,"after":R,"init
 `{"basis":"empty","trusted":[]}` or `{"basis":"trusted","trusted":[...]}`. Trusted entries (left-to-right, all
 occurrences) and O (all openings in claim order) contain `{address,info,axioms}` with the actual address lists.
 When an initial export audit runs, the human verdict lists unresolved initial entries and S includes
-`unresolved` with their names and addresses. Rejection for unresolved entries reports the same
+`unresolved` with their publication labels, addresses and committed name digests. Rejection for unresolved entries reports the same
 list on stderr and, in JSON mode, under `initial.unresolved`.
 Each opening also has a boolean `premise`. When its full core occurs in the initial set, the human suffix is ` (trusted premise)`; otherwise it is empty.
 The proof of a claim authenticates membership. `--strict-publication PUB --export FILE` additionally requires P

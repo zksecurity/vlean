@@ -378,8 +378,9 @@ pub struct Initial {
 }
 #[derive(Debug, Serialize)]
 pub struct UnresolvedInitialEntry {
-    pub name: String,
+    pub label: String,
     pub address: Hex,
+    pub name_digest: Hex,
 }
 
 #[derive(Debug)]
@@ -389,7 +390,11 @@ impl std::fmt::Display for UnresolvedInitial {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "initial export could not resolve:")?;
         for entry in &self.0 {
-            write!(f, "\n  {:?} {}", entry.name, entry.address)?;
+            write!(
+                f,
+                "\n  label {:?} {} (name digest {})",
+                entry.label, entry.address, entry.name_digest
+            )?;
         }
         Ok(())
     }
@@ -460,8 +465,9 @@ fn initial_entries(chain: LayerChain<'_>, export: Option<&Export>) -> Result<Ini
             let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].1.as_slice());
             if !resolver.check_initial_interface(spelling, name, address, info, coordinates)? {
                 unresolved.push(UnresolvedInitialEntry {
-                    name: spelling.into(),
+                    label: spelling.into(),
                     address,
+                    name_digest: name.into(),
                 });
             }
         }
@@ -564,7 +570,10 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 _ => None,
             })
             .peekable();
-        if matching.peek().is_some() && matching.all(|premise| premise) {
+        if matching.peek().is_none() {
+            return Err(MissingAddress(*requested).into());
+        }
+        if matching.all(|premise| premise) {
             eyre::bail!("requested address is only a trusted premise: {requested}");
         }
     }
@@ -606,13 +615,6 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 premise: Some(trusted_cores.contains(&(*address, *info, axioms))),
             })
         }
-    }
-    if let Some(address) = opt
-        .addresses
-        .iter()
-        .find(|a| !proven.iter().any(|p| p.address == **a))
-    {
-        eyre::bail!(MissingAddress(*address));
     }
     Ok(Verdict {
         result: "accepted",
