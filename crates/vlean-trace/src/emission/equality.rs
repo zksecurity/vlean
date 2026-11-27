@@ -1,8 +1,8 @@
 use super::*;
 impl Recording {
-    /// Compare all universe occurrences using the catalogue's complete order,
-    /// then let the port compare the resulting expressions. This check is not
-    /// part of the witness, even on success.
+    /// Identify universe occurrences with equal kernel normal forms, then let the port
+    /// compare the resulting expressions. This check is not part of the witness, even on
+    /// success.
     pub(crate) fn result_agrees(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -73,9 +73,7 @@ impl Recording {
     ) -> R<L> {
         for &r in representatives.iter() {
             let cp = self.checkpoint();
-            let equal = self
-                .level_leq(tc, l, 0, r, 0)
-                .and_then(|_| self.level_leq(tc, r, 0, l, 0));
+            let equal = self.level_eq(tc, l, r);
             self.rollback(cp);
             if match equal {
                 Ok(_) => true,
@@ -113,8 +111,17 @@ impl Recording {
         // The kernel's quick binding/sort cases precede lazy delta.
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Sort(u), ExprNode::Sort(v)) => {
-                let uv = self.level_leq(tc, u, 0, v, 0)?;
-                let vu = self.level_leq(tc, v, 0, u, 0)?;
+                // With `ForgeLevelLeq`, inequivalent levels get the left side's normal form, as a
+                // malicious prover would write it.
+                let n = match self.attempt(|r| r.level_eq(tc, u, v)) {
+                    Err(error)
+                        if error.is_not_applicable()
+                            && crate::lenient::skip(crate::lenient::Check::ForgeLevelLeq) =>
+                    {
+                        self.lnorm(tc, u)?
+                    }
+                    result => result?,
+                };
                 return self.push(
                     tc,
                     "defeq-sort",
@@ -123,8 +130,9 @@ impl Recording {
                         ("b", b as u64),
                         ("u", u as u64),
                         ("v", v as u64),
+                        ("n", n as u64),
                     ],
-                    &[(0, uv), (1, vu)],
+                    &[],
                     true,
                 );
             }
@@ -514,13 +522,9 @@ impl Recording {
         let inner = if bn != b {
             let mut ps = vec![(0, br.unwrap())];
             self.optional_eq(tc, bn, an, 1, &mut ps)?;
-            let r = self.push(
-                tc,
-                "defeq-red",
-                &[("a", b as u64), ("b", an as u64), ("a_prime", bn as u64)],
-                &ps,
-                true,
-            )?;
+            let mut fields = vec![("a", b as u64), ("b", an as u64), ("a_prime", bn as u64)];
+            let rule = self.reduction_rule(tc, b, an, &mut fields, &mut ps)?;
+            let r = self.push(tc, rule, &fields, &ps, true)?;
             self.push(
                 tc,
                 "defeq-symm",
@@ -538,13 +542,9 @@ impl Recording {
         if an != b {
             ps.push((1, inner));
         }
-        self.push(
-            tc,
-            "defeq-red",
-            &[("a", a as u64), ("b", b as u64), ("a_prime", an as u64)],
-            &ps,
-            true,
-        )
+        let mut fields = vec![("a", a as u64), ("b", b as u64), ("a_prime", an as u64)];
+        let rule = self.reduction_rule(tc, a, b, &mut fields, &mut ps)?;
+        self.push(tc, rule, &fields, &ps, true)
     }
 
     pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
@@ -560,6 +560,10 @@ impl Recording {
     }
 
     fn delta_step_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        if let Some(super::guard::Primitive::Binary { .. }) = Self::primitive_application(tc, e) {
+            let (out, rank) = self.delta_nat(tc, e)?;
+            return Ok((out, Some(rank)));
+        }
         if let ExprNode::App(f, a) = tc.env.store.node(e) {
             let (fp, r) = self.delta_step(tc, f)?;
             let out = tc.env.store.app(fp, a);
@@ -591,11 +595,14 @@ impl Recording {
         let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
             return Err(KernelError::not_applicable("equality failed"));
         };
-        let lr = self.level_leq(tc, l, 0, 0, 0)?;
+        // `is_prop`: the sort's level `normalizes_to_zero`.
+        if !tc.normalizes_to_zero(l) {
+            return Err(KernelError::not_applicable("equality failed"));
+        }
         let (q, qr) = self.infer(tc, b, true)?;
-        let mut ps = vec![(0, pr), (1, sr), (3, lr), (4, qr)];
+        let mut ps = vec![(0, pr), (1, sr), (3, qr)];
         self.optional_red(s, sort_l, red, 2, &mut ps)?;
-        self.optional_eq(tc, p, q, 5, &mut ps)?;
+        self.optional_eq(tc, p, q, 4, &mut ps)?;
         self.push(
             tc,
             "defeq-irrel",
@@ -607,7 +614,6 @@ impl Recording {
                 ("sort_l", sort_l as u64),
                 ("Q", q as u64),
                 ("l", l as u64),
-                ("zero", 0),
             ],
             &ps,
             true,
@@ -630,20 +636,7 @@ impl Recording {
                 if x != y {
                     ps.push((1, xr));
                 }
-                self.push(
-                    tc,
-                    "defeq-app",
-                    &[
-                        ("a", a as u64),
-                        ("b", b as u64),
-                        ("f", f as u64),
-                        ("x", x as u64),
-                        ("g", g as u64),
-                        ("y", y as u64),
-                    ],
-                    &ps,
-                    true,
-                )
+                self.push_congruence(tc, [a, b, f, x, g, y], ps)
             }
             _ => Err(KernelError::not_applicable(
                 "not literal universe congruence",
@@ -677,20 +670,7 @@ impl Recording {
                 if f != g {
                     ps.push((0, self.reverse_arguments(tc, f, g, head_rank)?));
                 }
-                self.push(
-                    tc,
-                    "defeq-app",
-                    &[
-                        ("a", a as u64),
-                        ("b", b as u64),
-                        ("f", f as u64),
-                        ("x", x as u64),
-                        ("g", g as u64),
-                        ("y", y as u64),
-                    ],
-                    &ps,
-                    true,
-                )
+                self.push_congruence(tc, [a, b, f, x, g, y], ps)
             }
             (ExprNode::Const(..), ExprNode::Const(..)) => Ok(head_rank),
             _ => Err(KernelError::not_applicable(
@@ -716,21 +696,7 @@ impl Recording {
             let (fx, gy) = (tc.env.store.app(f, x), tc.env.store.app(g, y));
             if fx != gy {
                 self.optional_eq(tc, x, y, 1, &mut ps)?;
-                rank = self.push(
-                    tc,
-                    "defeq-app",
-                    &[
-                        ("a", fx as u64),
-                        ("b", gy as u64),
-                        ("f", f as u64),
-                        ("x", x as u64),
-                        ("g", g as u64),
-                        ("y", y as u64),
-                    ],
-                    &ps,
-                    true,
-                )?;
-                ps.clear();
+                rank = self.push_congruence(tc, [fx, gy, f, x, g, y], std::mem::take(&mut ps))?;
                 ps.push((0, rank));
             }
             (f, g) = (fx, gy);
@@ -759,6 +725,20 @@ impl Recording {
                 )
             }
             (ExprNode::Const(c, us), ExprNode::Const(d, vs)) if c == d => {
+                // The kernel unfolds a definition or theorem before it compares universes,
+                // unless the constants are identical.
+                if us != vs
+                    && tc.env.get(c).is_some_and(|info| {
+                        matches!(
+                            info.kind,
+                            crate::env::ConstKind::Def { .. } | crate::env::ConstKind::Thm { .. }
+                        )
+                    })
+                {
+                    return Err(KernelError::not_applicable(
+                        "universe congruence of an unfolded constant",
+                    ));
+                }
                 let us = tc.env.store.llist(us).to_vec();
                 let vs = tc.env.store.llist(vs).to_vec();
                 let r = self.level_eq_array(tc, &us, &vs)?;

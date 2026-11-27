@@ -2,7 +2,7 @@ use super::*;
 
 impl Replay<'_, '_> {
     pub(super) fn projection_type(&self, typing: impl Fn(Id, Id) -> Fact) -> Result<Id> {
-        use StructuralFact::{Concat, CtorOf, LInst, Spine};
+        use StructuralFact::{Concat, CtorOf, LInstS, Spine};
         let n = |name| self.n(name);
         let [ind, ctor, target, family, head, levels, index, nf, universes, ty, shifted, result] =
             [
@@ -38,7 +38,7 @@ impl Replay<'_, '_> {
             Spine(family, head, type_args),
             Concat(params, indices, type_args),
             Concat(params, fields, args),
-            LInst(ty, levels, shifted),
+            LInstS(ty, levels, shifted),
         ] {
             self.structural.premise(fact)?;
         }

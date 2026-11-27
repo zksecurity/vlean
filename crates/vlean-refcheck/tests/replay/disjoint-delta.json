@@ -142,7 +142,7 @@
   "exports": [],
   "rules": [
     {
-      "rule": "linst-skip",
+      "rule": "linsts-skip",
       "fields": {
         "e": {
           "integer": 202

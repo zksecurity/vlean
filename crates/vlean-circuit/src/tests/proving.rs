@@ -349,7 +349,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     assert_eq!(ty, number(typing, "T"));
     let rule_count = no_instantiation.rules.len();
     no_instantiation.rules.retain(|row| {
-        !(row.rule == "linst-skip" && number(row, "e") == ty && number(row, "us") == arguments)
+        !(row.rule == "linsts-skip" && number(row, "e") == ty && number(row, "us") == arguments)
     });
     assert!(no_instantiation.rules.len() < rule_count);
     reject("missing structural premise", &no_instantiation, LookupSum);

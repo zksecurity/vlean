@@ -843,7 +843,14 @@ fn an_unselected_member_counts_nothing() {
 /// Groups whose members serve standalone rules outside inductive admission (reduction, typing,
 /// equality), and so may be active in a batch that admits no inductive (DESIGN.md section 8.13,
 /// "Which rules are grouped"). They must stay narrow.
-const HOT_PATH_GROUPS: &[&str] = &["group-nat-add", "group-reduction-helpers"];
+/// The level groups serve universe instantiation, sort comparison and `Pi` types.
+const HOT_PATH_GROUPS: &[&str] = &[
+    "group-nat-add",
+    "group-reduction-helpers",
+    "group-nat-safe",
+    "group-level-combine",
+    "group-level-normal",
+];
 
 /// A bus that a standalone AIR looks up and that only group members provide activates that group
 /// in every batch using the standalone AIR. Every such bus must be provided by a narrow hot-path

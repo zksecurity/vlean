@@ -32,6 +32,7 @@ const INDEX: Outcome = NoCertificate("block occurrence in an inductive index");
 const APPLICATION: Outcome =
     NoCertificate("inductive parameters, universes or index count do not match");
 const LEQ: Outcome = NoCertificate("level inequality is false");
+const LEVEL_EQ: Outcome = NoCertificate("levels are not equivalent");
 const SORT: Outcome = NoCertificate("expected the family telescope to end in a sort");
 const DEFEQ: Outcome = NoCertificate("no base equality rule for kernel equality");
 const OTHER_BLOCK: Outcome = NoCertificate("recursive field targets a different block");
@@ -60,8 +61,10 @@ const OUTCOMES: &[(&str, Outcome)] = &[
     ),
     ("field_universe_too_big", LEQ),
     ("field_universe_too_big_polymorphic", LEQ),
-    ("mutual_field_universe_in_larger_sort", LEQ),
-    ("mutual_different_sorts", LEQ),
+    ("field_universe_imax_parameter", LEQ),
+    ("field_universe_imax_parameter_control", Accepted),
+    ("mutual_field_universe_in_larger_sort", LEVEL_EQ),
+    ("mutual_different_sorts", LEVEL_EQ),
     ("type_not_a_sort", SORT),
     ("type_reduces_to_non_sort", SORT),
     ("mutual_parameters_disagree", DEFEQ),
@@ -159,8 +162,12 @@ const FORGED: &[(&str, Result<&str, &str>)] = &[
         Ok("(ctor-field): missing ranked premise 2 Leq"),
     ),
     (
+        "imax_field_universe_forged_leq",
+        Ok("missing ranked premise 3 Leq"),
+    ),
+    (
         "mutual_universes_forged_leq",
-        Ok("(adm-family): missing ranked premise 1 Leq"),
+        Ok("(adm-family): missing structural premise LNorm"),
     ),
     (
         "mutual_field_universe_forged_leq",

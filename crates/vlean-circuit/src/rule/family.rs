@@ -498,20 +498,13 @@ impl Rule<'_> {
             SORT,
             std::slice::from_ref(&result_level),
         );
+        // `check_inductive_types`: every member's universe `is_equivalent` to the block's.
         let equal = self.s.is_zero(&self.g, result_level.clone() - l.clone());
         let different = self.s.and(self.g.clone(), c(1) - equal);
-        self.premise_when(
-            0,
-            Bus::Leq,
-            [result_level.clone(), c(0), l.clone(), c(0)],
-            different.clone(),
-        );
-        self.premise_when(
-            1,
-            Bus::Leq,
-            [l.clone(), c(0), result_level, c(0)],
-            different,
-        );
+        let n = self.n("n");
+        self.s
+            .lookup(Bus::LNorm, [result_level, n.clone()], different.clone());
+        self.s.lookup(Bus::LNorm, [l.clone(), n], different);
         self.need(Bus::Concat, [params.clone(), indices, full_indices.clone()]);
         self.need(Bus::LocalsAfter, [full_indices.clone(), c(0)]);
         let first_member = self.s.is_zero(&self.g, self.n("i"));
@@ -523,7 +516,7 @@ impl Rule<'_> {
             .eq(self.g.clone() - first_gate, shared.clone(), params);
         let terminal = self.n("terminal");
         self.premise(
-            2,
+            0,
             Bus::OpenTele,
             [
                 t_shifted,
@@ -535,7 +528,7 @@ impl Rule<'_> {
                 terminal.clone(),
             ],
         );
-        self.optional(3, Bus::Red, terminal, result_sort);
+        self.optional(1, Bus::Red, terminal, result_sort);
 
         let [_, _, _, nctors, ..] = self.ea(self.n("ctors"));
         let [_, _, _, nrules, ..] = self.ea(self.n("rhses"));

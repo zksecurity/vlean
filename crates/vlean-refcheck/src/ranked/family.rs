@@ -324,10 +324,7 @@ impl Replay<'_, '_> {
                 level: result_level,
             },
         )?;
-        if l != result_level {
-            self.premise(0, Fact::Leq(result_level, 0, l, 0))?;
-            self.premise(1, Fact::Leq(l, 0, result_level, 0))?;
-        }
+        self.equivalent(result_level, l, n("n"))?;
         let shared = n("shared_params");
         let shared_matches = if n("i") == 0 {
             self.stores.expression_arrays.get(shared)?.node == ArrayNode::Nil
@@ -336,7 +333,7 @@ impl Replay<'_, '_> {
         };
         require(shared_matches, "wrong shared parameters for member type")?;
         self.premise(
-            2,
+            0,
             Fact::OpenTele(
                 n("t_shifted"),
                 block,
@@ -347,7 +344,7 @@ impl Replay<'_, '_> {
                 n("terminal"),
             ),
         )?;
-        self.optional_red(3, n("terminal"), n("result_sort"))?;
+        self.optional_red(1, n("terminal"), n("result_sort"))?;
 
         let arrays = &self.stores.expression_arrays;
         let count = arrays.get(n("ctors"))?.len;

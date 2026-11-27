@@ -7,9 +7,11 @@ use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
 mod family;
+mod guard;
 mod inductive;
 mod natural;
 mod nested;
+mod order;
 mod power;
 mod product;
 mod projection;
@@ -249,7 +251,12 @@ impl Rule<'_> {
                 }
                 self.give(bus, [a, i, e]);
             }
-            "lsub" | "linstl" => self.level_substitution(family == "lsub", form),
+            "linstl" => self.level_substitution(form),
+            "llt" => self.level_order(form),
+            "lflat" => self.level_leaf(form),
+            "lnorm" => self.level_normal(form),
+            "lnlist" => self.level_list(form),
+            "ldom" | "ldomn" => self.level_domination(family == "ldomn", form),
             "linsta" => {
                 let (src, us, dst) = (self.n("vs"), self.n("us"), self.n("vs_prime"));
                 if form == "nil" {
@@ -582,14 +589,12 @@ impl Rule<'_> {
         self.s.bit_or(left, right)
     }
 
-    fn level_substitution(&mut self, substitute: bool, form: &str) {
+    /// `LInstL(l, us)`: positional substitution without simplification. It renames an
+    /// inductive's parameters into its recursor's scope (`docs/rules.md` section 3.2).
+    fn level_substitution(&mut self, form: &str) {
         let l = self.n("l");
-        let key = if substitute {
-            vec![self.n("i"), self.n("w")]
-        } else {
-            vec![self.n("us")]
-        };
-        let bus = if substitute { Bus::LSubst } else { Bus::LInstL };
+        let key = vec![self.n("us")];
+        let bus = Bus::LInstL;
         let fact = |input, out| std::iter::once(input).chain(key.clone()).chain([out]);
         let out = match form {
             "skip" => {
@@ -599,16 +604,6 @@ impl Rule<'_> {
             }
             "zero" => {
                 self.lev(l.clone(), ZERO, &[]);
-                l.clone()
-            }
-            "param-hit" => {
-                self.lev(l.clone(), PARAM, &[self.n("i")]);
-                self.n("w")
-            }
-            "param-miss" => {
-                self.lev(l.clone(), PARAM, &[self.n("j")]);
-                let equal = self.s.is_zero(&self.g, self.n("j") - self.n("i"));
-                self.eq(equal, c(0));
                 l.clone()
             }
             "param" => {
@@ -811,12 +806,18 @@ impl Rule<'_> {
                     self.array(true, us.clone(), self.n("p"), self.n("u"));
                     self.array(true, vs.clone(), self.n("p_prime"), self.n("v"));
                     self.premise(0, Bus::LevelEqArray, [self.n("p"), self.n("p_prime")]);
-                    self.premise(1, Bus::Leq, [self.n("u"), c(0), self.n("v"), c(0)]);
-                    self.premise(2, Bus::Leq, [self.n("v"), c(0), self.n("u"), c(0)]);
+                    // The kernel's `is_equivalent`: equal ids, or equal normal forms.
+                    let (u, v, n) = (self.n("u"), self.n("v"), self.n("n"));
+                    let same = self.s.is_zero(&self.g, u.clone() - v.clone());
+                    let differ = self.s.and(self.g.clone(), c(1) - same);
+                    self.s.lookup(Bus::LNorm, [u, n.clone()], differ.clone());
+                    self.s.lookup(Bus::LNorm, [v, n], differ);
                 }
                 self.conclusion(Bus::LevelEqArray, [us, vs]);
             }
-            "leq" => self.inequality(form),
+            "stuck" => self.stuck(form),
+            "nat" if form.starts_with("safe-") => self.nat_safe(form == "safe-stuck"),
+            "geq" => self.level_geq(form),
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
             "family" if form == "ctor" => self.family_constructor(),
@@ -843,95 +844,6 @@ impl Rule<'_> {
             "adm" => self.admission(form),
             _ => unreachable!("unhandled ranked rule {rule}"),
         }
-    }
-
-    fn inequality(&mut self, form: &str) {
-        let (u, ku, v, kv) = (self.n("u"), self.n("ku"), self.n("v"), self.n("kv"));
-        match form {
-            "zero" => {
-                self.lev(u.clone(), ZERO, &[]);
-                self.le(ku.clone(), kv.clone());
-            }
-            "param" => {
-                let i = self.n("i");
-                self.lev(u.clone(), PARAM, std::slice::from_ref(&i));
-                self.lev(v.clone(), PARAM, &[i]);
-                self.le(ku.clone(), kv.clone());
-            }
-            "succ-l" => {
-                let a = self.n("a");
-                self.lev(u.clone(), SUCC, std::slice::from_ref(&a));
-                self.premise(0, Bus::Leq, [a, ku.clone() + c(1), v.clone(), kv.clone()]);
-            }
-            "succ-r" => {
-                let b = self.n("b");
-                self.lev(v.clone(), SUCC, std::slice::from_ref(&b));
-                self.premise(0, Bus::Leq, [u.clone(), ku.clone(), b, kv.clone() + c(1)]);
-            }
-            "split" => {
-                let (i, p, w, zero) = (self.n("i"), self.n("p_i"), self.n("w"), self.n("zero"));
-                self.lev(zero.clone(), ZERO, &[]);
-                self.lev(p.clone(), PARAM, std::slice::from_ref(&i));
-                self.lev(w.clone(), SUCC, &[p]);
-                for (index, (replacement, left, right)) in [(zero, "u0", "v0"), (w, "u1", "v1")]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let (left, right) = (self.n(left), self.n(right));
-                    self.need(
-                        Bus::LSubst,
-                        [u.clone(), i.clone(), replacement.clone(), left.clone()],
-                    );
-                    self.need(
-                        Bus::LSubst,
-                        [v.clone(), i.clone(), replacement, right.clone()],
-                    );
-                    self.premise(index, Bus::Leq, [left, ku.clone(), right, kv.clone()]);
-                }
-            }
-            _ => {
-                let (a, b) = (self.n("a"), self.n("b"));
-                let (op, side) = form.split_once('-').unwrap();
-                let left = side.starts_with('l');
-                let imax = op == "imax";
-                self.lev(
-                    if left { u.clone() } else { v.clone() },
-                    if imax { IMAX } else { MAX },
-                    &[a.clone(), b.clone()],
-                );
-                if imax && side.ends_with('0') {
-                    let zero = self.n("zero");
-                    self.lev(zero.clone(), ZERO, &[]);
-                    self.need(Bus::Zero, [b]);
-                    let (left, right) = if left {
-                        (zero, v.clone())
-                    } else {
-                        (u.clone(), zero)
-                    };
-                    self.premise(0, Bus::Leq, [left, ku.clone(), right, kv.clone()]);
-                } else {
-                    if imax {
-                        self.need(Bus::Pos, [b.clone()]);
-                    }
-                    if left {
-                        self.premise(0, Bus::Leq, [a, ku.clone(), v.clone(), kv.clone()]);
-                        self.premise(1, Bus::Leq, [b, ku.clone(), v.clone(), kv.clone()]);
-                    } else {
-                        self.premise(
-                            0,
-                            Bus::Leq,
-                            [
-                                u.clone(),
-                                ku.clone(),
-                                if side == "r1" { a } else { b },
-                                kv.clone(),
-                            ],
-                        );
-                    }
-                }
-            }
-        }
-        self.conclusion(Bus::Leq, [u, ku, v, kv]);
     }
 
     fn const_args(&mut self) -> (E, E, E) {
@@ -1030,7 +942,7 @@ impl Rule<'_> {
             "const" => {
                 let (slot, us, n) = self.const_args();
                 self.premise(0, Bus::ConstType, [slot, n, self.n("t")]);
-                self.need(Bus::LInst, [self.n("t"), us, self.n("T")]);
+                self.need(Bus::LInstS, [self.n("t"), us, self.n("T")]);
                 self.n("T")
             }
             "app" => {
@@ -1079,7 +991,7 @@ impl Rule<'_> {
                     self.premise(2, bus, [self.n("b_prime"), self.n("S_prime")]);
                     self.ex(self.n("sort_v"), SORT, &[self.n("v")]);
                     self.optional(3, Bus::Red, self.n("S_prime"), self.n("sort_v"));
-                    self.lev(self.n("imax_uv"), IMAX, &[self.n("u"), self.n("v")]);
+                    self.need(Bus::LIMaxS, [self.n("u"), self.n("v"), self.n("imax_uv")]);
                     self.ex(self.n("T"), SORT, &[self.n("imax_uv")]);
                     self.n("T")
                 }
@@ -1149,14 +1061,17 @@ impl Rule<'_> {
             }
             "delta" => {
                 let (slot, us, n) = self.const_args();
+                // Pinned primitives unfold only through `red-delta-nat-*`.
+                self.need(Bus::NatOp, [slot.clone(), c(0)]);
                 let value = self.premise(0, Bus::ConstValue, [slot.clone(), self.n("v")]);
                 let ty = self.premise(1, Bus::ConstType, [slot, n, self.n("t")]);
                 self.eq(value, ty);
-                self.need(Bus::LInst, [self.n("v"), us, self.n("e_prime")]);
+                self.need(Bus::LInstS, [self.n("v"), us, self.n("e_prime")]);
                 self.n("e_prime")
             }
+            "delta-nat-left" | "delta-nat-right" => self.delta_nat(form == "delta-nat-right"),
             "quot-lift" | "quot-ind" => self.quotient_reduction(form == "quot-lift"),
-            "iota" | "iota-k" | "iota-eta" | "iota-string" => self.iota(form),
+            "iota" | "iota-succ" | "iota-k" | "iota-eta" | "iota-string" => self.iota(form),
             "proj" | "proj-string" => self.projection_reduction(form == "proj-string"),
             "nat-zero" | "nat-succ" | "nat-succ-lit" => self.natural_constructor(form),
             "nat-gcd-left"
@@ -1233,7 +1148,7 @@ impl Rule<'_> {
                 self.optional(1, Bus::Red, major, eta.clone());
                 self.premise(2, Bus::EtaMajor, [eta, reduced.clone()]);
             }
-            "iota" => self.optional(1, Bus::Red, major, reduced.clone()),
+            "iota" | "iota-succ" => self.optional(1, Bus::Red, major, reduced.clone()),
             _ => (),
         }
 
@@ -1258,6 +1173,10 @@ impl Rule<'_> {
         self.need(Bus::SlotPrivate, [rec.clone(), c(0)]);
         self.need(Bus::SlotPrivate, [ctor.clone(), c(0)]);
         self.need(Bus::ExprPrivate, [rhs.clone(), c(0)]);
+        if matches!(form, "iota" | "iota-succ") {
+            let major = self.n("major");
+            self.successor_major(form == "iota-succ", ctor.clone(), major, reduced.clone());
+        }
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
         if k_like {
@@ -1284,7 +1203,7 @@ impl Rule<'_> {
             .s
             .tagged(&self.g, tag::REC_RULE, &[nfields], &[address, rhs_hash]);
         self.need(Bus::RecItem, [rec, self.n("j")].into_iter().chain(item));
-        self.need(Bus::LInst, [rhs, us, shifted.clone()]);
+        self.need(Bus::LInstS, [rhs, us, shifted.clone()]);
         self.need(Bus::Apps, [shifted, prefix, prefix_app.clone()]);
         self.need(Bus::Apps, [prefix_app, fields, field_app.clone()]);
         self.need(Bus::Apps, [field_app, tail, out.clone()]);
@@ -1328,15 +1247,17 @@ impl Rule<'_> {
             "symm" => {
                 self.premise(0, Bus::DefEq, [b.clone(), a.clone()]);
             }
-            "red" => {
+            "red" | "red-nat" => {
                 self.premise(0, Bus::Red, [a.clone(), self.n("a_prime")]);
                 self.optional(1, Bus::DefEq, self.n("a_prime"), b.clone());
+                self.other_side(form == "red-nat", a.clone(), b.clone());
             }
-            "app" => {
+            "app" | "app-nat" => {
                 self.ex(a.clone(), APP, &[self.n("f"), self.n("x")]);
                 self.ex(b.clone(), APP, &[self.n("g"), self.n("y")]);
                 self.optional(0, Bus::DefEq, self.n("f"), self.n("g"));
                 self.optional(1, Bus::DefEq, self.n("x"), self.n("y"));
+                self.congruence_sides(form == "app-nat", a.clone(), b.clone());
             }
             "lam" | "pi" => {
                 let kind = if form == "lam" { LAM } else { PI };
@@ -1352,12 +1273,29 @@ impl Rule<'_> {
                 let (u, v) = (self.n("u"), self.n("v"));
                 self.ex(a.clone(), SORT, std::slice::from_ref(&u));
                 self.ex(b.clone(), SORT, std::slice::from_ref(&v));
-                self.premise(0, Bus::Leq, [u.clone(), c(0), v.clone(), c(0)]);
-                self.premise(1, Bus::Leq, [v, c(0), u, c(0)]);
+                let n = self.n("n");
+                self.need(Bus::LNorm, [u, n.clone()]);
+                self.need(Bus::LNorm, [v, n]);
             }
             "const" => {
                 self.ex(a.clone(), CONST, &[self.n("c"), self.n("us")]);
                 self.ex(b.clone(), CONST, &[self.n("c"), self.n("vs")]);
+                // The kernel compares universe arguments of a bare constant only after lazy
+                // delta has stopped, so for a definition or a theorem only identical arguments
+                // (the structural `t == s` of `quick_is_def_eq`) are allowed.
+                let id = self.n("c");
+                let kind = slot(&mut self.s, &self.g, id).kind;
+                let same = self.s.is_zero(&self.g, self.n("us") - self.n("vs"));
+                for unfolded in [DEF, THM] {
+                    let equal = self.s.is_zero(&self.g, kind.clone() - c(unfolded));
+                    self.s.polynomial(
+                        crate::air::Row::Every,
+                        self.g.clone(),
+                        equal,
+                        c(1) - same.clone(),
+                        c(0),
+                    );
+                }
                 self.premise(0, Bus::LevelEqArray, [self.n("us"), self.n("vs")]);
             }
             "eta" => {
@@ -1376,10 +1314,11 @@ impl Rule<'_> {
                 self.premise(1, Bus::Infer, [self.n("P"), self.n("S")]);
                 self.ex(self.n("sort_l"), SORT, &[self.n("l")]);
                 self.optional(2, Bus::Red, self.n("S"), self.n("sort_l"));
-                self.lev(self.n("zero"), ZERO, &[]);
-                self.premise(3, Bus::Leq, [self.n("l"), c(0), self.n("zero"), c(0)]);
-                self.premise(4, Bus::Infer, [b.clone(), self.n("Q")]);
-                self.optional(5, Bus::DefEq, self.n("P"), self.n("Q"));
+                let l = self.n("l");
+                let prop = level(&mut self.s, &self.g, l).zero;
+                self.eq(prop, c(1));
+                self.premise(3, Bus::Infer, [b.clone(), self.n("Q")]);
+                self.optional(4, Bus::DefEq, self.n("P"), self.n("Q"));
             }
             "unit" => {
                 let [ind, ctor, head, params, ty, reduced, other] =
@@ -1463,8 +1402,10 @@ impl Rule<'_> {
             singleton
         };
         if kind == THM {
-            self.lev(self.n("zero"), ZERO, &[]);
-            self.premise(4, Bus::Leq, [self.n("l"), c(0), self.n("zero"), c(0)]);
+            // `add_theorem` requires `is_prop(type)`, i.e. `normalizes_to_zero`.
+            let l = self.n("l");
+            let prop = level(&mut self.s, &self.g, l).zero;
+            self.eq(prop, c(1));
         }
         let [_, _, a, b, d, e, f, h, i, j] = self.s.record(Bus::AxiomSet, slot.ax.clone(), &self.g);
         self.need(Bus::AxiomUnion, [slot.ax, ty.ax, added, c(0)]);

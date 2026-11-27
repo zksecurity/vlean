@@ -312,6 +312,35 @@ fn attributes(s: &mut Spec, g: &E, expr: &Expr, [lbr, fvb, lpb, ax]: [E; 4]) {
     );
 }
 
+/// `NatOp(slot, class)`: the class of a slot's authenticated address among the primitives the
+/// pinned kernel's `reduce_nat` evaluates (`vlean_hash::reserved::nat_primitive_addresses`),
+/// or 0. The first limbs of the pinned addresses are distinct, so at most one is selected, and
+/// the full digest comparison decides it. Each slot has exactly one class.
+fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, private: E) {
+    let mut candidate: D = std::array::from_fn(|_| c(0));
+    let mut found = c(0);
+    let mut class = c(0);
+    let mut prefixes = std::collections::HashSet::new();
+    for (i, pin) in vlean_hash::reserved::nat_primitive_addresses()
+        .iter()
+        .enumerate()
+    {
+        let pin = vlean_hash::to_u32s(pin);
+        assert!(prefixes.insert(pin[0]));
+        let pick = s.is_zero(v, address[0].clone() - c(pin[0]));
+        for (limb, &value) in candidate.iter_mut().zip(&pin) {
+            *limb = limb.clone() + pick.clone().scale(value);
+        }
+        found = found + pick.clone();
+        class = class + pick.scale(i as u32 + 1);
+    }
+    let gate = s.and(v.clone(), found);
+    let pinned = s.digest_equal(&gate, address, &candidate);
+    s.eq(pinned.clone(), private, c(0));
+    let class = s.and(pinned, class);
+    s.provide(Bus::NatOp, [id, class], v.clone());
+}
+
 pub(crate) fn level_air() -> Spec {
     let mut s = Spec::new("level-store", 0);
     let v = s.valid.clone();
@@ -488,6 +517,7 @@ pub(crate) fn slot_air() -> Spec {
     let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
     s.digest_eq(&reserved, &slot.address, &candidate_address);
     s.eq(reserved, private.clone(), c(0));
+    nat_primitive_class(&mut s, &v, id.clone(), &slot.address, private.clone());
     s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
     let published = s.flag(&adm, "exported");
     let selected = s.and(adm.clone(), published);

@@ -126,18 +126,12 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
 /// - `linsts-proj`, `nested-expand-proj`, `nested-restore-proj`: elaborated constructor types
 ///   never contain a primitive projection (`Expr.proj`), and the kernel's generated recursor
 ///   types and rules contain none either.
-/// - `limax-zero-l`, `limax-one-l`, `limax-same`, `limax-plain`: specializing a container whose
-///   universe Lean accepts never produces these `mk_imax` branches; they are covered by the
-///   relation tests (`tests/simplify.rs`).
-const UNREACHED_NESTED_RULES: &[&str] = &[
-    "linsts-proj",
-    "limax-zero-l",
-    "limax-one-l",
-    "limax-same",
-    "limax-plain",
-    "nested-expand-proj",
-    "nested-restore-proj",
-];
+///
+/// Specializing a container whose universe Lean accepts never produces the `mk_imax` branches
+/// `limax-zero-l`, `limax-one-l`, `limax-same` and `limax-plain`; the fixtures reach them through
+/// the `Check` premises that type the restored members.
+const UNREACHED_NESTED_RULES: &[&str] =
+    &["linsts-proj", "nested-expand-proj", "nested-restore-proj"];
 
 const ROSE: &[&str] = &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"];
 const MUTUAL: &[&str] = &[

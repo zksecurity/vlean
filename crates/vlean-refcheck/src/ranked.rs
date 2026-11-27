@@ -4,6 +4,7 @@ use vlean_hash as hash;
 
 use crate::digest::Digests;
 mod family;
+mod guard;
 mod natural;
 mod nested;
 pub(crate) use nested::{seed_publication, Seeds};
@@ -61,6 +62,8 @@ pub(crate) enum Fact {
     NestedCtorSpec([u64; 9], [u64; 4], vlean_cert::Digest),
     NestedBlockSpec([u64; 9], [u64; 2], vlean_cert::Digest),
     NestedRoot([u64; 9], vlean_cert::Digest),
+    Stuck(Id, u64),
+    NatSafe(Id, Id),
 }
 
 /// The seal that completed an admission interval `(block, last rank)`. Family and nested
@@ -226,14 +229,20 @@ impl Facts {
             facts: self,
         };
         let name = row.rule.as_str();
-        let conclusion = if name.starts_with("leq-") || name.starts_with("lvleqa-") {
+        let conclusion = if name.starts_with("lvleqa-") {
             replay.levels()?
+        } else if let Some(form) = name.strip_prefix("geq-") {
+            replay.geq(form)?
         } else if name.starts_with("check-") || name.starts_with("infer-") {
             replay.typing(hashes)?
         } else if name.starts_with("red-") {
             replay.reduction(hashes)?
         } else if name.starts_with("defeq-") {
             replay.equality(hashes)?
+        } else if name.starts_with("stuck-") {
+            replay.stuck(hashes)?
+        } else if name.starts_with("nat-safe-") {
+            replay.nat_safe()?
         } else if name.starts_with("string-") {
             replay.string_rule(hashes)?
         } else if name.starts_with("proj-cursor-") {
@@ -616,8 +625,17 @@ impl Replay<'_, '_> {
         Ok((slot, levels, arity))
     }
 
+    /// The kernel's `is_equivalent(u, v)`: equal ids, or equal normal forms.
+    fn equivalent(&self, u: Id, v: Id, n: Id) -> Result<()> {
+        if u != v {
+            self.structural.premise(StructuralFact::LNorm(u, n))?;
+            self.structural.premise(StructuralFact::LNorm(v, n))?;
+        }
+        Ok(())
+    }
+
     fn levels(&self) -> Result<Fact> {
-        use Fact::{Leq, LevelArraysEqual};
+        use Fact::LevelArraysEqual;
         let n = |field| self.n(field);
         let rule = self.row.rule.as_str();
         if rule == "lvleqa-nil" {
@@ -641,89 +659,97 @@ impl Replay<'_, '_> {
                 },
             )?;
             self.premise(0, LevelArraysEqual(n("p"), n("p_prime")))?;
-            self.premise(1, Leq(n("u"), 0, n("v"), 0))?;
-            self.premise(2, Leq(n("v"), 0, n("u"), 0))?;
+            self.equivalent(n("u"), n("v"), n("n"))?;
             return Ok(LevelArraysEqual(n("us"), n("vs")));
         }
-        let (u, ku, v, kv) = (n("u"), n("ku"), n("v"), n("kv"));
-        let lhs = |index, left| self.premise(index, Leq(left, ku, v, kv));
-        let rhs = |right| self.premise(0, Leq(u, ku, right, kv));
-        match rule {
-            "leq-split" => {
-                let (i, zero, p, w) = (n("i"), n("zero"), n("p_i"), n("w"));
-                self.level("zero", LevelNode::Zero)?;
-                self.level("p_i", LevelNode::Param { index: i })?;
-                self.level("w", LevelNode::Succ { level: p })?;
-                for (input, replacement, output) in [
-                    (u, zero, n("u0")),
-                    (v, zero, n("v0")),
-                    (u, w, n("u1")),
-                    (v, w, n("v1")),
-                ] {
-                    self.structural.premise(StructuralFact::LSubst(
-                        input,
-                        i,
-                        replacement,
-                        output,
-                    ))?;
-                }
-                self.premise(0, Leq(n("u0"), ku, n("v0"), kv))?;
-                self.premise(1, Leq(n("u1"), ku, n("v1"), kv))?;
+        Err(Error("unsupported universe rule".into()))
+    }
+
+    /// `LvlLeq(u, 0, v, 0)`: the kernel's `is_geq(v, u)`, by the branch of `is_geq_core` on
+    /// `n1 = normalize(v)` and `n2 = normalize(u)` (`docs/rules.md` section 5).
+    fn geq(&self, form: &str) -> Result<Fact> {
+        use Fact::Leq;
+        let n = |field| self.n(field);
+        let (u, v) = (n("u"), n("v"));
+        let norm = |l, out| self.structural.premise(StructuralFact::LNorm(l, out));
+        let node = |id| self.stores.levels.get(id).map(|l| l.node.clone());
+        let kind_is = |id, shape: fn(&LevelNode) -> bool| node(id).map(|l| shape(&l));
+        let is_max = |l: &LevelNode| matches!(l, LevelNode::Max { .. });
+        let is_imax = |l: &LevelNode| matches!(l, LevelNode::Imax { .. });
+        let is_zero = |l: &LevelNode| matches!(l, LevelNode::Zero);
+        match form {
+            "eq" => {
+                norm(v, n("n"))?;
+                norm(u, n("n"))?;
             }
-            "leq-zero" => {
-                self.level("u", LevelNode::Zero)?;
-                require(ku <= kv, "level offset inequality fails")?;
+            "zero" => {
+                norm(u, n("n2"))?;
+                require(kind_is(n("n2"), is_zero)?, "right normal form is not zero")?;
             }
-            "leq-param" => {
-                let param = LevelNode::Param { index: n("i") };
-                self.level("u", param.clone())?;
-                self.level("v", param)?;
-                require(ku <= kv, "level offset inequality fails")?;
-            }
-            "leq-succ-l" => {
-                self.level("u", LevelNode::Succ { level: n("a") })?;
-                self.premise(0, Leq(n("a"), natural(ku + 1)?, v, kv))?;
-            }
-            "leq-succ-r" => {
-                self.level("v", LevelNode::Succ { level: n("b") })?;
-                self.premise(0, Leq(u, ku, n("b"), natural(kv + 1)?))?;
-            }
-            "leq-max-l" | "leq-max-r1" | "leq-max-r2" => {
-                let (a, b) = (n("a"), n("b"));
-                let left = rule == "leq-max-l";
-                self.level(if left { "u" } else { "v" }, LevelShape::Max.node(a, b))?;
-                if left {
-                    lhs(0, a)?;
-                    lhs(1, b)?;
-                } else {
-                    rhs(if rule == "leq-max-r1" { a } else { b })?;
-                }
-            }
-            "leq-imax-l0" | "leq-imax-l+" | "leq-imax-r0" | "leq-imax-r1" | "leq-imax-r2" => {
-                let (a, b) = (n("a"), n("b"));
-                let left = rule.starts_with("leq-imax-l");
-                self.level(if left { "u" } else { "v" }, LevelShape::Imax.node(a, b))?;
-                if rule.ends_with('0') {
-                    self.level("zero", LevelNode::Zero)?;
-                    self.structural.premise(StructuralFact::Zero(b))?;
-                    if left {
-                        lhs(0, n("zero"))?;
-                    } else {
-                        rhs(n("zero"))?;
+            _ => {
+                let (n1, n2) = (n("n1"), n("n2"));
+                norm(v, n1)?;
+                norm(u, n2)?;
+                match form {
+                    "max-r" | "imax-r" => {
+                        let (a, b) = (n("a"), n("b"));
+                        let shape = if form == "max-r" {
+                            LevelShape::Max
+                        } else {
+                            LevelShape::Imax
+                        };
+                        self.level("n2", shape.node(a, b))?;
+                        self.premise(0, Leq(a, 0, n1, 0))?;
+                        self.premise(1, Leq(b, 0, n1, 0))?;
                     }
-                } else {
-                    self.structural.premise(StructuralFact::Pos(b))?;
-                    if left {
-                        lhs(0, a)?;
-                        lhs(1, b)?;
-                    } else {
-                        rhs(if rule.ends_with('1') { a } else { b })?;
+                    "max-l" => {
+                        let (a, b, chosen) = (n("a"), n("b"), n("c"));
+                        require(!kind_is(n2, is_max)?, "right normal form is a maximum")?;
+                        self.level("n1", LevelShape::Max.node(a, b))?;
+                        require(chosen == a || chosen == b, "chosen side is not a child")?;
+                        self.premise(0, Leq(n2, 0, chosen, 0))?;
                     }
+                    "imax-l" => {
+                        let (a, b) = (n("a"), n("b"));
+                        require(
+                            !kind_is(n2, is_max)? && !kind_is(n2, is_imax)?,
+                            "right normal form is a maximum",
+                        )?;
+                        self.level("n1", LevelShape::Imax.node(a, b))?;
+                        self.premise(0, Leq(n2, 0, b, 0))?;
+                    }
+                    "offset" | "succ" => {
+                        let (b1, b2) = (n("b1"), n("b2"));
+                        require(
+                            !kind_is(n2, is_max)?
+                                && !kind_is(n2, is_imax)?
+                                && !kind_is(n1, is_imax)?,
+                            "offset comparison is not reached",
+                        )?;
+                        let (k1, k2) = if form == "offset" {
+                            (n("k1"), n("k2"))
+                        } else {
+                            (n("k"), n("k"))
+                        };
+                        self.structural
+                            .premise(StructuralFact::LOffset(n1, b1, k1))?;
+                        self.structural
+                            .premise(StructuralFact::LOffset(n2, b2, k2))?;
+                        if form == "offset" {
+                            require(
+                                (b1 == b2 || kind_is(b2, is_zero)?) && k2 <= k1,
+                                "offset comparison fails",
+                            )?;
+                        } else {
+                            require(k1 > 0, "successor comparison needs a positive offset")?;
+                            self.premise(0, Leq(b2, 0, b1, 0))?;
+                        }
+                    }
+                    _ => return Err(Error("unsupported universe rule".into())),
                 }
             }
-            _ => return Err(Error("unsupported universe rule".into())),
         }
-        Ok(Leq(u, ku, v, kv))
+        Ok(Leq(u, 0, v, 0))
     }
 
     fn typing(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
@@ -754,7 +780,7 @@ impl Replay<'_, '_> {
                 let (slot, levels, arity) = self.const_args()?;
                 self.premise(0, ConstType(slot, arity, n("t")))?;
                 self.structural
-                    .premise(StructuralFact::LInst(n("t"), levels, n("T")))?;
+                    .premise(StructuralFact::LInstS(n("t"), levels, n("T")))?;
                 n("T")
             }
             "app" => {
@@ -830,7 +856,8 @@ impl Replay<'_, '_> {
                 )?;
                 self.expr("sort_u", ExprNode::Sort { level: n("u") })?;
                 self.expr("sort_v", ExprNode::Sort { level: n("v") })?;
-                self.level("imax_uv", LevelShape::Imax.node(n("u"), n("v")))?;
+                self.structural
+                    .premise(StructuralFact::LIMaxS(n("u"), n("v"), n("imax_uv")))?;
                 self.expr(
                     "T",
                     ExprNode::Sort {
@@ -935,6 +962,10 @@ impl Replay<'_, '_> {
             }
             "red-delta" => {
                 let (slot, levels, arity) = self.const_args()?;
+                require(
+                    self.primitive_class(slot, hashes)? == 0,
+                    "a pinned Nat primitive unfolds only through red-delta-nat",
+                )?;
                 self.premise(0, ConstValue(slot, n("v")))?;
                 self.premise(1, ConstType(slot, arity, n("t")))?;
                 require(
@@ -942,13 +973,16 @@ impl Replay<'_, '_> {
                     "delta constant-fact ranks disagree",
                 )?;
                 self.structural
-                    .premise(StructuralFact::LInst(n("v"), levels, n("e_prime")))?;
+                    .premise(StructuralFact::LInstS(n("v"), levels, n("e_prime")))?;
                 n("e_prime")
             }
+            "red-delta-nat-left" | "red-delta-nat-right" => self.delta_nat(hashes)?,
             "red-quot-lift" | "red-quot-ind" => {
                 self.quotient_reduction(self.row.rule == "red-quot-lift", hashes)?
             }
-            "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => self.iota(hashes)?,
+            "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {
+                self.iota(hashes)?
+            }
             "red-proj" | "red-proj-string" => self.projection_reduction()?,
             "red-nat-zero" | "red-nat-succ" | "red-nat-succ-lit" => {
                 self.natural_constructor(hashes)?
@@ -1006,7 +1040,7 @@ impl Replay<'_, '_> {
     }
 
     fn iota(&self, hashes: &mut Digests<'_>) -> Result<Id> {
-        use StructuralFact::{Apps, Concat, LInst, Spine};
+        use StructuralFact::{Apps, Concat, LInstS, Spine};
         let n = |field| self.n(field);
         let (rec, ctor, us) = (n("r"), n("k"), n("us"));
         self.expr(
@@ -1058,6 +1092,9 @@ impl Replay<'_, '_> {
             }
             _ => self.optional_red(1, n("major"), n("major_reduced"))?,
         }
+        if matches!(self.row.rule.as_str(), "red-iota" | "red-iota-succ") {
+            self.successor_major(ctor, hashes)?;
+        }
         let rhs = n("rhs");
         require(
             !slot.role.is_private() && !self.stores.slots.get(ctor)?.role.is_private(),
@@ -1076,7 +1113,7 @@ impl Replay<'_, '_> {
             Concat(n("through_major"), n("tail"), n("args")),
             Spine(n("major_reduced"), n("ctor_head"), n("ctor_args")),
             Concat(n("ctor_prefix"), n("fields"), n("ctor_args")),
-            LInst(rhs, us, n("rhs_shifted")),
+            LInstS(rhs, us, n("rhs_shifted")),
             Apps(n("rhs_shifted"), n("prefix"), n("prefix_app")),
             Apps(n("prefix_app"), n("fields"), n("field_app")),
             Apps(n("field_app"), n("tail"), n("e_prime")),
@@ -1118,7 +1155,7 @@ impl Replay<'_, '_> {
     }
 
     fn equality(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
-        use Fact::{DefEq, Infer, Leq, LevelArraysEqual, Red};
+        use Fact::{DefEq, Infer, LevelArraysEqual, Red};
         let n = |field| self.n(field);
         let a = n("a");
         let rule = self.row.rule.as_str();
@@ -1163,11 +1200,12 @@ impl Replay<'_, '_> {
                 self.optional_eq(5, n("T"), n("B"))?;
             }
             "defeq-symm" => self.premise(0, DefEq(b, a))?,
-            "defeq-red" => {
+            "defeq-red" | "defeq-red-nat" => {
                 self.premise(0, Red(a, n("a_prime")))?;
                 self.optional_eq(1, n("a_prime"), b)?;
+                self.other_side(a, b, hashes)?;
             }
-            "defeq-app" => {
+            "defeq-app" | "defeq-app-nat" => {
                 self.expr(
                     "a",
                     ExprNode::App {
@@ -1184,6 +1222,7 @@ impl Replay<'_, '_> {
                 )?;
                 self.optional_eq(0, n("f"), n("g"))?;
                 self.optional_eq(1, n("x"), n("y"))?;
+                self.congruence_sides(a, b, hashes)?;
             }
             "defeq-lam" | "defeq-pi" => {
                 let node = if rule == "defeq-lam" {
@@ -1203,8 +1242,8 @@ impl Replay<'_, '_> {
                 let (u, v) = (n("u"), n("v"));
                 self.expr("a", ExprNode::Sort { level: u })?;
                 self.expr("b", ExprNode::Sort { level: v })?;
-                self.premise(0, Leq(u, 0, v, 0))?;
-                self.premise(1, Leq(v, 0, u, 0))?;
+                self.structural.premise(StructuralFact::LNorm(u, n("n")))?;
+                self.structural.premise(StructuralFact::LNorm(v, n("n")))?;
             }
             "defeq-const" => {
                 self.expr(
@@ -1220,6 +1259,16 @@ impl Replay<'_, '_> {
                         slot: n("c"),
                         levels: n("vs"),
                     },
+                )?;
+                // Lazy delta unfolds definitions and theorems before comparing universes;
+                // identical arguments are the structural `t == s` of `quick_is_def_eq`.
+                require(
+                    n("us") == n("vs")
+                        || !matches!(
+                            self.stores.slots.get(n("c"))?.kind,
+                            SlotKind::Definition | SlotKind::Theorem
+                        ),
+                    "universe congruence of a constant the kernel unfolds",
                 )?;
                 self.premise(0, LevelArraysEqual(n("us"), n("vs")))?;
             }
@@ -1257,10 +1306,12 @@ impl Replay<'_, '_> {
                 self.premise(1, Infer(n("P"), n("S")))?;
                 self.expr("sort_l", ExprNode::Sort { level: n("l") })?;
                 self.optional_red(2, n("S"), n("sort_l"))?;
-                self.level("zero", LevelNode::Zero)?;
-                self.premise(3, Leq(n("l"), 0, n("zero"), 0))?;
-                self.premise(4, Infer(b, n("Q")))?;
-                self.optional_eq(5, n("P"), n("Q"))?;
+                require(
+                    self.stores.level_flags(n("l"))?.0,
+                    "proof irrelevance outside Prop",
+                )?;
+                self.premise(3, Infer(b, n("Q")))?;
+                self.optional_eq(4, n("P"), n("Q"))?;
             }
             _ => return Err(Error("unsupported equality rule".into())),
         }
@@ -1438,7 +1489,7 @@ impl Replay<'_, '_> {
     }
 
     fn admission(&self) -> Result<Id> {
-        use Fact::{Check, Leq};
+        use Fact::Check;
         let n = |field| self.n(field);
         let c = n("c");
         let slot = self.stores.slots.get(c)?;
@@ -1469,8 +1520,10 @@ impl Replay<'_, '_> {
             self.optional_eq(3, n("V"), slot.ty)?;
         }
         if kind == SlotKind::Theorem {
-            self.level("zero", LevelNode::Zero)?;
-            self.premise(4, Leq(n("l"), 0, n("zero"), 0))?;
+            require(
+                self.stores.level_flags(n("l"))?.0,
+                "theorem type is not a proposition",
+            )?;
         }
         Ok(c)
     }

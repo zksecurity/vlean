@@ -216,7 +216,7 @@ impl Recording {
         };
         let mut premises = vec![(0, check)];
         self.optional_red(inferred, sort, red, 1, &mut premises)?;
-        premises.push((2, self.level_leq(tc, level, 0, universe, 0)?));
+        premises.push((2, self.level_leq(tc, level, universe)?));
         self.push(
             tc,
             "ctor-field",

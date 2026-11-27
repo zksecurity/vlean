@@ -185,15 +185,21 @@ fn records_level_certificates_for_unresolved_imax_and_failed_comparisons() {
     let r = tc.recording().unwrap();
     check_premises(r);
     let ns = names(r);
+    // The kernel's `is_geq(max u v, imax u v)`: the right side is an `imax`, so after the
+    // failed left-`max` attempts both of its arguments are compared.
     for name in [
-        "leq-split",
-        "lsub-param-hit",
-        "leq-imax-l0",
-        "leq-imax-l+",
-        "lp-succ",
+        "geq-imax-r",
+        "geq-max-l",
+        "geq-eq",
+        "lnorm-max",
+        "lnorm-imax",
+        "lnorm-atom",
+        "llt-param",
+        "lnlist-snoc",
     ] {
         assert!(ns.contains(name), "missing {name}");
     }
+    assert!(!ns.iter().any(|n| n.starts_with("leq-")));
 }
 #[test]
 fn unsupported_or_failed_calls_leave_no_rows() {
@@ -725,7 +731,7 @@ fn failed_congruence_is_discarded_before_proof_irrelevance_succeeds() {
 }
 
 #[test]
-fn failed_level_alternative_discards_its_sign_providers() {
+fn level_comparison_normalizes_both_sides() {
     let mut env = env();
     let u = env.store.levels.param(10);
     let su = env.store.levels.succ(u);
@@ -733,10 +739,18 @@ fn failed_level_alternative_discards_its_sign_providers() {
     let left = env.store.levels.mk(LevelNode::IMax(0, one));
     let right = env.store.levels.mk(LevelNode::Max(left, su));
     let mut tc = TypeChecker::new_recording(&mut env, opts());
+    // `max (imax 0 1) (u+1)` normalizes to `u+1`: the numeral is subsumed.
     assert!(tc.is_level_geq(right, su).unwrap());
     let r = tc.recording().unwrap();
-    assert!(names(r).contains("leq-max-r2"));
-    assert!(!names(r).contains("lp-succ"));
+    for name in [
+        "geq-eq",
+        "lnorm-max",
+        "lnlist-one",
+        "ldomn-leaf",
+        "limax-pos",
+    ] {
+        assert!(names(r).contains(name), "missing {name}");
+    }
     check_premises(r);
 }
 
@@ -1610,7 +1624,7 @@ fn admission_retention_allows_growth_and_noop_rollback_but_rejects_store_replace
 }
 
 #[test]
-fn inference_returns_port_type_but_records_literal_pi_universes() {
+fn inference_records_the_kernels_pi_universes() {
     let mut env = env();
     let prop = env.store.sort(0);
     let one = env.store.levels.succ(0);
@@ -1634,12 +1648,15 @@ fn inference_returns_port_type_but_records_literal_pi_universes() {
     let u = n(row, "u") as u32;
     let v = n(row, "v") as u32;
     let imax = n(row, "imax_uv") as u32;
-    assert_eq!(tc.env.store.levels.node(imax), LevelNode::IMax(u, v));
+    let ty = n(row, "T");
+    // `infer_pi` builds the sort with `mk_imax`, which simplifies `imax 2 2` to `2`.
+    assert_ne!(tc.env.store.levels.node(imax), LevelNode::IMax(u, v));
     assert_eq!(
-        tc.env.store.node(n(row, "T") as u32),
+        tc.env.store.node(ty as u32),
         vlean_trace::expr::ExprNode::Sort(imax)
     );
-    assert_ne!(n(row, "T"), expected as u64);
+    assert_eq!(ty, expected as u64);
+    assert_eq!(imax, tc.env.store.levels.imax(u, v));
 }
 
 #[test]
@@ -1693,15 +1710,12 @@ fn lazy_equal_heads_preserve_arguments_and_oracle_counters() {
     let g = tc.env.store.cnst(2, &[zero_max]);
     let a = tc.env.store.app(f, prop);
     let b = tc.env.store.app(g, equivalent);
+    // The kernel compares the universes of two applications of one regular definition
+    // before unfolding; K has no such shortcut and unfolds both sides instead.
     assert!(tc.is_def_eq(a, b).unwrap());
     let r = tc.recording().unwrap();
-    assert!(!names(r).contains("red-delta"));
-    assert!(names(r).contains("defeq-const"));
-    let row = &r.rules().last().unwrap().instance;
-    assert_eq!(row.rule, "defeq-app");
-    assert_eq!(n(row, "f"), f as u64);
-    assert_eq!(n(row, "g"), g as u64);
-    assert!(row.fields.contains_key("premise_0_rank"));
+    assert!(names(r).contains("red-delta"));
+    assert!(!names(r).contains("defeq-const"));
     check_premises(r);
 }
 

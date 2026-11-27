@@ -30,6 +30,7 @@ impl Recording {
         else {
             return Self::unsupported("head is not a recursor");
         };
+        self.require_public_slot(rec)?;
         let prefix_count = num_params as usize + num_motives as usize + num_minors as usize;
         let major_pos = prefix_count + num_indices as usize;
         let args = tc.env.store.app_args(e);
@@ -85,6 +86,7 @@ impl Recording {
             return Self::unsupported("major premise has no constructor head")
                 .map_err(|e| e.with_refusal(stuck));
         };
+        self.require_public_slot(ctor)?;
         let Some((index, rule)) = rules.iter().enumerate().find(|(_, r)| r.ctor == ctor) else {
             return Self::unsupported("major premise has no computation rule")
                 .map_err(|e| e.with_refusal(stuck));
@@ -94,7 +96,7 @@ impl Recording {
             return Self::unsupported("constructor is missing fields");
         };
         let levels = tc.env.store.llist(levels).to_vec();
-        let rhs = self.instantiate_lparams(tc, rule.rhs, &info.lparams, &levels)?;
+        let rhs = self.instantiate_lparams_simplifying(tc, rule.rhs, &info.lparams, &levels)?;
         let prefix = &args[..prefix_count];
         let indices = &args[prefix_count..major_pos];
         let tail = &args[major_pos + 1..];
@@ -166,7 +168,17 @@ impl Recording {
             "red-iota-eta"
         } else {
             self.optional_red(major, reduced, red, 1, &mut premises)?;
-            "red-iota"
+            // The kernel evaluates a successor major unless it expands a literal.
+            if Some(ctor) == tc.env.prims.nat_succ
+                && !matches!(tc.env.store.node(major), ExprNode::NatLit(_))
+            {
+                let (safe, rank) = self.nat_safe(tc, reduced)?;
+                premises.push((2, rank));
+                row.push(("major_safe", safe as u64));
+                "red-iota-succ"
+            } else {
+                "red-iota"
+            }
         };
         let rank = self.push_in_scope(
             name,

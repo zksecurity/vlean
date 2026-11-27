@@ -23,6 +23,7 @@ mod count;
 mod equality;
 mod family;
 mod fvars;
+mod guard;
 pub(crate) mod identity;
 mod inductive;
 mod iota;
@@ -64,6 +65,7 @@ mod levels;
 mod natural;
 mod nested;
 mod occurrence;
+mod order;
 mod product;
 mod projection;
 mod projection_key;
@@ -98,8 +100,12 @@ impl RecordedRule {
             "check-const" | "infer-const" => name == "t",
             "adm-direct" | "adm-direct-prop" => name == "levels",
             "family-ctor" => matches!(name, "S" | "sort"),
-            "red-delta" => matches!(name, "t" | "v"),
-            "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => name == "rhs",
+            "red-delta" | "red-delta-nat-left" | "red-delta-nat-right" => {
+                matches!(name, "t" | "v")
+            }
+            "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {
+                name == "rhs"
+            }
             "check-proj" | "infer-proj" => name == "ctor_ty",
             r if r.starts_with("nested-copy-") => name == "t",
             r if r.starts_with("nested-restore-")

@@ -37,6 +37,8 @@ pub(crate) enum Bus {
     LInst,
     LInstL,
     LInstA,
+    /// Unused since the level case split was removed; kept so later bus indices stay put.
+    #[allow(dead_code)]
     LSubst,
     Spine,
     Zero,
@@ -192,6 +194,16 @@ pub(crate) enum Bus {
     InterfaceItem,
     InterfaceFold,
     InterfaceRoot,
+    LLt,
+    LFlat,
+    LNorm,
+    LArg,
+    LNList,
+    LDom,
+    LDomN,
+    NatOp,
+    Stuck,
+    NatSafe,
 }
 
 impl Bus {

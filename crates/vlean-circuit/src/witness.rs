@@ -362,6 +362,9 @@ impl Witness {
                 Node::Address(id) => {
                     self.records
                         .insert((Bus::Address, integer(id)?), hash.to_vec());
+                    let class = vlean_hash::reserved::nat_primitive_class(&hash);
+                    self.records
+                        .insert((Bus::NatOp, integer(id)?), vec![F::from_u32(class)]);
                     continue;
                 }
                 Node::BlockExpr(block, id) => {

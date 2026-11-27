@@ -1,10 +1,11 @@
-//! Simplifying universe instantiation (`docs/rules.md` section 3.10).
+//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10).
 //!
-//! `LInstLS` instantiates a level and rebuilds a `max` or `imax` node through `LMaxS` or
-//! `LIMaxS`. Each `lmax-*` and `limax-*` rule is one branch of the kernel's `mk_max` or `mk_imax`
-//! and a semantic identity, so `LInstLS(l, us) = l'` implies that `l'` is equivalent to the pure
-//! substitution of `us` into `l` whichever branches a prover picks. Sameness conditions are
-//! identifier equalities; no row relies on two identifiers being different.
+//! `LInstLS` is the kernel's level `instantiate` with freshly allocated arguments: every `max` or
+//! `imax` node that mentions a parameter is rebuilt through `LMaxS` or `LIMaxS`, and a node
+//! without parameters is kept. `LMaxS(a, b) = out` and `LIMaxS(a, b) = out` are exactly the
+//! kernel's `mk_max` and `mk_imax`: each rule is one branch, and a branch whose result could
+//! differ from an earlier branch's carries the evidence that the earlier branches do not apply.
+//! Sameness is identifier equality; difference is an `LLt` fact (`rule/order.rs`).
 
 use super::*;
 use crate::air::Row;
@@ -72,11 +73,13 @@ impl Rule<'_> {
                 let [a, b, a_prime, b_prime, out] =
                     ["a", "b", "a_prime", "b_prime", "l_prime"].map(|key| self.n(key));
                 let max = form == "max";
-                self.lev(
+                let node = self.lev(
                     l.clone(),
                     if max { MAX } else { IMAX },
                     &[a.clone(), b.clone()],
                 );
+                // `instantiate` keeps a node without parameters.
+                self.lt(c(0), node.lpb);
                 self.need(Bus::LInstLS, [a, us.clone(), a_prime.clone()]);
                 self.need(Bus::LInstLS, [b, us.clone(), b_prime.clone()]);
                 let combine = if max { Bus::LMaxS } else { Bus::LIMaxS };
@@ -139,9 +142,35 @@ impl Rule<'_> {
                     .max_by(&self.g, ka, kb, a.clone(), b.clone(), out.clone());
                 (b, out)
             }
+            // No earlier branch applies: neither argument is `zero`, the bases differ (so the
+            // arguments are neither equal nor both numerals), and neither argument is a child
+            // of the other when that one is a `max`.
             "plain" => {
                 let (b, out) = (self.n("b"), self.n("out"));
                 self.lev(out.clone(), MAX, &[a.clone(), b.clone()]);
+                let left = level(&mut self.s, &self.g, a.clone());
+                let right = level(&mut self.s, &self.g, b.clone());
+                for kind in [left.kind.clone(), right.kind.clone()] {
+                    let zero = self.s.is_zero(&self.g, kind);
+                    self.eq(zero, c(0));
+                }
+                let [base_a, base_b, ka, kb] =
+                    ["base_a", "base_b", "ka", "kb"].map(|key| self.n(key));
+                self.need(Bus::LOffset, [a.clone(), base_a.clone(), ka]);
+                self.need(Bus::LOffset, [b.clone(), base_b.clone(), kb]);
+                let d = self.n("d_base");
+                self.distinct(self.g.clone(), base_a, base_b, d);
+                for (outer, inner, bits) in [
+                    (&right, a.clone(), ["d_bl", "d_br"]),
+                    (&left, b.clone(), ["d_al", "d_ar"]),
+                ] {
+                    let is_max = self.s.is_zero(&self.g, outer.kind.clone() - c(MAX));
+                    let gate = self.s.and(self.g.clone(), is_max);
+                    for (child, bit) in outer.fields.clone().into_iter().zip(bits) {
+                        let d = self.n(bit);
+                        self.distinct(gate.clone(), inner.clone(), child, d);
+                    }
+                }
                 (b, out)
             }
             _ => unreachable!(),
@@ -173,16 +202,35 @@ impl Rule<'_> {
                 self.lev(a.clone(), ZERO, &[]);
                 (self.n("b"), self.n("b"))
             }
-            // imax 1 b = b
+            // imax 1 b = b, after the `pos` branch: for a positive `b` that is `max 1 b`.
             "one-l" => {
                 let z = self.n("z");
                 self.lev(a.clone(), SUCC, std::slice::from_ref(&z));
                 self.lev(z, ZERO, &[]);
-                (self.n("b"), self.n("b"))
+                let b = self.n("b");
+                let positive = level(&mut self.s, &self.g, b.clone()).positive;
+                self.eq(positive, c(0));
+                (b.clone(), b)
             }
+            // No earlier branch applies: `b` is not positive and not `zero`, `a` is neither
+            // `zero` nor `succ zero`, and `a` and `b` differ.
             "plain" => {
                 let (b, out) = (self.n("b"), self.n("out"));
                 self.lev(out.clone(), IMAX, &[a.clone(), b.clone()]);
+                let right = level(&mut self.s, &self.g, b.clone());
+                self.eq(right.positive, c(0));
+                let zero = self.s.is_zero(&self.g, right.kind);
+                self.eq(zero, c(0));
+                let left = level(&mut self.s, &self.g, a.clone());
+                let zero = self.s.is_zero(&self.g, left.kind.clone());
+                self.eq(zero, c(0));
+                let is_succ = self.s.is_zero(&self.g, left.kind - c(SUCC));
+                let gate = self.s.and(self.g.clone(), is_succ);
+                let child = level(&mut self.s, &gate, left.fields[0].clone()).kind;
+                let one = self.s.is_zero(&gate, child);
+                self.s.eq(gate, one, c(0));
+                let d = self.n("d");
+                self.distinct(self.g.clone(), a.clone(), b.clone(), d);
                 (b, out)
             }
             _ => unreachable!(),

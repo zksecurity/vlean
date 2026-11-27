@@ -171,10 +171,10 @@ fn nested_batches_match_every_importer_core() {
     assert!(members.iter().any(|(_, n)| n == "Rose.node_nil_isBare"));
     let names: Vec<_> = members.iter().map(|(_, name)| name.as_str()).collect();
     let (mut cert, _) = emit(NESTED, &names);
-    // Specializing the containers makes the kernel simplify `max` and `imax`; every branch of
-    // `mk_max` and these branches of `mk_imax` occur. The other `mk_imax` branches cannot occur
-    // in a nested specialization that Lean accepts and are covered at the level of the
-    // relations (`tests/simplify.rs`).
+    // Specializing the containers makes the kernel simplify `max` and `imax`, and so do the
+    // `Check` premises that type the restored members; every branch of `mk_max` and of `mk_imax`
+    // occurs. The `mk_imax` branches `zero-l`, `one-l`, `same` and `plain` cannot occur in a
+    // nested specialization that Lean accepts; they come from the typing premises.
     let cases: std::collections::BTreeSet<_> = cert
         .rules
         .iter()
@@ -194,6 +194,10 @@ fn nested_batches_match_every_importer_core() {
             "lmax-plain",
             "limax-pos",
             "limax-zero-r",
+            "limax-zero-l",
+            "limax-one-l",
+            "limax-same",
+            "limax-plain",
         ]
         .into_iter()
         .collect()
@@ -261,9 +265,9 @@ fn rejects_missing_structural_provider() {
     assert_eq!(ty, n(typing, "T"));
     let len = cert.rules.len();
     cert.rules
-        .retain(|row| !(row.rule == "linst-skip" && n(row, "e") == ty && n(row, "us") == args));
+        .retain(|row| !(row.rule == "linsts-skip" && n(row, "e") == ty && n(row, "us") == args));
     assert!(cert.rules.len() < len);
-    reject(&cert, "missing structural premise LInst");
+    reject(&cert, "missing structural premise LInstS");
 }
 
 #[test]

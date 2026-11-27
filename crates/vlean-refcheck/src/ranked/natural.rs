@@ -17,8 +17,9 @@ impl Replay<'_, '_> {
         let head = if successor || forward {
             let [head, pred, one] = ["head", "pred", "one"].map(|k| self.n(k));
             let argument = if forward {
-                let a = self.n("a");
-                self.optional_eq(1, a, pred)?;
+                let [a, reduct] = ["a", "a_whnf"].map(|k| self.n(k));
+                self.optional_red(1, a, reduct)?;
+                self.optional_red(2, pred, reduct)?;
                 a
             } else {
                 pred
@@ -165,13 +166,20 @@ impl Replay<'_, '_> {
             "natural reduction needs the pinned operation",
         )?;
         self.premise(2, Fact::ConstType(id, 0, t))?;
+        // `reduce_nat` takes each operand through `whnf` to a literal or `Nat.zero`.
+        let boolean = rule.starts_with("red-nat-beq-") || rule.starts_with("red-nat-ble-");
+        let first = if boolean { 4 } else { 3 };
+        for (i, (arg, lit, reduct)) in [(a, left, "a_whnf"), (b, right, "b_whnf")]
+            .into_iter()
+            .enumerate()
+        {
+            nat_digits(self.stores, lit)?;
+            self.optional_red(i, arg, self.n(reduct))?;
+            self.optional_red(first + i, lit, self.n(reduct))?;
+        }
         let (left, right, sum) = if add {
-            self.optional_red(0, a, left)?;
-            self.optional_red(1, b, right)?;
             (left, right, out)
         } else {
-            self.optional_eq(0, a, left)?;
-            self.optional_eq(1, b, right)?;
             if matches!(rule, "red-nat-div-zero" | "red-nat-mod-zero") {
                 nat_digits(self.stores, left)?;
                 require(

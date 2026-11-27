@@ -1,12 +1,12 @@
-//! Simplifying universe instantiation (`docs/rules.md` section 3.10).
+//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10).
 //!
-//! `LInstLS` mirrors the kernel's `instantiate` on levels, which rebuilds a changed `max` or
-//! `imax` node with `mk_max` or `mk_imax`. Each `lmax-*` and `limax-*` rule is one branch of those
-//! functions and a semantic identity: under every assignment of the universe parameters its
-//! result evaluates to `max a b` (resp. `imax a b`). Conditions that two levels are the same use
-//! identifier equality; no rule concludes anything from two identifiers being different.
+//! `LInstLS` mirrors the kernel's `instantiate` on levels with freshly allocated arguments: a
+//! `max` or `imax` node that mentions a parameter is rebuilt with `mk_max` or `mk_imax`, one
+//! without parameters is kept. `LMaxS` and `LIMaxS` are exactly `mk_max` and `mk_imax`: each rule
+//! is one branch, and the branches whose result could differ from an earlier branch carry the
+//! evidence (`LLt` facts, kinds and the `positive` flag) that no earlier branch applies.
 
-use vlean_cert::{ArrayNode, LevelNode, RuleInstance};
+use vlean_cert::{ArrayNode, Id, LevelNode, RuleInstance};
 
 use super::{Fact, LevelShape, Structural};
 use crate::{natural, number, require, Error, Result, Stores};
@@ -18,6 +18,15 @@ pub(super) fn is_simplifying(rule: &str) -> bool {
 }
 
 impl Structural {
+    /// `p` and `q` differ structurally: `LLt(p, q)` if `d` is 0, `LLt(q, p)` if `d` is 1.
+    pub(super) fn distinct(&self, p: Id, q: Id, d: u64) -> Result<()> {
+        match d {
+            0 => self.premise(Fact::LLt(p, q)),
+            1 => self.premise(Fact::LLt(q, p)),
+            _ => Err(Error("direction is not a bit".into())),
+        }
+    }
+
     pub(super) fn validate_simplifying(
         &self,
         row: &RuleInstance,
@@ -62,6 +71,10 @@ impl Structural {
                 require(
                     *level("l")? == shape.node(n("a"), n("b")),
                     "level instantiation input shape mismatch",
+                )?;
+                require(
+                    stores.levels.get(n("l"))?.lpb > 0,
+                    "instantiation keeps a node without parameters",
                 )?;
                 let (a, b) = (n("a_prime"), n("b_prime"));
                 premise(LInstLS(n("a"), n("us"), a))?;
@@ -140,10 +153,32 @@ impl Structural {
                     "absorbed argument is not a child of the other maximum",
                 )?;
             }
-            "lmax-plain" => require(
-                *level("out")? == LevelShape::Max.node(n("a"), n("b")),
-                "maximum result is not the maximum node",
-            )?,
+            "lmax-plain" => {
+                let (a, b) = (n("a"), n("b"));
+                require(
+                    *level("out")? == LevelShape::Max.node(a, b),
+                    "maximum result is not the maximum node",
+                )?;
+                require(
+                    !is_zero("a")? && !is_zero("b")?,
+                    "maximum with zero simplifies",
+                )?;
+                premise(LOffset(a, n("base_a"), n("ka")))?;
+                premise(LOffset(b, n("base_b"), n("kb")))?;
+                require(
+                    ["d_al", "d_ar", "d_bl", "d_br"]
+                        .iter()
+                        .all(|bit| n(bit) <= 1),
+                    "direction is not a bit",
+                )?;
+                self.distinct(n("base_a"), n("base_b"), n("d_base"))?;
+                for (outer, inner, bits) in [(b, a, ["d_bl", "d_br"]), (a, b, ["d_al", "d_ar"])] {
+                    if let LevelNode::Max { left, right } = stores.levels.get(outer)?.node {
+                        self.distinct(inner, left, n(bits[0]))?;
+                        self.distinct(inner, right, n(bits[1]))?;
+                    }
+                }
+            }
             "limax-pos" => {
                 require(
                     stores.level_flags(n("b"))?.1,
@@ -152,13 +187,27 @@ impl Structural {
                 premise(LMaxS(n("a"), n("b"), n("out")))?;
             }
             "limax-one-l" => require(
-                *level("a")? == LevelNode::Succ { level: n("z") } && is_zero("z")?,
-                "left argument is not one",
+                *level("a")? == LevelNode::Succ { level: n("z") }
+                    && is_zero("z")?
+                    && !stores.level_flags(n("b"))?.1,
+                "left argument is not one, or the right one is positive",
             )?,
-            "limax-plain" => require(
-                *level("out")? == LevelShape::Imax.node(n("a"), n("b")),
-                "imax result is not the imax node",
-            )?,
+            "limax-plain" => {
+                let (a, b) = (n("a"), n("b"));
+                require(
+                    *level("out")? == LevelShape::Imax.node(a, b),
+                    "imax result is not the imax node",
+                )?;
+                let one = match *level("a")? {
+                    LevelNode::Succ { level } => stores.levels.get(level)?.node == LevelNode::Zero,
+                    _ => false,
+                };
+                require(
+                    !stores.level_flags(b)?.1 && !is_zero("b")? && !is_zero("a")? && !one,
+                    "imax simplifies",
+                )?;
+                self.distinct(a, b, n("d"))?;
+            }
             _ => return Err(Error("unsupported unranked rule".into())),
         }
         Ok(())
@@ -167,19 +216,16 @@ impl Structural {
 
 #[cfg(test)]
 mod tests {
-    //! The executable form of the soundness principle of `docs/rules.md` section 3.10: over a
+    //! The executable form of the exactness principle of `docs/rules.md` section 3.10: over a
     //! small universe of stored levels (with two identifiers for zero and for one parameter),
     //! every row of every combination and offset rule that the reference checker accepts, given
-    //! premises that are true, concludes a fact that holds under every assignment of the two
-    //! parameters in a small range.
+    //! premises that are true, concludes the level the kernel's constructor builds.
     use super::*;
     use rustc_hash::FxHashMap;
     use vlean_cert::{
         AxiomSet, Certificate, Field, Id, Level, LevelArray, Row, Slot, SlotKind, SlotRole, Store,
     };
     use vlean_hash as hash;
-
-    const RANGE: u64 = 5;
 
     fn store<T>(nodes: impl IntoIterator<Item = T>) -> Store<T> {
         Store {
@@ -204,26 +250,6 @@ mod tests {
         fn add(&mut self, node: LevelNode) -> Id {
             self.nodes.push(node);
             self.nodes.len() as Id - 1
-        }
-
-        fn eval(&self, id: Id, env: [u64; 2]) -> u64 {
-            match self.nodes[id as usize] {
-                LevelNode::Zero => 0,
-                LevelNode::Param { index } => env[index as usize],
-                LevelNode::Succ { level } => self.eval(level, env) + 1,
-                LevelNode::Max { left, right } => self.eval(left, env).max(self.eval(right, env)),
-                LevelNode::Imax { left, right } => match self.eval(right, env) {
-                    0 => 0,
-                    r => self.eval(left, env).max(r),
-                },
-            }
-        }
-
-        fn values(&self, id: Id) -> Vec<u64> {
-            (0..RANGE)
-                .flat_map(|u| (0..RANGE).map(move |v| [u, v]))
-                .map(|env| self.eval(id, env))
-                .collect()
         }
 
         fn certificate(&self) -> Certificate {
@@ -342,45 +368,185 @@ mod tests {
         (u, small, all)
     }
 
+    /// The kernel's result of `mk_max` or `mk_imax` (`kernel/level.cpp`): one argument, or a
+    /// new node of the arguments.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Built {
+        Left,
+        Right,
+        Max,
+        Imax,
+    }
+
+    impl Universe {
+        fn same(&self, a: Id, b: Id) -> bool {
+            use LevelNode::*;
+            match (&self.nodes[a as usize], &self.nodes[b as usize]) {
+                (Zero, Zero) => true,
+                (Param { index: i }, Param { index: j }) => i == j,
+                (Succ { level: x }, Succ { level: y }) => self.same(*x, *y),
+                (Max { left: a, right: b }, Max { left: c, right: d })
+                | (Imax { left: a, right: b }, Imax { left: c, right: d }) => {
+                    self.same(*a, *c) && self.same(*b, *d)
+                }
+                _ => false,
+            }
+        }
+
+        fn offset(&self, mut l: Id) -> (Id, u64) {
+            let mut k = 0;
+            while let LevelNode::Succ { level } = self.nodes[l as usize] {
+                l = level;
+                k += 1;
+            }
+            (l, k)
+        }
+
+        fn is_zero(&self, l: Id) -> bool {
+            self.nodes[l as usize] == LevelNode::Zero
+        }
+
+        fn rank(&self, l: Id) -> u8 {
+            match self.nodes[l as usize] {
+                LevelNode::Zero => 0,
+                LevelNode::Succ { .. } => 1,
+                LevelNode::Max { .. } => 2,
+                LevelNode::Imax { .. } => 3,
+                LevelNode::Param { .. } => 4,
+            }
+        }
+
+        /// `is_norm_lt`, parameters by index.
+        fn norm_lt(&self, a: Id, b: Id) -> bool {
+            let ((x, ka), (y, kb)) = (self.offset(a), self.offset(b));
+            if self.same(x, y) {
+                return ka < kb;
+            }
+            if self.rank(x) != self.rank(y) {
+                return self.rank(x) < self.rank(y);
+            }
+            match (&self.nodes[x as usize], &self.nodes[y as usize]) {
+                (LevelNode::Param { index: i }, LevelNode::Param { index: j }) => i < j,
+                (
+                    LevelNode::Max { left: p, right: q },
+                    LevelNode::Max {
+                        left: p2,
+                        right: q2,
+                    },
+                )
+                | (
+                    LevelNode::Imax { left: p, right: q },
+                    LevelNode::Imax {
+                        left: p2,
+                        right: q2,
+                    },
+                ) => {
+                    if !self.same(*p, *p2) {
+                        self.norm_lt(*p, *p2)
+                    } else {
+                        self.norm_lt(*q, *q2)
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        fn positive(&self, l: Id) -> bool {
+            match self.nodes[l as usize] {
+                LevelNode::Zero | LevelNode::Param { .. } => false,
+                LevelNode::Succ { .. } => true,
+                LevelNode::Max { left, right } => self.positive(left) || self.positive(right),
+                LevelNode::Imax { right, .. } => self.positive(right),
+            }
+        }
+
+        fn child(&self, outer: Id, inner: Id) -> bool {
+            matches!(self.nodes[outer as usize], LevelNode::Max { left, right }
+                if self.same(left, inner) || self.same(right, inner))
+        }
+
+        fn mk_max(&self, a: Id, b: Id) -> Built {
+            let ((x, ka), (y, kb)) = (self.offset(a), self.offset(b));
+            if self.is_zero(x) && self.is_zero(y) {
+                if ka >= kb {
+                    Built::Left
+                } else {
+                    Built::Right
+                }
+            } else if self.same(a, b) {
+                Built::Left
+            } else if self.is_zero(a) {
+                Built::Right
+            } else if self.is_zero(b) {
+                Built::Left
+            } else if self.child(b, a) {
+                Built::Right
+            } else if self.child(a, b) {
+                Built::Left
+            } else if self.same(x, y) {
+                if ka > kb {
+                    Built::Left
+                } else {
+                    Built::Right
+                }
+            } else {
+                Built::Max
+            }
+        }
+
+        fn mk_imax(&self, a: Id, b: Id) -> Built {
+            let one =
+                matches!(self.nodes[a as usize], LevelNode::Succ { level } if self.is_zero(level));
+            if self.positive(b) {
+                self.mk_max(a, b)
+            } else if self.is_zero(b) || self.is_zero(a) || one {
+                Built::Right
+            } else if self.same(a, b) {
+                Built::Left
+            } else {
+                Built::Imax
+            }
+        }
+
+        fn built(&self, a: Id, b: Id, out: Id, built: Built) -> bool {
+            match (built, &self.nodes[out as usize]) {
+                (Built::Left, _) => self.same(out, a),
+                (Built::Right, _) => self.same(out, b),
+                (Built::Max, LevelNode::Max { left, right })
+                | (Built::Imax, LevelNode::Imax { left, right }) => {
+                    self.same(*left, a) && self.same(*right, b)
+                }
+                _ => false,
+            }
+        }
+    }
+
+    /// Exactness of `docs/rules.md` section 3.10: over a small universe of stored levels (with
+    /// two identifiers for zero and for one parameter), every row of every combination and
+    /// offset rule that the reference checker accepts, given premises that are true, concludes
+    /// the level the kernel's `mk_max` or `mk_imax` builds (up to identifiers).
     #[test]
-    fn accepted_combination_rows_are_semantic_identities() {
+    fn accepted_combination_rows_are_the_kernels_constructors() {
         let (universe, small, all) = universe();
         let cert = universe.certificate();
         let stores = Stores::new(&cert, 1 << 28).unwrap();
-        let values: FxHashMap<Id, Vec<u64>> =
-            all.iter().map(|&id| (id, universe.values(id))).collect();
-        let shifted = |id: Id, k: u64| values[&id].iter().map(|x| x + k).collect::<Vec<_>>();
-        let max = |a: Id, b: Id| {
-            values[&a]
-                .iter()
-                .zip(&values[&b])
-                .map(|(x, y)| *x.max(y))
-                .collect::<Vec<_>>()
-        };
-        let imax = |a: Id, b: Id| {
-            values[&a]
-                .iter()
-                .zip(&values[&b])
-                .map(|(x, y)| if *y == 0 { 0 } else { *x.max(y) })
-                .collect::<Vec<_>>()
-        };
-        // Premises: every true offset fact and every true maximum fact.
+        // Premises: every true offset, order and maximum fact.
         let mut structural = Structural::default();
         let mut offsets: FxHashMap<Id, Vec<(Id, u64)>> = FxHashMap::default();
         for &l in &all {
-            for &base in &all {
-                for k in 0..3 {
-                    if values[&l] == shifted(base, k) {
-                        structural.insert(Fact::LOffset(l, base, k));
-                        offsets.entry(l).or_default().push((base, k));
-                    }
+            let (base, k) = universe.offset(l);
+            structural.insert(Fact::LOffset(l, base, k));
+            offsets.entry(l).or_default().push((base, k));
+            for &other in &all {
+                if universe.norm_lt(l, other) {
+                    structural.insert(Fact::LLt(l, other));
                 }
             }
         }
         for &a in &small {
             for &b in &small {
                 for &out in &all {
-                    if values[&out] == max(a, b) {
+                    if universe.built(a, b, out, universe.mk_max(a, b)) {
                         structural.insert(Fact::LMaxS(a, b, out));
                     }
                 }
@@ -395,14 +561,14 @@ mod tests {
                 .entry(Box::leak(row.rule.clone().into_boxed_str()))
                 .or_default() += 1;
             let holds = match super::super::conclusion(&row).unwrap() {
-                Fact::LMaxS(a, b, out) => values[&out] == max(a, b),
-                Fact::LIMaxS(a, b, out) => values[&out] == imax(a, b),
-                Fact::LOffset(l, base, k) => values[&l] == shifted(base, k),
+                Fact::LMaxS(a, b, out) => universe.built(a, b, out, universe.mk_max(a, b)),
+                Fact::LIMaxS(a, b, out) => universe.built(a, b, out, universe.mk_imax(a, b)),
+                Fact::LOffset(l, base, k) => universe.offset(l) == (base, k),
                 fact => unreachable!("{fact:?}"),
             };
             assert!(
                 holds,
-                "accepted {} {:?} is not an identity",
+                "accepted {} {:?} is not the kernel's result",
                 row.rule, row.fields
             );
         };
@@ -444,21 +610,40 @@ mod tests {
                 }
             }
         }
+        let bits = |n: usize| (0..1u64 << n).map(move |m| (0..n).map(move |i| (m >> i) & 1));
         for &a in &small {
             for &b in &small {
                 for &out in &all {
                     let ab = [("a", a), ("b", b), ("out", out)];
-                    for rule in ["lmax-plain", "limax-plain", "limax-pos"] {
-                        check(row(rule, &ab));
-                    }
-                    // The offset rules conclude one of their arguments (or nothing).
-                    if ![a, b, 0].contains(&out) {
-                        continue;
+                    check(row("limax-pos", &ab));
+                    for d in 0..2 {
+                        let mut fields = ab.to_vec();
+                        fields.push(("d", d));
+                        check(row("limax-plain", &fields));
                     }
                     for &(base_a, ka) in offsets.get(&a).into_iter().flatten() {
                         for &(base_b, kb) in offsets.get(&b).into_iter().flatten() {
                             let mut fields = ab.to_vec();
                             fields.extend([("ka", ka), ("kb", kb)]);
+                            if universe.nodes[out as usize]
+                                == (LevelNode::Max { left: a, right: b })
+                            {
+                                for choice in bits(5) {
+                                    let mut plain = fields.clone();
+                                    plain.extend([("base_a", base_a), ("base_b", base_b)]);
+                                    for (name, bit) in ["d_base", "d_al", "d_ar", "d_bl", "d_br"]
+                                        .into_iter()
+                                        .zip(choice)
+                                    {
+                                        plain.push((name, bit));
+                                    }
+                                    check(row("lmax-plain", &plain));
+                                }
+                            }
+                            // The offset rules conclude one of their arguments (or nothing).
+                            if ![a, b, 0].contains(&out) {
+                                continue;
+                            }
                             let mut explicit = fields.clone();
                             explicit.extend([("base_a", base_a), ("base_b", base_b)]);
                             check(row("lmax-explicit", &explicit));

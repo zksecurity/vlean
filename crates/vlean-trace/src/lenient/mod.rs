@@ -53,6 +53,10 @@ pub enum Check {
     /// `is_nested_inductive_app` / `replace_if_nested`: container parameters of a nested
     /// occurrence contain no loose bound variable.
     NestedLooseBound,
+    /// `quick_is_def_eq`: two sorts are equal only when their levels are `is_equivalent`. The
+    /// switch makes the port accept any two sorts, so that the recorder attempts a definition
+    /// the kernel rejects.
+    LevelEquivalence,
 
     // Recorder switches (`crate::emission`). Where the recorder would refuse a block because a
     // premise of its rule rows cannot hold, it writes the rows a malicious prover would write.
@@ -64,7 +68,8 @@ pub enum Check {
     ForgeIndexOccurrence,
     /// Write `IndApp` with parameters, universes or index count other than the block's.
     ForgeApplication,
-    /// Cite rank 1 as the premise of a false universe inequality.
+    /// Cite rank 1 as the premise of a false universe inequality, and give one side's normal
+    /// form as the common normal form of two inequivalent universes.
     ForgeLevelLeq,
     /// Cite rank 1 as the premise of a false definitional equality of binder domains.
     ForgeDefEq,
