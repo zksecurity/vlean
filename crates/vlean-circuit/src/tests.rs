@@ -1,6 +1,7 @@
 mod adversarial;
 mod binary_expression;
 mod bounded_maximum;
+mod feed_forward_audit;
 mod groups;
 mod inductive_interfaces;
 mod interface_binding;

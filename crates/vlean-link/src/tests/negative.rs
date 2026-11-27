@@ -655,6 +655,7 @@ fn second_end_after_fold() {
     f.bad_row(1);
 }
 
+mod feed_forward;
 mod local;
 
 pub(super) fn check_proof_count(link: &LinkProver, child: &Proof<SC>, boundary: &Boundary<'_>) {

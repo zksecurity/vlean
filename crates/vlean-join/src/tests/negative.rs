@@ -1,6 +1,7 @@
 //! Exercise the generated join relations with independently supplied child statements.
 //! A comparison checks the entire set of failing AIRs and buses.
 mod backend;
+mod feed_forward;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 use vlean_hash::{self as hash, Digest};
