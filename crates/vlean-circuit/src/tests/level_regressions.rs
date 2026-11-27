@@ -562,7 +562,7 @@ fn staged_member_types_are_visible_only_to_the_recursor_checks() {
     );
 
     let mut before = cert.clone();
-    let stage = before.rules.iter().position(|row| staged(row)).unwrap();
+    let stage = before.rules.iter().position(staged).unwrap();
     set(&mut before.rules[stage], "first", first);
     let traces = crate::witness::build(&m.circuit, &before, &m.vk).unwrap().0;
     assert!(m.failing_airs(&traces).is_empty());
