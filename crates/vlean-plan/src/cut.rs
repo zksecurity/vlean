@@ -586,15 +586,15 @@ mod corpus {
     fn four_cut_kinds_from_recorded_theorem() -> Result<()> {
         use vlean_cert::JudgmentKind::*;
         let file =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-same.bin");
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-append.bin");
         let c = Certificate::read(
             BufReader::new(File::open(file)?),
             vlean_cert::Format::Bincode,
             1 << 24,
         )?;
-        // The saved derivation is longer than the current recorder's route, so
-        // `rerecord_fixtures` re-hashes it instead of recording it again.
-        assert_eq!(c.rules.len(), 2902, "saved derivation of the fixture");
+        // The recorded derivation of `ByteArray.extract_append`, large enough for the budgets
+        // below and for the partition test.
+        assert_eq!(c.rules.len(), 3163, "saved derivation of the fixture");
         let expected = vlean_refcheck::check(&c)?.exports;
         let graph = dependencies::replay(&c)?;
         let admitted = c.rules.iter().position(|r| r.rule == "adm-thm").unwrap();

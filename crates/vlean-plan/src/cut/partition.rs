@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn partition_replays_a_recorded_dag_with_shared_providers() -> Result<()> {
         let file =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-same.bin");
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-append.bin");
         let c = Certificate::read(
             BufReader::new(File::open(file)?),
             vlean_cert::Format::Bincode,
