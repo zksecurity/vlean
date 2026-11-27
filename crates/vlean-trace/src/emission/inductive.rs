@@ -162,26 +162,27 @@ impl Recording {
                 ],
                 false,
             )?;
-            let (sort, rec_check) = r.infer(&mut tc, rec.ty, false)?;
+            let (sort, rec_check) = r.check_recursor_type(&mut tc, rec.ty)?;
             rank_floor = r.last_admission_rank.max(rec_check);
-            let checks = constants
-                .iter()
-                .zip(rules)
-                .map(|(&entry, rule)| {
-                    let (direct, proof) = r.direct_computation(
+            let mut checks = Vec::with_capacity(rules.len());
+            for (&entry, rule) in constants.iter().zip(rules) {
+                let computation = r.forgeable(|r| {
+                    r.direct_computation(
                         &mut tc,
                         rec_const,
                         entry,
                         rule.rhs,
                         ctors.len(),
                         rule.nfields as usize,
-                    )?;
+                    )
+                })?;
+                if let Some((direct, proof)) = computation {
                     for &(_, rank) in &proof.premises {
                         rank_floor = rank_floor.max(rank);
                     }
-                    Ok((direct, proof))
-                })
-                .collect::<R<Vec<_>>>()?;
+                    checks.push((direct, proof));
+                }
+            }
             for (direct, proof) in checks {
                 r.push_with_floor(
                     "recursor-rule",

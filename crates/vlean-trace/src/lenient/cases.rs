@@ -853,14 +853,20 @@ pub fn forgeries() -> Vec<Forgery> {
             name: "non_uniform_parameter_application",
             case: "non_uniform_parameter",
             forged: "`uniform-target` / `ind-app` for `Bad Nat` with parameter `Nat`",
-            skip: &[UniformOccurrences, Positivity, ForgeApplication, RecursorRules],
+            skip: &[
+                UniformOccurrences,
+                Positivity,
+                ForgeApplication,
+                RecursorRules,
+                ForgeRecursorChecks,
+            ],
             edit: None,
         },
         Forgery {
             name: "constructor_result_wrong_parameter_application",
             case: "constructor_result_wrong_parameter",
             forged: "`ind-app` for the constructor result `Bad Nat` with parameter `Nat`",
-            skip: &[ForgeApplication],
+            skip: &[ForgeApplication, ForgeRecursorChecks],
             edit: None,
         },
         Forgery {
@@ -916,7 +922,7 @@ pub fn forgeries() -> Vec<Forgery> {
             name: "type_not_a_sort_at_level_zero",
             case: "type_not_a_sort",
             forged: "`adm-family` with result sort `Nat` and result level 0",
-            skip: &[TypeFormation, RecursorRules, ForgeSort],
+            skip: &[TypeFormation, RecursorRules, ForgeSort, ForgeRecursorChecks],
             edit: None,
         },
         Forgery {
@@ -951,7 +957,7 @@ pub fn forgeries() -> Vec<Forgery> {
             name: "exported_rule_rhs",
             case: "recursor_rule_differs",
             forged: "`family-ctor` rule right-hand side replaced by the exported one",
-            skip: &[ExportedMembers, ForgeRuleRhs],
+            skip: &[ExportedMembers, ForgeRuleRhs, ForgeRecursorChecks],
             edit: None,
         },
         Forgery {

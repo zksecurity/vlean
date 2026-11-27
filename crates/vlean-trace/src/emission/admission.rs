@@ -203,7 +203,7 @@ impl Recording {
                 ],
                 false,
             )?;
-            let (sort, proof) = r.infer(&mut tc, rec.ty, false)?;
+            let (sort, proof) = r.check_recursor_type(&mut tc, rec.ty)?;
             let rank = r.push_with_floor(
                 "adm-empty",
                 &[

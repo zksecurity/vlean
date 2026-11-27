@@ -81,6 +81,9 @@ pub enum Check {
     ForgeRuleRhs,
     /// Write the exported restored term instead of the restoration's result.
     ForgeRestoredTerm,
+    /// Cite rank 1 for a generated recursor type that does not check, and leave out each
+    /// `recursor-rule` row whose computation check cannot be derived.
+    ForgeRecursorChecks,
 }
 
 #[cfg(feature = "lenient-admission")]

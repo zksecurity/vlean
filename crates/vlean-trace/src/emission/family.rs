@@ -391,15 +391,15 @@ impl Recording {
                 .filter(|row| row.rule == "adm-family")
                 .zip(&sources)
             {
-                let (sort, rank) = r.infer(&mut tc, source.rec.ty, false)?;
+                let (sort, rank) = r.check_recursor_type(&mut tc, source.rec.ty)?;
                 row.row.push(("rec_S", sort as u64));
                 row.premises.push((2, rank));
                 rank_floor = rank_floor.max(rank);
             }
-            let checks = computations
-                .iter()
-                .map(|(head, indices, major, binders, rhs)| {
-                    let proof = r.recursor_computation(
+            let mut checks = Vec::with_capacity(computations.len());
+            for (head, indices, major, binders, rhs) in &computations {
+                let computation = r.forgeable(|r| {
+                    r.recursor_computation(
                         &mut tc,
                         Computation {
                             head: *head,
@@ -409,13 +409,15 @@ impl Recording {
                             binders,
                             rhs: *rhs,
                         },
-                    )?;
+                    )
+                })?;
+                if let Some(proof) = computation {
                     for &(_, rank) in &proof.premises {
                         rank_floor = rank_floor.max(rank);
                     }
-                    Ok(proof)
-                })
-                .collect::<R<Vec<_>>>()?;
+                    checks.push(proof);
+                }
+            }
             for proof in checks {
                 r.push_with_floor(
                     "recursor-rule",
