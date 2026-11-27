@@ -823,6 +823,7 @@ impl Rule<'_> {
             "family" if form == "ctor" => self.family_constructor(),
             "family" if form.starts_with("hyps-") => self.family_hyps(form),
             "family" => self.family_fields(form),
+            "recursor" => self.recursor_check(form == "direct-rule"),
             "adm" if form == "family-type" => self.family_type(),
             "adm" if form == "family-block" => self.family_block(),
             "adm" if form == "family" => self.family_admission(),

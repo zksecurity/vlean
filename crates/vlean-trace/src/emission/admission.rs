@@ -176,6 +176,9 @@ impl Recording {
         {
             return Self::unsupported("inductive admission requires a constructor-free sort");
         }
+        if env.get(ind.name).is_some() || env.get(rec.name).is_some() {
+            return Self::unsupported("constructor-free inductive member name already present");
+        }
         let result = self.atomic(|r| {
             r.set_scope(rec.lparams.clone());
             let levels: Vec<_> = rec
@@ -184,14 +187,38 @@ impl Recording {
                 .skip(1)
                 .map(|&p| env.store.levels.param(p))
                 .collect();
-            r.record_level_params(&TypeChecker::new(env, opts), &levels, 1)?;
+            let mut tc = TypeChecker::new(env, opts);
+            r.record_level_params(&tc, &levels, 1)?;
+            let first = r
+                .last_admission_rank
+                .checked_add(1)
+                .ok_or_else(|| KernelError::operational("emission rank overflow".into()))?;
+            let stages = r.stage_members(
+                &mut tc,
+                0,
+                first,
+                &[
+                    (std::slice::from_ref(&ind), SlotKind::Inductive),
+                    (std::slice::from_ref(&rec), SlotKind::Recursor),
+                ],
+                false,
+            )?;
+            let (sort, proof) = r.infer(&mut tc, rec.ty, false)?;
             let rank = r.push_with_floor(
                 "adm-empty",
-                &[("c", ind.name as u64), ("r", rec.name as u64)],
-                &[],
+                &[
+                    ("c", ind.name as u64),
+                    ("r", rec.name as u64),
+                    ("first", first),
+                    ("rec_S", sort as u64),
+                ],
+                &[(0, proof)],
                 true,
                 r.last_admission_rank,
             )?;
+            r.seal_stages(&tc, 0, first, rank, stages)?;
+            env.consts.remove(&ind.name);
+            env.consts.remove(&rec.name);
             crate::inductive::add_inductive(
                 env,
                 opts,
@@ -210,6 +237,10 @@ impl Recording {
             r.publish_admission(&rec, SlotKind::Recursor, None, rec.name as u64, rank, false);
             Ok(())
         });
+        if result.is_err() {
+            env.consts.remove(&ind.name);
+            env.consts.remove(&rec.name);
+        }
         // Only our own block check could have rolled back after validation.
         self.arena_retention = Some(env.store.retention_stamp());
         result

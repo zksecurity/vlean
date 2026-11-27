@@ -453,11 +453,16 @@ fn nested_publication_requires_restored_term_checks() {
     let m = Mutations::new();
     m.honest(&rose);
     let mut unsealed = rose.clone();
-    let stage = indices(&unsealed, "nested-stage")[0];
+    let seal = &rose.rules[indices(&rose, "adm-nested-block")[0]];
+    let block = number(seal, "block");
+    let stage = indices(&unsealed, "nested-stage")
+        .into_iter()
+        .find(|&i| number(&unsealed.rules[i], "block") == block)
+        .unwrap();
     set_field(&mut unsealed.rules[stage], "first", 0);
     let error = vlean_refcheck::check(&unsealed).unwrap_err().to_string();
     assert!(
-        error.contains("staged nested slot has no matching publication"),
+        error.contains("staged inductive slot has no matching publication"),
         "{error}"
     );
     m.reject(

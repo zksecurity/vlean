@@ -523,6 +523,8 @@ mod tests {
                     | "adm-empty"
                     | "adm-direct"
                     | "adm-direct-prop"
+                    | "recursor-rule"
+                    | "recursor-direct-rule"
                     | "ctor-parent"
                     | "nested-map-seal"
                     | "nested-spec-nil"

@@ -54,6 +54,8 @@ pub(crate) enum Fact {
     NestedRestore([u64; 8], Id, Id, Id),
     NestedRestored([u64; 8], u64, Id, Id),
     FamilySeal([u64; 9]),
+    RecursorRuleCheck([Id; 6]),
+    DirectRuleCheck([Id; 5]),
     PrivateRecItem([u64; 5]),
     NestedMaps([u64; 9], [u64; 8], [u64; 7], u64, Id),
     NestedTemplatesChecked(Id, Id),
@@ -97,8 +99,8 @@ pub(crate) struct Facts {
     links: FxHashMap<nested::Link, i64>,
     nested_names: FxHashMap<(Id, vlean_cert::Digest), Id>,
     /// Provisional constant types are discharged by the nested publication chain.
-    nested_stage_uses: FxHashSet<[u64; 4]>,
-    nested_stage_slots: FxHashSet<[u64; 4]>,
+    stage_uses: FxHashSet<[u64; 4]>,
+    stage_slots: FxHashSet<[u64; 4]>,
 }
 
 impl Facts {
@@ -204,6 +206,12 @@ impl Facts {
         self.judgments.contains(&(Fact::Admitted(id), rank))
     }
 
+    pub fn recursor_check(&self, fact: Fact, rank: u64) -> Result<()> {
+        require(
+            self.judgments.contains(&(fact, rank)),
+            "missing generated recursor computation check",
+        )
+    }
     pub fn ctor_field(&self, ind: Id, ctor: Id, domain: Id, rank: u64) -> Result<()> {
         require(
             self.fields
@@ -303,8 +311,11 @@ impl Facts {
             self.judgments
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             fact
+        } else if matches!(name, "recursor-rule" | "recursor-direct-rule") {
+            replay.recursor_check(name == "recursor-direct-rule")?
         } else if name == "family-ctor" {
             let (owner, i, j, member) = replay.family_constructor()?;
+            let ready = replay.n("ready");
             let id = member.slot;
             let rec = replay.n("r");
             let rhs = replay.n("rhs");
@@ -330,6 +341,7 @@ impl Facts {
             )?;
             self.judgments
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            self.stage_slots.insert([owner, id, ready, rank]);
             Fact::Admitted(id)
         } else if name == "adm-family-block" {
             let expected = stores.axioms.get(replay.n("ax"))?.digest;
@@ -362,12 +374,14 @@ impl Facts {
         } else if name == "adm-family" {
             let ids = replay.family_admission()?;
             let rec = replay.n("r");
+            let stage_key = [replay.n("block"), rec, replay.n("ready"), rank];
             let prefix = stores.expression_arrays.get(replay.n("prefix"))?.len;
             let indices = stores.expression_arrays.get(replay.n("indices"))?.len;
             let params = stores.expression_arrays.get(replay.n("params"))?.len;
             let ctors = stores.expression_arrays.get(replay.n("ctors"))?.len;
             let recursive = u64::from(self.recursive_blocks.contains(&(replay.n("block"), rank)));
             let k = replay.n("has_k");
+            self.stage_slots.insert(stage_key);
             self.inductive(ids[0], [params, indices, ctors, recursive], rank);
             self.recursor(rec, prefix, indices, rank);
             if k == 1 {
@@ -382,9 +396,11 @@ impl Facts {
             return Ok(());
         } else if name == "adm-empty" {
             let ids = replay.empty_admission()?;
+            let first = replay.n("first");
             self.inductive(ids[0], [0; 4], rank);
             self.recursor(ids[1], 1, 0, rank);
             for id in ids {
+                self.stage_slots.insert([0, id, first, rank]);
                 let slot = stores.slots.get(id)?;
                 self.judgments
                     .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
@@ -393,8 +409,13 @@ impl Facts {
             return Ok(());
         } else if matches!(name, "adm-direct" | "adm-direct-prop") {
             let block = &hashes.direct_blocks[&replay.n("c")];
-            block.validate(stores, structural, self, rank)?;
+            let first = replay.n("first");
+            let owner = replay.n("ctors");
+            replay.direct_span(owner)?;
+            replay.check_recursor_type(stores.slots.get(block.recursor)?.ty, 0)?;
+            block.validate(stores, structural, self, first, rank)?;
             for (id, _, _) in block.address_roles() {
+                self.stage_slots.insert([owner, id, first, rank]);
                 let slot = stores.slots.get(id)?;
                 self.judgments
                     .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
@@ -423,7 +444,7 @@ impl Facts {
             return Ok(());
         } else if name == "nested-stage" {
             let (fact, key) = replay.nested_stage()?;
-            self.nested_stage_uses.insert(key);
+            self.stage_uses.insert(key);
             fact
         } else if name == "adm-nested-block" {
             let publication = replay.nested_seal()?;
@@ -520,6 +541,88 @@ const PREMISE_KEYS: [&str; 6] = [
 ];
 
 impl Replay<'_, '_> {
+    fn direct_span(&self, owner: Id) -> Result<()> {
+        require(
+            self.facts
+                .spans
+                .contains(&(owner, self.n("first"), self.rank)),
+            "missing direct inductive admission interval",
+        )
+    }
+
+    fn check_recursor_type(&self, ty: Id, index: usize) -> Result<()> {
+        let sort = self.n("rec_S");
+        require(
+            matches!(
+                self.stores.expressions.get(sort)?.node,
+                ExprNode::Sort { .. }
+            ),
+            "recursor type does not infer a sort",
+        )?;
+        self.premise(index, Fact::Check(ty, sort))
+    }
+
+    fn before_recursor_checks(&self, indices: std::ops::Range<usize>) -> Result<()> {
+        for field in &PREMISE_KEYS[indices] {
+            if self.row.fields.contains_key(*field) {
+                require(
+                    self.n(field) <= self.n("ready"),
+                    "constructor or inductive telescope check uses the recursor staging interval",
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn recursor_check(&self, direct: bool) -> Result<Fact> {
+        use StructuralFact::*;
+        let n = |key| self.n(key);
+        let need = |fact| self.structural.premise(fact);
+        let [rec, prefix, indices, major, binders, rhs] =
+            ["rec", "prefix", "indices", "major", "binders", "rhs"].map(n);
+        let key = Fact::RecursorRuleCheck([rec, prefix, indices, major, binders, rhs]);
+        let arrays = &self.stores.expression_arrays;
+        if direct {
+            let [entry, fields, count, nfields] = ["entry", "fields", "count", "nfields"].map(n);
+            require(
+                arrays.get(indices)?.len == 0
+                    && arrays.get(prefix)?.len == count + 1
+                    && arrays.get(fields)?.len == nfields,
+                "incorrect direct recursor computation binders",
+            )?;
+            need(Concat(prefix, fields, binders))?;
+            need(LocalsAfter(binders, 0))?;
+            need(CloseLam(n("rhs_open"), binders, rhs))?;
+            need(Apps(entry, fields, major))?;
+            self.facts.recursor_check(key, self.rank)?;
+            return Ok(Fact::DirectRuleCheck([rec, entry, rhs, count, nfields]));
+        }
+        let ExprNode::Const { levels, .. } = self.stores.expressions.get(rec)?.node else {
+            return Err(Error("recursor application head must be a constant".into()));
+        };
+        need(Apps(rec, prefix, n("rec_applied")))?;
+        need(Apps(n("rec_applied"), indices, n("at_indices")))?;
+        self.expr(
+            "lhs",
+            ExprNode::App {
+                function: n("at_indices"),
+                argument: major,
+            },
+        )?;
+        need(LInstS(rhs, levels, n("rhs_shifted")))?;
+        need(LamTail(
+            n("rhs_shifted"),
+            arrays.get(binders)?.len,
+            n("rhs_tail"),
+        ))?;
+        need(ArrayReverse(binders, n("reversed")))?;
+        need(Inst(n("rhs_tail"), n("reversed"), 0, n("reduct")))?;
+        self.premise(0, Fact::Infer(n("lhs"), n("expected")))?;
+        self.premise(1, Fact::Infer(n("reduct"), n("actual")))?;
+        self.optional_eq(2, n("actual"), n("expected"))?;
+        Ok(key)
+    }
+
     fn n(&self, field: &str) -> u64 {
         number(&self.row.fields, field)
     }
@@ -1435,9 +1538,11 @@ impl Replay<'_, '_> {
     }
 
     fn empty_admission(&self) -> Result<[Id; 2]> {
+        self.direct_span(0)?;
         let [c, r] = [self.n("c"), self.n("r")];
         let ind = self.stores.slots.get(c)?;
         let rec = self.stores.slots.get(r)?;
+        self.check_recursor_type(rec.ty, 0)?;
         let expr = |id| self.stores.expressions.get(id).map(|e| &e.node);
         let empty = hash::axiom_set(&[])?;
         for (slot, kind, u) in [

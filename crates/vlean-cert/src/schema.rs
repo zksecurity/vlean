@@ -94,9 +94,6 @@ pub fn is_point_admission(rule: &str) -> bool {
             | "adm-quot-mk"
             | "adm-quot-lift"
             | "adm-quot-ind"
-            | "adm-empty"
-            | "adm-direct"
-            | "adm-direct-prop"
     )
 }
 

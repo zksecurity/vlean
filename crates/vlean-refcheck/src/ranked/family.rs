@@ -111,6 +111,10 @@ impl Replay<'_, '_> {
         let n = |key| self.n(key);
         let (owner, first, last) = (n("block"), n("first"), self.rank);
         require(
+            first <= n("ready") && n("ready") < last,
+            "invalid recursor staging interval",
+        )?;
+        require(
             self.facts.spans.contains(&(owner, first, last)),
             "missing family admission interval",
         )?;
@@ -266,6 +270,7 @@ impl Replay<'_, '_> {
             "l",
             "large",
             "first",
+            "ready",
             "ax",
         ] {
             require(
@@ -345,6 +350,7 @@ impl Replay<'_, '_> {
             ),
         )?;
         self.optional_red(1, n("terminal"), n("result_sort"))?;
+        self.before_recursor_checks(0..2)?;
 
         let arrays = &self.stores.expression_arrays;
         let count = arrays.get(n("ctors"))?.len;
@@ -376,6 +382,7 @@ impl Replay<'_, '_> {
         )?;
         need(LevelParams(n("rec_levels"), 0))?;
         self.family_rec_shape(rec.ty)?;
+        self.check_recursor_type(rec.ty, 2)?;
         Ok([id, rec_id])
     }
 
@@ -475,6 +482,7 @@ impl Replay<'_, '_> {
             "ind_const",
             "motive",
             "rec_applied",
+            "rec_const",
             "prefix",
             "shifted",
             "l",
@@ -483,6 +491,7 @@ impl Replay<'_, '_> {
             "offset",
             "large",
             "ax",
+            "ready",
         ] {
             require(
                 n(key) == number(&header.fields, key),
@@ -574,6 +583,18 @@ impl Replay<'_, '_> {
             ),
         )?;
         self.family_minor()?;
+        self.before_recursor_checks(0..5)?;
+        self.facts.recursor_check(
+            Fact::RecursorRuleCheck([
+                n("rec_const"),
+                n("prefix"),
+                n("result_indices"),
+                n("constructor"),
+                n("rhs_binders"),
+                n("rhs"),
+            ]),
+            self.rank,
+        )?;
         Ok((
             block,
             i,

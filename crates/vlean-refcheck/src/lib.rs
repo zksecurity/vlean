@@ -243,8 +243,10 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     // member recursors, and then the completed block.
     ranked.sort_unstable_by_key(|&(rank, index, row)| {
         let phase = match row.rule.as_str() {
-            "adm-family" => 1,
-            "adm-family-block" => 2,
+            "recursor-direct-rule" => 1,
+            "family-ctor" | "adm-direct" | "adm-direct-prop" => 2,
+            "adm-family" => 3,
+            "adm-family-block" => 4,
             _ => 0,
         };
         (rank, phase, index)

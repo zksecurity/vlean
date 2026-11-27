@@ -268,6 +268,7 @@ impl Rule<'_> {
                 self.n("large"),
                 self.n("ax"),
                 self.n("first"),
+                self.n("ready"),
                 self.rank.clone(),
                 private,
             ])
@@ -290,9 +291,11 @@ impl Rule<'_> {
                     "ind_const",
                     "motive",
                     "rec_applied",
+                    "rec_const",
                     "l",
                     "large",
                     "ax",
+                    "ready",
                 ]
                 .map(|key| self.n(key)),
             )
@@ -313,6 +316,8 @@ impl Rule<'_> {
 
     pub(super) fn family_block(&mut self) {
         let (block, first, last) = (self.n("block"), self.n("first"), self.rank.clone());
+        self.le(first.clone(), self.n("ready"));
+        self.lt(self.n("ready"), last.clone());
         let (params, motives, minors) = (self.n("params"), self.n("motives"), self.n("minors"));
         self.need(
             Bus::AdmissionSpan,
@@ -529,6 +534,7 @@ impl Rule<'_> {
             ],
         );
         self.optional(1, Bus::Red, terminal, result_sort);
+        self.before_recursor_checks(0..2);
 
         let [_, _, _, nctors, ..] = self.ea(self.n("ctors"));
         let [_, _, _, nrules, ..] = self.ea(self.n("rhses"));
@@ -620,6 +626,8 @@ impl Rule<'_> {
         self.eq(rec_u, rec.u.clone());
         self.need(Bus::LevelParams, [self.n("rec_levels"), c(0)]);
         self.family_rec_shape(rec.ty.clone(), params_bound, large);
+        self.check_recursor_type(rec.ty.clone(), 2);
+        self.stage_slot(self.n("block"), rec_id.clone(), self.n("ready"));
 
         let rec_name = self.s.tagged(
             &self.g,
@@ -893,6 +901,20 @@ impl Rule<'_> {
         );
 
         self.family_minor(field_bound);
+        self.before_recursor_checks(0..5);
+        self.stage_slot(self.n("block"), ctor_id.clone(), self.n("ready"));
+        self.need(
+            Bus::RecursorRuleCheck,
+            [
+                self.n("rec_const"),
+                self.n("prefix"),
+                self.n("result_indices"),
+                self.n("constructor"),
+                self.n("rhs_binders"),
+                self.n("rhs"),
+                self.rank.clone(),
+            ],
+        );
 
         let prior = ["prev-recursive", "prev-erasable", "prev-nullary"]
             .map(|key| self.s.flag(&self.g, key));
@@ -986,6 +1008,15 @@ impl Rule<'_> {
         );
         self.conclusion(Bus::CtorData, [ctor_id.clone(), nparams, nfields]);
         self.publish_family_member(ctor_id, ctor, 1, j, &root, info);
+    }
+
+    // Constructor formation and telescope checks see inductive types, before staging constructors
+    // and recursors for the generated recursor checks.
+    fn before_recursor_checks(&mut self, indices: std::ops::Range<usize>) {
+        for index in indices {
+            let premise = self.s.input(&format!("premise_{index}_rank"));
+            self.le(premise, self.n("ready"));
+        }
     }
 
     fn family_minor(&mut self, field_bound: E) {

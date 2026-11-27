@@ -162,7 +162,7 @@ impl Facts {
                 interface,
                 Interface::Constructor(..) | Interface::Recursor(..)
             ) {
-                self.nested_stage_slots
+                self.stage_slots
                     .insert([publication.block, id, publication.first, rank]);
             }
             match interface {
@@ -193,8 +193,8 @@ impl Facts {
         });
         match unbalanced.first() {
             None => require(
-                self.nested_stage_uses.is_subset(&self.nested_stage_slots),
-                "staged nested slot has no matching publication",
+                self.stage_uses.is_subset(&self.stage_slots),
+                "staged inductive slot has no matching publication",
             ),
             Some((link, &count)) => {
                 let (chain, position) = match link {
@@ -352,10 +352,8 @@ impl Replay<'_, '_> {
         let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
         let slot = self.stores.slots.get(id)?;
         require(
-            first < self.rank
-                && self.rank < last
-                && slot.role == (SlotRole::Admitted { rank: last }),
-            "invalid staged nested slot or rank",
+            first < self.rank && self.rank < last && slot.role.admission_rank() == Some(last),
+            "invalid staged inductive slot or rank",
         )?;
         Ok((
             Fact::ConstType(id, slot.u, slot.ty),

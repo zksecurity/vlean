@@ -1,3 +1,4 @@
+use super::recursor::{Computation, ComputationProof, Row};
 use super::*;
 use crate::{
     env::{ConstInfo, ConstKind, Env},
@@ -55,6 +56,10 @@ impl Recording {
         };
         if ctors.len() != names.len() || rules.len() != ctors.len() || ctors.is_empty() {
             return Self::unsupported("direct inductive member counts or universe scopes");
+        }
+        let members = || [ind, rec].into_iter().chain(ctors);
+        if members().any(|c| env.get(c.name).is_some()) {
+            return Self::unsupported("direct inductive member name already present");
         }
         let result = self.atomic(|r| {
             r.set_scope(ind.lparams.clone());
@@ -143,6 +148,50 @@ impl Recording {
                     r.record_bvar_app(&tc, call, rec_const, ctors.len() as u64 + 2)?;
                 }
             }
+            let first = rank_floor
+                .checked_add(1)
+                .ok_or_else(|| KernelError::operational("emission rank overflow".into()))?;
+            let stages = r.stage_members(
+                &mut tc,
+                ctors_id,
+                first,
+                &[
+                    (std::slice::from_ref(ind), SlotKind::Inductive),
+                    (std::slice::from_ref(rec), SlotKind::Recursor),
+                    (ctors, SlotKind::Constructor),
+                ],
+                false,
+            )?;
+            let (sort, rec_check) = r.infer(&mut tc, rec.ty, false)?;
+            rank_floor = r.last_admission_rank.max(rec_check);
+            let checks = constants
+                .iter()
+                .zip(rules)
+                .map(|(&entry, rule)| {
+                    let (direct, proof) = r.direct_computation(
+                        &mut tc,
+                        rec_const,
+                        entry,
+                        rule.rhs,
+                        ctors.len(),
+                        rule.nfields as usize,
+                    )?;
+                    for &(_, rank) in &proof.premises {
+                        rank_floor = rank_floor.max(rank);
+                    }
+                    Ok((direct, proof))
+                })
+                .collect::<R<Vec<_>>>()?;
+            for (direct, proof) in checks {
+                r.push_with_floor(
+                    "recursor-rule",
+                    &proof.row,
+                    &proof.premises,
+                    true,
+                    rank_floor,
+                )?;
+                r.push_with_floor("recursor-direct-rule", &direct, &[], true, rank_floor)?;
+            }
             let rank = r.push_in_scope(
                 if prop {
                     "adm-direct-prop"
@@ -156,12 +205,18 @@ impl Recording {
                     ("rules", rules_id),
                     ("levels", levels),
                     ("rec", rec_const as u64),
+                    ("first", first),
+                    ("rec_S", sort as u64),
                 ],
-                &[],
+                &[(0, rec_check)],
                 true,
                 rank_floor,
                 (None, Some(&ind.lparams)),
             )?;
+            r.seal_stages(&tc, ctors_id, first, rank, stages)?;
+            for member in members() {
+                env.consts.remove(&member.name);
+            }
             // Native admission is last so a witness failure never leaves members installed.
             crate::inductive::add_inductive(
                 env,
@@ -184,8 +239,66 @@ impl Recording {
             r.publish_admission(rec, SlotKind::Recursor, None, rec.name as u64, rank, false);
             Ok(())
         });
+        if result.is_err() {
+            for member in members() {
+                env.consts.remove(&member.name);
+            }
+        }
         self.arena_retention = Some(env.store.retention_stamp());
         result
+    }
+
+    fn direct_computation(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        head: E,
+        entry: E,
+        rhs: E,
+        count: usize,
+        nfields: usize,
+    ) -> R<(Row, ComputationProof)> {
+        let mut rhs_open = rhs;
+        let mut binders = Vec::with_capacity(count + 1 + nfields);
+        for depth in 0..count + 1 + nfields {
+            let ExprNode::Lam(domain, body) = tc.env.store.node(rhs_open) else {
+                return Self::unsupported("missing direct recursor rule binder");
+            };
+            let local = self.fresh(tc, domain, depth as u64)?;
+            binders.push(local);
+            rhs_open = self.instantiate(tc, body, &[local], 0)?;
+        }
+        self.ordered_locals(tc, &binders, 0)?;
+        if self.close_telescope(tc, rhs_open, &binders, false)? != rhs {
+            return Self::unsupported("opening changed the direct recursor rule");
+        }
+        let (prefix, fields) = binders.split_at(count + 1);
+        let all = self.concat_with(Some(tc), prefix, fields)?;
+        let major = self.apps(tc, entry, fields)?;
+        let proof = self.recursor_computation(
+            tc,
+            Computation {
+                head,
+                prefix,
+                indices: &[],
+                major,
+                binders: &binders,
+                rhs,
+            },
+        )?;
+        let direct = vec![
+            ("rec", head as u64),
+            ("entry", entry as u64),
+            ("rhs", rhs as u64),
+            ("rhs_open", rhs_open as u64),
+            ("prefix", self.expression_array(prefix)),
+            ("fields", self.expression_array(fields)),
+            ("indices", 0),
+            ("binders", all),
+            ("major", major as u64),
+            ("count", count as u64),
+            ("nfields", nfields as u64),
+        ];
+        Ok((direct, proof))
     }
 
     fn record_field(

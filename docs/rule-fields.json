@@ -5325,14 +5325,79 @@
       "premises": []
     },
     {
+      "rule": "recursor-rule",
+      "fields": {
+        "rec": "expression",
+        "rec_applied": "expression",
+        "major": "expression",
+        "at_indices": "expression",
+        "lhs": "expression",
+        "rhs": "expression",
+        "rhs_shifted": "expression",
+        "rhs_tail": "expression",
+        "reduct": "expression",
+        "expected": "expression",
+        "actual": "expression",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "binders": "expression_array",
+        "reversed": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "RecursorRuleCheck(rec,prefix,indices,major,binders,rhs)",
+      "premises": [
+        {
+          "fact": "Infer(lhs,expected)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(reduct,actual)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(actual,expected)",
+          "optional_equal": [
+            "actual",
+            "expected"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "recursor-direct-rule",
+      "fields": {
+        "rec": "expression",
+        "entry": "expression",
+        "rhs": "expression",
+        "rhs_open": "expression",
+        "major": "expression",
+        "prefix": "expression_array",
+        "fields": "expression_array",
+        "binders": "expression_array",
+        "indices": "expression_array",
+        "count": "natural",
+        "nfields": "natural"
+      },
+      "ranked": true,
+      "conclusion": "DirectRuleCheck(rec,entry,rhs,count,nfields)",
+      "premises": []
+    },
+    {
       "rule": "adm-empty",
       "fields": {
         "c": "slot",
-        "r": "slot"
+        "r": "slot",
+        "first": "natural",
+        "rec_S": "expression"
       },
       "ranked": true,
       "conclusion": "Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)",
-      "premises": []
+      "premises": [
+        {
+          "fact": "Check(rec_ty,rec_S)",
+          "optional_equal": null
+        }
+      ]
     },
     {
       "rule": "lparams-nil",
@@ -5411,11 +5476,18 @@
         "ctors": "expression_array",
         "rules": "expression_array",
         "levels": "level_array",
-        "rec": "expression"
+        "rec": "expression",
+        "first": "natural",
+        "rec_S": "expression"
       },
       "ranked": true,
       "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
-      "premises": []
+      "premises": [
+        {
+          "fact": "Check(rec_ty,rec_S)",
+          "optional_equal": null
+        }
+      ]
     },
     {
       "rule": "adm-direct-prop",
@@ -5425,11 +5497,18 @@
         "ctors": "expression_array",
         "rules": "expression_array",
         "levels": "level_array",
-        "rec": "expression"
+        "rec": "expression",
+        "first": "natural",
+        "rec_S": "expression"
       },
       "ranked": true,
       "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
-      "premises": []
+      "premises": [
+        {
+          "fact": "Check(rec_ty,rec_S)",
+          "optional_equal": null
+        }
+      ]
     },
     {
       "rule": "nat-add-nil",
@@ -7700,7 +7779,9 @@
         "shared_params": "expression_array",
         "terminal": "expression",
         "domains": "expression_array",
-        "n": "level"
+        "n": "level",
+        "ready": "natural",
+        "rec_S": "expression"
       },
       "ranked": true,
       "conclusion": "Admitted(c), Admitted(r)",
@@ -7715,6 +7796,10 @@
             "terminal",
             "result_sort"
           ]
+        },
+        {
+          "fact": "Check(rec_ty,rec_S)",
+          "optional_equal": null
         }
       ]
     },
@@ -7769,7 +7854,9 @@
         "is_rec": "natural",
         "param_domains": "expression_array",
         "domains": "expression_array",
-        "full_domains": "expression_array"
+        "full_domains": "expression_array",
+        "ready": "natural",
+        "rec_const": "expression"
       },
       "ranked": true,
       "conclusion": "Admitted(k), FamilyChain(block,r,j+1)",
@@ -7947,7 +8034,8 @@
         "l": "level",
         "large": "natural",
         "first": "natural",
-        "prefix_with_motives": "expression_array"
+        "prefix_with_motives": "expression_array",
+        "ready": "natural"
       },
       "ranked": true,
       "conclusion": "BlockDone(block,first,last,family)",

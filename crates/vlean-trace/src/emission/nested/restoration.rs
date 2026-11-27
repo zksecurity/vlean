@@ -276,34 +276,17 @@ impl Nested<'_, '_> {
         for c in types.iter().chain(ctors) {
             self.clear(c.ty, hidden)?;
         }
-        // Stage only the public constant types so the restored recursor bodies can refer
-        // to one another. Each stage must be discharged by a publication at the seal.
-        let mut floor = first;
-        let mut member_stages = Vec::new();
-        for (members, kind) in [
-            (ctors, SlotKind::Constructor),
-            (&self.copy.public_recs[..], SlotKind::Recursor),
-        ] {
-            for member in members {
-                member_stages.push(self.r.rules.len());
-                floor = self.emit(
-                    "nested-stage",
-                    &[("c", member.name as u64), ("first", first), ("last", 0)],
-                    &[],
-                    &[],
-                    floor,
-                )?;
-                self.r.publish_admission(
-                    member,
-                    kind.clone(),
-                    None,
-                    member.name as u64,
-                    floor,
-                    false,
-                );
-                self.tc.env.add(member.clone());
-            }
-        }
+        let member_stages = self.r.stage_members(
+            &mut self.tc,
+            block,
+            first,
+            &[
+                (ctors, SlotKind::Constructor),
+                (&self.copy.public_recs, SlotKind::Recursor),
+            ],
+            false,
+        )?;
+        let mut floor = self.r.last_admission_rank();
         let mut recipes = self.emit("nested-template-nil", &[("templates", 0)], &[], &[], 0)?;
         let mut prefix = 0;
         for &recipe in &self.templates.clone() {
@@ -354,20 +337,12 @@ impl Nested<'_, '_> {
             floor,
         )?;
         self.publish(types, &publications, checks, first, root, last)?;
-        for stage in stages.into_iter().chain(member_stages) {
-            self.r.rules[stage]
-                .instance
-                .fields
-                .insert("last".into(), Field::Integer(last));
-        }
-        self.r.provide_structural(
+        self.r.seal_stages(
             &self.tc,
-            "admission-span",
-            &[
-                ("owner", self.value("block")),
-                ("first", first),
-                ("last", last),
-            ],
+            block,
+            first,
+            last,
+            stages.into_iter().chain(member_stages),
         )?;
         for (group, kind) in [
             (types, SlotKind::Inductive),
@@ -700,8 +675,10 @@ impl Nested<'_, '_> {
             &self.outer_scope,
             &self.outer_levels,
         )?;
-        let tail = self.binder_tail(instance, params.len(), false)?;
-        let reverse = self.reverse(params)?;
+        let tail = self
+            .r
+            .binder_tail(&self.tc, instance, params.len(), false)?;
+        let reverse = self.r.reverse(&self.tc, params)?;
         let app = self.r.instantiate(&mut self.tc, tail, &reverse, 0)?;
         fields.extend([
             ("i", i as u64),

@@ -70,6 +70,7 @@ mod product;
 mod projection;
 mod projection_key;
 mod providers;
+mod recursor;
 mod rollback;
 mod scopes;
 mod shift;

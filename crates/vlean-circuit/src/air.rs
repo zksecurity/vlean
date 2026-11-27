@@ -204,6 +204,8 @@ pub(crate) enum Bus {
     NatOp,
     Stuck,
     NatSafe,
+    RecursorRuleCheck,
+    DirectRuleCheck,
 }
 
 impl Bus {

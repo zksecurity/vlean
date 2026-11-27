@@ -1,4 +1,5 @@
 use super::inductive::OpenTelescope;
+use super::recursor::Computation;
 use super::*;
 use crate::{
     env::{ConstInfo, ConstKind, Env},
@@ -41,6 +42,8 @@ struct FamilyContext<'a> {
 
 struct PreparedConstructor {
     fields: Vec<E>,
+    indices: Vec<E>,
+    major: E,
     domains: Vec<E>,
     hypotheses: Vec<Recursion>,
     min_depth: u64,
@@ -272,6 +275,7 @@ impl Recording {
             ];
             let mut offset = 0;
             let mut admissions = Vec::with_capacity(ctors.len() + sources.len());
+            let mut computations = Vec::with_capacity(ctors.len());
             for (i, (((source, context), mut shape), constructors)) in sources
                 .iter()
                 .zip(&contexts)
@@ -311,6 +315,15 @@ impl Recording {
                             "constructed computation rule differs from the export",
                         );
                     }
+                    let mut binders = prefix.clone();
+                    binders.extend(&ctor.fields);
+                    computations.push((
+                        shape.rec_const,
+                        ctor.indices.clone(),
+                        ctor.major,
+                        binders,
+                        rhs,
+                    ));
                     rhses.push(rhs);
                 }
                 let ctors_id = r.expression_array(&entries);
@@ -332,6 +345,7 @@ impl Recording {
                         }),
                     );
                     ctor.row.extend(member_fields);
+                    ctor.row.push(("rec_const", shape.rec_const as u64));
                     admissions.push(Admission {
                         rule: "family-ctor",
                         row: std::mem::take(&mut ctor.row),
@@ -360,6 +374,57 @@ impl Recording {
                 });
                 offset += entries.len();
             }
+            let ready = rank_floor;
+            let member_stages = r.stage_members(
+                &mut tc,
+                block,
+                ready,
+                &[(ctors, SlotKind::Constructor), (recs, SlotKind::Recursor)],
+                private,
+            )?;
+            rank_floor = r.last_admission_rank;
+            for row in &mut admissions {
+                row.row.push(("ready", ready));
+            }
+            for (row, source) in admissions
+                .iter_mut()
+                .filter(|row| row.rule == "adm-family")
+                .zip(&sources)
+            {
+                let (sort, rank) = r.infer(&mut tc, source.rec.ty, false)?;
+                row.row.push(("rec_S", sort as u64));
+                row.premises.push((2, rank));
+                rank_floor = rank_floor.max(rank);
+            }
+            let checks = computations
+                .iter()
+                .map(|(head, indices, major, binders, rhs)| {
+                    let proof = r.recursor_computation(
+                        &mut tc,
+                        Computation {
+                            head: *head,
+                            prefix: &prefix,
+                            indices,
+                            major: *major,
+                            binders,
+                            rhs: *rhs,
+                        },
+                    )?;
+                    for &(_, rank) in &proof.premises {
+                        rank_floor = rank_floor.max(rank);
+                    }
+                    Ok(proof)
+                })
+                .collect::<R<Vec<_>>>()?;
+            for proof in checks {
+                r.push_with_floor(
+                    "recursor-rule",
+                    &proof.row,
+                    &proof.premises,
+                    true,
+                    rank_floor,
+                )?;
+            }
             for row in admissions {
                 r.push_in_scope(
                     row.rule,
@@ -374,22 +439,19 @@ impl Recording {
             end.extend([
                 ("prefix_with_motives", prefix_with_motives),
                 ("first", first_rank),
+                ("ready", ready),
             ]);
             let last = r.push_with_floor("adm-family-block", &end, &[], true, rank_floor)?;
-            for stage in stages {
-                r.rules[stage]
-                    .instance
-                    .fields
-                    .insert("last".into(), Field::Integer(last));
-            }
-            r.provide_structural(
+            r.seal_stages(
                 &tc,
-                "admission-span",
-                &[("owner", block), ("first", first_rank), ("last", last)],
+                block,
+                first_rank,
+                last,
+                stages.into_iter().chain(member_stages),
             )?;
 
-            for ty in types {
-                tc.env.consts.remove(&ty.name);
+            for member in types.iter().chain(ctors).chain(recs) {
+                tc.env.consts.remove(&member.name);
             }
             crate::inductive::add_inductive(
                 tc.env,
@@ -417,8 +479,8 @@ impl Recording {
             Ok(())
         });
         if result.is_err() {
-            for ty in types {
-                env.consts.remove(&ty.name);
+            for member in types.iter().chain(ctors).chain(recs) {
+                env.consts.remove(&member.name);
             }
         }
         self.arena_retention = Some(env.store.retention_stamp());
@@ -712,6 +774,8 @@ impl Recording {
         ];
         Ok(PreparedConstructor {
             fields,
+            indices: result_indices.to_vec(),
+            major: constructor,
             domains: domain_suffix,
             hypotheses,
             min_depth,

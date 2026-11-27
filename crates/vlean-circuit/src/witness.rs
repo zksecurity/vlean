@@ -897,6 +897,7 @@ impl Witness {
         field(&mut start, "prefix_rules", block.nil[1])?;
         self.row("direct-start", start);
         field(&mut common, "rank", block.rank)?;
+        common.insert("first".into(), header["first"]);
         limbs(&mut common, "block", block.block);
         for i in 0..8 {
             let key = format!("interfaces.{i}");

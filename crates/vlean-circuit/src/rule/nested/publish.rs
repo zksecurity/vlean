@@ -258,10 +258,7 @@ impl Rule<'_> {
     }
 
     fn nested_stage_slot(&mut self, id: E) {
-        self.give(
-            Bus::NestedStageSlot,
-            [self.n("block"), id, self.n("first"), self.rank.clone()],
-        );
+        self.stage_slot(self.n("block"), id, self.n("first"));
     }
 
     pub(in crate::rule) fn nested_publish(&mut self, form: &str) {

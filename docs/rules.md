@@ -1846,10 +1846,10 @@ red-iota-string
 admission-span   0 < first < last < 2^rank_bits                                 ==>  AdmissionSpan(owner, first, last)
 ```
 
-`AdmissionSpan(owner, first, last)` reserves the rank interval `[first, last]` for the staged
-admission of the ordered type array `owner` (section 9.3). It is unranked and produces no
+`AdmissionSpan(owner, first, last)` reserves the rank interval `[first, last]` for an inductive
+admission (sections 9.1 to 9.3). It is unranked and produces no
 constant or admission fact. Besides these staged intervals, every rank `q` of an `adm-axiom`,
-`adm-def`, `adm-thm`, `adm-opaque`, `adm-empty`, `adm-direct`, `adm-direct-prop` or section 9.4 quotient admission row is a
+`adm-def`, `adm-thm`, `adm-opaque` or section 9.4 quotient admission row is a
 point interval `[q, q]` (the circuit's row `AdmissionSpan(0, q, q)` with owner `0`, which those
 rows look up). Global condition: all intervals of a batch, staged and point, are strictly
 disjoint (the reference checker sorts them; the circuit's span table is sorted with
@@ -1920,8 +1920,9 @@ adm-empty
     type(r) = pi motive result    motive = pi I (sort (param 0))    I = const(c, us)
     len(us) = u(c)    LevelParams(us, 1)
     result = pi I (app (bvar 1) (bvar 0))         (the same node I as the motive's domain)
+    Check(type(r), sort s) @<q
   publication, with root = hash(ADDR_BLOCK [u(c), 0, 1]; hash(IND_SPEC [0]; name(c), H(type(c))))
-    AdmissionSpan(0, q, q)
+    AdmissionSpan(nil, first, q)
     publishes c with INFO_IND [u(c), 0, 0, 0, 0]; H(type(c)) as (0, 0, 0) under root, axiom set ∅
     publishes r with INFO_REC [u(r), 0, 0, 1, 0, 0, 0]; H(type(r)) as (2, 0, 0) under root, axiom set ∅
   ------------------------------------------------------------------------------
@@ -2005,7 +2006,7 @@ Publication. With `nfields_j = 0` for a nullary constructor and `1` otherwise,
 ```
   root = hash(ADDR_BLOCK [u(c), 0, 1]; hash(IND_SPEC [n]; name(c), H(type(c)), name(k_0), R_0, …, name(k_(n-1)), R_(n-1)))
   rule_j = hash(REC_RULE [nfields_j]; Address(k_j), H(rhs_j))
-  AdmissionSpan(0, q, q)
+  AdmissionSpan(ctors, first, q)    Check(type(r), sort s) @<q
   publishes c   with INFO_IND [u(c), 0, 0, n, is_rec]; H(type(c))                     as (0, 0, 0)
   publishes k_j with INFO_CTOR [u(c), 0, nfields_j]; H(type(k_j))                     as (1, 0, j)
   publishes r   with INFO_REC [u(r), 0, 0, 1, n, K, n]; H(type(r)), rule_0, …, rule_(n-1)   as (2, 0, 0)
@@ -2041,17 +2042,36 @@ constructors eliminates only into `Prop`, with the unshifted levels and a motive
 (the kernel's `elim_only_at_universe_zero`). K is set exactly for a proposition with one nullary
 constructor (`init_K_target`). The block and every member have an empty axiom set.
 
+**Generated recursor checks.** The direct admission reserves its interval with the constructor
+array as owner (the empty array for `adm-empty`). External constructor field checks precede
+`first`. The seal authorizes `nested-stage` rows for its exact members, providing only their
+constant types at ranks strictly between `first` and the seal. The recursor type is checked at a
+rank below the seal. Each constructor step requires a `recursor-direct-rule` at the seal's rank,
+which opens the generated RHS over the motive, minors, and fields. These locals instantiate the
+recursor prefix and constructor application in the `recursor-rule` check.
+
+For each rule, `recursor-rule` builds the recursor application to the prefix, result indices, and
+constructor applied to its parameters and fields. It computes the reduct by applying `LInstS` to
+the generated RHS at the recursor's universes, removing the lambda prefix, and substituting
+the corresponding locals in reverse binder order. The reduct has a minor local at its head.
+The row requires lower-rank `Infer` of the application and reduct and `DefEq` of their types if
+the expression IDs differ. It uses the generated rule directly, so it needs no provisional
+recursor reduction facts.
+
 ### 9.3 Staged inductive blocks
 
 A staged admission admits a mutual block of `m` inductive types with shared parameters, their
 constructors, and one recursor per type, over a reserved rank interval `[first, q]`
 (`AdmissionSpan(block, first, q)`). `block` is the ordered array of the types, each entry a
 constant with the empty universe array, so the owner is the same in every universe scope. The
-types are formed at `first` (`adm-family-type`); constructors and recursors are checked at `q`
-against facts of lower rank, in particular the provisional type facts at `first`; the seal at `q`
-completes the interval. Nothing else can be admitted inside the interval, so a constructor's
-typing can use only earlier admissions and the block's own types. The nested translation and
-its seal (end of this section) complete an interval in the same way.
+types are formed at `first` (`adm-family-type`). Constructor and inductive telescope checks
+have premise ranks at most `ready`. Constructors and recursors can be staged only after
+`ready` and strictly before the seal at `q`. Each `adm-family` requires a lower-rank
+`Check` of its exact recursor type. Each `family-ctor` requires the `recursor-rule` at `q`
+for its generated RHS, constructor application, and result indices, using the family's
+shared parameters, motives and minors. The same checks apply to the private family created
+during nested translation, including all auxiliary recursors. The restored public block
+then passes its own checks at the nested seal.
 
 Notation: `np = len(params)`, `ni = len(indices)`; `zero(l)` and `positive(l)` are the level
 store's `normalizes_to_zero` and `is_not_zero` attributes (section 2.1), which the prover cannot
@@ -3492,14 +3512,16 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
 | `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
 | `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
-| `adm-empty` | C: `c, r` | `Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)` @r | — |
+| `recursor-rule` | E: `actual, at_indices, expected, lhs, major, rec, rec_applied, reduct, rhs, rhs_shifted, rhs_tail`; EA: `binders, indices, prefix, reversed` | `RecursorRuleCheck(rec,prefix,indices,major,binders,rhs)` @r | 0: `Infer(lhs,expected)`; 1: `Infer(reduct,actual)`; 2: `DefEq(actual,expected)` ? (`actual=expected`) |
+| `recursor-direct-rule` | E: `entry, major, rec, rhs, rhs_open`; EA: `binders, fields, indices, prefix`; N: `count, nfields` | `DirectRuleCheck(rec,entry,rhs,count,nfields)` @r | — |
+| `adm-empty` | E: `rec_S`; C: `c, r`; N: `first` | `Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)` @r | 0: `Check(rec_ty,rec_S)` |
 | `adm-opaque` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
 | `lam-prefix-nil` | E: `e, t` | `LamPrefix(t,e,0)=e` | — |
 | `lam-prefix-step` | E: `e, e_body, t, t_body, tail`; N: `n` | `LamPrefix(t,e,n)=tail` | — |
 | `bvar-app-nil` | E: `head`; N: `index` | `BvarApp(head,head,index,0)` | — |
 | `bvar-app-snoc` | E: `e, f, head`; N: `index, n` | `BvarApp(e,head,index,n)` | — |
-| `adm-direct` | E: `rec`; EA: `ctors, rules`; LA: `levels`; C: `c, r` | `Admitted(c,r,ctors) and ConstType for each member` @r | — |
-| `adm-direct-prop` | E: `rec`; EA: `ctors, rules`; LA: `levels`; C: `c, r` | `Admitted(c,r,ctors) and ConstType for each member` @r | — |
+| `adm-direct` | E: `rec, rec_S`; EA: `ctors, rules`; LA: `levels`; C: `c, r`; N: `first` | `Admitted(c,r,ctors) and ConstType for each member` @r | 0: `Check(rec_ty,rec_S)` |
+| `adm-direct-prop` | E: `rec, rec_S`; EA: `ctors, rules`; LA: `levels`; C: `c, r`; N: `first` | `Admitted(c,r,ctors) and ConstType for each member` @r | 0: `Check(rec_ty,rec_S)` |
 | `nat-add-nil` | E: `a, b, sum` | `NatAdd(a,b,sum,0,0)` | — |
 | `nat-add-snoc` | E: `a, b, sum`; N: `carry, da, db, ds, i, next` | `NatAdd(a,b,sum,i+1,next)` | — |
 | `ctor-parent` | C: `c, k`; N: `i, j`; D: `root` | `CtorOf(k,c,j)` | — |
@@ -3534,14 +3556,14 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `family-fields-nil` | L: `l`; EA: `block, domains, fields, result_indices` | `FamilyFields(block,fields,domains,result_indices,l)=1` @r | — |
 | `family-fields-prop` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, domains, fields, p, previous_domains, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,domains,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `family-fields-snoc` | EA: `block, p, fields, result_indices, domains, previous_domains`; E: `x, A, S, sort`; L: `l, field_level`; N: `visible, erasable, prefix_erasable` | `FamilyFields(block,fields,domains,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `LvlLeq(field_level,0,l,0)` |
-| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, n, result_level`; EA: `block, ctors, domains, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset`; AX: `ax` | `Admitted(c), Admitted(r)` @r | 0: `OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)`; 1: `Red(terminal,result_sort)` ? (`terminal=result_sort`) |
-| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, domains, fields, full_domains, full_fields, full_result_indices, hyps, minor_binders, minors, motives, param_domains, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, i, is_rec, j, large, nidx, offset`; AX: `ax` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,domains,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,full_fields,full_domains,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=is_rec` |
+| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_S, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, n, result_level`; EA: `block, ctors, domains, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; AX: `ax`; N: `first, has_k, i, large, offset, ready` | `Admitted(c), Admitted(r)` @r | 0: `OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)`; 1: `Red(terminal,result_sort)` ? (`terminal=result_sort`); 2: `Check(rec_ty,rec_S)` |
+| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, rec_const, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, domains, fields, full_domains, full_fields, full_result_indices, hyps, minor_binders, minors, motives, param_domains, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; AX: `ax`; N: `erasable, i, is_rec, j, large, nidx, offset, ready` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,domains,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,full_fields,full_domains,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=is_rec` |
 | `contains-nil` | E: `x`; EA: `xs` | `Contains(xs,x)=0` | — |
 | `contains-snoc` | E: `tail, x`; EA: `p, xs`; N: `bit, inner` | `Contains(xs,x)=bit` | — |
 | `family-hyps-nil` | EA: `block, calls, domains, fields, hyps, motives, params, prefix, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=0` @r | — |
 | `family-hyps-plain` | E: `domain, x`; EA: `block, calls, domains, fields, hyps, motives, params, prefix, previous_domains, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth, prior_rec` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=prior_rec` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec` |
 | `family-hyps-rec` | E: `argument, call_body, cursor, domain, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, argument_domains, block, calls, domains, fields, full_recursive_indices, hyps, motives, nil, params, prefix, previous_calls, previous_domains, previous_fields, previous_hyps, rec_entries, recursive_indices`; LA: `shifted`; N: `min_depth, nidx, prior_rec, target` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
-| `adm-family-block` | EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; L: `l`; LA: `shifted`; AX: `ax`; N: `first, large` | `BlockDone(block,first,last,family)` @r | — |
+| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; AX: `ax`; N: `first, large, ready` | `BlockDone(block,first,last,family)` @r | — |
 | `open-tele-nil` | E: `t`; EA: `block, domains, params, xs`; N: `raw` | `OpenTele(t,block,params,raw,xs,domains,t)` @r | — |
 | `open-tele-snoc` | E: `A, X, body, cursor, pi, result, stripped, t, x`; EA: `args, block, domains, nil, p, params, previous_domains, xs`; N: `d, raw, shared` | `OpenTele(t,block,params,raw,xs,domains,result)` @r | 0: `OpenTele(t,block,params,raw,p,previous_domains,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
 | `uniform-plain` | E: `e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |

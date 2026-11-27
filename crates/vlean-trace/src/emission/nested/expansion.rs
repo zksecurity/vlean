@@ -333,13 +333,15 @@ impl Nested<'_, '_> {
         let site = self.emit("nested-site-replace", &args, &[], &[(0, source_rank)], 0)?;
         let app = self.r.apps(&mut self.tc, head, arguments)?;
         let probe = self.r.close_telescope(&mut self.tc, app, params, false)?;
-        let abstracted = self.binder_tail(probe, params.len(), false)?;
+        let abstracted = self.r.binder_tail(&self.tc, probe, params.len(), false)?;
         let digest =
             self.boundary
                 .digest_expression(self.tc.env, abstracted, &self.outer_scope, &[])?;
         let mut i = None;
         for pos in 0..self.templates.len() {
-            let body = self.binder_tail(self.templates[pos], params.len(), false)?;
+            let body = self
+                .r
+                .binder_tail(&self.tc, self.templates[pos], params.len(), false)?;
             if self
                 .boundary
                 .digest_expression(self.tc.env, body, &self.outer_scope, &[])?
@@ -421,7 +423,7 @@ impl Nested<'_, '_> {
         )?;
         for i in 0..self.cursor {
             let entry = self.templates[i];
-            let tail = self.binder_tail(entry, self.np, false)?;
+            let tail = self.r.binder_tail(&self.tc, entry, self.np, false)?;
             self.r
                 .get_expr(&self.tc, self.value("templates"), i, entry)?;
             let other =
@@ -616,8 +618,8 @@ impl Nested<'_, '_> {
             &member.lparams,
             levels,
         )?;
-        let tail = self.binder_tail(shifted, args.len(), true)?;
-        let reverse = self.reverse(args)?;
+        let tail = self.r.binder_tail(&self.tc, shifted, args.len(), true)?;
+        let reverse = self.r.reverse(&self.tc, args)?;
         let instance = self.r.instantiate(&mut self.tc, tail, &reverse, 0)?;
         let out = self
             .r

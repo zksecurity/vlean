@@ -1,7 +1,5 @@
-//! Universe comparison and instantiation as the kernel's `level.cpp` does them: an inductive K
-//! admits although Lean rejects its generated recursor (an open gap), the parameter order of
-//! normal forms, instantiation with fresh arguments, and single-field mutations of honest and
-//! forged level rows through the AIR constraints.
+//! Kernel universe comparisons and instantiation, including generated recursor admission,
+//! normal forms, and single-field AIR mutations.
 use super::nested::Mutations;
 use super::*;
 use vlean_trace::lenient::{
@@ -54,65 +52,116 @@ fn accept(m: &Mutations, cert: &Certificate, text: &str, names: &[String]) {
 /// Lean 4.36.0 rejects the block in `check_recursors`: the recursor type applies
 /// `I.mk.{u} : B.{max u 1} → I` (instantiated, so `mk_imax` ran) to `x : B.{imax u 1}`, and
 /// `normalize (imax u 1) = max u 1` differs from `normalize (max u 1) = max 1 u`.
-///
-/// Open gap: K does not type-check generated recursors as `check_recursors` does, so it admits
-/// the block. This test asserts today's behaviour and is inverted when the gap is closed.
 #[test]
-fn open_gap_k_admits_an_inductive_whose_generated_recursor_lean_rejects() {
-    let block = || Block {
-        universes: &["u"],
-        params: 0,
-        types: vec![(
-            "I",
-            "Sort (max 1 u)",
-            vec![("I.mk", "B.{imax u 1} → I.{u}")],
-        )],
-        nested: 0,
+fn generated_recursor_type_rejects_constructor_with_inequivalent_instantiated_field() {
+    let make = |level: &str, skip: &[Check]| {
+        let mut export = export::Export::new(INDUCTIVES);
+        export.axiom("B", &["w"], "Sort w");
+        let field = format!("B.{{{level}}} → I.{{u}}");
+        let block = Block {
+            universes: &["u"],
+            params: 0,
+            types: vec![("I", "Sort (max 1 u)", vec![("I.mk", field.as_str())])],
+            nested: 0,
+        };
+        export.block(&block, skip, |_, _| ()).unwrap();
+        export.text()
     };
-    let mut x = export::Export::new(INDUCTIVES);
-    x.axiom("B", &["w"], "Sort w");
-    x.block(&block(), &[Check::RecursorRules], |_, _| ())
-        .unwrap();
-    let text = x.text();
-    let port = export::port_verdict(&text);
-    println!("port verdict: {port:?}");
+    let text = make("imax u 1", &[Check::RecursorRules]);
     let names = export::last_block_members(&text);
-    println!("members: {names:?}");
+    let port = export::port_verdict(&text).unwrap_err();
+    assert!(
+        format!("{port:?}").contains("application type mismatch"),
+        "{port:?}"
+    );
     assert!(export::certify_default(&text, &names).is_err());
-    let cert = export::certify(&text, &names, &[Check::RecursorRules]).unwrap();
+
+    // Force emission of the exact failed argument comparison. Its Check application row looks
+    // up a DefEq premise that cannot be provided in the symbolic universe context.
+    let cert = export::certify(&text, &names, &[Check::RecursorRules, Check::ForgeDefEq]).unwrap();
     let m = Mutations::new();
-    let v = verdict(&m, &cert);
-    println!("K verdict on the certificate written past check_recursors: {v:?}");
-    if v.is_ok() {
+    let traces = crate::witness::build(&m.circuit, &cert, &m.vk).unwrap().0;
+    assert!(m.failing_airs(&traces).is_empty());
+    assert_eq!(m.unbalanced_buses(&traces), [Bus::DefEq as u16].into());
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("(check-app)") && error.contains("DefEq("),
+        "{error}"
+    );
+
+    for level in ["max u 1", "max u u"] {
+        let text = make(level, &[]);
+        let names = export::last_block_members(&text);
+        assert!(export::port_verdict(&text).is_ok());
+        let cert = export::certify_default(&text, &names).unwrap();
         accept(&m, &cert, &text, &names);
-        // Each member alone: the exported core is the one the importer computes from the export.
-        for (name, core) in export::importer_cores(&text, &names) {
-            let one = export::certify(&text, std::slice::from_ref(&name), &[Check::RecursorRules])
-                .unwrap();
-            verdict(&m, &one).unwrap();
-            let traces = m.honest(&one);
-            assert_eq!(
-                traces[EXPORTS_AIR].as_ref().unwrap().public_values,
-                hash::from_u32s(core).to_vec(),
-                "{name}"
-            );
-            println!("  {name}: K exports the importer's core");
-        }
     }
-    // Control: the field universe as `mk_imax` writes it.
-    let mut y = export::Export::new(INDUCTIVES);
-    y.axiom("B", &["w"], "Sort w");
-    let control = Block {
-        universes: &["u"],
+}
+
+#[test]
+fn inductive_publication_requires_recursor_typing_and_computation_checks() {
+    let mut export = export::Export::new(INDUCTIVES);
+    let block = Block {
+        universes: &[],
         params: 0,
-        types: vec![("I", "Sort (max 1 u)", vec![("I.mk", "B.{max u 1} → I.{u}")])],
+        types: vec![("I", "Type", vec![("I.mk", "I")])],
         nested: 0,
     };
-    y.block(&control, &[], |_, _| ()).unwrap();
-    assert!(export::port_verdict(&y.text()).is_ok());
-    assert!(port.is_err(), "the port is expected to refuse the block");
-    // Once K type-checks generated recursors as `check_recursors` does, invert this assertion.
-    assert!(v.is_ok(), "K is expected to admit the block: {v:?}");
+    export.block(&block, &[], |_, _| ()).unwrap();
+    let text = export.text();
+    let names = export::last_block_members(&text);
+    let cert = export::certify_default(&text, &names).unwrap();
+    let m = Mutations::new();
+    accept(&m, &cert, &text, &names);
+
+    let mut missing_computation = cert.clone();
+    let count = missing_computation.rules.len();
+    missing_computation
+        .rules
+        .retain(|row| row.rule != "recursor-rule");
+    assert!(missing_computation.rules.len() < count);
+    let traces = crate::witness::build(&m.circuit, &missing_computation, &m.vk)
+        .unwrap()
+        .0;
+    assert!(m.failing_airs(&traces).is_empty());
+    assert_eq!(
+        m.unbalanced_buses(&traces),
+        [Bus::RecursorRuleCheck as u16].into()
+    );
+    let error = vlean_refcheck::check(&missing_computation)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("missing generated recursor computation check"),
+        "{error}"
+    );
+
+    let mut missing_type = cert;
+    let row = missing_type
+        .rules
+        .iter()
+        .find(|row| matches!(row.rule.as_str(), "adm-direct" | "adm-family"))
+        .unwrap();
+    let premise = if row.rule == "adm-direct" { 0 } else { 2 };
+    let Some(Field::Integer(check_rank)) = row.fields.get(&format!("premise_{premise}_rank"))
+    else {
+        panic!("admission had no recursor type check");
+    };
+    let check_rank = *check_rank;
+    let count = missing_type.rules.len();
+    missing_type
+        .rules
+        .retain(|row| row.rule != "check-pi" || row.rank != Some(check_rank));
+    assert!(missing_type.rules.len() < count);
+    let traces = crate::witness::build(&m.circuit, &missing_type, &m.vk)
+        .unwrap()
+        .0;
+    assert!(m.failing_airs(&traces).is_empty());
+    assert_eq!(m.unbalanced_buses(&traces), [Bus::Check as u16].into());
+    let error = vlean_refcheck::check(&missing_type)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("Check("), "{error}");
 }
 
 /// Parameter order: K orders by position, the kernel by name.
