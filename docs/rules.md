@@ -1145,7 +1145,7 @@ rule in the basic typing group has an `Infer` premise; `check-proj` consumes Inf
 red-beta       e = app f a     f = lam A b     Inst(b, [a], 0) = e'            ==>  Red(e, e') @r
 red-zeta       e = let A v b   Inst(b, [v], 0) = e'                            ==>  Red(e, e') @r
 red-delta      e = const(c, us)   ConstValue(c) = v @q   ConstType(c) = (n, _) @q   q < r
-               len(us) = n     LInstS(v, us) = e'    NatOp(c, 0)                ==>  Red(e, e') @r
+               len(us) = n     LInstS(v, us) = e'    NatOp(c, 0)               ==>  Red(e, e') @r
 red-app        e = app f a     Red(f, f') @<r     e' = app f' a                ==>  Red(e, e') @r
 red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               ==>  Red(e, e2) @r
 ```

@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (234 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (219 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1346,7 +1346,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 234 AIRs, 22 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 219 AIRs, 37 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1485,10 +1485,12 @@ admission rules of axioms, definitions, theorems, and opaque constants.
 A group is active in a batch exactly when the batch's certificate has a row of one of its
 members. Buses that standalone rules outside admission consume but only group members provide
 would activate a group in batches that admit no inductive. Their providers are kept in small
-dedicated groups: `concat-*`, `apps-*` and `ctor-parent` (consumed by recursor reduction,
-projection, and structure and unit eta) form `group-reduction-helpers`, `nat-add-*`
-(consumed by `red-nat-add`) forms `group-nat-add`, and `nat-safe-*` (consumed by
-`red-iota-succ`) forms `group-nat-safe`. Every other bus that a standalone rule
+dedicated groups. The `concat-*`, `apps-*` and `ctor-parent` rules serve recursor reduction,
+projection, and structure and unit eta in `group-reduction-helpers`. The `nat-add-*` and
+`nat-safe-*` rules serve `red-nat-add` and `red-iota-succ` in `group-nat-add` and
+`group-nat-safe`, respectively. The `group-level-combine` and `group-level-normal` groups
+serve universe instantiation, `Pi` sort construction, and sort and universe-array equality.
+Every other bus that a standalone rule
 consumes and a group member provides also has a standalone provider, so it activates a group only
 in a batch that admits an inductive. A test recomputes this from the AIRs' interactions.
 
@@ -1949,7 +1951,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 234, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 219, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3071,7 +3073,7 @@ On the matched strict 3,450-unit prefix, reuse reduced the certificates from
 K uses the production app(24) parameters. L uses the leaf preset and both joins use
 the internal preset. Each key must meet the VK-specific 100-bit floor (section 8.12 says where
 it is checked); WHIR is the limiting term for all four keys. The default app preset's 100-AIR inventory
-assumption is exceeded (section 8.12). Registered budgets:
+assumption is exceeded (section 8.12). Registered budgets for the pinned keys:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
