@@ -37,7 +37,7 @@ fn names_reject(m: &Mutations, cert: &Certificate) -> Option<bool> {
     Some(m.failing_airs(&traces).contains("public-slot-names"))
 }
 
-/// Every pair of public slot kinds, imported or admitted: the name AIR itself fails.
+/// The name AIR fails for public slot kind and role pairs in the fixtures.
 #[test]
 fn public_slot_kind_pairs_meet_the_name_order() {
     let m = Mutations::new();
@@ -106,6 +106,7 @@ fn public_slot_kind_pairs_meet_the_name_order() {
             }
         }
     }
+    assert!(covered.len() >= 199, "lost kind-pair coverage");
     let kinds: BTreeSet<_> = covered.keys().map(|(a, _)| a.clone()).collect();
     eprintln!("classes: {kinds:?}");
     eprintln!(
@@ -393,7 +394,11 @@ fn public_declaration_cannot_use_a_private_block() {
     assert_eq!(members.len(), 3);
     hidden.exports.retain(|e| !members.contains(e));
     hidden.rules.retain(|row| row.rule != "digest");
-    assert!(vlean_refcheck::check(&hidden).is_err());
+    let err = vlean_refcheck::check(&hidden).unwrap_err().to_string();
+    assert!(
+        err.contains("public expression mentions a private inductive member"),
+        "{err}"
+    );
     let traces = m.traces(&hidden);
     eprintln!(
         "public axiom over a private block: failing airs {:?}, unbalanced buses {:?}",
@@ -593,5 +598,5 @@ fn reserved_pin_applies_to_every_exercised_slot_class() {
             assert!(airs.contains("slot-store"), "{class:?}");
         }
     }
-    eprintln!("classes pinned: {seen:?}");
+    assert!(seen.len() >= 23, "lost slot-class coverage: {seen:?}");
 }

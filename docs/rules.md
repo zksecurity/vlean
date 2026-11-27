@@ -2130,7 +2130,8 @@ adm-family-block
     ax(type(r_i)) ⊆ ax for every recursor
   ------------------------------------------------------------------------------
   BlockDone(block, first, q, family)
-  FamilySeal(block, rec_entries, len(shifted), np, len(block), len(minors), is_rec, large) @q
+  FamilySeal(block, rec_entries, len(shifted), np, len(block), len(minors), is_rec, large, private) @q
+  if private, provides once PrivateFamilyUse(block, q)
 ```
 
 The member and constructor rows and the seal are tied together (by fixed-multiplicity same-rank
@@ -2653,6 +2654,7 @@ adm-nested-block
   NestedMaps(M) @p   p < first      private_rank < first      AdmissionSpan(block, first, q)
   NestedRoot(N, root, G) @<q        NestedTemplatesChecked(templates, hidden) @<q
   G ≡ ax        root = chain
+  looks up      PrivateFamilyUse(shadows, private_rank)
   provides once NestedOuter(C, 0, 0, 0, H(52, len(levels), np, len(block)))
   looks up      NestedOuter(C, count, len(public_ctors), nminors, chain)
   ------------------------------------------------------------------------------
