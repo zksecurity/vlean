@@ -70,7 +70,10 @@ impl Recording {
         let ExprNode::NatLit(digits) = tc.env.store.node(literal) else {
             unreachable!()
         };
-        let argument_rank = self.reduce_operand(tc, argument, reduced)?;
+        let (out, argument_rank) = self.reduce_operand(tc, argument, reduced)?;
+        if out != reduced {
+            return Self::unsupported("literal operand reduces to a different term");
+        }
         let literal_rank = if literal == reduced {
             None
         } else {
@@ -490,29 +493,22 @@ impl Recording {
         })
     }
 
+    /// Reduce `e` to the kernel's `whnf`, `reduced`. The recorded reduct can spell universe
+    /// levels differently from the kernel port's; it is returned with its derivation.
     pub(super) fn reduce_operand(
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
         reduced: E,
-    ) -> R<Option<u64>> {
-        // The oracle supplies a cache key. Only a recorded reduction to that
-        // exact term supplies a rank, including after a speculative rollback.
+    ) -> R<(E, Option<u64>)> {
         if reduced == e {
-            return Ok(None);
-        }
-        let key = self.key("nat-operand", &[], vec![u64::from(e), u64::from(reduced)]);
-        if let Some(&rank) = self.memo.get(&key) {
-            return Ok(Some(rank));
+            return Ok((e, None));
         }
         let (out, rank) = self.reduce(tc, e, true)?;
-        if out != reduced {
+        if out != reduced && !self.result_agrees(tc, reduced, out)? {
             return Self::unsupported("natural operand reduction disagrees with the kernel port");
         }
-        if let Some(rank) = rank {
-            self.memo_insert(key, rank);
-        }
-        Ok(rank)
+        Ok((out, rank))
     }
 
     pub(super) fn record_nat_sum(&mut self, tc: &TypeChecker<'_>, ids: [E; 3]) -> R<()> {

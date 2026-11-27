@@ -66,6 +66,13 @@ run_cmd liftCoreM do
   addDecl <| .defnDecl
     { name := `myPow, levelParams := [], type := arrow, value := mkConst `Nat.powX,
       hints := .regular 4, safety := .safe }
+  -- The largest exponent and any shift of zero pass the 32-bit count guard.
+  let pow1 := mkApp2 (mkConst ``Nat.pow) (lit 1) (lit 4294967295)
+  addDecl <| .thmDecl
+    { name := `powBaseMax, levelParams := [], type := eq pow1 (lit 1), value := refl pow1 }
+  let shift0 := mkApp2 (mkConst ``Nat.shiftLeft) (lit 0) (lit 5000000000)
+  addDecl <| .thmDecl
+    { name := `shiftZeroHuge, levelParams := [], type := eq shift0 (lit 0), value := refl shift0 }
   let other := mkApp2 (mkConst `myPow) (lit 2) (lit 5000000000)
   addDecl <| .thmDecl
     { name := `myPowGuard, levelParams := [], type := eq big other, value := refl big }

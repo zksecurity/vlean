@@ -181,6 +181,7 @@ pub(crate) enum Bus {
     NestedSelectedBlock,
     NatOp,
     Stuck,
+    NatSafe,
 }
 
 impl Bus {

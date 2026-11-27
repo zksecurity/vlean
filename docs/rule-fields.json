@@ -3934,6 +3934,37 @@
       ]
     },
     {
+      "rule": "nat-safe-red",
+      "fields": {
+        "e": "expression",
+        "w": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NatSafe(e,w)",
+      "premises": [
+        {
+          "fact": "Red(e,w)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nat-safe-stuck",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "w": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NatSafe(e,w)",
+      "premises": [
+        {
+          "fact": "Stuck(e)=0",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-proj",
       "fields": {
         "e": "expression",
@@ -4160,6 +4191,54 @@
       ]
     },
     {
+      "rule": "red-iota-succ",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "head": "expression",
+        "major": "expression",
+        "major_reduced": "expression",
+        "ctor_head": "expression",
+        "rhs": "expression",
+        "rhs_shifted": "expression",
+        "prefix_app": "expression",
+        "field_app": "expression",
+        "args": "expression_array",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "before_major": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "ctor_args": "expression_array",
+        "ctor_prefix": "expression_array",
+        "fields": "expression_array",
+        "r": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "j": "natural",
+        "major_safe": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "RecData(r, prefix_count, index_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major,major_reduced)",
+          "optional_equal": [
+            "major",
+            "major_reduced"
+          ]
+        },
+        {
+          "fact": "NatSafe(major_reduced,major_safe)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-iota-k",
       "fields": {
         "e": "expression",
@@ -4348,6 +4427,34 @@
       ]
     },
     {
+      "rule": "defeq-red-nat",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "a_prime": "expression",
+        "b_safe": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "Red(a,a_prime)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(a_prime,b)",
+          "optional_equal": [
+            "a_prime",
+            "b"
+          ]
+        },
+        {
+          "fact": "NatSafe(b,b_safe)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "defeq-app",
       "fields": {
         "a": "expression",
@@ -4372,6 +4479,51 @@
           "optional_equal": [
             "x",
             "y"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "defeq-app-nat",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "f": "expression",
+        "x": "expression",
+        "g": "expression",
+        "y": "expression",
+        "a_safe": "expression",
+        "b_safe": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "DefEq(f,g)",
+          "optional_equal": [
+            "f",
+            "g"
+          ]
+        },
+        {
+          "fact": "DefEq(x,y)",
+          "optional_equal": [
+            "x",
+            "y"
+          ]
+        },
+        {
+          "fact": "NatSafe(a,a_safe)",
+          "optional_equal": [
+            "a",
+            "a_safe"
+          ]
+        },
+        {
+          "fact": "NatSafe(b,b_safe)",
+          "optional_equal": [
+            "b",
+            "b_safe"
           ]
         }
       ]

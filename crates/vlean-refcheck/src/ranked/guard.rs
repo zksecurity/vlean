@@ -139,6 +139,30 @@ impl Replay<'_, '_> {
         Ok(Fact::Stuck(w, 1))
     }
 
+    /// `NatSafe(e, w)`: the kernel's `reduce_nat(e)` returns without refusing.
+    pub(super) fn nat_safe(&self) -> Result<Fact> {
+        let (e, w) = (self.n("e"), self.n("w"));
+        for id in [e, w] {
+            require(
+                self.stores.expressions.get(id)?.lbr == 0,
+                "evaluation witness has loose bound variables",
+            )?;
+        }
+        if self.row.rule == "nat-safe-stuck" {
+            self.expr(
+                "e",
+                ExprNode::App {
+                    function: self.n("head"),
+                    argument: w,
+                },
+            )?;
+            self.premise(0, Fact::Stuck(e, 0))?;
+        } else {
+            self.premise(0, Fact::Red(e, w))?;
+        }
+        Ok(Fact::NatSafe(e, w))
+    }
+
     /// Unfold a binary primitive applied to two arguments where `reduce_nat` returns no result.
     pub(super) fn delta_nat(&self, hashes: &mut Digests<'_>) -> Result<Id> {
         let n = |field| self.n(field);
@@ -212,5 +236,101 @@ impl Replay<'_, '_> {
             "primitive constant has universe levels",
         )?;
         Ok(levels)
+    }
+
+    /// Whether `e` is a primitive application: `Some(false)` for a binary primitive applied
+    /// to two arguments, `Some(true)` for `Nat.succ` applied to one.
+    fn primitive(&self, e: Id, hashes: &mut Digests<'_>) -> Result<Option<bool>> {
+        let ExprNode::App { function, .. } = self.stores.expressions.get(e)?.node else {
+            return Ok(None);
+        };
+        let (head, binary) = match self.stores.expressions.get(function)?.node {
+            ExprNode::App { function, .. } => (function, true),
+            _ => (function, false),
+        };
+        let ExprNode::Const { slot, levels } = self.stores.expressions.get(head)?.node else {
+            return Ok(None);
+        };
+        if self.stores.level_arrays.get(levels)?.node != ArrayNode::Nil {
+            return Ok(None);
+        }
+        let class = self.primitive_class(slot, hashes)?;
+        Ok(match (binary, class) {
+            (true, 1..=BINARY_CLASSES) => Some(false),
+            (false, NAT_SUCC_CLASS) => Some(true),
+            _ => None,
+        })
+    }
+
+    /// Premise `NatSafe(subject, safe)` at `index`, present when `safe` differs from `subject`
+    /// and required when `need` holds.
+    fn safe_premise(&self, index: usize, subject: Id, safe: Id, need: bool) -> Result<()> {
+        require(
+            !need || safe != subject,
+            "primitive application needs evaluation evidence",
+        )?;
+        if safe != subject {
+            self.premise(index, Fact::NatSafe(subject, safe))?;
+        }
+        Ok(())
+    }
+
+    /// `defeq-app` relates no primitive application except two `Nat.succ` applications;
+    /// `defeq-app-nat` carries `NatSafe` for each one.
+    pub(super) fn congruence_sides(&self, a: Id, b: Id, hashes: &mut Digests<'_>) -> Result<()> {
+        let (ka, kb) = (self.primitive(a, hashes)?, self.primitive(b, hashes)?);
+        let offset = ka == Some(true) && kb == Some(true);
+        let (need_a, need_b) = (ka.is_some() && !offset, kb.is_some() && !offset);
+        if self.row.rule == "defeq-app-nat" {
+            self.safe_premise(2, a, self.n("a_safe"), need_a)?;
+            self.safe_premise(3, b, self.n("b_safe"), need_b)
+        } else {
+            require(
+                !need_a && !need_b,
+                "congruence on a primitive application needs evaluation evidence",
+            )
+        }
+    }
+
+    /// The other side of `defeq-red`: `defeq-red-nat` exactly when it is a primitive
+    /// application that `is_def_eq_offset` does not compare with a positive literal `a`.
+    pub(super) fn other_side(&self, a: Id, b: Id, hashes: &mut Digests<'_>) -> Result<()> {
+        let kind = self.primitive(b, hashes)?;
+        let positive = matches!(
+            &self.stores.expressions.get(a)?.node,
+            ExprNode::Nat { digits } if !digits.is_empty()
+        );
+        let need = kind.is_some() && !(kind == Some(true) && positive);
+        if self.row.rule == "defeq-red-nat" {
+            require(need, "defeq-red-nat needs a primitive application")?;
+            self.premise(2, Fact::NatSafe(b, self.n("b_safe")))
+        } else {
+            require(
+                !need,
+                "reduction beside a primitive application needs evaluation evidence",
+            )
+        }
+    }
+
+    /// `red-iota` takes a `Nat.succ` constructor only from a literal major, which the kernel
+    /// expands without evaluating. `red-iota-succ` requires it, with `NatSafe` evidence.
+    pub(super) fn successor_major(&self, ctor: Id, hashes: &mut Digests<'_>) -> Result<()> {
+        let succ = self.primitive_class(ctor, hashes)? == NAT_SUCC_CLASS;
+        if self.row.rule == "red-iota-succ" {
+            require(succ, "red-iota-succ needs the Nat.succ constructor")?;
+            self.premise(
+                2,
+                Fact::NatSafe(self.n("major_reduced"), self.n("major_safe")),
+            )
+        } else {
+            require(
+                !succ
+                    || matches!(
+                        self.stores.expressions.get(self.n("major"))?.node,
+                        ExprNode::Nat { .. }
+                    ),
+                "iota on a Nat.succ major needs evaluation evidence",
+            )
+        }
     }
 }

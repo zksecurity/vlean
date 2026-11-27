@@ -47,5 +47,5 @@ lean tests/lean/MetadataPositions.lean -o tests/lean/MetadataPositions.olean
 lean tests/lean/MetadataAnnotation.lean
 lean tests/lean/ReducibilityHints.lean
 lean tests/lean/NatGuards.lean -o tests/lean/NatGuards.olean
-"$exporter" NatGuards -- addOne powSucc axiomAdd recAdd projAdd lengthCons iotaSucc smallGuard bigPower bigPowerRefl > tests/lean/NatGuards.ndjson
+"$exporter" NatGuards -- addOne powSucc axiomAdd recAdd projAdd lengthCons iotaSucc smallGuard powBaseMax shiftZeroHuge bigPower bigPowerRefl > tests/lean/NatGuards.ndjson
 "$exporter" NatGuards -- natGuard natGuardValue myPowGuard > tests/lean/NatGuardCopies.ndjson

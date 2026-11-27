@@ -79,7 +79,7 @@ impl Recording {
         // `reduce_nat` takes the first argument through `whnf` first.
         let left = tc.whnf(a)?;
         let rule = if !Self::literal_ext(tc, left) {
-            let reduction = self.reduce_operand(tc, a, left)?;
+            let (left, reduction) = self.reduce_operand(tc, a, left)?;
             let (rank, neutral) = self.stuck(tc, left)?;
             self.optional_red(a, left, reduction, 2, &mut premises)?;
             premises.push((3, rank));
@@ -93,7 +93,7 @@ impl Recording {
             if Self::literal_ext(tc, right) {
                 return Self::unsupported("reduce_nat evaluates this primitive application");
             }
-            let reduction = self.reduce_operand(tc, b, right)?;
+            let (right, reduction) = self.reduce_operand(tc, b, right)?;
             let (rank, neutral) = self.stuck(tc, right)?;
             self.optional_red(b, right, reduction, 4, &mut premises)?;
             premises.push((5, rank));
@@ -164,7 +164,7 @@ impl Recording {
                             if Self::literal_ext(tc, m) {
                                 return Self::unsupported("reduce_nat evaluates this successor");
                             }
-                            let reduction = self.reduce_operand(tc, v, m)?;
+                            let (m, reduction) = self.reduce_operand(tc, v, m)?;
                             let (rank, neutral) = self.stuck(tc, m)?;
                             let mut premises = vec![(1, rank)];
                             self.optional_red(v, m, reduction, 0, &mut premises)?;
@@ -189,11 +189,11 @@ impl Recording {
     /// The kernel's `whnf` of a major premise or projection subject, certified neutral.
     fn neutral_reduct(&mut self, tc: &mut TypeChecker<'_>, x: E) -> R<(E, u64, Option<u64>)> {
         let m = tc.whnf(x)?;
+        let (m, reduction) = self.reduce_operand(tc, x, m)?;
         let (rank, neutral) = self.stuck(tc, m)?;
         if neutral != 1 {
             return Self::unsupported("major premise reduces to a constructor");
         }
-        let reduction = self.reduce_operand(tc, x, m)?;
         Ok((m, rank, reduction))
     }
 
@@ -295,5 +295,97 @@ impl Recording {
             ("recursive", u64::from(is_rec)),
         ];
         Ok((self.push(tc, "stuck-rec", &fields, &premises, true)?, 1))
+    }
+
+    /// `NatSafe(e, w)` for a primitive application `e`: an evaluation or unfolding of it, or a
+    /// stuck `Nat.succ` application with its argument as the witness.
+    pub(super) fn nat_safe(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, u64)> {
+        let (rule, w, head, premise) = match Self::primitive_application(tc, e) {
+            Some(Primitive::Binary { .. }) => {
+                let (w, rank) = self.delta_nat(tc, e)?;
+                ("nat-safe-red", w, None, rank)
+            }
+            Some(Primitive::Succ { head, v }) => match self.try_literal_successor(tc, e)? {
+                Some((w, rank)) => ("nat-safe-red", w, None, rank),
+                None => {
+                    let (rank, _) = self.stuck(tc, e)?;
+                    ("nat-safe-stuck", v, Some(head), rank)
+                }
+            },
+            None => return Self::unsupported("not a primitive application"),
+        };
+        let mut fields = vec![("e", e as u64), ("w", w as u64)];
+        if let Some(head) = head {
+            fields.push(("head", head as u64));
+        }
+        Ok((w, self.push(tc, rule, &fields, &[(0, premise)], true)?))
+    }
+
+    /// `defeq-app`, or `defeq-app-nat` with evaluation evidence for each primitive subject
+    /// unless both are `Nat.succ` applications (`is_def_eq_offset`).
+    pub(super) fn push_congruence(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        [a, b, f, x, g, y]: [E; 6],
+        mut premises: Vec<(usize, u64)>,
+    ) -> R<u64> {
+        let mut fields = vec![
+            ("a", a as u64),
+            ("b", b as u64),
+            ("f", f as u64),
+            ("x", x as u64),
+            ("g", g as u64),
+            ("y", y as u64),
+        ];
+        let kinds = [a, b].map(|e| Self::primitive_application(tc, e));
+        let offset = kinds
+            .iter()
+            .all(|k| matches!(k, Some(Primitive::Succ { .. })));
+        let rule = if offset || kinds.iter().all(Option::is_none) {
+            "defeq-app"
+        } else {
+            for ((subject, kind), (field, index)) in [a, b]
+                .into_iter()
+                .zip(kinds)
+                .zip([("a_safe", 2), ("b_safe", 3)])
+            {
+                let safe = if kind.is_some() {
+                    let (w, rank) = self.nat_safe(tc, subject)?;
+                    premises.push((index, rank));
+                    w
+                } else {
+                    subject
+                };
+                fields.push((field, safe as u64));
+            }
+            "defeq-app-nat"
+        };
+        self.push(tc, rule, &fields, &premises, true)
+    }
+
+    /// `defeq-red`, or `defeq-red-nat` when the unreduced side `b` is a primitive application
+    /// that `is_def_eq_offset` does not compare with a positive literal `a`.
+    pub(super) fn reduction_rule(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        a: E,
+        b: E,
+        fields: &mut Vec<(&'static str, u64)>,
+        premises: &mut Vec<(usize, u64)>,
+    ) -> R<&'static str> {
+        let positive = matches!(
+            tc.env.store.node(a),
+            ExprNode::NatLit(i) if tc.env.store.nats[i as usize].bits() > 0
+        );
+        match Self::primitive_application(tc, b) {
+            None => Ok("defeq-red"),
+            Some(Primitive::Succ { .. }) if positive => Ok("defeq-red"),
+            Some(_) => {
+                let (w, rank) = self.nat_safe(tc, b)?;
+                fields.push(("b_safe", w as u64));
+                premises.push((2, rank));
+                Ok("defeq-red-nat")
+            }
+        }
     }
 }

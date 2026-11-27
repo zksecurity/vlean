@@ -395,8 +395,12 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "stuck-proj",
             "stuck-rec",
             "stuck-succ",
+            "defeq-red-nat",
+            "defeq-app-nat",
         ],
     ),
+    // `NatSafe` evidence: consumed by the standalone `red-iota-succ`, so kept narrow.
+    ("group-nat-safe", &["nat-safe-red", "nat-safe-stuck"]),
 ];
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.

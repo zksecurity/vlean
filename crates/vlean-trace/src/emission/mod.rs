@@ -102,7 +102,9 @@ impl RecordedRule {
             "red-delta" | "red-delta-nat-left" | "red-delta-nat-right" => {
                 matches!(name, "t" | "v")
             }
-            "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => name == "rhs",
+            "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {
+                name == "rhs"
+            }
             "check-proj" | "infer-proj" => name == "ctor_ty",
             r if r.starts_with("nested-copy-") => name == "t",
             r if r.starts_with("nested-restore-")

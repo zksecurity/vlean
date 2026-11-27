@@ -17,7 +17,7 @@ fn digits_of(v: u64) -> Vec<u32> {
 }
 
 /// The new row gets a fresh id even if the value already exists.
-fn add_nat(cert: &mut Certificate, digits: Vec<u32>) -> u64 {
+pub(super) fn add_nat(cert: &mut Certificate, digits: Vec<u32>) -> u64 {
     let store = &mut cert.stores.expressions;
     let mut row = store
         .rows

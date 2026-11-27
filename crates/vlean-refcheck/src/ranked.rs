@@ -62,6 +62,7 @@ pub(crate) enum Fact {
     NestedBlockSpec([u64; 9], [u64; 2], vlean_cert::Digest),
     NestedRoot([u64; 9], vlean_cert::Digest),
     Stuck(Id, u64),
+    NatSafe(Id, Id),
 }
 
 /// The seal that completed an admission interval `(block, last rank)`. Family and nested
@@ -234,6 +235,8 @@ impl Facts {
             replay.equality(hashes)?
         } else if name.starts_with("stuck-") {
             replay.stuck(hashes)?
+        } else if name.starts_with("nat-safe-") {
+            replay.nat_safe()?
         } else if name.starts_with("string-") {
             replay.string_rule(hashes)?
         } else if name.starts_with("proj-cursor-") {
@@ -944,7 +947,9 @@ impl Replay<'_, '_> {
             "red-quot-lift" | "red-quot-ind" => {
                 self.quotient_reduction(self.row.rule == "red-quot-lift", hashes)?
             }
-            "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => self.iota(hashes)?,
+            "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {
+                self.iota(hashes)?
+            }
             "red-proj" | "red-proj-string" => self.projection_reduction()?,
             "red-nat-zero" | "red-nat-succ" | "red-nat-succ-lit" => {
                 self.natural_constructor(hashes)?
@@ -1054,6 +1059,9 @@ impl Replay<'_, '_> {
             }
             _ => self.optional_red(1, n("major"), n("major_reduced"))?,
         }
+        if matches!(self.row.rule.as_str(), "red-iota" | "red-iota-succ") {
+            self.successor_major(ctor, hashes)?;
+        }
         let rhs = n("rhs");
         self.stores.declaration_expr(rhs, slot.u)?;
         let item = rec_rule(self.stores, hashes, ctor, rhs, fields)?;
@@ -1154,11 +1162,12 @@ impl Replay<'_, '_> {
                 self.optional_eq(5, n("T"), n("B"))?;
             }
             "defeq-symm" => self.premise(0, DefEq(b, a))?,
-            "defeq-red" => {
+            "defeq-red" | "defeq-red-nat" => {
                 self.premise(0, Red(a, n("a_prime")))?;
                 self.optional_eq(1, n("a_prime"), b)?;
+                self.other_side(a, b, hashes)?;
             }
-            "defeq-app" => {
+            "defeq-app" | "defeq-app-nat" => {
                 self.expr(
                     "a",
                     ExprNode::App {
@@ -1175,6 +1184,7 @@ impl Replay<'_, '_> {
                 )?;
                 self.optional_eq(0, n("f"), n("g"))?;
                 self.optional_eq(1, n("x"), n("y"))?;
+                self.congruence_sides(a, b, hashes)?;
             }
             "defeq-lam" | "defeq-pi" => {
                 let node = if rule == "defeq-lam" {
