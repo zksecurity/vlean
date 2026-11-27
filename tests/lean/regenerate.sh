@@ -49,3 +49,10 @@ lean tests/lean/ReducibilityHints.lean
 lean tests/lean/NatGuards.lean -o tests/lean/NatGuards.olean
 "$exporter" NatGuards -- addOne powSucc axiomAdd recAdd projAdd lengthCons iotaSucc smallGuard powBaseMax shiftZeroHuge bigPower bigPowerRefl iotaSuccPoly > tests/lean/NatGuards.ndjson
 "$exporter" NatGuards -- natGuard natGuardValue myPowGuard > tests/lean/NatGuardCopies.ndjson
+lean tests/lean/NatGuardResidual.lean -o tests/lean/NatGuardResidual.olean
+"$exporter" NatGuardResidual -- revPowDecl revReport revReportDef revOld revF revI revIIa revIIb revG revIIc revIrrel revId revRedB revProj revEta > tests/lean/NatGuardResidual.ndjson
+lean tests/lean/NatGuardOpen.lean -o tests/lean/NatGuardOpen.olean
+"$exporter" NatGuardOpen -- revFreeVar revFreeVarMul revId2 revOpenAdd10 revOpenAdd100 revOpenAdd1000 > tests/lean/NatGuardOpen.ndjson
+lean tests/lean/NatGuardKernel.lean
+lean tests/lean/NatGuardOrder.lean -o tests/lean/NatGuardOrder.olean
+"$exporter" NatGuardOrder -- ordPowDecl ordEager ordEagerBig ordOpenArg ordEqRec ordEqRecBig ordThmBody ordThmMajor ordAndRec ordAccRec ordQuotLift ordPartialRec ordDrop ordDropFvar > tests/lean/NatGuardOrder.ndjson
