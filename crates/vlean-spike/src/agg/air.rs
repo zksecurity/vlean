@@ -190,7 +190,10 @@ mod tests {
             poseidon2_compress_bus: Poseidon2CompressBus::new(1),
             pvs_air_consistency_bus: PvsAirConsistencyBus::new(2),
         };
-        let engine = Engine::new(default_test_params_small());
+        // The PVS AIR has constraint degree 4.
+        let mut params = default_test_params_small();
+        params.max_constraint_degree = 4;
+        let engine = Engine::new(params);
         let (_, vk) = engine.keygen(&[Arc::new(air)]);
         let dag = &vk.inner.per_air[0].symbolic_constraints;
         let lookup = dag
