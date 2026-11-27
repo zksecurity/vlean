@@ -173,11 +173,12 @@ impl Rule<'_> {
         self.give(Bus::LNorm, [l, n]);
     }
 
-    /// `LNList(r, k, args) = (out, first, maxoff)`: `args` lists the kernel's `rargs` for the
-    /// `max` node `r` in decreasing order (its last cell is the least), their bases strictly
-    /// increasing under `is_norm_lt`; `out` is `mk_max` folded from the right over the
-    /// arguments under `k` successors, `first` the least argument and `maxoff` the largest
-    /// argument offset. A leading numeral is kept only if every other offset is smaller.
+    /// `LNList(r, k, args) = (out, first, maxoff)`: `args` is a list of arguments of the `max`
+    /// node `r` (`LArg`) in decreasing order (its last cell is the least), their bases strictly
+    /// increasing under `is_norm_lt`, with a leading numeral only if every other offset is
+    /// smaller; `out` is `mk_max` folded from the right over the entries under `k` successors,
+    /// `first` the least entry and `maxoff` the largest entry offset. Only with `LDom(r, args)`,
+    /// which `lnorm-max` adds, is the list exactly the kernel's `rargs`.
     pub(super) fn level_list(&mut self, form: &str) {
         let [r, k, args, x, base, out, kx] =
             ["r", "k", "args", "x", "base", "out", "kx"].map(|key| self.n(key));
