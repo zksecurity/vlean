@@ -10,6 +10,7 @@ mod nat_guards;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;
+mod nested_shadow_capture;
 mod primitive_pins;
 mod proving;
 mod quotient;

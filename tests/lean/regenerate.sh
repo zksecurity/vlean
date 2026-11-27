@@ -49,3 +49,7 @@ lean tests/lean/ReducibilityHints.lean
 lean tests/lean/NatGuards.lean -o tests/lean/NatGuards.olean
 "$exporter" NatGuards -- addOne powSucc axiomAdd recAdd projAdd lengthCons iotaSucc smallGuard powBaseMax shiftZeroHuge bigPower bigPowerRefl iotaSuccPoly > tests/lean/NatGuards.ndjson
 "$exporter" NatGuards -- natGuard natGuardValue myPowGuard > tests/lean/NatGuardCopies.ndjson
+lean tests/lean/NestedShadowCapture.lean -o tests/lean/NestedShadowCapture.olean
+"$exporter" NestedShadowCapture -- CapS CapT CapT2 capGood capBad > tests/lean/NestedShadowCapture.ndjson
+lean tests/lean/NestedSharedFamily.lean -o tests/lean/NestedSharedFamily.olean
+"$exporter" NestedSharedFamily -- ShT1 ShT2 > tests/lean/NestedSharedFamily.ndjson
