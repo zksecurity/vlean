@@ -120,8 +120,8 @@ enum Command {
         /// Audit every leaf of an empty-rooted publication against --export.
         #[arg(long, value_name = "PUB", requires = "export")]
         strict_publication: Option<PathBuf>,
-        /// Consumer's Lean kernel export for a strict publication audit.
-        #[arg(long, value_name = "FILE", requires = "strict_publication")]
+        /// Consumer's Lean kernel export for inductive member addresses or a strict audit.
+        #[arg(long, value_name = "FILE")]
         export: Option<PathBuf>,
         /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
@@ -497,7 +497,8 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
         } => {
             let opt = Options {
                 initial,
-                strict: strict_publication.zip(export),
+                strict: strict_publication.zip(export.clone()),
+                export,
                 addresses: address,
                 bases: base,
                 allow: (no_axioms || !allow_axiom.is_empty()).then_some(allow_axiom),

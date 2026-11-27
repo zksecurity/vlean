@@ -308,6 +308,7 @@ pub fn open_for_output(
 pub struct Options {
     pub initial: Option<PathBuf>,
     pub strict: Option<(PathBuf, PathBuf)>,
+    pub export: Option<PathBuf>,
     pub bases: Vec<PathBuf>,
     pub addresses: Vec<Hex>,
     pub allow: Option<Vec<Hex>>,
@@ -433,6 +434,13 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             resolver.check_interface(name, address.digest(), info.digest())
         })?;
     }
+    check_requested_members(
+        &claim.records,
+        &opt.addresses,
+        opt.export
+            .as_deref()
+            .or_else(|| opt.strict.as_ref().map(|(_, export)| export.as_path())),
+    )?;
     Verifier::local()?
         .authenticate(&claim)
         .wrap_err_with(|| format!("{path:?} proof line {}", claim.records.len()))?;
@@ -486,9 +494,73 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     })
 }
 
+fn check_requested_members(
+    records: &[Record],
+    addresses: &[Hex],
+    export: Option<&Path>,
+) -> Result<()> {
+    let members = records.iter().filter_map(|record| match record {
+        Record::Opening {
+            address,
+            info,
+            decl,
+            ..
+        } if decl[0].0 == h::tag::ADDR_MEMBER && addresses.contains(address) => {
+            Some((*address, *info, decl[0].1.as_slice()))
+        }
+        _ => None,
+    });
+    let mut members = members.peekable();
+    if members.peek().is_none() {
+        return Ok(());
+    }
+    let export = export.ok_or_eyre("requested inductive member address requires --export")?;
+    let export = Export::read(BufReader::new(open_input(export)?))
+        .wrap_err_with(|| format!("read {}", export.display()))?;
+    let mut resolver = crate::export::Resolver::new(&export);
+    for (address, info, coordinates) in members {
+        resolver.check_member_interface(address, info, coordinates)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requested_recursor_info_must_match_export() -> Result<()> {
+        let path = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/lean/InductiveAdmission.ndjson"
+        ));
+        let export = Export::read(BufReader::new(open_input(path)?))?;
+        let mut index = crate::export::DeclarationIndex::new(&export);
+        let expected = index.hash(&"Nat.rec".parse()?)?;
+        let mut decl = index.opening("Nat.rec", expected.address, expected.info)?;
+        let opening = |decl: Declaration, info| Record::Opening {
+            address: expected.address,
+            info,
+            decl,
+            set: 0,
+            path: vec![],
+        };
+        check_requested_members(
+            &[opening(decl.clone(), expected.info)],
+            &[expected.address],
+            Some(path),
+        )?;
+        decl[1].1[5] ^= 1;
+        let (_, info) = interface(&decl)?;
+        let error =
+            check_requested_members(&[opening(decl, info)], &[expected.address], Some(path))
+                .unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("requested inductive member interface mismatch"));
+        Ok(())
+    }
+
     #[test]
     fn report_each_trusted_axiom_missing_self() -> Result<()> {
         let name = h::name_str(&h::name_anon(), "assumed")?;

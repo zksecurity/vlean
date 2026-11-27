@@ -591,6 +591,30 @@ impl<'a, 'e> Terms<'a, 'e> {
 }
 
 impl Resolver<'_> {
+    pub(super) fn check_member_interface(
+        &mut self,
+        address: Hex,
+        info: Hex,
+        coordinates: &[u64],
+    ) -> Result<()> {
+        for (&name, &decl) in &self.export.by_name {
+            let Decl::Member(_, role, i, j) = decl else {
+                continue;
+            };
+            if coordinates == [role, i, j]
+                && self
+                    .address(name)
+                    .is_ok_and(|candidate| Hex::from(candidate) == address)
+                && self
+                    .interpreted(name)
+                    .is_ok_and(|candidate| Hex::from(candidate.info) == info)
+            {
+                return Ok(());
+            }
+        }
+        bail!("requested inductive member interface mismatch: {address}")
+    }
+
     pub(super) fn check_interface(
         &mut self,
         spelling: &str,
