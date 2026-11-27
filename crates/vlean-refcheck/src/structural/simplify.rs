@@ -165,6 +165,12 @@ impl Structural {
                 )?;
                 premise(LOffset(a, n("base_a"), n("ka")))?;
                 premise(LOffset(b, n("base_b"), n("kb")))?;
+                require(
+                    ["d_al", "d_ar", "d_bl", "d_br"]
+                        .iter()
+                        .all(|bit| n(bit) <= 1),
+                    "direction is not a bit",
+                )?;
                 self.distinct(n("base_a"), n("base_b"), n("d_base"))?;
                 for (outer, inner, bits) in [(b, a, ["d_bl", "d_br"]), (a, b, ["d_al", "d_ar"])] {
                     if let LevelNode::Max { left, right } = stores.levels.get(outer)?.node {
