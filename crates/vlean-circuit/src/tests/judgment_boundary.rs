@@ -323,10 +323,9 @@ fn judgment_boundary_rebuilt_openings() {
                 match mutation {
                     "unlisted assumption" => {
                         let empty = hash::import_fold(&[]).unwrap();
-                        rows.insert(
-                            "imports".into(),
-                            vec![crate::boundary::empty_import_row(empty); 2],
-                        );
+                        let mut imports = vec![crate::boundary::empty_import_row(empty); 2];
+                        imports[0].insert("first".into(), F::ONE);
+                        rows.insert("imports".into(), imports);
                         public.insert("imports".into(), empty.to_vec());
                     }
                     "unused occurrence" => {
