@@ -2585,8 +2585,8 @@ vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
-vlean verify CLAIM [--initial FILE] [--export FILE] [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
-vlean verify CLAIM --strict-publication PUB --export FILE [address and axiom options] [--base FILE]... [--json]
+vlean verify CLAIM [--initial FILE] [--export FILE] --address H [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
+vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... [axiom options] [--base FILE]... [--json]
 vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
 
@@ -2601,8 +2601,8 @@ mkdir -p "$d"
 "$v" prove "$f/PhaseA.ndjson" --initial "$d/base.vlean" --work-dir "$d/ext.work" -o "$d/ext.vlean"  # Prove the extension conditional on the base.
 "$v" aggregate "$d/base.vlean" "$d/ext.vlean" -o "$d/closed.vlean"    # Discharge the base premises.
 "$v" open "$d/closed.vlean" useAxiom -o "$d/theorem.vclaim"          # Extract the theorem opening.
-"$v" hash useAxiom --export "$f/PhaseA.ndjson"                       # Compute its address independently.
-"$v" verify "$d/theorem.vclaim"                                      # Read the proven address, axiom bound and trust basis.
+address=$("$v" hash useAxiom --export "$f/PhaseA.ndjson")                       # Compute its address independently.
+"$v" verify "$d/theorem.vclaim" --address "$address"                                      # Read the proven address, axiom bound and trust basis.
 "$v" comparator --config "$f/PhaseA.comparator.json" --challenge-from-export "$f/PhaseA.ndjson" --claim "$d/theorem.vclaim"  # Check the statement and permitted axioms.
 ```
 
@@ -2786,7 +2786,8 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
 4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
    layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
    Match both authenticated public roots to the header.
-5. Require every requested `--address` among these openings. A requested inductive type,
+5. Require at least one `--address` and an opening for each requested address. An opening whose
+   full core occurs in the initial tree cannot by itself satisfy the request. A requested inductive type,
    constructor or recursor also requires `--export` and a matching address and info from that
    export. When any
    `--allow-axiom` is given, every opening's bound must be a subset of the supplied addresses. `--no-axioms`
@@ -2797,7 +2798,7 @@ Under sections 5.2–5.5 and 7.4, from E each opened declaration in the consumer
 section 5.1: its addressed environment is accepted by the reference theory, its interface is sound, and its
 dependencies use only axioms in the exhibited bound. For a theorem some proof of that statement exists within
 the bound. P ≠ E gives this same conclusion **conditional on every listed initial core being valid in the same
-interpretation**, including its interface and axiom bound. The opened core may itself be a premise. Verification
+interpretation**, including its interface and axiom bound. Other openings in the same claim may be premises. Verification
 does not identify a particular proof term, establish minimal axiom use, or validate the meaning of
 publisher-chosen addresses. Compare against addresses computed independently with `vlean hash`; for an
 interface-specific claim also compare the info digest in the JSON result.

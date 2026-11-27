@@ -410,6 +410,10 @@ impl std::fmt::Display for InitialRequired {
 impl std::error::Error for InitialRequired {}
 
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
+    ensure!(
+        !opt.addresses.is_empty(),
+        "at least one requested address is required"
+    );
     let claim = Document::load(path)?;
     ensure!(claim.kind == Kind::Claim, "expected claim");
     let initial = opt.initial.as_deref().map(Document::load).transpose()?;
@@ -454,6 +458,27 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             resolver.check_interface(name, address.digest(), info.digest())
         })?;
     }
+    let trusted_cores: HashSet<_> = trusted
+        .iter()
+        .map(|p| (p.address, p.info, p.axioms.as_slice()))
+        .collect();
+    for requested in &opt.addresses {
+        let mut matching = claim
+            .records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Opening {
+                    address, info, set, ..
+                } if address == requested => {
+                    Some(trusted_cores.contains(&(*address, *info, claim.axioms(*set))))
+                }
+                _ => None,
+            })
+            .peekable();
+        if matching.peek().is_some() && matching.all(|premise| premise) {
+            eyre::bail!("requested address is only a trusted premise: {requested}");
+        }
+    }
     check_requested_members(
         &claim.records,
         &opt.addresses,
@@ -464,10 +489,6 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     Verifier::local()?
         .authenticate(&claim)
         .wrap_err_with(|| format!("{path:?} proof line {}", claim.records.len()))?;
-    let trusted_cores: HashSet<_> = trusted
-        .iter()
-        .map(|p| (p.address, p.info, p.axioms.as_slice()))
-        .collect();
     let allowed = opt
         .allow
         .as_ref()

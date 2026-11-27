@@ -71,6 +71,12 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
     ] {
         assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
     }
+    let zero = "0".repeat(64);
+    let (stdout, stderr) = invoke_output(&dir, &["verify", "missing"], 2)?;
+    assert!(
+        stdout.is_empty() && stderr.contains("--address <H>"),
+        "{stderr}"
+    );
     let usage = invoke_output(Path::new("."), &["hash", "baseP"], 2)?.1;
     assert!(
         usage.contains("<--export <FILE>|--module <MOD>>"),
@@ -79,11 +85,13 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
     for command in ["aggregate", "open", "plan", "prove", "verify"] {
         assert!(invoke(Path::new("."), &[command, "--help"], 0)?.contains("Repeatable"));
     }
-    assert!(
-        invoke_output(Path::new("."), &["verify", "nosuch.vclaim"], 2)?
-            .1
-            .starts_with("error: ")
-    );
+    assert!(invoke_output(
+        Path::new("."),
+        &["verify", "nosuch.vclaim", "--address", &zero],
+        2
+    )?
+    .1
+    .starts_with("error: "));
     let help = invoke(Path::new("."), &["comparator", "--help"], 0)?;
     for term in [
         "binder info",
@@ -135,7 +143,7 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
         "create test FIFO"
     );
     for args in [
-        vec!["verify", "pipe"],
+        vec!["verify", "pipe", "--address", &zero],
         vec!["open", "pipe", "x", "-o", "out"],
         vec!["plan", "pipe"],
         vec!["prove", "pipe", "-o", "out"],
@@ -279,8 +287,8 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         fs::read(dir.join("by-address.vclaim"))?
     );
     let human=format!("Initial: empty accumulator ({before})\nProven root: {after}\nProven: {address} axioms=[{}]\nResult: accepted\n",axioms.join(","));
-    assert_eq!(cli(&["verify", name], 0)?, human);
-    assert_eq!(cli(&["verify",name,"--json"],0)?,format!("{{\"result\":\"accepted\",\"conditional\":false,\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"assumed_axioms_missing_self\":[],\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{},\"premise\":false}}]}}\n",serde_json::to_string(&axioms)?));
+    assert_eq!(cli(&["verify", name, "--address", &address], 0)?, human);
+    assert_eq!(cli(&["verify",name,"--address",&address,"--json"],0)?,format!("{{\"result\":\"accepted\",\"conditional\":false,\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"assumed_axioms_missing_self\":[],\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{},\"premise\":false}}]}}\n",serde_json::to_string(&axioms)?));
     let mut args = vec!["verify", name, "--address", &address];
     for a in &axioms {
         args.extend(["--allow-axiom", a]);
@@ -291,14 +299,31 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             .1
             .contains(&format!("requested address missing: {before}"))
     );
-    cli(&["verify", name, "--allow-axiom", &axioms[0], "--json"], 1)?;
-    assert!(invoke_output(&dir, &["verify", name, "--no-axioms"], 1)?
-        .1
-        .contains(&format!("axiom outside allowlist: {}", axioms[0])));
     cli(
         &[
             "verify",
             name,
+            "--address",
+            &address,
+            "--allow-axiom",
+            &axioms[0],
+            "--json",
+        ],
+        1,
+    )?;
+    assert!(invoke_output(
+        &dir,
+        &["verify", name, "--address", &address, "--no-axioms"],
+        1
+    )?
+    .1
+    .contains(&format!("axiom outside allowlist: {}", axioms[0])));
+    cli(
+        &[
+            "verify",
+            name,
+            "--address",
+            &address,
             "--strict-publication",
             "phase-a.vlean",
             "--export",
@@ -408,26 +433,27 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         ],
         0,
     )?;
-    assert!(
-        cli(&["verify", "in-base.vclaim", "--initial", "base.vlean"], 0)?
-            .contains("(trusted premise)")
-    );
-    let premise: Value = serde_json::from_str(&cli(
+    assert!(invoke_output(
+        &dir,
         &[
             "verify",
             "in-base.vclaim",
+            "--address",
+            &address,
             "--initial",
-            "base.vlean",
-            "--json",
+            "base.vlean"
         ],
-        0,
-    )?)?;
-    assert_eq!(premise["proven"][0]["premise"], true);
+        1,
+    )?
+    .1
+    .contains("requested address is only a trusted premise"));
     for args in [
         vec!["verify", "in-base.vclaim", "--address", "bad"],
         vec![
             "verify",
             "in-base.vclaim",
+            "--address",
+            &address,
             "--allow-axiom",
             &before,
             "--no-axioms",
@@ -444,6 +470,8 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         &[
             "verify",
             "in-base.vclaim",
+            "--address",
+            &address,
             "--strict-publication",
             "extension.vlean",
             "--export",
@@ -494,11 +522,21 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             && !warn.contains("at line 1 column")
     );
     let id = "idProof.vclaim";
-    cli(&["verify", id], 1)?;
+    let id_address = hex(p
+        .manifest
+        .batches
+        .iter()
+        .flatten()
+        .find(|e| e.name == "idProof")
+        .unwrap()
+        .address);
+    cli(&["verify", id, "--address", &id_address], 1)?;
     let result = cli(
         &[
             "verify",
             id,
+            "--address",
+            &id_address,
             "--initial",
             "base.vlean",
             "--no-axioms",
@@ -511,7 +549,17 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     assert_eq!(v["assumed_axioms_missing_self"], json!([]));
     let expected:Vec<_>=base.batches.iter().flatten().map(|e|json!({"address":hex(e.address),"info":hex(e.info),"axioms":e.axioms.iter().copied().map(hex).collect::<Vec<_>>()})).collect();
     assert_eq!(v["initial"], json!({"basis":"trusted","trusted":expected}));
-    let conditional = cli(&["verify", id, "--initial", "base.vlean"], 0)?;
+    let conditional = cli(
+        &[
+            "verify",
+            id,
+            "--address",
+            &id_address,
+            "--initial",
+            "base.vlean",
+        ],
+        0,
+    )?;
     assert!(conditional.starts_with(&format!(
         "Initial: {} trusted declarations ({})\n",
         expected.len(),
@@ -527,7 +575,18 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     list[0] = Record::header(Kind::List, base_doc.before, base_doc.after);
     Document::from_records(list)?.save(&dir.join("base.vlist"))?;
     assert_eq!(
-        cli(&["verify", id, "--initial", "base.vlist", "--json"], 0)?,
+        cli(
+            &[
+                "verify",
+                id,
+                "--address",
+                &id_address,
+                "--initial",
+                "base.vlist",
+                "--json"
+            ],
+            0
+        )?,
         result
     );
     let original = rows(&dir.join("base.vlist"))?;
@@ -548,11 +607,20 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             _ => changed[1]["axioms"] = json!([]),
         }
         save_rows(&dir.join("changed.vlist"), &changed)?;
-        assert!(
-            invoke_output(&dir, &["verify", id, "--initial", "changed.vlist"], 1)?
-                .1
-                .contains("changed.vlist")
-        );
+        assert!(invoke_output(
+            &dir,
+            &[
+                "verify",
+                id,
+                "--address",
+                &id_address,
+                "--initial",
+                "changed.vlist"
+            ],
+            1
+        )?
+        .1
+        .contains("changed.vlist"));
     }
     // Well-formed alternative lists must reach the initial-root comparison.
     let mut entries = Vec::new();
@@ -609,23 +677,48 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         let changed = Hex::from(vlean_hash::leaf_tree(&hashes));
         records.insert(0, Record::header(Kind::List, Hex::empty(), changed));
         Document::from_records(records)?.save(&dir.join("changed.vlist"))?;
-        let err = invoke_output(&dir, &["verify", id, "--initial", "changed.vlist"], 1)?.1;
+        let err = invoke_output(
+            &dir,
+            &[
+                "verify",
+                id,
+                "--address",
+                &id_address,
+                "--initial",
+                "changed.vlist",
+            ],
+            1,
+        )?
+        .1;
         assert!(
             err.contains("expected list or publication ending at")
                 && err.contains(&changed.to_string()),
             "{err}"
         );
     }
+    assert!(invoke_output(
+        &dir,
+        &[
+            "verify",
+            id,
+            "--address",
+            &id_address,
+            "--initial",
+            "phase-a.vlean"
+        ],
+        1
+    )?
+    .1
+    .contains("found publication ending at"));
     assert!(
-        invoke_output(&dir, &["verify", id, "--initial", "phase-a.vlean"], 1)?
+        invoke_output(&dir, &["verify", id, "--address", &id_address], 1)?
             .1
-            .contains("found publication ending at")
+            .contains(
+                "vlean aggregate with the base proof to produce an unconditional publication"
+            )
     );
-    assert!(invoke_output(&dir, &["verify", id], 1)?
-        .1
-        .contains("vlean aggregate with the base proof to produce an unconditional publication"));
     selector_cases(&dir, e)?;
-    strict_rejections(&dir, &input, name)?;
+    strict_rejections(&dir, &input, name, &address)?;
     let original = rows(&dir.join(name))?;
     let foreign = rows(&dir.join("base.vlean"))?.pop().unwrap();
     let corrupt = dir.join("invalid.vclaim");
@@ -668,7 +761,11 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             }
         }
         save_rows(&corrupt, &r)?;
-        let (_, err) = invoke_output(&dir, &["verify", "invalid.vclaim"], 1)?;
+        let (_, err) = invoke_output(
+            &dir,
+            &["verify", "invalid.vclaim", "--address", &address],
+            1,
+        )?;
         let reason = match mutation {
             0 | 1 | 4 | 6 => "opening root",
             2 | 3 | 5 => "preimage mismatch",
@@ -804,7 +901,7 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
     .contains("missing selector"));
     Ok(())
 }
-fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
+fn strict_rejections(dir: &Path, export: &Path, claim: &str, address: &str) -> Result<()> {
     let mut wrong = rows(&dir.join("phase-a.vlean"))?;
     *wrong.last_mut().unwrap() = rows(&dir.join("base.vlean"))?.pop().unwrap();
     save_rows(&dir.join("wrong-proof.vlean"), &wrong)?;
@@ -828,6 +925,8 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
         &[
             "verify",
             "audit-order.vclaim",
+            "--address",
+            address,
             "--strict-publication",
             "audit-order.vlean",
             "--export",
@@ -860,6 +959,8 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
             &[
                 "verify",
                 claim,
+                "--address",
+                address,
                 "--strict-publication",
                 pub_file,
                 "--export",
@@ -1471,4 +1572,92 @@ fn check_challenge(dir: PathBuf) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn conditional_opening(
+    dir: &Path,
+    name: &str,
+    decl: vlean_verify::wire::Declaration,
+) -> Result<Hex> {
+    let digest = |i: usize| {
+        let p = &decl[i];
+        vlean_hash::hash_tagged(
+            p.0,
+            &p.1,
+            &p.2.iter().map(|d| d.digest()).collect::<Vec<_>>(),
+        )
+    };
+    let address = Hex::from(digest(0)?);
+    let info = Hex::from(digest(1)?);
+    let root = Hex::from(vlean_hash::leaf(&vlean_hash::core(
+        &address.digest(),
+        &info.digest(),
+        &vlean_hash::axiom_set(&[])?,
+    )));
+    let set = Record::Set {
+        id: 0,
+        axioms: vec![],
+    };
+    Document::from_records(vec![
+        Record::header(Kind::List, Hex::empty(), root),
+        set.clone(),
+        Record::Leaf {
+            name: name.into(),
+            address,
+            info,
+            decl: decl.clone(),
+            set: 0,
+        },
+    ])?
+    .save(&dir.join("assumed.vlist"))?;
+    Document::from_records(vec![
+        Record::header(Kind::Claim, root, root),
+        set,
+        Record::Opening {
+            address,
+            info,
+            decl,
+            set: 0,
+            path: vec![],
+        },
+        Record::proof(b"verification must reject before decoding the proof"),
+    ])?
+    .save(&dir.join("assumed.vclaim"))?;
+    Ok(address)
+}
+
+#[test]
+fn verification_rejects_a_requested_trusted_premise() -> Result<()> {
+    support::in_scratch(|dir| {
+        use vlean_verify::wire::Preimage;
+        let name = Hex::from(vlean_hash::name_str(&vlean_hash::name_anon(), "assumed")?);
+        let ty = Hex::from(vlean_hash::expr_sort(&vlean_hash::level_zero()));
+        let address = conditional_opening(
+            &dir,
+            "assumed",
+            [
+                Preimage(vlean_hash::tag::ADDR_AXIOM, vec![0], vec![name, ty]),
+                Preimage(vlean_hash::tag::INFO_AXIOM, vec![0], vec![ty]),
+            ],
+        )?;
+        let (_, err) = invoke_output(
+            &dir,
+            &[
+                "verify",
+                "assumed.vclaim",
+                "--initial",
+                "assumed.vlist",
+                "--address",
+                &address.to_string(),
+            ],
+            1,
+        )?;
+        assert!(
+            err.contains(&format!(
+                "requested address is only a trusted premise: {address}"
+            )),
+            "{err}"
+        );
+        Ok(())
+    })
 }

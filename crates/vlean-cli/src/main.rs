@@ -101,7 +101,7 @@ enum Command {
     /// Verify a claim and report its axioms and trusted declarations.
     ///
     /// Supply the full initial layout for a conditional claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
-    #[command(after_help = "Example: vlean verify theorem.vclaim")]
+    #[command(after_help = "Example: vlean verify theorem.vclaim --address H")]
     Verify {
         /// Claim produced by vlean open.
         claim: PathBuf,
@@ -109,7 +109,7 @@ enum Command {
         #[arg(long, value_name = "FILE", conflicts_with = "strict_publication")]
         initial: Option<PathBuf>,
         /// Require a proven address. Repeat for multiple addresses.
-        #[arg(long, value_name = "H")]
+        #[arg(long, value_name = "H", required = true)]
         address: Vec<Hex>,
         /// Permit this axiom address. Repeat to build an allowlist.
         #[arg(long, value_name = "H", conflicts_with = "no_axioms")]
