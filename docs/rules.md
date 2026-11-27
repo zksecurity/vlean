@@ -3282,7 +3282,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-add-nil` | E: `a, b, sum` | `NatAdd(a,b,sum,0,0)` | — |
 | `nat-add-snoc` | E: `a, b, sum`; N: `carry, da, db, ds, i, next` | `NatAdd(a,b,sum,i+1,next)` | — |
 | `ctor-parent` | C: `c, k`; N: `i, j`; D: `root` | `CtorOf(k,c,j)` | — |
-| `block-type` | C: `c`; N: `count, i, params, u`; Ds: `specs` | `BlockType(root,u,params,count,i,c)` | — |
+| `block-type` | C: `c`; N: `count, i, params, u`; D: `interfaces`; Ds: `specs` | `BlockType(root,u,params,count,i,c)` | — |
+| `inductive-interfaces` | N: `admission`; D: `interfaces` | `Interface commitment for an inductive admission` | — |
 | `pi-tail-nil` | E: `t` | `PiTail(t,0,t)` | — |
 | `pi-tail-step` | E: `body, t, tail`; N: `n` | `PiTail(t,n,tail)` | — |
 | `lam-tail-nil` | E: `t` | `LamTail(t,0,t)` | — |

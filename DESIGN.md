@@ -3791,8 +3791,8 @@ interpreted declaration-only assumption tree.
       version for some theorems of a tree and not others. (B) was recommended, to be designed
       when a second kernel key first exists, with no change to the leaf.
 10. **Adversarial coverage of inductive admission.** The forgeries that section 11.10 lists as
-    not built remain open. Four exported recursors with wrong counts or K flag yield accepted
-    certificates that certify the kernel's recursor instead of the exported one.
+    not built remain open. K and the reference checker reject certificates whose interface
+    commitment claims different counts or a different K flag from the derived recursor.
 11. **Binding of structured Poseidon2 openings.** Binding is assumed for completed openings
     under the actual checks (`docs/hashing.md` sections 3 and 4.1); the domain counts give no
     independent concrete security estimate, and neither estimate below is an end-to-end

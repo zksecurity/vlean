@@ -4448,5 +4448,5 @@
       }
     }
   ],
-  "format": "vlean-hash test vectors v3; see docs/hashing.md and crates/vlean-hash/vectors/README.md"
+  "format": "vlean-hash test vectors v4; see docs/hashing.md and crates/vlean-hash/vectors/README.md"
 }

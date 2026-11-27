@@ -23,6 +23,7 @@ use Circuit::*;
 
 const ELIMINATION: Circuit = Rejected(&[Expect::Air("group-admission")]);
 const K_FLAG: Circuit = Rejected(&[Expect::Air("group-family-member")]);
+const INTERFACE: Circuit = Rejected(&[Expect::Bus(Bus::InterfaceFold)]);
 
 /// The circuit outcome of every case for which the lenient tracer produces a certificate.
 const CASES: &[(&str, Circuit)] = &[
@@ -31,10 +32,10 @@ const CASES: &[(&str, Circuit)] = &[
     ("prop_data_field_large_elimination", ELIMINATION),
     ("prop_k_with_field", K_FLAG),
     ("mutual_prop_k", K_FLAG),
-    ("recursor_num_motives_differs", Accepted),
-    ("recursor_num_minors_differs", Accepted),
-    ("recursor_num_indices_differs", Accepted),
-    ("recursor_k_differs", Accepted),
+    ("recursor_num_motives_differs", INTERFACE),
+    ("recursor_num_minors_differs", INTERFACE),
+    ("recursor_num_indices_differs", INTERFACE),
+    ("recursor_k_differs", INTERFACE),
 ];
 
 const ARRAY_OCCURS: Circuit = Rejected(&[Expect::Bus(Bus::ArrayOccurs)]);

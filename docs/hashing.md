@@ -154,7 +154,7 @@ arbitrary before roots. Local consistency alone cannot discharge that premise.
 | 86 | `EXPORT_EMPTY` | | |
 | 87 | `IMPORTS` | count n | n cores in occurrence order |
 
-Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, 88 to 89, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 90.
+Tags 7 to 15, 28 to 31, 35 to 47, 62 to 63, 74 to 79, 88 to 89, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 90.
 
 ### Header counts and arities
 
@@ -548,7 +548,7 @@ Primitive addresses used by kernel rules are specified in `DESIGN.md` section 8.
 
 ## 10. Test vectors
 
-The JSON object in `vectors/vectors.json` identifies v3 in its `format` string.
+The JSON object in `vectors/vectors.json` identifies v4 in its `format` string.
 Its `cases` array gives named cases with typed inputs
 and an `expect` map. Each digest is eight canonical integers in limb order.
 A digest argument is a literal `{"digest":[...]}` or an earlier output
