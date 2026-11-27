@@ -27,6 +27,7 @@ const K_FLAG: Circuit = Rejected(&[Expect::Air("group-family-member")]);
 /// The circuit outcome of every case for which the lenient tracer produces a certificate.
 const CASES: &[(&str, Circuit)] = &[
     ("positive_occurrence_under_definition", Accepted),
+    ("field_universe_imax_parameter_control", Accepted),
     ("prop_two_constructors_large_elimination", ELIMINATION),
     ("prop_data_field_large_elimination", ELIMINATION),
     ("prop_k_with_field", K_FLAG),
@@ -63,6 +64,7 @@ const FORGED: &[(&str, Circuit)] = &[
     ("constructor_parameters_forged_defeq", DEFEQ),
     ("field_universe_forged_leq", LEQ),
     ("polymorphic_field_universe_forged_leq", LEQ),
+    ("imax_field_universe_forged_leq", LEQ),
     (
         "mutual_universes_forged_leq",
         Rejected(&[Expect::Bus(Bus::LNorm)]),

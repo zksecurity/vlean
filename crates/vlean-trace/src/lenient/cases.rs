@@ -316,6 +316,47 @@ pub fn cases() -> Vec<Case> {
                 )
             },
         },
+        // `imax (u+1) v` and `imax u v` are ordered for every assignment, but the kernel's
+        // `is_geq` on normal forms does not derive it (Lean 4.36.0 rejects the block).
+        Case {
+            name: "field_universe_imax_parameter",
+            declaration: "inductive I.{u,v} (α : Sort u) (β : Sort v) : Sort (imax (u+1) v) | mk : (α → β) → I α β",
+            violates: "field universe (`check_constructors`, `is_geq` on normal forms)",
+            control: Some("universe level too big"),
+            skip: &[FieldUniverse],
+            build: |skip| {
+                build(
+                    single(
+                        &["u", "v"],
+                        2,
+                        "I",
+                        "(α : Sort u) → (β : Sort v) → Sort (imax (u+1) v)",
+                        vec![("I.mk", "(α : Sort u) → (β : Sort v) → (α → β) → I.{u,v} α β")],
+                    ),
+                    skip,
+                )
+            },
+        },
+        // Control: the same field in `Sort (max 1 u v)`, which the kernel accepts.
+        Case {
+            name: "field_universe_imax_parameter_control",
+            declaration: "inductive I2.{u,v} (α : Sort u) (β : Sort v) : Sort (max 1 u v) | mk : (α → β) → I2 α β",
+            violates: "nothing (positive control)",
+            control: None,
+            skip: &[],
+            build: |skip| {
+                build(
+                    single(
+                        &["u", "v"],
+                        2,
+                        "I2",
+                        "(α : Sort u) → (β : Sort v) → Sort (max 1 (max u v))",
+                        vec![("I2.mk", "(α : Sort u) → (β : Sort v) → (α → β) → I2.{u,v} α β")],
+                    ),
+                    skip,
+                )
+            },
+        },
         Case {
             name: "mutual_field_universe_in_larger_sort",
             declaration: "mutual inductive A : Type | a : A; inductive B : Type 1 | b : Type → B end",
@@ -847,6 +888,13 @@ pub fn forgeries() -> Vec<Forgery> {
             name: "polymorphic_field_universe_forged_leq",
             case: "field_universe_too_big_polymorphic",
             forged: "`family-fields-snoc` citing rank 1 for `LvlLeq(u+1, u)`",
+            skip: &[FieldUniverse, ForgeLevelLeq],
+            edit: None,
+        },
+        Forgery {
+            name: "imax_field_universe_forged_leq",
+            case: "field_universe_imax_parameter",
+            forged: "a field check citing rank 1 for `LvlLeq(imax u v, imax (u+1) v)`",
             skip: &[FieldUniverse, ForgeLevelLeq],
             edit: None,
         },

@@ -1555,7 +1555,10 @@ impl<'a> TypeChecker<'a> {
             }
             (ExprNode::Sort(a), ExprNode::Sort(b)) => {
                 let order = self.lparams.clone().unwrap_or_default();
-                Ok(lb(self.env.store.levels.is_equivalent(a, b, &order)))
+                Ok(lb(self.env.store.levels.is_equivalent(a, b, &order)
+                    || crate::lenient::skip(
+                        crate::lenient::Check::LevelEquivalence,
+                    )))
             }
             (ExprNode::NatLit(_), ExprNode::NatLit(_))
             | (ExprNode::StrLit(_), ExprNode::StrLit(_)) => Ok(LBool::False),

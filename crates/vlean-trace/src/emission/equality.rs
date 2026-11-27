@@ -111,7 +111,17 @@ impl Recording {
         // The kernel's quick binding/sort cases precede lazy delta.
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Sort(u), ExprNode::Sort(v)) => {
-                let n = self.level_eq(tc, u, v)?;
+                // With `ForgeLevelLeq`, inequivalent levels get the left side's normal form, as a
+                // malicious prover would write it.
+                let n = match self.attempt(|r| r.level_eq(tc, u, v)) {
+                    Err(error)
+                        if error.is_not_applicable()
+                            && crate::lenient::skip(crate::lenient::Check::ForgeLevelLeq) =>
+                    {
+                        self.lnorm(tc, u)?
+                    }
+                    result => result?,
+                };
                 return self.push(
                     tc,
                     "defeq-sort",

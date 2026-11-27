@@ -63,6 +63,8 @@ const OUTCOMES: &[(&str, Outcome)] = &[
     ),
     ("field_universe_too_big", LEQ),
     ("field_universe_too_big_polymorphic", LEQ),
+    ("field_universe_imax_parameter", LEQ),
+    ("field_universe_imax_parameter_control", Accepted),
     ("mutual_field_universe_in_larger_sort", LEVEL_EQ),
     ("mutual_different_sorts", LEVEL_EQ),
     ("type_not_a_sort", SORT),
@@ -169,6 +171,10 @@ const FORGED: &[(&str, Result<&str, &str>)] = &[
     (
         "polymorphic_field_universe_forged_leq",
         Ok("(ctor-field): missing ranked premise 2 Leq"),
+    ),
+    (
+        "imax_field_universe_forged_leq",
+        Ok("missing ranked premise 3 Leq"),
     ),
     (
         "mutual_universes_forged_leq",
