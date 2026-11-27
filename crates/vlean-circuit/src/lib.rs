@@ -97,6 +97,7 @@ impl KernelCircuit {
             array_air(false),
             array_air(true),
             slot_air(),
+            public_slot_names(),
             names::component(false, false),
             names::component(true, false),
             names::component(false, true),

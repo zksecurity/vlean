@@ -309,7 +309,7 @@ impl<'a> Resolver<'a> {
         let pair = |a, i, extra: Option<Digest>| {
             let mut ap = vec![name, ty];
             ap.extend(extra);
-            let mut ip = vec![ty];
+            let mut ip = if a == 51 { vec![name, ty] } else { vec![ty] };
             if a == 49 {
                 ip.extend(extra)
             }
@@ -664,6 +664,28 @@ impl Resolver<'_> {
         self.match_preimages(spelling, address.into(), info.into())
             .map(|_| ())
     }
+    pub(super) fn check_initial_interface(
+        &mut self,
+        spelling: &str,
+        name: Digest,
+        address: Hex,
+        info: Hex,
+    ) -> Result<()> {
+        if self.export.by_name.contains_key(&name) {
+            match self.preimages(name) {
+                Ok(decl) => ensure!(
+                    interface(&decl)? == (address, info),
+                    "initial declaration interface mismatch for {spelling:?}"
+                ),
+                Err(error) if error.is::<Missing>() => (),
+                Err(error) => return Err(error),
+            }
+        } else if self.export.display_names.contains_key(spelling) {
+            bail!("initial declaration interface mismatch for {spelling:?}");
+        }
+        Ok(())
+    }
+
     fn match_preimages(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {
         let names = self
             .export
@@ -737,6 +759,7 @@ impl Resolver<'_> {
         m: &Value,
         references: &HashMap<Digest, Digest>,
     ) -> Result<Preimage> {
+        let name = self.export.name(num(&m["name"])?)?;
         let params = if role == h::role::RECURSOR {
             &m["levelParams"]
         } else {
@@ -758,9 +781,9 @@ impl Resolver<'_> {
                     array(&m["ctors"])?.len() as u64,
                     m["isRec"].as_bool().ok_or_eyre("isRec")? as u64,
                 ],
-                &[ty],
+                &[name, ty],
             ),
-            h::role::CONSTRUCTOR => Preimage::new(69, &[u, np, num(&m["numFields"])?], &[ty]),
+            h::role::CONSTRUCTOR => Preimage::new(69, &[u, np, num(&m["numFields"])?], &[name, ty]),
             _ => {
                 let mut rules = vec![];
                 for rule in array(&m["rules"])? {
@@ -770,7 +793,7 @@ impl Resolver<'_> {
                         rhs: terms.expr(num(&rule["rhs"])?)?,
                     });
                 }
-                let mut payload = vec![ty];
+                let mut payload = vec![name, ty];
                 for r in &rules {
                     payload.push(h::rec_rule(r)?)
                 }

@@ -653,9 +653,12 @@ impl Rule<'_> {
             k.clone(),
             nctors.clone(),
         ];
-        let initial_rules = self
-            .s
-            .tagged(&self.g, tag::INFO_REC, &rec_fields, &[rec_ty]);
+        let initial_rules = self.s.tagged(
+            &self.g,
+            tag::INFO_REC,
+            &rec_fields,
+            &[rec.name.clone(), rec_ty],
+        );
         let initial_ax = self.block_axioms(ind.ty.clone());
         self.give(
             Bus::FamilyChain,
@@ -689,7 +692,9 @@ impl Rule<'_> {
             private,
         );
         let ih = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
-        let ii = self.s.tagged(&self.g, tag::INFO_IND, &ind_fields, &[ih]);
+        let ii = self
+            .s
+            .tagged(&self.g, tag::INFO_IND, &ind_fields, &[ind.name.clone(), ih]);
         let ri = rule_chain;
         self.conclusion(
             Bus::RecData,
@@ -989,7 +994,7 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_CTOR,
             &[ctor.u.clone(), nparams.clone(), nfields.clone()],
-            &[kh],
+            &[ctor.name.clone(), kh],
         );
         self.conclusion(Bus::CtorData, [ctor_id.clone(), nparams, nfields]);
         self.publish_family_member(ctor_id, ctor, 1, j, &root, info);

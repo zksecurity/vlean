@@ -141,7 +141,7 @@ fn member(role: u64) -> Spec {
         g.clone(),
     );
     let ty = relative_term(&mut s, &g, rank.clone(), member.ty, "type");
-    let mut info = s.tagged(&g, tag, &fields, &[ty]);
+    let mut info = s.tagged(&g, tag, &fields, &[member.name, ty]);
     if role == role::RECURSOR {
         s.provide_once(
             Bus::InterfaceRecFold,

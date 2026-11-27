@@ -260,8 +260,11 @@ impl<'a> Digests<'a> {
         let ty = self.expr(stores, slot.ty)?;
         if let Some(&address) = self.empty_members.get(&id) {
             let info = match slot.kind {
-                SlotKind::Inductive => hash::inductive_info(slot.u, 0, 0, 0, false, &ty)?,
+                SlotKind::Inductive => {
+                    hash::inductive_info(&canonical(slot.name)?, slot.u, 0, 0, 0, false, &ty)?
+                }
                 SlotKind::Recursor => hash::recursor_info(&hash::RecursorInfo {
+                    name: canonical(slot.name)?,
                     u: slot.u,
                     num_params: 0,
                     num_indices: 0,
@@ -410,14 +413,24 @@ impl<'a> Digests<'a> {
                     rhs,
                 });
                 let ty = self.expr(stores, ctor.ty)?;
-                let info = hash::constructor_info(ctor.u, params, fields, &ty)?;
+                let info =
+                    hash::constructor_info(&canonical(ctor.name)?, ctor.u, params, fields, &ty)?;
                 self.constructed_members
                     .insert(id, hash::AddrInfo { address, info });
             }
             let ind_ty = self.expr(stores, ind.ty)?;
             let rec_ty = self.expr(stores, rec.ty)?;
-            let ind_info = hash::inductive_info(ind.u, params, indices, count, recursive, &ind_ty)?;
+            let ind_info = hash::inductive_info(
+                &canonical(ind.name)?,
+                ind.u,
+                params,
+                indices,
+                count,
+                recursive,
+                &ind_ty,
+            )?;
             let rec_info = hash::recursor_info(&hash::RecursorInfo {
+                name: canonical(rec.name)?,
                 u: rec.u,
                 num_params: params,
                 num_indices: indices,
@@ -483,6 +496,7 @@ impl<'a> Digests<'a> {
         }
         let count = block.constructors.len() as u64;
         let ind_info = hash::inductive_info(
+            &canonical(ind.name)?,
             ind.u,
             0,
             0,
@@ -495,7 +509,7 @@ impl<'a> Digests<'a> {
             let slot = stores.slots.get(ctor.slot)?;
             let ty = self.expr(stores, slot.ty)?;
             let nfields = u64::from(ctor.recursive || ctor.field.is_some());
-            let info = hash::constructor_info(slot.u, 0, nfields, &ty)?;
+            let info = hash::constructor_info(&canonical(slot.name)?, slot.u, 0, nfields, &ty)?;
             let address = self.values[&Node::Address(ctor.slot)];
             self.constructed_members
                 .insert(ctor.slot, hash::AddrInfo { address, info });
@@ -507,6 +521,7 @@ impl<'a> Digests<'a> {
         }
         let rec = stores.slots.get(block.recursor)?;
         let rec_info = hash::recursor_info(&hash::RecursorInfo {
+            name: canonical(rec.name)?,
             u: rec.u,
             num_params: 0,
             num_indices: 0,

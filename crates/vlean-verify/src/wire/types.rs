@@ -77,17 +77,18 @@ impl Preimage {
 }
 pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
     let valid = match (a.0, i.0, a.1.as_slice(), i.1.as_slice()) {
-        (48, 64, [u], [v]) | (49, 65, [u], [v]) | (50, 66, [u], [v]) | (51, 67, [u], [v]) => {
-            let value = matches!(a.0, 49 | 51);
+        (48, 64, [u], [v]) | (49, 65, [u], [v]) | (50, 66, [u], [v]) => {
+            let value = a.0 == 49;
             u == v
                 && a.2.len() == 2 + usize::from(value)
                 && i.2.len() == 1 + usize::from(a.0 == 49)
                 && a.2[1..1 + i.2.len()] == i.2
         }
-        (54, 68, [0, _, 0], [_, _, _, _, b]) => *b <= 1 && a.2.len() == 1 && i.2.len() == 1,
-        (54, 69, [1, _, _], [_, _, _]) => a.2.len() == 1 && i.2.len() == 1,
+        (51, 67, [u], [v]) => u == v && a.2.len() == 3 && i.2 == a.2[..2],
+        (54, 68, [0, _, 0], [_, _, _, _, b]) => *b <= 1 && a.2.len() == 1 && i.2.len() == 2,
+        (54, 69, [1, _, _], [_, _, _]) => a.2.len() == 1 && i.2.len() == 2,
         (54, 70, [2, _, 0], [_, _, _, _, _, b, n]) => {
-            *b <= 1 && a.2.len() == 1 && i.2.len().checked_sub(1).map(|v| v as u64) == Some(*n)
+            *b <= 1 && a.2.len() == 1 && i.2.len().checked_sub(2).map(|v| v as u64) == Some(*n)
         }
         (56, 72, [k], [u]) => {
             *k < 4
@@ -99,6 +100,15 @@ pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
     };
     ensure!(valid, "invalid declaration preimage pair");
     Ok((a.hash()?, i.hash()?))
+}
+
+/// Recover the name committed by a validated declaration preimage.
+pub(super) fn declaration_name([address, info]: &Declaration) -> h::Digest {
+    match address.0 {
+        h::tag::ADDR_MEMBER => info.2[0].digest(),
+        h::tag::ADDR_QUOT => h::quotient::package().members[address.1[0] as usize].name,
+        _ => address.2[0].digest(),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1112,6 +1112,7 @@ impl Import {
             let ty = self.block_term(t.ty, params, relative)?;
             infos.push(
                 vh::inductive_info(
+                    &self.name_digest(t.name),
                     u,
                     num_params,
                     t.num_indices,
@@ -1126,7 +1127,16 @@ impl Import {
             for c in &t.ctors {
                 let cv = ctor_of[c];
                 let ty = self.block_term(cv.ty, params, relative)?;
-                infos.push(vh::constructor_info(u, cv.num_params, cv.num_fields, &ty).unwrap());
+                infos.push(
+                    vh::constructor_info(
+                        &self.name_digest(cv.name),
+                        u,
+                        cv.num_params,
+                        cv.num_fields,
+                        &ty,
+                    )
+                    .unwrap(),
+                );
             }
         }
         for r in &d.recs {
@@ -1141,6 +1151,7 @@ impl Import {
             }
             infos.push(
                 vh::recursor_info(&vh::RecursorInfo {
+                    name: self.name_digest(r.name),
                     u: r.level_params.len() as u64,
                     num_params: r.num_params,
                     num_indices: r.num_indices,

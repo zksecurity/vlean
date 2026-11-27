@@ -1504,12 +1504,14 @@ pub(crate) fn declaration(
     value: Option<D>,
 ) -> (D, D) {
     let payload = if let Some(value) = &value {
-        vec![name, ty.clone(), value.clone()]
+        vec![name.clone(), ty.clone(), value.clone()]
     } else {
-        vec![name, ty.clone()]
+        vec![name.clone(), ty.clone()]
     };
     let info_payload = if kind == DEF {
         vec![ty, value.expect("definition value")]
+    } else if kind == OPAQUE {
+        vec![name, ty]
     } else {
         vec![ty]
     };

@@ -444,7 +444,7 @@ impl Replay<'_, '_> {
                 let seed = hash::hash_tagged(
                     hash::tag::INFO_REC,
                     &[rec.u, np, ni, count, nminors, 0, nctors],
-                    &[rec_ty],
+                    &[canonical(rec.name)?, rec_ty],
                 )?;
                 publication
                     .given
@@ -498,7 +498,15 @@ impl Replay<'_, '_> {
                         self.check_member_address(hashes, &seal, c, [hash::role::INDUCTIVE, i, 0])?;
                     publication.within.push(source.ty);
                     let ty = hashes.expr(self.stores, source.ty)?;
-                    let info = hash::inductive_info(u, np, ni, nctors, is_rec == 1, &ty)?;
+                    let info = hash::inductive_info(
+                        &canonical(source.name)?,
+                        u,
+                        np,
+                        ni,
+                        nctors,
+                        is_rec == 1,
+                        &ty,
+                    )?;
                     publication.members.push((
                         c,
                         info,
@@ -544,7 +552,7 @@ impl Replay<'_, '_> {
                     let ty = hashes.expr(self.stores, ctor.ty)?;
                     publication.members.push((
                         k,
-                        hash::constructor_info(u, np, nfields, &ty)?,
+                        hash::constructor_info(&canonical(ctor.name)?, u, np, nfields, &ty)?,
                         Interface::Constructor(np, nfields),
                     ));
                     address

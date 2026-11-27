@@ -265,6 +265,7 @@ impl Ctx {
 
     fn recursor(&self, r: &Value) -> Recursor {
         Recursor {
+            name: self.name(&r["lean_name"]),
             u: r["u"].as_u64().unwrap(),
             ty: self.expr(&r["type"]),
             num_indices: r["numIndices"].as_u64().unwrap(),

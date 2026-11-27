@@ -179,8 +179,17 @@ impl<'a> Hashes<'a> {
             let ind_ty = Node::Expr(ind_slot.ty);
             let rec_ty = Node::Expr(rec_slot.ty);
             hashes.compute(rec_ty)?;
-            let ind = hash::inductive_info(ind_slot.u, 0, 0, 0, false, &hashes.values[&ind_ty])?;
+            let ind = hash::inductive_info(
+                &digest(ind_slot.name)?,
+                ind_slot.u,
+                0,
+                0,
+                0,
+                false,
+                &hashes.values[&ind_ty],
+            )?;
             let rec = hash::recursor_info(&hash::RecursorInfo {
+                name: digest(rec_slot.name)?,
                 u: rec_slot.u,
                 num_params: 0,
                 num_indices: 0,
@@ -376,6 +385,7 @@ impl<'a> Hashes<'a> {
             let ty = self.values[&Node::Expr(slot.ty)];
             let info = match role {
                 hash::role::INDUCTIVE => hash::inductive_info(
+                    &digest(slot.name)?,
                     n("u"),
                     n("np"),
                     n("ni"),
@@ -384,7 +394,7 @@ impl<'a> Hashes<'a> {
                     &ty,
                 )?,
                 hash::role::CONSTRUCTOR => {
-                    hash::constructor_info(n("u"), n("np"), n("nfields"), &ty)?
+                    hash::constructor_info(&digest(slot.name)?, n("u"), n("np"), n("nfields"), &ty)?
                 }
                 _ => {
                     let Field::Digest(rules) = row.fields["rules"] else {
@@ -507,7 +517,7 @@ impl<'a> Hashes<'a> {
                         rule_id(member, "has_k"),
                         nctors,
                     ],
-                    &[self.values[&Node::Expr(rec.ty)]],
+                    &[digest(rec.name)?, self.values[&Node::Expr(rec.ty)]],
                 )?,
                 flags: [false, true, true],
             };
@@ -536,6 +546,7 @@ impl<'a> Hashes<'a> {
                 states.push(chain);
                 rec_rules.push(rule);
                 let info = hash::constructor_info(
+                    &digest(ctor_slot.name)?,
                     ctor_slot.u,
                     params,
                     fields,
@@ -557,6 +568,7 @@ impl<'a> Hashes<'a> {
             let nidx = array_len(field("indices"));
             self.compute(Node::Expr(ind.ty))?;
             let ind_info = hash::inductive_info(
+                &digest(ind.name)?,
                 ind.u,
                 params,
                 nidx,
@@ -565,6 +577,7 @@ impl<'a> Hashes<'a> {
                 &self.values[&Node::Expr(ind.ty)],
             )?;
             let rec_info = hash::recursor_info(&hash::RecursorInfo {
+                name: digest(rec.name)?,
                 u: rec.u,
                 num_params: params,
                 num_indices: nidx,

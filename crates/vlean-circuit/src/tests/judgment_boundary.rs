@@ -844,7 +844,7 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
 }
 
 #[test]
-fn judgment_boundary_distinct_admitted_slots_can_export_equal_cores() {
+fn judgment_boundary_rejects_duplicate_declarations() {
     let (mut cert, _) = emit(PHASE, &["baseP"]);
     assert_eq!(cert.exports, [0]);
     let mut slot = cert.slots.rows[0].clone();
@@ -857,14 +857,15 @@ fn judgment_boundary_distinct_admitted_slots_can_export_equal_cores() {
     admission.rank = Some(rank);
     cert.rules.push(admission);
     cert.exports.push(1);
-    let result = check(&cert).unwrap(); // Native replay, K debugger and both public commitments.
-    assert_eq!(result.exports.len(), 2);
-    assert_eq!(result.exports[0], result.exports[1]);
-    eprintln!(
-        "{} rule rows; slots {:?}; equal cores {:?}",
-        cert.rules.len(),
-        cert.exports,
-        result.exports[0]
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(error.contains("duplicate public slot name"), "{error}");
+    let m = nested::Mutations::new();
+    let traces = m.traces(&cert);
+    assert!(m.unbalanced_buses(&traces).is_empty());
+    m.reject(
+        &traces,
+        nested::Expect::Air("public-slot-names"),
+        "equal export cores from two slots",
     );
 }
 

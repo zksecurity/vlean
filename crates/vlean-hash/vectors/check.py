@@ -101,7 +101,7 @@ def compute(c):
     elif k in ('axiom','theorem','def','opaque'):
         a,b={'axiom':(48,64),'theorem':(50,66),'def':(49,65),'opaque':(51,67)}[k]
         t=expr(c['type']); v=[expr(c['value'])] if k in ('def','opaque') else []
-        return {'address':obj(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],[t]+(v if k=='def' else []))}
+        return {'address':obj(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],([name(c['lean_name'])] if k=='opaque' else [])+[t]+(v if k=='def' else []))}
     elif k in ('block','nested_block'):
         out={}; specs=[]
         for i,t in enumerate(c['types']):
@@ -121,11 +121,11 @@ def compute(c):
             for i, t in enumerate(c['types']):
                 yield [0,i,0], f'ind.{i}', obj(68, [
                     c['u'], params, t['numIndices'], len(t['ctors']), t['isRec']
-                ], [term(t['type'])])
+                ], [name(t['lean_name']),term(t['type'])])
                 for j, ct in enumerate(t['ctors']):
                     constructors.append(([1,i,j], f'ctor.{i}.{j}', obj(69, [
                         c['u'], params, ct['numFields']
-                    ], [term(ct['type'])])))
+                    ], [name(ct['lean_name']),term(ct['type'])])))
             yield from constructors
             # Auxiliary recursors follow the original recursors, ordered by their suffix.
             recs = [t['rec'] for t in c['types']] + c.get('auxiliary', [])
@@ -134,7 +134,7 @@ def compute(c):
                          for rr in r['rules']]
                 yield [2,i,0], f'rec.{i}', obj(70, [
                     r['u'], params, r['numIndices'], r['numMotives'], r['numMinors'], r['k'], len(rules)
-                ], [term(r['type'])]+rules)
+                ], [name(r['lean_name']),term(r['type'])]+rules)
         interfaces = [obj(59, coord, [info]) for coord, _, info in members(None)]
         b = obj(58, payload=[structural, obj(61, [len(interfaces)], interfaces)])
         out['block'] = b

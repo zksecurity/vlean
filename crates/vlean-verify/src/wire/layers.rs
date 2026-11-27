@@ -363,10 +363,30 @@ impl Verifier {
         )
     }
 }
-fn initial_entries(chain: LayerChain<'_>) -> Result<(Vec<Premise>, Vec<Hex>)> {
+fn initial_entries(
+    chain: LayerChain<'_>,
+    export: Option<&Export>,
+) -> Result<(Vec<Premise>, Vec<Hex>)> {
     let mut trusted = Vec::new();
     let mut missing_self = Vec::new();
-    chain.visit_leaves(|_, address, info, decl, axioms| {
+    let mut resolver = export.map(crate::export::Resolver::new);
+    chain.visit_leaves(|spelling, address, info, decl, axioms| {
+        let name = declaration_name(decl);
+        let reserved = h::reserved::reserved_address(&name).or_else(|| {
+            h::reserved::reserved_names()
+                .iter()
+                .find(|entry| entry.spelling == spelling)
+                .map(|entry| entry.address)
+        });
+        if let Some(expected) = reserved {
+            ensure!(
+                address.digest() == expected,
+                "reserved kernel name at another address: {spelling:?}"
+            );
+        }
+        if let Some(resolver) = &mut resolver {
+            resolver.check_initial_interface(spelling, name, address, info)?;
+        }
         if decl[0].0 == h::tag::ADDR_AXIOM && axioms.binary_search(&address).is_err() {
             missing_self.push(address);
         }
@@ -410,7 +430,8 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 doc.kind != Kind::Claim && doc.after == claim.before,
                 "initial {p:?} line 1: expected list or publication ending at {}, found {} ending at {}", claim.before, doc.kind, doc.after
             );
-            initial_entries(LayerChain::new(p, doc, &opt.bases))?
+            let export = opt.export.as_deref().map(read_export).transpose()?;
+            initial_entries(LayerChain::new(p, doc, &opt.bases), export.as_ref())?
         }
         _ => {
             ensure!(!conditional, InitialRequired);
@@ -427,8 +448,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 && doc.proof == claim.proof,
             "strict publication proof or roots mismatch"
         );
-        let export = Export::read(BufReader::new(open_input(export)?))
-            .wrap_err_with(|| format!("read {}", export.display()))?;
+        let export = read_export(export)?;
         let mut resolver = crate::export::Resolver::new(&export);
         LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
             resolver.check_interface(name, address.digest(), info.digest())
@@ -494,6 +514,11 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     })
 }
 
+fn read_export(path: &Path) -> Result<Export> {
+    Export::read(BufReader::new(open_input(path)?))
+        .wrap_err_with(|| format!("read {}", path.display()))
+}
+
 fn check_requested_members(
     records: &[Record],
     addresses: &[Hex],
@@ -515,8 +540,7 @@ fn check_requested_members(
         return Ok(());
     }
     let export = export.ok_or_eyre("requested inductive member address requires --export")?;
-    let export = Export::read(BufReader::new(open_input(export)?))
-        .wrap_err_with(|| format!("read {}", export.display()))?;
+    let export = read_export(export)?;
     let mut resolver = crate::export::Resolver::new(&export);
     for (address, info, coordinates) in members {
         resolver.check_member_interface(address, info, coordinates)?;
@@ -614,7 +638,8 @@ mod tests {
             entry.clone(),
             entry,
         ])?;
-        let (trusted, missing) = initial_entries(LayerChain::new(Path::new("initial"), doc, &[]))?;
+        let (trusted, missing) =
+            initial_entries(LayerChain::new(Path::new("initial"), doc, &[]), None)?;
         assert_eq!(trusted.len(), 2);
         assert_eq!(missing, [Hex::from(ai.address); 2]);
         Ok(())

@@ -428,7 +428,7 @@ impl Nested<'_, '_> {
                     0,
                     p.rules.len() as u64,
                 ],
-                &[ty],
+                &[self.boundary.digest_name(p.rec)?, ty],
             )?;
             for (j, rule) in p.rules.iter().enumerate() {
                 let digest = hash::rec_rule(&hash::RecRule {

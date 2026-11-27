@@ -318,7 +318,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | C++ evaluation guards depend on the search path. For example, Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` when it evaluates the power. Unhashed reducibility hints influence that choice: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K certifies derivability in the reference theory. Congruence, unfolding a definition, or constructor iota can establish a true equation even when Lean's search hits the 32-bit count guard for power or nonzero left shift, the numeral size budget during evaluation, or a recursion depth or heartbeat limit. A proof gives no guarantee that C++ search succeeds within those limits. |
 | Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | A custom prelude can define a different constant at a reserved name in Lean. K excludes such environments. Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
+| Declarations are identified by name and content. Each public slot in a batch has a distinct name, including imported slots and every public inductive member. Kernel-reserved names require their pinned Init addresses on every slot. | Private auxiliary-family slots used to check nested inductives have no kernel environment entry. Restored auxiliary recursors are public. The tree is addressed by content, so different batches can contribute leaves for the same non-reserved name. A name conflict with an indirect dependency outside the batch can evade the freshness check. |
 | K opens admitted names and restricts the names of constructors copied during nested translation (section 8.10). | Lean permits standalone declarations rooted at `_nested` and some constructor suffixes that K excludes. K requires nonanonymous inductive names. A macro-scoped inductive name requires a literal sort as its declared type. A nested container's constructors must be immediate children of their type. String suffixes containing an underscore must end in something other than an ASCII digit. These restrictions keep generated auxiliary type, constructor and recursor names distinct. Ordinary constructor admission permits private and independently named constructors. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
@@ -373,8 +373,9 @@ Notes
   info omits the value. For block members the info is derived data that the address does not
   determine by hashing alone.
 - **Names are part of the address.** K opens the name of each admitted slot from its string and numeral components.
-  The verifier computes the same digest from the exported name. A block names its types and constructors;
-  recursor names are derived (`I.rec`).
+  The verifier computes the same digest from the exported name. The relative interface commits the names of all public
+  inductive members. Opaque declarations and inductive members also open their name in the info;
+  quotient imports check their fixed template name.
 - **Theorems are addressed by name and statement only.** Dependents never unfold a theorem, so the address
   still binds everything a dependent can observe. Proof terms are checked but never hashed, two
   proofs of one statement share an address, and a verifier can compute a theorem's address from its
@@ -385,8 +386,8 @@ Notes
   block's own inductive types is hashed as a self-reference node with the inductive's index, and
   every other node as in section 6.2. This keeps the hash acyclic. Everywhere else, including in a
   member's info, the same reference is an ordinary constant hashed with the member's address.
-  Recursors are not part of the block content. They are derived, and the circuit certifies that a
-  member's info is correctly derived for its address. A block and all its members are admitted in
+  Recursors are derived, and the interface fold binds their names and relative infos into the
+  final block address together with the structural digest. A block and all its members are admitted in
   one batch. The enumeration of roles and indices, including the recursors of mutual and nested
   blocks, is fixed by the hashing spec.
 - **Reducibility hints** are not hashed. They only guide the untrusted search.
@@ -411,8 +412,8 @@ core = H(CORE, address, info_digest, axiom_set_digest)
 leaf = H(LEAF, core)
 ```
 
-- The name is inside the address (section 6.3), so the leaf has no name field, and it has no
-  other field.
+- The name is bound through the address and info (section 6.3), so the leaf needs no separate
+  name field.
 - The kernel circuit works only with cores, so changing where an entry sits in a tree never
   invalidates a kernel proof. Renaming a declaration changes its address and the addresses of
   everything that mentions it, so their batches must be re-proven.
@@ -2621,7 +2622,7 @@ below.
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
 UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
-`{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":K,"before":P,"after":R}`, where K is
+`{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":K,"before":P,"after":R}`, where K is
 `"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
 Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
@@ -2690,21 +2691,21 @@ B stands for the padded base64 of the final proof produced by proving that four-
 copies those exact bytes. In publication, claim and list order:
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"publication","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"publication","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"claim","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"claim","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"opening","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"list","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"list","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 ```
@@ -2779,8 +2780,8 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
    E as well. For P ≠ E require `--initial` naming a publication or list. Expand and hash every initial leaf
    occurrence, set and branch, compare the result to P and retain all premises. A missing file argument, opaque
    subtree or mismatch rejects. An initial publication supplies trusted interfaces and bounds even when it
-   carries a proof. The verifier checks the committed digests without interpreting initial leaves against an
-   export. Their meaning is whatever the consumer established, for example by independently running `vlean hash`.
+   carries a proof. Reject a reserved name at any address other than its pin. When `--export` is
+   supplied, also compare both the address and info of each initial declaration the export can resolve.
 3. In strict mode, audit the complete publication against the supplied export as described below.
 4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
    layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.

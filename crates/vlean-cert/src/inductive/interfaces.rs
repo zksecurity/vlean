@@ -456,8 +456,13 @@ impl Opening<'_> {
             role::CONSTRUCTOR => tag::INFO_CTOR,
             _ => tag::INFO_REC,
         };
-        let ty = self.expression(self.stores.slot(item.slot)?.ty, input)?;
-        Ok(hash::hash_tagged(tag, &item.fields, &[ty])?)
+        let slot = self.stores.slot(item.slot)?;
+        let ty = self.expression(slot.ty, input)?;
+        if slot.name.iter().any(|&w| w >= 2013265921) {
+            return Err(error("noncanonical slot name digest").into());
+        }
+        let name = hash::from_u32s(slot.name);
+        Ok(hash::hash_tagged(tag, &item.fields, &[name, ty])?)
     }
 
     pub fn rule<E>(

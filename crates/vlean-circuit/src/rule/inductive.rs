@@ -26,7 +26,7 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_REC,
             &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
-            &[rec_ty],
+            &[rec.name.clone(), rec_ty],
         );
         self.interface_fields(
             rec_id.clone(),
@@ -107,7 +107,9 @@ impl Rule<'_> {
             &[spec],
         );
         let ind_fields = [ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()];
-        let ind_info = self.s.tagged(&self.g, tag::INFO_IND, &ind_fields, &[ty]);
+        let ind_info = self
+            .s
+            .tagged(&self.g, tag::INFO_IND, &ind_fields, &[ind.name.clone(), ty]);
         self.interface_admission(self.g.clone());
         self.interface_fields(id.clone(), [c(0), c(0), c(0)], &ind_fields, c(0));
         self.conclusion(
@@ -351,7 +353,7 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_REC,
             &[rec.u, c(0), c(0), c(1), count.clone(), k.clone(), count],
-            &[rec_ty],
+            &[rec.name.clone(), rec_ty],
         );
         self.give(
             Bus::DirectPrefix,
@@ -561,7 +563,7 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_CTOR,
             &[ctor.u.clone(), c(0), nfields.clone()],
-            &[ty],
+            &[ctor.name.clone(), ty],
         );
         self.conclusion(Bus::CtorData, [ctor_id.clone(), c(0), nfields]);
         self.need(Bus::SlotPrivate, [ctor_id.clone(), c(0)]);

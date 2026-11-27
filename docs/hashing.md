@@ -3,7 +3,7 @@
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
-objects contain what they contain; this document says how they are encoded. This is version 5 of the encoding.
+objects contain what they contain; this document says how they are encoded. This is version 6 of the encoding.
 
 ## 1. Field and permutation
 
@@ -119,10 +119,10 @@ premise in design section 7.2.
 | 64 | `INFO_AXIOM` | u | type |
 | 65 | `INFO_DEF` | u | type, value |
 | 66 | `INFO_THM` | u | type |
-| 67 | `INFO_OPAQUE` | u | type |
-| 68 | `INFO_IND` | u, numParams, numIndices, numCtors, isRec | type |
-| 69 | `INFO_CTOR` | u, numParams, numFields | type |
-| 70 | `INFO_REC` | u, numParams, numIndices, numMotives, numMinors, k, numRules | type, then each `REC_RULE` |
+| 67 | `INFO_OPAQUE` | u | name, type |
+| 68 | `INFO_IND` | u, numParams, numIndices, numCtors, isRec | name, type |
+| 69 | `INFO_CTOR` | u, numParams, numFields | name, type |
+| 70 | `INFO_REC` | u, numParams, numIndices, numMotives, numMinors, k, numRules | name, type, then each `REC_RULE` |
 | 71 | `REC_RULE` | nfields | constructor address, rhs |
 | 72 | `INFO_QUOT` | u | type |
 | 80 | `AXSET` | n | n axiom addresses, sorted |
@@ -290,7 +290,9 @@ dependents) the same constant is an ordinary `EXPR_CONST` with the member's addr
 
 **Names.** A declaration's name is part of its address (section 5). K opens admitted slot names,
 checks constructor suffixes at nested sites and derives recursor names. The verifier computes
-the digest from the exported name. `anonymous` is
+the digest from the exported name. Each leaf opens the name through its address for simple
+axioms, definitions and theorems, through the fixed quotient template for quotient members, or
+through the first payload of its info for opaque declarations and inductive block members. `anonymous` is
 `NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.
@@ -353,7 +355,7 @@ content: two declarations with the same content and different names have differe
 | axiom | `ADDR_AXIOM [u]; name, type` | `INFO_AXIOM [u]; type` |
 | definition | `ADDR_DEF [u]; name, type, value` | `INFO_DEF [u]; type, value` |
 | theorem | `ADDR_THM [u]; name, type` | `INFO_THM [u]; type` |
-| opaque | `ADDR_OPAQUE [u]; name, type, value` | `INFO_OPAQUE [u]; type` |
+| opaque | `ADDR_OPAQUE [u]; name, type, value` | `INFO_OPAQUE [u]; name, type` |
 
 Reducibility hints, the `all` lists of mutual definitions, and safety are not hashed. `unsafe` and
 `partial` declarations are dropped before hashing and have no address.
@@ -390,9 +392,9 @@ block is an `EXPR_CONST` with the member's address.
 
 | Member | Info |
 |---|---|
-| inductive type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; type` |
-| constructor | `INFO_CTOR [u, numParams, numFields]; type` |
-| recursor | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, k, numRules]; type, rule_0, ..., rule_(numRules-1)` |
+| inductive type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; name, type` |
+| constructor | `INFO_CTOR [u, numParams, numFields]; name, type` |
+| recursor | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, k, numRules]; name, type, rule_0, ..., rule_(numRules-1)` |
 | recursor rule | `REC_RULE [nfields]; constructor address, rhs` |
 
 The address also commits to those same info preimages in relative mode. Whenever a constant,
@@ -492,9 +494,9 @@ occurrence. The encoding hashes only the original declaration and Lean's exporte
 
   | Member | Info |
   |---|---|
-  | original type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; type`, with the original type's index and constructor counts; `isRec` is Lean's, which the kernel computes on the auxiliary block: true when a binder domain of some constructor type of the auxiliary block mentions one of its types (`is_rec` in `third_party/lean4-kernel/kernel/inductive.cpp`) |
-  | constructor | `INFO_CTOR [u, numParams, numFields]; type`, with the original (nested) constructor type |
-  | recursor, original or auxiliary | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, 0, numRules]; type, rule_0, ..., rule_(numRules-1)` |
+  | original type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; name, type`, with the original type's index and constructor counts; `isRec` is Lean's, which the kernel computes on the auxiliary block: true when a binder domain of some constructor type of the auxiliary block mentions one of its types (`is_rec` in `third_party/lean4-kernel/kernel/inductive.cpp`) |
+  | constructor | `INFO_CTOR [u, numParams, numFields]; name, type`, with the original (nested) constructor type |
+  | recursor, original or auxiliary | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, 0, numRules]; name, type, rule_0, ..., rule_(numRules-1)` |
   | recursor rule | `REC_RULE [nfields]; constructor address, rhs` |
 
   A recursor's type and rule right-hand sides are Lean's exported ones: the auxiliary block's

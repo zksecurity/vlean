@@ -40,7 +40,9 @@ fn fixed_address_rejects_alternate_recursor_interfaces() {
                     "K flag" => fields[5] ^= 1,
                     _ => (),
                 }
-                info = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[relative_type]).unwrap();
+                let name = hash::from_u32s(cert.slots.rows[item.slot as usize].node.name);
+                info = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[name, relative_type])
+                    .unwrap();
                 for &rule in item.rules.values() {
                     let digest = if kind == "rule body" {
                         hash::rec_rule(&hash::RecRule {

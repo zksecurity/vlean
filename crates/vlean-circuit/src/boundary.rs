@@ -82,7 +82,7 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
             &g,
             tag::INFO_OPAQUE,
             std::slice::from_ref(&u),
-            std::slice::from_ref(&ty_hash),
+            &[slot.name, ty_hash.clone()],
         ),
         QUOT..=QUOT_IND => {
             let m = &hash::quotient::package().members[(kind - QUOT) as usize];
@@ -134,7 +134,7 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
                 );
                 let has_k = s.and(g.clone(), scalars[5].clone());
                 s.provide(Bus::RecK, [id.clone(), scalars[1].clone(), c(0)], has_k);
-                let seed = s.tagged(&g, tag::INFO_REC, &scalars, std::slice::from_ref(&ty_hash));
+                let seed = s.tagged(&g, tag::INFO_REC, &scalars, &[slot.name, ty_hash.clone()]);
                 s.lookup(
                     Bus::RecChain,
                     [id.clone(), scalars[6].clone()]
@@ -165,7 +165,7 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
                         tag::INFO_CTOR
                     },
                     &scalars,
-                    std::slice::from_ref(&ty_hash),
+                    &[slot.name, ty_hash.clone()],
                 )
             }
         }

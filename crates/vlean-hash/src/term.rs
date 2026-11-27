@@ -152,6 +152,7 @@ pub struct Constructor {
 
 #[derive(Clone, Debug)]
 pub struct Recursor {
+    pub name: Digest,
     pub u: u64,
     pub ty: Expr,
     pub num_indices: u64,
@@ -239,6 +240,7 @@ impl Block {
                     j: 0,
                 })?,
                 info: inductive_info(
+                    &t.name,
                     self.u,
                     self.num_params,
                     t.num_indices,
@@ -261,6 +263,7 @@ impl Block {
                         j,
                     })?,
                     info: constructor_info(
+                        &c.name,
                         self.u,
                         self.num_params,
                         c.num_fields,
@@ -305,6 +308,7 @@ impl Block {
                     j: 0,
                 })?,
                 info: recursor_info(&RecursorInfo {
+                    name: r.name,
                     u: r.u,
                     num_params: self.num_params,
                     num_indices: r.num_indices,
