@@ -372,17 +372,14 @@ fn initial_entries(
     let mut resolver = export.map(crate::export::Resolver::new);
     chain.visit_leaves(|spelling, address, info, decl, axioms| {
         let name = declaration_name(decl);
-        let reserved = h::reserved::reserved_address(&name).or_else(|| {
-            h::reserved::reserved_names()
-                .iter()
-                .find(|entry| entry.spelling == spelling)
-                .map(|entry| entry.address)
-        });
-        if let Some(expected) = reserved {
-            ensure!(
-                address.digest() == expected,
-                "reserved kernel name at another address: {spelling:?}"
-            );
+        for reserved in h::reserved::reserved_names() {
+            if reserved.name == name || reserved.spelling == spelling {
+                ensure!(
+                    address.digest() == reserved.address,
+                    "reserved kernel name at another address: {:?}",
+                    reserved.spelling
+                );
+            }
         }
         if let Some(resolver) = &mut resolver {
             resolver.check_initial_interface(spelling, name, address, info)?;

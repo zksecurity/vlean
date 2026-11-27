@@ -126,7 +126,7 @@ enum Command {
         /// Audit every leaf of an empty-rooted publication against --export.
         #[arg(long, value_name = "PUB", requires = "export")]
         strict_publication: Option<PathBuf>,
-        /// Consumer's Lean kernel export for inductive member addresses or a strict audit.
+        /// Consumer's Lean kernel export for requested inductive members and initial or strict interface checks.
         #[arg(long, value_name = "FILE")]
         export: Option<PathBuf>,
         /// Search this file for a referenced base before searching siblings. Repeatable.

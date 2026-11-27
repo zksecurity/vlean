@@ -1721,3 +1721,91 @@ fn verification_rejects_a_requested_trusted_premise() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn verification_rejects_unpinned_initial_names() -> Result<()> {
+    support::in_scratch(|dir| {
+        use vlean_hash::{self as h, tag};
+        use vlean_verify::wire::Preimage;
+        let pin = h::reserved::reserved_names()
+            .iter()
+            .find(|p| p.spelling == "Nat.add")
+            .unwrap();
+        let ty = Hex::from(h::expr_sort(&h::level_zero()));
+        for (name, label) in [
+            (pin.name, "ordinaryLabel"),
+            (h::name_str(&h::name_anon(), "other")?, pin.spelling),
+        ] {
+            let address = conditional_opening(
+                &dir,
+                label,
+                [
+                    Preimage(tag::ADDR_DEF, vec![0], vec![name.into(), ty, ty]),
+                    Preimage(tag::INFO_DEF, vec![0], vec![ty, ty]),
+                ],
+            )?;
+            let (_, err) = invoke_output(
+                &dir,
+                &[
+                    "verify",
+                    "assumed.vclaim",
+                    "--initial",
+                    "assumed.vlist",
+                    "--address",
+                    &address.to_string(),
+                    "--no-axioms",
+                ],
+                1,
+            )?;
+            assert!(
+                err.contains("reserved kernel name at another address"),
+                "{err}"
+            );
+            assert!(err.contains("assumed.vlist"), "{err}");
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn verification_compares_initial_addresses_and_infos_against_export() -> Result<()> {
+    support::in_scratch(|dir| {
+        use std::io::BufReader;
+        let export_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/lean/InductiveAdmission.ndjson");
+        let export = Export::read(BufReader::new(fs::File::open(&export_path)?))?;
+        let mut index = vlean_verify::DeclarationIndex::new(&export);
+        let declaration = index.hash(&"Nat.rec".parse()?)?;
+        let opening = index.opening("Nat.rec", declaration.address, declaration.info)?;
+        for (field, index) in [(0, 1), (1, 5)] {
+            let mut wrong = opening.clone();
+            wrong[field].1[index] ^= 1;
+            let address = conditional_opening(&dir, "Nat.rec", wrong)?;
+            if field == 1 {
+                assert_eq!(address, declaration.address);
+            } else {
+                assert_ne!(address, declaration.address);
+            }
+            let (_, err) = invoke_output(
+                &dir,
+                &[
+                    "verify",
+                    "assumed.vclaim",
+                    "--initial",
+                    "assumed.vlist",
+                    "--export",
+                    export_path.to_str().unwrap(),
+                    "--address",
+                    &address.to_string(),
+                    "--no-axioms",
+                ],
+                1,
+            )?;
+            assert!(
+                err.contains("initial declaration interface mismatch for \"Nat.rec\""),
+                "{err}"
+            );
+        }
+        Ok(())
+    })
+}
