@@ -592,6 +592,9 @@ mod corpus {
             vlean_cert::Format::Bincode,
             1 << 24,
         )?;
+        // The saved derivation is longer than the current recorder's route, so
+        // `rerecord_fixtures` re-hashes it instead of recording it again.
+        assert_eq!(c.rules.len(), 2902, "saved derivation of the fixture");
         let expected = vlean_refcheck::check(&c)?.exports;
         let graph = dependencies::replay(&c)?;
         let admitted = c.rules.iter().position(|r| r.rule == "adm-thm").unwrap();
