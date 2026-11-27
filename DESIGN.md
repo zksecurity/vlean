@@ -2621,7 +2621,7 @@ below.
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
 UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
-`{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":K,"before":P,"after":R}`, where K is
+`{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":K,"before":P,"after":R}`, where K is
 `"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
 Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
@@ -2678,33 +2678,33 @@ the page. The example is `axiom baseP : Prop` (the first four lines of `tests/le
 N and T stand for these exact hex strings, in order:
 
 ```text
-2172e2e8656e69711cc2878d1a197aae64e9e3f64a5f02705d24900619dce2a4
-04155ec228f7eb617547ade077fc6fa01fe325874867d88b1e88a49e5a13425f
-2a7f995b30aa5a75348f53796ddee7321cd2db943123d298463226445c806184
-11f33248111cb01930ab7b9329d24a1843373da118483f4d46d4dc95704cbf9c
-2ab2d45b430439b73ac1400e1275da8f2973ec365f4ac3fe58c3a4740b49fb70
-5cf0b76140001cc8528d1cbd2942ff1d5a67bec65a60a0996e8d72cc1ae8467a
+4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07
+701b4e58403204514d73fc2d275a9e447488f37f402d26fb390444353c81554e
+6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81
+1ccf03a36a791afb441ec93117fbd6c8669eebd642f13afc271f1bf3056cf3de
+5b0728d3189fe71116f9d4bf6d6430a5007a0e50384f25375abbb14a0f44bbb2
+0d48f2454c058b8e6242906b3b0e4422529e3d960fa50ddd6769a3204abbca50
 ```
 
 B stands for the padded base64 of the final proof produced by proving that four-line export from E. The claim
 copies those exact bytes. In publication, claim and list order:
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":"publication","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"publication","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":"claim","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"claim","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"opening","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":"list","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"list","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 ```

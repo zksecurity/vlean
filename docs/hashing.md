@@ -3,7 +3,7 @@
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
-objects contain what they contain; this document says how they are encoded. This is version 3 of the encoding.
+objects contain what they contain; this document says how they are encoded. This is version 5 of the encoding.
 
 ## 1. Field and permutation
 

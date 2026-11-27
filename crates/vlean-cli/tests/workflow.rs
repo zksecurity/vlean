@@ -887,11 +887,11 @@ fn hash_export() -> Result<()> {
     for (name, address) in [
         (
             "baseP",
-            "2a7f995b30aa5a75348f53796ddee7321cd2db943123d298463226445c806184",
+            "6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81",
         ),
         (
             "useAxiom",
-            "0342a5b541cc228b2444ec0558d5741c06839b1d1ae58dc02827c6822687100c",
+            "2a1ab74312a6102f6cb9ccd76874fabf0a567d6901e92ccc37963c704d58767f",
         ),
     ] {
         assert_eq!(

@@ -18,7 +18,7 @@ pub mod term;
 
 pub type Digest = [F; 8];
 
-pub const HASH_VERSION: u32 = 4;
+pub const HASH_VERSION: u32 = 5;
 
 pub const ZERO: Digest = [F::ZERO; 8];
 
