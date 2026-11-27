@@ -40,6 +40,8 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "adm-family-type",
             "adm-family-block",
             "direct-start",
+            "recursor-rule",
+            "recursor-direct-rule",
         ],
     ),
     (
@@ -448,10 +450,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     ),
     // `NatSafe` evidence: consumed by the standalone `red-iota-succ`, so kept narrow.
     ("group-nat-safe", &["nat-safe-red", "nat-safe-stuck"]),
-    (
-        "group-recursor-check",
-        &["recursor-rule", "recursor-direct-rule"],
-    ),
 ];
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.
