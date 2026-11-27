@@ -972,7 +972,7 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let export = root.join("tests/lean/PhaseA.ndjson");
-        // Captured from the unmodified a1de18c CLI. That planner did not chunk.
+        // The ordinary oracle comes from a1de18c. The cut oracle tracks current K trace costs.
         let ordinary: (&[u8], &[u8]) = (
             include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json"),
             include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json"),

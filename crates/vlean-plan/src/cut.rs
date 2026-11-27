@@ -633,7 +633,7 @@ mod corpus {
         let pieces = split(
             &c,
             Budget {
-                rows: 726,
+                rows: (c.rules.len() / 4) as u64,
                 memory_mib: 10240,
             },
             &costs,
