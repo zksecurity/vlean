@@ -641,7 +641,7 @@ built from an export.
 | `Check(e, T)` | `(e, T, r)` | `e` is well-typed and has type `T` |
 | `Infer(e, T)` | `(e, T, r)` | if `e` is well-typed, `T` is its type |
 | `Red(e, e')` | `(e, e', r)` | if `e` is well-typed, `e'` is well-typed and definitionally equal to `e`, reached by catalog head steps at symbolic parameters (DESIGN 8.14.2) |
-| `DefEq(a, b)` | `(a, b, r)` | if `a` and `b` are well-typed, they are definitionally equal |
+| `DefEq(a, b, m)` | `(a, b, m, r)` | if `a` and `b` are well-typed, they are definitionally equal; the mode `m` is 1 when the derivation uses no exemption that eager reduction removes (section 7.4) |
 | `LvlLeq(u, ku, v, kv)` | `(u, ku, v, kv, r)` | with `ku = kv = 0`, the kernel's `is_geq(v, u)` (section 5), which implies `u <= v` under every assignment of the universe parameters |
 | `LvlEqA(us, vs)` | `(us, vs, r)` | the level arrays have equal lengths and pairwise equivalent entries |
 
@@ -1145,15 +1145,16 @@ rule in the basic typing group has an `Infer` premise; `check-proj` consumes Inf
 red-beta       e = app f a     f = lam A b     Inst(b, [a], 0) = e'            ==>  Red(e, e') @r
 red-zeta       e = let A v b   Inst(b, [v], 0) = e'                            ==>  Red(e, e') @r
 red-delta      e = const(c, us)   ConstValue(c) = v @q   ConstType(c) = (n, _) @q   q < r
-               len(us) = n     LInstS(v, us) = e'    NatOp(c, 0)               ==>  Red(e, e') @r
+               len(us) = n     LInstS(v, us) = e'    NatOp(c, 0, 0)            ==>  Red(e, e') @r
 red-app        e = app f a     Red(f, f') @<r     e' = app f' a                ==>  Red(e, e') @r
 red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               ==>  Red(e, e2) @r
 ```
 
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
-(decision 6, section 5.5). `NatOp(c, 0)` excludes the pinned primitives that the kernel
+(decision 6, section 5.5). `NatOp(c, 0, 0)` excludes the pinned primitives that the kernel
 evaluates (section 7.4). They unfold only through `red-delta-nat-*`, applied to two arguments,
-so `red-app` cannot lift an unfolding of the bare constant to an application.
+so `red-app` cannot lift an unfolding of the bare constant to an application, and in a
+comparison through `defeq-delta-nat`.
 
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
@@ -1455,12 +1456,13 @@ red-iota-k
     Spine(family) = (family_head, family_args)
     Concat(ctor_args, family_indices) = family_args    len(family_indices) = len(indices)
     CtorOf(k, family_slot, 0)
-    DefEq(major, major_reduced) @<r (optional)                        [4]
+    DefEq(major, major_reduced, 1) @<r (optional)                     [4]
 
 red-iota-eta
   as red-iota, with Red(major, major_reduced) [1] replaced by
     Red(major, eta_target) @<r (optional)                             [1]
     EtaMajor(eta_target, major_reduced) @<r                           [2]
+    Stuck(eta_target, 1) @<r                                          [3]
 ```
 
 `RecItem(r, j, d)` is an unranked fact: recursor `r`'s computation rule at position `j` has the
@@ -1518,7 +1520,9 @@ of section 8, where `DefEq(a, b)` on well-typed terms means `a ≡ b : A` for on
 
 `red-iota-eta` is the kernel's `to_cnstr_when_structure`: a major premise of a non-recursive,
 unindexed structure type that is not a proposition is expanded to the constructor applied to the
-parameters and the projections of the major (`EtaMajor`, end of section 8). The rule item's
+parameters and the projections of the major (`EtaMajor`, end of section 8). The kernel expands
+only the `whnf` of the major, and only when that is not a constructor application, so
+`Stuck(eta_target, 1)` certifies both (section 7.4). The rule item's
 constructor `k` is the structure's only constructor, so the structure is the recursor's major
 inductive, as the kernel requires.
 
@@ -1535,7 +1539,7 @@ This is the kernel's `reduce_proj`: once the target reduces to a constructor app
 projection is the argument at the parameter count plus the field index. `CtorOf` binds the
 constructor to the projection's owner, and `CtorData` fixes its parameter and field counts.
 
-### 7.4 Evaluation guards
+### 7.4 Evaluation guards and the kernel's reduction order
 
 The pinned kernel's `reduce_nat` acts on a *primitive application*: one of the fourteen pinned
 binary primitives of section 7.1 applied to exactly two arguments, or `Nat.succ` applied to one,
@@ -1544,18 +1548,36 @@ first one first, and evaluates when both are literals or `Nat.zero`. It refuses 
 when a guard fires: a `Nat.pow` exponent or nonzero `Nat.shiftLeft` amount beyond 32 bits, the
 power or shift size estimate, or a successor, sum, difference or product result beyond the
 numeral limit. `whnf` calls `reduce_nat` on every `whnf_core` result before it unfolds a
-definition, and `lazy_delta_reduction` calls it on both compared terms before every delta step
-when neither has free variables (or in eager mode).
+definition. `lazy_delta_reduction` calls it on both compared terms before every delta step, but
+only when neither has a free variable or in eager mode.
 
-`NatOp(c, k)` is an unranked fact of the slot store. `k` is the class of the slot's
+The order of `is_def_eq_core(t, s)` decides where those calls happen. After `quick_is_def_eq`
+(equal terms, lambdas, pis, sorts, literals), both terms go through `whnf_core` with
+`cheap_proj = true`. Then come `is_def_eq_proof_irrel` and `lazy_delta_reduction`, the
+constant, free-variable and projection comparisons, and `whnf_core` with `cheap_proj = false`.
+Only then come `is_def_eq_app`, eta, structure eta, String literal expansion and the unit-like
+test. `whnf_core` performs beta, zeta and projection steps, and recursor and quotient
+reductions: with `cheap_proj = true` it puts a projected term through `whnf_core`, otherwise
+through `whnf`, and it always puts a recursor's or quotient eliminator's major premise through
+`whnf`. It neither unfolds definitions nor calls `reduce_nat` at the head. So the kernel computes
+`whnf` of a major premise, and through it `reduce_nat`, before it compares anything. A K
+derivation that compares a term without reducing it must show that the kernel's `whnf_core`
+leaves that term unchanged, or the kernel may have evaluated inside it.
+
+`m_eager_reduce` (eager mode) is set only around the comparison `is_def_eq(a_type, d_type)` that
+`infer_app` makes in checking mode when the argument is `eagerReduce _ _`, and it stays set for
+everything that comparison computes.
+
+`NatOp(c, k, x)` is an unranked fact of the slot store. `k` is the class of the slot's
 authenticated address: 1 to 14 for the binary primitives in the order of
 `vlean_hash::reserved::nat_primitive_addresses`, 15 for `Nat.succ`, and 0 for every other
 slot. The store compares the first limb with each pinned address (the first limbs are
 distinct), selects at most one, and compares the full digest. Each slot has exactly one class.
+`x` is 1 when the slot's kind is recursor, `Quot.lift` or `Quot.ind`, and 0 otherwise.
 
 ```
 red-delta-nat-left
-               e = app f b    f = app op a    op = const(c, lnil)    NatOp(c, k)    1 ≤ k ≤ 14
+               e = app f b    f = app op a    op = const(c, lnil)    NatOp(c, k, _)    1 ≤ k ≤ 14
                ConstValue(c) = v @q    ConstType(c) = (0, t) @q    q < r
                e' = app f' b    f' = app v a    LInstS(v, lnil) = v
                Red(a, w) @<r (optional) [2]    Stuck(w, n) @<r [3]               ==>  Red(e, e') @r
@@ -1576,17 +1598,29 @@ stuck-rec      Spine(w) = (head, args)    head = const(r, us)    kind(r) = recur
                Red(major, m) @<r (optional) [1]    Stuck(m, 1) @<r [2]
                Infer(major, T) @<r [3]    Red(T, F) @<r (optional) [4]
                Spine(F) = (const(I, ls), _)    kind(I) = inductive
-               IndData(I) = (np, ni, nc, rec) @<r [5]    nc ≥ 2                  ==>  Stuck(w, 1) @r
-stuck-succ     w = app head v    head = const(c, lnil)    NatOp(c, 15)
+               IndData(I) = (np, ni, nc, rec) @<r [5]    nc ≠ 1                  ==>  Stuck(w, 1) @r
+stuck-rec-one  as stuck-rec, with nc = 1 instead of nc ≠ 1, and
+               CtorOf(k, I, 0)    CtorData(k) = (np, nf) @<r [6]    nf ≥ 1
+               if ni = 0 and rec = 0:  Infer(F, S) @<r [7]    Red(S, sort l) @<r (optional) [8]
+                                       l the level node zero                    ==>  Stuck(w, 1) @r
+stuck-rec-opaque
+               the recursor application, RecData [0], Red(major, m) [1] as stuck-rec, and
+               RecK(r, np) @<r [3] with Stuck(m, 1) @<r [2],
+               or Spine(m) = (const(d, _), _) with kind(d) = theorem              ==>  Stuck(w, 1) @r
+stuck-quot     Spine(w) = (head, args)    head = const(c, us)    kind(c) ∈ {Quot.lift, Quot.ind}
+               through = snoc(prefix, major)    Concat(through, tail) = args
+               len(prefix) = 5 for Quot.lift, 4 for Quot.ind
+               Red(major, m) @<r (optional) [0]    Stuck(m, n) @<r [1]          ==>  Stuck(w, 1) @r
+stuck-succ     w = app head v    head = const(c, lnil)    NatOp(c, 15, _)
                Red(v, m) @<r (optional) [0]    Stuck(m, n') @<r [1]              ==>  Stuck(w, 0) @r
 ```
 
 Every `Stuck` subject has no loose bound variables.
 
 `Stuck(w, n)` says that the kernel's `whnf(w)` is `w` and that `w` is neither a literal nor
-`Nat.zero`. `n = 1` says moreover that `w` is not a constructor application. Each rule is the
-case of `whnf` (`type_checker.cpp`, `whnf`, `whnf_core`, `reduce_nat`, `unfold_definition`) that
-returns its argument:
+`Nat.zero`. `n = 1` says moreover that `w` is not a constructor application. Each rule except
+`stuck-rec-opaque` is the case of `whnf` (`type_checker.cpp`, `whnf`, `whnf_core`, `reduce_nat`,
+`unfold_definition`) that returns its argument:
 
 - A free-variable head: K has no let-bound free variables, so `whnf_core` leaves the spine,
   `reduce_nat` sees no constant head and `unfold_definition` finds none.
@@ -1598,12 +1632,30 @@ returns its argument:
   `cheap_proj = false`) and projects only from a string literal or a constructor application.
   `Stuck(m, 1)` excludes both.
 - A recursor head: `inductive_reduce_rec` puts the major premise in `whnf` and finds a rule only
-  for a constructor application, after expanding a literal. The K rule and structure eta can
-  replace a major premise that is not a constructor application, but both need an inductive
-  with one constructor. `nc ≥ 2` excludes them. The major's inferred type has the recursor's
-  major inductive as its head when the recursor application is well typed.
+  for a constructor application, after expanding a literal. Two steps can replace a major premise
+  that is not a constructor application, and both need an inductive with exactly one
+  constructor. `to_cnstr_when_K` runs first, for a K-like recursor: a proposition whose one
+  constructor has no fields. `to_cnstr_when_structure` runs after `whnf`, for a structure-like
+  inductive (one constructor, no indices, not recursive) whose major type's sort is not
+  syntactically `Prop`. `stuck-rec` excludes one constructor. `stuck-rec-one` allows it when the
+  constructor has a field, so the recursor is not K-like, and when the inductive has indices, is
+  recursive, or has the sort `sort zero` (the level node itself, because the kernel compares
+  `whnf(infer_type(e_type))` with `Prop` syntactically). The major's inferred type has the
+  recursor's major inductive as its head when the recursor application is well typed.
+- A quotient eliminator: `quot_reduce_rec` puts the argument at position 5 (`Quot.lift`) or 4
+  (`Quot.ind`) in `whnf` and reduces only an application of `Quot.mk` to three arguments. No
+  `Stuck` rule has a `Quot.mk` head.
 - `Nat.succ v`: `reduce_nat` puts `v` in `whnf`, which is not a literal or `Nat.zero` by the
   premise, and returns no result; a constructor does not unfold.
+
+`stuck-rec-opaque` is not such a case. It covers what K does not compute: for a K-like
+recursor, the comparison in `to_cnstr_when_K` of the major's type with the type of the
+constructor, which K would need to show fails; and for a major premise that reduces to a
+theorem application, the kernel's unfolding of the theorem in `whnf`. Honest Init
+declarations need it: 24 of the 11,194 Init units of the review census use it, for example
+`WellFounded.fixF_eq` and `BitVec.iunfoldr.eq_test`. The kernel can reduce such an application
+where K claims `Stuck`, and a guard can fire in that computation. The end of this section lists
+this as a residual.
 
 For a premise `Red(a, w)` with `Stuck(w, n)`, the kernel's `whnf(a)` is not a literal: K's
 reduction steps are kernel head steps, so `whnf(a)` and `w` have a common reduct, and every
@@ -1616,61 +1668,187 @@ conclusion is the unfolding equation of the pinned definition, so soundness is t
 `red-delta`.
 
 ```
+shape-const    Spine(e) = (head, args)    head = const(c, us)    NatOp(c, k, 0)
+               not (1 ≤ k ≤ 14 and len(args) = 2)    not (k = 15 and len(args) = 1)
+                                                                                ==>  Shape(e)
+shape-other    Spine(e) = (head, args)    head a free variable, sort, pi, literal or String
+               literal, or a lambda with len(args) = 0                          ==>  Shape(e)
+
+normal-shape   Shape(e)    l ∈ {1, 2}                                           ==>  Normal(e, l) @r
+normal-stuck   Stuck(e, n) @<r [0]    l ∈ {1, 2}                                ==>  Normal(e, l) @r
+normal-partial-rec
+               Spine(e) = (head, args)    head = const(c, us)    kind(c) = recursor
+               RecData(c) = (np, ni) @<r [0]    len(args) ≤ np + ni    l ∈ {1, 2}
+                                                                                ==>  Normal(e, l) @r
+normal-partial-quot
+               Spine(e) = (head, args)    head = const(c, us)    l ∈ {1, 2}
+               kind(c) = Quot.lift and len(args) ≤ 5, or kind(c) = Quot.ind and len(args) ≤ 4
+                                                                                ==>  Normal(e, l) @r
+normal-proj    Spine(e) = (head, args)    head = proj(s, i, x)    Normal(x, 1) @<r [0]
+               Spine(x) = (x_head, _)    x_head neither a String literal nor a constructor
+                                                                                ==>  Normal(e, 1) @r
+```
+
+`Shape(e)` is unranked: `e`'s head leaves it unchanged under `whnf_core` in both projection
+modes, and `e` is not a primitive application, so `reduce_nat(e)` returns no result without
+reading an argument. A constant that is not an eliminator is not reduced by `whnf_core`, which
+unfolds nothing. A free variable has no let value in K. A sort, pi or literal head, and a lambda
+without arguments, are values of `whnf_core`. Any other head is a beta, zeta, projection,
+recursor or quotient redex candidate and has no `Shape`.
+
+`Normal(e, l)` says that the kernel's `whnf_core(e)` returns `e` without refusing, with
+`cheap_proj = true` for `l = 1` and `cheap_proj = false` for `l = 2`. `whnf(e) = e` implies both
+(`normal-stuck`). `inductive_reduce_rec` returns at once when the application stops before the
+major premise, and `quot_reduce_rec` when it has at most `mk_pos` arguments (`normal-partial-*`).
+With `cheap_proj = true`, `reduce_proj` puts the projected term through `whnf_core` and projects
+only from a constructor application or a String literal (`normal-proj`, level 1 only).
+
+```
 nat-safe-red   Red(e, w) @<r [0]                                                ==>  NatSafe(e, w) @r
 nat-safe-stuck e = app head w    Stuck(e, 0) @<r [0]                            ==>  NatSafe(e, w) @r
-
-defeq-app      as in section 8, and no subject is a primitive application unless both are
-               Nat.succ applications
-defeq-app-nat  as defeq-app, without that restriction, and for each subject s ∈ {a, b} that is
-               a primitive application, unless both are Nat.succ applications:
-               NatSafe(s, s_safe) @<r, with s_safe ≠ s [2 for a, 3 for b]       ==>  DefEq(a, b) @r
-defeq-red      as in section 8, and b is not a primitive application unless b is a Nat.succ
-               application and a a positive literal
-defeq-red-nat  as defeq-red, where b is a primitive application outside that exception:
-               NatSafe(b, b_safe) @<r [2]                                       ==>  DefEq(a, b) @r
-red-iota       as in section 7.2, and a Nat.succ constructor (NatOp(k, 15)) only for a literal major
-red-iota-succ  as red-iota, with NatOp(k, 15) and NatSafe(major_reduced, major_safe) @<r [2]
-                                                                                ==>  Red(e, e') @r
 ```
 
 `NatSafe(e, w)` says that the kernel's `reduce_nat(e)` returns without refusing. Every
 reduction of a primitive application starts with a rule of section 7.1, which checks the guards
 of the evaluation, or with `red-delta-nat-*`, which certifies that `reduce_nat` returns no
 result. No other reduction step applies: `red-app` needs a reduction of the partial application
-and finally `red-delta` of the constant, which `NatOp(c, 0)` excludes, and a constructor does not
-unfold. A primitive application with no reduction is a stuck `Nat.succ` application, whose
+and finally `red-delta` of the constant, which `NatOp(c, 0, 0)` excludes, and a constructor does
+not unfold. A primitive application with no reduction is a stuck `Nat.succ` application, whose
 `Stuck(e, 0)` certifies that `reduce_nat` returns no result. The witness `w` differs from `e` in
 both cases; it lets a consumer omit the premise exactly when it is not needed.
 
-The detection in `defeq-app`, `defeq-red` and `red-iota` is deterministic: it reads the
-subject's function node, that node's function node, the constant's level list and the slot's
-`NatOp` class, all through recorded store rows.
+**Modes.** `DefEq(a, b, m)` carries a mode. Every `DefEq` rule row has a Boolean field
+`strict`. It provides `DefEq(a, b, 0)`, and also `DefEq(a, b, 1)` when `strict = 1`, and its own
+`DefEq` premises ask for mode `strict`. A row that takes one of the free-variable exemptions
+below must have `strict = 0`. So a mode-1 fact holds in eager mode, where lazy delta calls
+`reduce_nat` regardless of free variables, and every fact holds outside it. Consumers:
 
-The consumers follow `is_def_eq_core` and `lazy_delta_reduction`. The kernel compares two terms
-after `whnf_core`, and before every delta step it decides `is_def_eq_offset` and calls
-`reduce_nat` on both terms. So whenever K relates a primitive application to a different term,
-by congruence or by reducing the other term, the kernel would call `reduce_nat` on it unless
-`is_def_eq_offset` decides first. That happens for two successors, and for a positive literal
-against a successor. The rules ignore free variables, which make the kernel skip `reduce_nat` in
-lazy delta but not in eager mode or in `whnf`, so they are stricter than the kernel there. A
-`defeq-red` conclusion needs no evidence for its reduced side `a`: its premise `Red(a, a')` is
-itself an evaluation or an unfolding of the kind above when `a` is a primitive application.
-The other `DefEq` rules never relate a primitive application: `defeq-irrel` needs proofs,
-`defeq-struct` and `defeq-unit` structure or unit-like types, `defeq-eta` a function type, and
-the remaining rules other term shapes. `defeq-symm` inherits its premise's evidence.
+- `check-app` asks for mode 1, which is valid for any argument. `check-app-open` asks for mode 0
+  and proves that its argument is not `eagerReduce _ _`, the kernel's `is_eager_reduce` test:
+  the argument is not an application of an application of the constant with the pinned
+  `eagerReduce` address.
+- `check-let`, the admission rules and `open-tele-snoc` ask for mode 0: the kernel makes these
+  comparisons outside any eager scope.
+- `red-iota-k`, `red-quot-lift`, `red-quot-ind` and `eta-fields-snoc` ask for mode 1, because
+  `Red` and `EtaFields` facts carry no mode and can serve an eager comparison.
+- A `DefEq` judgment crosses a batch boundary in mode 1: the export needs a mode-1 fact, and the
+  import provides both modes.
+
+A strict fact serves a consumer outside eager mode. Where eager mode evaluates a primitive
+application with a free variable beside it, the kernel outside eager mode unfolds the
+application instead. This assumes that nothing along that unfolding refuses where the
+evaluation did not. The evaluations on that path have smaller operands.
+
+```
+defeq-app      as in section 8, and Shape(a), Shape(b)
+defeq-app-ev   as defeq-app, without Shape, and for each subject s ∈ {a, b}:
+               if s is a primitive application, NatSafe(s, s_safe) @<r [2 for a, 3 for b],
+                 present exactly when s_safe ≠ s, required when (fvb(a) = fvb(b) = 0 or
+                 strict = 1) unless both subjects are Nat.succ applications;
+               otherwise Normal(s, 2) @<r [4 for a, 5 for b]                    ==>  DefEq(a, b, strict) @r
+defeq-red      as in section 8, and Shape(b) when DefEq(a', b) is omitted (a' = b)
+defeq-red-ev   as defeq-red, without Shape; when a' = b, either
+               a proof b:  Normal(b, 1) @<r [4]    Infer(b, P) @<r [5]    Infer(P, S) @<r [6]
+                           Red(S, sort l) @<r (optional) [7]    l the level node zero
+               or  Red(b, b_full) @<r (optional) [8]  and
+                 if b_full is a primitive application, NatSafe(b_full, b_safe) @<r [2], present
+                   exactly when b_safe ≠ b_full, required unless b_full is a Nat.succ application
+                   and a a positive literal, or strict = 0 and fvb(b_full) > 0;
+                 otherwise Normal(b_full, 2) @<r [3]                              ==>  DefEq(a, b, strict) @r
+defeq-delta-nat
+               Apps(op, args) = a    op = const(c, lnil)    NatOp(c, k, _)    1 ≤ k ≤ 14    len(args) ≤ 2
+               ConstValue(c) = v @<r [0]    ConstType(c) = (0, t) @<r [1]    LInstS(v, lnil) = v
+               Apps(v, args) = a'    DefEq(a', b, strict) @<r (optional) [2]
+               if len(args) = 2:  fvb(a) + fvb(b_full) > 0  and  strict = 0
+               Red(b, b_full) @<r (optional) [5], and
+                 if b_full is a primitive application, NatSafe(b_full, b_safe) @<r [3], required
+                   when fvb(a) = fvb(b_full) = 0 or strict = 1;
+                 otherwise Normal(b_full, 2) @<r [4]                              ==>  DefEq(a, b, strict) @r
+red-iota       as in section 7.2, and a Nat.succ constructor (NatOp(k, 15, _)) only for a literal major
+red-iota-succ  as red-iota, with NatOp(k, 15, _) and NatSafe(major_reduced, major_safe) @<r [2]
+                                                                                ==>  Red(e, e') @r
+```
+
+Each comparison rule now states what the kernel has in hand when it compares:
+
+- `defeq-app` and `defeq-app-ev` are the kernel's congruence: `is_def_eq_app`, or the
+  same-head argument comparison of a lazy delta step. Both run after `whnf_core` left both
+  terms unchanged. `Shape` gives that, and so does `Normal(s, 2)` with the second mode's
+  `whnf_core`. A primitive application is unchanged by its head. Before the delta step
+  `lazy_delta_reduction` calls `reduce_nat` on both terms when the pair is closed or in eager
+  mode, unless `is_def_eq_offset` decides two `Nat.succ` applications. A primitive subject then
+  needs `NatSafe`.
+- `defeq-red` reduces `a` and compares the result with `b`. While the premise `DefEq(a', b)` is
+  present, that derivation relates `b` itself. Where the derivation ends (`a' = b`), the kernel
+  compares its reducts of `a` with its `whnf_core` of `b`. A one-sided delta step also tries
+  `try_unfold_proj_app`, which takes `b` through the full `whnf_core`. So `defeq-red-ev`
+  certifies `b_full`, the kernel's full `whnf_core(b)`. That is either a primitive application,
+  which every lazy delta iteration with a closed pair passes to `reduce_nat` (offset: a positive
+  literal against `Nat.succ`), or `Normal(b_full, 2)`. A free variable of `b_full` exempts the
+  row outside eager mode: the kernel's term on that side stays `b_full` while it reduces `a`. A
+  free variable of `a` exempts nothing. Lazy delta can drop it before it reaches `b_full`, and
+  the kernel then evaluates `b_full` with both terms closed (`ordDropFvar` in
+  `tests/lean/NatGuardOrder.lean`). A proof `b` is compared by `is_def_eq_proof_irrel`, which
+  decides before lazy delta, so only the first `whnf_core` matters. The kernel's `is_prop` test
+  is syntactic, hence the level node `zero`.
+- `defeq-delta-nat` unfolds a primitive at the head of `a` without evaluating it. That is the
+  kernel's delta step: `reduce_nat(a)` returns nothing for fewer than two arguments, and is
+  skipped for an open pair outside eager mode. Its other side is treated as in `defeq-red-ev`.
+  `Red` gets no unguarded primitive unfolding, because `red-app` would lift it into a `whnf`
+  context.
+- `defeq-irrel` and `defeq-proj` need `Normal(·, 1)` of both subjects. `defeq-eta` (the
+  non-lambda side), `defeq-struct` and `defeq-unit` need `Normal(·, 2)`. `defeq-string` reaches
+  its other side through a reduction of the expansion. `defeq-lam`, `defeq-pi`, `defeq-sort` and
+  `defeq-const` relate terms `whnf_core` leaves unchanged by their shape. `defeq-symm` inherits
+  its premise.
+- `red-iota-eta` requires `Stuck(eta_target, 1)`: `inductive_reduce_rec` puts the major in
+  `whnf` and expands it by structure eta only when the result is not a constructor
+  application (section 7.2).
+
+Each other `DefEq` rule either reduces a side through `Red`, whose steps on a primitive
+application are evaluations or `red-delta-nat-*`, or compares terms that the rules above certify.
+The detection of a primitive application in `shape-const`, `defeq-*-ev`, `defeq-delta-nat` and
+`red-iota` is deterministic: it reads the subject's function node, that node's function node, the
+constant's level list and the slot's `NatOp` class, all through recorded store rows.
 
 `inductive_reduce_rec` puts the major premise in `whnf`, whose `reduce_nat` evaluates a
 `Nat.succ` application. It expands a literal major without evaluating, which `red-iota` keeps.
 
-**What this guarantees.** In an accepted derivation every primitive application that K
-evaluates, unfolds, relates to a different term, or reduces as a `Nat.succ` major premise
-passes the kernel's `reduce_nat` without a refusal at that term, and K unfolds a primitive only
-where `reduce_nat` returns no result. Guards that fire elsewhere in the kernel's fixed search
-are not covered: the kernel can try a comparison that K's derivation does not contain (the
-arguments of two applications of one regular definition, the side that the reducibility hints
-unfold first, a failed structure eta or unit test), and its `whnf_core` reduces the major
-premise of a recursor application, or the argument of a beta redex, that K may compare by
-congruence instead. A guard can fire in that part of the search. DESIGN §5.5 gives examples.
+**What this guarantees.** In an accepted derivation, every comparison K makes without reducing a
+side relates terms that the kernel's `whnf_core` leaves unchanged at that point. The full
+`whnf_core` applies for congruence, eta, structure eta and the unit-like test, the cheap one for
+proof irrelevance and projections, and the reduct `b_full` where a reduction ends at the other
+side. Every primitive application that K evaluates, unfolds, compares, or reduces as a
+`Nat.succ` major premise passes `reduce_nat` without a refusal wherever the kernel calls it there:
+in `whnf` always, and in lazy delta for a closed pair or in eager mode. K unfolds a primitive only
+where `reduce_nat` returns no result or lazy delta skips it. A mode-1 fact uses no free-variable
+exemption, and an `eagerReduce` argument's type is compared only through mode-1 facts.
+
+**What it does not guarantee.** Each case below lets K admit a declaration that Lean 4.36.0
+refuses. The kernel's verdicts are in `tests/lean/NatGuardKernel.lean`, and the tests in
+`crates/vlean-circuit/src/tests/nat_guard_review.rs` show K admitting them.
+
+- *The fixed search.* K's derivation need not follow the kernel's choices. These include the
+  side that the reducibility hints unfold first (hints are not hashed), the arguments of two
+  applications of one definition that lazy delta compares and then abandons, a structure eta or
+  unit-like test that fails, the type comparison inside `is_def_eq_proof_irrel`, and the
+  reductions that `infer_type` makes inside a comparison. A guard can fire in a computation K
+  does not contain. Example: `revI`,
+  `f (Nat.pow 2 4294967296) = f (Nat.pow 2 (Nat.succ 4294967295))` with `f := fun _ => 0`,
+  which Lean refuses with `regular` hints and accepts with `abbrev` hints.
+- *K-like recursors.* `to_cnstr_when_K` compares the major premise's type with the type of the
+  constructor application before it puts the major in `whnf`. K certifies neither that
+  comparison nor its failure, so `stuck-rec-opaque` claims `Stuck` for a K-like recursor whose
+  major is stuck. Example: `ordEqRecBig`,
+  `∀ h : Nat.pow 2 4294967296 = 0, Eq.rec 0 h = Eq.rec (0 + 0) h`; the kernel evaluates the
+  power when it compares `0` with it.
+- *Theorem unfolding.* K never unfolds a theorem (DESIGN §5.5), but the kernel's `whnf` does.
+  `stuck-rec-opaque` claims `Stuck` for a recursor whose major premise reduces to a theorem
+  application. Example: `ordThmMajor`, `Eq.rec 1 (T y h) = Eq.rec (0 + 1) (T y h)` for a theorem
+  `T` whose body is a recursor application on `Nat.pow 2 4294967296`.
+- *Sorts.* `stuck-rec-one` and the proof case of `defeq-red-ev` read the sort from K's own
+  `Infer`, which is the kernel's inferred type up to definitional equality only. Where the two
+  sort expressions differ syntactically, the kernel's `Prop` test can differ from K's.
 
 ## 8. Definitional equality
 
@@ -1695,6 +1873,17 @@ defeq-irrel    Infer(a, P) @<r     Infer(P, S) @<r     Red(S, sort l) @<r (opt.)
 
 `defeq-const` requires the same slot. There is no transitivity rule (section 8.7, decision 16);
 equalities chain only through `defeq-red` and `defeq-symm`.
+
+**Modes and the kernel's order.** In this section a `DefEq(a, b)` premise or conclusion of a rule
+row stands for `DefEq(a, b, strict)` with the row's Boolean field `strict`. The row provides its
+conclusion in mode 0, and also in mode 1 when `strict = 1` (section 7.4). Except in
+`eta-fields-snoc`, which asks for mode 1, a `DefEq` premise of this section asks for the row's
+own mode. The rules also require what the kernel's `is_def_eq_core` has computed before it
+compares (section 7.4). `defeq-app` requires `Shape(a)` and `Shape(b)`. `defeq-red` requires
+`Shape(b)` when it omits `DefEq(a', b)`. `defeq-irrel` and `defeq-proj` require `Normal(a, 1)` and
+`Normal(b, 1)` as their last premises. `defeq-eta` requires `Normal(f, 2)`, and `defeq-struct` and
+`defeq-unit` require `Normal(a, 2)` and `Normal(b, 2)`. `defeq-app-ev`, `defeq-red-ev` and
+`defeq-delta-nat` (section 7.4) carry evaluation evidence instead.
 
 **Conditional premises.** All are about sub-terms or reducts of the subjects, or types of them:
 `defeq-lam` opens both bodies with one fresh `z` whose type `A` is a type if `a` is well-typed;
@@ -3112,20 +3301,20 @@ rule of the theory and vlean needs none.
 | `infer_constant`: unsafe or partial constants in safe declarations | not needed: such constants have no address (section 5.5) |
 | `check_level`, undeclared universe parameters | `lpb <= u` at admission |
 | `ensure_sort_core`, `ensure_pi_core` | optional `Red` premises to `sort` and `pi` |
-| `is_prop` | the `zero` attribute (`normalizes_to_zero`) of `l` after `Red` to `sort l` |
+| `is_prop` | the `zero` attribute (`normalizes_to_zero`) of `l` after `Red` to `sort l`; the level node `zero` in `stuck-rec-one` and `defeq-red-ev`, section 7.4 |
 | `whnf_core`: beta, `let` | `red-beta`, `red-zeta` |
 | `whnf_fvar`: let-bound free variables | not needed: `let` substitutes its value (decision 17) |
 | `unfold_definition`, `is_delta` | `red-delta`; theorems are not unfolded (divergence, section 5.5); pinned primitives only by `red-delta-nat-*`, section 7.4 |
-| `is_def_eq_core`: `quick_is_def_eq`, caches, `lazy_delta_reduction` order, hints | search |
+| `is_def_eq_core`: `quick_is_def_eq`, caches, `lazy_delta_reduction` order, hints | search; `whnf_core` before every comparison by `Shape` and `Normal`, section 7.4 |
 | `is_def_eq_binding` | `defeq-lam`, `defeq-pi` |
-| `is_def_eq_app`, `is_def_eq_args` | `defeq-app` (one argument per step), `defeq-app-nat` for primitive applications, section 7.4 |
+| `is_def_eq_app`, `is_def_eq_args` | `defeq-app` (one argument per step), `defeq-app-ev` with `NatSafe` and `Normal` evidence, section 7.4 |
 | constants with equal levels; sorts | `defeq-const`, `defeq-sort` |
 | `is_def_eq_proof_irrel` | `defeq-irrel` |
 | `try_eta_expansion` | `defeq-eta` |
-| `Bool.true` eager check | search (`defeq-red` covers it) |
+| `Bool.true` eager check | search (`defeq-red` and `defeq-red-ev` cover it) |
 | failure caches, success cache (union-find) | search; the union-find's transitivity is not available (open question 4) |
 | `infer_proj`, `reduce_proj`, `lazy_delta_proj_reduction`, `try_unfold_proj_app` | `check-proj`, `infer-proj`, `red-proj`, `defeq-proj` |
-| `reduce_recursor` (`inductive_reduce_rec`, `to_cnstr_when_K`, `to_cnstr_when_structure`) | `red-iota`, `red-iota-k`, `red-iota-eta`, section 7.2 |
+| `reduce_recursor` (`inductive_reduce_rec`, `to_cnstr_when_K`, `to_cnstr_when_structure`) | `red-iota`, `red-iota-k`, `red-iota-eta`, section 7.2; `Stuck` of recursor and quotient applications, section 7.4 |
 | `try_eta_struct`, `is_def_eq_unit_like` | `defeq-struct`, `defeq-unit`, section 8 |
 | `infer_lit` | `check-nat`, `check-string`, `infer-nat`, `infer-string`, section 6.1 |
 | `is_def_eq_offset`, `nat_lit_to_constructor` | `red-nat-zero`, `red-nat-succ`, section 7.1 |
@@ -3134,7 +3323,8 @@ rule of the theory and vlean needs none.
 | `reduce_nat` for unary `Nat.succ` | `red-nat-succ-lit`, section 7.1 |
 | `reduce_bin_nat_pred` for `Nat.beq` | `red-nat-beq-{true,less,greater}`, section 7.1 |
 | `reduce_bin_nat_op`, `reduce_pow`, and shifts | sub, mul, div, mod, gcd, pow, land, lor, xor, shiftLeft and shiftRight rules, section 7.1 |
-| `reduce_nat` returning no result; `reduce_nat` before delta in `whnf` and `lazy_delta_reduction` | `Stuck`, `red-delta-nat-*`, `NatSafe`, `defeq-red-nat`, `defeq-app-nat`, `red-iota-succ`, section 7.4 |
+| `reduce_nat` returning no result; `reduce_nat` before delta in `whnf` and `lazy_delta_reduction` | `Stuck`, `red-delta-nat-*`, `NatSafe`, `defeq-red-ev`, `defeq-app-ev`, `defeq-delta-nat`, `red-iota-succ`, section 7.4 |
+| `m_eager_reduce` around `infer_app`'s comparison for `eagerReduce _ _` | the `DefEq` mode: `check-app` (mode 1), `check-app-open` (mode 0), section 7.4 |
 | `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
