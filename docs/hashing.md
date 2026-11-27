@@ -227,7 +227,7 @@ the corresponding opening, including the weakest permitted import binding.
 | 80 | Address constrained by set order, or absent if empty. |
 | 81, 82 | Address and core respectively. L opens the complete core at each export leaf. |
 | 83, 85 | Left child, arbitrary at an accumulator node, or authenticated by the K export-tree lookup. |
-| 87 | Verified import core, or ZERO for no imports. |
+| 87 | Verified import core, absent for no imports. |
 | 27 | Checked open digest of the very fvar row’s carried type. |
 | 57 | Checked fact digest. |
 | 73 | Absent. |

@@ -497,7 +497,8 @@ head reduction (see `FamilyHyps`, section 9.3).
 #### Streamed hash openings
 
 These rules open object hashes (`docs/hashing.md` section 2) by streaming the payload from the
-complete header:
+complete header. Here and below H(k, f…) with a numeric tag k is the state S_0 after the header
+with tag k and fields f is absorbed from ZERO:
 
 | Rule or cooperating rule rows | Hash premise |
 |---|---|

@@ -3800,10 +3800,11 @@ interpreted declaration-only assumption tree.
     collision or a history that returns to the fixed state. The generic work
     scales in the ideal-permutation model are about 2^123.6 for two free
     openings and 2^247.3/T to hit any of T fixed target states, including
-    intermediate states across the authenticated objects. The proof presets
-    target at least 100 bits of estimated soundness. The concrete hash
-    security and the binding assumptions of section 7.4 are distinct from
-    that estimate. A recursor import can keep its type opaque when the kernel
+    intermediate states across the authenticated objects. Both exceed the 100
+    bits of estimated soundness the proof presets target, for any T below
+    2^147. They are ideal-model figures; the round numbers of the permutation
+    were chosen for 128-bit security, and binding remains the assumption of
+    section 7.4. A recursor import can keep its type opaque when the kernel
     only consumes its metadata and rules.
 12. **Open points of the accumulator of section 7.**
     - The drafting choices of row 73 and of the circuit-layout, test, planning and publication
