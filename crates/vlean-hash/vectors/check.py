@@ -23,12 +23,14 @@ def permutation(s):
         s = external([pow(x+c,7,P) for x,c in zip(s,FINAL[16*r:16*r+16])])
     return s
 
-def compress(a,b): return permutation(list(a)+list(b))[:8]
+def compress(a,b):
+    raw=permutation(list(a)+list(b))
+    return [(x+y)%P for x,y in zip(raw,a)]
 def obj(tag,small=(),payload=()):
     assert len(small)<=7 and all(0<=x<2**30 for x in small)
     h=[tag]+list(map(int,small))+[0]*(7-len(small))
-    state=h
-    for block in payload or [[0]*8]:
+    state=compress([0]*8,h)
+    for block in payload:
         state=compress(state,block)
     return state
 def digits(n):
@@ -74,7 +76,7 @@ def name(parts):
     d=obj(32)
     for x in parts: d=packed(33,list(map(ord,x)),[d]) if isinstance(x,str) else packed(34,digits(x['num']),[d])
     return d
-def node(left,right): return compress(compress([83]+[0]*7,left),right)
+def node(left,right): return obj(83,payload=[left,right])
 def tree(xs,export):
     if not xs:return obj(86 if export else 84)
     if len(xs)==1:return xs[0]

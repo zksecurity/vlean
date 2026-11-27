@@ -79,6 +79,42 @@
       "name": "compress_iota"
     },
     {
+      "a": [
+        2013265920,
+        2013265919,
+        2013265918,
+        2013265917,
+        2013265916,
+        2013265915,
+        2013265914,
+        2013265913
+      ],
+      "b": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "expect": {
+        "digest": [
+          2000960848,
+          135421825,
+          1796482643,
+          1951755501,
+          652425269,
+          798497309,
+          25233664,
+          512983789
+        ]
+      },
+      "kind": "compress",
+      "name": "compress_wrap"
+    },
+    {
       "expect": {
         "digest": [
           1559650617,
@@ -4448,5 +4484,5 @@
       }
     }
   ],
-  "format": "vlean-hash test vectors v4; see docs/hashing.md and crates/vlean-hash/vectors/README.md"
+  "format": "vlean-hash test vectors v5; see docs/hashing.md and crates/vlean-hash/vectors/README.md"
 }

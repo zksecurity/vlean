@@ -19,6 +19,8 @@ PROP = sort(Z); TYPE = sort(succ(Z))
 
 case("permutation_iota", "permutation", input=list(range(16)))
 case("compress_iota", "compress", a=list(range(1, 9)), b=list(range(9, 17)))
+# Limbs near p check that feed-forward adds in the field.
+case("compress_wrap", "compress", a=[2013265920 - i for i in range(8)], b=list(range(8)))
 
 # levels
 case("level_zero", "level", level=Z)
@@ -160,6 +162,6 @@ for code,left,right in [(1,PROP,TYPE),(2,y,x),(3,app(lam(x,bvar(0)),y),y),
                         (4,app(y,y),app(y,z)),(5,param(0),succ(param(0)))]:
     case(f"judgment_boundary_{code}", "judgment", code=code, left=left, right=right,
          kl=2 if code==5 else 0, kr=3 if code==5 else 0)
-json.dump({"format": "vlean-hash test vectors v4; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
+json.dump({"format": "vlean-hash test vectors v5; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
            "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
 print(len(C), "cases")

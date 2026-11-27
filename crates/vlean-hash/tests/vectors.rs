@@ -336,7 +336,7 @@ fn vectors() {
     let mut file: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
         file["format"].as_str().unwrap().split(';').next(),
-        Some("vlean-hash test vectors v4")
+        Some("vlean-hash test vectors v5")
     );
     let bless = std::env::var("VLEAN_BLESS").is_ok();
     let mut ctx = Ctx {
