@@ -1,5 +1,16 @@
 use super::*;
 
+/// An operand of a primitive: `argument` reduces to `reduced`, which is `literal` or
+/// the `Nat.zero` that `literal` reduces to.
+struct Operand {
+    argument: E,
+    literal: E,
+    digits: u32,
+    reduced: E,
+    argument_rank: Option<u64>,
+    literal_rank: Option<u64>,
+}
+
 impl Recording {
     pub(super) fn expand_nat_literal(
         &mut self,
@@ -43,10 +54,12 @@ impl Recording {
         Ok((out, Some(self.push(tc, rule, &fields, &[(0, rank)], true)?)))
     }
 
-    fn literal_operand(tc: &mut TypeChecker<'_>, argument: E) -> R<(E, u32)> {
+    /// The kernel's `reduce_nat` operand: `whnf(argument)` is a literal or `Nat.zero`.
+    /// The argument reduces to that term, and so does the literal of its value.
+    fn literal_operand(&mut self, tc: &mut TypeChecker<'_>, argument: E) -> R<Operand> {
         let reduced = tc.whnf(argument)?;
-        let lit = match tc.env.store.node(reduced) {
-            ExprNode::NatLit(i) => return Ok((reduced, i)),
+        let literal = match tc.env.store.node(reduced) {
+            ExprNode::NatLit(_) => reduced,
             ExprNode::Const(c, us)
                 if Some(c) == tc.env.prims.nat_zero && tc.env.store.llist(us).is_empty() =>
             {
@@ -54,36 +67,55 @@ impl Recording {
             }
             _ => return Self::unsupported("natural operation needs literal operands"),
         };
-        let ExprNode::NatLit(i) = tc.env.store.node(lit) else {
+        let ExprNode::NatLit(digits) = tc.env.store.node(literal) else {
             unreachable!()
         };
-        Ok((lit, i))
+        let argument_rank = self.reduce_operand(tc, argument, reduced)?;
+        let literal_rank = if literal == reduced {
+            None
+        } else {
+            let (zero, rank) = self.expand_nat_literal(tc, literal)?;
+            if zero != reduced {
+                return Self::unsupported("zero literal does not expand to the operand");
+            }
+            rank
+        };
+        Ok(Operand {
+            argument,
+            literal,
+            digits,
+            reduced,
+            argument_rank,
+            literal_rank,
+        })
     }
 
-    fn literal_equality(
+    /// Premises `Red(argument, reduced)` at `index` and `Red(literal, reduced)` at
+    /// `literal_index`, and the operand's reduct field.
+    fn operand_premises(
         &mut self,
-        tc: &mut TypeChecker<'_>,
-        arg: E,
-        literal: E,
+        operand: &Operand,
+        field: &'static str,
         index: usize,
+        literal_index: usize,
+        fields: &mut Vec<(&'static str, u64)>,
         premises: &mut Vec<(usize, u64)>,
     ) -> R<()> {
-        if arg != literal {
-            let key = self.key(
-                "natural-literal-equality",
-                &[],
-                vec![arg as u64, literal as u64],
-            );
-            let rank = if let Some(&rank) = self.memo.get(&key) {
-                rank
-            } else {
-                let rank = self.defeq(tc, arg, literal)?;
-                self.memo_insert(key, rank);
-                rank
-            };
-            premises.push((index, rank));
-        }
-        Ok(())
+        fields.push((field, operand.reduced as u64));
+        self.optional_red(
+            operand.argument,
+            operand.reduced,
+            operand.argument_rank,
+            index,
+            premises,
+        )?;
+        self.optional_red(
+            operand.literal,
+            operand.reduced,
+            operand.literal_rank,
+            literal_index,
+            premises,
+        )
     }
 
     pub(super) fn reduce_nat_value(
@@ -112,7 +144,8 @@ impl Recording {
             return Ok(None);
         }
         self.alternative(|r| {
-            let (pred, _) = Self::literal_operand(tc, a)?;
+            let operand = r.literal_operand(tc, a)?;
+            let pred = operand.literal;
             let out = tc.whnf(e)?;
             let one = tc.env.store.nat_lit(1u32.into());
             let literals = [pred, one, out].map(|lit| match tc.env.store.node(lit) {
@@ -125,7 +158,7 @@ impl Recording {
                 .env
                 .get(c)
                 .ok_or_else(|| KernelError::not_applicable("missing Nat.succ"))?;
-            let fields = [
+            let mut fields = vec![
                 ("e", e as u64),
                 ("e_prime", out as u64),
                 ("a", a as u64),
@@ -136,7 +169,7 @@ impl Recording {
                 ("t", info.ty as u64),
             ];
             let mut premises = vec![(0, r.constant_fact_rank(info)?)];
-            r.literal_equality(tc, a, pred, 1, &mut premises)?;
+            r.operand_premises(&operand, "a_whnf", 1, 2, &mut fields, &mut premises)?;
             Ok((
                 out,
                 r.push(tc, "red-nat-succ-lit", &fields, &premises, true)?,
@@ -168,8 +201,10 @@ impl Recording {
         ) = operation
         {
             return self.alternative(|r| {
-                let (left, m) = Self::literal_operand(tc, a)?;
-                let (right, n) = Self::literal_operand(tc, b)?;
+                let left_operand = r.literal_operand(tc, a)?;
+                let right_operand = r.literal_operand(tc, b)?;
+                let (left, m) = (left_operand.literal, left_operand.digits);
+                let (right, n) = (right_operand.literal, right_operand.digits);
                 let out = tc.whnf(e)?;
                 if !matches!(tc.env.store.node(out), ExprNode::NatLit(_)) {
                     return Self::unsupported("expected literal result");
@@ -313,16 +348,18 @@ impl Recording {
                     ("c", id as u64),
                     ("t", info.ty as u64),
                 ];
-                r.literal_equality(tc, a, left, 0, &mut premises)?;
-                r.literal_equality(tc, b, right, 1, &mut premises)?;
+                r.operand_premises(&left_operand, "a_whnf", 0, 3, &mut fields, &mut premises)?;
+                r.operand_premises(&right_operand, "b_whnf", 1, 4, &mut fields, &mut premises)?;
                 fields.extend(aux);
                 Ok((out, r.push(tc, rule, &fields, &premises, true)?))
             });
         }
         if let Some(name @ ("ble" | "beq" | "sub")) = operation {
             return self.alternative(|r| {
-                let (left, m) = Self::literal_operand(tc, a)?;
-                let (right, n) = Self::literal_operand(tc, b)?;
+                let left_operand = r.literal_operand(tc, a)?;
+                let right_operand = r.literal_operand(tc, b)?;
+                let (left, m) = (left_operand.literal, left_operand.digits);
+                let (right, n) = (right_operand.literal, right_operand.digits);
                 let x = &tc.env.store.nats[m as usize];
                 let y = &tc.env.store.nats[n as usize];
                 let order = x.cmp(y);
@@ -394,8 +431,23 @@ impl Recording {
                     }
                 }
                 fields.push(("e_prime", out as u64));
-                r.literal_equality(tc, a, left, 0, &mut premises)?;
-                r.literal_equality(tc, b, right, 1, &mut premises)?;
+                let first = if name == "sub" { 3 } else { 4 };
+                r.operand_premises(
+                    &left_operand,
+                    "a_whnf",
+                    0,
+                    first,
+                    &mut fields,
+                    &mut premises,
+                )?;
+                r.operand_premises(
+                    &right_operand,
+                    "b_whnf",
+                    1,
+                    first + 1,
+                    &mut fields,
+                    &mut premises,
+                )?;
                 Ok((out, r.push(tc, rule, &fields, &premises, true)?))
             });
         }
@@ -403,13 +455,10 @@ impl Recording {
             return Ok(None);
         }
         self.alternative(|r| {
-            let (left, left_red) = r.reduce_addend(tc, a)?;
-            let (right, right_red) = r.reduce_addend(tc, b)?;
-            let (ExprNode::NatLit(m), ExprNode::NatLit(n)) =
-                (tc.env.store.node(left), tc.env.store.node(right))
-            else {
-                return Self::unsupported("Nat.add operands are not literals");
-            };
+            let left_operand = r.literal_operand(tc, a)?;
+            let right_operand = r.literal_operand(tc, b)?;
+            let (left, m) = (left_operand.literal, left_operand.digits);
+            let (right, n) = (right_operand.literal, right_operand.digits);
             let value = &tc.env.store.nats[m as usize] + &tc.env.store.nats[n as usize];
             tc.check_nat_size(&value)?;
             let sum = tc.env.store.nat_lit(value);
@@ -422,51 +471,43 @@ impl Recording {
                 .get(id)
                 .ok_or_else(|| KernelError::not_applicable("Nat.add is not available"))?;
             let mut premises = vec![(2, r.constant_fact_rank(info)?)];
-            r.optional_red(a, left, left_red, 0, &mut premises)?;
-            r.optional_red(b, right, right_red, 1, &mut premises)?;
-            let rank = r.push(
-                tc,
-                "red-nat-add",
-                &[
-                    ("e", e as u64),
-                    ("e_prime", sum as u64),
-                    ("f", f as u64),
-                    ("op", op as u64),
-                    ("c", id as u64),
-                    ("t", info.ty as u64),
-                    ("a", a as u64),
-                    ("b", b as u64),
-                    ("A", left as u64),
-                    ("B", right as u64),
-                ],
-                &premises,
-                true,
-            )?;
+            let mut fields = vec![
+                ("e", e as u64),
+                ("e_prime", sum as u64),
+                ("f", f as u64),
+                ("op", op as u64),
+                ("c", id as u64),
+                ("t", info.ty as u64),
+                ("a", a as u64),
+                ("b", b as u64),
+                ("A", left as u64),
+                ("B", right as u64),
+            ];
+            r.operand_premises(&left_operand, "a_whnf", 0, 3, &mut fields, &mut premises)?;
+            r.operand_premises(&right_operand, "b_whnf", 1, 4, &mut fields, &mut premises)?;
+            let rank = r.push(tc, "red-nat-add", &fields, &premises, true)?;
             Ok((sum, rank))
         })
     }
 
-    fn reduce_addend(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+    fn reduce_operand(&mut self, tc: &mut TypeChecker<'_>, e: E, reduced: E) -> R<Option<u64>> {
         // The oracle supplies a cache key. Only a recorded reduction to that
-        // exact literal supplies a rank, including after a speculative rollback.
-        let literal = tc.whnf(e)?;
-        if !matches!(tc.env.store.node(literal), ExprNode::NatLit(_)) {
-            return Self::unsupported("Nat.add operand does not normalize to a literal");
+        // exact term supplies a rank, including after a speculative rollback.
+        if reduced == e {
+            return Ok(None);
         }
-        if literal == e {
-            return Ok((literal, None));
-        }
-        let key = self.key("nat-addend", &[], vec![u64::from(e), u64::from(literal)]);
+        let key = self.key("nat-operand", &[], vec![u64::from(e), u64::from(reduced)]);
         if let Some(&rank) = self.memo.get(&key) {
-            return Ok((literal, Some(rank)));
+            return Ok(Some(rank));
         }
         let (out, rank) = self.reduce(tc, e, true)?;
-        if out == literal {
-            if let Some(rank) = rank {
-                self.memo_insert(key, rank);
-            }
+        if out != reduced {
+            return Self::unsupported("natural operand reduction disagrees with the kernel port");
         }
-        Ok((out, rank))
+        if let Some(rank) = rank {
+            self.memo_insert(key, rank);
+        }
+        Ok(rank)
     }
 
     pub(super) fn record_nat_sum(&mut self, tc: &TypeChecker<'_>, ids: [E; 3]) -> R<()> {

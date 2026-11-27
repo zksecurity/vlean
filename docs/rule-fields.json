@@ -2207,23 +2207,25 @@
         "c": "slot",
         "gap": "expression",
         "result_slot": "slot",
-        "result_type": "expression"
+        "result_type": "expression",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
@@ -2233,6 +2235,20 @@
         {
           "fact": "ConstType(result_slot)=(0,result_type)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2251,23 +2267,25 @@
         "c": "slot",
         "gap": "expression",
         "result_slot": "slot",
-        "result_type": "expression"
+        "result_type": "expression",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
@@ -2277,6 +2295,20 @@
         {
           "fact": "ConstType(result_slot)=(0,result_type)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2290,7 +2322,8 @@
         "pred": "expression",
         "a": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -2300,10 +2333,17 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(a,pred)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "pred"
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(pred,a_whnf)",
+          "optional_equal": [
+            "pred",
+            "a_whnf"
           ]
         }
       ]
@@ -2322,23 +2362,25 @@
         "t": "expression",
         "result_type": "expression",
         "c": "slot",
-        "result_slot": "slot"
+        "result_slot": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
@@ -2348,6 +2390,20 @@
         {
           "fact": "ConstType(result_slot)=(0,result_type)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2366,23 +2422,25 @@
         "gap": "expression",
         "result_type": "expression",
         "c": "slot",
-        "result_slot": "slot"
+        "result_slot": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
@@ -2392,6 +2450,20 @@
         {
           "fact": "ConstType(result_slot)=(0,result_type)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2410,23 +2482,25 @@
         "gap": "expression",
         "result_type": "expression",
         "c": "slot",
-        "result_slot": "slot"
+        "result_slot": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
@@ -2436,6 +2510,20 @@
         {
           "fact": "ConstType(result_slot)=(0,result_type)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2451,28 +2539,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2489,28 +2593,44 @@
         "B": "expression",
         "t": "expression",
         "gap": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2622,28 +2742,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2663,28 +2799,44 @@
         "rem": "expression",
         "product": "expression",
         "gap": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2700,28 +2852,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2741,28 +2909,44 @@
         "rem": "expression",
         "product": "expression",
         "gap": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2778,28 +2962,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2821,28 +3021,44 @@
         "v": "expression",
         "ua": "expression",
         "vb": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2864,28 +3080,44 @@
         "v": "expression",
         "ua": "expression",
         "vb": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2901,28 +3133,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2938,28 +3186,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -2975,28 +3239,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -3043,28 +3323,44 @@
         "c": "slot",
         "lo": "natural",
         "hi": "natural",
-        "da": "natural"
+        "da": "natural",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -3083,28 +3379,44 @@
         "c": "slot",
         "lo": "natural",
         "hi": "natural",
-        "words": "natural"
+        "words": "natural",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -3169,28 +3481,44 @@
         "q": "natural",
         "s": "natural",
         "carry": "natural",
-        "words": "natural"
+        "words": "natural",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -3211,28 +3539,44 @@
         "hi": "natural",
         "q": "natural",
         "s": "natural",
-        "carry": "natural"
+        "carry": "natural",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -3248,28 +3592,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -3288,28 +3648,44 @@
         "c": "slot",
         "lo": "natural",
         "hi": "natural",
-        "carry": "natural"
+        "carry": "natural",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "DefEq(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "DefEq(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },
@@ -3378,28 +3754,44 @@
         "A": "expression",
         "B": "expression",
         "t": "expression",
-        "c": "slot"
+        "c": "slot",
+        "a_whnf": "expression",
+        "b_whnf": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
       "premises": [
         {
-          "fact": "Red(a,A)",
+          "fact": "Red(a,a_whnf)",
           "optional_equal": [
             "a",
-            "A"
+            "a_whnf"
           ]
         },
         {
-          "fact": "Red(b,B)",
+          "fact": "Red(b,b_whnf)",
           "optional_equal": [
             "b",
-            "B"
+            "b_whnf"
           ]
         },
         {
           "fact": "ConstType(c)=(0,t)",
           "optional_equal": null
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(B,b_whnf)",
+          "optional_equal": [
+            "B",
+            "b_whnf"
+          ]
         }
       ]
     },

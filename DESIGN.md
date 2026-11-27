@@ -1031,7 +1031,7 @@ cached flags the C++ kernel uses for the same purpose.
 |---|---|
 | `Check(e, T)` | e is well-typed and has type T |
 | `Infer(e, T)` | if e is well-typed, T is its type. Arguments are not re-checked. Mirrors the kernel's infer-only mode. |
-| `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. Head reduction and pinned primitive computation produce this judgment. A primitive rule may certify its operands by definitional equality, as for `Nat.ble`. |
+| `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. Head reduction and pinned primitive computation produce this judgment. A primitive rule reduces each operand to its literal or `Nat.zero`, as the kernel's `whnf` does. |
 | `DefEq(a, b)` | if a and b are well-typed, they are definitionally equal |
 | `LvlLeq(u, v)` | u is at most v under every assignment of universe parameters |
 
@@ -3549,11 +3549,12 @@ these bases. The general `red-nat-shift-left` rule also charges its shift budget
 `red-nat-shift-left-zero` covers zero at every shift count. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
 exactly `max(len(pred), 1, len(result))` steps, where the kernel computes the successor directly.
 
-**Argued.** The operand premises use identical expression identifiers or a lower-rank `DefEq`
-proof to identify the operand with its literal, where the kernel calls `whnf` on each operand.
-Congruence of definitional equality permits substitution of each certified equal literal in the
-primitive application, so the arithmetic relation on those literals gives a definitionally
-equal result for the original application. Rule rows for products grow as O(mn+1) for m by n
+**Argued.** Each operand reduces, by lower-rank `Red` premises, to a term that its literal also
+reduces to: the literal itself, `Nat.zero` or the successor of the preceding literal. This is
+the kernel's `whnf` of the operand followed by its literal-or-`Nat.zero` test. Congruence of
+definitional equality permits substitution of each literal in the primitive application, so the
+arithmetic relation on those literals gives a definitionally equal result for the original
+application. Rule rows for products grow as O(mn+1) for m by n
 digits; open question 6 remains open for large products
 (`docs/reports/nat-accelerations.json`).
 

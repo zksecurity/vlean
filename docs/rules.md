@@ -1168,7 +1168,7 @@ red-nat-ble-{true,false}
                e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.ble
                e' = const(result_slot, lnil)    Address(result_slot) = pinned Bool.{true,false}
                ConstType(c) = (0, t) @<r    ConstType(result_slot) = (0, result_type) @<r
-               a ≟ A    b ≟ B   (optional DefEq premises)    A, B, gap are valid natural literals
+               operands a ↠ A, b ↠ B (below)    A, B, gap are valid natural literals
                true:  NatAdd(A, gap, B, max(len(A), len(gap), len(B)), 0)
                false: NatAdd(B, gap, A, max(len(A), len(gap), len(B)), 0)    len(gap) > 0
                ==> Red(e, e') @r
@@ -1190,7 +1190,7 @@ red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater
 
 red-nat-sub, red-nat-sub-trunc
                e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.sub
-               ConstType(c) = (0,t) @<r    optional DefEq(a,A), DefEq(b,B) @<r
+               ConstType(c) = (0,t) @<r    operands a ↠ A, b ↠ B
                W(e') ≤ 2^24    ordinary: B + e' = A    truncated: A + gap = B, gap > 0, e' = nat([])
 
 Every sum in these rules uses NatAdd over all three literal lengths, with zero
@@ -1202,27 +1202,36 @@ equality result. Identical canonical operands give the true equality result.
 red-nat-succ-lit
                e = app head a    head = const(c, lnil)
                Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
-               optional DefEq(a, pred) @<r    one = nat([1])
+               Red(a, a_whnf) @<r (optional) [1]    Red(pred, a_whnf) @<r (optional) [2]    one = nat([1])
                pred and e' are canonical natural literals    W(e') ≤ 2^24
                NatAdd(pred, one, e', max(len(pred), 1, len(e')), 0)
                ==> Red(e, e') @r
 
 red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
                Address(c) = the pinned address of Nat.add    ConstType(c) = (0, t) @<r   [2]
-               Red(a, A) @<r (optional) [0]    Red(b, B) @<r (optional) [1]
+               operands a ↠ A [0, 3], b ↠ B [1, 4]
                kind(A) = kind(B) = kind(e') = nat    W(e') ≤ 2^24    n = max(len(A), len(B), len(e'))
                NatAdd(A, B, e', n, 0)                                          ==>  Red(e, e') @r
 ```
 
+An operand `a ↠ A` of a binary rule is the pair of optional premises `Red(a, a_whnf)` and
+`Red(A, a_whnf)` (likewise `b`, `B` with `b_whnf`), where A is a canonical literal. The premise
+indices are 0 and 1 for the two `Red(a, ·)` premises and, after the constant premises, 3 and 4
+(4 and 5 for the Boolean results). From a literal the only reduction steps are `red-nat-zero`
+and `red-nat-succ`, so `a_whnf` is A, the constant `Nat.zero` (A = 0), or `Nat.succ` applied to
+the literal A − 1 with W(A) ≤ 2^24. In each case the kernel's `whnf(a)` is A or `Nat.zero`, which
+`reduce_nat` reads as the value of A: it evaluates `Nat.succ` of a literal within the numeral
+bound. An operand is never related to its literal by an arbitrary equality.
+
 `NatAdd` is structural. The chain starts and ends
 with carry zero and covers every digit of the operands and the result, so `e'` is the literal of
 `A + B`. This is the kernel's `reduce_bin_nat_op` for `Nat.add` after `whnf` of both
-arguments; `Red(a, A)` and `Red(b, B)` give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
+arguments; the operand premises give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
 for the literal values by the pinned `Nat.add`'s definition (the address authenticates it).
 
 For every binary primitive below, the semantic premise is its closed-literal
 equation in the pinned kernel's `reduce_nat` implementation. Its address
-fixes the declaration and the operand equalities transport that equation to
+fixes the declaration and the operand reductions transport that equation to
 the application by congruence. Division and modulus use the kernel's
 Euclidean operations, including their zero-divisor cases. This argument
 uses the pinned primitive semantics directly. The unary branch accelerates
@@ -1258,7 +1267,7 @@ The complete carry chain in `red-nat-succ-lit` uniquely determines the literal r
 
 For `Nat.ble` the chain proves either `A + gap = B` or `B + gap = A` with a positive gap.
 These are the true and false cases of the pinned Boolean comparison on naturals.
-The ranked equality premises transport the result to the actual arguments.
+The ranked operand reductions transport the result to the actual arguments.
 
 #### Schoolbook multiplication
 
@@ -3186,47 +3195,47 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `proj-cursor-proof` | E: `A, S, arg, body, cursor, init, sort, t, x`; L: `l`; EA: `args, one, p`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | 0: `ProjCursor(c,x,np,prop,t,p,init)`; 1: `Infer(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `proj-result-data` | E: `S, T, cursor, family, sort, t, x`; L: `l`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,0,t,args,cursor)` |
 | `proj-result-proof` | E: `S, S_field, T, cursor, family, sort, sort_field, t, x`; L: `l, l_field`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,1,t,args,cursor)`; 3: `Infer(T,S_field)`; 4: `Red(S_field,sort_field)` ? (`S_field=sort_field`) |
-| `red-nat-ble-true` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-ble-false` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
+| `red-nat-ble-true` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-ble-false` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `red-nat-zero` | E: `e, e_prime, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-succ` | E: `e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
-| `red-nat-succ-lit` | E: `a, e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)`; 1: `DefEq(a,pred)` ? (`a=pred`) |
-| `red-nat-beq-true` | E: `A, B, a, b, e, e_prime, f, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-beq-less` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-beq-greater` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-sub` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-sub-trunc` | E: `A, B, a, b, e, e_prime, f, gap, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-succ-lit` | E: `a, e, e_prime, head, one, pred, t, a_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)`; 1: `Red(a,a_whnf)` ? (`a=a_whnf`); 2: `Red(pred,a_whnf)` ? (`pred=a_whnf`) |
+| `red-nat-beq-true` | E: `A, B, a, b, e, e_prime, f, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-beq-less` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-beq-greater` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-sub` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-sub-trunc` | E: `A, B, a, b, e, e_prime, f, gap, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-product-start` | E: `a, b, v`; N: `i` | `NatProductPrefix(a,b,i,v)` | — |
 | `nat-product-step` | E: `a, b, u, v`; N: `da, i` | `NatProductPrefix(a,b,i,v)` | — |
 | `nat-product-inner-start` | E: `b, u, v`; N: `da` | `NatProductInner(b,u,v,da,0,0)` | — |
 | `nat-product-inner-step` | E: `b, u, v`; N: `ah, al, bh, bl, bridge, carry, cross_hi, cross_lo, da, db, du, dv, j, next` | `NatProductInner(b,u,v,da,j+1,next)` | — |
 | `nat-product-complete` | E: `a, b, v`; N: `swap` | `NatProduct(a,b,v)` | — |
 | `nat-product-small` | E: `a, b, v`; N: `ah, al, bh, bl, bridge, cross_hi, cross_lo, da, db, dv` | `NatProduct(a,b,v)` | — |
-| `red-nat-mul` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-div` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-div-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-mod` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-mod-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-gcd-left` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-gcd-right` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-land` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-lor` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-xor` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-mul` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-div` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-div-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-mod` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-mod-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-gcd-left` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-gcd-right` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-land` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-lor` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-xor` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-logic-nil` | E: `a, b, v`; N: `kind` | `NatLogic(a,b,v,kind,0)` | — |
 | `nat-logic-step` | E: `a, b, v`; N: `da, db, dv, i, kind` | `NatLogic(a,b,v,kind,i+1)` | — |
-| `red-nat-pow-base` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `da, hi, lo` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-pow` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `hi, lo, words` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-pow-base` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `da, hi, lo` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-pow` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `hi, lo, words` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-power-zero` | E: `a, v` | `NatPower(a,0,0,v)` | — |
 | `nat-power-odd` | E: `a, sq, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
 | `nat-power-even` | E: `a, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
-| `red-nat-shift-left` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo, q, s, words` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-shift-right` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo, q, s` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-shift-left-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-shift-right-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-shift-left` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `carry, hi, lo, q, s, words` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-shift-right` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `carry, hi, lo, q, s` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-shift-left-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-shift-right-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `carry, hi, lo` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-shift-nil` | E: `a, v`; N: `dir, q, s` | `NatShift(a,v,q,s,dir,0)` | — |
 | `nat-shift-left` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,0,i+1)` | — |
 | `nat-shift-right` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,1,i+1)` | — |
-| `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

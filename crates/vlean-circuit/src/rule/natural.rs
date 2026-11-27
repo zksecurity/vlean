@@ -98,8 +98,9 @@ impl Rule<'_> {
         let head = if successor {
             let [head, pred, one] = ["head", "pred", "one"].map(|name| self.n(name));
             let (app, argument) = if forward {
-                let a = self.n("a");
-                self.optional(1, Bus::DefEq, a.clone(), pred.clone());
+                let [a, reduct] = ["a", "a_whnf"].map(|name| self.n(name));
+                self.optional(1, Bus::Red, a.clone(), reduct.clone());
+                self.optional(2, Bus::Red, pred.clone(), reduct);
                 (e, a)
             } else {
                 (out.clone(), pred.clone())
@@ -166,9 +167,19 @@ impl Rule<'_> {
             std::iter::once(id.clone()).chain(address.map(E::constant)),
         );
         self.premise(2, Bus::ConstType, [id, c(0), ty]);
-        let bus = if add { Bus::Red } else { Bus::DefEq };
-        self.optional(0, bus, a, left.clone());
-        self.optional(1, bus, b, right.clone());
+        // The kernel's `reduce_nat` takes each operand through `whnf` and requires a literal
+        // or `Nat.zero`. Each operand reduces to a term that its literal also reduces to.
+        let boolean = form.starts_with("nat-beq-") || form.starts_with("nat-ble-");
+        let first = if boolean { 4 } else { 3 };
+        for (i, (arg, lit, reduct)) in [(a, &left, "a_whnf"), (b, &right, "b_whnf")]
+            .into_iter()
+            .enumerate()
+        {
+            let reduct = self.n(reduct);
+            self.literal_length(lit.clone());
+            self.optional(i, Bus::Red, arg, reduct.clone());
+            self.optional(first + i, Bus::Red, lit.clone(), reduct);
+        }
         if matches!(form, "nat-div-zero" | "nat-mod-zero") {
             self.literal_length(left.clone());
             let len = self.literal_length(right);

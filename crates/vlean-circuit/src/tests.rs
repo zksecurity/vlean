@@ -3152,8 +3152,9 @@ fn literal_successor_certificate() -> Certificate {
     // Opening the computed literal back to its constructor reuses the same carry chain.
     let mut reverse = forward.clone();
     reverse.rule = "red-nat-succ".into();
-    reverse.fields.remove("a");
-    reverse.fields.remove("premise_1_rank");
+    for field in ["a", "a_whnf", "premise_1_rank", "premise_2_rank"] {
+        reverse.fields.remove(field);
+    }
     reverse
         .fields
         .insert("e".into(), forward.fields["e_prime"].clone());
