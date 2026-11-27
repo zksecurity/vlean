@@ -2103,8 +2103,9 @@ types are formed at `first` (`adm-family-type`). The seal fixes a rank `ready` w
 so those checks see only earlier admissions and the provisional types, as the kernel's
 `check_inductive_types` and `check_constructors` see only the types. Each `adm-family` and
 `family-ctor` row provides `NestedStageSlot(block, s, ready, q)` for its recursor or
-constructor `s`, so constructors and recursors are provisional only strictly between `ready`
-and `q`. Against them, each `adm-family` requires `Check(type(r), rec_S)` `[2]` and each
+constructor `s`, so the provisional facts of constructors and recursors are provided only at
+ranks strictly between `ready` and `q` (later rows may also consume them; they carry the type
+that the publication at `q` checks). Against them, each `adm-family` requires `Check(type(r), rec_S)` `[2]` and each
 `family-ctor` requires the `recursor-rule` of its rule at `q` (section 9.2, generated
 recursor checks). The private family of a nested translation is admitted by the same rows, so
 the checks also cover the recursors of the auxiliary block, which the kernel checks in its
