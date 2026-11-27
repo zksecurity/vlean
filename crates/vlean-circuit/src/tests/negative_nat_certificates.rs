@@ -17,7 +17,7 @@ fn digits_of(v: u64) -> Vec<u32> {
 }
 
 /// The new row gets a fresh id even if the value already exists.
-fn add_nat(cert: &mut Certificate, digits: Vec<u32>) -> u64 {
+pub(super) fn add_nat(cert: &mut Certificate, digits: Vec<u32>) -> u64 {
     let store = &mut cert.stores.expressions;
     let mut row = store
         .rows
@@ -274,7 +274,13 @@ fn equal_values_at_distinct_ids_cannot_compare_less() {
     let e = app.id(store.providers).unwrap();
     store.rows.push(app);
     let mut invalid = less.clone();
-    for (k, id) in [("B", dup), ("gap", gap), ("b", dup), ("e", e)] {
+    for (k, id) in [
+        ("B", dup),
+        ("gap", gap),
+        ("b", dup),
+        ("b_whnf", dup),
+        ("e", e),
+    ] {
         invalid.fields.insert(k.into(), Field::Integer(id));
     }
     invalid.fields.remove("premise_1_rank");

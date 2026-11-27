@@ -188,6 +188,9 @@ pub(crate) enum Bus {
     LNList,
     LDom,
     LDomN,
+    NatOp,
+    Stuck,
+    NatSafe,
 }
 
 impl Bus {

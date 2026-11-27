@@ -522,13 +522,9 @@ impl Recording {
         let inner = if bn != b {
             let mut ps = vec![(0, br.unwrap())];
             self.optional_eq(tc, bn, an, 1, &mut ps)?;
-            let r = self.push(
-                tc,
-                "defeq-red",
-                &[("a", b as u64), ("b", an as u64), ("a_prime", bn as u64)],
-                &ps,
-                true,
-            )?;
+            let mut fields = vec![("a", b as u64), ("b", an as u64), ("a_prime", bn as u64)];
+            let rule = self.reduction_rule(tc, b, an, &mut fields, &mut ps)?;
+            let r = self.push(tc, rule, &fields, &ps, true)?;
             self.push(
                 tc,
                 "defeq-symm",
@@ -546,13 +542,9 @@ impl Recording {
         if an != b {
             ps.push((1, inner));
         }
-        self.push(
-            tc,
-            "defeq-red",
-            &[("a", a as u64), ("b", b as u64), ("a_prime", an as u64)],
-            &ps,
-            true,
-        )
+        let mut fields = vec![("a", a as u64), ("b", b as u64), ("a_prime", an as u64)];
+        let rule = self.reduction_rule(tc, a, b, &mut fields, &mut ps)?;
+        self.push(tc, rule, &fields, &ps, true)
     }
 
     pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
@@ -568,6 +560,10 @@ impl Recording {
     }
 
     fn delta_step_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        if let Some(super::guard::Primitive::Binary { .. }) = Self::primitive_application(tc, e) {
+            let (out, rank) = self.delta_nat(tc, e)?;
+            return Ok((out, Some(rank)));
+        }
         if let ExprNode::App(f, a) = tc.env.store.node(e) {
             let (fp, r) = self.delta_step(tc, f)?;
             let out = tc.env.store.app(fp, a);
@@ -640,20 +636,7 @@ impl Recording {
                 if x != y {
                     ps.push((1, xr));
                 }
-                self.push(
-                    tc,
-                    "defeq-app",
-                    &[
-                        ("a", a as u64),
-                        ("b", b as u64),
-                        ("f", f as u64),
-                        ("x", x as u64),
-                        ("g", g as u64),
-                        ("y", y as u64),
-                    ],
-                    &ps,
-                    true,
-                )
+                self.push_congruence(tc, [a, b, f, x, g, y], ps)
             }
             _ => Err(KernelError::not_applicable(
                 "not literal universe congruence",
@@ -687,20 +670,7 @@ impl Recording {
                 if f != g {
                     ps.push((0, self.reverse_arguments(tc, f, g, head_rank)?));
                 }
-                self.push(
-                    tc,
-                    "defeq-app",
-                    &[
-                        ("a", a as u64),
-                        ("b", b as u64),
-                        ("f", f as u64),
-                        ("x", x as u64),
-                        ("g", g as u64),
-                        ("y", y as u64),
-                    ],
-                    &ps,
-                    true,
-                )
+                self.push_congruence(tc, [a, b, f, x, g, y], ps)
             }
             (ExprNode::Const(..), ExprNode::Const(..)) => Ok(head_rank),
             _ => Err(KernelError::not_applicable(
@@ -726,21 +696,7 @@ impl Recording {
             let (fx, gy) = (tc.env.store.app(f, x), tc.env.store.app(g, y));
             if fx != gy {
                 self.optional_eq(tc, x, y, 1, &mut ps)?;
-                rank = self.push(
-                    tc,
-                    "defeq-app",
-                    &[
-                        ("a", fx as u64),
-                        ("b", gy as u64),
-                        ("f", f as u64),
-                        ("x", x as u64),
-                        ("g", g as u64),
-                        ("y", y as u64),
-                    ],
-                    &ps,
-                    true,
-                )?;
-                ps.clear();
+                rank = self.push_congruence(tc, [fx, gy, f, x, g, y], std::mem::take(&mut ps))?;
                 ps.push((0, rank));
             }
             (f, g) = (fx, gy);

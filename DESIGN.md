@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (231 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (234 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -315,7 +315,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Divergence | Effect |
 |---|---|
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
-| C++ evaluation guards depend on the search path. For example, Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` when it evaluates the power. Unhashed reducibility hints influence that choice: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K certifies derivability in the reference theory. Congruence, unfolding a definition, or constructor iota can establish a true equation even when Lean's search hits the 32-bit count guard for power or nonzero left shift, the numeral size budget during evaluation, or a recursion depth or heartbeat limit. A proof gives no guarantee that C++ search succeeds within those limits. |
+| C++ evaluation guards depend on the search path. Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` because it evaluates the power, and K rejects it too: wherever K evaluates, unfolds, or relates a primitive application to another term, or reduces it as a successor major premise, it requires the kernel's `reduce_nat` to pass there (`docs/rules.md` section 7.4). Unhashed reducibility hints and the kernel's fixed search still decide some evaluations K does not see: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K admits the `f` declaration in both cases by unfolding `f`. More generally K can admit a declaration whose guard fires only in a part of Lean's search that K's derivation does not contain: an abandoned argument comparison, the side the hints unfold first, or the major premise of a recursor application or the argument of a beta redex that the kernel reduces in `whnf_core` and K compares by congruence. For example, `Nat.rec 0 (fun _ ih => ih) (Nat.pow 2 4294967296) = Nat.rec (0 + 0) (fun _ ih => ih) (Nat.pow 2 4294967296) := rfl`, which Lean rejects. Recursion depth and heartbeat limits are not modelled. |
 | Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
 | Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | A custom prelude can define a different constant at a reserved name in Lean. K excludes such environments. Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
@@ -1031,7 +1031,7 @@ cached flags the C++ kernel uses for the same purpose.
 |---|---|
 | `Check(e, T)` | e is well-typed and has type T |
 | `Infer(e, T)` | if e is well-typed, T is its type. Arguments are not re-checked. Mirrors the kernel's infer-only mode. |
-| `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. Head reduction and pinned primitive computation produce this judgment. A primitive rule may certify its operands by definitional equality, as for `Nat.ble`. |
+| `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. Head reduction and pinned primitive computation produce this judgment. A primitive rule reduces each operand to its literal or `Nat.zero`, as the kernel's `whnf` does. |
 | `DefEq(a, b)` | if a and b are well-typed, they are definitionally equal |
 | `LvlLeq(u, v)` | the kernel's `is_geq(v, u)` on normal forms, with universe parameters ordered by position (`docs/rules.md` section 5); it implies that u is at most v under every assignment |
 
@@ -1238,7 +1238,9 @@ Open question 7 covers what remains to be confirmed here.
 - The pinned v4.36.0 kernel accelerates one unary natural operation, `Nat.succ`.
   Literal typing, both successor directions, and numeric primitive results require at most
   2^24 machine words. Power and nonzero left shift also check Lean's count and size estimates
-  when evaluated. These bounds restrict the derivations K accepts. Iota can use a constructor major directly (section 5.5).
+  when evaluated. These bounds restrict the derivations K accepts. K unfolds a primitive only
+  where `reduce_nat` returns no result, and evaluates it where it relates it to another term or
+  reduces it as a successor major (`docs/rules.md` section 7.4).
   Applications of `Nat.log2` reduce through the exported definition.
 - **String literals.** A literal of length n expands to `String.ofList` applied to
   a list of n characters. Each `Char.ofNat` argument is the Nat literal for the
@@ -1344,7 +1346,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 231 AIRs, 25 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 234 AIRs, 22 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1484,8 +1486,9 @@ A group is active in a batch exactly when the batch's certificate has a row of o
 members. Buses that standalone rules outside admission consume but only group members provide
 would activate a group in batches that admit no inductive. Their providers are kept in small
 dedicated groups: `concat-*`, `apps-*` and `ctor-parent` (consumed by recursor reduction,
-projection, and structure and unit eta) form `group-reduction-helpers`, and `nat-add-*`
-(consumed by `red-nat-add`) forms `group-nat-add`. Every other bus that a standalone rule
+projection, and structure and unit eta) form `group-reduction-helpers`, `nat-add-*`
+(consumed by `red-nat-add`) forms `group-nat-add`, and `nat-safe-*` (consumed by
+`red-iota-succ`) forms `group-nat-safe`. Every other bus that a standalone rule
 consumes and a group member provides also has a standalone provider, so it activates a group only
 in a batch that admits an inductive. A test recomputes this from the AIRs' interactions.
 
@@ -1946,7 +1949,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 231, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 234, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3548,11 +3551,12 @@ these bases. The general `red-nat-shift-left` rule also charges its shift budget
 `red-nat-shift-left-zero` covers zero at every shift count. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
 exactly `max(len(pred), 1, len(result))` steps, where the kernel computes the successor directly.
 
-**Argued.** The operand premises use identical expression identifiers or a lower-rank `DefEq`
-proof to identify the operand with its literal, where the kernel calls `whnf` on each operand.
-Congruence of definitional equality permits substitution of each certified equal literal in the
-primitive application, so the arithmetic relation on those literals gives a definitionally
-equal result for the original application. Rule rows for products grow as O(mn+1) for m by n
+**Argued.** Each operand reduces, by lower-rank `Red` premises, to a term that its literal also
+reduces to: the literal itself, `Nat.zero` or the successor of the preceding literal. This is
+the kernel's `whnf` of the operand followed by its literal-or-`Nat.zero` test. Congruence of
+definitional equality permits substitution of each literal in the primitive application, so the
+arithmetic relation on those literals gives a definitionally equal result for the original
+application. Rule rows for products grow as O(mn+1) for m by n
 digits; open question 6 remains open for large products
 (`docs/reports/nat-accelerations.json`).
 

@@ -166,7 +166,17 @@ impl Recording {
             "red-iota-eta"
         } else {
             self.optional_red(major, reduced, red, 1, &mut premises)?;
-            "red-iota"
+            // The kernel evaluates a successor major unless it expands a literal.
+            if Some(ctor) == tc.env.prims.nat_succ
+                && !matches!(tc.env.store.node(major), ExprNode::NatLit(_))
+            {
+                let (safe, rank) = self.nat_safe(tc, reduced)?;
+                premises.push((2, rank));
+                row.push(("major_safe", safe as u64));
+                "red-iota-succ"
+            } else {
+                "red-iota"
+            }
         };
         let rank = self.push_in_scope(
             name,

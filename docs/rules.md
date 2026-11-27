@@ -1145,13 +1145,15 @@ rule in the basic typing group has an `Infer` premise; `check-proj` consumes Inf
 red-beta       e = app f a     f = lam A b     Inst(b, [a], 0) = e'            ==>  Red(e, e') @r
 red-zeta       e = let A v b   Inst(b, [v], 0) = e'                            ==>  Red(e, e') @r
 red-delta      e = const(c, us)   ConstValue(c) = v @q   ConstType(c) = (n, _) @q   q < r
-               len(us) = n     LInstS(v, us) = e'                              ==>  Red(e, e') @r
+               len(us) = n     LInstS(v, us) = e'    NatOp(c, 0)                ==>  Red(e, e') @r
 red-app        e = app f a     Red(f, f') @<r     e' = app f' a                ==>  Red(e, e') @r
 red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               ==>  Red(e, e2) @r
 ```
 
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
-(decision 6, section 5.5).
+(decision 6, section 5.5). `NatOp(c, 0)` excludes the pinned primitives that the kernel
+evaluates (section 7.4). They unfold only through `red-delta-nat-*`, applied to two arguments,
+so `red-app` cannot lift an unfolding of the bare constant to an application.
 
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
@@ -1214,7 +1216,7 @@ red-nat-ble-{true,false}
                e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.ble
                e' = const(result_slot, lnil)    Address(result_slot) = pinned Bool.{true,false}
                ConstType(c) = (0, t) @<r    ConstType(result_slot) = (0, result_type) @<r
-               a ≟ A    b ≟ B   (optional DefEq premises)    A, B, gap are valid natural literals
+               operands a ↠ A, b ↠ B (below)    A, B, gap are valid natural literals
                true:  NatAdd(A, gap, B, max(len(A), len(gap), len(B)), 0)
                false: NatAdd(B, gap, A, max(len(A), len(gap), len(B)), 0)    len(gap) > 0
                ==> Red(e, e') @r
@@ -1236,7 +1238,7 @@ red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater
 
 red-nat-sub, red-nat-sub-trunc
                e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.sub
-               ConstType(c) = (0,t) @<r    optional DefEq(a,A), DefEq(b,B) @<r
+               ConstType(c) = (0,t) @<r    operands a ↠ A, b ↠ B
                W(e') ≤ 2^24    ordinary: B + e' = A    truncated: A + gap = B, gap > 0, e' = nat([])
 
 Every sum in these rules uses NatAdd over all three literal lengths, with zero
@@ -1248,27 +1250,36 @@ equality result. Identical canonical operands give the true equality result.
 red-nat-succ-lit
                e = app head a    head = const(c, lnil)
                Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
-               optional DefEq(a, pred) @<r    one = nat([1])
+               Red(a, a_whnf) @<r (optional) [1]    Red(pred, a_whnf) @<r (optional) [2]    one = nat([1])
                pred and e' are canonical natural literals    W(e') ≤ 2^24
                NatAdd(pred, one, e', max(len(pred), 1, len(e')), 0)
                ==> Red(e, e') @r
 
 red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
                Address(c) = the pinned address of Nat.add    ConstType(c) = (0, t) @<r   [2]
-               Red(a, A) @<r (optional) [0]    Red(b, B) @<r (optional) [1]
+               operands a ↠ A [0, 3], b ↠ B [1, 4]
                kind(A) = kind(B) = kind(e') = nat    W(e') ≤ 2^24    n = max(len(A), len(B), len(e'))
                NatAdd(A, B, e', n, 0)                                          ==>  Red(e, e') @r
 ```
 
+An operand `a ↠ A` of a binary rule is the pair of optional premises `Red(a, a_whnf)` and
+`Red(A, a_whnf)` (likewise `b`, `B` with `b_whnf`), where A is a canonical literal. The premise
+indices are 0 and 1 for the two `Red(a, ·)` premises and, after the constant premises, 3 and 4
+(4 and 5 for the Boolean results). From a literal the only reduction steps are `red-nat-zero`
+and `red-nat-succ`, so `a_whnf` is A, the constant `Nat.zero` (A = 0), or `Nat.succ` applied to
+the literal A − 1 with W(A) ≤ 2^24. In each case the kernel's `whnf(a)` is A or `Nat.zero`, which
+`reduce_nat` reads as the value of A: it evaluates `Nat.succ` of a literal within the numeral
+bound. An operand is never related to its literal by an arbitrary equality.
+
 `NatAdd` is structural. The chain starts and ends
 with carry zero and covers every digit of the operands and the result, so `e'` is the literal of
 `A + B`. This is the kernel's `reduce_bin_nat_op` for `Nat.add` after `whnf` of both
-arguments; `Red(a, A)` and `Red(b, B)` give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
+arguments; the operand premises give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
 for the literal values by the pinned `Nat.add`'s definition (the address authenticates it).
 
 For every binary primitive below, the semantic premise is its closed-literal
 equation in the pinned kernel's `reduce_nat` implementation. Its address
-fixes the declaration and the operand equalities transport that equation to
+fixes the declaration and the operand reductions transport that equation to
 the application by congruence. Division and modulus use the kernel's
 Euclidean operations, including their zero-divisor cases. This argument
 uses the pinned primitive semantics directly. The unary branch accelerates
@@ -1294,8 +1305,8 @@ can rely on the literal already being bounded. K checks the expanded literal exp
 Lean also bounds the actual results of successor, addition,
 subtraction and multiplication. Power and nonzero left shift use the count and
 size estimates below. Division, modulus, gcd, bitwise operations and right shift
-preserve the operand size bound. These guards apply when Lean evaluates the
-operation (DESIGN §5.5). A literal header
+preserve the operand size bound. Section 7.4 states where a derivation must
+evaluate an operation, so that these guards apply where Lean evaluates it. A literal header
 authenticates its high digit and length. Its byte count before word rounding
 is three times the number of lower digits plus the byte length of the high
 digit (one for zero). A remainder in [0,7] ties this count to 8 W(X).
@@ -1304,7 +1315,7 @@ The complete carry chain in `red-nat-succ-lit` uniquely determines the literal r
 
 For `Nat.ble` the chain proves either `A + gap = B` or `B + gap = A` with a positive gap.
 These are the true and false cases of the pinned Boolean comparison on naturals.
-The ranked equality premises transport the result to the actual arguments.
+The ranked operand reductions transport the result to the actual arguments.
 
 #### Schoolbook multiplication
 
@@ -1469,8 +1480,9 @@ arguments after the major premise. The rule item binds the right-hand side and f
 `k`'s address at its position, and the admission of `r` validated that rule (the computation rule
 of Lean's construction), so `e ≡ e'` by the recursor's computation equation. Because
 `len(fields)` is in the digest, the field split is the rule's. For a natural literal major, the optional reduction premise can end with
-`red-nat-zero` or `red-nat-succ`. A constructor major such as `Nat.succ X` can also be used directly, even if Lean's
-evaluation of the major would hit the numeral limit (DESIGN §5.5).
+`red-nat-zero` or `red-nat-succ`. A `Nat.succ` constructor is allowed in `red-iota` only for a
+literal major premise, which the kernel expands without evaluating; any other major that
+reduces to `Nat.succ X` uses `red-iota-succ`, with the evidence of section 7.4.
 A String literal uses the String-specific iota rule below.
 
 `red-iota-k` is the kernel's `to_cnstr_when_K`: for a K recursor (one type in `Prop` with one
@@ -1522,6 +1534,143 @@ red-proj       e = proj(c, i, x)    Red(x, major) @<r (optional) [0]
 This is the kernel's `reduce_proj`: once the target reduces to a constructor application, the
 projection is the argument at the parameter count plus the field index. `CtorOf` binds the
 constructor to the projection's owner, and `CtorData` fixes its parameter and field counts.
+
+### 7.4 Evaluation guards
+
+The pinned kernel's `reduce_nat` acts on a *primitive application*: one of the fourteen pinned
+binary primitives of section 7.1 applied to exactly two arguments, or `Nat.succ` applied to one,
+with an empty universe list. It puts each argument in weak head normal form with `whnf`, the
+first one first, and evaluates when both are literals or `Nat.zero`. It refuses the declaration
+when a guard fires: a `Nat.pow` exponent or nonzero `Nat.shiftLeft` amount beyond 32 bits, the
+power or shift size estimate, or a successor, sum, difference or product result beyond the
+numeral limit. `whnf` calls `reduce_nat` on every `whnf_core` result before it unfolds a
+definition, and `lazy_delta_reduction` calls it on both compared terms before every delta step
+when neither has free variables (or in eager mode).
+
+`NatOp(c, k)` is an unranked fact of the slot store. `k` is the class of the slot's
+authenticated address: 1 to 14 for the binary primitives in the order of
+`vlean_hash::reserved::nat_primitive_addresses`, 15 for `Nat.succ`, and 0 for every other
+slot. The store compares the first limb with each pinned address (the first limbs are
+distinct), selects at most one, and compares the full digest. Each slot has exactly one class.
+
+```
+red-delta-nat-left
+               e = app f b    f = app op a    op = const(c, lnil)    NatOp(c, k)    1 ≤ k ≤ 14
+               ConstValue(c) = v @q    ConstType(c) = (0, t) @q    q < r
+               e' = app f' b    f' = app v a    LInstS(v, lnil) = v
+               Red(a, w) @<r (optional) [2]    Stuck(w, n) @<r [3]               ==>  Red(e, e') @r
+red-delta-nat-right
+               as red-delta-nat-left, with the first argument a literal operand instead:
+               Red(a, a_whnf) @<r (optional) [2]    Red(A, a_whnf) @<r (optional) [3]
+               A a canonical literal    Red(b, w) @<r (optional) [4]    Stuck(w, n) @<r [5]
+                                                                                ==>  Red(e, e') @r
+
+stuck-fvar     Spine(w) = (head, args)    head = fvar(_, _)                    ==>  Stuck(w, 1) @r
+stuck-const    Spine(w) = (head, args)    head = const(c, us)    kind(c) ∈ {axiom, opaque}
+                                                                                ==>  Stuck(w, 1) @r
+stuck-proj     Spine(w) = (head, args)    head = proj(c, i, x)
+               Red(x, m) @<r (optional) [0]    Stuck(m, 1) @<r [1]               ==>  Stuck(w, 1) @r
+stuck-rec      Spine(w) = (head, args)    head = const(r, us)    kind(r) = recursor
+               RecData(r) = (len(prefix), len(indices)) @<r [0]
+               Concat(prefix, indices) = before    through = snoc(before, major)    Concat(through, tail) = args
+               Red(major, m) @<r (optional) [1]    Stuck(m, 1) @<r [2]
+               Infer(major, T) @<r [3]    Red(T, F) @<r (optional) [4]
+               Spine(F) = (const(I, ls), _)    kind(I) = inductive
+               IndData(I) = (np, ni, nc, rec) @<r [5]    nc ≥ 2                  ==>  Stuck(w, 1) @r
+stuck-succ     w = app head v    head = const(c, lnil)    NatOp(c, 15)
+               Red(v, m) @<r (optional) [0]    Stuck(m, n') @<r [1]              ==>  Stuck(w, 0) @r
+```
+
+Every `Stuck` subject has no loose bound variables.
+
+`Stuck(w, n)` says that the kernel's `whnf(w)` is `w` and that `w` is neither a literal nor
+`Nat.zero`. `n = 1` says moreover that `w` is not a constructor application. Each rule is the
+case of `whnf` (`type_checker.cpp`, `whnf`, `whnf_core`, `reduce_nat`, `unfold_definition`) that
+returns its argument:
+
+- A free-variable head: K has no let-bound free variables, so `whnf_core` leaves the spine,
+  `reduce_nat` sees no constant head and `unfold_definition` finds none.
+- An axiom or opaque head: neither is a recursor or quotient, so `whnf_core` leaves the spine;
+  the kernel's `is_delta` uses `has_value()`, which holds for definitions and theorems only.
+  The pinned primitives are definitions, so `reduce_nat` does not apply. A theorem head is
+  excluded because the kernel unfolds theorems and K never does.
+- A projection head: `whnf_core` puts the subject in `whnf` (`reduce_proj` with
+  `cheap_proj = false`) and projects only from a string literal or a constructor application.
+  `Stuck(m, 1)` excludes both.
+- A recursor head: `inductive_reduce_rec` puts the major premise in `whnf` and finds a rule only
+  for a constructor application, after expanding a literal. The K rule and structure eta can
+  replace a major premise that is not a constructor application, but both need an inductive
+  with one constructor. `nc ≥ 2` excludes them. The major's inferred type has the recursor's
+  major inductive as its head when the recursor application is well typed.
+- `Nat.succ v`: `reduce_nat` puts `v` in `whnf`, which is not a literal or `Nat.zero` by the
+  premise, and returns no result; a constructor does not unfold.
+
+For a premise `Red(a, w)` with `Stuck(w, n)`, the kernel's `whnf(a)` is not a literal: K's
+reduction steps are kernel head steps, so `whnf(a)` and `w` have a common reduct, and every
+reduct of `w` keeps its stuck head (or, for `Nat.succ`, its stuck argument). `red-delta-nat-left`
+is therefore the kernel's `unfold_definition` after `reduce_nat` found a first argument that is
+not a literal, and `red-delta-nat-right` after it found a literal first argument and a second
+argument that is not one. The first argument is checked first because `reduce_nat` computes its
+`whnf` before it looks at the second, and that computation could itself be refused. The
+conclusion is the unfolding equation of the pinned definition, so soundness is that of
+`red-delta`.
+
+```
+nat-safe-red   Red(e, w) @<r [0]                                                ==>  NatSafe(e, w) @r
+nat-safe-stuck e = app head w    Stuck(e, 0) @<r [0]                            ==>  NatSafe(e, w) @r
+
+defeq-app      as in section 8, and no subject is a primitive application unless both are
+               Nat.succ applications
+defeq-app-nat  as defeq-app, without that restriction, and for each subject s ∈ {a, b} that is
+               a primitive application, unless both are Nat.succ applications:
+               NatSafe(s, s_safe) @<r, with s_safe ≠ s [2 for a, 3 for b]       ==>  DefEq(a, b) @r
+defeq-red      as in section 8, and b is not a primitive application unless b is a Nat.succ
+               application and a a positive literal
+defeq-red-nat  as defeq-red, where b is a primitive application outside that exception:
+               NatSafe(b, b_safe) @<r [2]                                       ==>  DefEq(a, b) @r
+red-iota       as in section 7.2, and a Nat.succ constructor (NatOp(k, 15)) only for a literal major
+red-iota-succ  as red-iota, with NatOp(k, 15) and NatSafe(major_reduced, major_safe) @<r [2]
+                                                                                ==>  Red(e, e') @r
+```
+
+`NatSafe(e, w)` says that the kernel's `reduce_nat(e)` returns without refusing. Every
+reduction of a primitive application starts with a rule of section 7.1, which checks the guards
+of the evaluation, or with `red-delta-nat-*`, which certifies that `reduce_nat` returns no
+result. No other reduction step applies: `red-app` needs a reduction of the partial application
+and finally `red-delta` of the constant, which `NatOp(c, 0)` excludes, and a constructor does not
+unfold. A primitive application with no reduction is a stuck `Nat.succ` application, whose
+`Stuck(e, 0)` certifies that `reduce_nat` returns no result. The witness `w` differs from `e` in
+both cases; it lets a consumer omit the premise exactly when it is not needed.
+
+The detection in `defeq-app`, `defeq-red` and `red-iota` is deterministic: it reads the
+subject's function node, that node's function node, the constant's level list and the slot's
+`NatOp` class, all through recorded store rows.
+
+The consumers follow `is_def_eq_core` and `lazy_delta_reduction`. The kernel compares two terms
+after `whnf_core`, and before every delta step it decides `is_def_eq_offset` and calls
+`reduce_nat` on both terms. So whenever K relates a primitive application to a different term,
+by congruence or by reducing the other term, the kernel would call `reduce_nat` on it unless
+`is_def_eq_offset` decides first. That happens for two successors, and for a positive literal
+against a successor. The rules ignore free variables, which make the kernel skip `reduce_nat` in
+lazy delta but not in eager mode or in `whnf`, so they are stricter than the kernel there. A
+`defeq-red` conclusion needs no evidence for its reduced side `a`: its premise `Red(a, a')` is
+itself an evaluation or an unfolding of the kind above when `a` is a primitive application.
+The other `DefEq` rules never relate a primitive application: `defeq-irrel` needs proofs,
+`defeq-struct` and `defeq-unit` structure or unit-like types, `defeq-eta` a function type, and
+the remaining rules other term shapes. `defeq-symm` inherits its premise's evidence.
+
+`inductive_reduce_rec` puts the major premise in `whnf`, whose `reduce_nat` evaluates a
+`Nat.succ` application. It expands a literal major without evaluating, which `red-iota` keeps.
+
+**What this guarantees.** In an accepted derivation every primitive application that K
+evaluates, unfolds, relates to a different term, or reduces as a `Nat.succ` major premise
+passes the kernel's `reduce_nat` without a refusal at that term, and K unfolds a primitive only
+where `reduce_nat` returns no result. Guards that fire elsewhere in the kernel's fixed search
+are not covered: the kernel can try a comparison that K's derivation does not contain (the
+arguments of two applications of one regular definition, the side that the reducibility hints
+unfold first, a failed structure eta or unit test), and its `whnf_core` reduces the major
+premise of a recursor application, or the argument of a beta redex, that K may compare by
+congruence instead. A guard can fire in that part of the search. DESIGN §5.5 gives examples.
 
 ## 8. Definitional equality
 
@@ -2966,10 +3115,10 @@ rule of the theory and vlean needs none.
 | `is_prop` | the `zero` attribute (`normalizes_to_zero`) of `l` after `Red` to `sort l` |
 | `whnf_core`: beta, `let` | `red-beta`, `red-zeta` |
 | `whnf_fvar`: let-bound free variables | not needed: `let` substitutes its value (decision 17) |
-| `unfold_definition`, `is_delta` | `red-delta`; theorems are not unfolded (divergence, section 5.5) |
+| `unfold_definition`, `is_delta` | `red-delta`; theorems are not unfolded (divergence, section 5.5); pinned primitives only by `red-delta-nat-*`, section 7.4 |
 | `is_def_eq_core`: `quick_is_def_eq`, caches, `lazy_delta_reduction` order, hints | search |
 | `is_def_eq_binding` | `defeq-lam`, `defeq-pi` |
-| `is_def_eq_app`, `is_def_eq_args` | `defeq-app` (one argument per step) |
+| `is_def_eq_app`, `is_def_eq_args` | `defeq-app` (one argument per step), `defeq-app-nat` for primitive applications, section 7.4 |
 | constants with equal levels; sorts | `defeq-const`, `defeq-sort` |
 | `is_def_eq_proof_irrel` | `defeq-irrel` |
 | `try_eta_expansion` | `defeq-eta` |
@@ -2985,6 +3134,7 @@ rule of the theory and vlean needs none.
 | `reduce_nat` for unary `Nat.succ` | `red-nat-succ-lit`, section 7.1 |
 | `reduce_bin_nat_pred` for `Nat.beq` | `red-nat-beq-{true,less,greater}`, section 7.1 |
 | `reduce_bin_nat_op`, `reduce_pow`, and shifts | sub, mul, div, mod, gcd, pow, land, lor, xor, shiftLeft and shiftRight rules, section 7.1 |
+| `reduce_nat` returning no result; `reduce_nat` before delta in `whnf` and `lazy_delta_reduction` | `Stuck`, `red-delta-nat-*`, `NatSafe`, `defeq-red-nat`, `defeq-app-nat`, `red-iota-succ`, section 7.4 |
 | `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
@@ -3239,59 +3389,71 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `proj-cursor-proof` | E: `A, S, arg, body, cursor, init, sort, t, x`; L: `l`; EA: `args, one, p`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | 0: `ProjCursor(c,x,np,prop,t,p,init)`; 1: `Infer(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `proj-result-data` | E: `S, T, cursor, family, sort, t, x`; L: `l`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,0,t,args,cursor)` |
 | `proj-result-proof` | E: `S, S_field, T, cursor, family, sort, sort_field, t, x`; L: `l, l_field`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,1,t,args,cursor)`; 3: `Infer(T,S_field)`; 4: `Red(S_field,sort_field)` ? (`S_field=sort_field`) |
-| `red-nat-ble-true` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-ble-false` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
+| `red-nat-ble-true` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-ble-false` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `red-nat-zero` | E: `e, e_prime, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-succ` | E: `e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
-| `red-nat-succ-lit` | E: `a, e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)`; 1: `DefEq(a,pred)` ? (`a=pred`) |
-| `red-nat-beq-true` | E: `A, B, a, b, e, e_prime, f, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-beq-less` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-beq-greater` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
-| `red-nat-sub` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-sub-trunc` | E: `A, B, a, b, e, e_prime, f, gap, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-succ-lit` | E: `a, e, e_prime, head, one, pred, t, a_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)`; 1: `Red(a,a_whnf)` ? (`a=a_whnf`); 2: `Red(pred,a_whnf)` ? (`pred=a_whnf`) |
+| `red-nat-beq-true` | E: `A, B, a, b, e, e_prime, f, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-beq-less` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-beq-greater` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t, a_whnf, b_whnf`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)`; 4: `Red(A,a_whnf)` ? (`A=a_whnf`); 5: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-sub` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-sub-trunc` | E: `A, B, a, b, e, e_prime, f, gap, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-product-start` | E: `a, b, v`; N: `i` | `NatProductPrefix(a,b,i,v)` | — |
 | `nat-product-step` | E: `a, b, u, v`; N: `da, i` | `NatProductPrefix(a,b,i,v)` | — |
 | `nat-product-inner-start` | E: `b, u, v`; N: `da` | `NatProductInner(b,u,v,da,0,0)` | — |
 | `nat-product-inner-step` | E: `b, u, v`; N: `ah, al, bh, bl, bridge, carry, cross_hi, cross_lo, da, db, du, dv, j, next` | `NatProductInner(b,u,v,da,j+1,next)` | — |
 | `nat-product-complete` | E: `a, b, v`; N: `swap` | `NatProduct(a,b,v)` | — |
 | `nat-product-small` | E: `a, b, v`; N: `ah, al, bh, bl, bridge, cross_hi, cross_lo, da, db, dv` | `NatProduct(a,b,v)` | — |
-| `red-nat-mul` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-div` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-div-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-mod` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-mod-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-gcd-left` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-gcd-right` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-land` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-lor` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-xor` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-mul` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-div` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-div-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-mod` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-mod-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-gcd-left` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-gcd-right` | E: `A, B, a, b, e, e_prime, f, op, t, u, ua, v, vb, x, y, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-land` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-lor` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-xor` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-logic-nil` | E: `a, b, v`; N: `kind` | `NatLogic(a,b,v,kind,0)` | — |
 | `nat-logic-step` | E: `a, b, v`; N: `da, db, dv, i, kind` | `NatLogic(a,b,v,kind,i+1)` | — |
-| `red-nat-pow-base` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `da, hi, lo` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-pow` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `hi, lo, words` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-pow-base` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `da, hi, lo` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-pow` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `hi, lo, words` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-power-zero` | E: `a, v` | `NatPower(a,0,0,v)` | — |
 | `nat-power-odd` | E: `a, sq, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
 | `nat-power-even` | E: `a, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
-| `red-nat-shift-left` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo, q, s, words` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-shift-right` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo, q, s` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-shift-left-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
-| `red-nat-shift-right-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-shift-left` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `carry, hi, lo, q, s, words` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-shift-right` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `carry, hi, lo, q, s` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-shift-left-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `red-nat-shift-right-zero` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c`; N: `carry, hi, lo` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
 | `nat-shift-nil` | E: `a, v`; N: `dir, q, s` | `NatShift(a,v,q,s,dir,0)` | — |
 | `nat-shift-left` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,0,i+1)` | — |
 | `nat-shift-right` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,1,i+1)` | — |
-| `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `stuck-fvar` | E: `head, w`; EA: `args` | `Stuck(w)=1` @r | — |
+| `stuck-const` | E: `head, w`; EA: `args`; LA: `us`; C: `c` | `Stuck(w)=1` @r | — |
+| `stuck-succ` | E: `head, m, v, w`; C: `c`; N: `m_neutral` | `Stuck(w)=0` @r | 0: `Red(v,m)` ? (`v=m`); 1: `Stuck(m)=m_neutral` |
+| `stuck-proj` | E: `head, m, w, x`; EA: `args`; C: `c`; N: `i` | `Stuck(w)=1` @r | 0: `Red(x,m)` ? (`x=m`); 1: `Stuck(m)=1` |
+| `stuck-rec` | E: `head, m, major, w, family, family_head, major_type`; EA: `args, before_major, indices, prefix, tail, through_major, family_args`; LA: `us, ls`; C: `r, I`; N: `nc, ni, np, recursive` | `Stuck(w)=1` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,m)` ? (`major=m`); 2: `Stuck(m)=1`; 3: `Infer(major,major_type)`; 4: `Red(major_type,family)` ? (`major_type=family`); 5: `IndData(I)=(np,ni,nc,recursive)` |
+| `nat-safe-red` | E: `e, w` | `NatSafe(e,w)` @r | 0: `Red(e,w)` |
+| `nat-safe-stuck` | E: `e, head, w` | `NatSafe(e,w)` @r | 0: `Stuck(e)=0` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-delta` | E: `e, v, t, e_prime`; C: `c`; LA: `us`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(n,t)` |
+| `red-delta-nat-left` | E: `a, b, e, e_prime, f, f_prime, op, t, v, w`; C: `c`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(0,t)`; 2: `Red(a,w)` ? (`a=w`); 3: `Stuck(w)=n` |
+| `red-delta-nat-right` | E: `A, a, a_whnf, b, e, e_prime, f, f_prime, op, t, v, w`; C: `c`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(0,t)`; 2: `Red(a,a_whnf)` ? (`a=a_whnf`); 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(b,w)` ? (`b=w`); 5: `Stuck(w)=n` |
 | `red-iota` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`) |
+| `red-iota-succ` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, major_safe, prefix_app, rhs, rhs_shifted`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; LA: `us`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`); 2: `NatSafe(major_reduced,major_safe)` |
 | `red-iota-k` | E: `ctor_head, e, e_prime, family, family_head, field_app, head, major, major_reduced, major_type, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, family_args, family_indices, fields, indices, prefix, tail, through_major`; C: `family_slot, k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `RecK(r, parameter_count)`; 2: `Infer(major,major_type)`; 3: `Red(major_type,family)` ? (`major_type=family`); 4: `DefEq(major,major_reduced)` ? (`major=major_reduced`) |
 | `red-iota-eta` | E: `ctor_head, e, e_prime, eta_target, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,eta_target)` ? (`major=eta_target`); 2: `EtaMajor(eta_target,major_reduced)` |
 | `red-app` | E: `e, f, a, f_prime, e_prime` | `Red(e,e_prime)` @r | 0: `Red(f,f_prime)` |
 | `red-trans` | E: `e, e1, e2` | `Red(e,e2)` @r | 0: `Red(e,e1)`; 1: `Red(e1,e2)` |
 | `defeq-symm` | E: `a, b` | `DefEq(a,b)` @r | 0: `DefEq(b,a)` |
 | `defeq-red` | E: `a, b, a_prime` | `DefEq(a,b)` @r | 0: `Red(a,a_prime)`; 1: `DefEq(a_prime,b)` ? (`a_prime=b`) |
+| `defeq-red-nat` | E: `a, a_prime, b, b_safe` | `DefEq(a,b)` @r | 0: `Red(a,a_prime)`; 1: `DefEq(a_prime,b)` ? (`a_prime=b`); 2: `NatSafe(b,b_safe)` |
 | `defeq-app` | E: `a, b, f, x, g, y` | `DefEq(a,b)` @r | 0: `DefEq(f,g)` ? (`f=g`); 1: `DefEq(x,y)` ? (`x=y`) |
+| `defeq-app-nat` | E: `a, a_safe, b, b_safe, f, g, x, y` | `DefEq(a,b)` @r | 0: `DefEq(f,g)` ? (`f=g`); 1: `DefEq(x,y)` ? (`x=y`); 2: `NatSafe(a,a_safe)` ? (`a=a_safe`); 3: `NatSafe(b,b_safe)` ? (`b=b_safe`) |
 | `defeq-lam` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
 | `defeq-pi` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
 | `defeq-sort` | E: `a, b`; L: `u, v, n` | `DefEq(a,b)` @r | — |

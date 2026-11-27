@@ -1078,7 +1078,7 @@ impl<'a> TypeChecker<'a> {
         self.inductive_reduce_rec(e, cheap)
     }
 
-    fn is_let_fvar(&self, e: E) -> bool {
+    pub(crate) fn is_let_fvar(&self, e: E) -> bool {
         self.env
             .store
             .local_decl(e)

@@ -273,7 +273,14 @@ impl Recording {
         e: E,
         stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
+        if let Some(guard::Primitive::Binary { .. }) = Self::primitive_application(tc, e) {
+            let (out, rank) = self.delta_nat(tc, e)?;
+            return Ok((out, Some(rank)));
+        }
         match tc.env.store.node(e) {
+            ExprNode::Const(c, _) if tc.env.prims.nat_ops.contains_key(&c) => {
+                Self::unsupported("a pinned primitive unfolds only applied to two arguments")
+            }
             ExprNode::Const(c, ll) => {
                 let info = tc
                     .env

@@ -847,6 +847,7 @@ fn an_unselected_member_counts_nothing() {
 const HOT_PATH_GROUPS: &[&str] = &[
     "group-nat-add",
     "group-reduction-helpers",
+    "group-nat-safe",
     "group-level-combine",
     "group-level-normal",
 ];

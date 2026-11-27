@@ -101,7 +101,10 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         | "red-beta"
         | "red-zeta"
         | "red-delta"
+        | "red-delta-nat-left"
+        | "red-delta-nat-right"
         | "red-iota"
+        | "red-iota-succ"
         | "red-iota-k"
         | "red-iota-eta"
         | "red-app"
@@ -121,9 +124,12 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "nat-shift-left" => ("NatShift", &["a", "v", "q", "s", "0", "i+1"]),
         "nat-shift-right" => ("NatShift", &["a", "v", "q", "s", "1", "i+1"]),
         "red-trans" => ("Red", &["e", "e2"]),
-        "defeq-symm" | "defeq-red" | "defeq-app" | "defeq-lam" | "defeq-pi" | "defeq-sort"
-        | "defeq-const" | "defeq-irrel" | "defeq-proj" | "defeq-struct" | "defeq-unit"
-        | "defeq-string" => ("DefEq", &["a", "b"]),
+        "stuck-fvar" | "stuck-const" | "stuck-proj" | "stuck-rec" => ("Stuck", &["w", "1"]),
+        "stuck-succ" => ("Stuck", &["w", "0"]),
+        "nat-safe-red" | "nat-safe-stuck" => ("NatSafe", &["e", "w"]),
+        "defeq-symm" | "defeq-red" | "defeq-red-nat" | "defeq-app" | "defeq-app-nat"
+        | "defeq-lam" | "defeq-pi" | "defeq-sort" | "defeq-const" | "defeq-irrel"
+        | "defeq-proj" | "defeq-struct" | "defeq-unit" | "defeq-string" => ("DefEq", &["a", "b"]),
         "defeq-eta" => ("DefEq", &["a", "f"]),
         "eta-fields-nil" | "eta-fields-snoc" => ("EtaFields", &["c", "a", "fields", "exact"]),
         "eta-major" => ("EtaMajor", &["a", "b"]),

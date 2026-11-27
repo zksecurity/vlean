@@ -7,6 +7,7 @@ use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
 mod family;
+mod guard;
 mod inductive;
 mod natural;
 mod nested;
@@ -811,6 +812,8 @@ impl Rule<'_> {
                 }
                 self.conclusion(Bus::LevelEqArray, [us, vs]);
             }
+            "stuck" => self.stuck(form),
+            "nat" if form.starts_with("safe-") => self.nat_safe(form == "safe-stuck"),
             "geq" => self.level_geq(form),
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
@@ -1055,14 +1058,17 @@ impl Rule<'_> {
             }
             "delta" => {
                 let (slot, us, n) = self.const_args();
+                // Pinned primitives unfold only through `red-delta-nat-*`.
+                self.need(Bus::NatOp, [slot.clone(), c(0)]);
                 let value = self.premise(0, Bus::ConstValue, [slot.clone(), self.n("v")]);
                 let ty = self.premise(1, Bus::ConstType, [slot, n, self.n("t")]);
                 self.eq(value, ty);
                 self.need(Bus::LInstS, [self.n("v"), us, self.n("e_prime")]);
                 self.n("e_prime")
             }
+            "delta-nat-left" | "delta-nat-right" => self.delta_nat(form == "delta-nat-right"),
             "quot-lift" | "quot-ind" => self.quotient_reduction(form == "quot-lift"),
-            "iota" | "iota-k" | "iota-eta" | "iota-string" => self.iota(form),
+            "iota" | "iota-succ" | "iota-k" | "iota-eta" | "iota-string" => self.iota(form),
             "proj" | "proj-string" => self.projection_reduction(form == "proj-string"),
             "nat-zero" | "nat-succ" | "nat-succ-lit" => self.natural_constructor(form),
             "nat-gcd-left"
@@ -1139,7 +1145,7 @@ impl Rule<'_> {
                 self.optional(1, Bus::Red, major, eta.clone());
                 self.premise(2, Bus::EtaMajor, [eta, reduced.clone()]);
             }
-            "iota" => self.optional(1, Bus::Red, major, reduced.clone()),
+            "iota" | "iota-succ" => self.optional(1, Bus::Red, major, reduced.clone()),
             _ => (),
         }
 
@@ -1161,6 +1167,10 @@ impl Rule<'_> {
             .fields;
         let ctor_slot = slot(&mut self.s, &self.g, ctor.clone());
         self.eq(ctor_slot.kind, c(CTOR));
+        if matches!(form, "iota" | "iota-succ") {
+            let major = self.n("major");
+            self.successor_major(form == "iota-succ", ctor.clone(), major, reduced.clone());
+        }
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
         if k_like {
@@ -1224,15 +1234,17 @@ impl Rule<'_> {
             "symm" => {
                 self.premise(0, Bus::DefEq, [b.clone(), a.clone()]);
             }
-            "red" => {
+            "red" | "red-nat" => {
                 self.premise(0, Bus::Red, [a.clone(), self.n("a_prime")]);
                 self.optional(1, Bus::DefEq, self.n("a_prime"), b.clone());
+                self.other_side(form == "red-nat", a.clone(), b.clone());
             }
-            "app" => {
+            "app" | "app-nat" => {
                 self.ex(a.clone(), APP, &[self.n("f"), self.n("x")]);
                 self.ex(b.clone(), APP, &[self.n("g"), self.n("y")]);
                 self.optional(0, Bus::DefEq, self.n("f"), self.n("g"));
                 self.optional(1, Bus::DefEq, self.n("x"), self.n("y"));
+                self.congruence_sides(form == "app-nat", a.clone(), b.clone());
             }
             "lam" | "pi" => {
                 let kind = if form == "lam" { LAM } else { PI };
