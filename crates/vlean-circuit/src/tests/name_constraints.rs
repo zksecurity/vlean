@@ -7,7 +7,9 @@ use vlean_cert::SlotRole;
 const QUOTIENT: &str = include_str!("../../../../tests/lean/QuotientCases.ndjson");
 const NESTED_NAMES: &str = include_str!("../../../../tests/lean/NestedNames.ndjson");
 
-fn class(slot: &vlean_cert::Slot) -> (String, &'static str) {
+type SlotClass = (String, &'static str);
+
+fn class(slot: &vlean_cert::Slot) -> SlotClass {
     let role = match slot.role {
         SlotRole::Imported => "imported",
         SlotRole::Admitted { .. } => "admitted",
@@ -72,7 +74,7 @@ fn public_slot_kind_pairs_meet_the_name_order() {
         (NESTED_NAMES, &["NestedNameField.mk", "NestedNameSource"]),
         (NESTED_NAMES, &["NestedNameField.mk"]),
     ];
-    let mut covered: BTreeMap<((String, &str), (String, &str)), bool> = BTreeMap::new();
+    let mut covered: BTreeMap<(SlotClass, SlotClass), bool> = BTreeMap::new();
     let mut unbuildable = 0;
     for (source, selected) in sources {
         let Ok(cert) = std::panic::catch_unwind(|| emit(source, selected)) else {

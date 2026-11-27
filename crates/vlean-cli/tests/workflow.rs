@@ -2132,10 +2132,8 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
         use vlean_hash::{self as h, tag};
         use vlean_verify::wire::Preimage;
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let read =
-            |p: &Path| -> Result<Export> { Ok(Export::read(BufReader::new(fs::File::open(p)?))?) };
         let phase_path = root.join("tests/lean/PhaseA.ndjson");
-        let phase = read(&phase_path)?;
+        let phase = Export::read(BufReader::new(fs::File::open(&phase_path)?))?;
         let run = |label: &str,
                    decl: vlean_verify::wire::Declaration,
                    leaf: &str,
