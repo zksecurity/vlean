@@ -792,7 +792,8 @@ impl Rule<'_> {
         self.eq(ctor.u.clone(), ind.u.clone());
         let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
         self.need(Bus::SlotPrivate, [ctor_id.clone(), private.clone()]);
-        let public = self.g.clone() - private.clone();
+        let private_gate = self.s.and(self.g.clone(), private);
+        let public = self.g.clone() - private_gate.clone();
         self.s
             .lookup(Bus::ExprPrivate, [self.n("rhs"), c(0)], public);
         let root = self.s.digest("root");
@@ -936,7 +937,7 @@ impl Rule<'_> {
                 self.n("rhs"),
                 self.rank.clone(),
             ],
-            private,
+            private_gate,
         );
         let rule_next = self.s.compress(&self.g, rule_prev, rule);
         let is_rec = self.s.flag(&self.g, "is_rec");

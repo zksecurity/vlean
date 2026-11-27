@@ -25,6 +25,8 @@ pub(crate) fn open_hash(kind: u32) -> Spec {
             s.record(Bus::ExprHash, id.clone(), &g)
         }
         CONST | PROJ => {
+            // Rank-zero slots are public. A private admitted slot forces declaration
+            // batch mode in slot_air, which excludes judgment boundaries.
             let owner = slot(&mut s, &g, x.clone());
             s.le(&g, owner.rank, bound.clone());
             let address = s.record(Bus::Address, x, &g);
