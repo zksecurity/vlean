@@ -25,7 +25,7 @@ theorem projAdd (p : Nat × Nat) : Nat.add p.1 1 = Nat.succ p.1 := rfl
 theorem lengthCons (a : Nat) (l : List Nat) : (a :: l).length = l.length + 1 := rfl
 theorem iotaSucc : Nat.rec (motive := fun _ => Nat) 0 (fun _ _ => 1) (Nat.succ guardAxiom) = 1 :=
   rfl
-theorem iotaSuccPoly.{u} (α : Sort u) (x y : α) :
+theorem iotaSuccPoly.{u} (α : Type u) (x y : α) :
     Nat.rec (motive := fun _ => α) x (fun _ _ => y) (Nat.succ guardAxiom) = y := rfl
 theorem smallGuard : Nat.add (Nat.pow 2 50) 0 = Nat.pow 2 50 := rfl
 
