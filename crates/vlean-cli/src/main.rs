@@ -1,5 +1,5 @@
 //! The vlean command-line interface.
-use clap::{Parser, Subcommand};
+use clap::{ArgGroup, Parser, Subcommand};
 use eyre::{Result, WrapErr};
 use std::{
     path::{Path, PathBuf},
@@ -101,7 +101,10 @@ enum Command {
     /// Verify a claim and report its axioms and trusted declarations.
     ///
     /// Supply the full initial layout for a conditional claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
-    #[command(after_help = "Example: vlean verify theorem.vclaim --address H")]
+    #[command(
+        after_help = "Example: vlean verify theorem.vclaim --address H --no-axioms",
+        group(ArgGroup::new("axiom_policy").required(true).args(["allow_axiom", "no_axioms", "allow_any_axioms"]))
+    )]
     Verify {
         /// Claim produced by vlean open.
         claim: PathBuf,
@@ -117,6 +120,9 @@ enum Command {
         /// Require every opening to have an empty axiom bound.
         #[arg(long)]
         no_axioms: bool,
+        /// Accept any axiom bound and report the axioms used by each opening.
+        #[arg(long)]
+        allow_any_axioms: bool,
         /// Audit every leaf of an empty-rooted publication against --export.
         #[arg(long, value_name = "PUB", requires = "export")]
         strict_publication: Option<PathBuf>,
@@ -491,6 +497,7 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             address,
             allow_axiom,
             no_axioms,
+            allow_any_axioms: _,
             strict_publication,
             export,
             base,

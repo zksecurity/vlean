@@ -58,9 +58,21 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
     }
     for cmd in [
         vec!["open"],
-        vec!["verify", "missing", "--address", "bad"],
-        vec!["verify", "missing", "--strict-publication", "file"],
-        vec!["verify", "missing"],
+        vec![
+            "verify",
+            "missing",
+            "--allow-any-axioms",
+            "--address",
+            "bad",
+        ],
+        vec![
+            "verify",
+            "missing",
+            "--allow-any-axioms",
+            "--strict-publication",
+            "file",
+        ],
+        vec!["verify", "missing", "--allow-any-axioms"],
         vec![
             "verify",
             "abc",
@@ -72,9 +84,17 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
         assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
     }
     let zero = "0".repeat(64);
-    let (stdout, stderr) = invoke_output(&dir, &["verify", "missing"], 2)?;
+    let (stdout, stderr) = invoke_output(&dir, &["verify", "missing", "--allow-any-axioms"], 2)?;
     assert!(
         stdout.is_empty() && stderr.contains("--address <H>"),
+        "{stderr}"
+    );
+    let (stdout, stderr) = invoke_output(&dir, &["verify", "missing", "--address", &zero], 2)?;
+    assert!(
+        stdout.is_empty()
+            && ["--no-axioms", "--allow-axiom", "--allow-any-axioms"]
+                .into_iter()
+                .all(|flag| stderr.contains(flag)),
         "{stderr}"
     );
     let usage = invoke_output(Path::new("."), &["hash", "baseP"], 2)?.1;
@@ -87,7 +107,13 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
     }
     assert!(invoke_output(
         Path::new("."),
-        &["verify", "nosuch.vclaim", "--address", &zero],
+        &[
+            "verify",
+            "nosuch.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &zero
+        ],
         2
     )?
     .1
@@ -143,7 +169,7 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
         "create test FIFO"
     );
     for args in [
-        vec!["verify", "pipe", "--address", &zero],
+        vec!["verify", "pipe", "--allow-any-axioms", "--address", &zero],
         vec!["open", "pipe", "x", "-o", "out"],
         vec!["plan", "pipe"],
         vec!["prove", "pipe", "-o", "out"],
@@ -287,18 +313,26 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         fs::read(dir.join("by-address.vclaim"))?
     );
     let human=format!("Initial: empty accumulator ({before})\nProven root: {after}\nProven: {address} axioms=[{}]\nResult: accepted\n",axioms.join(","));
-    assert_eq!(cli(&["verify", name, "--address", &address], 0)?, human);
-    assert_eq!(cli(&["verify",name,"--address",&address,"--json"],0)?,format!("{{\"result\":\"accepted\",\"conditional\":false,\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"assumed_axioms_missing_self\":[],\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{},\"premise\":false}}]}}\n",serde_json::to_string(&axioms)?));
+    assert_eq!(
+        cli(
+            &["verify", name, "--allow-any-axioms", "--address", &address],
+            0
+        )?,
+        human
+    );
+    assert_eq!(cli(&["verify",name, "--allow-any-axioms","--address",&address,"--json"],0)?,format!("{{\"result\":\"accepted\",\"conditional\":false,\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"assumed_axioms_missing_self\":[],\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{},\"premise\":false}}]}}\n",serde_json::to_string(&axioms)?));
     let mut args = vec!["verify", name, "--address", &address];
     for a in &axioms {
         args.extend(["--allow-axiom", a]);
     }
     assert_eq!(cli(&args, 0)?, human);
-    assert!(
-        invoke_output(&dir, &["verify", name, "--address", &before], 1)?
-            .1
-            .contains(&format!("requested address missing: {before}"))
-    );
+    assert!(invoke_output(
+        &dir,
+        &["verify", name, "--allow-any-axioms", "--address", &before],
+        1
+    )?
+    .1
+    .contains(&format!("requested address missing: {before}")));
     cli(
         &[
             "verify",
@@ -322,6 +356,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         &[
             "verify",
             name,
+            "--allow-any-axioms",
             "--address",
             &address,
             "--strict-publication",
@@ -438,6 +473,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         &[
             "verify",
             "in-base.vclaim",
+            "--allow-any-axioms",
             "--address",
             &address,
             "--initial",
@@ -448,7 +484,13 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     .1
     .contains("requested address is only a trusted premise"));
     for args in [
-        vec!["verify", "in-base.vclaim", "--address", "bad"],
+        vec![
+            "verify",
+            "in-base.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            "bad",
+        ],
         vec![
             "verify",
             "in-base.vclaim",
@@ -470,6 +512,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         &[
             "verify",
             "in-base.vclaim",
+            "--allow-any-axioms",
             "--address",
             &address,
             "--strict-publication",
@@ -530,7 +573,10 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         .find(|e| e.name == "idProof")
         .unwrap()
         .address);
-    cli(&["verify", id, "--address", &id_address], 1)?;
+    cli(
+        &["verify", id, "--allow-any-axioms", "--address", &id_address],
+        1,
+    )?;
     let result = cli(
         &[
             "verify",
@@ -553,6 +599,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         &[
             "verify",
             id,
+            "--allow-any-axioms",
             "--address",
             &id_address,
             "--initial",
@@ -579,6 +626,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             &[
                 "verify",
                 id,
+                "--allow-any-axioms",
                 "--address",
                 &id_address,
                 "--initial",
@@ -612,6 +660,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             &[
                 "verify",
                 id,
+                "--allow-any-axioms",
                 "--address",
                 &id_address,
                 "--initial",
@@ -682,6 +731,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
             &[
                 "verify",
                 id,
+                "--allow-any-axioms",
                 "--address",
                 &id_address,
                 "--initial",
@@ -701,6 +751,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         &[
             "verify",
             id,
+            "--allow-any-axioms",
             "--address",
             &id_address,
             "--initial",
@@ -710,13 +761,13 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     )?
     .1
     .contains("found publication ending at"));
-    assert!(
-        invoke_output(&dir, &["verify", id, "--address", &id_address], 1)?
-            .1
-            .contains(
-                "vlean aggregate with the base proof to produce an unconditional publication"
-            )
-    );
+    assert!(invoke_output(
+        &dir,
+        &["verify", id, "--allow-any-axioms", "--address", &id_address],
+        1
+    )?
+    .1
+    .contains("vlean aggregate with the base proof to produce an unconditional publication"));
     selector_cases(&dir, e)?;
     strict_rejections(&dir, &input, name, &address)?;
     let original = rows(&dir.join(name))?;
@@ -763,7 +814,13 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         save_rows(&corrupt, &r)?;
         let (_, err) = invoke_output(
             &dir,
-            &["verify", "invalid.vclaim", "--address", &address],
+            &[
+                "verify",
+                "invalid.vclaim",
+                "--allow-any-axioms",
+                "--address",
+                &address,
+            ],
             1,
         )?;
         let reason = match mutation {
@@ -925,6 +982,7 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str, address: &str) -> R
         &[
             "verify",
             "audit-order.vclaim",
+            "--allow-any-axioms",
             "--address",
             address,
             "--strict-publication",
@@ -959,6 +1017,7 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str, address: &str) -> R
             &[
                 "verify",
                 claim,
+                "--allow-any-axioms",
                 "--address",
                 address,
                 "--strict-publication",
@@ -1645,6 +1704,7 @@ fn verification_rejects_a_requested_trusted_premise() -> Result<()> {
             &[
                 "verify",
                 "assumed.vclaim",
+                "--allow-any-axioms",
                 "--initial",
                 "assumed.vlist",
                 "--address",

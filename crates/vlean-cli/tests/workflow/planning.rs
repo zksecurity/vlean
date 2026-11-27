@@ -171,12 +171,17 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     .1
     .contains("from the empty accumulator; use vlean aggregate"));
     let address = exported_address(dir, &root.join("tests/lean/PhaseA.ndjson"), "useAxiom")?;
-    invoke(dir, &["verify", claim, "--address", &address], 1)?;
+    invoke(
+        dir,
+        &["verify", claim, "--allow-any-axioms", "--address", &address],
+        1,
+    )?;
     assert!(invoke(
         dir,
         &[
             "verify",
             claim,
+            "--allow-any-axioms",
             "--address",
             &address,
             "--initial",
@@ -355,12 +360,23 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     )?;
     let quot_export = root.join("tests/lean/QuotBase.ndjson");
     let quot = exported_address(dir, &quot_export, "Quot")?;
-    invoke(dir, &["verify", "quot.vclaim", "--address", &quot], 0)?;
     invoke(
         dir,
         &[
             "verify",
             "quot.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &quot,
+        ],
+        0,
+    )?;
+    invoke(
+        dir,
+        &[
+            "verify",
+            "quot.vclaim",
+            "--allow-any-axioms",
             "--address",
             &quot,
             "--strict-publication",
@@ -423,6 +439,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         &[
             "verify",
             "subset.vclaim",
+            "--allow-any-axioms",
             "--address",
             &refl,
             "--export",
@@ -588,8 +605,17 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     let top_p = exported_address(d.dir, &d.root.join("tests/lean/PhaseThird.ndjson"), "topP")?;
     for (name, address) in [("baseP", &base_p), ("useAxiom", &use_axiom)] {
         open("closed.vlean", name)?;
-        assert!(run(&["verify", "agg.vclaim", "--address", address], 0)?
-            .contains("Initial: empty accumulator"));
+        assert!(run(
+            &[
+                "verify",
+                "agg.vclaim",
+                "--allow-any-axioms",
+                "--address",
+                address
+            ],
+            0
+        )?
+        .contains("Initial: empty accumulator"));
     }
     run(
         &[
@@ -610,6 +636,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &[
             "verify",
             "agg.vclaim",
+            "--allow-any-axioms",
             "--address",
             &use_axiom,
             "--strict-publication",
@@ -634,6 +661,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &[
             "verify",
             "agg.vclaim",
+            "--allow-any-axioms",
             "--address",
             &top_p,
             "--initial",
@@ -648,6 +676,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &[
             "verify",
             "agg.vclaim",
+            "--allow-any-axioms",
             "--address",
             &top_p,
             "--initial",
@@ -699,6 +728,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &[
             "verify",
             "agg.vclaim",
+            "--allow-any-axioms",
             "--address",
             &top_p,
             "--initial",
@@ -714,8 +744,17 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     );
     for publication in ["left.vlean", "right.vlean"] {
         open(publication, "baseP")?;
-        assert!(run(&["verify", "agg.vclaim", "--address", &base_p], 0)?
-            .contains("Initial: empty accumulator"));
+        assert!(run(
+            &[
+                "verify",
+                "agg.vclaim",
+                "--allow-any-axioms",
+                "--address",
+                &base_p
+            ],
+            0
+        )?
+        .contains("Initial: empty accumulator"));
     }
     let mut ax = rows(&d.dir.join("base.vlean"))?
         .into_iter()
@@ -755,6 +794,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &[
             "verify",
             "agg.vclaim",
+            "--allow-any-axioms",
             "--address",
             &top_p,
             "--initial",

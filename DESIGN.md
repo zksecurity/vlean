@@ -2585,8 +2585,8 @@ vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
-vlean verify CLAIM [--initial FILE] [--export FILE] --address H [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
-vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... [axiom options] [--base FILE]... [--json]
+vlean verify CLAIM [--initial FILE] [--export FILE] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
+vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
 vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
 
@@ -2602,7 +2602,7 @@ mkdir -p "$d"
 "$v" aggregate "$d/base.vlean" "$d/ext.vlean" -o "$d/closed.vlean"    # Discharge the base premises.
 "$v" open "$d/closed.vlean" useAxiom -o "$d/theorem.vclaim"          # Extract the theorem opening.
 address=$("$v" hash useAxiom --export "$f/PhaseA.ndjson")                       # Compute its address independently.
-"$v" verify "$d/theorem.vclaim" --address "$address"                                      # Read the proven address, axiom bound and trust basis.
+"$v" verify "$d/theorem.vclaim" --address "$address" --allow-any-axioms                                      # Read the proven address, axiom bound and trust basis.
 "$v" comparator --config "$f/PhaseA.comparator.json" --challenge-from-export "$f/PhaseA.ndjson" --claim "$d/theorem.vclaim"  # Check the statement and permitted axioms.
 ```
 
@@ -2789,10 +2789,9 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
 5. Require at least one `--address` and an opening for each requested address. An opening whose
    full core occurs in the initial tree cannot by itself satisfy the request. A requested inductive type,
    constructor or recursor also requires `--export` and a matching address and info from that
-   export. When any
-   `--allow-axiom` is given, every opening's bound must be a subset of the supplied addresses. `--no-axioms`
-   selects an explicitly empty allowlist and conflicts with `--allow-axiom`. Without either option report the
-   bounds unfiltered.
+   export. Require one axiom policy. Repeat `--allow-axiom` to set an allowlist, which each
+   opening's bound must be a subset of. `--no-axioms` requires every opening to have an empty
+   bound. `--allow-any-axioms` accepts any bound and prints it.
 
 Under sections 5.2–5.5 and 7.4, from E each opened declaration in the consumer's interpretation satisfies
 section 5.1: its addressed environment is accepted by the reference theory, its interface is sound, and its
