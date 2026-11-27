@@ -193,6 +193,7 @@ pub(crate) enum Bus {
     InterfaceFold,
     InterfaceRoot,
     PublicSlotName,
+    PrivateFamilyUse,
 }
 
 impl Bus {

@@ -347,6 +347,12 @@ impl Rule<'_> {
         let private = self.s.flag(&self.g, "private");
         let public = self.s.and(self.g.clone(), c(1) - private.clone());
         self.interface_admission(public);
+        let private_family = self.s.and(self.g.clone(), private.clone());
+        self.s.provide_once(
+            Bus::PrivateFamilyUse,
+            [block.clone(), last.clone()],
+            private_family,
+        );
         let context = self.family_group_context(chain.clone(), private.clone());
         let recursive = self.s.flag(&self.g, "group-recursive");
         let erasable = self.s.flag(&self.g, "group-erasable");

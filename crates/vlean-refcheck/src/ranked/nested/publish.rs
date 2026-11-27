@@ -186,6 +186,10 @@ impl Facts {
     /// Fixed multiplicity of the same-rank publication chains: every link that a row provides
     /// is consumed by exactly one row, and every consumed link is provided exactly once.
     pub fn finish_links(&self) -> Result<()> {
+        require(
+            self.private_families.is_empty(),
+            "private family has no consuming nested admission",
+        )?;
         let mut unbalanced: Vec<_> = self.links.iter().filter(|(_, &n)| n != 0).collect();
         unbalanced.sort_by_key(|(link, _)| match link {
             Link::Outer(seal, [i, ..], _) => (seal.rank, *i, 0, 0),

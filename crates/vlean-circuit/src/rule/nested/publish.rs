@@ -197,7 +197,7 @@ impl Rule<'_> {
         self.interface_admission(self.g.clone());
         let (context, root) = self.nested_seal_context();
         let maps = self.nested_seal_maps();
-        let [block, _, templates, public_ctors, ..] = self.nested_block_context();
+        let [block, shadows, templates, public_ctors, ..] = self.nested_block_context();
         let root_spec = root.clone();
         let [first, private, hidden, count, nminors] =
             ["first", "private_rank", "hidden", "count", "nminors"].map(|key| self.n(key));
@@ -205,6 +205,7 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), first.clone(), self.rank.clone()],
         );
+        self.need(Bus::PrivateFamilyUse, [shadows, private.clone()]);
         self.lt(private, first.clone());
         let maps_rank = self.premise(0, Bus::NestedMaps, maps);
         self.lt(maps_rank, first.clone());
