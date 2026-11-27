@@ -130,12 +130,12 @@ arbitrary before roots. Local consistency alone cannot discharge that premise.
 | 52 | `ADDR_BLOCK` | u, numParams, numTypes | one `IND_SPEC` per inductive, in block order |
 | 53 | `IND_SPEC` | numCtors | name, type, then for each constructor in order its name and its type (types block-relative) |
 | 54 | `ADDR_MEMBER` | role, i, j | block address |
+| 55 | `ADDR_QUOT_PKG` | | address of `Eq` |
+| 56 | `ADDR_QUOT` | kind | quotient package address |
 | 58 | `BLOCK_INTERFACE` | | structural root, interface root |
 | 59 | `MEMBER_INTERFACE` | role, i, j | relative info |
 | 60 | `MEMBER_REFERENCE` | role, i, j | empty |
 | 61 | `MEMBER_INTERFACES` | member count | ordered member interface digests |
-| 55 | `ADDR_QUOT_PKG` | | address of `Eq` |
-| 56 | `ADDR_QUOT` | kind | quotient package address |
 | 64 | `INFO_AXIOM` | u | type |
 | 65 | `INFO_DEF` | u | type, value |
 | 66 | `INFO_THM` | u | type |
@@ -538,12 +538,9 @@ The test vector `rose` in `crates/vlean-hash/vectors/` fixes this layout for a b
 original type, two constructors, and one auxiliary recursor whose rules name external
 constructors.
 
-**Known non-canonicity.** The address depends only on the original declaration, but a recursor's
-info hashes its restored type and rules, which contain the specialized container types. The
-circuit accepts any equivalent spelling of the universes that specialization produces
-(`docs/rules.md` section 3.10), so two certificates can publish different recursor infos at one
-address. Every spelling is sound; the honest recorder reproduces the kernel's spelling and hence
-Lean's export (`DESIGN.md` sections 8.9 and 11.9).
+The recorder uses the kernel's spelling of specialized universe terms. The interface commitment
+distinguishes different spellings, including when the universes are equivalent
+(`DESIGN.md` sections 8.9 and 11.9).
 
 ## 9. Not covered
 

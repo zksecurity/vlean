@@ -1199,7 +1199,7 @@ Container copies and unexpanded constructor types must also be free of private s
 Public constructor and recursor types are staged within the nested admission interval so the
 publication rows can require a fresh check of the restored constructor types, recursor types
 and computation rules. A specification fold hashes the
-original types and constructors into the block address and collects the block's axiom set. A
+original types and constructors into the structural root and collects the block's axiom set. A
 constant-width seal (`adm-nested-block`) then starts two same-rank publication chains with
 fixed-multiplicity links: one step per public recursor (publishing the original type with its
 recursor, or an auxiliary recursor) and one step per recursor rule (publishing the original
@@ -1207,10 +1207,9 @@ constructor with its rule). Every published fact therefore lies on a chain that 
 at a valid seal (`docs/rules.md` section 9.3). The seal's completion fact `BlockDone` carries the
 kind of seal; the provisional type facts accept either kind and the family member rules only a
 family seal. The block's address and member infos are specified in `docs/hashing.md` section 8.
-The address depends only on the original declaration, while a recursor's info hashes its
-restored type and rules: an equivalent but different universe spelling in a specialized container
-yields a different recursor info at the same address, which is sound for any prover and canonical
-for the honest one (section 11.9).
+The address also binds the relative interfaces of the public members, including the restored
+types and rules of auxiliary recursors. Equivalent universe spellings can produce distinct
+addresses (section 11.9).
 
 All of this is cold-path: inductive declarations are a small fraction of a library. The rules are
 numerous but each is a small step over the same stores and structural relations as the hot path.
@@ -1765,12 +1764,9 @@ property of the opening even when two derivations use different primitives.
 At a junction identify the represented terms and levels under the structured
 binding assumption, mapping each local to the same structural variable in
 both interpretations. Take one parameter count covering the finite derivation
-and all carried types. Retain each side's slot witnesses. Two valid
-interfaces or axiom upper bounds for the same address can differ. For nested
-recursors the level-equivalence lemma for LInstS in docs/rules.md §3.10
-identifies the restored interface types up to definitional equality. Ordinary
-declaration import already uses this lemma across batches. The common
-environment gives the constant one type up to that equality. An abstract proof can therefore
+and all carried types. Retain each side's slot witnesses. Axiom upper bounds can differ for
+the same address. The relative interface commitment fixes the types and rules of inductive
+members at that address, including nested recursors. An abstract proof can therefore
 substitute a producer derivation at the consumer's leaf without requiring a
 literal merger of slot rows. Local id witnesses and binder checks stay in
 the piece where the rule was applied. Rank bounds constrain the pieces.
@@ -3484,10 +3480,10 @@ simplifying instantiation `LInstS` of `docs/rules.md` section 3.10: one rule per
 of Lean's `mk_max` and `mk_imax`, each a semantic identity, so the specialized universes of any
 certificate are equivalent to the pure substitution. The honest recorder records the branches
 the port takes and so reproduces the kernel's spelling; a prover may choose another equivalent
-spelling, which yields a distinct recursor info at the same address. Every core binds the
-address, info, and axiom set. The port recognizes unchanged universe children (`update_max`) by
+spelling, which changes the relative interface commitment and the member addresses. Every
+core binds the address, info, and axiom set. The port recognizes unchanged universe children (`update_max`) by
 hash-consed identifier, while the pinned kernel uses pointer identity; where the two differ, the
-recorder would emit a spelling that is valid but differs from Lean's, with a different info hash.
+recorder would emit a different spelling, with a different interface commitment.
 The pinned `Init` and `Std` scans showed no such case.
 
 No honest fixture reaches `linsts-proj`, `nested-expand-proj`, and `nested-restore-proj`
@@ -3794,7 +3790,6 @@ interpreted declaration-only assumption tree.
       entry, propagated like axiom sets, needed only if a verifier must distrust one kernel
       version for some theorems of a tree and not others. (B) was recommended, to be designed
       when a second kernel key first exists, with no change to the leaf.
-9. **Whether block members should bind their derived info in the address** instead of in the leaf.
 10. **Adversarial coverage of inductive admission.** The forgeries that section 11.10 lists as
     not built remain open. Four exported recursors with wrong counts or K flag yield accepted
     certificates that certify the kernel's recursor instead of the exported one.
@@ -3829,12 +3824,6 @@ interpreted declaration-only assumption tree.
     proof at both child positions can double the fully expanded tree in one join. The
     bound must cover extraction with shared references as in sections 5.3 and 7.4. A per-proof
     soundness estimate alone does not establish this assumption for decision 74.
-14. **Single-store realization across mixed interfaces.** Decision 52 allows two
-    valid nested-recursor interfaces at one address to use different universe
-    spellings. Can every abstract derivation using both be realized by one
-    executable certificate admitting the same declaration core? Section 8.14.3
-    establishes realization for cuts of one recorded derivation and for compatible
-    slot witnesses. Its soundness induction uses the local witnesses of each piece.
 15. **Binder and beta witness granularity.** The native kernel can instantiate a
     whole telescope together. The current catalogue checks a substitution and
     a typing or reduction at each binder; for unit 22756, 119,677 of 204,256
@@ -3899,7 +3888,7 @@ others are drafting choices and can be revisited without that care.
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). With one AIR per rule K had 313 AIRs, above the recursion verifier's limit of 256 | User |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 in `rust-toolchain.toml` and the workspace `rust-version`; the dependency pins declare older minimum versions and build unchanged (Appendix D) | User |
 | 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules | Draft |
-| 52 | Nested block encoding | The block address is that of `docs/hashing.md` section 5.2 over the original types and constructor specs only; members are the original types, constructors and recursors, and the auxiliary recursors continue the recursor index after the types (`docs/hashing.md` section 8). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.9). Left open by the user ("leave it open, but assume for now it's fine"): a root built on it is provisional until the user confirms | Draft; left open by the user |
+| 52 | Nested block encoding | The structural root includes the original types and constructors. The public interface root includes each published member, including the auxiliary recursors indexed after the original recursors (`docs/hashing.md` sections 5.2 and 8). | Implemented |
 | 53 | Certificate version | Certificates carry no version; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User |
 | 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged, not that a derivation be unique, so the circuit does not reject duplicate rows or duplicate admission chains. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User |
 | 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations | User |

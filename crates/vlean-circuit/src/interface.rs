@@ -35,6 +35,9 @@ fn fold(root: bool) -> Spec {
     let position = if root { c(0) } else { s.input("position") };
     s.range(&g, total.clone());
     if root {
+        // Point admission spans can be shared. Give each public inductive
+        // admission rank exactly one interface root of its own.
+        s.sequence(rank.clone());
         s.lookup(Bus::InterfaceAdmission, [rank.clone()], g.clone());
         let first = header(tag::MEMBER_INTERFACES, std::slice::from_ref(&total));
         s.provide_once(

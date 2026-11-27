@@ -134,3 +134,54 @@ fn repeated_mutual_admissions_publish_identical_leaves() {
         );
     }
 }
+
+#[test]
+fn public_inductive_roots_cannot_share_an_admission_rank() {
+    let cert = emit(
+        INDUCTIVES,
+        &[
+            "Nat",
+            "Nat.zero",
+            "Nat.succ",
+            "Nat.rec",
+            "Bool",
+            "Bool.false",
+            "Bool.true",
+            "Bool.rec",
+        ],
+    );
+    let mut duplicate = cert.clone();
+    let mut claims = duplicate.rules.iter_mut().filter(|row| row.rule == CLAIM);
+    let first = claims.next().unwrap().fields["admission"].clone();
+    claims
+        .next()
+        .unwrap()
+        .fields
+        .insert("admission".into(), first);
+    let error = vlean_refcheck::check(&duplicate).unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("duplicate inductive interface commitment"));
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let (traces, missing) = crate::witness::build_with(&circuit, &cert, &vk, |rows, _, _| {
+        let roots = rows.get_mut(CLAIM).unwrap();
+        assert_eq!(roots.len(), 2);
+        let rank = roots[0]["admission"];
+        roots[1].insert("admission".into(), rank);
+    })
+    .unwrap();
+    assert!(
+        !vlean_spike::interactions::messages_on_bus(&missing, crate::air::Bus::Range12.index())
+            .is_empty(),
+        "the strict rank comparison must fail its integer range check"
+    );
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "two roots at the same admission rank",
+    );
+}

@@ -501,7 +501,7 @@ complete header:
 
 | Rule or cooperating rule rows | Hash premise |
 |---|---|
-| `block-type` | Supply exactly count ordered member-spec digests and absorb them from H(52,u,params,count). Check the member address against the resulting root. |
+| `block-type` | Supply exactly count ordered member-spec digests and absorb them from H(52,u,params,count). Combine the resulting structural root with the interface digest and check the member address. |
 | `adm-direct`, `adm-direct-prop` | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the fields, and consume both final states. Bind K at the start to the value checked by the admission. |
 | `adm-family-block` | Seed the group stream with the block header and require its final state to equal root. |
 | `adm-family`, `family-ctor` | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. |
@@ -1688,22 +1688,22 @@ These are the conditions under which lean4lean's environment extension is well-f
 constructors, and their recursors (slot kinds `inductive`, `constructor`, `recursor`, which carry
 no value). "Publishes `m` with info `I` as `(ρ, i, j)` under `root` with axiom set `ax`" abbreviates:
 `m`'s slot has rank `q` and no value; `ax(m) ≡ ax` (equal axiom-set digests);
-The proof opens one ordered public interface commitment per admission. Each public member emits
+`Address(m) = hash(ADDR_MEMBER [ρ, i, j]; BLOCK_INTERFACE(root, interfaces))` for public members,
+the slot's address and an `Address` fact; the row provides `ConstType(m) = (u(m), type(m)) @q`, `Admitted(m) @q`, and the export core
+`hash(CORE; Address(m), I, digest(ax))`. Roles are `0` inductive, `1` constructor, `2` recursor
+(`docs/hashing.md` section 5.2). Every member type is closed with `lpb <= u(m)` by the slot
+checks. The constant facts of a member are `IndData(c) = (np, ni, nctors, is_rec)`,
+`CtorData(k) = (np, nfields)`, `RecData(r) = (np + nmotives + nminors, ni)`, `RecK(r, np)` (only
+for a K recursor), and the rule items `RecItem(r, j, rule)` (section 7.2).
+
+Public inductive admissions have distinct ranks. Each rank opens one ordered interface
+commitment, and each public member emits
 its coordinates, slot and exact info fields to the interface table. Each recursor rule also
 emits its constructor slot, field count, and right-hand-side expression. The interface tables
 re-hash these terms using local positions for slots of this admission rank and ordinary addresses
 for other slots. The group fold consumes each member once and checks the commitment supplied by
 the certificate's `inductive-interfaces` row. Private families use the structural root during
 nested compilation.
-
-`Address(m) = hash(ADDR_MEMBER [ρ, i, j]; BLOCK_INTERFACE(root, interfaces))` for public members,
-the slot's address and an `Address` fact; the
-row provides `ConstType(m) = (u(m), type(m)) @q`, `Admitted(m) @q`, and the export core
-`hash(CORE; Address(m), I, digest(ax))`. Roles are `0` inductive, `1` constructor, `2` recursor
-(`docs/hashing.md` section 5.2). Every member type is closed with `lpb <= u(m)` by the slot
-checks. The constant facts of a member are `IndData(c) = (np, ni, nctors, is_rec)`,
-`CtorData(k) = (np, nfields)`, `RecData(r) = (np + nmotives + nminors, ni)`, `RecK(r, np)` (only
-for a K recursor), and the rule items `RecItem(r, j, rule)` (section 7.2).
 
 ### 9.1 A constructor-free block
 
