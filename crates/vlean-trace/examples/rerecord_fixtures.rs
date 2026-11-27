@@ -6,6 +6,11 @@
 //! takes the entry that a current recording of that declaration produces. Slot names, axiom sets,
 //! `digest` rows and constructor parent roots are recomputed. The reference checker must accept
 //! the result, with the export cores of a fresh recording of the same declarations.
+//!
+//! The export must hold the declarations the certificates were recorded from. Alignment checks
+//! structure, kinds and universe counts, but a changed proof that names another constant of the
+//! same shape would be followed. Certificates with a mixed boundary or other digest-valued rule
+//! fields are refused.
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
@@ -14,12 +19,12 @@ use std::{
     path::PathBuf,
 };
 use vlean_cert::{
-    ArrayNode, Certificate, ExprNode, Field, Format, Id, Import, LevelNode, NameComponent,
+    ArrayNode, Certificate, ExprNode, Field, Format, Id, Import, LevelNode, NameComponent, SlotKind,
 };
 use vlean_hash as h;
 use vlean_trace::{
     certificate,
-    env::{self, ConstInfo, Declaration},
+    env::{self, ConstInfo, ConstKind, Declaration},
     expr::ExprNode as Kernel,
 };
 
@@ -48,6 +53,19 @@ fn integer(fields: &vlean_cert::Fields, key: &str) -> R<u64> {
     match fields.get(key) {
         Some(Field::Integer(n)) => Ok(*n),
         _ => Err(format!("missing integer field {key}").into()),
+    }
+}
+
+fn kind(constant: &ConstInfo) -> SlotKind {
+    match &constant.kind {
+        ConstKind::Axiom => SlotKind::Axiom,
+        ConstKind::Def { .. } => SlotKind::Definition,
+        ConstKind::Thm { .. } => SlotKind::Theorem,
+        ConstKind::Opaque { .. } => SlotKind::Opaque,
+        ConstKind::Quot(k) => k.slot_kind(),
+        ConstKind::Induct { .. } => SlotKind::Inductive,
+        ConstKind::Ctor { .. } => SlotKind::Constructor,
+        ConstKind::Rec { .. } => SlotKind::Recursor,
     }
 }
 
@@ -140,6 +158,11 @@ impl Export {
         while let Some(id) = work.pop() {
             let constant = &self.consts[&names[&id]];
             let slot = &cert.slots.rows[slots[&id]].node;
+            if kind(constant) != slot.kind || constant.lparams.len() as u64 != slot.u {
+                return Err(
+                    format!("slot {id} differs in kind or universes from the export").into(),
+                );
+            }
             let mut pairs = vec![(slot.ty, constant.ty)];
             if let (Some(value), Some(expected)) = (slot.value, constant.value()) {
                 pairs.push((value, expected));
@@ -314,6 +337,20 @@ impl Export {
     }
 
     fn migrate(&mut self, saved: &Certificate) -> R<Certificate> {
+        if saved.boundary.is_some() {
+            return Err("mixed boundaries are not supported".into());
+        }
+        for row in &saved.rules {
+            for (key, value) in &row.fields {
+                let handled = matches!(
+                    (row.rule.as_str(), key.as_str()),
+                    ("digest", "D") | ("ctor-parent", "root")
+                );
+                if !handled && !matches!(value, Field::Integer(_)) {
+                    return Err(format!("{} carries the digest field {key}", row.rule).into());
+                }
+            }
+        }
         let fresh = self.record(&exported_names(saved)?)?;
         let names = self.names(saved, &fresh)?;
         let wanted: Vec<_> = saved.imports.iter().map(|i| names[&i.slot]).collect();
