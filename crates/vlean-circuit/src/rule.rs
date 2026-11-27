@@ -1255,14 +1255,19 @@ impl Rule<'_> {
             .fields;
         let ctor_slot = slot(&mut self.s, &self.g, ctor.clone());
         self.eq(ctor_slot.kind, c(CTOR));
-        let [private] = self.s.record(Bus::SlotPrivate, rec.clone(), &self.g);
-        self.need(Bus::SlotPrivate, [ctor.clone(), private.clone()]);
-        let public = self.g.clone() - private;
-        self.s.lookup(Bus::ExprPrivate, [rhs.clone(), c(0)], public);
+        self.need(Bus::SlotPrivate, [rec.clone(), c(0)]);
+        self.need(Bus::SlotPrivate, [ctor.clone(), c(0)]);
+        self.need(Bus::ExprPrivate, [rhs.clone(), c(0)]);
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
         if k_like {
-            self.iota_k(rank, rec.clone(), ctor_args.clone(), ctor_levels, nindices);
+            self.iota_k(
+                rank.clone(),
+                rec.clone(),
+                ctor_args.clone(),
+                ctor_levels,
+                nindices,
+            );
         }
         self.need(Bus::Concat, [ctor_prefix, fields.clone(), ctor_args]);
         let [_, _, _, nfields, ..] = self.ea(fields.clone());

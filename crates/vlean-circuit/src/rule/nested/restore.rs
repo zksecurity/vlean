@@ -84,10 +84,9 @@ impl Rule<'_> {
                 self.ex(entry, CONST, std::slice::from_ref(&aux));
                 self.ex(head.clone(), CONST, &[aux]);
                 self.need(Bus::Spine, [e.clone(), head, all.clone()]);
-                self.need(Bus::Concat, [leading.clone(), rest.clone(), all]);
+                self.eq(leading.clone(), params.clone());
+                self.need(Bus::Concat, [leading, rest.clone(), all]);
                 let [_, _, _, nparams, _, _] = self.ea(params.clone());
-                let [_, _, _, nleading, _, _] = self.ea(leading);
-                self.eq(nleading, nparams.clone());
                 self.need(
                     Bus::Get,
                     [

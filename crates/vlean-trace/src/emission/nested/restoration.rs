@@ -276,26 +276,6 @@ impl Nested<'_, '_> {
         for c in types.iter().chain(ctors) {
             self.clear(c.ty, hidden)?;
         }
-        let mut recipes = self.emit("nested-template-nil", &[("templates", 0)], &[], &[], 0)?;
-        let mut prefix = 0;
-        for &recipe in &self.templates.clone() {
-            self.clear(recipe, hidden)?;
-            let (ty, proof) = self.r.infer(&mut self.tc, recipe, false)?;
-            let array = self.r.expression_snoc(prefix, recipe);
-            recipes = self.emit(
-                "nested-template-snoc",
-                &[
-                    ("templates", array),
-                    ("prefix", prefix),
-                    ("recipe", recipe as u64),
-                    ("ty", ty as u64),
-                ],
-                &[],
-                &[(0, recipes), (1, proof)],
-                0,
-            )?;
-            prefix = array;
-        }
         // Stage only the public constant types so the restored recursor bodies can refer
         // to one another. Each stage must be discharged by a publication at the seal.
         let mut floor = first;
@@ -323,6 +303,26 @@ impl Nested<'_, '_> {
                 );
                 self.tc.env.add(member.clone());
             }
+        }
+        let mut recipes = self.emit("nested-template-nil", &[("templates", 0)], &[], &[], 0)?;
+        let mut prefix = 0;
+        for &recipe in &self.templates.clone() {
+            self.clear(recipe, hidden)?;
+            let (ty, proof) = self.r.infer(&mut self.tc, recipe, false)?;
+            let array = self.r.expression_snoc(prefix, recipe);
+            recipes = self.emit(
+                "nested-template-snoc",
+                &[
+                    ("templates", array),
+                    ("prefix", prefix),
+                    ("recipe", recipe as u64),
+                    ("ty", ty as u64),
+                ],
+                &[],
+                &[(0, recipes), (1, proof)],
+                0,
+            )?;
+            prefix = array;
         }
         let mut checks = Checks {
             constructors: HashMap::new(),
@@ -668,6 +668,9 @@ impl Nested<'_, '_> {
         let Some((leading, rest)) = inputs.split_at_checked(params.len()) else {
             return Recording::unsupported("auxiliary application is missing parameters");
         };
+        if leading != params {
+            return Recording::unsupported("auxiliary application changed its parameters");
+        }
         self.r.concat_with(Some(&self.tc), leading, rest)?;
         let (array, entry, recipes, recipe) = if ctor {
             (

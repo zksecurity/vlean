@@ -360,10 +360,11 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "nested-spec-root",
         ],
     ),
-    // The public seal and its two publication chains.
+    // The public stages, seal and publication chains.
     (
         "group-nested-seal",
         &[
+            "nested-stage",
             "adm-nested-block",
             "nested-publish-type",
             "nested-publish-aux",

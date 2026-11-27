@@ -93,7 +93,9 @@ pub(crate) struct Facts {
     /// Balance of the same-rank nested publication chain links (`nested::Link`).
     links: FxHashMap<nested::Link, i64>,
     nested_names: FxHashMap<(Id, vlean_cert::Digest), Id>,
-    nested_stage_slots: FxHashSet<(Id, Id, u64, u64)>,
+    /// Provisional constant types are discharged by the nested publication chain.
+    nested_stage_uses: FxHashSet<[u64; 4]>,
+    nested_stage_slots: FxHashSet<[u64; 4]>,
 }
 
 impl Facts {
@@ -125,17 +127,6 @@ impl Facts {
             )),
             None => Err(Error("missing completion for inductive member".into())),
         }
-    }
-
-    pub fn register_nested_stage_slot(&mut self, row: &RuleInstance, rank: u64) {
-        let n = |key| number(&row.fields, key);
-        let id = if row.rule == "nested-publish-ctor" {
-            n("k")
-        } else {
-            n("r")
-        };
-        self.nested_stage_slots
-            .insert((n("block"), id, n("first"), rank));
     }
 
     pub fn register_family_member(&mut self, row: &RuleInstance, rank: u64) -> Result<()> {
@@ -422,7 +413,9 @@ impl Facts {
             }
             return Ok(());
         } else if name == "nested-stage" {
-            replay.nested_stage()?
+            let (fact, key) = replay.nested_stage()?;
+            self.nested_stage_uses.insert(key);
+            fact
         } else if name == "adm-nested-block" {
             let publication = replay.nested_seal()?;
             return self.finish_publication(publication, rank, stores, hashes);
@@ -1067,12 +1060,10 @@ impl Replay<'_, '_> {
         }
         let rhs = n("rhs");
         require(
-            self.stores.slots.get(ctor)?.role.is_private() == slot.role.is_private(),
-            "iota constructor and recursor have different visibility",
+            !slot.role.is_private() && !self.stores.slots.get(ctor)?.role.is_private(),
+            "iota requires a public recursor and constructor",
         )?;
-        if !slot.role.is_private() {
-            self.stores.public_expression(rhs)?;
-        }
+        self.stores.public_expression(rhs)?;
         self.stores.declaration_expr(rhs, slot.u)?;
         let item = rec_rule(self.stores, hashes, ctor, rhs, fields)?;
         require(

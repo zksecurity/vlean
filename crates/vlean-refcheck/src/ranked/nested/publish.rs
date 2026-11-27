@@ -45,6 +45,7 @@ pub(in crate::ranked) enum Interface {
 /// What one publication row concludes, applied by `Facts::finish_publication`.
 pub(in crate::ranked) struct Publication {
     pub block: Id,
+    pub first: u64,
     pub ax: Id,
     pub given: Vec<Link>,
     pub needed: Vec<Link>,
@@ -157,6 +158,13 @@ impl Facts {
             self.judgments
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             self.judgments.insert((Fact::Admitted(id), rank));
+            if matches!(
+                interface,
+                Interface::Constructor(..) | Interface::Recursor(..)
+            ) {
+                self.nested_stage_slots
+                    .insert([publication.block, id, publication.first, rank]);
+            }
             match interface {
                 Interface::Inductive(data) => self.inductive(id, data, rank),
                 Interface::Constructor(np, fields) => self.constructor(id, np, fields, rank),
@@ -184,7 +192,10 @@ impl Facts {
             Link::Inner(seal, [i, j, _], _) => (seal.rank, *i, 1, *j),
         });
         match unbalanced.first() {
-            None => Ok(()),
+            None => require(
+                self.nested_stage_uses.is_subset(&self.nested_stage_slots),
+                "staged nested slot has no matching publication",
+            ),
             Some((link, &count)) => {
                 let (chain, position) = match link {
                     Link::Outer(_, [i, ..], _) => ("outer", format!("recursor {i}")),
@@ -308,6 +319,7 @@ impl Replay<'_, '_> {
         )?;
         Ok(Publication {
             block,
+            first: seal.first,
             ax: n("ax"),
             given: vec![Link::Outer(
                 seal,
@@ -326,20 +338,19 @@ impl Replay<'_, '_> {
         })
     }
 
-    pub(in crate::ranked) fn nested_stage(&self) -> Result<Fact> {
+    pub(in crate::ranked) fn nested_stage(&self) -> Result<(Fact, [u64; 4])> {
         let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
         let slot = self.stores.slots.get(id)?;
         require(
             first < self.rank
                 && self.rank < last
-                && slot.role == (SlotRole::Admitted { rank: last })
-                && self
-                    .facts
-                    .nested_stage_slots
-                    .contains(&(block, id, first, last)),
-            "staged nested slot has no matching publication",
+                && slot.role == (SlotRole::Admitted { rank: last }),
+            "invalid staged nested slot or rank",
         )?;
-        Ok(Fact::ConstType(id, slot.u, slot.ty))
+        Ok((
+            Fact::ConstType(id, slot.u, slot.ty),
+            [block, id, first, last],
+        ))
     }
 
     pub(in crate::ranked) fn nested_publish(
@@ -354,6 +365,7 @@ impl Replay<'_, '_> {
         let original_types = self.stores.expression_arrays.get(block)?.len;
         let mut publication = Publication {
             block,
+            first: seal.first,
             ax: seal.ax,
             given: Vec::new(),
             needed: Vec::new(),

@@ -119,6 +119,7 @@ impl Rule<'_> {
                 self.need(Bus::LamTail, [probe, nparams.clone(), abstracted.clone()]);
                 self.need(Bus::Get, [templates, i.clone(), recipe.clone()]);
                 self.need(Bus::LamTail, [recipe, nparams, matched.clone()]);
+                self.eq(abstracted.clone(), matched.clone());
                 for expr in [abstracted, matched] {
                     self.need(Bus::ExprHash, std::iter::once(expr).chain(digest.clone()));
                 }

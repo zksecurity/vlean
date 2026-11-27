@@ -118,6 +118,10 @@ impl Boundary {
             if let Some(rank) = slot.role.admission_rank() {
                 if let Some(expected) = hash::reserved::reserved_address(&canonical(slot.name)?) {
                     require(
+                        !slot.role.is_private(),
+                        "reserved kernel slot must be public",
+                    )?;
+                    require(
                         hashes.address(stores, id)? == expected,
                         "reserved kernel name at another address",
                     )?;

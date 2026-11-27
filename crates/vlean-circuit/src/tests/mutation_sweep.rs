@@ -46,17 +46,17 @@ fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {
     }
     match label {
         "APP" | "LAM-closed" | "LAM-open" | "PI-open" | "PI-closed" => {
-            matches!(col, 26..=59 | 63..=110)
+            matches!(col, 26..=59 | 63..=110 | 157 | 159)
         }
         "CONST" => {
-            matches!(col, 26..=59 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154)
+            matches!(col, 26..=59 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154 | 157 | 161..=162)
         }
         "FVAR" => {
-            matches!(col, 63..=110 | 120..=127 | 130..=135 | 138..=141 | 143 | 145..=147 | 149..=150 | 153..=154)
+            matches!(col, 63..=110 | 120..=127 | 130..=135 | 138..=141 | 143 | 145..=147 | 149..=150 | 153..=154 | 159 | 161..=162)
         }
         // Padding disables kind and lookup gates; only unconditional products and flags still bind cells.
         "PAD" => {
-            matches!(col, 1 | 3..=24 | 26..=61 | 63..=112 | 114..=115 | 117..=118 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154)
+            matches!(col, 1 | 3..=24 | 26..=61 | 63..=112 | 114..=115 | 117..=118 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154 | 156..=157 | 159 | 161..=162)
         }
         "inst-app padding" => matches!(col, 1..=64),
         _ => false,
@@ -151,8 +151,9 @@ fn single_cell_mutations_stay_within_reviewed_exceptions() {
         (&phase, 1, "PI-open", PI),
     ] {
         let t = traces[air].as_ref().unwrap();
-        assert_eq!(t.matrix.width, 156);
-        let row = &t.matrix.values[r * 156..(r + 1) * 156];
+        let width = t.matrix.width;
+        assert_eq!(width, 166);
+        let row = &t.matrix.values[r * width..(r + 1) * width];
         assert_eq!(row[0], F::from_bool(label != "PAD"));
         if label != "PAD" {
             assert_eq!(row[kind], F::from_u32(k));

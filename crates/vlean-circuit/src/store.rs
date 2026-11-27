@@ -132,7 +132,6 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     s.sequence(seq.clone());
     let id = seq.scale(4) + c(arity as u32);
     s.range(&valid, id.clone());
-    let private = s.flag(&valid, "private");
     let row = EXPR_FIELDS.map(|name| s.input(name));
     let expr = Expr::from(row.clone());
     for x in [expr.lbr.clone(), expr.fvb.clone(), expr.lpb.clone()] {
@@ -150,6 +149,7 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     let mut literal = c(0);
     let mut binary = c(0);
     let mut binder = c(0);
+    let mut kinds_and_gates = Vec::new();
     for &kind in kinds {
         let eq = s.is_zero(&valid, expr.kind.clone() - c(kind));
         let g = s.and(valid.clone(), eq);
@@ -160,24 +160,7 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
                 s.eq(g.clone(), field.clone(), c(0));
             }
         }
-        let has_private = |s: &mut Spec, bus, key| s.record::<1>(bus, key, &g)[0].clone();
-        let private_child = match kind {
-            CONST => has_private(&mut s, Bus::SlotPrivate, x.clone()),
-            PROJ => {
-                let owner = has_private(&mut s, Bus::SlotPrivate, x.clone());
-                let target = has_private(&mut s, Bus::ExprPrivate, z.clone());
-                s.bit_or(owner, target)
-            }
-            FVAR => has_private(&mut s, Bus::ExprPrivate, y.clone()),
-            APP | LAM | PI | LET => {
-                // The composite branch checks these expressions using the shared selector.
-                c(0)
-            }
-            _ => c(0),
-        };
-        if !matches!(kind, APP | LAM | PI | LET) {
-            s.eq(g.clone(), private.clone(), private_child);
-        }
+        kinds_and_gates.push((kind, g.clone()));
         match kind {
             BVAR => {
                 s.range(&g, x.clone());
@@ -226,19 +209,12 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
                     binder = binder + g;
                 }
             }
-            LET => composite(&mut s, &g, &expr, id.clone(), None, private.clone()),
+            LET => composite(&mut s, &g, &expr, id.clone(), None),
             _ => unreachable!(),
         }
     }
     if arity == 2 {
-        composite(
-            &mut s,
-            &binary,
-            &expr,
-            id.clone(),
-            Some(binder),
-            private.clone(),
-        );
+        composite(&mut s, &binary, &expr, id.clone(), Some(binder));
     }
     if arity == 1 {
         let digest = s.digest("literal-hash");
@@ -249,24 +225,59 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
         );
     }
     s.eq(c(1), recognized, valid.clone());
-    s.provide(Bus::ExprPrivate, [id.clone(), private], valid.clone());
-    s.provide(Bus::Expr, std::iter::once(id).chain(row), valid);
+    s.provide(
+        Bus::Expr,
+        std::iter::once(id.clone()).chain(row),
+        valid.clone(),
+    );
+
+    // A private reference propagates through every expression child, including a
+    // free variable's type and a projection's owner slot.
+    let private = s.flag(&valid, "private");
+    let mut expected = c(0);
+    for (kind, gate) in kinds_and_gates {
+        let record = |s: &mut Spec, bus, key| s.record::<1>(bus, key, &gate)[0].clone();
+        let from_children = match kind {
+            CONST => record(&mut s, Bus::SlotPrivate, x.clone()),
+            PROJ => {
+                let owner = record(&mut s, Bus::SlotPrivate, x.clone());
+                let target = record(&mut s, Bus::ExprPrivate, z.clone());
+                s.bit_or(owner, target)
+            }
+            FVAR => record(&mut s, Bus::ExprPrivate, y.clone()),
+            LET => {
+                let a = record(&mut s, Bus::ExprPrivate, x.clone());
+                let b = record(&mut s, Bus::ExprPrivate, y.clone());
+                let body = record(&mut s, Bus::ExprPrivate, z.clone());
+                let tail = s.bit_or(b, body);
+                s.bit_or(a, tail)
+            }
+            _ => continue,
+        };
+        expected = expected + s.and(gate, from_children);
+    }
+    if arity == 2 {
+        let [a] = s.record(Bus::ExprPrivate, x, &binary);
+        let [b] = s.record(Bus::ExprPrivate, y, &binary);
+        let either = s.bit_or(a, b);
+        expected = expected + s.and(binary, either);
+    }
+    s.eq(valid.clone(), private.clone(), expected);
+    s.provide(Bus::ExprPrivate, [id, private], valid);
     s
 }
 
 /// A binary constructor carries the LAM + PI selector. LET has a third child.
-fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>, private: E) {
+fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>) {
     let [x, y, z] = &expr.fields;
     s.lt(g, x.clone(), id.clone());
     s.lt(g, y.clone(), id.clone());
     let a = expression(s, g, x.clone());
     let b = expression(s, g, y.clone());
-    let [a_private] = s.record(Bus::ExprPrivate, x.clone(), g);
-    let [b_private] = s.record(Bus::ExprPrivate, y.clone(), g);
-    let (lbr, fvb, lpb, extra_ax, extra_private) = if let Some(binder) = binary_binder {
+    let (lbr, fvb, lpb, extra_ax) = if let Some(binder) = binary_binder {
         let zero = s.is_zero(&binder, b.lbr.clone());
         let decrement = s.and(binder, c(1) - zero);
-        (b.lbr - decrement, b.fvb, b.lpb, c(0), c(0))
+        (b.lbr - decrement, b.fvb, b.lpb, c(0))
     } else {
         s.lt(g, z.clone(), id);
         let d = expression(s, g, z.clone());
@@ -276,12 +287,8 @@ fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>, 
             s.maximum(g, b.fvb, d.fvb),
             s.maximum(g, b.lpb, d.lpb),
             d.ax,
-            s.record::<1>(Bus::ExprPrivate, z.clone(), g)[0].clone(),
         )
     };
-    let tail_private = s.bit_or(b_private, extra_private);
-    let any_private = s.bit_or(a_private, tail_private);
-    s.eq(g.clone(), private, any_private);
     s.max(g, a.lbr, lbr, expr.lbr.clone());
     s.max(g, a.fvb, fvb, expr.fvb.clone());
     s.max(g, a.lpb, lpb, expr.lpb.clone());
@@ -480,6 +487,7 @@ pub(crate) fn slot_air() -> Spec {
     let candidate = s.and(adm.clone(), found);
     let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
     s.digest_eq(&reserved, &slot.address, &candidate_address);
+    s.eq(reserved, private.clone(), c(0));
     s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
     let published = s.flag(&adm, "exported");
     let selected = s.and(adm.clone(), published);

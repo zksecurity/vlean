@@ -458,6 +458,9 @@ impl Member<'_> {
         let _ = self.expr(self.inputs["ctor_head"], CONST, &[k]);
         let ctor = self.slot(k);
         self.eq(ctor[0], f(CTOR));
+        self.need(Bus::SlotPrivate, [r, F::ZERO]);
+        self.need(Bus::SlotPrivate, [k, F::ZERO]);
+        self.need(Bus::ExprPrivate, [rhs, F::ZERO]);
         let addr = self.record::<8>(Bus::Address, k);
         self.need(
             Bus::Spine,

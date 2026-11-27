@@ -42,6 +42,8 @@ impl Rule<'_> {
     fn inductive_header(&mut self, id: &E, rec_id: &E, large: E) -> (Slot, Slot, E, E) {
         let ind = slot(&mut self.s, &self.g, id.clone());
         let rec = slot(&mut self.s, &self.g, rec_id.clone());
+        self.need(Bus::SlotPrivate, [id.clone(), c(0)]);
+        self.need(Bus::SlotPrivate, [rec_id.clone(), c(0)]);
         self.eq(ind.kind.clone(), c(IND));
         self.eq(rec.kind.clone(), c(REC));
         self.eq(rec.u.clone(), ind.u.clone() + large.clone());
@@ -480,6 +482,7 @@ impl Rule<'_> {
             &[ty],
         );
         self.conclusion(Bus::CtorData, [ctor_id.clone(), c(0), nfields]);
+        self.need(Bus::SlotPrivate, [ctor_id.clone(), c(0)]);
         self.publish_inductive_member(ctor_id, ctor, (1, c(0), j), &block, (info, c(0)));
     }
 }

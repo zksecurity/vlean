@@ -368,6 +368,42 @@ fn nested_translation_requires_a_private_family() {
 }
 
 #[test]
+fn nested_copies_cannot_take_private_container_data() {
+    use crate::air::Bus;
+    use vlean_cert::SlotRole;
+
+    let mut cert = emit(NESTED, &["NestedVector", "RankedRose"]);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let container = slot_named(&cert, "NestedVector");
+    let rank = cert.slots.rows[container]
+        .node
+        .role
+        .admission_rank()
+        .unwrap();
+    for row in &mut cert.slots.rows {
+        if row.node.role.admission_rank() == Some(rank) {
+            row.node.role = SlotRole::Private { rank };
+            cert.exports.retain(|&id| id != row.seq);
+        }
+    }
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("public expression mentions a private inductive member"),
+        "{error}"
+    );
+    let traces = m.traces(&cert);
+    m.reject(
+        &traces,
+        Expect::Bus(Bus::ExprPrivate),
+        "private container in a public type",
+    );
+    assert!(m
+        .unbalanced_buses(&traces)
+        .contains(&Bus::SlotPrivate.index()));
+}
+
+#[test]
 fn a_private_nested_member_cannot_be_exported() {
     use vlean_cert::{SlotKind, SlotRole};
 
@@ -396,12 +432,46 @@ fn a_private_nested_member_cannot_be_exported() {
 }
 
 #[test]
+fn nested_restoration_requires_the_exact_private_computation_rule() {
+    use crate::air::Bus;
+
+    let mut cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let rows = indices(&cert, "nested-recursor-rule");
+    let other_rhs = number(&cert.rules[rows[1]], "old_rhs");
+    assert_ne!(number(&cert.rules[rows[0]], "old_rhs"), other_rhs);
+    set_field(&mut cert.rules[rows[0]], "old_rhs", other_rhs);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(error.contains("exact private computation rule"), "{error}");
+    m.reject(
+        &m.traces(&cert),
+        Expect::Bus(Bus::PrivateRecItem),
+        "different private rule body",
+    );
+}
+
+#[test]
 fn nested_publication_requires_restored_term_checks() {
     use crate::air::Bus;
 
     let rose = emit(NESTED, ROSE);
     let m = Mutations::new();
     m.honest(&rose);
+    let mut unsealed = rose.clone();
+    let stage = indices(&unsealed, "nested-stage")[0];
+    set_field(&mut unsealed.rules[stage], "first", 0);
+    let error = vlean_refcheck::check(&unsealed).unwrap_err().to_string();
+    assert!(
+        error.contains("staged nested slot has no matching publication"),
+        "{error}"
+    );
+    m.reject(
+        &m.traces(&unsealed),
+        Expect::Bus(Bus::NestedStageSlot),
+        "stage assigned to another interval",
+    );
+
     for (rule, field) in [
         ("nested-publish-type", "premise_2_rank"),
         ("nested-publish-aux", "premise_1_rank"),
