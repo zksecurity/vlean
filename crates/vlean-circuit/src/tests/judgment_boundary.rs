@@ -889,7 +889,7 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
                     let mut items = cert.imports.clone();
                     items.push(items[0].clone());
                     let mut chain =
-                        hash::header(hash::tag::IMPORTS, &[items.len() as u64]).unwrap();
+                        hash::hash_tagged(hash::tag::IMPORTS, &[items.len() as u64], &[]).unwrap();
                     let mut table = Vec::new();
                     for (i, item) in items.iter().enumerate() {
                         let core = hash::core(
@@ -903,6 +903,7 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
                             rows["imports"][i % cert.imports.len()]["slot"],
                         );
                         row.insert("remaining".into(), F::from_usize(items.len() - i));
+                        row.insert("first".into(), F::from_bool(i == 0));
                         digest(&mut row, "core", core);
                         digest(&mut row, "previous", chain);
                         chain = hash::compress(&chain, &core);

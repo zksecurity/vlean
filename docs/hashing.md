@@ -19,9 +19,9 @@ objects contain what they contain; this document says how they are encoded. This
   Poseidon2 AIR of the OpenVM recursion circuit evaluates. A known-answer vector is in
   `vectors/vectors.json`.
 - **Digest.** 8 field elements.
-- **Compression.** For digests `a` and `b`, `compress(a, b)` is the first 8 elements of
-  `P(a || b)`. This is `poseidon2_compress_with_capacity(a, b).0` in `openvm-stark-sdk`, and the
-  output of a lookup on the recursion circuit's `Poseidon2CompressBus` with input `a || b`.
+- **Compression.** `compress(a, b) = left8(P(a || b)) + a`, with limbwise field addition.
+  The OpenVM recursion circuit's `Poseidon2CompressBus` supplies the raw `left8(P(a || b))`.
+  vlean's AIRs look up the application output minus `a` on this bus.
 - `ZERO` is the digest of eight zeros.
 
 ## 2. The object hash
@@ -30,13 +30,13 @@ Every hashed object has a **header** `H`, which is 8 field elements, and a **pay
 sequence of `k` digests `D1, ..., Dk`. Its digest is
 
 ```
-hash(H; )            = compress(H, ZERO)
-S_0                  = H
+S_0                  = compress(ZERO, H)
 S_i                  = compress(S_(i-1), D_i)       1 <= i <= k
-hash(H; D1, ..., Dk) = S_k                          k >= 1
+hash(H; D1, ..., Dk) = S_k                            k >= 0
 ```
 
-It costs `max(1, k)` permutations.
+It costs `1 + k` permutations, with the first result precomputed in AIRs when
+the header is constant.
 
 Rules for headers:
 
@@ -58,46 +58,26 @@ zero.
 **Lists of digests.** A list is an object whose header holds a list tag and the length `n`, and
 whose payload is the `n` digests in order.
 
-**Binding.** The first half entering each permutation is a header or the result
-of an earlier absorption. For a fixed header, arity is fixed even when its empty
-payload is represented by one zero block. A proper prefix of a longer absorption
-is an intermediate value, not a second completed encoding with that header.
-Working backwards from equal outputs, identical final inputs allow removal of
-a common suffix. Different inputs with the same truncated output require a
-collision on *reachable* inputs. If one history reaches its header while the other still has absorptions
-left, that header equals an intermediate state of the other history. The identical-input argument alone does not exclude
-this event.
+**Binding.** The header is the first message block, and every hash starts
+from ZERO. Peel the same final inputs from two equal digests. The first
+different input pair gives a compression collision. If only one history has
+blocks left, that history must have returned to ZERO. Tagged headers determine
+the payload length and distinguish the domains of completed encodings.
 
-In an ideal width-16 permutation, write N = p^8. Fresh forward output halves
-collide with birthday probability of order q²/N after q queries. Inverse queries
-can prescribe the output half, so this bound alone does not apply to arbitrary
-compression inputs. A candidate inverse input must connect to a reachable
-carried half, including any allowed initial header. A fresh uniform half hits
-a set of h headers with probability h/N (up to sampling without replacement).
-Header hits do not by themselves establish a second opening. The common suffix
-must realize the other header's prescribed length, payload and use-site checks.
-Binding for completed, possibly differently typed openings of the concrete
-Poseidon2 constructions is an assumption. The backend proof-security calculator
-does not measure it.
+In an ideal width-16 permutation, set N = p^8. The generic work scales are
+sqrt(N) for a collision and N/T to hit any of T distinct fixed target states,
+counting the exposed states between the headers and final digests as potential
+targets. Feed-forward makes the compression output depend on both the chosen
+and the sampled halves of an inverse query. A variable set of acceptable
+headers cannot supply extra initial states. This analysis assumes ideal
+permutation behavior. The backend proof-security calculator does not measure
+the security of the concrete hash.
 
-**Recursor imports (decision 87).** A locally valid INFO_REC opening passes K's
-metadata, count and rule-chain checks. When the import does not bind its type,
-the first payload is an opaque digest. Unused rule items can also be opaque.
-For one prescribed count there are h = 2(2^28)^5 possible K headers. In the
-ideal-permutation model the expected number of matching-count pairs among q
-candidate inverse first halves at a common truncated output is approximately
-q(q−1) M h²/(2N²), for M eligible counts and N=p^8. The pair scale
-N/(h sqrt(M)) is about 2^98.3 if only M=2^16 rule counts are eligible.
-K does not enforce that restriction. Its 28-bit range check on numRules admits
-M=2^28 counts, giving a pair scale of about 2^92.3 before trace limits.
-Both figures concern two freely chosen local openings with equal remaining
-rule items. For a recursor info anchored by an honest admission, the ideal-model
-work scale for a targeted second opening is N/h, about 2^106.3. No second
-opening of an honestly admitted info or proof of a false declaration has been
-shown. For a recursor info authenticated by admission or a before-root
-interpretation, assume it is infeasible to supply a conflicting opening usable
-by the kernel in that interpretation. Section 7.2 of the design permits
-arbitrary before roots. Local consistency alone cannot discharge that premise.
+**Recursor imports (decision 87).** The metadata and counted chain bind the
+type digest and the rule digests even when the type and unused rules stay
+opaque. Type authentication is required when a rule uses a local expression
+as the recursor's type. An arbitrary before root still needs the validity
+premise in design section 7.2.
 
 ## 3. Tags
 
@@ -198,8 +178,7 @@ F(M,a,t) counts padded inline strings by length. It is one for length zero,
 plus the sum of a^(n−1) times (a−1 if t else a) for n=1 through 6,
 plus (M−7)a^6 for 7 ≤ n < M. The nonzero final Nat digit is outside the
 header for n>6. Recursor k and inductive isRec are boolean even on import.
-The INFO_REC fraction is about 2^−78.3 in K. Scalar restrictions alone give
-no 124-bit generic separation estimate. The same count with B replacing R
+The INFO_REC fraction is about 2^−78.3 in K. These counts describe the header blocks, which all start from the same state. The same count with B replacing R
 in native INFO_REC gives about 2^−66.3.
 
 Fixed arities come from constructor-specific lookups. Level arrays begin at
@@ -228,33 +207,30 @@ INFO_REC at a prescribed rule count has
 fraction 2R^5/N, approximately 2^−106.3. At a K recursor import the type
 digest can remain opaque: `bind-type` gates the expression lookup, while
 RecData, the rule chain and (when k=1) RecK are independent of that flag.
-A rule item is a supplied digest until a consumer opens it. Security of
-these openings cannot be justified by requiring every type to be opened.
-Section 13 question 11 of the design distinguishes fixed-count and
-variable-count comparisons.
+A rule item is a supplied digest until a consumer opens it.
 
-The first absorbed block has the following constraints. Each entry describes
+The first payload block after the header has the following constraints. Each entry describes
 the corresponding opening, including the weakest permitted import binding.
 
 | Tags | First block |
 |---|---|
-| 1, 5, 16, 32, 84, 86 | ZERO |
-| 2–4, 6, 17, 19–22, 26 | A level, expression or level-list digest checked through its provider (ZERO for an empty list). |
+| 1, 5, 16, 32, 84, 86 | Absent. |
+| 2–4, 6, 17, 19–22, 26 | A level, expression or level-list digest checked through its provider (absent for an empty list). |
 | 18, 23 | Address authenticated for a slot. Some imported addresses are opaque. |
-| 24, 25 | ZERO for no overflow, otherwise range-checked and canonically padded digits or scalars. |
+| 24, 25 | Absent for no overflow, otherwise range-checked and canonically padded digits or scalars. |
 | 33, 34 | Prefix name digest. A native name computes its prefix recursively; K accepts a prefix digest when it constructs a recursor suffix. |
 | 48–51, 53 | Name digest, opaque at a slot. |
 | 52 | Member-spec digest, computed at admission and supplied in an independent block opening. |
 | 54–56 | Block, Eq address or quotient package digest respectively. The quotient package and its members are pinned in K. |
 | 64–70 | Type digest computed at admission. Imports can carry it without binding a local expression. |
 | 71, 72 | Constructor address from a slot or a checked member address, and type of a pinned quotient respectively. |
-| 80 | Address constrained by set order, or ZERO if empty. |
+| 80 | Address constrained by set order, or absent if empty. |
 | 81, 82 | Address and core respectively. L opens the complete core at each export leaf. |
 | 83, 85 | Left child, arbitrary at an accumulator node, or authenticated by the K export-tree lookup. |
 | 87 | Verified import core, or ZERO for no imports. |
 | 27 | Checked open digest of the very fvar row’s carried type. |
 | 57 | Checked fact digest. |
-| 73 | ZERO. |
+| 73 | Absent. |
 | 90 | Checked left expression or level digest for the selected kind. |
 
 ## 4. Levels, expressions, names
@@ -299,7 +275,7 @@ section 5.5). Generated fields and proof witnesses have different roles as noted
 for zero itself. Signs (including `-0`), exponents, fractions and the opposite JSON type are rejected.
 The value in base `2^24`, least significant digit first, without trailing zero
 digits; zero has `n = 0` digits. Digits are packed as in section 2. A value below `2^144` therefore
-costs one permutation.
+costs one permutation when its digits fit in the header.
 
 **String literals.** The sequence of Unicode scalar values of the string (what Lean's `String.data`
 holds, and what the kernel's expansion to `String.ofList` uses), one per element, packed as in
@@ -340,7 +316,7 @@ facts require an assigned kind and checked operand schema. If they need a
 different arity, assign a new payload encoding without changing the CORE.
 All fields obey section 2 and K's range checks. The header domains are bounded
 by R−1 for tag 27 (fvb=d+1 is checked), one each for 57 and 73, and 4+R²
-for 90. Tag 73 absorbs ZERO. The other three absorb checked digests.
+for 90. Tag 73 has no payload. The other three absorb checked digests.
 
 Use section 4's ordinary recursive level and expression encodings. For a
 free-variable row fvar(d,A) bind its fields by lookup and compute
@@ -360,8 +336,7 @@ axioms  = hash(H(80,0); empty)
 core    = hash(H(81); address, info, axioms)
 ```
 
-Here “empty” denotes zero payload items, hence one ZERO compression under
-section 2. CORE, LEAF, both canonical trees and the counted occurrence fold
+Here “empty” denotes zero payload items, so only the header is absorbed. CORE, LEAF, both canonical trees and the counted occurrence fold
 keep their section 7 encodings. Declaration address and info openings use their
 original tags and closed expression mode.
 
@@ -459,13 +434,14 @@ starting at element 0. The empty set is `hash([80, 0, 0, ...]; )`.
 ## 7. Cores, leaves, trees
 
 ```
-core   = hash(CORE; address, info, axiom set)            3 permutations
-leaf   = hash(LEAF; core)                       1 permutation
-node   = compress(compress(H(83), left), right)                          2 permutations
+core   = hash(CORE; address, info, axiom set)             4 permutations
+leaf   = hash(LEAF; core)                                2 permutations
+node   = hash(NODE; left, right)                         3 permutations
 EMPTY  = hash(EMPTY; )
 ```
 
-H(83) is the eight-limb header with tag 83 and seven zeros. The name is inside
+The CORE, LEAF and NODE header absorptions are precomputed in the AIRs.
+The name is inside
 the address. A tree is `EMPTY`, a leaf, or a `NODE` of two trees (DESIGN.md section 7.1).
 
 **Canonical shape.** For a list `x1, ..., xn` of items and a node constructor `N`, the canonical
@@ -479,7 +455,7 @@ certificate trace numbers leaves in certificate order. Valid traces can choose a
 `E = hash(EXPORT_EMPTY; )`, with distinct tags for its core items and the accumulator's leaves.
 
 **Batch imports.** Hash the ordered occurrence sequence with H(87,n).
-For n=0 use compress(H(87,0), ZERO). K and L check that the initial count
+The initial state after the header block is compress(ZERO, H(87,n)). K and L check that the count
 equals the number of live import occurrences. This binds arity without
 adding public limbs. For repeated cores absorb once per occurrence.
 

@@ -77,7 +77,7 @@ fn assert_lookup_rejects(
 
 #[test]
 fn judgment_boundary_opening_hash_steps_reject_invalid_outputs() {
-    use hash::{compress, header, tag};
+    use hash::{compress, hash_tagged, tag};
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
     for import in [true, false] {
@@ -100,18 +100,16 @@ fn judgment_boundary_opening_hash_steps_reject_invalid_outputs() {
             let alternate = operand(F::TWO);
             let zero = [F::ZERO; 8];
             let fact1 = compress(
-                &header(tag::FACT, &[u64::from(kind), 0, 0]).unwrap(),
+                &hash_tagged(tag::FACT, &[u64::from(kind), 0, 0], &[]).unwrap(),
                 &[F::ONE; 8],
             );
             let fact = compress(&fact1, &zero);
-            let address = compress(&header(tag::ADDR_FACT, &[]).unwrap(), &fact);
-            let core1 = compress(&header(tag::CORE, &[]).unwrap(), &address);
+            let address = compress(&hash_tagged(tag::ADDR_FACT, &[], &[]).unwrap(), &fact);
+            let core1 = compress(&hash_tagged(tag::CORE, &[], &[]).unwrap(), &address);
             let info = hash::hash_tagged(tag::INFO_FACT, &[], &[]).unwrap();
             let core2 = compress(&core1, &info);
             let core = compress(&core2, &crate::axiom::empty());
-            let accepts = |m: &[F]| {
-                compress(m[..8].try_into().unwrap(), m[8..16].try_into().unwrap()) == m[16..]
-            };
+            let accepts = |m: &[F]| hash::permute(m[..16].try_into().unwrap())[..8] == m[16..];
             let evaluate = |r: &[F]| eval_all(&dag.constraints.nodes, r, r, &[], true, true);
             assert!(failed_lookups(dag, &evaluate(&original), Bus::Compress, accepts).is_empty());
             for digest in [fact1, fact, address, core1, core2, core] {
@@ -121,12 +119,38 @@ fn judgment_boundary_opening_hash_steps_reject_invalid_outputs() {
                 let mut invalid = original.clone();
                 invalid[col..].copy_from_slice(&alternate[col..]);
                 let port = lookup_port(dag, &evaluate(&original), Bus::Compress, |m| {
-                    m[16..] == digest
+                    m[16..]
+                        .iter()
+                        .zip(m)
+                        .zip(digest)
+                        .all(|((&raw, &left), out)| raw + left == out)
                 });
                 assert_lookup_rejects(dag, &evaluate(&invalid), Bus::Compress, port, accepts);
             }
         }
     }
+}
+
+#[test]
+fn kernel_compression_lookup_rejects_raw_poseidon_output() {
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let spec = crate::judgment::opening(true, 5);
+    let dag = program(&circuit, &vk, &spec);
+    let inputs = inputs(&[("valid", 1), ("left", 1), ("right", 2)]);
+    let start = hash::hash_tagged(hash::tag::FACT, &[5, 0, 0], &[]).unwrap();
+    let honest = row(&spec, &inputs, &Records::default());
+    let expected = hash::compress(&start, &hash::ZERO);
+    let mut legacy = honest.clone();
+    let col = legacy.windows(8).position(|w| w == expected).unwrap();
+    for (out, left) in legacy[col..col + 8].iter_mut().zip(start) {
+        *out -= left;
+    }
+    let accepts = |m: &[F]| hash::permute(m[..16].try_into().unwrap())[..8] == m[16..];
+    let evaluate = |r: &[F]| eval_all(&dag.constraints.nodes, r, r, &[], true, true);
+    assert!(failed_lookups(dag, &evaluate(&honest), Bus::Compress, accepts).is_empty());
+    let port = lookup_port(dag, &evaluate(&honest), Bus::Compress, |m| m[..8] == start);
+    assert!(failed_lookups(dag, &evaluate(&legacy), Bus::Compress, accepts).contains(&port));
 }
 
 fn assert_equation_rejects(dag: &Dag, probe: &[F], values: &[F]) {

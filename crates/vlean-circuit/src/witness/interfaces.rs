@@ -47,7 +47,7 @@ impl Witness {
                 group,
             };
             let total = group.members.len() as u64;
-            let mut previous = hash::header(hash::tag::MEMBER_INTERFACES, &[total])?;
+            let mut previous = hash::hash_tagged(hash::tag::MEMBER_INTERFACES, &[total], &[])?;
             let mut last = Member {
                 role: 0,
                 i: 0,

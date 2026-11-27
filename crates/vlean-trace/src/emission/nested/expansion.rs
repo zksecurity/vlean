@@ -665,13 +665,14 @@ impl Nested<'_, '_> {
         compiled: u64,
     ) -> R<(u64, vlean_cert::Digest)> {
         let mut rank = self.emit("nested-spec-nil", &[], &[], &[], 0)?;
-        let mut chain = hash::header(
+        let mut chain = hash::hash_tagged(
             hash::tag::ADDR_BLOCK,
             &[
                 self.outer_scope.len() as u64,
                 self.np as u64,
                 types.len() as u64,
             ],
+            &[],
         )?;
         let mut offset = 0;
         let names: Vec<_> = types.iter().map(|c| c.name).collect();

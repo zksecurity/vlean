@@ -37,7 +37,9 @@ impl Rule<'_> {
             "nil" => {
                 let [_, _, _, count, ..] = self.ea(block);
                 let [_, _, _, u, _] = self.la(levels);
-                let initial = crate::air::header(tag::ADDR_BLOCK, &[u, np, count]);
+                let initial = self
+                    .s
+                    .tagged(&self.g, tag::ADDR_BLOCK, &[u, np, count], &[]);
                 let message = fact(
                     [c(0), c(0)]
                         .into_iter()
@@ -222,7 +224,8 @@ impl Rule<'_> {
         let chain = self.s.digest("chain");
         let [_, _, _, types, ..] = self.ea(block.clone());
         let [_, _, _, universes, _] = self.la(self.n("levels"));
-        let initial = crate::air::header(tag::ADDR_BLOCK, &[universes, self.n("np"), types]);
+        let fields = [universes, self.n("np"), types];
+        let initial = self.s.tagged(&self.g, tag::ADDR_BLOCK, &fields, &[]);
         self.s.digest_eq(&self.g, &chain, &root);
         self.s.provide_once(
             Bus::NestedOuter,

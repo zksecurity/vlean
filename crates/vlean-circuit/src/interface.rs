@@ -1,6 +1,6 @@
 //! Block-relative interface commitments for public inductive members.
 use crate::{
-    air::{c, header, Bus, Spec, D, E},
+    air::{c, Bus, Spec, D, E},
     store::{expression, slot, APP, BVAR, CONST, LAM, LET, NAT, PI, PROJ, SORT, STR},
 };
 use vlean_hash::{role, tag};
@@ -39,7 +39,12 @@ fn fold(root: bool) -> Spec {
         // admission rank exactly one interface root of its own.
         s.sequence(rank.clone());
         s.lookup(Bus::InterfaceAdmission, [rank.clone()], g.clone());
-        let first = header(tag::MEMBER_INTERFACES, std::slice::from_ref(&total));
+        let first = s.tagged(
+            &g,
+            tag::MEMBER_INTERFACES,
+            std::slice::from_ref(&total),
+            &[],
+        );
         s.provide_once(
             Bus::InterfaceFold,
             [rank.clone(), total.clone(), c(0), c(0), c(0), c(0)]

@@ -171,7 +171,8 @@ impl Member<'_> {
     }
     fn hash(&mut self, left: [F; 8], right: [F; 8]) -> [F; 8] {
         let out = std::array::from_fn(|_| self.cell());
-        self.need(Bus::Compress, left.into_iter().chain(right).chain(out));
+        let raw: [F; 8] = std::array::from_fn(|i| out[i] - left[i]);
+        self.need(Bus::Compress, left.into_iter().chain(right).chain(raw));
         out
     }
     fn header(&mut self, name: &str) {
@@ -263,9 +264,8 @@ impl Member<'_> {
         self.digest_eq(&ax, &hash::axiom_set(&[]).unwrap());
         self.digest_eq(&slot[7..15], &m.name);
         self.digest_eq(&m.hashes.info, &info);
-        let mut header = [F::ZERO; 8];
-        header[0] = f(hash::tag::CORE);
-        let chain = self.hash(header, addr);
+        let initial = hash::hash_tagged(hash::tag::CORE, &[], &[]).unwrap();
+        let chain = self.hash(initial, addr);
         let chain = self.hash(chain, info);
         let core = self.hash(chain, ax);
         self.need(Bus::ImportCore, std::iter::once(id).chain(core));
@@ -479,7 +479,8 @@ impl Member<'_> {
         let mut header = [F::ZERO; 8];
         header[0] = f(hash::tag::REC_RULE);
         header[1] = nf;
-        let chain = self.hash(header, addr);
+        let initial = self.hash([F::ZERO; 8], header);
+        let chain = self.hash(initial, addr);
         let item = self.hash(chain, ty);
         self.need(Bus::RecItem, [r, self.inputs["j"]].into_iter().chain(item));
         self.need(Bus::LInst, self.names(["rhs", "us", "rhs_shifted"]));

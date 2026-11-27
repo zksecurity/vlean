@@ -76,7 +76,7 @@ struct Set {
 impl Set {
     fn new(digest: Digest, opening: Option<Vec<Digest>>) -> Self {
         let opening = opening.map(|addresses| {
-            let mut chain = hash::header(hash::tag::AXSET, &[addresses.len() as u64])
+            let mut chain = hash::hash_tagged(hash::tag::AXSET, &[addresses.len() as u64], &[])
                 .expect("bounded axiom set");
             addresses
                 .into_iter()
@@ -426,11 +426,8 @@ impl Witness {
         for (limb, digit) in header[2..].iter_mut().zip(head) {
             *limb = F::from_u32(*digit);
         }
-        let mut chain = if tail.is_empty() {
-            hash::compress(&header, &hash::ZERO)
-        } else {
-            header
-        };
+        let initial = hash::hash(&header, &[]);
+        let mut chain = initial;
         for chunk in tail.chunks(8) {
             let mut row = valid();
             field(&mut row, "id", id)?;
@@ -439,7 +436,7 @@ impl Witness {
             pack(&mut row, 8, chunk)?;
             limbs(&mut row, "previous", chain);
             let word = std::array::from_fn(|i| F::from_u32(chunk.get(i).copied().unwrap_or(0)));
-            limbs(&mut row, "header", header);
+            limbs(&mut row, "initial", initial);
             chain = hash::compress(&chain, &word);
             start += chunk.len();
             limbs(&mut row, "chain", chain);
@@ -547,7 +544,10 @@ impl Witness {
             limbs(row, "last", last.0);
             limbs(row, "chain", last.1);
             if let Some(records) = set.opening {
-                let mut prev = (hash::ZERO, hash::header(hash::tag::AXSET, &[len])?);
+                let mut prev = (
+                    hash::ZERO,
+                    hash::hash_tagged(hash::tag::AXSET, &[len], &[])?,
+                );
                 for (index, &(address, chain)) in records.iter().enumerate() {
                     let mut row = valid();
                     field(&mut row, "set", id)?;
@@ -565,7 +565,7 @@ impl Witness {
     }
 
     fn block_spec_prefix(&mut self, fields: [u64; 3], specs: &[[u32; 8]]) -> Result<Digest> {
-        let mut state = hash::header(hash::tag::ADDR_BLOCK, &fields)?;
+        let mut state = hash::hash_tagged(hash::tag::ADDR_BLOCK, &fields, &[])?;
         let mut prefix = valid();
         for (key, value) in ["u", "params", "count"].into_iter().zip(fields) {
             field(&mut prefix, key, value)?;
@@ -981,11 +981,7 @@ impl Witness {
         let boundary = cert.boundary.as_ref();
         let count = boundary.map_or(cert.imports.len(), |b| b.imports.len());
         let mut mode = false;
-        let mut acc = if count == 0 {
-            hash::import_fold(&[])?
-        } else {
-            hash::header(hash::tag::IMPORTS, &[count as u64])?
-        };
+        let mut acc = hash::hash_tagged(hash::tag::IMPORTS, &[count as u64], &[])?;
         for index in 0..count {
             let import = match boundary.map(|b| &b.imports[index]) {
                 None => &cert.imports[index],
@@ -1083,6 +1079,7 @@ impl Witness {
         imports.resize_with(height(imports.len()), || {
             crate::boundary::empty_import_row(acc)
         });
+        field(&mut imports[0], "first", 1)?;
         self.public.insert("imports".into(), acc.to_vec());
 
         let mut cores = Vec::new();

@@ -79,6 +79,7 @@ table!(ImportAir, ImportRow, 0, {
     core: D<T>,
     next_acc: D<T>,
     leaf: D<T>,
+    first: T,
 });
 
 table!(PathAir, PathRow, 0, {
@@ -144,6 +145,9 @@ pub(crate) fn header<E: PrimeCharacteristicRing>(tag: u32, s: E) -> D<E> {
     h[1] = s;
     h
 }
+pub(crate) fn hash_start<E: PrimeCharacteristicRing>(tag: u32) -> D<E> {
+    vlean_hash::to_u32s(&vlean_hash::hash_tagged(tag, &[], &[]).unwrap()).map(E::from_u32)
+}
 fn message<E, const N: usize>(fields: [E; N], a: D<E>, b: D<E>) -> impl Iterator<Item = E> {
     fields.into_iter().chain(a).chain(b)
 }
@@ -176,7 +180,7 @@ impl Buses {
                         y[i - 8].clone()
                     }
                 }),
-                output,
+                output: from_fn(|i| output[i].clone() - x[i].clone()),
             },
             on,
         );
@@ -254,7 +258,7 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Sta
         b.when(a.append).assert_one(a.v);
         self.0.hash(
             b,
-            header(tag::NODE, AB::Expr::ZERO),
+            hash_start(tag::NODE),
             a.anchor.map(Into::into),
             a.inner.map(Into::into),
             a.append,
@@ -307,13 +311,16 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ImportAir {
         b.when_transition()
             .when(item.clone())
             .assert_eq(z.total, a.total);
-        let initial: D<AB::Expr> = header(tag::IMPORTS, a.total.into());
-        let empty = vlean_hash::import_fold(&[]).unwrap();
+        b.when_first_row().assert_one(a.first);
+        b.when_transition().assert_zero(z.first);
+        self.0.hash(
+            b,
+            from_fn(|_| AB::Expr::ZERO),
+            header(tag::IMPORTS, a.total.into()),
+            a.acc.map(Into::into),
+            a.first,
+        );
         for j in 0..8 {
-            b.when_first_row()
-                .when(item.clone())
-                .assert_eq(a.acc[j], initial[j].clone());
-            b.when_first_row().when(a.end).assert_eq(a.acc[j], empty[j]);
             b.when_transition()
                 .when(item.clone())
                 .assert_eq(z.acc[j], a.next_acc[j]);
@@ -334,7 +341,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ImportAir {
         );
         self.0.hash(
             b,
-            header(tag::LEAF, AB::Expr::ZERO),
+            hash_start(tag::LEAF),
             a.core.map(Into::into),
             a.leaf.map(Into::into),
             item,
@@ -395,13 +402,7 @@ impl Buses {
     ) {
         let left: D<AB::Expr> = from_fn(|j| current[j] + dir * (sibling[j] - current[j]));
         let right = from_fn(|j| current[j] + sibling[j] - left[j].clone());
-        self.hash(
-            b,
-            header(tag::NODE, AB::Expr::ZERO),
-            left,
-            inner.map(Into::into),
-            step,
-        );
+        self.hash(b, hash_start(tag::NODE), left, inner.map(Into::into), step);
         self.hash(b, inner.map(Into::into), right, out.map(Into::into), step);
     }
 }
@@ -453,7 +454,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for LeafAir {
         b.assert_bool(a.v);
         self.0.hash(
             b,
-            header(tag::CORE, AB::Expr::ZERO),
+            hash_start(tag::CORE),
             a.address.map(Into::into),
             a.first.map(Into::into),
             a.v,
@@ -474,7 +475,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for LeafAir {
         );
         self.0.hash(
             b,
-            header(tag::LEAF, AB::Expr::ZERO),
+            hash_start(tag::LEAF),
             a.k.map(Into::into),
             a.subject.map(Into::into),
             a.v,
@@ -533,7 +534,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for BranchAir {
         );
         self.0.hash(
             b,
-            header(tag::EXPORT_NODE, AB::Expr::ZERO),
+            hash_start(tag::EXPORT_NODE),
             a.kl.map(Into::into),
             a.ki.map(Into::into),
             a.v,
@@ -547,7 +548,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for BranchAir {
         );
         self.0.hash(
             b,
-            header(tag::NODE, AB::Expr::ZERO),
+            hash_start(tag::NODE),
             a.sl.map(Into::into),
             a.si.map(Into::into),
             a.v,

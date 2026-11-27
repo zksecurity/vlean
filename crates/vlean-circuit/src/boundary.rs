@@ -23,15 +23,12 @@ pub(crate) fn imports_air() -> Spec {
         remaining.clone() - g.clone(),
     );
     s.eq_at(Row::Last, c(1), remaining.clone(), g.clone());
-    let empty = s.is_zero(&c(1), remaining.clone());
-    let empty_digest = hash::import_fold(&[]).unwrap();
-    let empty_header = hash::header(tag::IMPORTS, &[0]).unwrap();
-    // When empty is set, remaining is zero, so this correction is constant.
-    let correction = hash::to_u32s(&std::array::from_fn(|i| empty_digest[i] - empty_header[i]));
-    let initial = crate::air::header(tag::IMPORTS, std::slice::from_ref(&remaining));
+    let first = s.input("first");
+    s.eq_at(Row::First, c(1), first.clone(), c(1));
+    s.eq_at(Row::Transition, c(1), first.next(), c(0));
+    let initial = s.tagged(&first, tag::IMPORTS, std::slice::from_ref(&remaining), &[]);
+    s.digest_eq(&first, &prev, &initial);
     for i in 0..8 {
-        let start = initial[i].clone() + empty.clone().scale(correction[i]);
-        s.eq_at(Row::First, c(1), prev[i].clone(), start);
         s.eq_at(Row::Transition, c(1), prev[i].next(), acc[i].clone());
         s.eq_at(Row::Last, c(1), acc[i].clone(), s.pv(i));
     }

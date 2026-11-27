@@ -69,9 +69,8 @@ impl ItemTree {
                     row.rb = req.bytes(rn - 1);
                     row.left = left;
                     row.right = right;
-                    let mut tag = vlean_hash::ZERO;
-                    tag[0] = F::from_u32(vlean_hash::tag::NODE);
-                    row.mid = req.hash(tag, left);
+                    let initial = vlean_hash::hash_tagged(vlean_hash::tag::NODE, &[], &[])?;
+                    row.mid = req.hash(initial, left);
                     row.x = req.hash(row.mid, right);
                     (li, ln + rn)
                 }

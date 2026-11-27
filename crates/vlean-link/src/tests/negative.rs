@@ -332,7 +332,7 @@ impl Fixture {
         let row = self.row::<DoubleRow<F>>(5, 1);
         row.b = b;
         assert_eq!(row.dir, F::ZERO);
-        row.m1 = hash::compress(&header(tag::NODE, F::ZERO), &b);
+        row.m1 = hash::compress(&hash_start(tag::NODE), &b);
         row.o1 = hash::compress(&row.m1, &row.sibling);
         let after = row.o1;
         self.row::<DoubleRow<F>>(5, 2).b = after;
@@ -438,6 +438,17 @@ fn core_leaf_binds_info_and_axioms_in_order() {
 }
 
 #[test]
+fn link_path_rejects_raw_poseidon_output() {
+    let mut f = Fixture::standard();
+    f.balances(None);
+    let row = f.row::<PathRow<F>>(2, 0);
+    for (out, left) in row.out.iter_mut().zip(row.inner) {
+        *out -= left;
+    }
+    f.bad_lookup_row(2, 0, HASH);
+}
+
+#[test]
 fn header_last_export_branch_fails_the_compression_lookup() {
     let mut f = Fixture::standard();
     let row = f.row::<BranchRow<F>>(4, 0);
@@ -446,8 +457,13 @@ fn header_last_export_branch_fails_the_compression_lookup() {
     f.bad_lookup_row(4, 0, HASH);
 }
 
+fn raw_message(left: Digest, right: Digest, output: Digest) -> Vec<F> {
+    let raw: Digest = std::array::from_fn(|i| output[i] - left[i]);
+    [left, right, raw].concat()
+}
+
 fn reject_root_as_core(root: Digest) {
-    let h = header(tag::CORE, F::ZERO);
+    let h = hash_start(tag::CORE);
     let q = ZERO;
     let first = hash::compress(&h, &q);
     let second = hash::compress(&first, &q);
@@ -478,10 +494,10 @@ fn reject_root_as_core(root: Digest) {
         24,
         -F::ONE,
         vec![
-            [h, q, first].concat(),
-            [first, q, second].concat(),
-            [second, q, actual].concat(),
-            [header(tag::LEAF, F::ZERO), root, x].concat(),
+            raw_message(h, q, first),
+            raw_message(first, q, second),
+            raw_message(second, q, actual),
+            raw_message(hash_start(tag::LEAF), root, x),
         ],
     );
     f.check_row(0);
@@ -719,7 +735,7 @@ fn anchor_folds_use_identical_siblings_and_directions() {
         } else {
             (row.b, row.sibling)
         };
-        let h = header(tag::NODE, F::ZERO);
+        let h = hash_start(tag::NODE);
         row.m1 = hash::compress(&h, &left);
         row.o1 = hash::compress(&row.m1, &right);
         let b = row.o1;
@@ -801,7 +817,7 @@ fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
 #[test]
 fn old_alternate_children_do_not_open_the_fixed_node() {
     let e = hash::empty();
-    // Fixed inverse image of permute(E || E) with its final limb incremented.
+    // With the previous empty digest, this was a collision under raw truncation.
     let a = hash::from_u32s([
         1629995124, 1120604224, 705501914, 514223362, 639568149, 1050435869, 434738081, 205496909,
     ]);
@@ -809,15 +825,8 @@ fn old_alternate_children_do_not_open_the_fixed_node() {
         853955587, 1909980850, 754997894, 52534326, 1573947224, 1158638738, 1513305811, 54240979,
     ]);
     assert_ne!(a, e);
-    assert_eq!(hash::compress(&e, &e), hash::compress(&a, &b));
     let root = hash::node(&e, &e);
-    assert_eq!(
-        hash::to_u32s(&root),
-        [
-            494513728, 1834522087, 602675367, 1214529440, 366941217, 839966697, 646489692,
-            1572374452
-        ]
-    );
+    assert_ne!(root, hash::node(&a, &b));
     let mut req = Requests::default();
     let levels = [Level {
         sibling: b,
@@ -894,7 +903,7 @@ fn tree_bus_binds_accumulator_children_to_kernel_order() {
     let row = f.row::<BranchRow<F>>(4, 1);
     assert_ne!(row.sl, row.sr);
     std::mem::swap(&mut row.sl, &mut row.sr);
-    row.si = hash::compress(&header(tag::NODE, F::ZERO), &row.sl);
+    row.si = hash::compress(&hash_start(tag::NODE), &row.sl);
     row.subject = hash::compress(&row.si, &row.sr);
     f.refresh_lookup_tables();
     f.check_row(4);

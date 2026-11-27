@@ -102,7 +102,8 @@ pub(crate) fn block_spec_prefix() -> Spec {
     let base = s.and(g.clone(), base);
     let step = g.clone() - base.clone();
     let state = s.digest("state");
-    s.digest_eq(&base, &state, &crate::air::header(tag::ADDR_BLOCK, &fields));
+    let initial = s.tagged(&base, tag::ADDR_BLOCK, &fields, &[]);
+    s.digest_eq(&base, &state, &initial);
     let previous = s.digest("previous");
     s.lookup(
         Bus::BlockSpecPrefix,
@@ -134,15 +135,9 @@ pub(crate) fn level_list() -> Spec {
     let terminal = s.is_zero(&g, total.clone() - len);
     let terminal = s.and(g.clone(), terminal);
     let nil = g.clone() - nonempty.clone();
-    let empty_list = s.and(nil.clone(), terminal.clone());
-    let initial = crate::air::header(tag::LEVEL_LIST, std::slice::from_ref(&total));
+    let initial = s.tagged(&nil, tag::LEVEL_LIST, std::slice::from_ref(&total), &[]);
     let chain = s.digest("chain");
-    s.digest_eq(&(nil - empty_list.clone()), &chain, &initial);
-    s.digest_eq(
-        &empty_list,
-        &chain,
-        &vlean_hash::level_list(&[]).unwrap().map(E::constant),
-    );
+    s.digest_eq(&nil, &chain, &initial);
     let child = s.record(Bus::LevelHash, entry, &nonempty);
     let prev = s.digest("previous");
     s.lookup(

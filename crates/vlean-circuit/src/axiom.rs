@@ -1,6 +1,6 @@
 use vlean_hash::{self as hash, tag};
 
-use crate::air::{c, header, Bus, Spec, D, E};
+use crate::air::{c, Bus, Spec, D, E};
 
 pub(crate) fn empty() -> hash::Digest {
     hash::axiom_set(&[]).expect("constant axiom set")
@@ -77,7 +77,8 @@ pub(crate) fn prefix_air() -> Spec {
         more.clone(),
     );
     s.digest_lt(&more, &prev, &address);
-    s.digest_eq(&first, &prev_chain, &header(tag::AXSET, &[len]));
+    let initial = s.tagged(&first, tag::AXSET, &[len], &[]);
+    s.digest_eq(&first, &prev_chain, &initial);
     let next = s.compress(&g, prev_chain, address.clone());
     s.digest_eq(&g, &chain, &next);
     s.provide(

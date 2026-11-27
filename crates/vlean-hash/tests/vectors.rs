@@ -408,3 +408,34 @@ fn judgment_boundary_hash_domains() {
         );
     }
 }
+
+#[test]
+fn compression_known_answers_from_raw_permutation_vectors() {
+    // These raw Poseidon2 results predate feed-forward. Compute its effect in
+    // canonical integer arithmetic and compare with the native field addition.
+    for (left, right, raw) in [
+        (
+            [0, 1, 2, 3, 4, 5, 6, 7],
+            [8, 9, 10, 11, 12, 13, 14, 15],
+            [
+                1906786279, 1737026427, 1959749225, 700325316, 1638050605, 1021608788, 1726691001,
+                1761127344,
+            ],
+        ),
+        (
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            [9, 10, 11, 12, 13, 14, 15, 16],
+            [
+                1673702100, 1525859233, 120947562, 429360967, 1845930427, 111235020, 438992764,
+                1404408233,
+            ],
+        ),
+    ] {
+        let expected = std::array::from_fn(|i| (raw[i] + left[i]) % 2013265921);
+        assert_eq!(
+            to_u32s(&compress(&from_u32s(left), &from_u32s(right))),
+            expected
+        );
+        assert_ne!(expected, raw);
+    }
+}

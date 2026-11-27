@@ -168,7 +168,7 @@ fn eval_chain<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues>(
         .iter()
         .map(|&v| v.into())
         .chain(core)
-        .chain(acc.iter().map(|&v| v.into()));
+        .chain(acc.iter().zip(prev).map(|(&out, &left)| out - left));
     lookup(builder, bus::P2_COMPRESS, msg, valid);
 }
 

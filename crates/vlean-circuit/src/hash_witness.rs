@@ -482,7 +482,7 @@ impl<'a> Hashes<'a> {
         }
 
         let mut state = GroupState {
-            spec: hash::header(hash::tag::ADDR_BLOCK, &[u, params, count])?,
+            spec: hash::hash_tagged(hash::tag::ADDR_BLOCK, &[u, params, count], &[])?,
             recursive: false,
             erasable: true,
         };
@@ -881,11 +881,7 @@ impl<'a> Hashes<'a> {
             Node::Levels(id) => {
                 let (nil, path) = self.level_path(id)?;
                 let total = self.levels(id).len;
-                let mut state = if total == 0 {
-                    hash::level_list(&[])?
-                } else {
-                    hash::header(hash::tag::LEVEL_LIST, &[total])?
-                };
+                let mut state = hash::hash_tagged(hash::tag::LEVEL_LIST, &[total], &[])?;
                 self.chains.insert((nil, total), (hash::ZERO, state));
                 for (prefix, item) in path {
                     let next = hash::compress(&state, &self.values[&Node::Level(item)]);

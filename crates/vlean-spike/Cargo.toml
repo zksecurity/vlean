@@ -25,8 +25,9 @@ tracing = { workspace = true }
 eyre = { workspace = true }
 rustc-hash.workspace = true
 
-[dev-dependencies]
 vlean-hash = { path = "../vlean-hash" }
+
+[dev-dependencies]
 vlean-circuit = { path = "../vlean-circuit" }
 vlean-cert = { path = "../vlean-cert" }
 vlean-refcheck = { path = "../vlean-refcheck" }

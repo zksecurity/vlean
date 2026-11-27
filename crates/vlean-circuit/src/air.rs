@@ -731,17 +731,26 @@ impl Spec {
         let out = std::array::from_fn(|i| self.push(Column::Compress(inputs.clone(), i)));
         self.lookup(
             Bus::Compress,
-            left.into_iter().chain(right).chain(out.iter().cloned()),
+            left.iter().cloned().chain(right).chain(
+                out.iter()
+                    .zip(&left)
+                    .map(|(digest, input)| digest.clone() - input.clone()),
+            ),
             gate.clone(),
         );
         out
     }
 
-    pub fn tagged(&mut self, gate: &E, tag: u32, scalars: &[E], payload: &[D]) -> D {
-        let initial = header(tag, scalars);
-        if payload.is_empty() {
-            return self.compress(gate, initial, zeros());
+    pub fn hash_start(&mut self, gate: &E, header: D) -> D {
+        if header.iter().all(|limb| limb.terms.is_empty()) {
+            return vlean_hash::compress(&vlean_hash::ZERO, &header.map(|limb| limb.offset))
+                .map(E::constant);
         }
+        self.compress(gate, zeros(), header)
+    }
+
+    pub fn tagged(&mut self, gate: &E, tag: u32, scalars: &[E], payload: &[D]) -> D {
+        let initial = self.hash_start(gate, header(tag, scalars));
         payload.iter().fold(initial, |state, child| {
             self.compress(gate, state, child.clone())
         })

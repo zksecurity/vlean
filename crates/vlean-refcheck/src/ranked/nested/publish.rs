@@ -330,7 +330,11 @@ impl Replay<'_, '_> {
             given: vec![Link::Outer(
                 seal,
                 [0, 0, 0],
-                hash::to_u32s(&hash::header(hash::tag::ADDR_BLOCK, &[u, np, types])?),
+                hash::to_u32s(&hash::hash_tagged(
+                    hash::tag::ADDR_BLOCK,
+                    &[u, np, types],
+                    &[],
+                )?),
             )],
             needed: vec![Link::Outer(
                 seal,
@@ -437,15 +441,14 @@ impl Replay<'_, '_> {
                 let rec = self.stores.slots.get(r)?;
                 self.premise(if original { 2 } else { 1 }, Fact::Check(rec.ty, n("S")))?;
                 let rec_ty = hashes.expr(self.stores, rec.ty)?;
-                let header = hash::header(
+                let seed = hash::hash_tagged(
                     hash::tag::INFO_REC,
                     &[rec.u, np, ni, count, nminors, 0, nctors],
+                    &[rec_ty],
                 )?;
-                publication.given.push(Link::Inner(
-                    seal,
-                    [i, 0, offset],
-                    hash::to_u32s(&hash::compress(&header, &rec_ty)),
-                ));
+                publication
+                    .given
+                    .push(Link::Inner(seal, [i, 0, offset], hash::to_u32s(&seed)));
                 publication
                     .needed
                     .push(Link::Inner(seal, [i, nctors, offset], rules));

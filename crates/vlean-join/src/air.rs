@@ -308,8 +308,9 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ItemAir {
         for (x, e) in r.x.into_iter().zip(vlean_hash::empty()) {
             b.when(r.empty).assert_eq(x, e);
         }
-        let header: [AB::Expr; 8] =
-            from_fn(|i| AB::Expr::from_u32(if i == 0 { vlean_hash::tag::NODE } else { 0 }));
+        let header: [AB::Expr; 8] = vlean_hash::hash_tagged(vlean_hash::tag::NODE, &[], &[])
+            .unwrap()
+            .map(Into::into);
         for (left, right, out) in [
             (header, r.left, r.mid),
             (r.mid.map(Into::into), r.right, r.x),
@@ -324,7 +325,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ItemAir {
                             right[i - 8].into()
                         }
                     }),
-                    output: out.map(Into::into),
+                    output: from_fn(|i| out[i] - left[i].clone()),
                 },
                 r.branch,
             );

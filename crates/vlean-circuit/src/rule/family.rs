@@ -338,9 +338,11 @@ impl Rule<'_> {
         self.need(Bus::LocalsAfter, [minors, bound]);
 
         let chain = self.s.digest("group-spec");
-        let initial = crate::air::header(
+        let initial = self.s.tagged(
+            &self.g,
             tag::ADDR_BLOCK,
             &[u.clone(), nparams.clone(), count.clone()],
+            &[],
         );
         let private = self.s.flag(&self.g, "private");
         let public = self.s.and(self.g.clone(), c(1) - private.clone());

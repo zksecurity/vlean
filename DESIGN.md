@@ -429,7 +429,7 @@ section 7:
 
 ```
 leaf  = hash(LEAF; core)
-node  = compress(compress(H(83), left), right)
+node  = hash(NODE; left, right)
 E     = hash(EMPTY; )
 ```
 
@@ -512,16 +512,13 @@ from C → P and P → Q, Replace with an empty path gives C → Q.
 
 **Assumptions.** (a) Assume computational binding of the tagged union of leaf,
 node and E on arbitrary digests, and separation from incompatible completed object
-and K boundary openings. A node absorbs at H(83) and then at the first result.
-For a fixed header, an inverse query prescribing an output needs its left input
-half to connect to that header or a reached state. For N=p^8, matching two sets of
-uniform halves has birthday scale sqrt(N), about 2^124. This reasoning does not
-give a concrete Poseidon2 security bound. A fresh uniform half can also match a
-variable header. Question 11 gives the measured domains from K's constraints.
+and K boundary openings. They absorb their header from the fixed state ZERO,
+then absorb each payload digest with feed-forward Poseidon2 compression.
+Section 13 item 11 gives the ideal-model estimates.
 
 (b) Assume binding of the two K occurrence sequences, including the count in
 H(87,n), the ordered fold of K-opened imports and the canonical export tree.
-Every L export leaf (each singleton subtree) must open its complete core from H(81). Exposing only
+Every L export leaf (each singleton subtree) must open its complete core from the CORE seed. Exposing only
 its final compression would leave the carried input unconstrained.
 
 (c) A judgment-capable statement also requires structured binding of the completed open-term
@@ -534,8 +531,8 @@ Assume structured binding within each core, address, interface info and
 axiom set, including its recursively hashed fields. Given equal inputs to the
 last compression, strip the common block and repeat. A completed object cannot
 also be a proper prefix with the same header because the header determines arity.
-A different reachable input pair with equal output, or a carried value equal to
-another usable initial header with a compatible suffix, still needs consideration.
+A different reachable input pair with equal output requires a compression collision.
+If one history runs out of inputs first, the other must have returned to ZERO.
 Assume it is infeasible to exhibit incompatible completed openings under the
 actual checks of both consumers. Binder names, reducibility hints and theorem
 proofs do not distinguish openings. K checks the proof within the claimed axiom bound.
@@ -2106,9 +2103,9 @@ values.
 
 **Hashes.** The constructors are those of `docs/hashing.md` section 7: `core`, `leaf`, `node` and
 `E` for the accumulator, K's export tree with `EXPORT_NODE` and `EXPORT_EMPTY`, and K's import
-fold, which is seeded with the occurrence count in H(87,u). In the AIR equations below P(x,y)
-denotes compression, H(k) the header (k,0,…,0), H(k,s) the header (k,s,0,…,0) and Z the zero
-digest. Openings take free sibling digests; section 7.4 states the binding assumptions.
+fold, whose header carries the occurrence count. In the AIR equations below P(x,y)
+denotes feed-forward compression, H(k) and H(k,s) the digests after absorbing the header
+(k,0,…,0) or (k,s,0,…,0) from ZERO. Constant header digests are precomputed. Openings take free sibling digests; section 7.4 states the binding assumptions.
 
 **Link must check** (rule Link of section 7.3):
 
@@ -2149,8 +2146,8 @@ take any A → B and claim the left statement `E` → A.
 **Cost.** An import opening costs two compressions per level. The anchor costs four
 compressions per level, for at most log2 of the batch count levels inside the library plus the
 levels from the library's subtree to the root, and, in append form, two more for node(d, X).
-Each accumulator node uses two compress-bus lookups, first absorbing its left child at H(83),
-then its right child. A batch's export tree costs about three compressions per export for the
+Each accumulator node uses two compress-bus lookups, absorbing the left and right children
+in order from the precomputed NODE seed. A batch's export tree costs about three compressions per export for the
 accumulator (the leaf and one node of two compressions), besides the `CORE` opening and the
 mirror of K's own tree. A Replace with an empty path costs no compression. A Rearrange costs two
 compressions per opened level and per inner node.
@@ -2192,8 +2189,8 @@ In each key let base be its verifier sub-circuit's `sub.next_bus_idx()`. The sto
 interactions and preserves the gaps. Send is a demand (+count), receive a provision (−count),
 both weight one, so the backend's height bound covers both integer counts and the global
 interaction-height bound below the field order makes these integer multiset equalities. A
-missing table cannot balance an outstanding demand. The stock compress demand P(x,y)=z sends
-(x,y,z), byte(t) sends (t,8), power(e,m) sends (e,m), each with positive count and weight one.
+missing table cannot balance an outstanding demand. The application compress demand P(x,y)=z sends
+(x,y,z−x) to the stock table, byte(t) sends (t,8), power(e,m) sends (e,m), each with positive count and weight one.
 The stock tables supply these lookups with their existing weight-zero multiplicities. Child PV
 and cache/pre-hash receives have negative count and weight one. On consistency, the statement
 does a lookup of (i,0,has_verifier_pvs), weight one; AIR 0 supplies the stock lookup provision
@@ -2211,9 +2208,9 @@ Kx=K's empty export constant and X=E. On append look up M=P(H(83),Dg), B=P(M,X).
 On v−append set M=0 and B=X. Send Double(k,Dg,B,V,W) on v. The provider bounds k
 before any descent. Dg is free in fill subject to this opening.
 
-**L42, import stream.** Columns item,end,total,i,k,Vrow,A,C,B,Lf. The two flags
-partition the live rows. On the first live row require i=0. A first item starts
-with A=H(87,total), and a first end starts with A=P(H(87,0),Z). Require
+**L42, import stream.** Columns item,end,total,i,k,Vrow,A,C,B,Lf,first. The item
+and end flags partition the live rows. At row zero require i=0 for a live row
+and look up A=H(87,total) with first=1. Constrain first=0 on all later rows. Require
 next.live=item on transitions. An item carries next.i=i+1, next.A=B,
 next.Vrow=Vrow and next.total=total. The last row must have item=0. On end
 require i=total, receive End(Vrow,A) and set unused k,C,B,Lf to zero. On item look up B=P(A,C)
@@ -3796,27 +3793,18 @@ interpreted declaration-only assumption tree.
 10. **Adversarial coverage of inductive admission.** The forgeries that section 11.10 lists as
     not built remain open. K and the reference checker reject certificates whose interface
     commitment claims different counts or a different K flag from the derived recursor.
-11. **Binding of structured Poseidon2 openings.** Binding is assumed for completed openings
-    under the actual checks (`docs/hashing.md` sections 3 and 4.1); the domain counts give no
-    independent concrete security estimate, and neither estimate below is an end-to-end
-    measurement.
-
-    The header fractions of the K domains (INFO_REC about 2^−78.3, and
-    2^−106.3 at a fixed rule count; EXPR_NAT, the largest under scalar
-    checks, about 2^−75.3) are in `docs/hashing.md` section 3, and the
-    recursor-import estimate in section 2 there: with K's 28-bit numRules
-    check, two freely chosen local INFO_REC openings whose type digest is
-    opaque have a birthday pair scale of about 2^92.3 before trace limits,
-    while a targeted second opening of an info anchored by honest admission
-    has ideal-model work scale about 2^106.3 (prescribing the same k flag
-    also costs a constant factor). A header hit alone gives no probability
-    of a completed second opening. These are ideal-model estimates for local
-    openings, not evidence of two admissible recursors or a false theorem.
-    For authenticated infos the assumption of section 7.4 concerns a
-    conflicting opening usable in the interpretation of section 7.2. The
-    owner accepted the inline layout (decision 87). Moving the six
-    non-length fields into a metadata payload block would cost one
-    additional permutation per info.
+11. **Binding of structured Poseidon2 openings.** vlean uses feed-forward
+    compression and absorbs every header from a common fixed state. This
+    removes the dependence of the generic margin on how many metadata fields
+    fit in a header. Equal digests for distinct encodings require a compression
+    collision or a history that returns to the fixed state. The generic work
+    scales in the ideal-permutation model are about 2^123.6 for two free
+    openings and 2^247.3/T to hit any of T fixed target states, including
+    intermediate states across the authenticated objects. The proof presets
+    target at least 100 bits of estimated soundness. The concrete hash
+    security and the binding assumptions of section 7.4 are distinct from
+    that estimate. A recursor import can keep its type opaque when the kernel
+    only consumes its metadata and rules.
 12. **Open points of the accumulator of section 7.**
     - The drafting choices of row 73 and of the circuit-layout, test, planning and publication
       choices that the user has not accepted; the user wants to revisit them (decision 85).
@@ -4114,8 +4102,9 @@ Observed on the pinned stack
   passing the inputs as `VerifierExternalData::poseidon2_compress_inputs`; likewise for range
   checks.
 - The recursion circuit's `Poseidon2Air<F, 1>` (one S-box register, degree 3) works as the hash
-  table of a degree-3 app circuit. Its compression is the first 8 elements of the permutation, the
-  same as `poseidon2_compress_with_capacity(..).0`.
+  table of a degree-3 app circuit. Its output is the first 8 elements of the permutation, the
+  same as `poseidon2_compress_with_capacity(..).0`. Application AIRs subtract the left input
+  from the vlean output before sending the lookup.
 - The prover returns `LogupZerocheck(NonZeroRootSum)` for a trace whose buses do not balance, in
   release builds too; with `assert_zero` the root numerator is not part of the proof.
 - `engine.keygen` registers every AIR as optional; required AIRs need

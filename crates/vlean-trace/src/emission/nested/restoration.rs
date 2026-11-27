@@ -398,13 +398,14 @@ impl Nested<'_, '_> {
         let scope = self.copy.public_recs[0].lparams.clone();
         let mut offset = 0u64;
         let mut total = 0u64;
-        let mut spec = hash::header(
+        let mut spec = hash::hash_tagged(
             hash::tag::ADDR_BLOCK,
             &[
                 self.outer_scope.len() as u64,
                 self.np as u64,
                 types.len() as u64,
             ],
+            &[],
         )?;
         for p in publications {
             let original = p.i < types.len();

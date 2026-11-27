@@ -135,12 +135,13 @@ pub fn permute(state: [F; 16]) -> [F; 16] {
     s
 }
 
-/// `compress(a, b)`: the first 8 elements of `P(a || b)`.
+/// Poseidon2 compression: the first 8 elements of `P(a || b) + (a || b)`.
 pub fn compress(a: &Digest, b: &Digest) -> Digest {
     let mut s = [F::ZERO; 16];
     s[..8].copy_from_slice(a);
     s[8..].copy_from_slice(b);
-    permute(s)[..8].try_into().unwrap()
+    let output = permute(s);
+    std::array::from_fn(|i| output[i] + a[i])
 }
 
 // Section 2: the object hash
@@ -162,14 +163,11 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
     Ok(h)
 }
 
-/// Folds the payload into the header by compression; an empty payload absorbs one zero digest.
+/// Absorbs the header from a fixed initial state, then folds in the payload.
 pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
-    if payload.is_empty() {
-        return compress(header, &ZERO);
-    }
-    payload
-        .iter()
-        .fold(*header, |state, item| compress(&state, item))
+    payload.iter().fold(compress(&ZERO, header), |state, item| {
+        compress(&state, item)
+    })
 }
 
 pub fn hash_tagged(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Digest> {
@@ -611,12 +609,11 @@ pub fn core(address: &Digest, info: &Digest, axioms: &Digest) -> Digest {
 }
 
 pub fn leaf(core: &Digest) -> Digest {
-    compress(&header(tag::LEAF, &[]).unwrap(), core)
+    hash_tagged(tag::LEAF, &[], &[*core]).unwrap()
 }
 
 pub fn node(left: &Digest, right: &Digest) -> Digest {
-    let inner = compress(&header(tag::NODE, &[]).unwrap(), left);
-    compress(&inner, right)
+    hash_tagged(tag::NODE, &[], &[*left, *right]).unwrap()
 }
 
 pub fn empty() -> Digest {
