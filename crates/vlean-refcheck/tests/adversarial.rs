@@ -201,7 +201,7 @@ const FORGED: &[(&str, Result<&str, &str>)] = &[
     ),
     (
         "duplicate_constructor_name",
-        Ok("(digest): structural digest mismatch"),
+        Ok("duplicate public slot name"),
     ),
 ];
 
