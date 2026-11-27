@@ -101,8 +101,8 @@ case("pair", "block", u=2, numParams=2, types=[
 
 # a nested block (docs/hashing.md section 8): Rose.{u} (A : Type u) with leaf : A -> Rose A and
 # node : List (Rose A) -> Rose A, nested in an external List with constructors nil and cons.
-# The block address hashes the original type and constructors only; the auxiliary recursor
-# Rose.rec_1 continues the recursor index after the original types, and its rules name the
+# The structural digest hashes the original type and constructors. The interface fold also
+# includes Rose.rec_1, whose index follows the original types and whose rules name the
 # external constructors by address. Recursor types and right-hand sides are shapes only.
 case("List", "axiom", lean_name=["List"], u=1, type=pi(sort(succ(param(0))), sort(succ(param(0)))))
 case("List_nil", "axiom", lean_name=["List", "nil"], u=1, type=sort(succ(param(0))))
