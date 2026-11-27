@@ -100,6 +100,30 @@ impl Recording {
         Ok(())
     }
 
+    /// Refuse a closed term that names a private slot, as a constant or a projection owner.
+    pub(super) fn require_private_free(&self, tc: &TypeChecker<'_>, e: E) -> R<()> {
+        let mut pending = vec![e];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(e) = pending.pop() {
+            if !seen.insert(e) {
+                continue;
+            }
+            match tc.env.store.node(e) {
+                ExprNode::Const(name, _) => self.require_public_slot(name)?,
+                ExprNode::Proj(name, _, x) => {
+                    self.require_public_slot(name)?;
+                    pending.push(x);
+                }
+                ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                    pending.extend([a, b]);
+                }
+                ExprNode::Let(a, b, c) => pending.extend([a, b, c]),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn constant_fact_rank(&self, c: &ConstInfo) -> R<u64> {
         let Some(admitted) = self.admissions.get(&c.name) else {
             if self.constant_ranks.contains_key(&c.name) {

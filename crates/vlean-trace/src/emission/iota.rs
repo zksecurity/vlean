@@ -91,6 +91,7 @@ impl Recording {
             return Self::unsupported("major premise has no computation rule")
                 .map_err(|e| e.with_refusal(stuck));
         };
+        self.require_private_free(tc, rule.rhs)?;
         let major_args = tc.env.store.app_args(reduced);
         let Some(field_start) = major_args.len().checked_sub(rule.nfields as usize) else {
             return Self::unsupported("constructor is missing fields");
