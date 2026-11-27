@@ -318,24 +318,30 @@ fn imported_inductive_name_cannot_change_field_annotation_recognition() {
         include_str!("../../../../tests/lean/AnnotatedDirect.ndjson"),
         &["NatListField.rec"],
     );
-    let checked = vlean_refcheck::check(&cert).unwrap();
+    let m = Mutations::new();
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
     let name = |n| hash::to_u32s(&hash::name_str(&hash::name_anon(), n).unwrap());
     let imported = cert
         .slots
         .rows
-        .iter_mut()
+        .iter()
         .find(|s| s.node.name == name("List"))
         .unwrap();
     assert_eq!(imported.node.role, vlean_cert::SlotRole::Imported);
-    imported.node.name = name("outParam");
     let id = imported.id(cert.slots.providers).unwrap();
-    assert!(cert
-        .rules
-        .iter()
-        .any(|r| r.rule == "annotation-const" && number(r, "c") == id));
-    assert_eq!(vlean_refcheck::check(&cert).unwrap(), checked);
-    let m = Mutations::new();
-    m.honest(&cert);
+    let mut relabeled = cert.clone();
+    relabeled.slots.rows[id as usize].node.name = name("outParam");
+    let err = vlean_refcheck::check(&relabeled).unwrap_err().to_string();
+    assert!(
+        err.contains("reserved kernel name at another address"),
+        "{err}"
+    );
+    m.reject(
+        &m.traces(&relabeled),
+        nested::Expect::Air("slot-store"),
+        "List imported under the outParam name",
+    );
     let mut step = cert
         .rules
         .iter()
@@ -360,7 +366,7 @@ fn imported_inductive_name_cannot_change_field_annotation_recognition() {
     m.reject(
         &m.traces(&cert),
         nested::Expect::Air("group-occurs"),
-        "unbound imported name cannot enable an annotation step",
+        "List address cannot enable an annotation step",
     );
     cert.rules.pop();
     cert.rules
@@ -517,6 +523,52 @@ fn macro_scoped_inductives_require_a_sort_as_the_declared_type() {
                 row.node.name = hash::to_u32s(&hash);
             }
             cert.rules.retain(|r| r.rule != "digest");
+            let mut cert = crate::repack_stores(cert).unwrap();
+            let interface = {
+                use crate::hash_witness::{Hashes, Node};
+                use vlean_cert::inductive::interfaces::{Input, Opening, Stores};
+
+                let hashes = Hashes::build(&cert).unwrap();
+                assert_eq!(hashes.interfaces.len(), 1);
+                let group = hashes.interfaces.values().next().unwrap();
+                let stores = Stores::new(&cert).unwrap();
+                let mut opening = Opening {
+                    stores: &stores,
+                    group,
+                    expressions: Default::default(),
+                };
+                let mut input = |input| {
+                    Ok::<_, eyre::Report>(
+                        hashes.values[&match input {
+                            Input::Expr(id) => Node::Expr(id),
+                            Input::Levels(id) => Node::Levels(id),
+                            Input::Address(id) => Node::Address(id),
+                        }],
+                    )
+                };
+                let items = group
+                    .members
+                    .iter()
+                    .map(|(&member, item)| {
+                        let mut info = opening.seed(member.role, item, &mut input).unwrap();
+                        for &rule in item.rules.values() {
+                            info = hash::compress(&info, &opening.rule(rule, &mut input).unwrap());
+                        }
+                        member.interface(info).unwrap()
+                    })
+                    .collect::<Vec<_>>();
+                hash::inductive::interface_root(&items).unwrap()
+            };
+            let claim = cert
+                .rules
+                .iter_mut()
+                .find(|r| r.rule == vlean_cert::inductive::interfaces::CLAIM)
+                .unwrap();
+            claim.fields.insert(
+                "interfaces".into(),
+                Field::Digest(hash::to_u32s(&interface)),
+            );
+
             if unscoped || sort {
                 vlean_refcheck::check(&cert).unwrap();
                 m.honest(&cert);
