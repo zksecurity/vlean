@@ -759,6 +759,20 @@ impl Recording {
                 )
             }
             (ExprNode::Const(c, us), ExprNode::Const(d, vs)) if c == d => {
+                // The kernel unfolds a definition or theorem before it compares universes,
+                // unless the constants are identical.
+                if us != vs
+                    && tc.env.get(c).is_some_and(|info| {
+                        matches!(
+                            info.kind,
+                            crate::env::ConstKind::Def { .. } | crate::env::ConstKind::Thm { .. }
+                        )
+                    })
+                {
+                    return Err(KernelError::not_applicable(
+                        "universe congruence of an unfolded constant",
+                    ));
+                }
                 let us = tc.env.store.llist(us).to_vec();
                 let vs = tc.env.store.llist(vs).to_vec();
                 let r = self.level_eq_array(tc, &us, &vs)?;

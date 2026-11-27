@@ -1255,6 +1255,22 @@ impl Rule<'_> {
             "const" => {
                 self.ex(a.clone(), CONST, &[self.n("c"), self.n("us")]);
                 self.ex(b.clone(), CONST, &[self.n("c"), self.n("vs")]);
+                // The kernel compares universe arguments of a bare constant only after lazy
+                // delta has stopped, so for a definition or a theorem only identical arguments
+                // (the structural `t == s` of `quick_is_def_eq`) are allowed.
+                let id = self.n("c");
+                let kind = slot(&mut self.s, &self.g, id).kind;
+                let same = self.s.is_zero(&self.g, self.n("us") - self.n("vs"));
+                for unfolded in [DEF, THM] {
+                    let equal = self.s.is_zero(&self.g, kind.clone() - c(unfolded));
+                    self.s.polynomial(
+                        crate::air::Row::Every,
+                        self.g.clone(),
+                        equal,
+                        c(1) - same.clone(),
+                        c(0),
+                    );
+                }
                 self.premise(0, Bus::LevelEqArray, [self.n("us"), self.n("vs")]);
             }
             "eta" => {

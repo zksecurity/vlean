@@ -1223,6 +1223,16 @@ impl Replay<'_, '_> {
                         levels: n("vs"),
                     },
                 )?;
+                // Lazy delta unfolds definitions and theorems before comparing universes;
+                // identical arguments are the structural `t == s` of `quick_is_def_eq`.
+                require(
+                    n("us") == n("vs")
+                        || !matches!(
+                            self.stores.slots.get(n("c"))?.kind,
+                            SlotKind::Definition | SlotKind::Theorem
+                        ),
+                    "universe congruence of a constant the kernel unfolds",
+                )?;
                 self.premise(0, LevelArraysEqual(n("us"), n("vs")))?;
             }
             "defeq-eta" => {

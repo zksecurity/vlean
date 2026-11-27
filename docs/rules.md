@@ -914,7 +914,9 @@ succeeds too.
 **Consumers.** Level equality is `is_equivalent`: `defeq-sort` (the kernel's
 `quick_is_def_eq` on two sorts), `lvleqa-snoc` (`is_def_eq` on universe lists) and the mutual
 universe check of `adm-family` (`check_inductive_types`) look up `LNorm(u) = n` and `LNorm(v) = n`
-with one `n`, and skip the lookups for equal identifiers. `ctor-field` and `family-fields-snoc` require
+with one `n`, and skip the lookups for equal identifiers. `defeq-const` compares the universes
+of a definition or a theorem only when they are identical, because the kernel unfolds such a
+constant before it compares universes. `ctor-field` and `family-fields-snoc` require
 `LvlLeq(l_a, 0, l, 0)`, the `is_geq` of `check_constructors`; `family-fields-prop` covers its
 `normalizes_to_zero` alternative. Proof irrelevance and theorem admission require the store's
 `zero` attribute of the sort's level, which is the kernel's `is_prop`.
@@ -1532,7 +1534,8 @@ defeq-lam      a = lam A s     b = lam A' t    DefEq(A, A') @<r (opt.)
                Inst(s, [z], 0) = s'     Inst(t, [z], 0) = t'     DefEq(s', t') @<r (opt.)   ==>  DefEq(a, b) @r
 defeq-pi       likewise with pi
 defeq-sort     a = sort u     b = sort v     LNorm(u) = n     LNorm(v) = n          ==>  DefEq(a, b) @r
-defeq-const    a = const(c, us)   b = const(c, vs)   LvlEqA(us, vs) @<r        ==>  DefEq(a, b) @r
+defeq-const    a = const(c, us)   b = const(c, vs)   LvlEqA(us, vs) @<r
+               us = vs if c is a definition or a theorem                     ==>  DefEq(a, b) @r
 defeq-eta      a = lam A s     Infer(f, F) @<r     Red(F, P) @<r (opt.)     P = pi A' B
                DefEq(A, A') @<r (opt.)
                z = fvar(d, A)     d >= fvb(a), fvb(f)     y = app f z
