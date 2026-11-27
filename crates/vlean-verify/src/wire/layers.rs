@@ -382,7 +382,8 @@ fn initial_entries(
             }
         }
         if let Some(resolver) = &mut resolver {
-            resolver.check_initial_interface(spelling, name, address, info)?;
+            let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].1.as_slice());
+            resolver.check_initial_interface(spelling, name, address, info, coordinates)?;
         }
         if decl[0].0 == h::tag::ADDR_AXIOM && axioms.binary_search(&address).is_err() {
             missing_self.push(address);
@@ -407,10 +408,6 @@ impl std::fmt::Display for InitialRequired {
 impl std::error::Error for InitialRequired {}
 
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
-    ensure!(
-        !opt.addresses.is_empty(),
-        "at least one requested address is required"
-    );
     let claim = Document::load(path)?;
     ensure!(claim.kind == Kind::Claim, "expected claim");
     let initial = opt.initial.as_deref().map(Document::load).transpose()?;

@@ -392,7 +392,7 @@ identifiers as the first `n` Pi binders of `t`, and `tail` is the body under the
 
 #### Inductive applications, uniform occurrences, and binder annotations
 
-Every admitted slot, including a private or unexported block member, must use the
+Every slot, including imports and private or unexported block members, must use the
 pinned Init v4.36.0 address if its name digest is reserved (DESIGN §8.10).
 For each positive-rank slot, the slot store opens its name from the anonymous
 prefix. Each component hashes its tagged length, at most six inline digits or
@@ -404,8 +404,16 @@ type. Such a block has no parameters and cannot be a nested container. The
 name is macro-scoped precisely when its last string component, ignoring trailing
 numerals, is `_hyg`. An all-numeral name has no macro scopes. These checks keep
 Lean’s index suffix at the end of every generated auxiliary type name. A later
-component spelled `_nested` is permitted. Imports inherit the restriction from
-the admission of their addressed declarations.
+component spelled `_nested` is permitted. Import openings bind the slot name through
+the declaration address, the fixed quotient template, or the name payload of
+the info.
+
+For each public slot, the slot store provides one `PublicSlotName(slot, name)`
+occurrence. The `public-slot-names` AIR consumes those occurrences in a valid
+prefix with strictly increasing canonical name digests, compared over all
+eight limbs. This covers admitted and imported public slots in the same proof,
+including restored auxiliary recursors. The private members of nested
+auxiliary families have no declaration in the kernel environment.
 Annotation recognition reads the slot address authenticated by admission or its
 import core. The nested specification and scan read local public or shadow members at
 positive admission ranks. The group rule can also match an imported target
@@ -417,39 +425,39 @@ copying come from a ranked `ConstType` premise.
 
 | Name | Address |
 |---|---|
-| `Nat` | `0d2ca7fa 5f64bdcb 3e95ea2a 1dffa1e2 76f2f4f0 2ace07d2 66a3727b 746db4ae` |
-| `Nat.zero` | `3565cc9b 21c9730a 16e33f0c 4668fa15 260953d7 11f92945 6b67d909 12fc0862` |
-| `Nat.succ` | `6f264fef 225ed584 44fead3a 75aad344 72b9320d 4e72d5dd 378002af 705c7d77` |
-| `Bool.true` | `079c22d3 47e876e1 23481b2e 14f0b1f2 661ca7d1 5ab0531b 37c4b749 37310bfd` |
-| `Bool.false` | `226f0971 098b5cc8 67875f26 3c3037bb 4ae284f9 6189665a 07e10562 6c3f42a8` |
-| `String` | `49ced5dc 03ef88a0 61da81c0 3be526e5 007d731c 460dce81 503efbb6 0de9259c` |
-| `String.ofList` | `00e9b180 0c1da2de 0ef076f2 411d92a9 65453c02 6d86abb8 4816a42d 0fb9582b` |
-| `Char` | `47f82066 28d92f26 06099b4d 315b312e 214a0f6f 74c738cc 56c28807 153f3aa0` |
-| `Char.ofNat` | `4c873f58 25c6bc29 11c51d1f 03290f30 3c5ba5ca 4a8d6027 03896f5e 59409f2e` |
-| `List.nil` | `63dacfce 3a630fa9 56b4cedf 45f91049 4b778c75 47f58b97 0adac781 69767760` |
-| `List.cons` | `4cf64c82 7012a91b 5f8ba79f 1d10dfd2 549290d6 0513490f 3b742cdd 060c3ad9` |
-| `Eq` | `547555b6 111c2324 14b527e5 07d4ef66 5a1a9bac 0f3b4028 6c590ccd 66a161a8` |
+| `Nat` | `6f27acdb 3c422c6f 70f5b206 3f135a7f 4da7ddc8 3e1dbd47 03005878 2cddbd1a` |
+| `Nat.zero` | `067e6509 08db2166 46b8bc92 4b7ceb5a 44c15b06 48b673e6 3da9baca 45bf84a1` |
+| `Nat.succ` | `21ae843d 5dbcf1fd 2be6e1fb 13ec5ebf 43a3cebd 39a15439 5306a63b 4e5dddb6` |
+| `Bool.true` | `443a8d30 676465b8 4b567077 380e8a18 2bbc15ca 705d46f7 18be376d 28225a46` |
+| `Bool.false` | `461b5908 5896417f 0418f252 3a3d07bc 56c31c2e 606c5342 10b64047 6e43c708` |
+| `String` | `41a5c923 2cb47539 692f326d 68784b8c 05d16014 2effddf0 584aa1bb 273d5518` |
+| `String.ofList` | `58ec9073 41720b70 2a769c01 771f6ccf 692c0605 2a84f63f 28fee82a 1f518cf9` |
+| `Char` | `7182936a 090895a6 6dc92e27 2d528e3c 4990d9c1 3ca14f64 4052a6d1 6cf88d7a` |
+| `Char.ofNat` | `113b294c 08c147e5 317f9ac3 15e0c959 75c1a9eb 66c01ca1 20b45da3 22cb2990` |
+| `List.nil` | `52ba2173 64fed005 5b60eff7 3ae070ff 5e064a91 511f1587 5a804fbc 4f807c67` |
+| `List.cons` | `5c85deeb 42482d67 66ef167c 2d448f09 46449224 03682f5e 435a68a5 5dd4e83a` |
+| `Eq` | `1fce7e6a 003340a7 377895d4 1d8aef50 456b219b 7235ee92 08db2519 42584c2e` |
 | `eagerReduce` | `0e8f470a 2f2e059d 3c5cfabb 30d1e287 3f1cdc23 4069a875 3bc73d24 48a615da` |
-| `Nat.add` | `6345f52c 226df2c9 0000fffe 22304e35 0dcf2c64 431ec1cd 14f21a6c 61af9bda` |
-| `Nat.ble` | `0f7eb9eb 4873db08 129267cd 1af7d02b 0701f155 12ef865c 7121fa5e 09bcf6e7` |
-| `Nat.beq` | `19edc996 1c6a48a5 114641b5 59ec0e8a 45b265d6 387b0f0c 47b42472 21b80f2e` |
-| `Nat.sub` | `76ed7785 030f36c7 1542a39e 442c05c0 2b2cc39f 05dc5a3d 48c2e9f0 54a3eee7` |
-| `Nat.mul` | `435f58df 5c068d91 2ad85569 360100a5 1b22f50e 69c48044 4b8b05c9 2518d763` |
-| `Nat.div` | `0076e7d9 61f4ed54 137c7b2b 482f8677 231f2d9f 3638bc2e 747c39e1 410b8488` |
-| `Nat.mod` | `3c5cb9f0 103985d9 31f91b12 10789030 102f0a25 0b0a1a96 4dfce486 3122e554` |
-| `Nat.gcd` | `4a2dc45a 4cf2050c 31dea1f1 203107c8 3a452065 01306e68 29a04ebd 3cae4861` |
-| `Nat.pow` | `1e488aeb 056ff7a9 182ca1a0 6928f309 32b4e849 5c4020dc 69524725 0e1a0f8d` |
-| `Nat.land` | `5725e93f 01f80369 2af323c3 16ec2f18 57188a63 1a52e54d 47a8e8f2 2fe4cb5c` |
-| `Nat.lor` | `3ec0cf9e 02e5450e 2cbd8f58 40260d1f 2427f5f8 16decbfd 16c4a3b3 4a9c1d98` |
-| `Nat.xor` | `13fc76b4 12852b0c 443d4ca2 029dd291 04644eb1 5ceee8e5 6886d67d 21dfcef4` |
-| `Nat.shiftLeft` | `3c276adf 0eb71d7c 5766a6da 72b4ebce 107901dc 2b220b52 15b89ffc 22c1dbd5` |
-| `Nat.shiftRight` | `13fe4873 15be256a 7764f934 30cc8e92 4a4cb986 0790b9ac 721bed1e 6dcbf706` |
-| `Quot` | `02997526 442bed51 3aa6f2a6 1d571345 616c204d 7310caf2 15b18869 5767aff7` |
-| `Quot.mk` | `4e5b28e7 27f0b79d 0a75d579 001d9cf5 4bc642e0 3189f7be 036de63d 620b148d` |
-| `Quot.lift` | `0103dc82 13e21d8e 6f150be7 37244ae1 1dcd7740 10fc5582 4ddb8b13 461678b9` |
-| `Quot.ind` | `05bd69da 0ababa0b 4b4c5e88 5cbbba26 6f496bb6 69e091fd 3cfd7bd8 083adefe` |
+| `Nat.add` | `40e8ae48 22a2b2e7 2a44915d 1dacf6ac 3466832e 29d3d493 48ba6008 605bf4cf` |
+| `Nat.ble` | `230beea7 64cf0a0e 4fa955d1 7459b61e 1d94e64d 5cd366e7 1bfd2bc0 6d4e3f90` |
+| `Nat.beq` | `14fe9ceb 42d5e7ee 060691d6 1b0bccac 04c7d843 44cc4b42 6bf67113 23e63b91` |
+| `Nat.sub` | `1bbdfcc2 505c7d6b 25c9c152 609885ba 44ebfb94 61ba5dd9 2eec8d87 58fbe378` |
+| `Nat.mul` | `57fef694 2235d878 52bf2adb 33ba01d8 1f66dc63 6944cf7c 4980f6d2 181735b7` |
+| `Nat.div` | `14ed63ce 4e6be66e 6225147f 369c29eb 34006ce2 31b877af 5cad1c36 06f0f4be` |
+| `Nat.mod` | `769ad618 208d9a10 13b2c440 60ffb9f6 0347989c 16accb02 67215258 32b45f78` |
+| `Nat.gcd` | `3a77af57 4e1ec120 59a91a8e 5bd098d2 764467c1 0436b630 4c2ec55e 67419b46` |
+| `Nat.pow` | `5887f1d7 1703deec 71c868e2 4f2c733d 0573de81 66f0abd9 1ec8e3ba 7034ce8b` |
+| `Nat.land` | `3f20a2c0 13bd9e74 146c16ed 2595ef54 1a8f4edf 0e05fb0f 020066fa 513a4e34` |
+| `Nat.lor` | `1f1115ec 047fc9fb 56dea3cf 6ae58e7a 4f667278 03a4a2fb 77164052 23e4686a` |
+| `Nat.xor` | `76c03bcb 14f4990b 034d63ea 2142793a 4d0b75f9 204adcd9 31e65a9e 447636b3` |
+| `Nat.shiftLeft` | `512f2d48 048553db 3732786b 086be7ba 6b5a482e 19b50257 25e6c991 0c330667` |
+| `Nat.shiftRight` | `480fbffe 6e18345c 3a5b3f9c 66c267e0 08b4f45d 221d3e75 1702bea8 1739c84b` |
+| `Quot` | `03622d01 51113bbf 3758a692 0c5f9530 754ef98c 7384ee41 714a8cf5 4b22aca8` |
+| `Quot.mk` | `3f5a07b9 632e09d5 5ff56ac7 431eb793 52cc4cff 0554e551 216164a1 1e6deb89` |
+| `Quot.lift` | `756fdd83 3267567b 6a6f3ef4 043dfbf5 0e19c261 22a84114 37955bd0 0ba36d5f` |
+| `Quot.ind` | `27f293e5 1f8b01d3 60547bce 120922da 37c9962d 54677adc 5fa5dfcf 5031fc29` |
 | `optParam` | `11f90570 550310ab 35ad0574 55463be3 565b668f 718c745b 23013038 5820da62` |
-| `autoParam` | `2b3bec1e 5b09465b 3ee0bab4 16c8eb5c 3e957c5d 400534f3 572992d9 594ec3d4` |
+| `autoParam` | `14144818 47c8b2e3 12d35dec 5c33ff73 6b3cf551 54b0a32b 3d67c3f4 4b55144d` |
 | `outParam` | `3ccec9b3 5afb3509 42a306ba 5249d5bf 0737354f 0db3e634 62b8fcdc 35010d8c` |
 | `semiOutParam` | `05d0a43e 3b05b55b 0c8a73d7 40bce733 72122ec1 1751da93 2127f4d6 60560b04` |
 
@@ -1719,8 +1727,8 @@ adm-empty
     result = pi I (app (bvar 1) (bvar 0))         (the same node I as the motive's domain)
   publication, with root = hash(ADDR_BLOCK [u(c), 0, 1]; hash(IND_SPEC [0]; name(c), H(type(c))))
     AdmissionSpan(0, q, q)
-    publishes c with INFO_IND [u(c), 0, 0, 0, 0]; H(type(c)) as (0, 0, 0) under root, axiom set ∅
-    publishes r with INFO_REC [u(r), 0, 0, 1, 0, 0, 0]; H(type(r)) as (2, 0, 0) under root, axiom set ∅
+    publishes c with INFO_IND [u(c), 0, 0, 0, 0]; name(c), H(type(c)) as (0, 0, 0) under root, axiom set ∅
+    publishes r with INFO_REC [u(r), 0, 0, 1, 0, 0, 0]; name(r), H(type(r)) as (2, 0, 0) under root, axiom set ∅
   ------------------------------------------------------------------------------
   IndData(c) = (0, 0, 0, 0) @q        RecData(r) = (1, 0) @q
 ```
@@ -1803,9 +1811,9 @@ Publication. With `nfields_j = 0` for a nullary constructor and `1` otherwise,
   root = hash(ADDR_BLOCK [u(c), 0, 1]; hash(IND_SPEC [n]; name(c), H(type(c)), name(k_0), R_0, …, name(k_(n-1)), R_(n-1)))
   rule_j = hash(REC_RULE [nfields_j]; Address(k_j), H(rhs_j))
   AdmissionSpan(0, q, q)
-  publishes c   with INFO_IND [u(c), 0, 0, n, is_rec]; H(type(c))                     as (0, 0, 0)
-  publishes k_j with INFO_CTOR [u(c), 0, nfields_j]; H(type(k_j))                     as (1, 0, j)
-  publishes r   with INFO_REC [u(r), 0, 0, 1, n, K, n]; H(type(r)), rule_0, …, rule_(n-1)   as (2, 0, 0)
+  publishes c   with INFO_IND [u(c), 0, 0, n, is_rec]; name(c), H(type(c))                     as (0, 0, 0)
+  publishes k_j with INFO_CTOR [u(c), 0, nfields_j]; name(k_j), H(type(k_j))                     as (1, 0, j)
+  publishes r   with INFO_REC [u(r), 0, 0, 1, n, K, n]; name(r), H(type(r)), rule_0, …, rule_(n-1)   as (2, 0, 0)
   all under root, with axiom set ∅
 ```
 
@@ -2037,9 +2045,9 @@ adm-family
     ClosePi(conclusion, major_args) = rec_body    ClosePi(rec_body, prefix) = type(r)
     Apps(rec_const, prefix) = rec_applied
   publication, under root and with axiom set ax (adm-family-block)
-    publishes c with INFO_IND [u(c), np, ni, n, is_rec]; H(type(c))                              as (0, i, 0)
+    publishes c with INFO_IND [u(c), np, ni, n, is_rec]; name(c), H(type(c))                              as (0, i, 0)
     publishes r with INFO_REC [u(r), np, ni, len(block), len(minors), has_k, n];
-                     H(type(r)), rule_0, …, rule_(n-1)                                        as (2, i, 0)
+                     name(r), H(type(r)), rule_0, …, rule_(n-1)                                        as (2, i, 0)
     rule_j is the rule digest of family-ctor (i, j); is_rec is the block's flag
   ------------------------------------------------------------------------------
   IndData(c) = (np, ni, n, is_rec) @q    RecData(r) = (np + len(block) + len(minors), ni) @q
@@ -2075,7 +2083,7 @@ family-ctor
     Apps(rhs_body, calls) = rhs_tail    CloseLam(rhs_tail, rhs_binders) = rhs
   publication, under root and with axiom set ax
     rule = hash(REC_RULE [len(fields)]; Address(k), H(rhs))    ax(rhs) ⊆ ax
-    publishes k with INFO_CTOR [u(k), np, len(fields)]; H(type(k))                   as (1, i, j)
+    publishes k with INFO_CTOR [u(k), np, len(fields)]; name(k), H(type(k))                   as (1, i, j)
   ------------------------------------------------------------------------------
   CtorData(k) = (np, len(fields)) @q    RecItem(r, j, rule)
 ```
@@ -2655,7 +2663,7 @@ nested-publish-type
   i < len(block)    Get(block, i) = entry    entry = const c []
   c is an inductive   u(c) = u   ScopeClear(type(c), hidden)
   name(r) = name(c).rec
-  publishes c, INFO_IND [u, np, ni, n, is_rec]; H(type(c)), as (0, i, 0)
+  publishes c, INFO_IND [u, np, ni, n, is_rec]; name(c), H(type(c)), as (0, i, 0)
   publishes r, rules, as (2, i, 0)
   ------------------------------------------------------------------------------
   provides once NestedOuter(C, i+1, offset+n, total+n, spec')
@@ -2679,7 +2687,7 @@ nested-publish-ctor
   i < len(block)    Get(public_ctors, offset + j) = entry    entry = const k []
   k is a constructor   u(k) = u   ScopeClear(type(k), hidden)
   rule = hash(REC_RULE [nfields]; Address(k), H(rhs))                    AxiomUnion(ax, ax, ax(rhs))
-  publishes k, INFO_CTOR [u, np, nfields]; H(type(k)), as (1, i, j)
+  publishes k, INFO_CTOR [u, np, nfields]; name(k), H(type(k)), as (1, i, j)
   ------------------------------------------------------------------------------
   provides once NestedInner(C, i, j+1, offset, compress(previous, rule))
   CtorData(k) = (np, nfields) @q        RecItem(r, j, rule)
@@ -2701,7 +2709,7 @@ its type as the restoration of the private recursor `i`'s type, `ni` and `n` as 
 the private constructor's field count, `ScopeClear(rhs, hidden)`, and `k` the public constructor
 at the scan's position for an original type or the authenticated source constructor of the
 auxiliary constructor (section 9.3 above). The info of a recursor is
-`hash(INFO_REC [..]; H(type(r)), rule_0, ..., rule_(n-1))`, which is the completed inner chain. `K` is false for every member of a nested block, because the
+`hash(INFO_REC [..]; name(r), H(type(r)), rule_0, ..., rule_(n-1))`, which is the completed inner chain. `K` is false for every member of a nested block, because the
 auxiliary block has at least two types. The auxiliary name check spells `k` with one or two
 decimal digits (witness columns, each range-checked to `0..=9`), so a block with more than 99
 auxiliary recursors is rejected by both checkers; Lean spells the suffix of `I.rec_k` in decimal. A constructor may
@@ -3437,7 +3445,7 @@ from the inventory's key/type checks. Import openings for the three block-member
 only `ConstType` at rank zero. Their info hashes follow hashing
 section 5.2, using the exact fields above; `is_rec` and `k` must be Boolean. Recursor imports also
 carry `Import.recursor_rules`, an ordered vector of canonical REC_RULE digests: its length must
-equal `num_rules`, and INFO_REC hashes the type digest followed by that vector. Other import
+equal `num_rules`, and INFO_REC hashes the name and type digests followed by that vector. Other import
 kinds require an empty vector. These openings bind the type interface and the ordered rule
 digests to the imported commitment. The validity of the imported block-member core remains an
 assumption of the batch.

@@ -180,7 +180,6 @@ pub(crate) enum Bus {
     NestedSelectedSpec,
     NestedSelectedBlock,
     SlotPrivate,
-    PublicSlotName,
     ExprPrivate,
     PrivateRecItem,
     NestedStageSlot,
@@ -193,6 +192,7 @@ pub(crate) enum Bus {
     InterfaceItem,
     InterfaceFold,
     InterfaceRoot,
+    PublicSlotName,
 }
 
 impl Bus {

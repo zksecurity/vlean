@@ -670,18 +670,33 @@ impl Resolver<'_> {
         name: Digest,
         address: Hex,
         info: Hex,
+        coordinates: Option<&[u64]>,
     ) -> Result<()> {
+        ensure!(
+            self.export
+                .display_names
+                .get(spelling)
+                .is_none_or(|names| names.contains(&name)),
+            "initial declaration interface mismatch for {spelling:?}"
+        );
         if self.export.by_name.contains_key(&name) {
-            match self.preimages(name) {
-                Ok(decl) => ensure!(
-                    interface(&decl)? == (address, info),
+            ensure!(
+                interface(&self.preimages(name)?)? == (address, info),
+                "initial declaration interface mismatch for {spelling:?}"
+            );
+        } else if let Some(coordinates) = coordinates {
+            // The member address commits to the relative interface. Check it
+            // independently when the ordinary info claims an unknown name.
+            for (&candidate, &decl) in &self.export.by_name {
+                let Decl::Member(_, role, i, j) = decl else {
+                    continue;
+                };
+                ensure!(
+                    coordinates != [role, i, j]
+                        || !self.address(candidate).is_ok_and(|d| d == address.digest()),
                     "initial declaration interface mismatch for {spelling:?}"
-                ),
-                Err(error) if error.is::<Missing>() => (),
-                Err(error) => return Err(error),
+                );
             }
-        } else if self.export.display_names.contains_key(spelling) {
-            bail!("initial declaration interface mismatch for {spelling:?}");
         }
         Ok(())
     }

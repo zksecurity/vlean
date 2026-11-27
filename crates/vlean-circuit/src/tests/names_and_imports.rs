@@ -137,6 +137,85 @@ fn admission_cannot_reuse_a_local_definition_or_constructor_name() {
 }
 
 #[test]
+fn restored_auxiliary_recursor_names_are_public() {
+    let m = Mutations::new();
+    let (mut cert, mut importer) = emit_with_importer(NESTED, &["Rose.rec_1", "Rose.isBare"]);
+    m.honest(&cert);
+    let mut slot = |name| {
+        let decl = importer
+            .decls
+            .iter()
+            .find(|d| importer.name_string(d.name) == name)
+            .unwrap();
+        let digest = hash::to_u32s(&importer.name_digest(decl.name));
+        cert.slots
+            .rows
+            .iter()
+            .position(|r| r.node.name == digest)
+            .unwrap()
+    };
+    let (rec, def) = (slot("Rose.rec_1"), slot("Rose.isBare"));
+    let rec = cert.slots.rows[rec].node.clone();
+    assert!(matches!(rec.role, SlotRole::Admitted { .. }));
+    let def = &mut cert.slots.rows[def].node;
+    def.name = rec.name;
+    def.name_components = rec.name_components;
+    replay_rejects(&cert, "duplicate public slot name");
+    let traces = m.traces(&cert);
+    assert!(m.unbalanced_buses(&traces).is_empty());
+    m.reject(
+        &traces,
+        Expect::Air("public-slot-names"),
+        "restored auxiliary recursor name",
+    );
+}
+
+#[test]
+fn a_definition_cannot_use_two_different_declarations_of_one_name() {
+    // useBoth takes two definition addresses in its value.
+    let source = format!(
+        "{PHASE}\n{}",
+        r#"{"in":16,"str":{"pre":0,"str":"useBoth"}}
+{"ie":23,"const":{"name":7,"us":[]}}
+{"ie":24,"app":{"fn":23,"arg":4}}
+{"ie":25,"const":{"name":8,"us":[]}}
+{"ie":26,"app":{"fn":25,"arg":4}}
+{"ie":27,"app":{"fn":26,"arg":3}}
+{"ie":28,"app":{"fn":24,"arg":27}}
+{"ie":29,"lam":{"binderInfo":"default","body":28,"name":6,"type":3}}
+{"ie":30,"lam":{"binderInfo":"default","body":29,"name":5,"type":0}}
+{"def":{"all":[16],"hints":{"regular":3},"levelParams":[],"name":16,"safety":"safe","type":9,"value":30}}"#
+    );
+    let mut cert = emit(&source, &["deltaId", "letId", "useBoth"]);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let find_slot = |name| {
+        let n = hash::to_u32s(&hash::name_str(&hash::name_anon(), name).unwrap());
+        cert.slots
+            .rows
+            .iter()
+            .position(|r| r.node.name == n)
+            .unwrap()
+    };
+    let (first, second) = (find_slot("deltaId"), find_slot("letId"));
+    let first = cert.slots.rows[first].node.clone();
+    let second = &mut cert.slots.rows[second].node;
+    second.name = first.name;
+    second.name_components = first.name_components;
+    // These optional digest assertions describe the original expression
+    // addresses. The typing rules still authenticate the mutated value.
+    cert.rules.retain(|row| row.rule != "digest");
+    replay_rejects(&cert, "duplicate public slot name");
+    let traces = m.traces(&cert);
+    assert!(m.unbalanced_buses(&traces).is_empty());
+    m.reject(
+        &traces,
+        Expect::Air("public-slot-names"),
+        "caller uses two definitions of one name",
+    );
+}
+
+#[test]
 fn imported_kernel_name_requires_the_pinned_address() {
     let m = Mutations::new();
     let source = emit(PHASE, &["deltaId"]);

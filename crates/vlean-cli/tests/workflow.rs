@@ -97,6 +97,21 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
                 .all(|flag| stderr.contains(flag)),
         "{stderr}"
     );
+    for policy in [vec!["--no-axioms"], vec!["--allow-axiom", &zero]] {
+        let mut args = vec![
+            "verify",
+            "missing",
+            "--address",
+            &zero,
+            "--allow-any-axioms",
+        ];
+        args.extend(policy);
+        let (stdout, stderr) = invoke_output(&dir, &args, 2)?;
+        assert!(
+            stdout.is_empty() && stderr.contains("cannot be used with"),
+            "{stderr}"
+        );
+    }
     let usage = invoke_output(Path::new("."), &["hash", "baseP"], 2)?.1;
     assert!(
         usage.contains("<--export <FILE>|--module <MOD>>"),
@@ -616,6 +631,38 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         "Result: accepted (conditional on {} trusted declarations)\n",
         expected.len()
     )));
+    cli(
+        &[
+            "open",
+            "extension.vlean",
+            "useAxiom",
+            "idProof",
+            "-o",
+            "mixed.vclaim",
+        ],
+        0,
+    )?;
+    let mixed = cli(
+        &[
+            "verify",
+            "mixed.vclaim",
+            "--initial",
+            "base.vlean",
+            "--address",
+            &id_address,
+            "--allow-any-axioms",
+            "--json",
+        ],
+        0,
+    )?;
+    let mixed: Value = serde_json::from_str(&mixed)?;
+    let openings = mixed["proven"].as_array().unwrap();
+    assert!(openings
+        .iter()
+        .any(|p| p["address"] == address && p["premise"] == true));
+    assert!(openings
+        .iter()
+        .any(|p| p["address"] == id_address && p["premise"] == false));
     let base_doc = Document::load(&dir.join("base.vlean"))?;
     let mut list = base_doc.records().to_vec();
     list.pop();
@@ -1777,15 +1824,21 @@ fn verification_compares_initial_addresses_and_infos_against_export() -> Result<
         let mut index = vlean_verify::DeclarationIndex::new(&export);
         let declaration = index.hash(&"Nat.rec".parse()?)?;
         let opening = index.opening("Nat.rec", declaration.address, declaration.info)?;
-        for (field, index) in [(0, 1), (1, 5)] {
-            let mut wrong = opening.clone();
-            wrong[field].1[index] ^= 1;
-            let address = conditional_opening(&dir, "Nat.rec", wrong)?;
-            if field == 1 {
-                assert_eq!(address, declaration.address);
-            } else {
-                assert_ne!(address, declaration.address);
-            }
+        let mut wrong_address = opening.clone();
+        wrong_address[0].1[1] ^= 1;
+        let mut wrong_info = opening.clone();
+        wrong_info[1].1[5] ^= 1;
+        let mut wrong_name = opening.clone();
+        wrong_name[1].2[0] = vlean_hash::name_anon().into();
+        for (label, wrong, same_address) in [
+            ("Nat.rec", wrong_address, false),
+            ("Nat.rec", wrong_info, true),
+            ("Nat.rec", wrong_name.clone(), true),
+            ("unknown", wrong_name, true),
+            ("Bool.rec", opening, true),
+        ] {
+            let address = conditional_opening(&dir, label, wrong)?;
+            assert_eq!(address == declaration.address, same_address);
             let (_, err) = invoke_output(
                 &dir,
                 &[
@@ -1802,7 +1855,9 @@ fn verification_compares_initial_addresses_and_infos_against_export() -> Result<
                 1,
             )?;
             assert!(
-                err.contains("initial declaration interface mismatch for \"Nat.rec\""),
+                err.contains(&format!(
+                    "initial declaration interface mismatch for {label:?}"
+                )),
                 "{err}"
             );
         }
