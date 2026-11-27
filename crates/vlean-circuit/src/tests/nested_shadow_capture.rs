@@ -20,7 +20,7 @@ use vlean_trace::{
 
 const CAPTURE: &str = include_str!("../../../../tests/lean/NestedShadowCapture.ndjson");
 
-fn slot_name(cert: &Certificate, slot: u64) -> String {
+pub(super) fn slot_name(cert: &Certificate, slot: u64) -> String {
     cert.slots.rows[slot as usize]
         .node
         .name_components
@@ -75,7 +75,7 @@ fn has_digest(row: &RuleInstance) -> bool {
         .any(|field| !matches!(field, Field::Integer(_)))
 }
 
-fn render_level(cert: &Certificate, l: u64) -> String {
+pub(super) fn render_level(cert: &Certificate, l: u64) -> String {
     match cert.stores.levels.rows[l as usize].node.node {
         LevelNode::Zero => "0".into(),
         LevelNode::Succ { level } => format!("({} + 1)", render_level(cert, level)),

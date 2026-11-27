@@ -2,6 +2,7 @@
 //! normal forms, and single-field AIR mutations.
 use super::nested::Mutations;
 use super::*;
+use crate::air::Bus;
 use vlean_trace::lenient::{
     export::{self, Block},
     Check,
@@ -48,120 +49,578 @@ fn accept(m: &Mutations, cert: &Certificate, text: &str, names: &[String]) {
     );
 }
 
-/// `inductive I.{u} : Sort (max 1 u) | mk : B.{imax u 1} → I`, with `axiom B.{w} : Sort w`.
-/// Lean 4.36.0 rejects the block in `check_recursors`: the recursor type applies
-/// `I.mk.{u} : B.{max u 1} → I` (instantiated, so `mk_imax` ran) to `x : B.{imax u 1}`, and
-/// `normalize (imax u 1) = max u 1` differs from `normalize (max u 1) = max 1 u`.
-#[test]
-fn generated_recursor_type_rejects_constructor_with_inequivalent_instantiated_field() {
-    let make = |level: &str, skip: &[Check]| {
-        let mut export = export::Export::new(INDUCTIVES);
-        export.axiom("B", &["w"], "Sort w");
-        let field = format!("B.{{{level}}} → I.{{u}}");
-        let block = Block {
-            universes: &["u"],
-            params: 0,
-            types: vec![("I", "Sort (max 1 u)", vec![("I.mk", field.as_str())])],
-            nested: 0,
-        };
-        export.block(&block, skip, |_, _| ()).unwrap();
-        export.text()
+/// A block that Lean 4.36.0 rejects in `check_recursors` (`kernel/inductive.cpp`) when `@` is
+/// `imax u 1`, and accepts when `@` is `max u 1`: `(name, admission row, params, nested,
+/// [(type, [(constructor, type)])], head)`, over `axiom B.{w} : Sort w` and `axiom b.{w} :
+/// B.{w}` (the direct block uses the axiom-free `PEmpty.{w} : Sort w` instead, as direct blocks
+/// have empty axiom sets). The recursor type applies a member it instantiates, so `mk_imax`
+/// rebuilt `imax u 1` to `max u 1`, to a local whose type is copied from the declaration.
+/// `normalize (imax u 1)` is `max u 1` and `normalize (max u 1)` is `max 1 u`, so the two are
+/// not equivalent. The constructor types alone are accepted. Lean reports `application type
+/// mismatch` at the application of `head`; every verdict was obtained with `addDeclCore` on
+/// fresh universe objects.
+type Variant = (
+    &'static str,
+    &'static str,
+    u64,
+    u64,
+    &'static [(
+        &'static str,
+        &'static str,
+        &'static [(&'static str, &'static str)],
+    )],
+    &'static str,
+);
+
+const VARIANTS: &[Variant] = &[
+    (
+        "field",
+        "adm-direct",
+        0,
+        0,
+        &[("I", "Sort (max 1 u)", &[("I.mk", "PEmpty.{@} → I.{u}")])],
+        "I.mk",
+    ),
+    (
+        "second field",
+        "adm-family",
+        0,
+        0,
+        &[("I", "Sort (max 1 u)", &[("I.mk", "Nat → B.{@} → I.{u}")])],
+        "I.mk",
+    ),
+    (
+        "field after a parameter",
+        "adm-family",
+        1,
+        0,
+        &[(
+            "I",
+            "Sort u → Sort (max 1 u)",
+            &[("I.mk", "(α : Sort u) → B.{@} → I.{u} α")],
+        )],
+        "I.mk",
+    ),
+    (
+        "proposition field",
+        "adm-family",
+        0,
+        0,
+        &[("I", "Prop", &[("I.mk", "B.{@} → I.{u}")])],
+        "I.mk",
+    ),
+    (
+        "reflexive field",
+        "adm-family",
+        0,
+        0,
+        &[(
+            "I",
+            "Sort (max 1 u)",
+            &[("I.mk", "(B.{@} → I.{u}) → I.{u}")],
+        )],
+        "I.mk",
+    ),
+    (
+        "mutual field",
+        "adm-family",
+        0,
+        0,
+        &[
+            ("I", "Sort (max 1 u)", &[("I.mk", "B.{@} → J.{u} → I.{u}")]),
+            ("J", "Sort (max 1 u)", &[("J.mk", "J.{u}")]),
+        ],
+        "I.mk",
+    ),
+    (
+        "index binder",
+        "adm-family",
+        0,
+        0,
+        &[("J", "B.{@} → Type", &[("J.mk", "J.{u} b.{max u 1}")])],
+        "J",
+    ),
+    (
+        "index binder without constructors",
+        "adm-family",
+        0,
+        0,
+        &[("J", "B.{@} → Type", &[])],
+        "J",
+    ),
+    (
+        "nested field",
+        "adm-nested-block",
+        0,
+        1,
+        &[("T", "Type u", &[("T.mk", "B.{@} → List.{u} T.{u} → T.{u}")])],
+        "T.mk",
+    ),
+];
+
+fn variant_export(variant: &Variant, level: &str, skip: &[Check]) -> String {
+    let (_, _, params, nested, types, _) = *variant;
+    let mut export = export::Export::new(INDUCTIVES);
+    export.axiom("B", &["w"], "Sort w");
+    export.axiom("b", &["w"], "B.{w}");
+    let owned: Vec<(String, Vec<(&str, String)>)> = types
+        .iter()
+        .map(|(_, ty, ctors)| {
+            let ctors = ctors
+                .iter()
+                .map(|(name, ty)| (*name, ty.replace('@', level)))
+                .collect();
+            (ty.replace('@', level), ctors)
+        })
+        .collect();
+    let block = Block {
+        universes: &["u"],
+        params,
+        types: types
+            .iter()
+            .zip(&owned)
+            .map(|((name, _, _), (ty, ctors))| {
+                (
+                    *name,
+                    ty.as_str(),
+                    ctors.iter().map(|(n, t)| (*n, t.as_str())).collect(),
+                )
+            })
+            .collect(),
+        nested,
     };
-    let text = make("imax u 1", &[Check::RecursorRules]);
-    let names = export::last_block_members(&text);
-    let port = export::port_verdict(&text).unwrap_err();
-    assert!(
-        format!("{port:?}").contains("application type mismatch"),
-        "{port:?}"
-    );
-    assert!(export::certify_default(&text, &names).is_err());
+    export.block(&block, skip, |_, _| ()).unwrap();
+    export.text()
+}
 
-    // Force emission of the exact failed argument comparison. Its Check application row looks
-    // up a DefEq premise that cannot be provided in the symbolic universe context.
-    let cert = export::certify(&text, &names, &[Check::RecursorRules, Check::ForgeDefEq]).unwrap();
+/// The slot of a constant with one universe, and that universe rendered with parameters by
+/// position. (`B` is imported, so its slot has no opened name.)
+fn b_universe(cert: &Certificate, e: u64) -> (u64, String) {
+    let ExprNode::Const { slot, levels } = cert.stores.expressions.rows[e as usize].node.node
+    else {
+        panic!("expected a constant");
+    };
+    let array = &cert.stores.level_arrays.rows[levels as usize].node;
+    let vlean_cert::ArrayNode::Snoc { prefix, entry } = array.node else {
+        panic!("expected one universe");
+    };
+    assert_eq!(cert.stores.level_arrays.rows[prefix as usize].node.len, 0);
+    (
+        slot,
+        super::nested_shadow_capture::render_level(cert, entry),
+    )
+}
+
+/// The head of an application spine: a constant's name and whether its slot is private (the
+/// auxiliary block of a nested translation), or `None` for a local (a motive).
+fn head_name(cert: &Certificate, mut e: u64) -> Option<(String, bool)> {
+    loop {
+        match cert.stores.expressions.rows[e as usize].node.node {
+            ExprNode::App { function, .. } => e = function,
+            ExprNode::Const { slot, .. } => {
+                return Some((
+                    super::nested_shadow_capture::slot_name(cert, slot),
+                    cert.slots.rows[slot as usize].node.role.is_private(),
+                ))
+            }
+            ExprNode::Fvar { .. } => return None,
+            ref other => panic!("unexpected head {other:?}"),
+        }
+    }
+}
+
+/// K rejects every variant for the reason Lean gives: the recursor type checks only with a
+/// `DefEq` between `B.{imax u 1}` and `B.{max u 1}` that no rule derives. With the generated
+/// recursor checks skipped, the lenient tracer writes the rows of that derivation and cites
+/// rank 1 for each underivable `DefEq`. Every forged citation is the argument comparison of a
+/// `check-app` whose function is the instantiated member and whose argument is a recursor-type
+/// local; no AIR constraint fails, the `DefEq` bus is the only unbalanced one, and the
+/// reference checker names the same premise. The controls are admitted, with the exported
+/// cores the importer computes.
+#[test]
+fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
     let m = Mutations::new();
-    let traces = crate::witness::build(&m.circuit, &cert, &m.vk).unwrap().0;
-    assert!(m.failing_airs(&traces).is_empty());
-    assert_eq!(m.unbalanced_buses(&traces), [Bus::DefEq as u16].into());
-    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
-    assert!(
-        error.contains("(check-app)") && error.contains("DefEq("),
-        "{error}"
-    );
-
-    for level in ["max u 1", "max u u"] {
-        let text = make(level, &[]);
+    for variant in VARIANTS {
+        let (name, admission, _, _, _, head) = *variant;
+        let skip = [Check::RecursorRules, Check::RestoredMembers];
+        let text = variant_export(variant, "imax u 1", &skip);
         let names = export::last_block_members(&text);
-        assert!(export::port_verdict(&text).is_ok());
+        let port = export::port_verdict(&text).unwrap_err();
+        assert!(
+            format!("{port:?}").contains("application type mismatch"),
+            "{name}: {port:?}"
+        );
+        assert!(export::certify_default(&text, &names).is_err(), "{name}");
+
+        let cert =
+            export::certify(&text, &names, &[&skip[..], &[Check::ForgeDefEq]].concat()).unwrap();
+        assert!(cert.rules.iter().any(|row| row.rule == admission), "{name}");
+        assert!(
+            !cert
+                .rules
+                .iter()
+                .any(|row| row.rank == Some(1) && row.rule.starts_with("defeq-")),
+            "{name}: rank 1 must not be a derived equality"
+        );
+        let mut forged = std::collections::BTreeSet::new();
+        let (mut reported, mut auxiliary) = (false, false);
+        for row in &cert.rules {
+            let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();
+            let cited: Vec<_> = (0..schema.premises.len())
+                .filter(|i| {
+                    schema.premises[*i].fact.starts_with("DefEq(")
+                        && row.fields.get(&format!("premise_{i}_rank")) == Some(&Field::Integer(1))
+                })
+                .collect();
+            if cited.is_empty() {
+                continue;
+            }
+            // The argument comparison of an application, directly or as the domains of two
+            // function types (a reflexive field).
+            forged.insert(format!(
+                "({}): missing ranked premise {} DefEq(",
+                row.rule, cited[0]
+            ));
+            let (sides, application) = match (row.rule.as_str(), &cited[..]) {
+                ("check-app", [3]) => ((number(row, "A_prime"), number(row, "A")), row),
+                ("defeq-pi", [0]) => {
+                    let outer = (number(row, "a"), number(row, "b"));
+                    let application = cert
+                        .rules
+                        .iter()
+                        .find(|app| {
+                            app.rule == "check-app"
+                                && (number(app, "A_prime"), number(app, "A")) == outer
+                                && Some(number(app, "premise_3_rank")) == row.rank
+                        })
+                        .unwrap_or_else(|| panic!("{name}: no application uses {row:?}"));
+                    ((number(row, "A"), number(row, "A_prime")), application)
+                }
+                other => panic!("{name}: unexpected forged equality {other:?}"),
+            };
+            // The two sides are `B.{imax p 1}` and `B.{max p 1}` for one parameter `p`, in the
+            // order of the application: the member's instantiated domain against a local's
+            // copied type, or a motive's copied domain against an instantiated index.
+            let ((b, left), (c, right)) = (b_universe(&cert, sides.0), b_universe(&cert, sides.1));
+            assert_eq!(b, c, "{name}");
+            let mut universes = [left, right];
+            universes.sort();
+            assert!(
+                ["u0", "u1"]
+                    .iter()
+                    .any(|p| universes
+                        == [format!("(imax {p} (0 + 1))"), format!("(max {p} (0 + 1))")]),
+                "{name}: {universes:?}"
+            );
+            let argument = &cert.stores.expressions.rows[number(application, "a") as usize];
+            match head_name(&cert, number(application, "f")) {
+                // The private copy of the constructor, in the auxiliary block's recursor.
+                Some((_, true)) => {
+                    assert_eq!(admission, "adm-nested-block", "{name}");
+                    auxiliary = true;
+                }
+                Some((found, false)) if found == head => {
+                    assert!(
+                        matches!(argument.node.node, ExprNode::Fvar { .. }),
+                        "{name}"
+                    );
+                    reported = true;
+                }
+                // A restored recursor applied to a minor local in a restored rule.
+                Some((found, false)) => {
+                    assert_eq!(admission, "adm-nested-block", "{name}: {found}");
+                    assert!(found.starts_with("T.rec"), "{name}: {found}");
+                }
+                // A motive applied to a constructor's index.
+                None => assert_eq!(admission, "adm-family", "{name}"),
+            }
+        }
+        assert!(reported, "{name}: no forged comparison at {head}");
+        // A nested block fails both the auxiliary block's check and the restored check.
+        assert_eq!(auxiliary, admission == "adm-nested-block", "{name}");
+        let traces = crate::witness::build(&m.circuit, &cert, &m.vk).unwrap().0;
+        assert!(m.failing_airs(&traces).is_empty(), "{name}");
+        assert_eq!(
+            m.unbalanced_buses(&traces),
+            [Bus::DefEq as u16].into(),
+            "{name}"
+        );
+        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(
+            forged.iter().any(|premise| error.contains(premise)),
+            "{name}: {error}"
+        );
+
+        let text = variant_export(variant, "max u 1", &[]);
+        let names = export::last_block_members(&text);
+        assert!(export::port_verdict(&text).is_ok(), "{name}");
         let cert = export::certify_default(&text, &names).unwrap();
+        assert!(
+            cert.rules.iter().any(|row| row.rule == admission),
+            "{name} control"
+        );
         accept(&m, &cert, &text, &names);
     }
 }
 
+/// The admission row and recursor-type premise index of every recursor type check.
+fn recursor_type_checks(cert: &Certificate) -> Vec<(u64, u64)> {
+    cert.rules
+        .iter()
+        .filter_map(|row| {
+            let premise = match row.rule.as_str() {
+                "adm-empty" | "adm-direct" | "adm-direct-prop" => 0,
+                "adm-family" => 2,
+                _ => return None,
+            };
+            let ty = cert.slots.rows[number(row, "r") as usize].node.ty;
+            Some((ty, number(row, &format!("premise_{premise}_rank"))))
+        })
+        .collect()
+}
+
+/// An honest certificate without the new evidence: every generated recursor type check, every
+/// `recursor-rule`, or every `recursor-direct-rule`. Each omission leaves exactly the bus of
+/// the omitted fact unbalanced and the reference checker reports it. The cases cover the
+/// constructor-free, direct, family (mutual) and nested admissions; the nested block also
+/// carries the checks of its private family.
 #[test]
 fn inductive_publication_requires_recursor_typing_and_computation_checks() {
+    let m = Mutations::new();
+    let blocks = [
+        ("constructor-free", vec![("E", "Type", vec![])], 0),
+        (
+            "direct",
+            vec![("D", "Type", vec![("D.a", "D"), ("D.b", "D → D")])],
+            0,
+        ),
+        (
+            "mutual",
+            vec![
+                ("I", "Type", vec![("I.mk", "J → I")]),
+                ("J", "Type", vec![("J.z", "J"), ("J.s", "I → J")]),
+            ],
+            0,
+        ),
+        (
+            "nested",
+            vec![("Tree", "Type", vec![("Tree.node", "List.{0} Tree → Tree")])],
+            1,
+        ),
+    ];
+    for (name, types, nested) in blocks {
+        let mut export = export::Export::new(INDUCTIVES);
+        let block = Block {
+            universes: &[],
+            params: 0,
+            types,
+            nested,
+        };
+        export.block(&block, &[], |_, _| ()).unwrap();
+        let text = export.text();
+        let names = export::last_block_members(&text);
+        let cert = export::certify_default(&text, &names).unwrap();
+        accept(&m, &cert, &text, &names);
+
+        let admission = match name {
+            "constructor-free" => "adm-empty",
+            "direct" => "adm-direct",
+            "mutual" => "adm-family-block",
+            _ => "adm-nested-block",
+        };
+        assert!(cert.rules.iter().any(|row| row.rule == admission), "{name}");
+        let checks = recursor_type_checks(&cert);
+        let expected = if nested == 1 { 2 } else { block.types.len() };
+        assert_eq!(checks.len(), expected, "{name}");
+        let mut omissions: Vec<(&str, Certificate, Bus, &str)> = Vec::new();
+        let mut without_types = cert.clone();
+        let count = without_types.rules.len();
+        without_types.rules.retain(|row| {
+            !row.rule.starts_with("check-")
+                || !checks
+                    .iter()
+                    .any(|&(ty, rank)| row.rank == Some(rank) && number(row, "e") == ty)
+        });
+        assert_eq!(count - without_types.rules.len(), checks.len(), "{name}");
+        omissions.push(("type", without_types, Bus::Check, "missing ranked premise"));
+        for (rule, bus, message) in [
+            (
+                "recursor-rule",
+                Bus::RecursorRuleCheck,
+                "missing generated recursor computation check",
+            ),
+            (
+                "recursor-direct-rule",
+                Bus::DirectRuleCheck,
+                "missing generated recursor computation check",
+            ),
+        ] {
+            if cert.rules.iter().any(|row| row.rule == rule) {
+                let mut without = cert.clone();
+                without.rules.retain(|row| row.rule != rule);
+                omissions.push((rule, without, bus, message));
+            } else {
+                assert!(
+                    name == "constructor-free" || rule == "recursor-direct-rule",
+                    "{name}: no {rule}"
+                );
+            }
+        }
+        if name == "direct" {
+            assert_eq!(omissions.len(), 3);
+        }
+        for (omitted, without, bus, message) in omissions {
+            let label = format!("{name} without {omitted}");
+            let traces = crate::witness::build(&m.circuit, &without, &m.vk)
+                .unwrap()
+                .0;
+            assert!(m.failing_airs(&traces).is_empty(), "{label}");
+            assert_eq!(m.unbalanced_buses(&traces), [bus as u16].into(), "{label}");
+            let error = vlean_refcheck::check(&without).unwrap_err().to_string();
+            assert!(error.contains(message), "{label}: {error}");
+        }
+    }
+}
+
+fn set(row: &mut RuleInstance, field: &str, value: u64) {
+    *row.fields.get_mut(field).unwrap() = Field::Integer(value);
+}
+
+type Members = Vec<(
+    &'static str,
+    &'static str,
+    Vec<(&'static str, &'static str)>,
+)>;
+
+fn honest_block(types: Members) -> (Certificate, String, Vec<String>) {
     let mut export = export::Export::new(INDUCTIVES);
     let block = Block {
         universes: &[],
         params: 0,
-        types: vec![("I", "Type", vec![("I.mk", "I")])],
+        types,
         nested: 0,
     };
     export.block(&block, &[], |_, _| ()).unwrap();
     let text = export.text();
     let names = export::last_block_members(&text);
     let cert = export::certify_default(&text, &names).unwrap();
-    let m = Mutations::new();
-    accept(&m, &cert, &text, &names);
+    (cert, text, names)
+}
 
-    let mut missing_computation = cert.clone();
-    let count = missing_computation.rules.len();
-    missing_computation
+/// The provisional member types that the recursor checks consume exist only inside the block's
+/// interval and only after the constructor checks. Moving `ready` below the constructor and
+/// telescope premises (consistently, so every other lookup still balances) violates the rank
+/// bound of `family-ctor`. Offering a staged constructor type from `first` instead of `ready`
+/// has no authorizing publication. A direct block whose interval starts at the rank of its
+/// field check violates the bound of the constructor step.
+#[test]
+fn staged_member_types_are_visible_only_to_the_recursor_checks() {
+    let m = Mutations::new();
+    let (cert, text, names) = honest_block(vec![
+        ("I", "Type", vec![("I.mk", "J → I")]),
+        ("J", "Type", vec![("J.z", "J"), ("J.s", "I → J")]),
+    ]);
+    accept(&m, &cert, &text, &names);
+    let seal = cert
         .rules
-        .retain(|row| row.rule != "recursor-rule");
-    assert!(missing_computation.rules.len() < count);
-    let traces = crate::witness::build(&m.circuit, &missing_computation, &m.vk)
-        .unwrap()
-        .0;
-    assert!(m.failing_airs(&traces).is_empty());
-    assert_eq!(
-        m.unbalanced_buses(&traces),
-        [Bus::RecursorRuleCheck as u16].into()
+        .iter()
+        .find(|row| row.rule == "adm-family-block")
+        .unwrap();
+    let (block, first, ready) = (
+        number(seal, "block"),
+        number(seal, "first"),
+        number(seal, "ready"),
     );
-    let error = vlean_refcheck::check(&missing_computation)
-        .unwrap_err()
-        .to_string();
+    assert!(first < ready);
+    let staged = |row: &RuleInstance| {
+        row.rule == "nested-stage" && number(row, "block") == block && number(row, "first") == ready
+    };
+    assert_eq!(cert.rules.iter().filter(|row| staged(row)).count(), 5);
+
+    let mut early = cert.clone();
+    for row in &mut early.rules {
+        if staged(row) {
+            set(row, "first", first);
+        } else if matches!(
+            row.rule.as_str(),
+            "adm-family-block" | "adm-family" | "family-ctor"
+        ) && number(row, "block") == block
+        {
+            set(row, "ready", first);
+        }
+    }
+    // A rank bound is a range check of the difference: the negative one fails the high limb.
+    let traces = crate::witness::build(&m.circuit, &early, &m.vk).unwrap().0;
+    assert!(m.failing_airs(&traces).is_empty());
+    assert_eq!(m.unbalanced_buses(&traces), [Bus::Range12 as u16].into());
+    let error = vlean_refcheck::check(&early).unwrap_err().to_string();
     assert!(
-        error.contains("missing generated recursor computation check"),
+        error.contains(
+            "constructor or inductive telescope check uses the recursor staging interval"
+        ),
         "{error}"
     );
 
-    let mut missing_type = cert;
-    let row = missing_type
+    let mut before = cert.clone();
+    let stage = before.rules.iter().position(|row| staged(row)).unwrap();
+    set(&mut before.rules[stage], "first", first);
+    let traces = crate::witness::build(&m.circuit, &before, &m.vk).unwrap().0;
+    assert!(m.failing_airs(&traces).is_empty());
+    assert_eq!(
+        m.unbalanced_buses(&traces),
+        [Bus::NestedStageSlot as u16].into()
+    );
+    let error = vlean_refcheck::check(&before).unwrap_err().to_string();
+    assert!(
+        error.contains("staged inductive slot has no matching publication"),
+        "{error}"
+    );
+
+    let (cert, text, names) = honest_block(vec![("D", "Type", vec![("D.mk", "Nat → D")])]);
+    accept(&m, &cert, &text, &names);
+    let admission = cert
         .rules
         .iter()
-        .find(|row| matches!(row.rule.as_str(), "adm-direct" | "adm-family"))
+        .find(|row| row.rule == "adm-direct")
         .unwrap();
-    let premise = if row.rule == "adm-direct" { 0 } else { 2 };
-    let Some(Field::Integer(check_rank)) = row.fields.get(&format!("premise_{premise}_rank"))
-    else {
-        panic!("admission had no recursor type check");
-    };
-    let check_rank = *check_rank;
-    let count = missing_type.rules.len();
-    missing_type
+    let (owner, first) = (number(admission, "ctors"), number(admission, "first"));
+    let field = cert
         .rules
-        .retain(|row| row.rule != "check-pi" || row.rank != Some(check_rank));
-    assert!(missing_type.rules.len() < count);
-    let traces = crate::witness::build(&m.circuit, &missing_type, &m.vk)
+        .iter()
+        .find(|row| row.rule == "ctor-field")
         .unwrap()
-        .0;
+        .rank
+        .unwrap();
+    assert!(field < first);
+    let mut late = cert.clone();
+    for row in &mut late.rules {
+        let ours = match row.rule.as_str() {
+            "adm-direct" => true,
+            "admission-span" | "nested-stage" => {
+                number(
+                    row,
+                    if row.rule == "nested-stage" {
+                        "block"
+                    } else {
+                        "owner"
+                    },
+                ) == owner
+                    && number(row, "first") == first
+            }
+            _ => false,
+        };
+        if ours {
+            set(row, "first", field);
+        }
+    }
+    let traces = crate::witness::build(&m.circuit, &late, &m.vk).unwrap().0;
     assert!(m.failing_airs(&traces).is_empty());
-    assert_eq!(m.unbalanced_buses(&traces), [Bus::Check as u16].into());
-    let error = vlean_refcheck::check(&missing_type)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("Check("), "{error}");
+    assert_eq!(m.unbalanced_buses(&traces), [Bus::Range12 as u16].into());
+    let error = vlean_refcheck::check(&late).unwrap_err().to_string();
+    assert!(
+        error.contains("missing prior constructor field check"),
+        "{error}"
+    );
 }
 
 /// Parameter order: K orders by position, the kernel by name.

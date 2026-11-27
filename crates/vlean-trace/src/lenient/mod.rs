@@ -45,6 +45,9 @@ pub enum Check {
     KTarget,
     /// `check_recursors` (the port's type-preservation check of the generated rules).
     RecursorRules,
+    /// `add_inductive` after `restore_nested`: the re-check of the restored constructor types,
+    /// recursor types and rule right-hand sides of a nested block.
+    RestoredMembers,
     /// Comparison of the generated members (types, constructors, recursors, and for a nested
     /// block the restored ones) with the exported members.
     ExportedMembers,
