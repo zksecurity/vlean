@@ -883,6 +883,30 @@ impl Spec {
     }
 }
 
+#[cfg(test)]
+impl Spec {
+    /// A short label for every column, for test reports.
+    pub(crate) fn column_labels(&self) -> Vec<String> {
+        self.columns
+            .iter()
+            .map(|c| match c {
+                Column::Input(n) => format!("in:{n}"),
+                Column::Record(bus, _, i) => format!("rec:{bus:?}.{i}"),
+                Column::Product(..) => "product".into(),
+                Column::Zero(_) => "zero".into(),
+                Column::Inverse(_) => "inverse".into(),
+                Column::Bit(_, i) => format!("bit{i}"),
+                Column::Low(_) => "low".into(),
+                Column::High(_) => "high".into(),
+                Column::Smaller(..) => "smaller".into(),
+                Column::NextRow(_) => "nextrow".into(),
+                Column::Compress(_, i) => format!("compress.{i}"),
+                Column::Mult => "mult".into(),
+            })
+            .collect()
+    }
+}
+
 impl BaseAir<F> for Spec {
     fn width(&self) -> usize {
         self.width()

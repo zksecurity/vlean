@@ -3,6 +3,7 @@ mod binary_expression;
 mod bounded_maximum;
 mod groups;
 mod inductive_interfaces;
+mod interface_binding;
 mod judgment_boundary;
 mod levels;
 mod mutation_sweep;
