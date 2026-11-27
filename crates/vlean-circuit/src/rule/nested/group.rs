@@ -84,14 +84,7 @@ impl Rule<'_> {
                 [shadows, originals + position.clone(), entry.clone()],
             );
             self.ex(entry, CONST, std::slice::from_ref(&target));
-            let private = slot(&mut self.s, &self.g, target.clone());
-            let imported = self.s.is_zero(&self.g, private.rank);
-            let gate = self.s.and(self.g.clone(), imported);
-            self.s.lookup(
-                Bus::ConstType,
-                [target, private.u, private.ty.clone(), c(0)],
-                gate,
-            );
+            let private = slot(&mut self.s, &self.g, target);
             self.eq(private.kind, c(IND));
             self.eq(private.ty, out);
             self.need(Bus::Get, [templates, position, recipe.clone()]);

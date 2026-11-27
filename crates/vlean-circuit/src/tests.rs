@@ -2717,26 +2717,14 @@ fn nested_site_discovers_and_reuses_its_container_template() {
         .unwrap()
         .bind_type = false;
     assert!(vlean_refcheck::check(&unbound).is_err());
-    let (traces, missing) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
+    // The group itself does not read the target's type: a sealed nested admission only uses
+    // private targets, whose types the private family's admission checks.
+    let (traces, _) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
     reject_trace(
         &engine,
         &circuit,
         &traces,
-        "nested target without a bound type",
-    );
-    let missing_types = |counts: &vlean_spike::interactions::LookupCounts| -> F {
-        counts
-            .iter()
-            .filter(|((bus, _), _)| *bus == crate::air::Bus::ConstType.index())
-            .map(|(_, &n)| n)
-            .sum()
-    };
-    // Other rules also read Nat. Isolate the group's contribution to the missing opening.
-    unbound.rules.retain(|row| row.rule != "nested-group-step");
-    let (_, without_group) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
-    assert_eq!(
-        missing_types(&missing),
-        missing_types(&without_group) + F::ONE
+        "nested container parameter without a bound type",
     );
     let mut skipped = cert.clone();
     skipped.rules[site_index].rule = "nested-site-clear".into();

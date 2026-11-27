@@ -2523,7 +2523,6 @@ nested-group-step
   BlockType(root, u, np, count, i, source)
   NestedCopy(source, source, us, args, params, out) @<r              [1]
   Get(shadows, len(block) + start + i) = entry = const(target, _)    kind(target) = inductive    type(target) = out
-  if rank(target) = 0: ConstType(target, u(target), out) @0
   Get(templates, start + i) = recipe    head = const(source, us)    Apps(head, args) = app
   CloseLam(app, params) = recipe
   ------------------------------------------------------------------------------
