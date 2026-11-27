@@ -110,12 +110,19 @@ fn member(role: u64) -> Spec {
         role::CONSTRUCTOR => (tag::INFO_CTOR, 3),
         _ => (tag::INFO_REC, 7),
     };
-    let mut s = Spec::new(&format!("interface-member-{role}"), 0);
+    let mut s = Spec::new(format!("interface-member-{role}"), 0);
     let g = s.valid.clone();
     let rank = s.input("rank");
     let id = s.input("slot");
     let member = slot(&mut s, &g, id.clone());
     let coordinates = [c(role as u32), s.input("i"), s.input("j")];
+    s.lookup(
+        Bus::InterfaceCoordinate,
+        [rank.clone(), id.clone()]
+            .into_iter()
+            .chain(coordinates.clone()),
+        g.clone(),
+    );
     let fields = std::iter::once(member.u)
         .chain((1..n).map(|i| s.input(&format!("field{i}"))))
         .collect::<Vec<_>>();
@@ -219,7 +226,7 @@ fn relative_term(s: &mut Spec, g: &E, rank: E, expr: E, field: &str) -> D {
 }
 
 fn term(kind: u32) -> Spec {
-    let mut s = Spec::new(&format!("interface-expression-{kind}"), 0);
+    let mut s = Spec::new(format!("interface-expression-{kind}"), 0);
     let g = s.valid.clone();
     let rank = s.input("rank");
     let id = s.input("id");

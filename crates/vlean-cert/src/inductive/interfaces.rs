@@ -21,8 +21,10 @@ pub struct Rule {
     pub rhs: Id,
 }
 
+#[derive(Default)]
 pub struct Group {
-    pub commitment: Digest,
+    pub commitment: Option<Digest>,
+    pub malformed: bool,
     pub members: BTreeMap<Member, Publication>,
     pub positions: BTreeMap<Id, Member>,
 }
@@ -106,50 +108,41 @@ impl<'a> Stores<'a> {
 }
 
 impl Group {
-    fn add(
-        &mut self,
-        role: u64,
-        i: u64,
-        j: u64,
-        id: Id,
-        fields: Vec<u64>,
-    ) -> Result<(), SchemaError> {
+    fn add(&mut self, role: u64, i: u64, j: u64, id: Id, fields: Vec<u64>) {
         let pos = Member { role, i, j };
-        if self.positions.insert(id, pos).is_some()
-            || self
-                .members
-                .insert(
-                    pos,
-                    Publication {
-                        slot: id,
-                        fields,
-                        rules: BTreeMap::new(),
-                    },
-                )
-                .is_some()
-        {
-            return Err(error("duplicate inductive interface member"));
+        if self.positions.contains_key(&id) || self.members.contains_key(&pos) {
+            self.malformed = true;
+            return;
         }
-        Ok(())
+        self.positions.insert(id, pos);
+        self.members.insert(
+            pos,
+            Publication {
+                slot: id,
+                fields,
+                rules: BTreeMap::new(),
+            },
+        );
     }
 
-    fn rule(&mut self, rec: Id, j: u64, item: Rule) -> Result<(), SchemaError> {
-        let pos = self
+    fn rule(&mut self, rec: Id, j: u64, item: Rule) {
+        let recursor = self
             .positions
             .get(&rec)
-            .ok_or_else(|| error("missing interface recursor"))?;
-        if pos.role != role::RECURSOR
-            || self
-                .members
-                .get_mut(pos)
-                .unwrap()
-                .rules
-                .insert(j, item)
-                .is_some()
-        {
-            return Err(error("duplicate or misplaced interface rule"));
+            .filter(|pos| pos.role == role::RECURSOR)
+            .and_then(|pos| self.members.get_mut(pos));
+        if let Some(rec) = recursor {
+            use std::collections::btree_map::Entry;
+            if let Entry::Vacant(entry) = rec.rules.entry(j) {
+                entry.insert(item);
+                return;
+            }
         }
-        Ok(())
+        self.malformed = true;
+    }
+
+    pub fn opened_commitment(&self) -> Option<Digest> {
+        self.commitment.filter(|_| !self.members.is_empty())
     }
 }
 
@@ -168,9 +161,8 @@ pub fn groups(
             return Err(error("noncanonical inductive interface digest"));
         }
         let group = Group {
-            commitment: hash::from_u32s(words),
-            members: BTreeMap::new(),
-            positions: BTreeMap::new(),
+            commitment: Some(hash::from_u32s(words)),
+            ..Group::default()
         };
         if groups.insert(rank, group).is_some() {
             return Err(error("duplicate inductive interface commitment"));
@@ -185,9 +177,7 @@ pub fn groups(
         match row.rule.as_str() {
             "adm-empty" | "adm-direct" | "adm-direct-prop" => {
                 let [ind, rec] = [n("c")?, n("r")?];
-                let group = groups
-                    .get_mut(&rank)
-                    .ok_or_else(|| error("missing inductive interface commitment"))?;
+                let group = groups.entry(rank).or_default();
                 let mut rules = Vec::new();
                 let mut recursive = false;
                 if row.rule != "adm-empty" {
@@ -214,7 +204,7 @@ pub fn groups(
                             j as u64,
                             ctor,
                             vec![ctor_slot.u, 0, nf],
-                        )?;
+                        );
                         rules.push(Rule {
                             ctor,
                             fields: nf,
@@ -230,16 +220,16 @@ pub fn groups(
                     0,
                     ind,
                     vec![stores.slot(ind)?.u, 0, 0, count, u64::from(recursive)],
-                )?;
+                );
                 group.add(
                     role::RECURSOR,
                     0,
                     0,
                     rec,
                     vec![stores.slot(rec)?.u, 0, 0, 1, count, k, count],
-                )?;
+                );
                 for (j, rule) in rules.into_iter().enumerate() {
-                    group.rule(rec, j as u64, rule)?;
+                    group.rule(rec, j as u64, rule);
                 }
             }
             "adm-family-block" => {
@@ -251,9 +241,7 @@ pub fn groups(
                 if stores.slot(integer(head, "c")?)?.role.is_private() {
                     continue;
                 }
-                let group = groups
-                    .get_mut(&rank)
-                    .ok_or_else(|| error("missing inductive interface commitment"))?;
+                let group = groups.entry(rank).or_default();
                 let np = stores.len(n("params")?)?;
                 let count = stores.len(block)?;
                 let minors = stores.len(n("minors")?)?;
@@ -274,7 +262,7 @@ pub fn groups(
                         0,
                         ind,
                         vec![stores.slot(ind)?.u, np, ni, nctors, u64::from(recursive)],
-                    )?;
+                    );
                     group.add(
                         role::RECURSOR,
                         i,
@@ -289,7 +277,7 @@ pub fn groups(
                             n("has_k")?,
                             nctors,
                         ],
-                    )?;
+                    );
                     for ctor in families.constructors(block, rank, i) {
                         let j = integer(ctor, "j")?;
                         let id = integer(ctor, "k")?;
@@ -300,7 +288,7 @@ pub fn groups(
                             j,
                             id,
                             vec![stores.slot(id)?.u, np, fields],
-                        )?;
+                        );
                         group.rule(
                             rec,
                             j,
@@ -309,14 +297,12 @@ pub fn groups(
                                 fields,
                                 rhs: integer(ctor, "rhs")?,
                             },
-                        )?;
+                        );
                     }
                 }
             }
             "nested-publish-type" | "nested-publish-aux" => {
-                let group = groups
-                    .get_mut(&rank)
-                    .ok_or_else(|| error("missing nested interface commitment"))?;
+                let group = groups.entry(rank).or_default();
                 let [i, rec, np, ni, nctors] = [n("i")?, n("r")?, n("np")?, n("ni")?, n("nctors")?];
                 group.add(
                     role::RECURSOR,
@@ -332,7 +318,7 @@ pub fn groups(
                         0,
                         nctors,
                     ],
-                )?;
+                );
                 if row.rule == "nested-publish-type" {
                     group.add(
                         role::INDUCTIVE,
@@ -340,7 +326,7 @@ pub fn groups(
                         0,
                         n("c")?,
                         vec![n("u")?, np, ni, nctors, n("is_rec")?],
-                    )?;
+                    );
                 }
             }
             "nested-publish-ctor" | "nested-publish-rule" => nested.push(row),
@@ -349,11 +335,9 @@ pub fn groups(
     }
     for row in nested {
         let n = |key| integer(row, key);
-        let group = groups
-            .get_mut(&row.rank.unwrap_or(0))
-            .ok_or_else(|| error("missing nested interface commitment"))?;
+        let group = groups.entry(row.rank.unwrap_or(0)).or_default();
         let [rec, j, ctor, fields, rhs] = [n("r")?, n("j")?, n("k")?, n("nfields")?, n("rhs")?];
-        group.rule(rec, j, Rule { ctor, fields, rhs })?;
+        group.rule(rec, j, Rule { ctor, fields, rhs });
         if row.rule == "nested-publish-ctor" {
             group.add(
                 role::CONSTRUCTOR,
@@ -361,11 +345,8 @@ pub fn groups(
                 j,
                 ctor,
                 vec![n("u")?, n("np")?, fields],
-            )?;
+            );
         }
-    }
-    if groups.values().any(|group| group.members.is_empty()) {
-        return Err(error("inductive interface commitment lacks members"));
     }
     Ok(groups)
 }

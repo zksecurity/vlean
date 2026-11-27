@@ -103,7 +103,11 @@ impl KernelCosts {
                 cost.axiom_tables += cells;
             } else if name == "poseidon2" {
                 cost.poseidon += cells;
-            } else if name.starts_with("digest-expression-") || name.starts_with("digest-level-") {
+            } else if name.starts_with("digest-expression-")
+                || name.starts_with("digest-level-")
+                || name.starts_with("interface-")
+                || name == vlean_cert::inductive::interfaces::CLAIM
+            {
                 cost.closed_hashes += cells;
             }
         }

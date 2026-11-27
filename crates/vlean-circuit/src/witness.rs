@@ -620,7 +620,11 @@ impl Witness {
             input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
             if let Some(rank) = rule.rank {
                 if let Some(group) = hashes.interfaces.get(&rank) {
-                    limbs(&mut row, "interfaces", group.commitment);
+                    limbs(
+                        &mut row,
+                        "interfaces",
+                        group.opened_commitment().unwrap_or(hash::ZERO),
+                    );
                 }
                 field(&mut row, "rank", rank)?;
                 if vlean_cert::schema::is_point_admission(&rule.rule) {

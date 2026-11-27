@@ -389,6 +389,7 @@ impl Rule<'_> {
                 );
                 self.publish_family_member(rec_id, rec, 2, c(0), &root, rules);
                 if original {
+                    self.need(Bus::SlotPrivate, [ind.clone(), c(0)]);
                     self.eq(source.kind.clone(), c(IND));
                     self.eq(source.u.clone(), u.clone());
                     self.need(
@@ -480,6 +481,7 @@ impl Rule<'_> {
                     self.g.clone(),
                 );
                 if form == "ctor" {
+                    self.need(Bus::SlotPrivate, [ctor_id.clone(), c(0)]);
                     let ctor = slot(&mut self.s, &self.g, ctor_id.clone());
                     self.eq(ctor.kind.clone(), c(CTOR));
                     self.eq(ctor.u.clone(), u.clone());

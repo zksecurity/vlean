@@ -244,7 +244,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     reject(
         "recursor for a different inductive slot",
         &wrong_rec_type,
-        ConstraintSum,
+        LookupSum,
     );
 
     let mut wrong_universe = emit(INDUCTIVES, &["PEmpty.rec"]);

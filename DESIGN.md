@@ -2587,7 +2587,7 @@ vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
-vlean verify CLAIM [--initial FILE] [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
+vlean verify CLAIM [--initial FILE] [--export FILE] [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
 vlean verify CLAIM --strict-publication PUB --export FILE [address and axiom options] [--base FILE]... [--json]
 vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
@@ -2624,7 +2624,7 @@ below.
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
 UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
-`{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":K,"before":P,"after":R}`, where K is
+`{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":K,"before":P,"after":R}`, where K is
 `"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
 Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
@@ -2693,21 +2693,21 @@ B stands for the padded base64 of the final proof produced by proving that four-
 copies those exact bytes. In publication, claim and list order:
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":"publication","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":"publication","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":"claim","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":"claim","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"opening","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":"list","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":4,"kind":"list","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 ```
@@ -2788,7 +2788,9 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
 4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
    layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
    Match both authenticated public roots to the header.
-5. Require every requested `--address` among these openings. When any
+5. Require every requested `--address` among these openings. A requested inductive type,
+   constructor or recursor also requires `--export` and a matching address and info from that
+   export. When any
    `--allow-axiom` is given, every opening's bound must be a subset of the supplied addresses. `--no-axioms`
    selects an explicitly empty allowlist and conflicts with `--allow-axiom`. Without either option report the
    bounds unfiltered.
@@ -2991,7 +2993,8 @@ publication rows, as K does.
 **Budget.** The default requests 250,000 catalogue rule rows and 10,240 MiB per K.
 For R rule rows and X expression-store rows, estimate padded cells as
 1,000,000 + 160R + 256X and reserve 1,700 + ceil(112 × cells / 2²⁰) MiB. The
-expression term accounts for the wide expression store. An old record without X
+expression term accounts for the wide expression store. The exact preflight includes the
+relative interface hash tables for public inductive admissions. An old record without X
 uses ceil(R/2). Accumulate both counts before testing a ready unit, and recheck the
 actual counts after replay. If the projection consumes at least half the memory
 available above the fixed reserve, construct the K traces with one reusable local

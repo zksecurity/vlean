@@ -552,9 +552,37 @@ mod tests {
         )?;
         decl[1].1[5] ^= 1;
         let (_, info) = interface(&decl)?;
-        let error =
-            check_requested_members(&[opening(decl, info)], &[expected.address], Some(path))
-                .unwrap_err();
+        let leaf = h::leaf(&h::core(
+            &expected.address.digest(),
+            &info.digest(),
+            &h::axiom_set(&[])?,
+        ));
+        let doc = Document::from_records(vec![
+            Record::header(Kind::Claim, Hex::empty(), leaf.into()),
+            Record::Set {
+                id: 0,
+                axioms: vec![],
+            },
+            opening(decl, info),
+            Record::proof(b"proof is not needed for the interface check"),
+        ])?;
+        let claim = std::env::temp_dir().join(format!(
+            "vlean-member-interface-{}.vclaim",
+            std::process::id()
+        ));
+        doc.save(&claim)?;
+        let result = verify(
+            &claim,
+            &Options {
+                addresses: vec![expected.address],
+                export: Some(path.into()),
+                ..Options::default()
+            },
+        );
+        std::fs::remove_file(claim)?;
+        let error = result
+            .err()
+            .expect("the requested member interface must be rejected");
         assert!(error
             .to_string()
             .contains("requested inductive member interface mismatch"));

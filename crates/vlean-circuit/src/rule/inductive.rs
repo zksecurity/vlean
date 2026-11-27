@@ -106,19 +106,10 @@ impl Rule<'_> {
             &[ind.u.clone(), c(0), c(1)],
             &[spec],
         );
-        let ind_info = self.s.tagged(
-            &self.g,
-            tag::INFO_IND,
-            &[ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()],
-            &[ty],
-        );
+        let ind_fields = [ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()];
+        let ind_info = self.s.tagged(&self.g, tag::INFO_IND, &ind_fields, &[ty]);
         self.interface_admission(self.g.clone());
-        self.interface_fields(
-            id.clone(),
-            [c(0), c(0), c(0)],
-            &[ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()],
-            c(0),
-        );
+        self.interface_fields(id.clone(), [c(0), c(0), c(0)], &ind_fields, c(0));
         self.conclusion(
             Bus::IndData,
             [id.clone(), c(0), c(0), minors.clone(), recursive],
@@ -181,16 +172,11 @@ impl Rule<'_> {
         let public = self.s.and(self.g.clone(), c(1) - private);
         self.s.provide_once(
             Bus::InterfaceFields,
-            [self.rank.clone(), id.clone()]
+            [self.rank.clone(), id]
                 .into_iter()
-                .chain(coordinates.clone())
+                .chain(coordinates)
                 .chain(fields.iter().cloned())
                 .chain((fields.len()..7).map(|_| c(0))),
-            public.clone(),
-        );
-        self.s.provide(
-            Bus::InterfaceCoordinate,
-            [self.rank.clone(), id].into_iter().chain(coordinates),
             public,
         );
     }
@@ -219,6 +205,14 @@ impl Rule<'_> {
         self.s.digest_eq(&self.g, &ax, &expected);
         let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
         let public = self.s.and(self.g.clone(), c(1) - private.clone());
+        let coordinates = [c(role), member_index, ctor_index];
+        self.s.provide(
+            Bus::InterfaceCoordinate,
+            [self.rank.clone(), id.clone()]
+                .into_iter()
+                .chain(coordinates.clone()),
+            public.clone(),
+        );
         let interfaces = self.s.digest("interfaces");
         self.s.lookup(
             Bus::InterfaceRoot,
@@ -232,12 +226,9 @@ impl Rule<'_> {
                     .s
                     .and(private.clone(), block[i].clone() - bound[i].clone())
         });
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_MEMBER,
-            &[c(role), member_index, ctor_index],
-            &[root],
-        );
+        let address = self
+            .s
+            .tagged(&self.g, tag::ADDR_MEMBER, &coordinates, &[root]);
         self.s.digest_eq(&self.g, &address, &slot.address);
         self.give(
             Bus::Address,

@@ -18,6 +18,8 @@ pub mod term;
 
 pub type Digest = [F; 8];
 
+pub const HASH_VERSION: u32 = 4;
+
 pub const ZERO: Digest = [F::ZERO; 8];
 
 /// Exclusive upper bound of every small header field (section 2, rule 2).

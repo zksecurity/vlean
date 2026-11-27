@@ -537,6 +537,7 @@ mod tests {
                     | "nested-publish-ctor"
                     | "nested-publish-rule"
                     | "admission-span"
+                    | "inductive-interfaces"
                     | "adm-family-type"
                     | "adm-family"
                     | "family-ctor"

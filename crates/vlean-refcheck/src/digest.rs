@@ -85,9 +85,12 @@ impl<'a> Digests<'a> {
     }
 
     pub fn bound_root(&self, rank: u64, structure: hash::Digest) -> hash::Digest {
-        self.interfaces.get(&rank).map_or(structure, |group| {
-            hash::inductive::bind_block(structure, group.commitment)
-        })
+        self.interfaces
+            .get(&rank)
+            .and_then(Group::opened_commitment)
+            .map_or(structure, |commitment| {
+                hash::inductive::bind_block(structure, commitment)
+            })
     }
 
     pub fn check_interfaces(
@@ -96,6 +99,13 @@ impl<'a> Digests<'a> {
         stores: &Stores<'_>,
     ) -> Result<()> {
         for group in self.interfaces.values() {
+            require(
+                !group.malformed,
+                "duplicate or misplaced inductive interface data",
+            )?;
+            let commitment = group
+                .opened_commitment()
+                .ok_or_else(|| Error("missing inductive interface commitment or members".into()))?;
             let mut opening = Opening {
                 expressions: BTreeMap::new(),
                 stores: interface_stores,
@@ -115,7 +125,7 @@ impl<'a> Digests<'a> {
                 items.push(member.interface(info)?);
             }
             require(
-                hash::inductive::interface_root(&items)? == group.commitment,
+                hash::inductive::interface_root(&items)? == commitment,
                 "inductive interface commitment does not match the published members",
             )?;
         }

@@ -877,7 +877,11 @@ fn standalone_consumers_activate_only_hot_path_groups() {
             continue; // the range table and Poseidon2 are not specs
         };
         if sources.iter().any(|p| !owner.contains_key(p))
-            || users.iter().all(|u| owner.contains_key(u))
+            || users.iter().all(|u| {
+                owner.contains_key(u)
+                    || u.starts_with("interface-")
+                    || *u == vlean_cert::inductive::interfaces::CLAIM
+            })
         {
             continue;
         }

@@ -58,7 +58,7 @@ fn fixed_address_rejects_alternate_recursor_interfaces() {
             items.push(member.interface(info).unwrap());
         }
         let alternate = hash::inductive::interface_root(&items).unwrap();
-        assert_ne!(alternate, group.commitment, "{kind}");
+        assert_ne!(Some(alternate), group.commitment, "{kind}");
         let mut mismatched = cert.clone();
         // Rebuild the member addresses for this alternate commitment while
         // retaining the admission evidence and ordinary interface of the original.
@@ -104,7 +104,8 @@ fn repeated_mutual_admissions_publish_identical_leaves() {
         "RightTree.rec",
     ];
     let first = emit(INDUCTIVES, &names);
-    let mut forward = names;
+    let mut forward = names.to_vec();
+    forward.extend(["Nat", "Nat.zero", "Nat.succ", "Nat.rec"]);
     forward.reverse();
     let second = emit(INDUCTIVES, &forward);
     let left = vlean_refcheck::check(&first).unwrap();
@@ -121,7 +122,12 @@ fn repeated_mutual_admissions_publish_identical_leaves() {
             })
             .collect::<HashMap<_, _>>()
     };
-    assert_eq!(members(&first, &left), members(&second, &right));
+    let original = members(&first, &left);
+    let combined = members(&second, &right);
+    assert!(combined.len() > original.len());
+    for (name, leaf) in original {
+        assert_eq!(combined[&name], leaf);
+    }
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);

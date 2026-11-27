@@ -293,9 +293,12 @@ impl<'a> Hashes<'a> {
     }
 
     fn bound_root(&self, rank: u64, structure: Digest) -> Digest {
-        self.interfaces.get(&rank).map_or(structure, |group| {
-            hash::inductive::bind_block(structure, group.commitment)
-        })
+        self.interfaces
+            .get(&rank)
+            .and_then(interfaces::Group::opened_commitment)
+            .map_or(structure, |commitment| {
+                hash::inductive::bind_block(structure, commitment)
+            })
     }
 
     fn nested_members(&self) -> Result<Vec<NestedMember<'a>>> {

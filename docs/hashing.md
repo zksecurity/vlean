@@ -184,6 +184,9 @@ For native name constructors substitute B for R. Quotient templates are constant
 | 54 | R²+2R under the role and index field bounds | 1 |
 | 55, 56 | 1, 4 | 1 |
 | 57 | 1 | 1 |
+| 58 | 1 | 2 |
+| 59, 60 | R²+2R under the role and index field bounds | 1, 0 |
+| 61 | R | number of members |
 | 64, 65, 66, 67 | R | 1, 2, 1, 1 |
 | 68, 69, 70, 71, 72 | 2R⁴, R³, 2R⁶, R, 2 | 1, 1, 1+numRules, 2, 1 |
 | 73 | 1 | 0 |

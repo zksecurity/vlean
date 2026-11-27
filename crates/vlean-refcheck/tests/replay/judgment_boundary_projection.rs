@@ -72,14 +72,14 @@ fn nonempty_projection(conditional: bool) -> Certificate {
         panic!()
     };
     let base = c.imports.iter().find(|i| i.slot == ind).unwrap().address;
-    let root = source.blocks[source
+    let block = &source.blocks[source
         .decls
         .iter()
         .find(|d| source.name_string(d.name) == "Nonempty")
         .unwrap()
         .block
-        .unwrap() as usize]
-        .address;
+        .unwrap() as usize];
+    let root = hash::inductive::bind_block(block.address, block.interfaces);
     c.exports.clear();
     c.slots.rows.retain(|r| r.node.role == SlotRole::Imported);
     c.rules.retain(|r| r.rank.is_none());

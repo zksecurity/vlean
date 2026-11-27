@@ -256,8 +256,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .map_err(|error| rule_error(index, row, error))?;
     }
     facts.finish_links()?;
+    let checked = boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)?;
     hashes.check_interfaces(&interface_stores, &stores)?;
-    boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)
+    Ok(checked)
 }
 
 fn rule_error(index: usize, row: &RuleInstance, error: Error) -> Error {

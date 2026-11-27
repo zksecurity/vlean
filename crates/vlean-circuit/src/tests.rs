@@ -2563,6 +2563,10 @@ fn nested_site_discovers_and_reuses_its_container_template() {
                 .collect(),
         ),
     );
+    opening.fields.insert(
+        "interfaces".into(),
+        Field::Digest(hash::to_u32s(&source_block.interfaces)),
+    );
     cert.rules.push(opening);
     let mirror = simplifying_mirror(&cert);
     cert.rules.extend(mirror);
@@ -2866,6 +2870,10 @@ fn nested_constructor_list_requires_every_source_constructor() {
                 "specs".into(),
                 Field::Digests(source.member_specs.iter().map(hash::to_u32s).collect()),
             );
+            opening.fields.insert(
+                "interfaces".into(),
+                Field::Digest(hash::to_u32s(&source.interfaces)),
+            );
             opening
         },
         row("nested-ctors-nil", &ctx, Some(admission)),
@@ -2885,7 +2893,10 @@ fn nested_constructor_list_requires_every_source_constructor() {
                     None,
                 ),
                 "root",
-                root,
+                hash::to_u32s(&hash::inductive::bind_block(
+                    source.address,
+                    source.interfaces,
+                )),
             ),
             row("pi-tail-nil", &[("t", ty)], None),
             row("linsts-skip", &[("e", ty), ("us", us)], None),
@@ -3834,9 +3845,11 @@ fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
     assign_multiplicities(&circuit, &vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     assert!(!counts.is_empty());
-    assert!(counts
-        .keys()
-        .all(|(bus, _)| *bus == Bus::FamilyGroupChain.index()));
+    let buses: std::collections::BTreeSet<_> = counts.keys().map(|(bus, _)| *bus).collect();
+    assert_eq!(
+        buses,
+        [Bus::FamilyGroupChain.index(), Bus::InterfaceFields.index()].into()
+    );
     reject_trace(
         &engine,
         &circuit,

@@ -642,20 +642,18 @@ impl Rule<'_> {
             &[ind.name.clone(), ind_block],
         );
         let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
-        let initial_rules = self.s.tagged(
-            &self.g,
-            tag::INFO_REC,
-            &[
-                rec.u.clone(),
-                nparams.clone(),
-                nidx.clone(),
-                count.clone(),
-                nminors.clone(),
-                k.clone(),
-                nctors.clone(),
-            ],
-            &[rec_ty],
-        );
+        let rec_fields = [
+            rec.u.clone(),
+            nparams.clone(),
+            nidx.clone(),
+            count.clone(),
+            nminors.clone(),
+            k.clone(),
+            nctors.clone(),
+        ];
+        let initial_rules = self
+            .s
+            .tagged(&self.g, tag::INFO_REC, &rec_fields, &[rec_ty]);
         let initial_ax = self.block_axioms(ind.ty.clone());
         self.give(
             Bus::FamilyChain,
@@ -669,45 +667,27 @@ impl Rule<'_> {
             ),
         );
 
+        let ind_fields = [
+            ind.u.clone(),
+            nparams.clone(),
+            nidx.clone(),
+            nctors.clone(),
+            global_rec.clone(),
+        ];
         self.interface_fields(
             id.clone(),
             [c(0), i.clone(), c(0)],
-            &[
-                ind.u.clone(),
-                nparams.clone(),
-                nidx.clone(),
-                nctors.clone(),
-                global_rec.clone(),
-            ],
+            &ind_fields,
             private.clone(),
         );
         self.interface_fields(
             rec_id.clone(),
             [c(2), i.clone(), c(0)],
-            &[
-                rec.u.clone(),
-                nparams.clone(),
-                nidx.clone(),
-                count.clone(),
-                nminors.clone(),
-                k.clone(),
-                nctors.clone(),
-            ],
+            &rec_fields,
             private,
         );
         let ih = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
-        let ii = self.s.tagged(
-            &self.g,
-            tag::INFO_IND,
-            &[
-                ind.u.clone(),
-                nparams.clone(),
-                nidx.clone(),
-                nctors.clone(),
-                global_rec.clone(),
-            ],
-            &[ih],
-        );
+        let ii = self.s.tagged(&self.g, tag::INFO_IND, &ind_fields, &[ih]);
         let ri = rule_chain;
         self.conclusion(
             Bus::RecData,

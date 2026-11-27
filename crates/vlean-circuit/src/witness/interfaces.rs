@@ -37,6 +37,9 @@ impl Witness {
         };
         let mut base = valid();
         for (&rank, group) in &hashes.interfaces {
+            let Some(commitment) = group.opened_commitment() else {
+                continue;
+            };
             field(&mut base, "rank", rank)?;
             let mut opening = Opening {
                 expressions: BTreeMap::new(),
@@ -94,7 +97,7 @@ impl Witness {
                 last = member;
             }
             coordinates(&mut fold, "", last)?;
-            limbs(&mut fold, "interfaces", group.commitment);
+            limbs(&mut fold, "interfaces", commitment);
             field(&mut fold, "admission", rank)?;
             self.row(vlean_cert::inductive::interfaces::CLAIM, fold);
 

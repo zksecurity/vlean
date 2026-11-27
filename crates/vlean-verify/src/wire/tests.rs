@@ -51,7 +51,7 @@ fn lines(kind: &str) -> Vec<Value> {
         leaf["name"] = json!("baseP")
     }
     let mut rows = vec![
-        json!({"k":"header","format":"vlean","version":1,"hash_version":3,"kind":kind,"before":e,"after":l}),
+        json!({"k":"header","format":"vlean","version":1,"hash_version":h::HASH_VERSION,"kind":kind,"before":e,"after":l}),
         json!({"k":"set","id":0,"axioms":[a]}),
         leaf,
     ];
@@ -113,7 +113,7 @@ fn layout_whitespace_and_field_order_are_free() -> Result<()> {
 fn malformed_records() {
     for (idx, key, value) in [
         (0, "version", json!(2)),
-        (0, "hash_version", json!(4)),
+        (0, "hash_version", json!(3)),
         (0, "kind", json!("other")),
         (0, "format", json!("vlean1")),
         (3, "codec", json!("unknown")),

@@ -643,10 +643,12 @@ impl Resolver<'_> {
                 && self
                     .address(name)
                     .is_ok_and(|candidate| Hex::from(candidate) == address)
-                && self
-                    .interpreted(name)
-                    .is_ok_and(|candidate| Hex::from(candidate.info) == info)
             {
+                let expected = self.interpreted(name)?;
+                ensure!(
+                    Hex::from(expected.info) == info,
+                    "requested inductive member interface mismatch: {address}"
+                );
                 return Ok(());
             }
         }
@@ -839,6 +841,9 @@ mod comparison {
                     "Rose.rec",
                     "Rose.rec_1",
                     "Layers.rec_2",
+                    "LeftNested.rec",
+                    "RightNested.rec",
+                    "LeftNested.rec_2",
                 ][..],
             ),
         ] {

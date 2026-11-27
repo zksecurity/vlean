@@ -273,7 +273,7 @@ impl Document {
         let Some(Record::Header {
             format,
             version: 1,
-            hash_version: 3,
+            hash_version: h::HASH_VERSION,
             kind,
             before,
             after,

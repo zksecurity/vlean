@@ -92,6 +92,7 @@ pub struct Decl {
 
 #[derive(Clone, Debug)]
 pub struct BlockStats {
+    /// The structural root used when opening an earlier nested container.
     pub address: Digest,
     pub interfaces: Digest,
     pub member_specs: Vec<Digest>,
@@ -904,12 +905,11 @@ impl Import {
         let num_params = d.types[0].num_params;
         let nested = d.types.iter().any(|t| t.num_nested > 0);
         if nested {
-            // Nested blocks get provisional addresses by the non-nested rules (docs/hashing.md
-            // section 8).
+            // Keep the coverage bucket for exports requiring nested admission.
             *self
                 .skipped
                 .unsupported
-                .entry("nested inductive block (provisional address)")
+                .entry("nested inductive block")
                 .or_default() += 1;
         }
         let selfmap: SelfMap = d
@@ -1016,7 +1016,20 @@ impl Import {
         }
         let mut roots: Vec<u32> = d.types.iter().map(|t| t.ty).collect();
         roots.extend(d.ctors.iter().map(|c| c.ty));
+        roots.extend(
+            d.recs
+                .iter()
+                .flat_map(|r| std::iter::once(r.ty).chain(r.rules.iter().map(|rule| rule.rhs))),
+        );
         let (mut block_deps, size) = self.deps_and_size(&roots);
+        block_deps.extend(
+            d.recs
+                .iter()
+                .flat_map(|r| &r.rules)
+                .filter_map(|rule| self.by_name.get(&rule.ctor).copied()),
+        );
+        block_deps.sort_unstable();
+        block_deps.dedup();
         let block_idx = self.blocks.len() as u32;
         self.blocks.push(BlockStats {
             address: block,
