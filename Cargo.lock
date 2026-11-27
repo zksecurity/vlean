@@ -2457,6 +2457,7 @@ dependencies = [
  "bincode",
  "serde",
  "serde_json",
+ "vlean-hash",
 ]
 
 [[package]]

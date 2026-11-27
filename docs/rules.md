@@ -524,7 +524,8 @@ ctor-parent        kind(c) = inductive    kind(k) = constructor
                    Address(k) = ADDR_MEMBER [1, i, j]; root                      ==>  CtorOf(k, c, j)
 block-type         len(specs) = count     root = hash(ADDR_BLOCK [u, params, count]; specs...)
                    kind(c) = inductive    u(c) = u    i < count
-                   Address(c) = ADDR_MEMBER [0, i, 0]; root                      ==>  BlockType(root, u, params, count, i, c)
+                   Address(c) = ADDR_MEMBER [0, i, 0]; BLOCK_INTERFACE(root, interfaces)
+                                                                                ==>  BlockType(root, u, params, count, i, c)
 ```
 
 `Address(c)` is the address fact of slot `c`, provided by its import opening or its admission
@@ -1687,7 +1688,16 @@ These are the conditions under which lean4lean's environment extension is well-f
 constructors, and their recursors (slot kinds `inductive`, `constructor`, `recursor`, which carry
 no value). "Publishes `m` with info `I` as `(ρ, i, j)` under `root` with axiom set `ax`" abbreviates:
 `m`'s slot has rank `q` and no value; `ax(m) ≡ ax` (equal axiom-set digests);
-`Address(m) = hash(ADDR_MEMBER [ρ, i, j]; root)`, the slot's address and an `Address` fact; the
+The proof opens one ordered public interface commitment per admission. Each public member emits
+its coordinates, slot and exact info fields to the interface table. Each recursor rule also
+emits its constructor slot, field count, and right-hand-side expression. The interface tables
+re-hash these terms using local positions for slots of this admission rank and ordinary addresses
+for other slots. The group fold consumes each member once and checks the commitment supplied by
+the certificate's `inductive-interfaces` row. Private families use the structural root during
+nested compilation.
+
+`Address(m) = hash(ADDR_MEMBER [ρ, i, j]; BLOCK_INTERFACE(root, interfaces))` for public members,
+the slot's address and an `Address` fact; the
 row provides `ConstType(m) = (u(m), type(m)) @q`, `Admitted(m) @q`, and the export core
 `hash(CORE; Address(m), I, digest(ax))`. Roles are `0` inductive, `1` constructor, `2` recursor
 (`docs/hashing.md` section 5.2). Every member type is closed with `lpb <= u(m)` by the slot
@@ -2620,7 +2630,8 @@ rules were published, and that `spec` is the specification chain (section 5.2 of
 `docs/hashing.md`) of the published original types. `NestedInner(C, i, j, offset, chain)` says that rules `0 .. j` of
 recursor `i` are published and `chain` is the digest of its type folded with their rule digests.
 "Publishes `c` with info `I` and role/position `(ρ, i, j)`" abbreviates: `c`'s slot has rank `q`,
-no value, `ax(c) ≡ ax`, slot address `ADDR_MEMBER [ρ, i, j]; root`, and `Name(block, c)` (the
+no value, `ax(c) ≡ ax`, slot address `ADDR_MEMBER [ρ, i, j]; BLOCK_INTERFACE(root, interfaces)`,
+and `Name(block, c)` (the
 strictly sorted name table of `family-member-name`); the row provides `ConstType(c) = (u(c),
 type(c)) @q`, `Admitted(c) @q`, `Address(c)`, and the export core `(address, I, digest(ax))`;
 and `AxiomUnion(ax, ax, ax(type(c)))`.
@@ -2666,7 +2677,7 @@ nested-publish-ctor
   NestedRecRule(M, i, r, j, k, nfields, rhs) @<q
   i < len(block)    Get(public_ctors, offset + j) = entry    entry = const k []
   k is a constructor   u(k) = u   ScopeClear(type(k), hidden)
-  rule = hash(REC_RULE [nfields]; ADDR_MEMBER [1, i, j]; root, H(rhs))    AxiomUnion(ax, ax, ax(rhs))
+  rule = hash(REC_RULE [nfields]; Address(k), H(rhs))                    AxiomUnion(ax, ax, ax(rhs))
   publishes k, INFO_CTOR [u, np, nfields]; H(type(k)), as (1, i, j)
   ------------------------------------------------------------------------------
   provides once NestedInner(C, i, j+1, offset, compress(previous, rule))
@@ -2729,7 +2740,7 @@ reference checker rejects them next to a nested completion.
    specification `NestedCtorSpec(N, i, offset, n, ..)` at the chain's own offset, and the seal
    requires the folded chain to equal `root`. By collision resistance the constructor count
    and the constructors' names and block-relative types at every position `(i, j)` are the ones
-   that `root` commits to, so the constructor published with address `ADDR_MEMBER [1, i, j]`
+   that `root` commits to, so the constructor published at position `(1, i, j)`
    is the one at that position of the block address.
 2. *The seal certifies the translation.* `NestedMaps` at a rank below `first` combines the
    checked expansion (`NestedCompiled`: every private constructor is the expansion of a public
@@ -2751,7 +2762,9 @@ reference checker rejects them next to a nested completion.
    an internal device: its members have their own addresses and can be exported only as
    independently checked declarations.
 5. *Addresses and axioms.* The block address is the specification fold's, over the original
-   types and constructors only. Each member's slot address is `ADDR_MEMBER [role, i, j]; root` at
+   types and constructors. The public interface commitment binds each member position to its
+   metadata, relative type, and relative rules, including those of auxiliary recursors. Each
+   member's slot address is `ADDR_MEMBER [role, i, j]; BLOCK_INTERFACE(root, interfaces)` at
    the position the chains fix. The block's axiom set is exactly the union of the block-relative
    axiom collections of the original types and constructors, every member carries it, and no
    restored recursor type or rule adds an axiom outside it.

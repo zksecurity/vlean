@@ -343,6 +343,8 @@ impl Rule<'_> {
             &[u.clone(), nparams.clone(), count.clone()],
         );
         let private = self.s.flag(&self.g, "private");
+        let public = self.s.and(self.g.clone(), c(1) - private.clone());
+        self.interface_admission(public);
         let context = self.family_group_context(chain.clone(), private.clone());
         let recursive = self.s.flag(&self.g, "group-recursive");
         let erasable = self.s.flag(&self.g, "group-erasable");
@@ -545,7 +547,7 @@ impl Rule<'_> {
         let root = self.s.digest("root");
         let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
         self.need(Bus::SlotPrivate, [rec_id.clone(), private.clone()]);
-        let group = self.family_group_context(root.clone(), private);
+        let group = self.family_group_context(root.clone(), private.clone());
         let global_rec = self.s.flag(&self.g, "group-recursive");
         self.need(
             Bus::FamilyGroup,
@@ -667,6 +669,32 @@ impl Rule<'_> {
             ),
         );
 
+        self.interface_fields(
+            id.clone(),
+            [c(0), i.clone(), c(0)],
+            &[
+                ind.u.clone(),
+                nparams.clone(),
+                nidx.clone(),
+                nctors.clone(),
+                global_rec.clone(),
+            ],
+            private.clone(),
+        );
+        self.interface_fields(
+            rec_id.clone(),
+            [c(2), i.clone(), c(0)],
+            &[
+                rec.u.clone(),
+                nparams.clone(),
+                nidx.clone(),
+                count.clone(),
+                nminors.clone(),
+                k.clone(),
+                nctors.clone(),
+            ],
+            private,
+        );
         let ih = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
         let ii = self.s.tagged(
             &self.g,
@@ -792,7 +820,7 @@ impl Rule<'_> {
         self.eq(ctor.u.clone(), ind.u.clone());
         let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
         self.need(Bus::SlotPrivate, [ctor_id.clone(), private.clone()]);
-        let private_gate = self.s.and(self.g.clone(), private);
+        let private_gate = self.s.and(self.g.clone(), private.clone());
         let public = self.g.clone() - private_gate.clone();
         self.s
             .lookup(Bus::ExprPrivate, [self.n("rhs"), c(0)], public);
@@ -909,11 +937,22 @@ impl Rule<'_> {
         let ctor_ty = self.relative_type(ctor.ty.clone(), "ctor-block");
         let spec_next = self.s.compress(&self.g, spec_prev, ctor.name.clone());
         let spec_next = self.s.compress(&self.g, spec_next, ctor_ty);
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_MEMBER,
-            &[c(1), self.n("i"), j.clone()],
-            std::slice::from_ref(&root),
+        let address = ctor.address.clone();
+        self.interface_rule(
+            [
+                self.n("r"),
+                j.clone(),
+                ctor_id.clone(),
+                nfields.clone(),
+                self.n("rhs"),
+            ],
+            private.clone(),
+        );
+        self.interface_fields(
+            ctor_id.clone(),
+            [c(1), self.n("i"), j.clone()],
+            &[ctor.u.clone(), nparams.clone(), nfields.clone()],
+            private,
         );
         let rhs = self.s.record(Bus::ExprHash, self.n("rhs"), &self.g);
         self.family_expression_axioms(self.n("rhs"));

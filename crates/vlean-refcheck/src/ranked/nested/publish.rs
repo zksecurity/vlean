@@ -282,7 +282,13 @@ impl Replay<'_, '_> {
     ) -> Result<hash::Digest> {
         let address = hashes.address(self.stores, id)?;
         require(
-            address == hash::member_address(&hash::from_u32s(seal.root), role, i, j)?,
+            address
+                == hash::member_address(
+                    &hashes.bound_root(seal.rank, hash::from_u32s(seal.root)),
+                    role,
+                    i,
+                    j,
+                )?,
             "nested member address does not match its position in the sealed block",
         )?;
         Ok(address)

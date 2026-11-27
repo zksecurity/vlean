@@ -144,8 +144,9 @@ impl DirectBlock {
         }
         let block = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[ind.u, 0, 1], &[spec_chain])?;
 
+        let bound = hashes.bound_root(row.rank.expect("admission rank"), block);
         let mut publish = |id, role, index| {
-            let address = hash::member_address(&block, role, 0, index)?;
+            let address = hash::member_address(&bound, role, 0, index)?;
             ensure!(
                 hashes.values.insert(Node::Address(id), address).is_none(),
                 "duplicate direct member slot"

@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use vlean_hash::{self as vh, role, Digest, NamePart};
+use vlean_hash::{self as vh, inductive, role, Digest, NamePart};
 
 pub use vlean_export::*;
 
@@ -93,6 +93,7 @@ pub struct Decl {
 #[derive(Clone, Debug)]
 pub struct BlockStats {
     pub address: Digest,
+    pub interfaces: Digest,
     pub member_specs: Vec<Digest>,
     pub specifications: Vec<vh::IndSpec>,
     pub universes: u64,
@@ -175,6 +176,12 @@ impl std::error::Error for ImportError {}
 
 /// Block-relative resolution: name index -> inductive position, for the block being hashed.
 type SelfMap = HashMap<u32, u64>;
+
+#[derive(Clone, Copy)]
+enum Relative<'a> {
+    Structure(&'a SelfMap),
+    Interface(&'a HashMap<u32, Digest>),
+}
 
 struct Unresolved(u32);
 
@@ -530,40 +537,41 @@ impl Import {
         e: u32,
         params: &[u32],
         ctx: u32,
-        selfmap: Option<&SelfMap>,
+        relative: Option<Relative<'_>>,
         rel_memo: &mut HashMap<u32, Digest>,
     ) -> Result<Digest, Unresolved> {
         // Iterative post-order to avoid deep recursion on long spines.
         let mut stack: Vec<(u32, bool)> = vec![(e, false)];
         while let Some((x, expanded)) = stack.pop() {
-            if self.cached(x, ctx, selfmap.is_some(), rel_memo).is_some() {
+            if self.cached(x, ctx, relative.is_some(), rel_memo).is_some() {
                 continue;
             }
             let children = self.children(x);
             if !expanded {
                 stack.push((x, true));
                 for c in children {
-                    if self.cached(c, ctx, selfmap.is_some(), rel_memo).is_none() {
+                    if self.cached(c, ctx, relative.is_some(), rel_memo).is_none() {
                         stack.push((c, false));
                     }
                 }
                 continue;
             }
             let get = |s: &Self, c: u32, rel: &HashMap<u32, Digest>| {
-                s.cached(c, ctx, selfmap.is_some(), rel).unwrap()
+                s.cached(c, ctx, relative.is_some(), rel).unwrap()
             };
             let d = match &self.exprs[x as usize] {
                 ExprNode::BVar(i) => vh::expr_bvar(*i).expect("bvar index too large"),
                 ExprNode::Sort(l) => vh::expr_sort(&self.level_digest(*l, params)?),
                 ExprNode::Const(n, us) => {
                     let lv = self.levels_digest(&self.level_lists[*us as usize], params)?;
-                    if let Some(i) = selfmap.and_then(|m| m.get(n)) {
+                    let index = match relative {
+                        Some(Relative::Structure(m)) => m.get(n),
+                        _ => None,
+                    };
+                    if let Some(i) = index {
                         vh::expr_self(*i, &lv).unwrap()
                     } else {
-                        let Some(&di) = self.by_name.get(n) else {
-                            return Err(Unresolved(*n));
-                        };
-                        vh::expr_const(&self.decls[di as usize].address, &lv)
+                        vh::expr_const(&self.reference(*n, relative)?, &lv)
                     }
                 }
                 ExprNode::App(a, b) => {
@@ -580,24 +588,19 @@ impl Import {
                     &get(self, *b, rel_memo),
                     &get(self, *c, rel_memo),
                 ),
-                ExprNode::Proj(n, idx, a) => {
-                    let Some(&di) = self.by_name.get(n) else {
-                        return Err(Unresolved(*n));
-                    };
-                    vh::expr_proj(
-                        &self.decls[di as usize].address,
-                        *idx as u64,
-                        &get(self, *a, rel_memo),
-                    )
-                    .unwrap()
-                }
+                ExprNode::Proj(n, idx, a) => vh::expr_proj(
+                    &self.reference(*n, relative)?,
+                    *idx as u64,
+                    &get(self, *a, rel_memo),
+                )
+                .unwrap(),
                 ExprNode::Nat(s) => {
                     vh::expr_nat(&self.literals[*s as usize]).expect("bad Nat literal")
                 }
                 ExprNode::Str(s) => vh::expr_str(&self.literals[*s as usize]).unwrap(),
                 ExprNode::MData(a) => get(self, *a, rel_memo),
             };
-            if selfmap.is_some() {
+            if relative.is_some() {
                 rel_memo.insert(x, d);
             } else if self.expr_has_param[x as usize] {
                 self.ctx_digest.insert((x, ctx), d);
@@ -605,7 +608,19 @@ impl Import {
                 self.plain_digest.insert(x, d);
             }
         }
-        Ok(self.cached(e, ctx, selfmap.is_some(), rel_memo).unwrap())
+        Ok(self.cached(e, ctx, relative.is_some(), rel_memo).unwrap())
+    }
+
+    fn reference(&self, name: u32, relative: Option<Relative<'_>>) -> Result<Digest, Unresolved> {
+        let reference = match relative {
+            Some(Relative::Interface(m)) => m.get(&name),
+            _ => None,
+        };
+        if let Some(&address) = reference {
+            return Ok(address);
+        }
+        let &id = self.by_name.get(&name).ok_or(Unresolved(name))?;
+        Ok(self.decls[id as usize].address)
     }
 
     fn cached(
@@ -909,11 +924,23 @@ impl Import {
         let specs = (|| -> Result<Vec<vh::IndSpec>, Unresolved> {
             let mut specs = vec![];
             for t in &d.types {
-                let ty = self.expr_digest(t.ty, &params, ctx, Some(&selfmap), &mut rel)?;
+                let ty = self.expr_digest(
+                    t.ty,
+                    &params,
+                    ctx,
+                    Some(Relative::Structure(&selfmap)),
+                    &mut rel,
+                )?;
                 let mut ctors = vec![];
                 for c in &t.ctors {
                     let cv = ctor_of[c];
-                    let ct = self.expr_digest(cv.ty, &params, ctx, Some(&selfmap), &mut rel)?;
+                    let ct = self.expr_digest(
+                        cv.ty,
+                        &params,
+                        ctx,
+                        Some(Relative::Structure(&selfmap)),
+                        &mut rel,
+                    )?;
                     ctors.push((self.name_digest(*c), ct));
                 }
                 let name = self.name_digest(t.name);
@@ -935,6 +962,48 @@ impl Import {
         let member_specs: Vec<_> = specs.iter().map(|s| vh::ind_spec(s).unwrap()).collect();
         let block = vh::block_address_from_specs(u, num_params, &member_specs).unwrap();
 
+        // The export's terms can name any of these declarations before their addresses exist.
+        let mut members = Vec::new();
+        let member = |role, i: usize, j: usize| inductive::Member {
+            role,
+            i: i as u64,
+            j: j as u64,
+        };
+        for (i, t) in d.types.iter().enumerate() {
+            members.push((t.name, Kind::Inductive, member(role::INDUCTIVE, i, 0)));
+        }
+        for (i, t) in d.types.iter().enumerate() {
+            for (j, c) in t.ctors.iter().enumerate() {
+                members.push((*c, Kind::Constructor, member(role::CONSTRUCTOR, i, j)));
+            }
+        }
+        for (i, r) in d.recs.iter().enumerate() {
+            members.push((r.name, Kind::Recursor, member(role::RECURSOR, i, 0)));
+        }
+        let references = members
+            .iter()
+            .map(|&(name, _, pos)| (name, pos.reference().unwrap()))
+            .collect();
+        let infos = match self.block_infos(&d, &ctor_of, Some(Relative::Interface(&references))) {
+            Ok(infos) => infos,
+            Err(Unresolved(n)) => {
+                self.skipped.units.push((
+                    block_names(&d),
+                    format!("unaddressable dependency {}", self.name_string(n)),
+                ));
+                self.skipped.unresolved.push((d.types[0].name, n));
+                return;
+            }
+        };
+        let items = members
+            .iter()
+            .zip(infos)
+            .map(|(&(_, _, pos), info)| pos.interface(info).unwrap())
+            .collect::<Vec<_>>();
+        let interfaces = inductive::interface_root(&items).unwrap();
+        let bound = inductive::bind_block(block, interfaces);
+        let first = self.decls.len() as u32;
+
         // Axiom set of the whole block: types and constructor types, own constants excluded.
         let mut ax = 0;
         for t in &d.types {
@@ -951,6 +1020,7 @@ impl Import {
         let block_idx = self.blocks.len() as u32;
         self.blocks.push(BlockStats {
             address: block,
+            interfaces,
             member_specs,
             specifications: specs,
             universes: u,
@@ -962,31 +1032,11 @@ impl Import {
             size,
         });
 
-        // Register member addresses first: infos refer to members as ordinary constants.
-        let first = self.decls.len() as u32;
-        let mut members: Vec<(u32, Kind, Digest)> = vec![];
-        for (i, t) in d.types.iter().enumerate() {
-            let a = vh::member_address(&block, role::INDUCTIVE, i as u64, 0).unwrap();
-            members.push((t.name, Kind::Inductive, a));
-        }
-        for (i, t) in d.types.iter().enumerate() {
-            for (j, c) in t.ctors.iter().enumerate() {
-                let cv = ctor_of[c];
-                debug_assert_eq!(cv.cidx as usize, j);
-                debug_assert_eq!(cv.induct, t.name);
-                let a = vh::member_address(&block, role::CONSTRUCTOR, i as u64, j as u64).unwrap();
-                members.push((*c, Kind::Constructor, a));
-            }
-        }
-        for (i, r) in d.recs.iter().enumerate() {
-            let a = vh::member_address(&block, role::RECURSOR, i as u64, 0).unwrap();
-            members.push((r.name, Kind::Recursor, a));
-        }
-        for (name, kind, address) in &members {
+        for (name, kind, pos) in &members {
             self.push(Decl {
                 name: *name,
                 kind: *kind,
-                address: *address,
+                address: vh::member_address(&bound, pos.role, pos.i, pos.j).unwrap(),
                 info: vh::ZERO,
                 axioms: ax,
                 deps: vec![],
@@ -996,58 +1046,7 @@ impl Import {
         }
         block_deps.retain(|&x| x < first);
 
-        let r = (|| -> Result<Vec<Digest>, Unresolved> {
-            let mut infos = vec![];
-            for t in &d.types {
-                let ty = self.digest(t.ty, &params)?;
-                infos.push(
-                    vh::inductive_info(
-                        u,
-                        num_params,
-                        t.num_indices,
-                        t.ctors.len() as u64,
-                        t.is_rec,
-                        &ty,
-                    )
-                    .unwrap(),
-                );
-            }
-            for t in &d.types {
-                for c in &t.ctors {
-                    let cv = ctor_of[c];
-                    let ty = self.digest(cv.ty, &params)?;
-                    infos.push(vh::constructor_info(u, cv.num_params, cv.num_fields, &ty).unwrap());
-                }
-            }
-            for r in &d.recs {
-                let ty = self.digest(r.ty, &r.level_params)?;
-                let mut rules = vec![];
-                for rule in &r.rules {
-                    let Some(&ci) = self.by_name.get(&rule.ctor) else {
-                        return Err(Unresolved(rule.ctor));
-                    };
-                    rules.push(vh::RecRule {
-                        ctor: self.decls[ci as usize].address,
-                        nfields: rule.nfields,
-                        rhs: self.digest(rule.rhs, &r.level_params)?,
-                    });
-                }
-                infos.push(
-                    vh::recursor_info(&vh::RecursorInfo {
-                        u: r.level_params.len() as u64,
-                        num_params: r.num_params,
-                        num_indices: r.num_indices,
-                        num_motives: r.num_motives,
-                        num_minors: r.num_minors,
-                        k: r.k,
-                        ty,
-                        rules,
-                    })
-                    .unwrap(),
-                );
-            }
-            Ok(infos)
-        })();
+        let r = self.block_infos(&d, &ctor_of, None);
         match r {
             Ok(infos) => {
                 for (k, info) in infos.into_iter().enumerate() {
@@ -1074,6 +1073,74 @@ impl Import {
                 self.skipped.unresolved.push((d.types[0].name, n));
             }
         }
+    }
+
+    fn block_term(
+        &mut self,
+        expression: u32,
+        params: &[u32],
+        relative: Option<Relative<'_>>,
+    ) -> Result<Digest, Unresolved> {
+        let ctx = self.context(params);
+        self.expr_digest(expression, params, ctx, relative, &mut HashMap::new())
+    }
+
+    fn block_infos(
+        &mut self,
+        d: &InductiveDecl,
+        ctor_of: &HashMap<u32, &CtorVal>,
+        relative: Option<Relative<'_>>,
+    ) -> Result<Vec<Digest>, Unresolved> {
+        let params = &d.types[0].level_params;
+        let u = params.len() as u64;
+        let num_params = d.types[0].num_params;
+        let mut infos = vec![];
+        for t in &d.types {
+            let ty = self.block_term(t.ty, params, relative)?;
+            infos.push(
+                vh::inductive_info(
+                    u,
+                    num_params,
+                    t.num_indices,
+                    t.ctors.len() as u64,
+                    t.is_rec,
+                    &ty,
+                )
+                .unwrap(),
+            );
+        }
+        for t in &d.types {
+            for c in &t.ctors {
+                let cv = ctor_of[c];
+                let ty = self.block_term(cv.ty, params, relative)?;
+                infos.push(vh::constructor_info(u, cv.num_params, cv.num_fields, &ty).unwrap());
+            }
+        }
+        for r in &d.recs {
+            let ty = self.block_term(r.ty, &r.level_params, relative)?;
+            let mut rules = vec![];
+            for rule in &r.rules {
+                rules.push(vh::RecRule {
+                    ctor: self.reference(rule.ctor, relative)?,
+                    nfields: rule.nfields,
+                    rhs: self.block_term(rule.rhs, &r.level_params, relative)?,
+                });
+            }
+            infos.push(
+                vh::recursor_info(&vh::RecursorInfo {
+                    u: r.level_params.len() as u64,
+                    num_params: r.num_params,
+                    num_indices: r.num_indices,
+                    num_motives: r.num_motives,
+                    num_minors: r.num_minors,
+                    k: r.k,
+                    ty,
+                    rules,
+                })
+                .unwrap(),
+            );
+        }
+        Ok(infos)
     }
 
     pub fn core(&mut self, d: u32) -> Digest {

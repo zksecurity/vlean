@@ -2,6 +2,7 @@ mod adversarial;
 mod binary_expression;
 mod bounded_maximum;
 mod groups;
+mod inductive_interfaces;
 mod judgment_boundary;
 mod mutation_sweep;
 mod natural_mutations;
@@ -2073,10 +2074,16 @@ fn mutual_member_opening() -> (Certificate, vlean_import::BlockStats) {
             fields: fields
                 .map(|(key, value)| (key.into(), Field::Integer(value)))
                 .into_iter()
-                .chain([(
-                    "specs".into(),
-                    Field::Digests(block.member_specs.iter().map(hash::to_u32s).collect()),
-                )])
+                .chain([
+                    (
+                        "specs".into(),
+                        Field::Digests(block.member_specs.iter().map(hash::to_u32s).collect()),
+                    ),
+                    (
+                        "interfaces".into(),
+                        Field::Digest(hash::to_u32s(&block.interfaces)),
+                    ),
+                ])
                 .collect(),
             rank: None,
         });

@@ -6,6 +6,7 @@
 //! `EXPR_SELF`; in normal mode every member reference hashes as a constant with the member's
 //! address.
 
+use crate::inductive::{bind_block, interface_root, Member};
 use crate::{
     block_address, constructor_info, expr_app, expr_bvar, expr_const, expr_lam, expr_let, expr_nat,
     expr_pi, expr_proj, expr_self, expr_sort, expr_str, inductive_info, level_imax, level_list,
@@ -68,8 +69,20 @@ pub enum Mode<'a> {
     /// Hashing the content of the block: inductive types become `EXPR_SELF`, other members are an
     /// error (constructor and recursor types cannot mention them).
     BlockRelative,
+    /// Types and rules in the block's interface commitment.
+    Interface,
     /// Normal mode inside the block's infos: members are constants of their addresses.
     Normal(&'a Digest),
+}
+
+impl Mode<'_> {
+    fn reference(self, member: Member) -> Result<Digest> {
+        match self {
+            Self::Normal(block) => member_address(block, member.role, member.i, member.j),
+            Self::Interface => member.reference(),
+            _ => unreachable!("expected block interface hashing mode"),
+        }
+    }
 }
 
 impl Expr {
@@ -99,9 +112,14 @@ impl Expr {
                     assert_eq!(*j, 0);
                     expr_self(*i, &levels_digest(us)?)?
                 }
-                Mode::Normal(block) => {
-                    expr_const(&member_address(block, *r, *i, *j)?, &levels_digest(us)?)
-                }
+                Mode::Normal(_) | Mode::Interface => expr_const(
+                    &mode.reference(Member {
+                        role: *r,
+                        i: *i,
+                        j: *j,
+                    })?,
+                    &levels_digest(us)?,
+                ),
             },
             Expr::App(f, a) => expr_app(&d(f)?, &d(a)?),
             Expr::Lam(t, b) => expr_lam(&d(t)?, &d(b)?),
@@ -140,8 +158,13 @@ pub struct Recursor {
     pub num_motives: u64,
     pub num_minors: u64,
     pub k: bool,
-    /// (constructor position (i, j) in the block, nfields, rhs)
-    pub rules: Vec<((u64, u64), u64, Expr)>,
+    pub rules: Vec<(RuleConstructor, u64, Expr)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum RuleConstructor {
+    Member { i: u64, j: u64 },
+    External(Digest),
 }
 
 #[derive(Clone, Debug)]
@@ -149,6 +172,7 @@ pub struct Block {
     pub u: u64,
     pub num_params: u64,
     pub types: Vec<Inductive>,
+    pub auxiliary: Vec<Recursor>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,6 +186,22 @@ pub struct MemberDigests {
 
 impl Block {
     pub fn address(&self) -> Result<Digest> {
+        let relative = self.members_in(Mode::Interface)?;
+        let items = relative
+            .iter()
+            .map(|item| {
+                Member {
+                    role: item.role,
+                    i: item.i,
+                    j: item.j,
+                }
+                .interface(item.info)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(bind_block(self.structure()?, interface_root(&items)?))
+    }
+
+    fn structure(&self) -> Result<Digest> {
         let specs = self
             .types
             .iter()
@@ -182,8 +222,10 @@ impl Block {
 
     /// All members in the order: inductive types, constructors, recursors.
     pub fn members(&self) -> Result<Vec<MemberDigests>> {
-        let block = self.address()?;
-        let mode = Mode::Normal(&block);
+        self.members_in(Mode::Normal(&self.address()?))
+    }
+
+    fn members_in(&self, mode: Mode<'_>) -> Result<Vec<MemberDigests>> {
         let mut out = vec![];
         for (i, t) in self.types.iter().enumerate() {
             let i = i as u64;
@@ -191,7 +233,11 @@ impl Block {
                 role: role::INDUCTIVE,
                 i,
                 j: 0,
-                address: member_address(&block, role::INDUCTIVE, i, 0)?,
+                address: mode.reference(Member {
+                    role: role::INDUCTIVE,
+                    i,
+                    j: 0,
+                })?,
                 info: inductive_info(
                     self.u,
                     self.num_params,
@@ -209,7 +255,11 @@ impl Block {
                     role: role::CONSTRUCTOR,
                     i,
                     j,
-                    address: member_address(&block, role::CONSTRUCTOR, i, j)?,
+                    address: mode.reference(Member {
+                        role: role::CONSTRUCTOR,
+                        i,
+                        j,
+                    })?,
                     info: constructor_info(
                         self.u,
                         self.num_params,
@@ -219,15 +269,27 @@ impl Block {
                 });
             }
         }
-        for (i, t) in self.types.iter().enumerate() {
+        for (i, r) in self
+            .types
+            .iter()
+            .map(|t| &t.rec)
+            .chain(&self.auxiliary)
+            .enumerate()
+        {
             let i = i as u64;
-            let r = &t.rec;
             let rules = r
                 .rules
                 .iter()
-                .map(|((ci, cj), nfields, rhs)| {
+                .map(|(ctor, nfields, rhs)| {
                     Ok(RecRule {
-                        ctor: member_address(&block, role::CONSTRUCTOR, *ci, *cj)?,
+                        ctor: match *ctor {
+                            RuleConstructor::Member { i, j } => mode.reference(Member {
+                                role: role::CONSTRUCTOR,
+                                i,
+                                j,
+                            })?,
+                            RuleConstructor::External(address) => address,
+                        },
                         nfields: *nfields,
                         rhs: rhs.digest_in(mode)?,
                     })
@@ -237,7 +299,11 @@ impl Block {
                 role: role::RECURSOR,
                 i,
                 j: 0,
-                address: member_address(&block, role::RECURSOR, i, 0)?,
+                address: mode.reference(Member {
+                    role: role::RECURSOR,
+                    i,
+                    j: 0,
+                })?,
                 info: recursor_info(&RecursorInfo {
                     u: r.u,
                     num_params: self.num_params,

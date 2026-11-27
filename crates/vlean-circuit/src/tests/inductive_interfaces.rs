@@ -1,0 +1,136 @@
+use super::*;
+use crate::hash_witness::{Hashes, Node};
+use vlean_cert::inductive::interfaces::{Input, Opening, Stores, CLAIM};
+
+#[test]
+fn fixed_address_rejects_alternate_recursor_interfaces() {
+    let cert = emit(INDUCTIVES, &["True", "True.intro", "True.rec"]);
+    let cert = crate::repack_stores(cert).unwrap();
+    let hashes = Hashes::build(&cert).unwrap();
+    let group = hashes.interfaces.values().next().unwrap();
+    let stores = Stores::new(&cert).unwrap();
+    let mut input = |value| {
+        Ok::<_, eyre::Report>(
+            hashes.values[&match value {
+                Input::Expr(id) => Node::Expr(id),
+                Input::Levels(id) => Node::Levels(id),
+                Input::Address(id) => Node::Address(id),
+            }],
+        )
+    };
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for kind in ["type", "rule body", "minor count", "K flag"] {
+        let mut opening = Opening {
+            stores: &stores,
+            group,
+            expressions: Default::default(),
+        };
+        let mut items = Vec::new();
+        for (&member, item) in &group.members {
+            let mut info = opening.seed(member.role, item, &mut input).unwrap();
+            if member.role == hash::role::RECURSOR {
+                let mut fields = item.fields.clone();
+                let ty = cert.slots.rows[item.slot as usize].node.ty;
+                let mut relative_type = opening.expressions[&ty];
+                match kind {
+                    "type" => relative_type = hash::expr_sort(&hash::level_zero()),
+                    "minor count" => fields[4] += 1,
+                    "K flag" => fields[5] ^= 1,
+                    _ => (),
+                }
+                info = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[relative_type]).unwrap();
+                for &rule in item.rules.values() {
+                    let digest = if kind == "rule body" {
+                        hash::rec_rule(&hash::RecRule {
+                            ctor: opening.reference(rule.ctor, &mut input).unwrap(),
+                            nfields: rule.fields,
+                            rhs: hash::expr_bvar(0).unwrap(),
+                        })
+                        .unwrap()
+                    } else {
+                        opening.rule(rule, &mut input).unwrap()
+                    };
+                    info = hash::compress(&info, &digest);
+                }
+            }
+            items.push(member.interface(info).unwrap());
+        }
+        let alternate = hash::inductive::interface_root(&items).unwrap();
+        assert_ne!(alternate, group.commitment, "{kind}");
+        let mut mismatched = cert.clone();
+        // Rebuild the member addresses for this alternate commitment while
+        // retaining the admission evidence and ordinary interface of the original.
+        mismatched.rules.retain(|row| row.rule != "digest");
+        let claim = mismatched
+            .rules
+            .iter_mut()
+            .find(|row| row.rule == CLAIM)
+            .unwrap();
+        claim.fields.insert(
+            "interfaces".into(),
+            Field::Digest(hash::to_u32s(&alternate)),
+        );
+        let error = vlean_refcheck::check(&mismatched).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("inductive interface commitment does not match the published members"),
+            "{kind}: {error}"
+        );
+        let (traces, counts) = crate::witness::build(&circuit, &mismatched, &vk).unwrap();
+        assert!(
+            !vlean_spike::interactions::messages_on_bus(
+                &counts,
+                crate::air::Bus::InterfaceFold.index()
+            )
+            .is_empty(),
+            "{kind}"
+        );
+        reject_trace(&engine, &circuit, &traces, kind);
+    }
+}
+
+#[test]
+fn repeated_mutual_admissions_publish_identical_leaves() {
+    let names = [
+        "LeftTree",
+        "RightTree",
+        "LeftTree.leaf",
+        "LeftTree.branch",
+        "RightTree.branch",
+        "LeftTree.rec",
+        "RightTree.rec",
+    ];
+    let first = emit(INDUCTIVES, &names);
+    let mut forward = names;
+    forward.reverse();
+    let second = emit(INDUCTIVES, &forward);
+    let left = vlean_refcheck::check(&first).unwrap();
+    let right = vlean_refcheck::check(&second).unwrap();
+    let members = |cert: &Certificate, result: &vlean_refcheck::CheckedBatch| {
+        cert.exports
+            .iter()
+            .zip(&result.exports)
+            .map(|(&slot, leaf)| {
+                (
+                    cert.slots.rows[slot as usize].node.name,
+                    (leaf.address, leaf.info),
+                )
+            })
+            .collect::<HashMap<_, _>>()
+    };
+    assert_eq!(members(&first, &left), members(&second, &right));
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (cert, result) in [(first, left), (second, right)] {
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
+        assert_eq!(
+            traces[EXPORTS_AIR].as_ref().unwrap().public_values,
+            hash::from_u32s(result.export_root)
+        );
+    }
+}

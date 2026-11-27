@@ -622,6 +622,8 @@ fn judgment_boundary_inventory_fingerprint() {
     let circuit = KernelCircuit::new();
     let (_, mut vk) = circuit.keygen(&engine());
     let mut expected = include_str!("judgment-field-probes.txt").lines();
+    let bless = std::env::var_os("VLEAN_BLESS").is_some();
+    let mut probes = String::new();
     let mut state = 13_u64;
     let mut words = |n| -> Vec<F> {
         (0..n)
@@ -693,6 +695,13 @@ fn judgment_boundary_inventory_fingerprint() {
                     .sum::<F>();
                 (key.interactions.len() as u32, sum.as_canonical_u32())
             };
+        if bless {
+            use std::fmt::Write;
+            let (neq, equations) = residuals(&dag.constraints.constraint_idx);
+            let (nmsg, messages) = packets(dag);
+            writeln!(probes, "{name} {neq} {nmsg} {equations} {messages}").unwrap();
+            continue;
+        }
         let line = expected.next().expect("missing AIR expectation");
         let mut fields = line.split_ascii_whitespace();
         assert_eq!(fields.next(), Some(name));
@@ -721,7 +730,18 @@ fn judgment_boundary_inventory_fingerprint() {
             dag.interactions.insert(i, old);
         }
     }
-    assert!(expected.next().is_none());
+    if bless {
+        std::fs::write(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/src/tests/judgment-field-probes.txt"
+            ),
+            probes,
+        )
+        .unwrap();
+    } else {
+        assert!(expected.next().is_none());
+    }
 }
 
 #[test]

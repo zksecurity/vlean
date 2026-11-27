@@ -130,6 +130,10 @@ arbitrary before roots. Local consistency alone cannot discharge that premise.
 | 52 | `ADDR_BLOCK` | u, numParams, numTypes | one `IND_SPEC` per inductive, in block order |
 | 53 | `IND_SPEC` | numCtors | name, type, then for each constructor in order its name and its type (types block-relative) |
 | 54 | `ADDR_MEMBER` | role, i, j | block address |
+| 58 | `BLOCK_INTERFACE` | | structural root, interface root |
+| 59 | `MEMBER_INTERFACE` | role, i, j | relative info |
+| 60 | `MEMBER_REFERENCE` | role, i, j | empty |
+| 61 | `MEMBER_INTERFACES` | member count | ordered member interface digests |
 | 55 | `ADDR_QUOT_PKG` | | address of `Eq` |
 | 56 | `ADDR_QUOT` | kind | quotient package address |
 | 64 | `INFO_AXIOM` | u | type |
@@ -376,7 +380,7 @@ content: two declarations with the same content and different names have differe
 Reducibility hints, the `all` lists of mutual definitions, and safety are not hashed. `unsafe` and
 `partial` declarations are dropped before hashing and have no address.
 
-### 5.2 Inductive blocks (non-nested)
+### 5.2 Inductive blocks
 
 A block is a list of inductive types `I0, ..., I(m-1)` in the order Lean exports them (the order of
 the `all` list), with shared `u` and `numParams`. Inductive `Ii` has a type and constructors
@@ -385,7 +389,7 @@ the `all` list), with shared `u` and `numParams`. Inductive `Ii` has a type and 
 ```
 spec_i  = hash(IND_SPEC [ci]; N(Ii), T(Ii), N(Ci,0), T(Ci,0), ..., N(Ci,(ci-1)), T(Ci,(ci-1)))
                                        N = name digest, T = block-relative digest
-block   = hash(ADDR_BLOCK [u, numParams, m]; spec_0, ..., spec_(m-1))
+structure = hash(ADDR_BLOCK [u, numParams, m]; spec_0, ..., spec_(m-1))
 ```
 
 Members and their addresses, `hash(ADDR_MEMBER [role, i, j]; block)`:
@@ -412,6 +416,17 @@ block is an `EXPR_CONST` with the member's address.
 | constructor | `INFO_CTOR [u, numParams, numFields]; type` |
 | recursor | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, k, numRules]; type, rule_0, ..., rule_(numRules-1)` |
 | recursor rule | `REC_RULE [nfields]; constructor address, rhs` |
+
+The address also commits to those same info preimages in relative mode. Whenever a constant,
+projection owner, or rule constructor names a member of this block, its address in the preimage
+is replaced by `hash(MEMBER_REFERENCE [role, i, j]; ∅)`. External references use their ordinary
+addresses. The relative infos are wrapped and ordered by ascending `(role, i, j)`.
+
+```
+item       = hash(MEMBER_INTERFACE [role, i, j]; relative_info)
+interfaces = hash(MEMBER_INTERFACES [number of members]; ordered items)
+block      = hash(BLOCK_INTERFACE []; structure, interfaces)
+```
 
 The fields are the ones Lean's type checker reads when it checks dependents: `isRec`,
 `numIndices`, and the number of constructors decide whether a type is structure-like (eta and
@@ -470,8 +485,6 @@ in the same order, with `N = NODE` and `E = EMPTY`.
 
 ## 8. Nested inductive blocks
 
-Nested blocks add no tag.
-
 A nested block is a declaration of original types `I0, ..., I(m-1)`, in the order of their `all`
 list, with shared `u` and `numParams`, some of whose constructor types mention the block's types
 inside the arguments of another inductive type (a *container*, such as `List` in
@@ -479,10 +492,9 @@ inside the arguments of another inductive type (a *container*, such as `List` in
 the original types followed by one copy of each container block specialized to each nested
 occurrence. The encoding hashes only the original declaration and Lean's exported members:
 
-- **Block address.** Section 5.2 over the original types and their constructors only: names,
-  block-relative types (a reference to an original type is a self-reference; containers and every
-  other constant are hashed by address), and the ordinary header `ADDR_BLOCK [u, numParams, m]`.
-  The auxiliary block does not enter the address.
+- **Block address.** The structural root opens the original types and constructors. The interface
+  root opens every public member, including the original and auxiliary recursors. The private
+  auxiliary types, constructors, and recursors used to derive them have local structural addresses.
 - **Members.** `hash(ADDR_MEMBER [role, i, j]; block)` with:
 
   | Member | role | i | j |

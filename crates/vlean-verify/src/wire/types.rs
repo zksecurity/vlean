@@ -66,7 +66,7 @@ impl Preimage {
             payload.iter().copied().map(Hex::from).collect(),
         )
     }
-    fn hash(&self) -> Result<Hex> {
+    pub(crate) fn hash(&self) -> Result<Hex> {
         Ok(h::hash_tagged(
             self.0,
             &self.1,

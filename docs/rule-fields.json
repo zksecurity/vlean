@@ -4455,6 +4455,16 @@
       "premises": []
     },
     {
+      "rule": "inductive-interfaces",
+      "ranked": false,
+      "fields": {
+        "admission": "natural",
+        "interfaces": "digest"
+      },
+      "conclusion": "Interface commitment for an inductive admission",
+      "premises": []
+    },
+    {
       "rule": "adm-empty",
       "fields": {
         "c": "slot",
@@ -4610,7 +4620,8 @@
         "params": "natural",
         "count": "natural",
         "i": "natural",
-        "specs": "digests"
+        "specs": "digests",
+        "interfaces": "digest"
       },
       "ranked": false,
       "conclusion": "BlockType(root,u,params,count,i,c)",

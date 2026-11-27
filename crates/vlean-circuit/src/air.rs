@@ -183,6 +183,15 @@ pub(crate) enum Bus {
     ExprPrivate,
     PrivateRecItem,
     NestedStageSlot,
+    InterfaceAdmission,
+    InterfaceCoordinate,
+    InterfaceFields,
+    InterfaceRule,
+    InterfaceRecFold,
+    InterfaceExpr,
+    InterfaceItem,
+    InterfaceFold,
+    InterfaceRoot,
 }
 
 impl Bus {

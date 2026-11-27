@@ -28,6 +28,12 @@ impl Rule<'_> {
             &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
             &[rec_ty],
         );
+        self.interface_fields(
+            rec_id.clone(),
+            [c(2), c(0), c(0)],
+            &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
+            c(0),
+        );
         self.publish_inductive(
             (id, ind, ty),
             (rec_id, rec, rec_info),
@@ -106,6 +112,13 @@ impl Rule<'_> {
             &[ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()],
             &[ty],
         );
+        self.interface_admission(self.g.clone());
+        self.interface_fields(
+            id.clone(),
+            [c(0), c(0), c(0)],
+            &[ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()],
+            c(0),
+        );
         self.conclusion(
             Bus::IndData,
             [id.clone(), c(0), c(0), minors.clone(), recursive],
@@ -153,6 +166,44 @@ impl Rule<'_> {
         self.conclusion(Bus::CtorField, [id, ctor, domain]);
     }
 
+    pub(super) fn interface_admission(&mut self, active: E) {
+        self.s
+            .provide_once(Bus::InterfaceAdmission, [self.rank.clone()], active);
+    }
+
+    pub(super) fn interface_fields(
+        &mut self,
+        id: E,
+        coordinates: [E; 3],
+        fields: &[E],
+        private: E,
+    ) {
+        let public = self.s.and(self.g.clone(), c(1) - private);
+        self.s.provide_once(
+            Bus::InterfaceFields,
+            [self.rank.clone(), id.clone()]
+                .into_iter()
+                .chain(coordinates.clone())
+                .chain(fields.iter().cloned())
+                .chain((fields.len()..7).map(|_| c(0))),
+            public.clone(),
+        );
+        self.s.provide(
+            Bus::InterfaceCoordinate,
+            [self.rank.clone(), id].into_iter().chain(coordinates),
+            public,
+        );
+    }
+
+    pub(super) fn interface_rule(&mut self, fields: [E; 5], private: E) {
+        let public = self.s.and(self.g.clone(), c(1) - private);
+        self.s.provide_once(
+            Bus::InterfaceRule,
+            std::iter::once(self.rank.clone()).chain(fields),
+            public,
+        );
+    }
+
     pub(super) fn publish_inductive_member(
         &mut self,
         id: E,
@@ -166,11 +217,26 @@ impl Rule<'_> {
         let (_, _, ax) = crate::axiom::set(&mut self.s, slot.ax, &self.g);
         let (_, _, expected) = crate::axiom::set(&mut self.s, axioms, &self.g);
         self.s.digest_eq(&self.g, &ax, &expected);
+        let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
+        let public = self.s.and(self.g.clone(), c(1) - private.clone());
+        let interfaces = self.s.digest("interfaces");
+        self.s.lookup(
+            Bus::InterfaceRoot,
+            std::iter::once(self.rank.clone()).chain(interfaces.clone()),
+            public.clone(),
+        );
+        let bound = crate::interface::bound_root(&mut self.s, &public, block.clone(), interfaces);
+        let root: D = std::array::from_fn(|i| {
+            bound[i].clone()
+                + self
+                    .s
+                    .and(private.clone(), block[i].clone() - bound[i].clone())
+        });
         let address = self.s.tagged(
             &self.g,
             tag::ADDR_MEMBER,
             &[c(role), member_index, ctor_index],
-            std::slice::from_ref(block),
+            &[root],
         );
         self.s.digest_eq(&self.g, &address, &slot.address);
         self.give(
@@ -226,6 +292,20 @@ impl Rule<'_> {
                 .chain(rule_chain.clone()),
         );
         let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
+        self.interface_fields(
+            rec_id.clone(),
+            [c(2), c(0), c(0)],
+            &[
+                rec.u.clone(),
+                c(0),
+                c(0),
+                c(1),
+                n.clone(),
+                k.clone(),
+                n.clone(),
+            ],
+            c(0),
+        );
         let block = self.publish_inductive(
             (id.clone(), ind, ty),
             (rec_id, rec, rule_chain),
@@ -447,13 +527,24 @@ impl Rule<'_> {
                 .chain([self.rank.clone()])
                 .chain(block.clone()),
         );
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_MEMBER,
-            &[c(1), c(0), j.clone()],
-            std::slice::from_ref(&block),
-        );
+        let address = ctor.address.clone();
         let nfields = c(u32::from(unary));
+        self.interface_rule(
+            [
+                self.n("r"),
+                j.clone(),
+                ctor_id.clone(),
+                nfields.clone(),
+                rhs.clone(),
+            ],
+            c(0),
+        );
+        self.interface_fields(
+            ctor_id.clone(),
+            [c(1), c(0), j.clone()],
+            &[ctor.u.clone(), c(0), nfields.clone()],
+            c(0),
+        );
         let rhs = self.s.record(Bus::ExprHash, rhs, &self.g);
         let rec_rule = self.s.tagged(
             &self.g,

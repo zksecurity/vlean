@@ -10,6 +10,7 @@ use std::{
     collections::{HashMap, HashSet},
     io::BufRead,
 };
+use vlean_hash::inductive::{bind_block, interface_root, Member};
 use vlean_hash::{self as h, Digest};
 
 // Keep the large term DAG in export form. Parse only nodes reached by a statement.
@@ -390,7 +391,39 @@ impl<'a> Resolver<'a> {
                 ctors,
             });
         }
-        let a = h::block_address(u, num(&types[0]["numParams"])?, &specs)?;
+        let structure = h::block_address(u, num(&types[0]["numParams"])?, &specs)?;
+        let mut members = Vec::new();
+        for (role, group) in ["types", "ctors", "recs"].into_iter().enumerate() {
+            for m in array(&d[group])? {
+                let name = e.name(num(&m["name"])?)?;
+                let Decl::Member(_, member_role, i, j) = e.by_name[&name] else {
+                    bail!("expected block member");
+                };
+                ensure!(member_role == role as u64, "member role mismatch");
+                members.push((
+                    Member {
+                        role: member_role,
+                        i,
+                        j,
+                    },
+                    name,
+                    m,
+                ));
+            }
+        }
+        members.sort_unstable_by_key(|&(member, _, _)| member);
+        let references = members
+            .iter()
+            .map(|&(member, name, _)| Ok((name, member.reference()?)))
+            .collect::<Result<HashMap<_, _>>>()?;
+        let mut interfaces = Vec::with_capacity(members.len());
+        for (member, _, value) in members {
+            let info = self
+                .member_info(d, member.role, value, &references)?
+                .hash()?;
+            interfaces.push(member.interface(info.digest())?);
+        }
+        let a = bind_block(structure, interface_root(&interfaces)?);
         if self.pending.as_ref().is_none_or(Vec::is_empty) {
             self.blocks.insert(i, a);
         }
@@ -402,6 +435,7 @@ struct Terms<'a, 'e> {
     resolver: &'a mut Resolver<'e>,
     params: Vec<Digest>,
     relative: HashMap<Digest, u64>,
+    references: Option<&'a HashMap<Digest, Digest>>,
     expressions: HashMap<u64, Digest>,
     incomplete: bool,
     dependencies: Option<HashSet<Digest>>,
@@ -425,6 +459,7 @@ impl<'a, 'e> Terms<'a, 'e> {
             resolver: r,
             params,
             relative,
+            references: None,
             expressions: HashMap::new(),
             incomplete: false,
             dependencies: None,
@@ -432,6 +467,9 @@ impl<'a, 'e> Terms<'a, 'e> {
         })
     }
     fn reference(&mut self, name: Digest) -> Result<Digest> {
+        if let Some(&digest) = self.references.and_then(|refs| refs.get(&name)) {
+            return Ok(digest);
+        }
         if let Some(deps) = &mut self.dependencies {
             deps.insert(name);
             // Dependency collection discards the term digest. Continue checking siblings
@@ -686,6 +724,17 @@ impl Resolver<'_> {
                     .is_ok_and(|n| n == name)
             })
             .ok_or_eyre("missing assumed block member")?;
+        let info = self.member_info(d, role, m, &HashMap::new())?;
+        Ok([address, info])
+    }
+
+    fn member_info(
+        &mut self,
+        d: &Value,
+        role: u64,
+        m: &Value,
+        references: &HashMap<Digest, Digest>,
+    ) -> Result<Preimage> {
         let params = if role == h::role::RECURSOR {
             &m["levelParams"]
         } else {
@@ -694,6 +743,7 @@ impl Resolver<'_> {
         let params = numbers(params)?;
         let u = params.len() as u64;
         let mut terms = Terms::new(self, params, HashMap::new())?;
+        terms.references = Some(references);
         let ty = terms.expr(num(&m["type"])?)?;
         let np = num(&m["numParams"])?;
         let info = match role {
@@ -713,7 +763,7 @@ impl Resolver<'_> {
                 let mut rules = vec![];
                 for rule in array(&m["rules"])? {
                     rules.push(h::RecRule {
-                        ctor: terms.resolver.address(export.name(num(&rule["ctor"])?)?)?,
+                        ctor: terms.reference(terms.resolver.export.name(num(&rule["ctor"])?)?)?,
                         nfields: num(&rule["nfields"])?,
                         rhs: terms.expr(num(&rule["rhs"])?)?,
                     });
@@ -737,7 +787,7 @@ impl Resolver<'_> {
                 )
             }
         };
-        Ok([address, info])
+        Ok(info)
     }
 }
 
@@ -764,6 +814,51 @@ impl<'a> DeclarationIndex<'a> {
 mod comparison {
     use super::*;
     use std::{fs::File, io::BufReader, path::Path};
+
+    #[test]
+    fn consumer_matches_plain_mutual_and_nested_interfaces() -> Result<()> {
+        let inductives = include_bytes!("../../../tests/lean/InductiveAdmission.ndjson");
+        let nested = include_bytes!("../../../tests/lean/NestedAdmission.ndjson");
+        for (fixture, names) in [
+            (
+                inductives.as_slice(),
+                &[
+                    "Nat",
+                    "Nat.succ",
+                    "Nat.rec",
+                    "LeftTree.rec",
+                    "RightTree.branch",
+                    "RightTree.rec",
+                ][..],
+            ),
+            (
+                nested.as_slice(),
+                &[
+                    "Rose",
+                    "Rose.node",
+                    "Rose.rec",
+                    "Rose.rec_1",
+                    "Layers.rec_2",
+                ][..],
+            ),
+        ] {
+            let mut importer = vlean_import::Import::new();
+            importer.read(fixture)?;
+            let export = Export::read(fixture)?;
+            let mut index = DeclarationIndex::new(&export);
+            for name in names {
+                let expected = importer
+                    .decls
+                    .iter()
+                    .find(|d| importer.name_string(d.name) == *name)
+                    .unwrap();
+                let got = index.hash(&name.parse()?)?;
+                assert_eq!(got.address.digest(), expected.address, "{name}");
+                assert_eq!(got.info.digest(), expected.info, "{name}");
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires the pinned Init export"]

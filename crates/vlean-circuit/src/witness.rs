@@ -29,6 +29,7 @@ fn integer(n: u64) -> Result<F> {
 }
 
 mod family_axioms;
+mod interfaces;
 mod names;
 
 fn valid() -> Inputs {
@@ -373,6 +374,7 @@ impl Witness {
             field(&mut row, "id", id)?;
             self.row(&name, row);
         }
+        self.interface_rows(hashes)?;
         for (&(id, total), &(prev, state)) in &hashes.chains {
             let mut row = valid();
             field(&mut row, "id", id)?;
@@ -603,6 +605,9 @@ impl Witness {
             })
             .collect();
         for rule in &cert.rules {
+            if rule.rule == vlean_cert::inductive::interfaces::CLAIM {
+                continue;
+            }
             if rule.rule == "admission-span" {
                 spans.insert((
                     read_id(rule, "first"),
@@ -614,6 +619,9 @@ impl Witness {
             let mut row = valid();
             input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
             if let Some(rank) = rule.rank {
+                if let Some(group) = hashes.interfaces.get(&rank) {
+                    limbs(&mut row, "interfaces", group.commitment);
+                }
                 field(&mut row, "rank", rank)?;
                 if vlean_cert::schema::is_point_admission(&rule.rule) {
                     spans.insert((rank, rank, None));
@@ -883,6 +891,10 @@ impl Witness {
         self.row("direct-start", start);
         field(&mut common, "rank", block.rank)?;
         limbs(&mut common, "block", block.block);
+        for i in 0..8 {
+            let key = format!("interfaces.{i}");
+            common.insert(key.clone(), header[&key]);
+        }
         for (j, member) in block.members.iter().enumerate() {
             let mut row = common.clone();
             for (key, value) in [

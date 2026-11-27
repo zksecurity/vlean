@@ -426,7 +426,9 @@ impl Structural {
             "block-type" => {
                 let id = n("c");
                 let slot = stores.slots.get(id)?;
-                let root = block_type_address(row)?;
+                let structure = block_type_address(row)?;
+                let interfaces = crate::digest_field(&row.fields, "interfaces")?;
+                let root = vlean_hash::inductive::bind_block(structure, interfaces);
                 require(
                     slot.kind == vlean_cert::SlotKind::Inductive
                         && slot.u == n("u")

@@ -922,8 +922,10 @@ needs care:
 - `Occurs` and block-relative digests recognise a block's inductives by the slots of the block
   being admitted. The same block imported under another slot is an ordinary constant, hashed by its
   address, so what is being admitted is then simply a different block with a different address.
-- Two slots with one address are harmless. Facts about one do not transfer to the other, which
-  costs only completeness.
+- Closed expression digests identify a constant by address and universe levels. Every public
+  inductive member address includes the block's relative interface commitment. The publication
+  rules derive the ordinary and relative interfaces from the same slots, metadata, and rule
+  expressions. The authenticated leaf opening supplies the ordinary interface at import.
 
 | Store | Contents |
 |---|---|
@@ -2977,8 +2979,8 @@ its terminal index to equal count; the reference checker checks the same list le
 K accepts multiple ordinary, mutual and nested inductive blocks in one proof.
 The container premises of a nested site, its copied members and its constructor
 seal use the provider's admission rank, or zero for an import. The block facts
-include the block root. The member address opening (`hash(ADDR_MEMBER [role, i, j]; block)`,
-`docs/hashing.md` section 5.2) authenticates the same address for either slot role. Disjoint admission spans and strict premise ranks order
+include the structural root. The member address opening combines it with the interface root
+before checking `ADDR_MEMBER` (`docs/hashing.md` section 5.2). Disjoint admission spans and strict premise ranks order
 these uses. Each nested expansion allocates a fresh private namespace. The
 emitter retains the namespaces until the batch is materialized and restores
 the frozen boundary, temporary constants, names and scratch store on success

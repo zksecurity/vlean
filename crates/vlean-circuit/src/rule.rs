@@ -24,7 +24,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let rule = schema.rule.as_str();
     if matches!(
         rule,
-        "digest" | "ldigest" | "ladigest" | "bldigest" | "admission-span"
+        "digest" | "ldigest" | "ladigest" | "bldigest" | "admission-span" | "inductive-interfaces"
     ) {
         // These relations have dedicated AIRs.
         return None;
@@ -1269,6 +1269,7 @@ impl Rule<'_> {
                 nindices,
             );
         }
+        // Lean takes the final nfields arguments of the constructor application.
         self.need(Bus::Concat, [ctor_prefix, fields.clone(), ctor_args]);
         let [_, _, _, nfields, ..] = self.ea(fields.clone());
         if k_like {

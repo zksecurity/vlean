@@ -43,6 +43,7 @@ struct Addressed {
 #[derive(Clone)]
 pub(crate) struct BlockOpening {
     pub address: c::Digest,
+    pub interfaces: Option<c::Digest>,
     pub specifications: std::sync::Arc<[Vec<c::Digest>]>,
     pub specs: std::sync::Arc<[c::Digest]>,
     pub universes: u64,
@@ -78,6 +79,7 @@ impl Boundary {
             .iter()
             .map(|block| BlockOpening {
                 address: h::to_u32s(&block.address),
+                interfaces: Some(h::to_u32s(&block.interfaces)),
                 specifications: block
                     .specifications
                     .iter()
@@ -233,6 +235,7 @@ impl Boundary {
         let root = h::block_address_from_specs(u, params, &members)?;
         let block = BlockOpening {
             address: h::to_u32s(&root),
+            interfaces: None,
             specifications: specs.iter().map(h::IndSpec::opening).collect(),
             specs: members.iter().map(h::to_u32s).collect(),
             universes: u,
@@ -1177,6 +1180,13 @@ impl<'a> Materializer<'a> {
         if induct != ind {
             return error("constructor belongs to a different parent");
         }
+        let b = parent.block.as_ref().unwrap();
+        let root = b.interfaces.map_or(root, |interfaces| {
+            h::to_u32s(&h::inductive::bind_block(
+                h::from_u32s(root),
+                h::from_u32s(interfaces),
+            ))
+        });
         Ok(c::RuleInstance {
             rule: "ctor-parent".into(),
             fields: c::Fields::from([
@@ -1241,6 +1251,33 @@ impl<'a> Materializer<'a> {
             }
             self.cert.rules.push(row);
         }
+        let mut interfaces = BTreeMap::new();
+        for (&name, &id) in &self.slots {
+            let member = &self.cert.slots.rows[id as usize].node;
+            if let c::SlotRole::Admitted { rank } = member.role {
+                if let Some(root) = self.b.get(name)?.block.as_ref().and_then(|b| b.interfaces) {
+                    if interfaces
+                        .insert(rank, root)
+                        .is_some_and(|previous| previous != root)
+                    {
+                        return error("inductive members disagree on their interface commitment");
+                    }
+                }
+            }
+        }
+        self.cert
+            .rules
+            .extend(interfaces.into_iter().map(|(admission, interfaces)| {
+                c::RuleInstance {
+                    rule: "inductive-interfaces".into(),
+                    rank: None,
+                    fields: [
+                        ("admission".into(), Field::Integer(admission)),
+                        ("interfaces".into(), Field::Digest(interfaces)),
+                    ]
+                    .into(),
+                }
+            }));
         let mut roots = vec![];
         for slot in &self.cert.slots.rows {
             roots.push(slot.node.ty);

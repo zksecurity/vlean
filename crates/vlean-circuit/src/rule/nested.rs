@@ -22,11 +22,13 @@ impl Rule<'_> {
         let member = slot(&mut self.s, &self.g, ind.clone());
         self.eq(member.kind, c(IND));
         self.eq(member.u, u.clone());
+        let interfaces = self.s.digest("interfaces");
+        let bound = crate::interface::bound_root(&mut self.s, &self.g, root.clone(), interfaces);
         let address = self.s.tagged(
             &self.g,
             tag::ADDR_MEMBER,
             &[c(0), i.clone(), c(0)],
-            std::slice::from_ref(&root),
+            &[bound],
         );
         self.need(Bus::Address, std::iter::once(ind.clone()).chain(address));
         self.give(

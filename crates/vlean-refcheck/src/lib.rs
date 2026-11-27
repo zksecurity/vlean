@@ -129,7 +129,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let rank_limit = 1 << rank_bits;
     let mut stores = Stores::new(certificate, rank_limit)?;
     let boundary = boundary::Boundary::new(certificate, &stores)?;
-    let mut hashes = digest::Digests::new(&boundary.addresses);
+    let interface_stores = vlean_cert::inductive::interfaces::Stores::new(certificate)?;
+    let groups = vlean_cert::inductive::interfaces::groups(certificate, &interface_stores)?;
+    let mut hashes = digest::Digests::new(&boundary.addresses, &groups);
     let mut structural = structural::Structural::default();
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
@@ -143,6 +145,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             catalog().validate_rule_shape(row)?;
             let schema = catalog().rule(&row.rule).expect("checked rule name");
             validate_fields(row, schema, &stores)?;
+            if row.rule == vlean_cert::inductive::interfaces::CLAIM {
+                return Ok(());
+            }
             if row.rule == "admission-span" {
                 let first = number(&row.fields, "first");
                 let last = number(&row.fields, "last");
@@ -251,6 +256,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .map_err(|error| rule_error(index, row, error))?;
     }
     facts.finish_links()?;
+    hashes.check_interfaces(&interface_stores, &stores)?;
     boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)
 }
 

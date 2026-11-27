@@ -480,6 +480,12 @@ impl Nested<'_, '_> {
             .map(|(key, value)| (key.into(), Field::Integer(value)))
             .collect();
             fields.insert("specs".into(), Field::Digests(opening.specs.to_vec()));
+            let interfaces = opening.interfaces.ok_or_else(|| {
+                KernelError::operational(
+                    "nested source block lacks a public interface commitment".into(),
+                )
+            })?;
+            fields.insert("interfaces".into(), Field::Digest(interfaces));
             self.r
                 .push_fields("block-type", fields, &[], false, 0, (Some(&self.tc), None))?;
             let source = self.tc.env.get(name).unwrap().clone();

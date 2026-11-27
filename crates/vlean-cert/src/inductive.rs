@@ -59,3 +59,5 @@ fn integer(row: &RuleInstance, field: &str) -> Result<u64, SchemaError> {
         _ => Err(SchemaError(format!("invalid inductive field {field}"))),
     }
 }
+
+pub mod interfaces;
