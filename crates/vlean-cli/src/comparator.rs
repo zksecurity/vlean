@@ -73,12 +73,28 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
             .wrap_err_with(|| format!("permitted axiom {name:?}"))?;
         allowed.insert(addr, name);
     }
-    let verified = wire::verify(claim, &Default::default()).map_err(|e| {
+    let options = wire::Options::new(
+        targets.iter().map(|(_, address, _)| *address).collect(),
+        wire::AxiomPolicy::AllowOnly(allowed.keys().copied().collect()),
+    )?;
+    let verified = wire::verify(claim, &options).map_err(|e| {
         if e.is::<wire::InitialRequired>() {
-            eyre::eyre!("comparator requires a claim from the empty accumulator; use vlean aggregate to compose the base and extension before opening the claim")
-        } else {
-            e
+            return eyre::eyre!("comparator requires a claim from the empty accumulator; use vlean aggregate to compose the base and extension before opening the claim");
         }
+        if let Some(&wire::MissingAddress(address)) = e.downcast_ref() {
+            if let Some(&(name, _, info)) = targets.iter().find(|(_, a, _)| *a == address) {
+                return eyre::eyre!("missing opening for the statement of {name:?} (address {address}, info {info})");
+            }
+        }
+        if let Some(violation) = e.downcast_ref::<wire::DisallowedAxiom>() {
+            let wire::DisallowedAxiom { axiom, address, info } = *violation;
+            let name = export.axiom_label(axiom).map_or_else(String::new, |name| format!("{name:?} "));
+            let target = targets.iter()
+                .find(|(_, a, i)| (*a, *i) == (address, info))
+                .map_or_else(String::new, |(name, _, _)| format!("{name:?} "));
+            return eyre::eyre!("opening {target}{address} uses axiom {name}{axiom} outside permitted_axioms");
+        }
+        e
     })?;
     let mut lines = Vec::new();
     for &(name, addr, info) in &targets {
@@ -105,25 +121,6 @@ pub fn compare(export: &Export, config: &Config, claim: &Path) -> Result<Vec<Str
             name.escape_debug(),
             names.join(",")
         ));
-    }
-    for p in &verified.proven {
-        for ax in &p.axioms {
-            if !allowed.contains_key(ax) {
-                let name = export
-                    .axiom_label(*ax)
-                    .map(|name| format!("{name:?} "))
-                    .unwrap_or_default();
-                let target = targets
-                    .iter()
-                    .find(|(_, a, i)| (*a, *i) == (p.address, p.info))
-                    .map(|(name, _, _)| format!("{name:?} "))
-                    .unwrap_or_default();
-                eyre::bail!(
-                    "opening {target}{} uses axiom {name}{ax} outside permitted_axioms",
-                    p.address
-                );
-            }
-        }
     }
     Ok(lines)
 }

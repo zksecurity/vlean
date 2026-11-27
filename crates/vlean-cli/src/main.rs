@@ -496,20 +496,22 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             initial,
             address,
             allow_axiom,
-            no_axioms,
-            allow_any_axioms: _,
+            no_axioms: _,
+            allow_any_axioms,
             strict_publication,
             export,
             base,
         } => {
-            let opt = Options {
-                initial,
-                strict: strict_publication.zip(export.clone()),
-                export,
-                addresses: address,
-                bases: base,
-                allow: (no_axioms || !allow_axiom.is_empty()).then_some(allow_axiom),
+            let policy = if allow_any_axioms {
+                wire::AxiomPolicy::AllowAny
+            } else {
+                wire::AxiomPolicy::AllowOnly(allow_axiom)
             };
+            let mut opt = Options::new(address, policy)?;
+            opt.initial = initial;
+            opt.strict = strict_publication.zip(export.clone());
+            opt.export = export;
+            opt.bases = base;
             let v = wire::verify(&claim, &opt)?;
             if cli.json {
                 println!("{}", serde_json::to_string(&v)?)

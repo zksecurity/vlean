@@ -304,15 +304,61 @@ pub fn open_for_output(
     records.push(layers.layers[0].1.records.last().unwrap().clone());
     Document::from_records(records)
 }
-#[derive(Default)]
+pub enum AxiomPolicy {
+    AllowOnly(Vec<Hex>),
+    AllowAny,
+}
+
 pub struct Options {
+    addresses: Vec<Hex>,
+    policy: AxiomPolicy,
     pub initial: Option<PathBuf>,
     pub strict: Option<(PathBuf, PathBuf)>,
     pub export: Option<PathBuf>,
     pub bases: Vec<PathBuf>,
-    pub addresses: Vec<Hex>,
-    pub allow: Option<Vec<Hex>>,
 }
+
+impl Options {
+    pub fn new(addresses: Vec<Hex>, policy: AxiomPolicy) -> Result<Self> {
+        ensure!(
+            !addresses.is_empty(),
+            "at least one requested address is required"
+        );
+        Ok(Self {
+            addresses,
+            policy,
+            initial: None,
+            strict: None,
+            export: None,
+            bases: Vec::new(),
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct MissingAddress(pub Hex);
+
+impl std::fmt::Display for MissingAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "requested address missing: {}", self.0)
+    }
+}
+impl std::error::Error for MissingAddress {}
+
+#[derive(Debug)]
+pub struct DisallowedAxiom {
+    pub axiom: Hex,
+    pub address: Hex,
+    pub info: Hex,
+}
+
+impl std::fmt::Display for DisallowedAxiom {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "axiom outside allowlist: {}", self.axiom)
+    }
+}
+impl std::error::Error for DisallowedAxiom {}
+
 #[derive(Serialize)]
 pub struct Premise {
     pub address: Hex,
@@ -483,10 +529,10 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     Verifier::local()?
         .authenticate(&claim)
         .wrap_err_with(|| format!("{path:?} proof line {}", claim.records.len()))?;
-    let allowed = opt
-        .allow
-        .as_ref()
-        .map(|v| v.iter().copied().collect::<HashSet<_>>());
+    let allowed = match &opt.policy {
+        AxiomPolicy::AllowOnly(allowed) => Some(allowed.iter().copied().collect::<HashSet<_>>()),
+        AxiomPolicy::AllowAny => None,
+    };
     let mut proven = Vec::new();
     for rec in &claim.records {
         if let Record::Opening {
@@ -498,7 +544,11 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 .iter()
                 .find(|x| allowed.as_ref().is_some_and(|a| !a.contains(*x)))
             {
-                eyre::bail!("axiom outside allowlist: {axiom}");
+                eyre::bail!(DisallowedAxiom {
+                    axiom: *axiom,
+                    address: *address,
+                    info: *info
+                });
             }
             proven.push(Premise {
                 address: *address,
@@ -513,7 +563,7 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         .iter()
         .find(|a| !proven.iter().any(|p| p.address == **a))
     {
-        eyre::bail!("requested address missing: {address}");
+        eyre::bail!(MissingAddress(*address));
     }
     Ok(Verdict {
         result: "accepted",
@@ -568,6 +618,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn verification_options_require_a_target() {
+        for policy in [AxiomPolicy::AllowAny, AxiomPolicy::AllowOnly(vec![])] {
+            let err = Options::new(vec![], policy).err().unwrap();
+            assert_eq!(
+                err.to_string(),
+                "at least one requested address is required"
+            );
+        }
+    }
+
+    #[test]
     fn requested_recursor_info_must_match_export() -> Result<()> {
         let path = Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -610,14 +671,9 @@ mod tests {
             std::process::id()
         ));
         doc.save(&claim)?;
-        let result = verify(
-            &claim,
-            &Options {
-                addresses: vec![expected.address],
-                export: Some(path.into()),
-                ..Options::default()
-            },
-        );
+        let mut options = Options::new(vec![expected.address], AxiomPolicy::AllowOnly(vec![]))?;
+        options.export = Some(path.into());
+        let result = verify(&claim, &options);
         std::fs::remove_file(claim)?;
         let error = result
             .err()
