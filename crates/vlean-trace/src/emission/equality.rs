@@ -560,6 +560,10 @@ impl Recording {
     }
 
     fn delta_step_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        if let Some(super::guard::Primitive::Binary { .. }) = Self::primitive_application(tc, e) {
+            let (out, rank) = self.delta_nat(tc, e)?;
+            return Ok((out, Some(rank)));
+        }
         if let ExprNode::App(f, a) = tc.env.store.node(e) {
             let (fp, r) = self.delta_step(tc, f)?;
             let out = tc.env.store.app(fp, a);

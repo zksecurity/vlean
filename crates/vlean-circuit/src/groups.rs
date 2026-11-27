@@ -384,6 +384,19 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "red-iota-string",
         ],
     ),
+    // Evidence that the kernel's `reduce_nat` returns no result (`docs/rules.md` section 7.4).
+    (
+        "group-evaluation-guards",
+        &[
+            "red-delta-nat-left",
+            "red-delta-nat-right",
+            "stuck-fvar",
+            "stuck-const",
+            "stuck-proj",
+            "stuck-rec",
+            "stuck-succ",
+        ],
+    ),
 ];
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.

@@ -4,6 +4,7 @@ use vlean_hash as hash;
 
 use crate::digest::Digests;
 mod family;
+mod guard;
 mod natural;
 mod nested;
 pub(crate) use nested::{seed_publication, Seeds};
@@ -60,6 +61,7 @@ pub(crate) enum Fact {
     NestedCtorSpec([u64; 9], [u64; 4], vlean_cert::Digest),
     NestedBlockSpec([u64; 9], [u64; 2], vlean_cert::Digest),
     NestedRoot([u64; 9], vlean_cert::Digest),
+    Stuck(Id, u64),
 }
 
 /// The seal that completed an admission interval `(block, last rank)`. Family and nested
@@ -230,6 +232,8 @@ impl Facts {
             replay.reduction(hashes)?
         } else if name.starts_with("defeq-") {
             replay.equality(hashes)?
+        } else if name.starts_with("stuck-") {
+            replay.stuck(hashes)?
         } else if name.starts_with("string-") {
             replay.string_rule(hashes)?
         } else if name.starts_with("proj-cursor-") {
@@ -922,6 +926,10 @@ impl Replay<'_, '_> {
             }
             "red-delta" => {
                 let (slot, levels, arity) = self.const_args()?;
+                require(
+                    self.primitive_class(slot, hashes)? == 0,
+                    "a pinned Nat primitive unfolds only through red-delta-nat",
+                )?;
                 self.premise(0, ConstValue(slot, n("v")))?;
                 self.premise(1, ConstType(slot, arity, n("t")))?;
                 require(
@@ -932,6 +940,7 @@ impl Replay<'_, '_> {
                     .premise(StructuralFact::LInst(n("v"), levels, n("e_prime")))?;
                 n("e_prime")
             }
+            "red-delta-nat-left" | "red-delta-nat-right" => self.delta_nat(hashes)?,
             "red-quot-lift" | "red-quot-ind" => {
                 self.quotient_reduction(self.row.rule == "red-quot-lift", hashes)?
             }

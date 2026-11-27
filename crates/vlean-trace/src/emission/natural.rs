@@ -2,13 +2,13 @@ use super::*;
 
 /// An operand of a primitive: `argument` reduces to `reduced`, which is `literal` or
 /// the `Nat.zero` that `literal` reduces to.
-struct Operand {
-    argument: E,
-    literal: E,
-    digits: u32,
-    reduced: E,
-    argument_rank: Option<u64>,
-    literal_rank: Option<u64>,
+pub(super) struct Operand {
+    pub(super) argument: E,
+    pub(super) literal: E,
+    pub(super) digits: u32,
+    pub(super) reduced: E,
+    pub(super) argument_rank: Option<u64>,
+    pub(super) literal_rank: Option<u64>,
 }
 
 impl Recording {
@@ -56,7 +56,7 @@ impl Recording {
 
     /// The kernel's `reduce_nat` operand: `whnf(argument)` is a literal or `Nat.zero`.
     /// The argument reduces to that term, and so does the literal of its value.
-    fn literal_operand(&mut self, tc: &mut TypeChecker<'_>, argument: E) -> R<Operand> {
+    pub(super) fn literal_operand(&mut self, tc: &mut TypeChecker<'_>, argument: E) -> R<Operand> {
         let reduced = tc.whnf(argument)?;
         let literal = match tc.env.store.node(reduced) {
             ExprNode::NatLit(_) => reduced,
@@ -92,7 +92,7 @@ impl Recording {
 
     /// Premises `Red(argument, reduced)` at `index` and `Red(literal, reduced)` at
     /// `literal_index`, and the operand's reduct field.
-    fn operand_premises(
+    pub(super) fn operand_premises(
         &mut self,
         operand: &Operand,
         field: &'static str,
@@ -490,7 +490,12 @@ impl Recording {
         })
     }
 
-    fn reduce_operand(&mut self, tc: &mut TypeChecker<'_>, e: E, reduced: E) -> R<Option<u64>> {
+    pub(super) fn reduce_operand(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        reduced: E,
+    ) -> R<Option<u64>> {
         // The oracle supplies a cache key. Only a recorded reduction to that
         // exact term supplies a rank, including after a speculative rollback.
         if reduced == e {

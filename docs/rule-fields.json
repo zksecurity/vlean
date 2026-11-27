@@ -3796,6 +3796,144 @@
       ]
     },
     {
+      "rule": "stuck-fvar",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "args": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=1",
+      "premises": []
+    },
+    {
+      "rule": "stuck-const",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=1",
+      "premises": []
+    },
+    {
+      "rule": "stuck-succ",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "v": "expression",
+        "m": "expression",
+        "c": "slot",
+        "m_neutral": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=0",
+      "premises": [
+        {
+          "fact": "Red(v,m)",
+          "optional_equal": [
+            "v",
+            "m"
+          ]
+        },
+        {
+          "fact": "Stuck(m)=m_neutral",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "stuck-proj",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "x": "expression",
+        "m": "expression",
+        "c": "slot",
+        "i": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=1",
+      "premises": [
+        {
+          "fact": "Red(x,m)",
+          "optional_equal": [
+            "x",
+            "m"
+          ]
+        },
+        {
+          "fact": "Stuck(m)=1",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "stuck-rec",
+      "fields": {
+        "w": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "r": "slot",
+        "us": "level_array",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "before_major": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "major": "expression",
+        "m": "expression",
+        "major_type": "expression",
+        "family": "expression",
+        "family_head": "expression",
+        "family_args": "expression_array",
+        "I": "slot",
+        "ls": "level_array",
+        "np": "natural",
+        "ni": "natural",
+        "nc": "natural",
+        "recursive": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Stuck(w)=1",
+      "premises": [
+        {
+          "fact": "RecData(r, prefix_count, index_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major,m)",
+          "optional_equal": [
+            "major",
+            "m"
+          ]
+        },
+        {
+          "fact": "Stuck(m)=1",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(major,major_type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major_type,family)",
+          "optional_equal": [
+            "major_type",
+            "family"
+          ]
+        },
+        {
+          "fact": "IndData(I)=(np,ni,nc,recursive)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-proj",
       "fields": {
         "e": "expression",
@@ -3878,6 +4016,102 @@
         },
         {
           "fact": "ConstType(c)=(n,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-delta-nat-left",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "c": "slot",
+        "t": "expression",
+        "v": "expression",
+        "f_prime": "expression",
+        "e_prime": "expression",
+        "w": "expression",
+        "n": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstValue(c)=v",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(a,w)",
+          "optional_equal": [
+            "a",
+            "w"
+          ]
+        },
+        {
+          "fact": "Stuck(w)=n",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-delta-nat-right",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "c": "slot",
+        "t": "expression",
+        "v": "expression",
+        "f_prime": "expression",
+        "e_prime": "expression",
+        "w": "expression",
+        "n": "natural",
+        "A": "expression",
+        "a_whnf": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstValue(c)=v",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(a,a_whnf)",
+          "optional_equal": [
+            "a",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(A,a_whnf)",
+          "optional_equal": [
+            "A",
+            "a_whnf"
+          ]
+        },
+        {
+          "fact": "Red(b,w)",
+          "optional_equal": [
+            "b",
+            "w"
+          ]
+        },
+        {
+          "fact": "Stuck(w)=n",
           "optional_equal": null
         }
       ]

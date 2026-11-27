@@ -451,7 +451,7 @@ impl<'a> Materializer<'a> {
         let unfolded = r
             .rules()
             .iter()
-            .filter(|row| row.instance.rule == "red-delta")
+            .filter(|row| row.instance.rule.starts_with("red-delta"))
             .filter_map(|row| match row.instance.fields.get("c") {
                 Some(Field::Integer(name)) => Some(*name),
                 _ => None,

@@ -4,6 +4,7 @@ mod bounded_maximum;
 mod groups;
 mod judgment_boundary;
 mod mutation_sweep;
+mod nat_guards;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;

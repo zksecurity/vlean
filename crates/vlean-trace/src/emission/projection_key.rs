@@ -94,6 +94,8 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         | "red-beta"
         | "red-zeta"
         | "red-delta"
+        | "red-delta-nat-left"
+        | "red-delta-nat-right"
         | "red-iota"
         | "red-iota-k"
         | "red-iota-eta"
@@ -114,6 +116,8 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "nat-shift-left" => ("NatShift", &["a", "v", "q", "s", "0", "i+1"]),
         "nat-shift-right" => ("NatShift", &["a", "v", "q", "s", "1", "i+1"]),
         "red-trans" => ("Red", &["e", "e2"]),
+        "stuck-fvar" | "stuck-const" | "stuck-proj" | "stuck-rec" => ("Stuck", &["w", "1"]),
+        "stuck-succ" => ("Stuck", &["w", "0"]),
         "defeq-symm" | "defeq-red" | "defeq-app" | "defeq-lam" | "defeq-pi" | "defeq-sort"
         | "defeq-const" | "defeq-irrel" | "defeq-proj" | "defeq-struct" | "defeq-unit"
         | "defeq-string" => ("DefEq", &["a", "b"]),

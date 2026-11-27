@@ -179,6 +179,8 @@ pub(crate) enum Bus {
     NestedNameChild,
     NestedSelectedSpec,
     NestedSelectedBlock,
+    NatOp,
+    Stuck,
 }
 
 impl Bus {

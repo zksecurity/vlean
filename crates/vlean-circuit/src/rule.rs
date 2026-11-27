@@ -7,6 +7,7 @@ use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
 mod family;
+mod guard;
 mod inductive;
 mod natural;
 mod nested;
@@ -813,6 +814,7 @@ impl Rule<'_> {
                 }
                 self.conclusion(Bus::LevelEqArray, [us, vs]);
             }
+            "stuck" => self.stuck(form),
             "leq" => self.inequality(form),
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
@@ -1146,12 +1148,15 @@ impl Rule<'_> {
             }
             "delta" => {
                 let (slot, us, n) = self.const_args();
+                // Pinned primitives unfold only through `red-delta-nat-*`.
+                self.need(Bus::NatOp, [slot.clone(), c(0)]);
                 let value = self.premise(0, Bus::ConstValue, [slot.clone(), self.n("v")]);
                 let ty = self.premise(1, Bus::ConstType, [slot, n, self.n("t")]);
                 self.eq(value, ty);
                 self.need(Bus::LInst, [self.n("v"), us, self.n("e_prime")]);
                 self.n("e_prime")
             }
+            "delta-nat-left" | "delta-nat-right" => self.delta_nat(form == "delta-nat-right"),
             "quot-lift" | "quot-ind" => self.quotient_reduction(form == "quot-lift"),
             "iota" | "iota-k" | "iota-eta" | "iota-string" => self.iota(form),
             "proj" | "proj-string" => self.projection_reduction(form == "proj-string"),

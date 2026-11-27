@@ -1099,13 +1099,15 @@ rule in the basic typing group has an `Infer` premise; `check-proj` consumes Inf
 red-beta       e = app f a     f = lam A b     Inst(b, [a], 0) = e'            ==>  Red(e, e') @r
 red-zeta       e = let A v b   Inst(b, [v], 0) = e'                            ==>  Red(e, e') @r
 red-delta      e = const(c, us)   ConstValue(c) = v @q   ConstType(c) = (n, _) @q   q < r
-               len(us) = n     LInst(v, us) = e'                               ==>  Red(e, e') @r
+               len(us) = n     LInst(v, us) = e'    NatOp(c, 0)                ==>  Red(e, e') @r
 red-app        e = app f a     Red(f, f') @<r     e' = app f' a                ==>  Red(e, e') @r
 red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               ==>  Red(e, e2) @r
 ```
 
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
-(decision 6, section 5.5).
+(decision 6, section 5.5). `NatOp(c, 0)` excludes the pinned primitives that the kernel
+evaluates (section 7.4). They unfold only through `red-delta-nat-*`, applied to two arguments,
+so `red-app` cannot lift an unfolding of the bare constant to an application.
 
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
@@ -1485,6 +1487,86 @@ red-proj       e = proj(c, i, x)    Red(x, major) @<r (optional) [0]
 This is the kernel's `reduce_proj`: once the target reduces to a constructor application, the
 projection is the argument at the parameter count plus the field index. `CtorOf` binds the
 constructor to the projection's owner, and `CtorData` fixes its parameter and field counts.
+
+### 7.4 Evaluation guards
+
+The pinned kernel's `reduce_nat` acts on a *primitive application*: one of the fourteen pinned
+binary primitives of section 7.1 applied to exactly two arguments, or `Nat.succ` applied to one,
+with an empty universe list. It puts each argument in weak head normal form with `whnf`, the
+first one first, and evaluates when both are literals or `Nat.zero`. It refuses the declaration
+when a guard fires: a `Nat.pow` exponent or nonzero `Nat.shiftLeft` amount beyond 32 bits, the
+power or shift size estimate, or a successor, sum, difference or product result beyond the
+numeral limit. `whnf` calls `reduce_nat` on every `whnf_core` result before it unfolds a
+definition, and `lazy_delta_reduction` calls it on both compared terms before every delta step
+when neither has free variables (or in eager mode).
+
+`NatOp(c, k)` is an unranked fact of the slot store. `k` is the class of the slot's
+authenticated address: 1 to 14 for the binary primitives in the order of
+`vlean_hash::reserved::nat_primitive_addresses`, 15 for `Nat.succ`, and 0 for every other
+slot. The store compares the first limb with each pinned address (the first limbs are
+distinct), selects at most one, and compares the full digest. Each slot has exactly one class.
+
+```
+red-delta-nat-left
+               e = app f b    f = app op a    op = const(c, lnil)    NatOp(c, k)    1 ≤ k ≤ 14
+               ConstValue(c) = v @q    ConstType(c) = (0, t) @q    q < r
+               e' = app f' b    f' = app v a
+               Red(a, w) @<r (optional) [2]    Stuck(w, n) @<r [3]               ==>  Red(e, e') @r
+red-delta-nat-right
+               as red-delta-nat-left, with the first argument a literal operand instead:
+               Red(a, a_whnf) @<r (optional) [2]    Red(A, a_whnf) @<r (optional) [3]
+               A a canonical literal    Red(b, w) @<r (optional) [4]    Stuck(w, n) @<r [5]
+                                                                                ==>  Red(e, e') @r
+
+stuck-fvar     Spine(w) = (head, args)    head = fvar(_, _)                    ==>  Stuck(w, 1) @r
+stuck-const    Spine(w) = (head, args)    head = const(c, us)    kind(c) ∈ {axiom, opaque}
+                                                                                ==>  Stuck(w, 1) @r
+stuck-proj     Spine(w) = (head, args)    head = proj(c, i, x)
+               Red(x, m) @<r (optional) [0]    Stuck(m, 1) @<r [1]               ==>  Stuck(w, 1) @r
+stuck-rec      Spine(w) = (head, args)    head = const(r, us)    kind(r) = recursor
+               RecData(r) = (len(prefix), len(indices)) @<r [0]
+               Concat(prefix, indices) = before    through = snoc(before, major)    Concat(through, tail) = args
+               Red(major, m) @<r (optional) [1]    Stuck(m, 1) @<r [2]
+               Infer(major, T) @<r [3]    Red(T, F) @<r (optional) [4]
+               Spine(F) = (const(I, ls), _)    kind(I) = inductive
+               IndData(I) = (np, ni, nc, rec) @<r [5]    nc ≥ 2                  ==>  Stuck(w, 1) @r
+stuck-succ     w = app head v    head = const(c, lnil)    NatOp(c, 15)
+               Red(v, m) @<r (optional) [0]    Stuck(m, n') @<r [1]              ==>  Stuck(w, 0) @r
+```
+
+Every `Stuck` subject has no loose bound variables.
+
+`Stuck(w, n)` says that the kernel's `whnf(w)` is `w` and that `w` is neither a literal nor
+`Nat.zero`. `n = 1` says moreover that `w` is not a constructor application. Each rule is the
+case of `whnf` (`type_checker.cpp`, `whnf`, `whnf_core`, `reduce_nat`, `unfold_definition`) that
+returns its argument:
+
+- A free-variable head: K has no let-bound free variables, so `whnf_core` leaves the spine,
+  `reduce_nat` sees no constant head and `unfold_definition` finds none.
+- An axiom or opaque head: neither is a recursor or quotient, so `whnf_core` leaves the spine;
+  the kernel's `is_delta` uses `has_value()`, which holds for definitions and theorems only.
+  The pinned primitives are definitions, so `reduce_nat` does not apply. A theorem head is
+  excluded because the kernel unfolds theorems and K never does.
+- A projection head: `whnf_core` puts the subject in `whnf` (`reduce_proj` with
+  `cheap_proj = false`) and projects only from a string literal or a constructor application.
+  `Stuck(m, 1)` excludes both.
+- A recursor head: `inductive_reduce_rec` puts the major premise in `whnf` and finds a rule only
+  for a constructor application, after expanding a literal. The K rule and structure eta can
+  replace a major premise that is not a constructor application, but both need an inductive
+  with one constructor. `nc ≥ 2` excludes them. The major's inferred type has the recursor's
+  major inductive as its head when the recursor application is well typed.
+- `Nat.succ v`: `reduce_nat` puts `v` in `whnf`, which is not a literal or `Nat.zero` by the
+  premise, and returns no result; a constructor does not unfold.
+
+For a premise `Red(a, w)` with `Stuck(w, n)`, the kernel's `whnf(a)` is not a literal: K's
+reduction steps are kernel head steps, so `whnf(a)` and `w` have a common reduct, and every
+reduct of `w` keeps its stuck head (or, for `Nat.succ`, its stuck argument). `red-delta-nat-left`
+is therefore the kernel's `unfold_definition` after `reduce_nat` found a first argument that is
+not a literal, and `red-delta-nat-right` after it found a literal first argument and a second
+argument that is not one. The first argument is checked first because `reduce_nat` computes its
+`whnf` before it looks at the second, and that computation could itself be refused. The
+conclusion is the unfolding equation of the pinned definition, so soundness is that of
+`red-delta`.
 
 ## 8. Definitional equality
 
@@ -3236,10 +3318,17 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-shift-left` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,0,i+1)` | — |
 | `nat-shift-right` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,1,i+1)` | — |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t, a_whnf, b_whnf`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,a_whnf)` ? (`a=a_whnf`); 1: `Red(b,b_whnf)` ? (`b=b_whnf`); 2: `ConstType(c)=(0,t)`; 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(B,b_whnf)` ? (`B=b_whnf`) |
+| `stuck-fvar` | E: `head, w`; EA: `args` | `Stuck(w)=1` @r | — |
+| `stuck-const` | E: `head, w`; EA: `args`; LA: `us`; C: `c` | `Stuck(w)=1` @r | — |
+| `stuck-succ` | E: `head, m, v, w`; C: `c`; N: `m_neutral` | `Stuck(w)=0` @r | 0: `Red(v,m)` ? (`v=m`); 1: `Stuck(m)=m_neutral` |
+| `stuck-proj` | E: `head, m, w, x`; EA: `args`; C: `c`; N: `i` | `Stuck(w)=1` @r | 0: `Red(x,m)` ? (`x=m`); 1: `Stuck(m)=1` |
+| `stuck-rec` | E: `head, m, major, w, family, family_head, major_type`; EA: `args, before_major, indices, prefix, tail, through_major, family_args`; LA: `us, ls`; C: `r, I`; N: `nc, ni, np, recursive` | `Stuck(w)=1` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,m)` ? (`major=m`); 2: `Stuck(m)=1`; 3: `Infer(major,major_type)`; 4: `Red(major_type,family)` ? (`major_type=family`); 5: `IndData(I)=(np,ni,nc,recursive)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-delta` | E: `e, v, t, e_prime`; C: `c`; LA: `us`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(n,t)` |
+| `red-delta-nat-left` | E: `a, b, e, e_prime, f, f_prime, op, t, v, w`; C: `c`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(0,t)`; 2: `Red(a,w)` ? (`a=w`); 3: `Stuck(w)=n` |
+| `red-delta-nat-right` | E: `A, a, a_whnf, b, e, e_prime, f, f_prime, op, t, v, w`; C: `c`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(0,t)`; 2: `Red(a,a_whnf)` ? (`a=a_whnf`); 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(b,w)` ? (`b=w`); 5: `Stuck(w)=n` |
 | `red-iota` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`) |
 | `red-iota-k` | E: `ctor_head, e, e_prime, family, family_head, field_app, head, major, major_reduced, major_type, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, family_args, family_indices, fields, indices, prefix, tail, through_major`; C: `family_slot, k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `RecK(r, parameter_count)`; 2: `Infer(major,major_type)`; 3: `Red(major_type,family)` ? (`major_type=family`); 4: `DefEq(major,major_reduced)` ? (`major=major_reduced`) |
 | `red-iota-eta` | E: `ctor_head, e, e_prime, eta_target, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,eta_target)` ? (`major=eta_target`); 2: `EtaMajor(eta_target,major_reduced)` |
