@@ -531,6 +531,7 @@ mod tests {
                     | "nested-spec-member"
                     | "nested-spec-root"
                     | "adm-nested-block"
+                    | "nested-stage"
                     | "nested-publish-type"
                     | "nested-publish-aux"
                     | "nested-publish-ctor"

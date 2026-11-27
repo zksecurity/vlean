@@ -108,7 +108,10 @@ impl RecordedRule {
                 || r.starts_with("nested-publish-")
                 || r == "adm-nested-block" =>
             {
-                matches!(name, "levels" | "templates" | "ctor_recipes" | "recipe")
+                matches!(
+                    name,
+                    "levels" | "templates" | "ctor_recipes" | "recipe" | "ctor_S"
+                )
             }
             r if r.starts_with("linsta-") || r.starts_with("linstas-") => {
                 matches!(name, "vs" | "p" | "u")

@@ -243,6 +243,23 @@ impl Rule<'_> {
         self.eq(len, c(0));
     }
 
+    pub(in crate::rule) fn nested_stage(&mut self) {
+        let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
+        let member = slot(&mut self.s, &self.g, id.clone());
+        self.eq(member.rank, last.clone());
+        self.lt(first.clone(), self.rank.clone());
+        self.lt(self.rank.clone(), last.clone());
+        self.need(Bus::NestedStageSlot, [block, id.clone(), first, last]);
+        self.conclusion(Bus::ConstType, [id, member.u, member.ty]);
+    }
+
+    fn nested_stage_slot(&mut self, id: E) {
+        self.give(
+            Bus::NestedStageSlot,
+            [self.n("block"), id, self.n("first"), self.rank.clone()],
+        );
+    }
+
     pub(in crate::rule) fn nested_publish(&mut self, form: &str) {
         let (context, root) = self.nested_seal_context();
         let maps = self.nested_seal_maps();
@@ -314,6 +331,12 @@ impl Rule<'_> {
                 );
                 self.need(Bus::SlotPrivate, [rec_id.clone(), c(0)]);
                 let rec = slot(&mut self.s, &self.g, rec_id.clone());
+                self.premise(
+                    if original { 2 } else { 1 },
+                    Bus::Check,
+                    [rec.ty.clone(), self.n("S")],
+                );
+                self.nested_stage_slot(rec_id.clone());
                 let rec_ty: D = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
                 let seed = self.s.tagged(
                     &self.g,
@@ -420,6 +443,7 @@ impl Rule<'_> {
                     self.le(original_types, i.clone());
                     self.s.record(Bus::Address, ctor_id.clone(), &self.g)
                 };
+                self.premise(1, Bus::Check, [rhs.clone(), self.n("S")]);
                 self.need(Bus::ExprPrivate, [rhs.clone(), c(0)]);
                 let rhs_digest = self.s.record(Bus::ExprHash, rhs.clone(), &self.g);
                 let rule = self.s.tagged(
@@ -458,6 +482,8 @@ impl Rule<'_> {
                     let ctor = slot(&mut self.s, &self.g, ctor_id.clone());
                     self.eq(ctor.kind.clone(), c(CTOR));
                     self.eq(ctor.u.clone(), u.clone());
+                    self.premise(2, Bus::Check, [ctor.ty.clone(), self.n("ctor_S")]);
+                    self.nested_stage_slot(ctor_id.clone());
                     self.need(Bus::ScopeClear, [ctor.ty.clone(), hidden]);
                     let ty = self.s.record(Bus::ExprHash, ctor.ty.clone(), &self.g);
                     let info = self.s.tagged(

@@ -6155,6 +6155,18 @@
       ]
     },
     {
+      "rule": "nested-stage",
+      "fields": {
+        "block": "expression_array",
+        "c": "slot",
+        "first": "natural",
+        "last": "natural"
+      },
+      "ranked": true,
+      "conclusion": "ConstType(c,u,t)",
+      "premises": []
+    },
+    {
       "rule": "adm-nested-block",
       "fields": {
         "block": "expression_array",
@@ -6206,6 +6218,7 @@
     {
       "rule": "nested-publish-type",
       "fields": {
+        "S": "expression",
         "block": "expression_array",
         "shadows": "expression_array",
         "templates": "expression_array",
@@ -6255,12 +6268,16 @@
         {
           "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)",
           "optional_equal": null
+        },
+        {
+          "fact": "Check(rec_type,S)"
         }
       ]
     },
     {
       "rule": "nested-publish-aux",
       "fields": {
+        "S": "expression",
         "block": "expression_array",
         "shadows": "expression_array",
         "templates": "expression_array",
@@ -6305,12 +6322,17 @@
         {
           "fact": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",
           "optional_equal": null
+        },
+        {
+          "fact": "Check(rec_type,S)"
         }
       ]
     },
     {
       "rule": "nested-publish-ctor",
       "fields": {
+        "S": "expression",
+        "ctor_S": "expression",
         "block": "expression_array",
         "shadows": "expression_array",
         "templates": "expression_array",
@@ -6354,12 +6376,19 @@
         {
           "fact": "NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)",
           "optional_equal": null
+        },
+        {
+          "fact": "Check(rhs,S)"
+        },
+        {
+          "fact": "Check(ctor_type,ctor_S)"
         }
       ]
     },
     {
       "rule": "nested-publish-rule",
       "fields": {
+        "S": "expression",
         "block": "expression_array",
         "shadows": "expression_array",
         "templates": "expression_array",
@@ -6402,6 +6431,9 @@
         {
           "fact": "NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)",
           "optional_equal": null
+        },
+        {
+          "fact": "Check(rhs,S)"
         }
       ]
     },

@@ -180,6 +180,10 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         blocks.push((rank, index, row));
                     }
                     "adm-nested-block" => facts.mark_completion(row, rank)?,
+                    "nested-publish-type" | "nested-publish-aux" | "nested-publish-ctor" => {
+                        facts.register_nested_stage_slot(row, rank);
+                    }
+
                     "nested-spec-member" | "nested-spec-root" | "nested-map-seal" => {
                         let n = |key| number(&row.fields, key);
                         let seeds: &mut ranked::Seeds = nested.entry(n("block")).or_default();

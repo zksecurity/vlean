@@ -182,6 +182,7 @@ pub(crate) enum Bus {
     SlotPrivate,
     ExprPrivate,
     PrivateRecItem,
+    NestedStageSlot,
 }
 
 impl Bus {

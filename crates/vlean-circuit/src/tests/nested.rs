@@ -340,6 +340,85 @@ fn slot_named(cert: &Certificate, name: &str) -> usize {
 }
 
 #[test]
+fn nested_translation_requires_a_private_family() {
+    use crate::air::Bus;
+    use vlean_cert::SlotRole;
+
+    let mut cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let mut changed = 0;
+    for row in &mut cert.slots.rows {
+        if let SlotRole::Private { rank } = row.node.role {
+            row.node.role = SlotRole::Admitted { rank };
+            changed += 1;
+        }
+    }
+    assert!(changed > 0);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("nested-map-seal") && error.contains("FamilySeal"),
+        "{error}"
+    );
+    m.reject(
+        &m.traces(&cert),
+        Expect::Bus(Bus::FamilySeal),
+        "ordinary family offered as the nested translation",
+    );
+}
+
+#[test]
+fn a_private_nested_member_cannot_be_exported() {
+    use vlean_cert::{SlotKind, SlotRole};
+
+    let mut cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    let rec = cert
+        .slots
+        .rows
+        .iter()
+        .find(|row| {
+            row.node.kind == SlotKind::Recursor && matches!(row.node.role, SlotRole::Private { .. })
+        })
+        .unwrap()
+        .seq;
+    cert.exports.push(rec);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("export row names a non-admitted slot"),
+        "{error}"
+    );
+    m.reject(
+        &m.traces(&cert),
+        Expect::Air("slot-store"),
+        "private recursor selected for export",
+    );
+}
+
+#[test]
+fn nested_publication_requires_restored_term_checks() {
+    use crate::air::Bus;
+
+    let rose = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    m.honest(&rose);
+    for (rule, field) in [
+        ("nested-publish-type", "premise_2_rank"),
+        ("nested-publish-aux", "premise_1_rank"),
+        ("nested-publish-ctor", "premise_1_rank"),
+        ("nested-publish-ctor", "premise_2_rank"),
+        ("nested-publish-rule", "premise_1_rank"),
+    ] {
+        let mut cert = rose.clone();
+        let i = indices(&cert, rule)[0];
+        set_field(&mut cert.rules[i], field, 0);
+        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(error.contains(rule) && error.contains("Check"), "{error}");
+        m.reject(&m.traces(&cert), Expect::Bus(Bus::Check), field);
+    }
+}
+
+#[test]
 fn nested_site_must_follow_its_admitted_container() {
     let mut cert = emit(NESTED, &["NestedVector", "RankedRose"]);
     let m = Mutations::new();

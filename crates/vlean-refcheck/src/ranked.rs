@@ -93,6 +93,7 @@ pub(crate) struct Facts {
     /// Balance of the same-rank nested publication chain links (`nested::Link`).
     links: FxHashMap<nested::Link, i64>,
     nested_names: FxHashMap<(Id, vlean_cert::Digest), Id>,
+    nested_stage_slots: FxHashSet<(Id, Id, u64, u64)>,
 }
 
 impl Facts {
@@ -124,6 +125,17 @@ impl Facts {
             )),
             None => Err(Error("missing completion for inductive member".into())),
         }
+    }
+
+    pub fn register_nested_stage_slot(&mut self, row: &RuleInstance, rank: u64) {
+        let n = |key| number(&row.fields, key);
+        let id = if row.rule == "nested-publish-ctor" {
+            n("k")
+        } else {
+            n("r")
+        };
+        self.nested_stage_slots
+            .insert((n("block"), id, n("first"), rank));
     }
 
     pub fn register_family_member(&mut self, row: &RuleInstance, rank: u64) -> Result<()> {
@@ -409,6 +421,8 @@ impl Facts {
                 self.constructor(ctor, 0, fields, rank);
             }
             return Ok(());
+        } else if name == "nested-stage" {
+            replay.nested_stage()?
         } else if name == "adm-nested-block" {
             let publication = replay.nested_seal()?;
             return self.finish_publication(publication, rank, stores, hashes);

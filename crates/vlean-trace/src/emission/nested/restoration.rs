@@ -19,6 +19,11 @@ struct PublishedRule {
     checked: u64,
 }
 
+struct Checks {
+    constructors: HashMap<N, (E, u64)>,
+    recursor_terms: HashMap<E, (E, u64)>,
+}
+
 struct Names {
     aliases: Vec<E>,
     public: Vec<E>,
@@ -291,11 +296,56 @@ impl Nested<'_, '_> {
             )?;
             prefix = array;
         }
+        // Stage only the public constant types so the restored recursor bodies can refer
+        // to one another. Each stage must be discharged by a publication at the seal.
+        let mut floor = first;
+        let mut member_stages = Vec::new();
+        for (members, kind) in [
+            (ctors, SlotKind::Constructor),
+            (&self.copy.public_recs[..], SlotKind::Recursor),
+        ] {
+            for member in members {
+                member_stages.push(self.r.rules.len());
+                floor = self.emit(
+                    "nested-stage",
+                    &[("c", member.name as u64), ("first", first), ("last", 0)],
+                    &[],
+                    &[],
+                    floor,
+                )?;
+                self.r.publish_admission(
+                    member,
+                    kind.clone(),
+                    None,
+                    member.name as u64,
+                    floor,
+                    false,
+                );
+                self.tc.env.add(member.clone());
+            }
+        }
+        let mut checks = Checks {
+            constructors: HashMap::new(),
+            recursor_terms: HashMap::new(),
+        };
+        for member in ctors {
+            self.r.set_scope(member.lparams.clone());
+            let check = self.r.infer(&mut self.tc, member.ty, false)?;
+            floor = floor.max(check.1);
+            checks.constructors.insert(member.name, check);
+        }
         self.r.set_scope(rec_scope);
-        let floor = publications
-            .iter()
-            .flat_map(|p| std::iter::once(p.checked).chain(p.rules.iter().map(|r| r.checked)))
-            .fold(first, u64::max);
+        for p in &publications {
+            floor = floor.max(p.checked);
+            for term in std::iter::once(p.ty).chain(p.rules.iter().map(|rule| rule.rhs)) {
+                let check = self.r.infer(&mut self.tc, term, false)?;
+                floor = floor.max(check.1);
+                checks.recursor_terms.insert(term, check);
+            }
+            for rule in &p.rules {
+                floor = floor.max(rule.checked);
+            }
+        }
         let last = self.emit(
             "adm-nested-block",
             &[("first", first), ("ax", types[0].name as u64)],
@@ -303,8 +353,8 @@ impl Nested<'_, '_> {
             &[(0, mapped), (1, root_rank), (2, recipes)],
             floor,
         )?;
-        self.publish(types, &publications, first, root, last)?;
-        for stage in stages {
+        self.publish(types, &publications, checks, first, root, last)?;
+        for stage in stages.into_iter().chain(member_stages) {
             self.r.rules[stage]
                 .instance
                 .fields
@@ -340,6 +390,7 @@ impl Nested<'_, '_> {
         &mut self,
         types: &[ConstInfo],
         publications: &[Publication],
+        checks: Checks,
         first: u64,
         root: vlean_cert::Digest,
         last: u64,
@@ -397,8 +448,13 @@ impl Nested<'_, '_> {
                     ("nfields", rule.nfields),
                     ("rhs", rule.rhs as u64),
                 ];
+                let (ty, checked) = checks.recursor_terms[&rule.rhs];
+                fields.push(("S", ty as u64));
+                let mut premises = vec![(0, rule.checked), (1, checked)];
                 if original {
-                    fields.push(("entry", rule.entry as u64));
+                    let (ty, checked) = checks.constructors[&rule.ctor];
+                    fields.extend([("entry", rule.entry as u64), ("ctor_S", ty as u64)]);
+                    premises.push((2, checked));
                 }
                 self.emit(
                     if original {
@@ -408,7 +464,7 @@ impl Nested<'_, '_> {
                     },
                     &fields,
                     &[("root", root), ("previous", hash::to_u32s(&chain))],
-                    &[(0, rule.checked)],
+                    &premises,
                     last - 1,
                 )?;
                 chain = hash::compress(&chain, &digest);
@@ -423,6 +479,8 @@ impl Nested<'_, '_> {
                 premises.push((1, rank));
                 spec = hash::compress(&spec, &hash::from_u32s(ctor_spec));
             }
+            let (ty, checked) = checks.recursor_terms[&p.ty];
+            premises.push((if original { 2 } else { 1 }, checked));
             self.emit(
                 if original {
                     "nested-publish-type"
@@ -440,6 +498,7 @@ impl Nested<'_, '_> {
                     ("r", p.rec as u64),
                     ("ni", p.ni),
                     ("nctors", nctors),
+                    ("S", ty as u64),
                 ],
                 &digests,
                 &premises,

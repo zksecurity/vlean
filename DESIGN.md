@@ -1191,7 +1191,12 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
 Mutual blocks fit this scheme directly. Nested inductives are handled as the kernel does: the
 prover supplies the auxiliary mutual block and the map between nested applications and auxiliary
 types, and the circuit checks the translation in both directions with a term-replacement relation.
-The auxiliary block is admitted as an ordinary private family. A specification fold hashes the
+The auxiliary block is admitted with private slots. Its family seal binds their visibility;
+private slots cannot cross the boundary or occur in public types, values or computation rules.
+Container copies and unexpanded constructor types must also be free of private slots.
+Public constructor and recursor types are staged within the nested admission interval so the
+publication rows can require a fresh check of the restored constructor types, recursor types
+and computation rules. A specification fold hashes the
 original types and constructors into the block address and collects the block's axiom set. A
 constant-width seal (`adm-nested-block`) then starts two same-rank publication chains with
 fixed-multiplicity links: one step per public recursor (publishing the original type with its
@@ -2977,7 +2982,7 @@ include the block root. The member address opening (`hash(ADDR_MEMBER [role, i, 
 these uses. Each nested expansion allocates a fresh private namespace. The
 emitter retains the namespaces until the batch is materialized and restores
 the frozen boundary, temporary constants, names and scratch store on success
-or error. K's export selection permits private admissions. Section 7.8 gives
+or error. K's export selection can omit ordinary public members. Section 7.8 gives
 the planner's whole-public-unit policy: the reference checker accepts a
 certificate that exports only part of a public block. Plan validation requires every
 missing public member, in admission order. An ordinary family whose constructor mentions a previously

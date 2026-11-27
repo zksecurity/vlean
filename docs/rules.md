@@ -2698,9 +2698,11 @@ use that name when the block publishes no auxiliary recursor at index `k`.
 judgment and constant premise is at a smaller rank (`FamilyType` at `first`, the restoration
 facts, `NestedMaps` below `first`, and the private family's facts at `private_rank < first`).
 The only same-rank premises are the fixed-multiplicity links. The interval `[first, q]` is
-reserved for the block (`AdmissionSpan`), so between the provisional type facts at `first` and
-the seal nothing but this block's typing of the recipes becomes available, and the provisional
-type facts need the completion `BlockDone` of this seal.
+reserved for the block (`AdmissionSpan`). The provisional inductive type facts at `first`
+need the completion `BlockDone` of this seal. The `nested-stage` rule provides provisional
+constructor and recursor types at a rank strictly within the interval. It requires a matching
+`NestedStageSlot` from the eventual publication of that slot. Publication checks the restored
+constructor and recursor types and rule right-hand sides with strict-rank `Check` premises.
 
 **Completion kinds.** `BlockDone(block, first, last, kind)` records whether `adm-family-block`
 (`family`) or `adm-nested-block` (`nested`) completed the interval. `adm-family-type` accepts

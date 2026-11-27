@@ -783,6 +783,7 @@ impl Rule<'_> {
             "nested" if form.starts_with("visit-") => self.nested_visit(&form[6..]),
             "nested" if form.starts_with("scan-") => self.nested_scan(&form[5..]),
             "nested" if form.starts_with("restore-") => self.nested_restore(&form[8..]),
+            "nested" if form == "stage" => self.nested_stage(),
             "nested" if form == "map-seal" => self.nested_map(),
             "nested" if form.starts_with("spec-") => self.nested_spec(&form[5..]),
             "nested" if form.starts_with("publish-") => self.nested_publish(&form[8..]),

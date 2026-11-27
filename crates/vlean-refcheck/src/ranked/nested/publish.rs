@@ -326,6 +326,22 @@ impl Replay<'_, '_> {
         })
     }
 
+    pub(in crate::ranked) fn nested_stage(&self) -> Result<Fact> {
+        let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
+        let slot = self.stores.slots.get(id)?;
+        require(
+            first < self.rank
+                && self.rank < last
+                && slot.role == (SlotRole::Admitted { rank: last })
+                && self
+                    .facts
+                    .nested_stage_slots
+                    .contains(&(block, id, first, last)),
+            "staged nested slot has no matching publication",
+        )?;
+        Ok(Fact::ConstType(id, slot.u, slot.ty))
+    }
+
     pub(in crate::ranked) fn nested_publish(
         &self,
         form: &str,
@@ -401,6 +417,7 @@ impl Replay<'_, '_> {
                     hash::to_u32s(&next_spec),
                 ));
                 let rec = self.stores.slots.get(r)?;
+                self.premise(if original { 2 } else { 1 }, Fact::Check(rec.ty, n("S")))?;
                 let rec_ty = hashes.expr(self.stores, rec.ty)?;
                 let header = hash::header(
                     hash::tag::INFO_REC,
@@ -481,6 +498,7 @@ impl Replay<'_, '_> {
                         [i, r, j, k, nfields, rhs],
                     ),
                 )?;
+                self.premise(1, Fact::Check(rhs, n("S")))?;
                 let address = if form == "ctor" {
                     require(
                         i < original_types,
@@ -488,6 +506,7 @@ impl Replay<'_, '_> {
                     )?;
                     self.nested_entry(public_ctors, offset + j, n("entry"), k)?;
                     let ctor = self.stores.slots.get(k)?;
+                    self.premise(2, Fact::Check(ctor.ty, n("ctor_S")))?;
                     require(
                         ctor.kind == SlotKind::Constructor && ctor.u == u,
                         "invalid public nested constructor slot",
