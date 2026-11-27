@@ -413,7 +413,10 @@ occurrence. The `public-slot-names` AIR consumes those occurrences in a valid
 prefix with strictly increasing canonical name digests, compared over all
 eight limbs. This covers admitted and imported public slots in the same proof,
 including restored auxiliary recursors. The private members of nested
-auxiliary families have no declaration in the kernel environment.
+auxiliary families have no declaration in the kernel environment. Each
+private family seal contributes one `PrivateFamilyUse(block, rank)` occurrence.
+The completed nested admission consumes it using the shadow block and family
+rank authenticated by `NestedMaps`.
 Annotation recognition reads the slot address authenticated by admission or its
 import core. The nested specification and scan read local public or shadow members at
 positive admission ranks. The group rule can also match an imported target

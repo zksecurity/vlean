@@ -344,7 +344,7 @@ impl Facts {
                 require(
                     self.private_families.insert((block, rank)),
                     "duplicate private family",
-                );
+                )?;
             }
             Fact::FamilySeal([
                 block,
