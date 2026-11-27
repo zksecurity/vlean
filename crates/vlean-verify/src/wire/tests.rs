@@ -175,7 +175,11 @@ fn axiom_order_reports_offending_pair() -> Result<()> {
     let a = EXAMPLE[1].parse::<Hex>()?.digest();
     let b = EXAMPLE[2].parse::<Hex>()?.digest();
     let info = EXAMPLE[3].parse::<Hex>()?.digest();
-    rows[1]["axioms"] = json!([EXAMPLE[1], EXAMPLE[2]]);
+    let mut sorted = [EXAMPLE[1], EXAMPLE[2]];
+    if h::cmp_digest(&a, &b).is_gt() {
+        sorted.reverse();
+    }
+    rows[1]["axioms"] = json!(sorted);
     rows[0]["after"] = json!(Hex::from(h::leaf(&h::core(
         &b,
         &info,
