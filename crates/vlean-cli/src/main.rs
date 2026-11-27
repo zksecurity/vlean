@@ -733,6 +733,20 @@ mod tests {
         let mut out = Vec::new();
         write_human(&verdict, &mut out)?;
         assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{h}]\nProven root: {h}\nProven: {h} axioms=[] (trusted premise)\nResult: accepted (conditional on 1 trusted declarations)\n"));
+        let mut verdict = verdict;
+        verdict.initial.unresolved = Some(vec![wire::UnresolvedInitialEntry {
+            name: "unlisted".into(),
+            address: h,
+        }]);
+        let mut out = Vec::new();
+        write_human(&verdict, &mut out)?;
+        assert!(String::from_utf8(out)?.contains(&format!(
+            "Initial entries unresolved by export: 1\n  \"unlisted\" {h}"
+        )));
+        assert_eq!(
+            serde_json::to_value(&verdict)?["initial"]["unresolved"],
+            serde_json::json!([{"name":"unlisted","address":h}])
+        );
         Ok(())
     }
 }

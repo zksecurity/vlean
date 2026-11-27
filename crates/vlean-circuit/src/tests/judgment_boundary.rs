@@ -641,12 +641,15 @@ fn judgment_boundary_inventory_fingerprint() {
             && !name.starts_with("nested-selected-")
             && !name.starts_with("open-expression-")
             && !name.starts_with("judgment-")
+            && !name.starts_with("interface-")
             && !matches!(
                 name,
                 "imports"
                     | "exports"
                     | "export-leaf"
                     | "slot-store"
+                    | "public-slot-names"
+                    | vlean_cert::inductive::interfaces::CLAIM
                     | "group-admission"
                     | "group-nested-seal"
             )

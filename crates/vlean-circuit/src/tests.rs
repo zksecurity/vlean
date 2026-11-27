@@ -5,6 +5,7 @@ mod groups;
 mod inductive_interfaces;
 mod judgment_boundary;
 mod mutation_sweep;
+mod name_constraints;
 mod names_and_imports;
 mod natural_mutations;
 mod negative_nat_certificates;
