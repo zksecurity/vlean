@@ -2130,8 +2130,8 @@ family-fields-prop
 
 `FamilyFields` checks that every field domain is a type whose sort fits the result universe `l`,
 unless `l` normalizes to zero (the kernel's `check_constructors`: `is_geq(m_result_level,
-sort_level(s)) || normalizes_to_zero(m_result_level)`; `LvlLeq` is semantic, so it accepts every
-inequality `is_geq` accepts). `erasable` records the kernel's single-constructor elimination
+sort_level(s)) || normalizes_to_zero(m_result_level)`; `LvlLeq` is the kernel's `is_geq`,
+section 5). `erasable` records the kernel's single-constructor elimination
 criterion (`elim_only_at_universe_zero`): every field is a proof or occurs literally among the
 result indices.
 
