@@ -78,7 +78,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (236 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (235 AIRs, section 8.13) exceeds the AIR count assumption; the soundness level of the actual verifying key is checked instead (section 8.12). |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1165,10 +1165,11 @@ One rule group per kind:
 Admission follows the kernel's stages, each providing facts at increasing admission ranks so that
 later stages may use earlier ones and nothing may use itself.
 
-Each staged block reserves a disjoint closed interval of admission ranks. Existing admissions
+Each inductive block reserves a disjoint closed interval of admission ranks. Other admissions
 occupy point intervals. The exact ordered type-slot array identifies the block within its
-interval. Only provisional type facts may become available inside the interval. A provisional
-fact must require a completed block with the same owner and endpoints. This prevents a definition
+interval (a direct block uses its constructor array, a constructor-free one the empty array).
+Only provisional type facts may become available inside the interval. A provisional fact must
+require a completed block with the same owner and endpoints. This prevents a definition
 or another block from becoming visible between type publication and constructor validation.
 Otherwise an intervening definition could hide an occurrence of the block from a syntactic
 positivity check. Judgment premises still use the ordinary strict rank ordering.
@@ -1186,7 +1187,9 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
 4. **Recursors.** Motives, minor premises, the recursor type, and one reduction rule per
    constructor are built from the constructor telescopes with the `OpenTele`, `Spine`,
    `ClosePi`, and `CloseLam` relations.
-   The member's interface info is the digest of the result.
+   The member's interface info is the digest of the result. As in the kernel's `check_recursors`,
+   each recursor type must check and each computation rule must preserve types, against
+   provisional constant types of all members, before the block is published.
 
 Mutual blocks fit this scheme directly. Nested inductives are handled as the kernel does: the
 prover supplies the auxiliary mutual block and the map between nested applications and auxiliary
@@ -1349,7 +1352,7 @@ Budgets per kernel proof under the app preset:
   interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
   reached. **Interactions per row are the quantity to minimise.**
 
-K registers 236 AIRs, 20 below the recursion verifier's 256-child-AIR limit (section 8.13), and
+K registers 235 AIRs, 21 below the recursion verifier's 256-child-AIR limit (section 8.13), and
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
@@ -1951,7 +1954,7 @@ Known constraints:
   cached-trace and public-value layouts. Key generation must reproduce the recursive VK,
   including its pre-hash, when rebuilt over itself (section 10.7). A required AIR exposes the
   layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 236, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
+- A child may have at most 256 AIRs. K has 235, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.17).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3883,7 +3886,7 @@ others are drafting choices and can be revisited without that care.
 | 35 | Level order certificates | The kernel's comparison: normal forms (`normalize`) checked by order, membership and domination rows, and `is_geq` one rule per branch; parameters ordered by position (`docs/rules.md` section 5) | Draft |
 | 36 | Arrays | Snoc cells in a store (prefix sharing); entry lookup by a memoised walk from the end | User |
 | 38 | Nested inductive types | Supported, with the encoding of row 52. They cannot be dropped: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses | User |
-| 48 | Admission intervals | Reserve a disjoint rank interval for each staged inductive block. Its ordered type array identifies the interval. Provisional type facts require completion by the same block, and other admissions use point intervals (section 8.9) | Draft |
+| 48 | Admission intervals | Reserve a disjoint rank interval for each inductive block. Its ordered type array (the constructor array of a direct block) identifies the interval. Provisional type facts require completion by the same block, and other admissions use point intervals (section 8.9) | Draft |
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). With one AIR per rule K had 313 AIRs, above the recursion verifier's limit of 256 | User |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 in `rust-toolchain.toml` and the workspace `rust-version`; the dependency pins declare older minimum versions and build unchanged (Appendix D) | User |
 | 51 | Universe instantiation | One local rule per `mk_max`/`mk_imax` branch, with evidence that no earlier branch applies, so the result is the kernel's (`docs/rules.md` section 3.10) | Draft |

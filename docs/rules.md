@@ -1920,9 +1920,9 @@ adm-empty
     type(r) = pi motive result    motive = pi I (sort (param 0))    I = const(c, us)
     len(us) = u(c)    LevelParams(us, 1)
     result = pi I (app (bvar 1) (bvar 0))         (the same node I as the motive's domain)
-    Check(type(r), sort s) @<q
+    rec_S = sort _    Check(type(r), rec_S) @<q [0]
   publication, with root = hash(ADDR_BLOCK [u(c), 0, 1]; hash(IND_SPEC [0]; name(c), H(type(c))))
-    AdmissionSpan(nil, first, q)
+    AdmissionSpan(nil, first, q)    NestedStageSlot(nil, c, first, q)    NestedStageSlot(nil, r, first, q)
     publishes c with INFO_IND [u(c), 0, 0, 0, 0]; H(type(c)) as (0, 0, 0) under root, axiom set ∅
     publishes r with INFO_REC [u(r), 0, 0, 1, 0, 0, 0]; H(type(r)) as (2, 0, 0) under root, axiom set ∅
   ------------------------------------------------------------------------------
@@ -1975,10 +1975,11 @@ adm-direct, adm-direct-prop
       nullary     type(k_j) = Self
       recursive   type(k_j) = pi D B    D = B = Self               (one node)
       field       type(k_j) = pi A B    B = Self    A != B    prop = 0
-                  CtorField(c, k_j, A) @<q    LInst(A, shifted) = A'
+                  CtorField(c, k_j, A) @<first    LInst(A, shifted) = A'
     minor and rest: rest_j = pi minor_j rest_(j+1), and LamPrefix(type(r), rhs_j, n + 1) = body_j,
     with minor_j and body_j as in the table below; for a recursive constructor the call is
       BvarApp(call, rec, 0, n + 2)
+    DirectRuleCheck(rec, C_j, rhs_j, n, nfields_j) @q    NestedStageSlot(ctors, k_j, first, q)
   major
     rest_n = pi I (app (bvar (n + 1)) (bvar 0))                    (the motive's node I)
   publication, see below
@@ -2006,7 +2007,8 @@ Publication. With `nfields_j = 0` for a nullary constructor and `1` otherwise,
 ```
   root = hash(ADDR_BLOCK [u(c), 0, 1]; hash(IND_SPEC [n]; name(c), H(type(c)), name(k_0), R_0, …, name(k_(n-1)), R_(n-1)))
   rule_j = hash(REC_RULE [nfields_j]; Address(k_j), H(rhs_j))
-  AdmissionSpan(ctors, first, q)    Check(type(r), sort s) @<q
+  AdmissionSpan(ctors, first, q)    rec_S = sort _    Check(type(r), rec_S) @<q [0]
+  NestedStageSlot(ctors, c, first, q)    NestedStageSlot(ctors, r, first, q)
   publishes c   with INFO_IND [u(c), 0, 0, n, is_rec]; H(type(c))                     as (0, 0, 0)
   publishes k_j with INFO_CTOR [u(c), 0, nfields_j]; H(type(k_j))                     as (1, 0, j)
   publishes r   with INFO_REC [u(r), 0, 0, 1, n, K, n]; H(type(r)), rule_0, …, rule_(n-1)   as (2, 0, 0)
@@ -2042,21 +2044,52 @@ constructors eliminates only into `Prop`, with the unshifted levels and a motive
 (the kernel's `elim_only_at_universe_zero`). K is set exactly for a proposition with one nullary
 constructor (`init_K_target`). The block and every member have an empty axiom set.
 
-**Generated recursor checks.** The direct admission reserves its interval with the constructor
-array as owner (the empty array for `adm-empty`). External constructor field checks precede
-`first`. The seal authorizes `nested-stage` rows for its exact members, providing only their
-constant types at ranks strictly between `first` and the seal. The recursor type is checked at a
-rank below the seal. Each constructor step requires a `recursor-direct-rule` at the seal's rank,
-which opens the generated RHS over the motive, minors, and fields. These locals instantiate the
-recursor prefix and constructor application in the `recursor-rule` check.
+**Generated recursor checks.** The kernel's `check_recursors` (`inductive.cpp`) runs after
+every member of the block is declared, so its environment holds the types, constructors and
+recursors of the block. It checks (1) each recursor type with the type checker, and (2) for
+each constructor, that the inferred type of the recursor applied to the parameters, motives,
+minors, the constructor's result indices and the constructor applied to its parameters and
+fields is definitionally equal to the inferred type of the weak-head reduct of that
+application. K requires both before publication, on every inductive admission path. Every
+admission of an inductive block therefore reserves an interval `[first, q]`; a direct block
+uses its constructor array as owner, and `adm-empty` the empty array. The `ctor-field` facts a
+direct block consumes have rank below `first`. The publication rows authorize
+`nested-stage` rows (section 9.3) for their exact members, which provide each member's
+constant type at a rank strictly between `first` and `q`. The recursor type check and the
+computation checks consume these provisional types.
 
-For each rule, `recursor-rule` builds the recursor application to the prefix, result indices, and
-constructor applied to its parameters and fields. It computes the reduct by applying `LInstS` to
-the generated RHS at the recursor's universes, removing the lambda prefix, and substituting
-the corresponding locals in reverse binder order. The reduct has a minor local at its head.
-The row requires lower-rank `Infer` of the application and reduct and `DefEq` of their types if
-the expression IDs differ. It uses the generated rule directly, so it needs no provisional
-recursor reduction facts.
+```
+recursor-rule
+  rec = const(r, ls)    Apps(rec, prefix) = rec_applied    Apps(rec_applied, indices) = at_indices
+  lhs = app at_indices major
+  LInstS(rhs, ls) = rhs_shifted    LamTail(rhs_shifted, len(binders)) = rhs_tail
+  ArrayReverse(binders) = reversed    Inst(rhs_tail, reversed, 0) = reduct
+  Infer(lhs, expected) @<r [0]    Infer(reduct, actual) @<r [1]
+  DefEq(actual, expected) @<r (optional) [2]
+  ------------------------------------------------------------------------------
+  RecursorRuleCheck(rec, prefix, indices, major, binders, rhs) @r
+
+recursor-direct-rule
+  len(indices) = 0    len(prefix) = count + 1    len(fields) = nfields
+  Concat(prefix, fields) = binders    LocalsAfter(binders, 0)    CloseLam(rhs_open, binders) = rhs
+  Apps(entry, fields) = major
+  RecursorRuleCheck(rec, prefix, indices, major, binders, rhs) @r
+  ------------------------------------------------------------------------------
+  DirectRuleCheck(rec, entry, rhs, count, nfields) @r
+```
+
+`recursor-rule` is the kernel's check (2) for one rule. The application `lhs` is the kernel's
+`mk_app(rec_pre, it_indices, intro_app)`, at the recursor's own universe parameters. The reduct
+is the iota step `inductive_reduce_rec` takes followed by the beta steps of `whnf_core`: `rhs` is
+instantiated at the recursor constant's universes as `instantiate_lparams` does, and its lambda
+prefix is instantiated with the same locals in reverse binder order. The result is the minor
+local applied to the fields and recursive calls, so `whnf` stops there. Both `Infer` premises are
+infer-only, as the kernel's two `infer` calls are. Its facts carry the rank of the publication
+that consumes them and are not judgments. `recursor-direct-rule` opens a direct rule over fresh
+locals whose types are its lambda domains: by `LamPrefix`, the recursor type's motive and minor
+domains, followed by the shifted field domain. A direct block has no parameters or indices.
+Each family constructor requires `recursor-rule` for its rule, prefix, result indices and
+constructor application (section 9.3). Neither rule reads a provisional reduction fact.
 
 ### 9.3 Staged inductive blocks
 
@@ -2064,14 +2097,18 @@ A staged admission admits a mutual block of `m` inductive types with shared para
 constructors, and one recursor per type, over a reserved rank interval `[first, q]`
 (`AdmissionSpan(block, first, q)`). `block` is the ordered array of the types, each entry a
 constant with the empty universe array, so the owner is the same in every universe scope. The
-types are formed at `first` (`adm-family-type`). Constructor and inductive telescope checks
-have premise ranks at most `ready`. Constructors and recursors can be staged only after
-`ready` and strictly before the seal at `q`. Each `adm-family` requires a lower-rank
-`Check` of its exact recursor type. Each `family-ctor` requires the `recursor-rule` at `q`
-for its generated RHS, constructor application, and result indices, using the family's
-shared parameters, motives and minors. The same checks apply to the private family created
-during nested translation, including all auxiliary recursors. The restored public block
-then passes its own checks at the nested seal.
+types are formed at `first` (`adm-family-type`). The seal fixes a rank `ready` with
+`first <= ready < q`. Every premise of the inductive telescope and constructor checks of
+`adm-family` and `family-ctor` (`[0]` to `[1]` and `[0]` to `[4]`) has rank at most `ready`,
+so those checks see only earlier admissions and the provisional types, as the kernel's
+`check_inductive_types` and `check_constructors` see only the types. Each `adm-family` and
+`family-ctor` row provides `NestedStageSlot(block, s, ready, q)` for its recursor or
+constructor `s`, so constructors and recursors are provisional only strictly between `ready`
+and `q`. Against them, each `adm-family` requires `Check(type(r), rec_S)` `[2]` and each
+`family-ctor` requires the `recursor-rule` of its rule at `q` (section 9.2, generated
+recursor checks). The private family of a nested translation is admitted by the same rows, so
+the checks also cover the recursors of the auxiliary block, which the kernel checks in its
+auxiliary environment. The restored public block is checked again at the nested seal.
 
 Notation: `np = len(params)`, `ni = len(indices)`; `zero(l)` and `positive(l)` are the level
 store's `normalizes_to_zero` and `is_not_zero` attributes (section 2.1), which the prover cannot
@@ -2228,9 +2265,9 @@ uses the full recursor universe array.
 ```
 adm-family
   block context
-    the fields rec_entries, params, shifted, prefix, motives, minors, l, large, first, ax equal
-      those of the adm-family-block row completing (block, q)          (a family seal only)
-    FamilyType(block, c, q) @first
+    the fields rec_entries, params, shifted, prefix, motives, minors, l, large, first, ready, ax
+      equal those of the adm-family-block row completing (block, q)     (a family seal only)
+    FamilyType(block, c, q) @first    the ranks of premises [0] and [1] are at most ready
   member i
     Get(block, i) = ind_entry = const(c, lnil)    Get(rec_entries, i) = rec_entry = const(r, lnil)
     Get(motives, i) = motive
@@ -2258,7 +2295,9 @@ adm-family
     major_array = snoc(_, major)    len(major_array) = 1    Concat(indices, major_array) = major_args
     ClosePi(conclusion, major_args) = rec_body    ClosePi(rec_body, prefix) = type(r)
     Apps(rec_const, prefix) = rec_applied
+    rec_S = sort _    Check(type(r), rec_S) @<q                                         [2]
   publication, under root and with axiom set ax (adm-family-block)
+    NestedStageSlot(block, r, ready, q)
     publishes c with INFO_IND [u(c), np, ni, n, is_rec]; H(type(c))                              as (0, i, 0)
     publishes r with INFO_REC [u(r), np, ni, len(block), len(minors), has_k, n];
                      H(type(r)), rule_0, …, rule_(n-1)                                        as (2, i, 0)
@@ -2271,8 +2310,9 @@ adm-family
 family-ctor
   context
     the fields c, r, i, offset, ctors, minors, rhses, params, ind_const, motive, rec_applied,
-      prefix, shifted, l, rec_entries, motives, large, ax equal those of the adm-family row of
-      member i at rank q, and nidx = len(indices) of that row      (a family seal only)
+      prefix, shifted, l, rec_entries, motives, large, rec_const, ready, ax equal those of the
+      adm-family row of member i at rank q, and nidx = len(indices) of that row  (a family seal
+      only); the ranks of premises [0] to [4] are at most ready
     Get(ctors, j) = ctor_entry = const(k, lnil)    Get(rhses, j) = rhs    Get(minors, offset + j) = minor
   constructor type
     kind(k) = constructor    u(k) = u(c)    name(k) ≠ name(c)    name(k) ≠ name(r)
@@ -2295,7 +2335,9 @@ family-ctor
   rule right-hand side
     Concat(prefix, fields) = rhs_binders    Apps(minor, fields) = rhs_body
     Apps(rhs_body, calls) = rhs_tail    CloseLam(rhs_tail, rhs_binders) = rhs
+    RecursorRuleCheck(rec_const, prefix, result_indices, constructor, rhs_binders, rhs) @q
   publication, under root and with axiom set ax
+    NestedStageSlot(block, k, ready, q)
     rule = hash(REC_RULE [len(fields)]; Address(k), H(rhs))    ax(rhs) ⊆ ax
     publishes k with INFO_CTOR [u(k), np, len(fields)]; H(type(k))                   as (1, i, j)
   ------------------------------------------------------------------------------
@@ -2322,7 +2364,8 @@ or each constructor's fields and hypotheses.
 ```
 adm-family-block
   interval
-    AdmissionSpan(block, first, q)    len(block) > 0    len(rec_entries) = len(motives) = len(block)
+    AdmissionSpan(block, first, q)    first <= ready < q
+    len(block) > 0    len(rec_entries) = len(motives) = len(block)
   shared binders
     Concat(params, motives) = prefix_with_motives    LocalsAfter(motives, fvb(params))
     Concat(prefix_with_motives, minors) = prefix    LocalsAfter(minors, fvb(prefix_with_motives))
@@ -2353,14 +2396,16 @@ stays conditional on the imports). Every member carries `ax`; the recursor types
 rules must stay inside it (for the inductive and constructor types this follows from the union,
 because the block's own types carry `ax`).
 
-**Soundness.** Type formation is proved before the interval starts. Strict ranks and disjoint
-intervals restrict constructor formation to prior admissions and this block's provisional types.
-The seal and its rows check the shared binders, constructor results, positivity, universe bounds,
-and elimination, as Lean's `add_inductive` does (`check_inductive_types`, `check_constructors`,
-`check_positivity`, `elim_only_at_universe_zero`, `init_K_target`, `mk_rec_infos`,
-`declare_recursors`, `mk_rec_rules` in `inductive.cpp`), before any constructor or recursor fact
-is provided; the provisional type facts require the same completion. Every type's result
-universe has the block's normal form, the kernel's `is_equivalent`. The soundness argument relies on Lean's construction of a recursor
+**Soundness.** Type formation is proved before the interval starts. Strict ranks, disjoint
+intervals and `ready` restrict constructor formation to prior admissions and this block's
+provisional types. The seal and its rows check the shared binders, constructor results,
+positivity, universe bounds, elimination and the generated recursors, as Lean's
+`add_inductive` does (`check_inductive_types`, `check_constructors`, `check_positivity`,
+`elim_only_at_universe_zero`, `init_K_target`, `mk_rec_infos`, `declare_recursors`,
+`mk_rec_rules`, `check_recursors` in `inductive.cpp`), before any constructor or recursor fact
+is provided other than the provisional constant types between `ready` and `q`, which the
+recursor checks use as the kernel's do; every provisional fact requires the same completion.
+Every type's result universe has the block's normal form, the kernel's `is_equivalent`. The soundness argument relies on Lean's construction of a recursor
 from strictly positive constructor types, including the reduction used to expose recursive
 field telescopes. The member addresses use the original block-relative types, and their infos
 use the normal type and computation rule digests.
