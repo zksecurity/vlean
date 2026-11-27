@@ -143,6 +143,15 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
                 assert_ne!(*left_ty, FieldType::Digest);
                 assert_ne!(left, right);
             }
+            if let Some(flag) = &p.present_if {
+                assert!(
+                    p.optional_equal.is_none(),
+                    "{}: two premise guards",
+                    schema.rule
+                );
+                assert_eq!(schema.fields.get(flag), Some(&FieldType::Natural));
+                fields.insert(flag.clone(), Field::Integer(1));
+            }
             fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
         }
         let row = rule(&schema.rule, fields, schema.ranked.then_some(1));
@@ -239,6 +248,9 @@ fn rendered_inventory_cannot_drift_from_shared_schema() {
                 let mut text = format!("{index}: `{}`", p.fact);
                 if let Some([a, b]) = &p.optional_equal {
                     text += &format!(" ? (`{a}={b}`)");
+                }
+                if let Some(flag) = &p.present_if {
+                    text += &format!(" if `{flag}`");
                 }
                 text
             })
