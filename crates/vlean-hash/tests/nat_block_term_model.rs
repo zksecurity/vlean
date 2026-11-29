@@ -62,6 +62,7 @@ fn term_model_reproduces_the_pinned_nat_block() {
                 },
             ],
             rec: Recursor {
+                name: name_str(&name, "rec").unwrap(),
                 u: 1,
                 ty: rec_ty,
                 num_indices: 0,
