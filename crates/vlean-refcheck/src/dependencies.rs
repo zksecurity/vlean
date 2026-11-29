@@ -75,7 +75,11 @@ pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
 pub(crate) fn conclusion(f: ranked::Fact, rank: u64) {
     observe(|s| {
         s.ranked.entry((f, rank)).or_insert(s.row);
-        s.rows[s.row].judgment = opening(f);
+        // A boundary export requires eager-safe equality. Both modes may consume an
+        // imported equality, so rank-zero uses still record their opening.
+        if !matches!(f, ranked::Fact::DefEq(_, _, 0)) {
+            s.rows[s.row].judgment = opening(f);
+        }
     });
 }
 
@@ -85,8 +89,7 @@ fn opening(f: ranked::Fact) -> Option<Judgment> {
         Check(a, b) => (JudgmentKind::Check, a, 0, b, 0),
         Infer(a, b) => (JudgmentKind::Infer, a, 0, b, 0),
         Red(a, b) => (JudgmentKind::Red, a, 0, b, 0),
-        // The boundary authenticates only eager-safe equality.
-        DefEq(a, b, 1) => (JudgmentKind::DefEq, a, 0, b, 0),
+        DefEq(a, b, _) => (JudgmentKind::DefEq, a, 0, b, 0),
         Leq(a, k, b, l) => (JudgmentKind::LvlLeq, a, k, b, l),
         _ => return None,
     };
