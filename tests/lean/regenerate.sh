@@ -40,6 +40,8 @@ lean tests/lean/PowGuard.lean -o tests/lean/PowGuard.olean
 "$exporter" PowGuard -- powGuard > tests/lean/PowGuard.ndjson
 lean tests/lean/NestedNames.lean -o tests/lean/NestedNames.olean
 "$exporter" NestedNames -- NestedNameField Allowed._nested.value > tests/lean/NestedNames.ndjson
+lean tests/lean/NestedTwins.lean -o tests/lean/NestedTwins.olean
+"$exporter" NestedTwins -- Rose TwinA TwinB Outer UsesRose > tests/lean/NestedTwins.ndjson
 lean tests/lean/NestedConstructorNames.lean -o tests/lean/NestedConstructorNames.olean
 "$exporter" NestedConstructorNames -- T > tests/lean/NestedConstructorNames.ndjson
 lean tests/lean/MetadataPositions.lean -o tests/lean/MetadataPositions.olean

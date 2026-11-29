@@ -483,4 +483,5 @@ fn singleton_import_at_depth_zero() {
 }
 
 mod audit;
+mod child_air_limit;
 mod negative;
