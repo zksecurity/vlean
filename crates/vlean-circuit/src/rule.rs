@@ -205,6 +205,19 @@ impl Rule<'_> {
         self.premise_when(index, bus, [left, right], enabled);
     }
 
+    // Late equality fallbacks run after lazy delta has exhausted both heads.
+    fn delta_free(&mut self, subject: E, head: E, args: E) {
+        self.need(Bus::Spine, [subject, head.clone(), args]);
+        let node = expression(&mut self.s, &self.g, head);
+        let constant = self.s.is_zero(&self.g, node.kind - c(CONST));
+        let active = self.s.and(self.g.clone(), constant);
+        let kind = slot(&mut self.s, &active, node.fields[0].clone()).kind;
+        for unfoldable in [DEF, THM] {
+            let matches = self.s.is_zero(&active, kind.clone() - c(unfoldable));
+            self.eq(matches, c(0));
+        }
+    }
+
     /// The `DefEq` premise `DefEq(left, right, mode)` at `index`, omitted exactly when the two
     /// ids are equal. Returns its presence. `mode = 1` asks for a fact that holds in the
     /// kernel's eager-reduction mode, `mode = 0` for one that holds outside it.
@@ -1360,6 +1373,10 @@ impl Rule<'_> {
                 self.premise(0, Bus::LevelEqArray, [self.n("us"), self.n("vs")]);
             }
             "eta" => {
+                self.delta_free(b.clone(), self.n("f_head"), self.n("f_args"));
+                let kind = expression(&mut self.s, &self.g, b.clone()).kind;
+                let lambda = self.s.is_zero(&self.g, kind - c(LAM));
+                self.eq(lambda, c(0));
                 self.ex(a.clone(), LAM, &[self.n("A"), self.n("s")]);
                 self.ex(self.n("P"), PI, &[self.n("A_prime"), self.n("B")]);
                 self.premise(0, Bus::Infer, [b.clone(), self.n("F")]);
@@ -1373,6 +1390,14 @@ impl Rule<'_> {
                 self.premise(4, Bus::Normal, [b.clone(), c(2)]);
             }
             "irrel" => {
+                let ka = expression(&mut self.s, &self.g, a.clone()).kind;
+                let kb = expression(&mut self.s, &self.g, b.clone()).kind;
+                for kind in [LAM, PI] {
+                    let left = self.s.is_zero(&self.g, ka.clone() - c(kind));
+                    let right = self.s.is_zero(&self.g, kb.clone() - c(kind));
+                    self.s
+                        .polynomial(crate::air::Row::Every, self.g.clone(), left, right, c(0));
+                }
                 self.premise(0, Bus::Infer, [a.clone(), self.n("P")]);
                 self.premise(1, Bus::Infer, [self.n("P"), self.n("S")]);
                 self.ex(self.n("sort_l"), SORT, &[self.n("l")]);
@@ -1387,6 +1412,8 @@ impl Rule<'_> {
                 self.premise(6, Bus::Normal, [b.clone(), c(1)]);
             }
             "unit" => {
+                self.delta_free(a.clone(), self.n("a_head"), self.n("a_args"));
+                self.delta_free(b.clone(), self.n("b_head"), self.n("b_args"));
                 let [ind, ctor, head, params, ty, reduced, other] =
                     ["c", "k", "head", "params", "A", "T", "B"].map(|name| self.n(name));
                 let [_, levels, _] = self

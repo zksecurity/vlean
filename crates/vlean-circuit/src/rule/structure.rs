@@ -46,6 +46,7 @@ impl Rule<'_> {
     }
 
     pub(super) fn structure_equality(&mut self, a: E, b: E, strict: E) {
+        self.delta_free(a.clone(), self.n("a_head"), self.n("a_args"));
         self.structure_constructor(b.clone(), 3);
         let [ty_a, ty_b] = ["A", "B"].map(|name| self.n(name));
         self.premise(0, Bus::Infer, [a.clone(), ty_a.clone()]);

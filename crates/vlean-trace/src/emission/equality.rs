@@ -561,8 +561,22 @@ impl Recording {
         .with_refusal(cause))
     }
 
+    pub(super) fn delta_free_spine(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, u64)> {
+        use crate::env::ConstKind;
+        if let ExprNode::Const(name, _) = tc.env.store.node(tc.env.store.app_fn(e)) {
+            if tc.env.get(name).is_some_and(|info| {
+                matches!(info.kind, ConstKind::Def { .. } | ConstKind::Thm { .. })
+            }) {
+                return Self::unsupported("late equality has an unfoldable head");
+            }
+        }
+        self.record_spine(tc, e)
+    }
+
     fn unit_equality(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E, ty: E) -> R<u64> {
         use crate::env::ConstKind;
+        let (a_head, a_args) = self.delta_free_spine(tc, a)?;
+        let (b_head, b_args) = self.delta_free_spine(tc, b)?;
         let normal = tc.whnf(ty)?;
         let ExprNode::Const(ind, _) = tc.env.store.node(tc.env.store.app_fn(normal)) else {
             return Self::unsupported("unit-like type has no constant head");
@@ -608,6 +622,10 @@ impl Recording {
             "defeq-unit",
             (a, b),
             vec![
+                ("a_head", a_head as u64),
+                ("a_args", a_args),
+                ("b_head", b_head as u64),
+                ("b_args", b_args),
                 ("a", a as u64),
                 ("b", b as u64),
                 ("A", ty as u64),
@@ -693,6 +711,14 @@ impl Recording {
     }
 
     fn proof_irrelevance(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        if matches!(
+            (tc.env.store.node(a), tc.env.store.node(b)),
+            (ExprNode::Lam(..), ExprNode::Lam(..)) | (ExprNode::Pi(..), ExprNode::Pi(..))
+        ) {
+            return Self::unsupported(
+                "proof irrelevance cannot precede comparison of matching binders",
+            );
+        }
         let (p, pr) = self.infer(tc, a, true)?;
         let (s, sr) = self.infer(tc, p, true)?;
         let (sort_l, red) = self.reduce(tc, s, true)?;
@@ -879,6 +905,10 @@ impl Recording {
         let ExprNode::Lam(at, s) = tc.env.store.node(a) else {
             return Err(KernelError::not_applicable("not an eta branch"));
         };
+        if matches!(tc.env.store.node(f), ExprNode::Lam(..)) {
+            return Self::unsupported("eta expansion needs a non-lambda side");
+        }
+        let (f_head, f_args) = self.delta_free_spine(tc, f)?;
         let (ft, fr) = self.infer(tc, f, true)?;
         let (p, red) = self.reduce(tc, ft, true)?;
         let ExprNode::Pi(ap, b) = tc.env.store.node(p) else {
@@ -898,6 +928,8 @@ impl Recording {
             "defeq-eta",
             (a, f),
             vec![
+                ("f_head", f_head as u64),
+                ("f_args", f_args),
                 ("a", a as u64),
                 ("A", at as u64),
                 ("s", s as u64),

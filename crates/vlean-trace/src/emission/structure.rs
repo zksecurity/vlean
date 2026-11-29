@@ -123,6 +123,7 @@ impl Recording {
     }
 
     pub(super) fn structure_equality(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        let (a_head, a_args) = self.delta_free_spine(tc, a)?;
         let s = self.structure_application(tc, b)?;
         let (ty_a, qa) = self.infer(tc, a, true)?;
         let (ty_b, qb) = self.infer(tc, b, true)?;
@@ -132,7 +133,11 @@ impl Recording {
         premises.push((6, self.normal(tc, a, 2)?));
         premises.push((7, self.normal(tc, b, 2)?));
         let mut row = s.row(self, a, b, ty_a);
-        row.push(("B", ty_b as u64));
+        row.extend([
+            ("B", ty_b as u64),
+            ("a_head", a_head as u64),
+            ("a_args", a_args),
+        ]);
         self.push_defeq(
             tc,
             "defeq-struct",

@@ -1305,6 +1305,21 @@ impl Replay<'_, '_> {
         ))
     }
 
+    fn delta_free(&self, subject: Id, head: Id, args: Id) -> Result<()> {
+        self.structural
+            .premise(StructuralFact::Spine(subject, head, args))?;
+        if let ExprNode::Const { slot, .. } = self.stores.expressions.get(head)?.node {
+            require(
+                !matches!(
+                    self.stores.slots.get(slot)?.kind,
+                    SlotKind::Definition | SlotKind::Theorem
+                ),
+                "late equality has an unfoldable head",
+            )?;
+        }
+        Ok(())
+    }
+
     fn equality(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
         use Fact::{DefEq, Infer, LevelArraysEqual, Red};
         let n = |field| self.n(field);
@@ -1315,6 +1330,7 @@ impl Replay<'_, '_> {
         match rule {
             "defeq-string" => self.string_defeq(a, b, strict, hashes)?,
             "defeq-struct" => {
+                self.delta_free(a, n("a_head"), n("a_args"))?;
                 self.structure_equality(a, b, strict)?;
                 self.premise(6, Fact::Normal(a, 2))?;
                 self.premise(7, Fact::Normal(b, 2))?;
@@ -1332,6 +1348,8 @@ impl Replay<'_, '_> {
                 self.premise(2, Fact::Normal(b, 1))?;
             }
             "defeq-unit" => {
+                self.delta_free(a, n("a_head"), n("a_args"))?;
+                self.delta_free(b, n("b_head"), n("b_args"))?;
                 let (ind, ctor, params) = (n("c"), n("k"), n("params"));
                 let slot = self.stores.slots.get(ind)?;
                 let ExprNode::Const {
@@ -1448,6 +1466,11 @@ impl Replay<'_, '_> {
                 self.premise(0, LevelArraysEqual(n("us"), n("vs")))?;
             }
             "defeq-eta" => {
+                self.delta_free(b, n("f_head"), n("f_args"))?;
+                require(
+                    !matches!(self.stores.expressions.get(b)?.node, ExprNode::Lam { .. }),
+                    "eta expansion needs a non-lambda side",
+                )?;
                 self.expr(
                     "a",
                     ExprNode::Lam {
@@ -1479,6 +1502,16 @@ impl Replay<'_, '_> {
                 self.premise(4, Fact::Normal(b, 2))?;
             }
             "defeq-irrel" => {
+                let a_node = &self.stores.expressions.get(a)?.node;
+                let b_node = &self.stores.expressions.get(b)?.node;
+                require(
+                    !matches!(
+                        (a_node, b_node),
+                        (ExprNode::Lam { .. }, ExprNode::Lam { .. })
+                            | (ExprNode::Pi { .. }, ExprNode::Pi { .. })
+                    ),
+                    "proof irrelevance cannot precede comparison of matching binders",
+                )?;
                 self.premise(0, Infer(a, n("P")))?;
                 self.premise(1, Infer(n("P"), n("S")))?;
                 self.expr("sort_l", ExprNode::Sort { level: n("l") })?;

@@ -5167,6 +5167,8 @@
     {
       "rule": "defeq-eta",
       "fields": {
+        "f_head": "expression",
+        "f_args": "expression_array",
         "a": "expression",
         "A": "expression",
         "s": "expression",
@@ -5341,6 +5343,8 @@
     {
       "rule": "defeq-struct",
       "fields": {
+        "a_head": "expression",
+        "a_args": "expression_array",
         "a": "expression",
         "b": "expression",
         "A": "expression",
@@ -5468,6 +5472,10 @@
     {
       "rule": "defeq-unit",
       "fields": {
+        "a_head": "expression",
+        "a_args": "expression_array",
+        "b_head": "expression",
+        "b_args": "expression_array",
         "a": "expression",
         "b": "expression",
         "A": "expression",
