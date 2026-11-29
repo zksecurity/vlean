@@ -65,3 +65,4 @@ lean tests/lean/NatGuardOrder.lean -o tests/lean/NatGuardOrder.olean
 lean tests/lean/NatGuardVerify.lean -o tests/lean/NatGuardVerify.olean
 "$exporter" NatGuardVerify -- verPowDecl verUnitApp verUgDecl verUnitDelta verFgDecl verEtaDelta verKReduces verLet verLamA verLamB verLam verPrefixCtl verPrefixL verPrefixR verPrefix verUnitDeltaOpaque > tests/lean/NatGuardVerify.ndjson
 lean tests/lean/NatGuardVerifyKernel.lean
+lean tests/lean/RecursorShapesKernel.lean > tests/lean/RecursorShapesKernel.out

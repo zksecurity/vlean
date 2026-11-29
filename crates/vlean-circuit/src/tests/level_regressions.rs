@@ -1260,3 +1260,386 @@ fn try_column(circuit: &KernelCircuit, rule: &str, name: &str) -> Option<usize> 
         }
     }
 }
+
+type Shape = (
+    &'static str,
+    u64,
+    &'static [(
+        &'static str,
+        &'static str,
+        &'static [(&'static str, &'static str)],
+    )],
+    &'static [(&'static str, bool)],
+);
+
+/// Shapes beyond `VARIANTS`, with the verdict of the Lean 4.36.0 C++ kernel for each spelling
+/// of `@` (`tests/lean/RecursorShapesKernel.lean`, `addDeclCore` on fresh universe objects).
+const KERNEL_SHAPES: &[Shape] = &[
+    (
+        "field",
+        0,
+        &[("I", "Sort (max 1 u)", &[("I.mk", "B.{@} → I.{u}")])],
+        KERNEL_SPELLINGS,
+    ),
+    (
+        "struct-param",
+        1,
+        &[(
+            "I",
+            "Sort u → Sort (max 1 u)",
+            &[("I.mk", "(α : Sort u) → α → B.{@} → I.{u} α")],
+        )],
+        KERNEL_SPELLINGS,
+    ),
+    (
+        "k-like",
+        0,
+        &[("K", "B.{@} → Prop", &[("K.mk", "K.{u} b.{max u 1}")])],
+        &[("imax u 1", false), ("max u 1", true)],
+    ),
+    (
+        "small-elim",
+        0,
+        &[("P", "Prop", &[("P.a", "B.{@} → P.{u}"), ("P.c", "P.{u}")])],
+        KERNEL_SPELLINGS,
+    ),
+    (
+        "indexed-recursive",
+        0,
+        &[(
+            "V",
+            "Nat → Sort (max 1 u)",
+            &[
+                ("V.nil", "V.{u} Nat.zero"),
+                ("V.cons", "(n : Nat) → B.{@} → V.{u} n → V.{u} (Nat.succ n)"),
+            ],
+        )],
+        KERNEL_SPELLINGS,
+    ),
+    (
+        "reflexive-prop",
+        0,
+        &[("R", "Prop", &[("R.mk", "(B.{@} → R.{u}) → R.{u}")])],
+        KERNEL_SPELLINGS,
+    ),
+];
+
+const KERNEL_SPELLINGS: &[(&str, bool)] = &[
+    ("imax u 1", false),
+    ("max u 1", true),
+    ("imax u 0", true),
+    ("imax 1 u", true),
+    ("max u u", true),
+    ("u", true),
+];
+
+/// K's verdict equals the kernel's on every shape and spelling: an accepted block certifies and
+/// passes every AIR and bus; a rejected one does not certify, and its lenient certificate with a
+/// forged equality leaves exactly the `DefEq` bus unbalanced.
+#[test]
+fn additional_recursor_shapes_match_kernel_universe_verdicts() {
+    let m = Mutations::new();
+    let skip = [Check::RecursorRules, Check::RestoredMembers];
+    let output = include_str!("../../../../tests/lean/RecursorShapesKernel.out");
+    let mut kernel: HashMap<_, _> = output
+        .lines()
+        .map(|line| {
+            let (label, verdict) = line.split_once(": ").unwrap();
+            assert!(verdict == "ACCEPTED" || verdict.starts_with("REJECTED:"));
+            (label, verdict == "ACCEPTED")
+        })
+        .collect();
+    for (name, params, types, spellings) in KERNEL_SHAPES {
+        for (spelling, lean_accepts) in *spellings {
+            let label = format!("{name} [{spelling}]");
+            assert_eq!(
+                kernel.remove(label.as_str()),
+                Some(*lean_accepts),
+                "{label}"
+            );
+            let variant: Variant = (name, "adm-family", *params, 0, types, "");
+            let text = variant_export(&variant, spelling, &skip);
+            let names = export::last_block_members(&text);
+            assert_eq!(
+                export::port_verdict(&text).is_ok(),
+                *lean_accepts,
+                "{label}: port"
+            );
+            let strict = export::certify_default(&text, &names);
+            assert_eq!(strict.is_ok(), *lean_accepts, "{label}: recorder");
+            if *lean_accepts {
+                accept(&m, &strict.unwrap(), &text, &names);
+            } else {
+                let cert =
+                    export::certify(&text, &names, &[&skip[..], &[Check::ForgeDefEq]].concat())
+                        .unwrap();
+                let traces = crate::witness::build(&m.circuit, &cert, &m.vk).unwrap().0;
+                assert!(m.failing_airs(&traces).is_empty(), "{label}");
+                assert_eq!(
+                    m.unbalanced_buses(&traces),
+                    [Bus::DefEq as u16].into(),
+                    "{label}"
+                );
+                assert!(vlean_refcheck::check(&cert).is_err(), "{label}");
+            }
+        }
+    }
+    assert!(kernel.is_empty(), "unused kernel verdicts: {kernel:?}");
+}
+
+/// Perturb numeric cells and ranks in generated recursor evidence and staging premises.
+/// The only survivors are two changes to an unused staging row in a constructor-free block.
+#[test]
+fn recursor_evidence_field_mutations_preserve_only_unused_staging_facts() {
+    let m = Mutations::new();
+    let blocks: Vec<(&str, Members, u64)> = vec![
+        ("empty", vec![("E", "Type", vec![])], 0),
+        (
+            "direct",
+            vec![("D", "Type", vec![("D.a", "D"), ("D.b", "D → D")])],
+            0,
+        ),
+        (
+            "mutual",
+            vec![
+                ("I", "Type", vec![("I.mk", "J → I")]),
+                ("J", "Type", vec![("J.z", "J"), ("J.s", "I → J")]),
+            ],
+            0,
+        ),
+        (
+            "nested",
+            vec![("Tree", "Type", vec![("Tree.node", "List.{0} Tree → Tree")])],
+            1,
+        ),
+    ];
+    let (mut rejected, mut unbuildable) = (0usize, 0usize);
+    let mut survivors = Vec::new();
+    let mut lenient_reference = Vec::new();
+    for (name, types, nested) in blocks {
+        let mut export = export::Export::new(INDUCTIVES);
+        let block = Block {
+            universes: &[],
+            params: 0,
+            types,
+            nested,
+        };
+        export.block(&block, &[], |_, _| ()).unwrap();
+        let text = export.text();
+        let names = export::last_block_members(&text);
+        let cert = export::certify_default(&text, &names).unwrap();
+        verdict(&m, &cert).unwrap();
+        for (index, row) in cert.rules.iter().enumerate() {
+            let evidence = matches!(
+                row.rule.as_str(),
+                "recursor-rule" | "recursor-direct-rule" | "nested-stage"
+            );
+            let admission = row.rule.starts_with("adm-") || row.rule.starts_with("family-");
+            let mut targets: Vec<Option<String>> = Vec::new();
+            for (key, value) in row.fields.iter() {
+                let key: &str = key.as_ref();
+                if !matches!(value, Field::Integer(_)) {
+                    continue;
+                }
+                let staging = matches!(key, "first" | "ready" | "rec_S")
+                    || (admission && key.starts_with("premise_") && key.ends_with("_rank"));
+                if evidence || staging {
+                    targets.push(Some(key.to_string()));
+                }
+            }
+            if evidence && row.rank.is_some() {
+                targets.push(None);
+            }
+            for target in targets {
+                for up in [true, false] {
+                    let mut mutant = cert.clone();
+                    let cell = &mut mutant.rules[index];
+                    let old = match &target {
+                        Some(key) => number(cell, key),
+                        None => cell.rank.unwrap(),
+                    };
+                    if !up && (old == 0 || name == "nested") {
+                        continue;
+                    }
+                    let new = if up { old + 1 } else { old - 1 };
+                    match &target {
+                        Some(key) => set(cell, key, new),
+                        None => cell.rank = Some(new),
+                    }
+                    let label = format!(
+                        "{name}: {} #{index} {} {old} -> {new}",
+                        row.rule,
+                        target.as_deref().unwrap_or("rank")
+                    );
+                    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        crate::witness::build(&m.circuit, &mutant, &m.vk).map(|t| t.0)
+                    }));
+                    let reference = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        vlean_refcheck::check(&mutant).is_ok()
+                    }))
+                    .unwrap_or(false);
+                    match built {
+                        Ok(Ok(traces)) => {
+                            if m.failing_airs(&traces).is_empty()
+                                && m.unbalanced_buses(&traces).is_empty()
+                            {
+                                survivors.push(format!("{label} (refcheck accepts: {reference})"));
+                            } else {
+                                rejected += 1;
+                                if reference {
+                                    lenient_reference.push(label);
+                                }
+                            }
+                        }
+                        _ => {
+                            unbuildable += 1;
+                            eprintln!("NO-WITNESS {label} (refcheck accepts: {reference})");
+                            if reference {
+                                lenient_reference.push(format!("{label} (no witness)"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "recursor mutants: {rejected} rejected by AIRs or buses, {unbuildable} without a witness, {} accepted",
+        survivors.len()
+    );
+    for label in &survivors {
+        eprintln!("ACCEPTED {label}");
+    }
+    for label in &lenient_reference {
+        eprintln!("REFCHECK-ONLY ACCEPTS {label}");
+    }
+    // The constructor-free block never reads the staged type of its recursor (the recursor
+    // type mentions only the inductive type), so its `nested-stage` row is unused evidence:
+    // re-pointing it at the other staged slot, or moving it inside the interval, is still a
+    // valid derivation. Nothing else survives.
+    assert_eq!(
+        survivors,
+        [
+            "empty: nested-stage #2 c 1 -> 0 (refcheck accepts: true)",
+            "empty: nested-stage #2 rank 2 -> 3 (refcheck accepts: true)"
+        ]
+    );
+    assert!(lenient_reference.is_empty());
+}
+
+/// `Normal(rec, 2)` by `normal-partial-rec` for the bare recursor constant of the family
+/// admitted by `admission`, with the `RecData` premise that the admission provides.
+fn partial_recursor_fact(cert: &Certificate, admission: &RuleInstance) -> Certificate {
+    let len = |key: &str| {
+        cert.stores.expression_arrays.rows[number(admission, key) as usize]
+            .node
+            .len
+    };
+    let slot = number(admission, "r");
+    let (e, us) = cert
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .enumerate()
+        .find_map(|(i, row)| match row.node.node {
+            ExprNode::Const { slot: s, levels } if s == slot => Some((i as u64, levels)),
+            _ => None,
+        })
+        .unwrap();
+    let nil = cert
+        .stores
+        .expression_arrays
+        .rows
+        .iter()
+        .position(|row| row.node.len == 0)
+        .unwrap() as u64;
+    let integer = |pairs: &[(&str, u64)]| {
+        pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), Field::Integer(*value)))
+            .collect()
+    };
+    let mut forged = cert.clone();
+    if !cert
+        .rules
+        .iter()
+        .any(|row| row.rule == "spine-head" && number(row, "e") == e)
+    {
+        forged.rules.push(RuleInstance {
+            rule: "spine-head".into(),
+            fields: integer(&[("e", e), ("as", nil)]),
+            rank: None,
+        });
+    }
+    let last = cert.rules.iter().filter_map(|row| row.rank).max().unwrap();
+    forged.rules.push(RuleInstance {
+        rule: "normal-partial-rec".into(),
+        fields: integer(&[
+            ("e", e),
+            ("l", 2),
+            ("head", e),
+            ("args", nil),
+            ("c", slot),
+            ("us", us),
+            ("np", len("params") + len("block") + len("minors")),
+            ("ni", len("indices")),
+            ("premise_0_rank", admission.rank.unwrap()),
+        ]),
+        rank: Some(last + 1),
+    });
+    forged
+}
+
+/// The merged Nat guard rules read recursor data of public members only. A partial
+/// application of a public recursor is `Normal`; the same row about the recursor of a private
+/// auxiliary family of a nested block is refused by the `SlotPrivate` lookup alone and by
+/// the reference checker.
+#[test]
+fn partial_recursor_guard_rejects_private_recursors() {
+    let m = Mutations::new();
+    let (cert, _, _) = honest_block(vec![
+        ("I", "Type", vec![("I.mk", "J → I")]),
+        ("J", "Type", vec![("J.z", "J"), ("J.s", "I → J")]),
+    ]);
+    let admission = cert
+        .rules
+        .iter()
+        .find(|row| row.rule == "adm-family")
+        .unwrap();
+    assert!(!cert.slots.rows[number(admission, "r") as usize]
+        .node
+        .role
+        .is_private());
+    verdict(&m, &partial_recursor_fact(&cert, admission)).unwrap();
+
+    let mut export = export::Export::new(INDUCTIVES);
+    let block = Block {
+        universes: &[],
+        params: 0,
+        types: vec![("Tree", "Type", vec![("Tree.node", "List.{0} Tree → Tree")])],
+        nested: 1,
+    };
+    export.block(&block, &[], |_, _| ()).unwrap();
+    let text = export.text();
+    let names = export::last_block_members(&text);
+    let cert = export::certify_default(&text, &names).unwrap();
+    let admission = cert
+        .rules
+        .iter()
+        .find(|row| row.rule == "adm-family")
+        .unwrap();
+    assert!(cert.slots.rows[number(admission, "r") as usize]
+        .node
+        .role
+        .is_private());
+    let forged = partial_recursor_fact(&cert, admission);
+    let traces = crate::witness::build(&m.circuit, &forged, &m.vk).unwrap().0;
+    assert!(m.failing_airs(&traces).is_empty());
+    assert_eq!(
+        m.unbalanced_buses(&traces),
+        [Bus::SlotPrivate as u16].into()
+    );
+    let error = vlean_refcheck::check(&forged).unwrap_err().to_string();
+    assert!(error.contains("expected a public recursor head"), "{error}");
+}
