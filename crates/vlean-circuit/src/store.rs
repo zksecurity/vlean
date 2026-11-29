@@ -525,7 +525,14 @@ pub(crate) fn slot_air() -> Spec {
     let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
     s.digest_eq(&reserved, &slot.address, &candidate_address);
     s.eq(reserved, private.clone(), c(0));
-    nat_primitive_class(&mut s, &v, id.clone(), &slot.address, &slot.kind, private.clone());
+    nat_primitive_class(
+        &mut s,
+        &v,
+        id.clone(),
+        &slot.address,
+        &slot.kind,
+        private.clone(),
+    );
     s.provide_once(
         Bus::PublicSlotName,
         std::iter::once(id.clone()).chain(slot.name),
