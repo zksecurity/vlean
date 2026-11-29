@@ -421,6 +421,13 @@ fn eager_comparisons_need_evaluation_evidence() {
     let m = Mutations::new();
     let open = honest(&m, ORDER, &["ordOpenArg"]);
     let i = row_index(&open, "check-app-open", |_| true);
+    let ordinary_graph = vlean_refcheck::dependencies::replay(&open).unwrap();
+    let equality = ordinary_graph[i]
+        .premises
+        .iter()
+        .find(|edge| edge.premise == Some(3))
+        .expect("ordinary equality dependency");
+    assert!(ordinary_graph[equality.provider].judgment.is_none());
     // A strict consumer of the exempt comparison.
     let mut cert = open.clone();
     retype(&mut cert, i, "check-app");
@@ -456,6 +463,16 @@ fn eager_comparisons_need_evaluation_evidence() {
     let i = row_index(&eager, "check-app", |r| {
         r.fields.contains_key("premise_3_rank")
     });
+    let eager_graph = vlean_refcheck::dependencies::replay(&eager).unwrap();
+    let equality = eager_graph[i]
+        .premises
+        .iter()
+        .find(|edge| edge.premise == Some(3))
+        .expect("eager equality dependency");
+    assert_eq!(
+        eager_graph[equality.provider].judgment.unwrap().kind,
+        vlean_cert::JudgmentKind::DefEq
+    );
     let mut cert = eager.clone();
     retype(&mut cert, i, "check-app-open");
     let v = verdict(&m, &cert);

@@ -531,7 +531,9 @@ impl Facts {
             let strict = number(&row.fields, "strict");
             require(strict <= 1, "non-Boolean strict flag")?;
             if strict == 1 {
-                self.judgments.insert((Fact::DefEq(a, b, 1), rank));
+                let eager = Fact::DefEq(a, b, 1);
+                crate::dependencies::conclusion(eager, rank);
+                self.judgments.insert((eager, rank));
             }
         }
         Ok(())
