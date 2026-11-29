@@ -12,6 +12,7 @@ mod mutation_sweep;
 mod name_constraints;
 mod names_and_imports;
 mod nat_guard_review;
+mod nat_guard_verify;
 mod nat_guards;
 mod natural_mutations;
 mod negative_nat_certificates;
