@@ -206,6 +206,8 @@ pub(crate) enum Bus {
     NatSafe,
     RecursorRuleCheck,
     DirectRuleCheck,
+    PublicSlotName,
+    PrivateFamilyUse,
 }
 
 impl Bus {

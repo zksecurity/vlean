@@ -325,7 +325,7 @@ fn quotient_admission_requires_eq_and_its_member_template() {
     rejected(
         &m,
         &substituted,
-        "canonical Eq inductive",
+        "reserved kernel name at another address",
         Expect::Bus(Bus::Address),
     );
     assert_eq!(
@@ -353,7 +353,9 @@ fn quotient_admission_requires_eq_and_its_member_template() {
     let mut c = cert.clone();
     c.slots.rows[eq as usize].node.name =
         hash::to_u32s(&hash::name_str(&hash::name_anon(), "OtherEq").unwrap());
-    c.imports.iter_mut().find(|i| i.slot == eq).unwrap().address = hash::to_u32s(&other.address);
+    let opening = c.imports.iter_mut().find(|i| i.slot == eq).unwrap();
+    opening.address = hash::to_u32s(&other.address);
+    opening.info = hash::to_u32s(&other.info);
     rejected(&m, &c, "canonical Eq inductive", Expect::Bus(Bus::Address));
 
     // Both types have a real Check at the same rank. Their only difference is
@@ -622,7 +624,11 @@ fn quotient_imports_pin_the_core_and_the_slot() {
             rejected(
                 &m,
                 &c,
-                "quotient import template mismatch",
+                if matches!(which, "address" | "name") {
+                    "reserved kernel name at another address"
+                } else {
+                    "quotient import template mismatch"
+                },
                 Expect::Air("group-quotient"),
             );
         }

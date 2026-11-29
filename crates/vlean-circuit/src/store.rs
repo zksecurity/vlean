@@ -463,7 +463,7 @@ pub(crate) fn slot_air() -> Spec {
     s.lt(&private, c(0), slot.rank.clone());
     s.le(&private, c(IND), slot.kind.clone());
     s.le(&private, slot.kind.clone(), c(REC));
-    s.lookup(Bus::ExprPrivate, [slot.ty.clone(), c(0)], public);
+    s.lookup(Bus::ExprPrivate, [slot.ty.clone(), c(0)], public.clone());
     let ty = expression(&mut s, &v, slot.ty.clone());
     declaration_expr(&mut s, &v, &ty, slot.u.clone());
     let has = s.and(v.clone(), slot.has_value.clone());
@@ -506,18 +506,23 @@ pub(crate) fn slot_air() -> Spec {
         let name = vlean_hash::to_u32s(&entry.name);
         let address = vlean_hash::to_u32s(&entry.address);
         assert!(prefixes.insert(name[0]));
-        let pick = s.is_zero(&adm, slot.name[0].clone() - c(name[0]));
+        let pick = s.is_zero(&v, slot.name[0].clone() - c(name[0]));
         for i in 0..8 {
             candidate_name[i] = candidate_name[i].clone() + pick.clone().scale(name[i]);
             candidate_address[i] = candidate_address[i].clone() + pick.clone().scale(address[i]);
         }
         found = found + pick;
     }
-    let candidate = s.and(adm.clone(), found);
+    let candidate = s.and(v.clone(), found);
     let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
     s.digest_eq(&reserved, &slot.address, &candidate_address);
     s.eq(reserved, private.clone(), c(0));
     nat_primitive_class(&mut s, &v, id.clone(), &slot.address, private.clone());
+    s.provide_once(
+        Bus::PublicSlotName,
+        std::iter::once(id.clone()).chain(slot.name),
+        public,
+    );
     s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
     let published = s.flag(&adm, "exported");
     let selected = s.and(adm.clone(), published);
@@ -532,5 +537,20 @@ pub(crate) fn slot_air() -> Spec {
     s.lookup(Bus::Admitted, [id.clone(), slot.rank], adm);
     s.provide(Bus::SlotPrivate, [id.clone(), private], v.clone());
     s.provide(Bus::Slot, std::iter::once(id).chain(row), v);
+    s
+}
+
+/// Consume exactly one occurrence from each public slot, in strict name order.
+pub(crate) fn public_slot_names() -> Spec {
+    let mut s = Spec::new("public-slot-names", 0);
+    let id = s.input("slot");
+    let name = s.digest("name");
+    let next = s.next_valid();
+    s.digest_lt(&next, &name, &name.each_ref().map(E::next));
+    s.lookup(
+        Bus::PublicSlotName,
+        std::iter::once(id).chain(name),
+        s.valid.clone(),
+    );
     s
 }

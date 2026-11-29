@@ -280,6 +280,7 @@ impl Witness {
             )?;
         }
         let exports: FxHashSet<_> = cert.declaration_exports().collect();
+        let mut public_names = Vec::new();
         for row in &cert.slots.rows {
             let slot = &row.node;
             let rank = slot.role.admission_rank().unwrap_or(0);
@@ -315,6 +316,9 @@ impl Witness {
                 field(slot_row, "macro-scoped", u64::from(scoped))?;
                 field(slot_row, "name-depth", slot.name_components.len() as u64)?;
             }
+            if !private {
+                public_names.push((slot.name, row.seq));
+            }
             if exports.contains(&row.seq) {
                 self.rows
                     .get_mut("slot-store")
@@ -323,6 +327,13 @@ impl Witness {
                     .unwrap()
                     .insert("exported".into(), F::ONE);
             }
+        }
+        public_names.sort_unstable();
+        for (name, slot) in public_names {
+            let mut row = valid();
+            field(&mut row, "slot", slot)?;
+            limbs(&mut row, "name", digest(name)?);
+            self.row("public-slot-names", row);
         }
         for (&node, &hash) in &hashes.values {
             let (bus, id, name) = match node {
@@ -1052,7 +1063,8 @@ impl Witness {
                     };
                     fields.push(n);
                 }
-                let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[ty])?;
+                let seed =
+                    hash::hash_tagged(hash::tag::INFO_REC, &fields, &[digest(slot.name)?, ty])?;
                 let mut hash = seed;
                 for (i, rule) in std::iter::once(Ok(hash::ZERO))
                     .chain(import.recursor_rules.iter().map(|&d| digest(d)))

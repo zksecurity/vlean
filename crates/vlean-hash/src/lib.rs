@@ -18,7 +18,7 @@ pub mod term;
 
 pub type Digest = [F; 8];
 
-pub const HASH_VERSION: u32 = 5;
+pub const HASH_VERSION: u32 = 6;
 
 pub const ZERO: Digest = [F::ZERO; 8];
 
@@ -352,7 +352,7 @@ pub fn theorem(u: u64, name: &Digest, ty: &Digest) -> Result<AddrInfo> {
 pub fn opaque(u: u64, name: &Digest, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
         address: hash_tagged(tag::ADDR_OPAQUE, &[u], &[*name, *ty, *value])?,
-        info: hash_tagged(tag::INFO_OPAQUE, &[u], &[*ty])?,
+        info: hash_tagged(tag::INFO_OPAQUE, &[u], &[*name, *ty])?,
     })
 }
 
@@ -497,6 +497,7 @@ pub fn bool_constructor_address(value: bool) -> Digest {
 }
 
 pub fn inductive_info(
+    name: &Digest,
     u: u64,
     num_params: u64,
     num_indices: u64,
@@ -507,12 +508,18 @@ pub fn inductive_info(
     hash_tagged(
         tag::INFO_IND,
         &[u, num_params, num_indices, num_ctors, is_rec as u64],
-        &[*ty],
+        &[*name, *ty],
     )
 }
 
-pub fn constructor_info(u: u64, num_params: u64, num_fields: u64, ty: &Digest) -> Result<Digest> {
-    hash_tagged(tag::INFO_CTOR, &[u, num_params, num_fields], &[*ty])
+pub fn constructor_info(
+    name: &Digest,
+    u: u64,
+    num_params: u64,
+    num_fields: u64,
+    ty: &Digest,
+) -> Result<Digest> {
+    hash_tagged(tag::INFO_CTOR, &[u, num_params, num_fields], &[*name, *ty])
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -528,6 +535,7 @@ pub fn rec_rule(rule: &RecRule) -> Result<Digest> {
 
 #[derive(Clone, Debug)]
 pub struct RecursorInfo {
+    pub name: Digest,
     pub u: u64,
     pub num_params: u64,
     pub num_indices: u64,
@@ -539,7 +547,7 @@ pub struct RecursorInfo {
 }
 
 pub fn recursor_info(r: &RecursorInfo) -> Result<Digest> {
-    let mut payload = vec![r.ty];
+    let mut payload = vec![r.name, r.ty];
     for rule in &r.rules {
         payload.push(rec_rule(rule)?);
     }

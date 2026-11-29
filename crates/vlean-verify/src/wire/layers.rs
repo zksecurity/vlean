@@ -304,15 +304,63 @@ pub fn open_for_output(
     records.push(layers.layers[0].1.records.last().unwrap().clone());
     Document::from_records(records)
 }
-#[derive(Default)]
+pub enum AxiomPolicy {
+    AllowOnly(Vec<Hex>),
+    AllowAny,
+}
+
 pub struct Options {
+    addresses: Vec<Hex>,
+    policy: AxiomPolicy,
     pub initial: Option<PathBuf>,
     pub strict: Option<(PathBuf, PathBuf)>,
     pub export: Option<PathBuf>,
     pub bases: Vec<PathBuf>,
-    pub addresses: Vec<Hex>,
-    pub allow: Option<Vec<Hex>>,
+    pub allow_unresolved_initial: bool,
 }
+
+impl Options {
+    pub fn new(addresses: Vec<Hex>, policy: AxiomPolicy) -> Result<Self> {
+        ensure!(
+            !addresses.is_empty(),
+            "at least one requested address is required"
+        );
+        Ok(Self {
+            addresses,
+            policy,
+            initial: None,
+            strict: None,
+            export: None,
+            bases: Vec::new(),
+            allow_unresolved_initial: false,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct MissingAddress(pub Hex);
+
+impl std::fmt::Display for MissingAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "requested address missing: {}", self.0)
+    }
+}
+impl std::error::Error for MissingAddress {}
+
+#[derive(Debug)]
+pub struct DisallowedAxiom {
+    pub axiom: Hex,
+    pub address: Hex,
+    pub info: Hex,
+}
+
+impl std::fmt::Display for DisallowedAxiom {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "axiom outside allowlist: {}", self.axiom)
+    }
+}
+impl std::error::Error for DisallowedAxiom {}
+
 #[derive(Serialize)]
 pub struct Premise {
     pub address: Hex,
@@ -325,7 +373,34 @@ pub struct Premise {
 pub struct Initial {
     pub basis: &'static str,
     pub trusted: Vec<Premise>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unresolved: Option<Vec<UnresolvedInitialEntry>>,
 }
+#[derive(Debug, Serialize)]
+pub struct UnresolvedInitialEntry {
+    pub label: String,
+    pub address: Hex,
+    pub name_digest: Hex,
+}
+
+#[derive(Debug)]
+pub struct UnresolvedInitial(pub Vec<UnresolvedInitialEntry>);
+
+impl std::fmt::Display for UnresolvedInitial {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "initial export could not resolve:")?;
+        for entry in &self.0 {
+            write!(
+                f,
+                "\n  label {:?} {} (name digest {})",
+                entry.label, entry.address, entry.name_digest
+            )?;
+        }
+        Ok(())
+    }
+}
+impl std::error::Error for UnresolvedInitial {}
+
 #[derive(Serialize)]
 pub struct Verdict {
     pub result: &'static str,
@@ -363,10 +438,39 @@ impl Verifier {
         )
     }
 }
-fn initial_entries(chain: LayerChain<'_>) -> Result<(Vec<Premise>, Vec<Hex>)> {
+#[derive(Default)]
+struct InitialEntries {
+    trusted: Vec<Premise>,
+    missing_self: Vec<Hex>,
+    unresolved: Option<Vec<UnresolvedInitialEntry>>,
+}
+
+fn initial_entries(chain: LayerChain<'_>, export: Option<&Export>) -> Result<InitialEntries> {
+    let mut unresolved = export.map(|_| Vec::new());
     let mut trusted = Vec::new();
     let mut missing_self = Vec::new();
-    chain.visit_leaves(|_, address, info, decl, axioms| {
+    let mut resolver = export.map(crate::export::Resolver::new);
+    chain.visit_leaves(|spelling, address, info, decl, axioms| {
+        let name = declaration_name(decl);
+        for reserved in h::reserved::reserved_names() {
+            if reserved.name == name || reserved.spelling == spelling {
+                ensure!(
+                    address.digest() == reserved.address,
+                    "reserved kernel name at another address: {:?}",
+                    reserved.spelling
+                );
+            }
+        }
+        if let (Some(resolver), Some(unresolved)) = (&mut resolver, &mut unresolved) {
+            let coordinates = (decl[0].0 == h::tag::ADDR_MEMBER).then_some(decl[0].1.as_slice());
+            if !resolver.check_initial_interface(spelling, name, address, info, coordinates)? {
+                unresolved.push(UnresolvedInitialEntry {
+                    label: spelling.into(),
+                    address,
+                    name_digest: name.into(),
+                });
+            }
+        }
         if decl[0].0 == h::tag::ADDR_AXIOM && axioms.binary_search(&address).is_err() {
             missing_self.push(address);
         }
@@ -378,7 +482,11 @@ fn initial_entries(chain: LayerChain<'_>) -> Result<(Vec<Premise>, Vec<Hex>)> {
         });
         Ok(())
     })?;
-    Ok((trusted, missing_self))
+    Ok(InitialEntries {
+        trusted,
+        missing_self,
+        unresolved,
+    })
 }
 #[derive(Debug)]
 pub struct InitialRequired;
@@ -404,19 +512,31 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         claim.before
     );
     let conditional = claim.before != Hex::empty();
-    let (trusted, missing_self) = match (initial, opt.initial.as_deref()) {
+    let InitialEntries {
+        trusted,
+        missing_self,
+        unresolved,
+    } = match (initial, opt.initial.as_deref()) {
         (Some(doc), Some(p)) => {
             ensure!(
                 doc.kind != Kind::Claim && doc.after == claim.before,
                 "initial {p:?} line 1: expected list or publication ending at {}, found {} ending at {}", claim.before, doc.kind, doc.after
             );
-            initial_entries(LayerChain::new(p, doc, &opt.bases))?
+            let export = opt.export.as_deref().map(read_export).transpose()?;
+            initial_entries(LayerChain::new(p, doc, &opt.bases), export.as_ref())?
         }
         _ => {
             ensure!(!conditional, InitialRequired);
-            (vec![], vec![])
+            InitialEntries::default()
         }
     };
+    if !opt.allow_unresolved_initial
+        && unresolved
+            .as_ref()
+            .is_some_and(|entries| !entries.is_empty())
+    {
+        return Err(UnresolvedInitial(unresolved.unwrap()).into());
+    }
     if let Some((p, export)) = &opt.strict {
         let doc = Document::load(p)?;
         ensure!(
@@ -427,12 +547,35 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 && doc.proof == claim.proof,
             "strict publication proof or roots mismatch"
         );
-        let export = Export::read(BufReader::new(open_input(export)?))
-            .wrap_err_with(|| format!("read {}", export.display()))?;
+        let export = read_export(export)?;
         let mut resolver = crate::export::Resolver::new(&export);
         LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
             resolver.check_interface(name, address.digest(), info.digest())
         })?;
+    }
+    let trusted_cores: HashSet<_> = trusted
+        .iter()
+        .map(|p| (p.address, p.info, p.axioms.as_slice()))
+        .collect();
+    for requested in &opt.addresses {
+        let mut matching = claim
+            .records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Opening {
+                    address, info, set, ..
+                } if address == requested => {
+                    Some(trusted_cores.contains(&(*address, *info, claim.axioms(*set))))
+                }
+                _ => None,
+            })
+            .peekable();
+        if matching.peek().is_none() {
+            return Err(MissingAddress(*requested).into());
+        }
+        if matching.all(|premise| premise) {
+            eyre::bail!("requested address is only a trusted premise: {requested}");
+        }
     }
     check_requested_members(
         &claim.records,
@@ -444,14 +587,10 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     Verifier::local()?
         .authenticate(&claim)
         .wrap_err_with(|| format!("{path:?} proof line {}", claim.records.len()))?;
-    let trusted_cores: HashSet<_> = trusted
-        .iter()
-        .map(|p| (p.address, p.info, p.axioms.as_slice()))
-        .collect();
-    let allowed = opt
-        .allow
-        .as_ref()
-        .map(|v| v.iter().copied().collect::<HashSet<_>>());
+    let allowed = match &opt.policy {
+        AxiomPolicy::AllowOnly(allowed) => Some(allowed.iter().copied().collect::<HashSet<_>>()),
+        AxiomPolicy::AllowAny => None,
+    };
     let mut proven = Vec::new();
     for rec in &claim.records {
         if let Record::Opening {
@@ -463,7 +602,11 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 .iter()
                 .find(|x| allowed.as_ref().is_some_and(|a| !a.contains(*x)))
             {
-                eyre::bail!("axiom outside allowlist: {axiom}");
+                eyre::bail!(DisallowedAxiom {
+                    axiom: *axiom,
+                    address: *address,
+                    info: *info
+                });
             }
             proven.push(Premise {
                 address: *address,
@@ -472,13 +615,6 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
                 premise: Some(trusted_cores.contains(&(*address, *info, axioms))),
             })
         }
-    }
-    if let Some(address) = opt
-        .addresses
-        .iter()
-        .find(|a| !proven.iter().any(|p| p.address == **a))
-    {
-        eyre::bail!("requested address missing: {address}");
     }
     Ok(Verdict {
         result: "accepted",
@@ -489,9 +625,15 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         initial: Initial {
             basis: if conditional { "trusted" } else { "empty" },
             trusted,
+            unresolved,
         },
         proven,
     })
+}
+
+fn read_export(path: &Path) -> Result<Export> {
+    Export::read(BufReader::new(open_input(path)?))
+        .wrap_err_with(|| format!("read {}", path.display()))
 }
 
 fn check_requested_members(
@@ -515,8 +657,7 @@ fn check_requested_members(
         return Ok(());
     }
     let export = export.ok_or_eyre("requested inductive member address requires --export")?;
-    let export = Export::read(BufReader::new(open_input(export)?))
-        .wrap_err_with(|| format!("read {}", export.display()))?;
+    let export = read_export(export)?;
     let mut resolver = crate::export::Resolver::new(&export);
     for (address, info, coordinates) in members {
         resolver.check_member_interface(address, info, coordinates)?;
@@ -527,6 +668,17 @@ fn check_requested_members(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verification_options_require_a_target() {
+        for policy in [AxiomPolicy::AllowAny, AxiomPolicy::AllowOnly(vec![])] {
+            let err = Options::new(vec![], policy).err().unwrap();
+            assert_eq!(
+                err.to_string(),
+                "at least one requested address is required"
+            );
+        }
+    }
 
     #[test]
     fn requested_recursor_info_must_match_export() -> Result<()> {
@@ -571,14 +723,9 @@ mod tests {
             std::process::id()
         ));
         doc.save(&claim)?;
-        let result = verify(
-            &claim,
-            &Options {
-                addresses: vec![expected.address],
-                export: Some(path.into()),
-                ..Options::default()
-            },
-        );
+        let mut options = Options::new(vec![expected.address], AxiomPolicy::AllowOnly(vec![]))?;
+        options.export = Some(path.into());
+        let result = verify(&claim, &options);
         std::fs::remove_file(claim)?;
         let error = result
             .err()
@@ -614,9 +761,9 @@ mod tests {
             entry.clone(),
             entry,
         ])?;
-        let (trusted, missing) = initial_entries(LayerChain::new(Path::new("initial"), doc, &[]))?;
-        assert_eq!(trusted.len(), 2);
-        assert_eq!(missing, [Hex::from(ai.address); 2]);
+        let entries = initial_entries(LayerChain::new(Path::new("initial"), doc, &[]), None)?;
+        assert_eq!(entries.trusted.len(), 2);
+        assert_eq!(entries.missing_self, [Hex::from(ai.address); 2]);
         Ok(())
     }
 }

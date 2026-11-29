@@ -197,7 +197,7 @@ impl Rule<'_> {
         self.interface_admission(self.g.clone());
         let (context, root) = self.nested_seal_context();
         let maps = self.nested_seal_maps();
-        let [block, _, templates, public_ctors, ..] = self.nested_block_context();
+        let [block, shadows, templates, public_ctors, ..] = self.nested_block_context();
         let root_spec = root.clone();
         let [first, private, hidden, count, nminors] =
             ["first", "private_rank", "hidden", "count", "nminors"].map(|key| self.n(key));
@@ -205,6 +205,7 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), first.clone(), self.rank.clone()],
         );
+        self.need(Bus::PrivateFamilyUse, [shadows, private.clone()]);
         self.lt(private, first.clone());
         let maps_rank = self.premise(0, Bus::NestedMaps, maps);
         self.lt(maps_rank, first.clone());
@@ -349,9 +350,12 @@ impl Rule<'_> {
                 ];
                 self.interface_fields(rec_id.clone(), [c(2), i.clone(), c(0)], &rec_fields, c(0));
                 let rec_ty: D = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
-                let seed = self
-                    .s
-                    .tagged(&self.g, tag::INFO_REC, &rec_fields, &[rec_ty]);
+                let seed = self.s.tagged(
+                    &self.g,
+                    tag::INFO_REC,
+                    &rec_fields,
+                    &[rec.name.clone(), rec_ty],
+                );
                 self.s.provide_once(
                     Bus::NestedInner,
                     Self::with(
@@ -400,7 +404,12 @@ impl Rule<'_> {
                     let ind_fields = [u, np.clone(), ni.clone(), nctors.clone(), is_rec.clone()];
                     self.interface_fields(ind.clone(), [c(0), i, c(0)], &ind_fields, c(0));
                     let ty = self.s.record(Bus::ExprHash, source.ty.clone(), &self.g);
-                    let info = self.s.tagged(&self.g, tag::INFO_IND, &ind_fields, &[ty]);
+                    let info = self.s.tagged(
+                        &self.g,
+                        tag::INFO_IND,
+                        &ind_fields,
+                        &[source.name.clone(), ty],
+                    );
                     self.conclusion(Bus::IndData, [ind.clone(), np, ni, nctors, is_rec]);
                     self.publish_family_member(ind, source, 0, c(0), &root, info);
                 }
@@ -496,7 +505,12 @@ impl Rule<'_> {
                         &ctor_fields,
                         c(0),
                     );
-                    let info = self.s.tagged(&self.g, tag::INFO_CTOR, &ctor_fields, &[ty]);
+                    let info = self.s.tagged(
+                        &self.g,
+                        tag::INFO_CTOR,
+                        &ctor_fields,
+                        &[ctor.name.clone(), ty],
+                    );
                     self.conclusion(Bus::CtorData, [ctor_id.clone(), np, nfields]);
                     self.publish_family_member(ctor_id, ctor, 1, j, &root, info);
                 }

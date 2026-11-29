@@ -93,6 +93,7 @@ pub(crate) struct Facts {
     family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
     rec_items: FxHashSet<(Id, u64, hash::Digest)>,
     recursive_blocks: FxHashSet<(Id, u64)>,
+    private_families: FxHashSet<(Id, u64)>,
     /// The accumulated block axiom set of each nested specification fact.
     spec_axioms: FxHashMap<Fact, nested::AxiomList>,
     /// Balance of the same-rank nested publication chain links (`nested::Link`).
@@ -360,6 +361,12 @@ impl Facts {
             )?;
             let n = |key| number(&row.fields, key);
             let block = n("block");
+            if private {
+                require(
+                    self.private_families.insert((block, rank)),
+                    "duplicate private family",
+                )?;
+            }
             Fact::FamilySeal([
                 block,
                 n("rec_entries"),
@@ -448,6 +455,11 @@ impl Facts {
             fact
         } else if name == "adm-nested-block" {
             let publication = replay.nested_seal()?;
+            let (shadows, private_rank) = (replay.n("shadows"), replay.n("private_rank"));
+            require(
+                self.private_families.remove(&(shadows, private_rank)),
+                "nested admission must consume one private family",
+            )?;
             return self.finish_publication(publication, rank, stores, hashes);
         } else if let Some(form) = name.strip_prefix("nested-publish-") {
             let publication = replay.nested_publish(form, hashes)?;

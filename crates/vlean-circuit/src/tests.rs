@@ -10,6 +10,8 @@ mod level_regressions;
 mod levels;
 mod mutation_sweep;
 mod nat_guards;
+mod name_constraints;
+mod names_and_imports;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;

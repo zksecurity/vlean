@@ -1,5 +1,5 @@
 //! The vlean command-line interface.
-use clap::{Parser, Subcommand};
+use clap::{ArgGroup, Parser, Subcommand};
 use eyre::{Result, WrapErr};
 use std::{
     path::{Path, PathBuf},
@@ -101,7 +101,10 @@ enum Command {
     /// Verify a claim and report its axioms and trusted declarations.
     ///
     /// Supply the full initial layout for a conditional claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
-    #[command(after_help = "Example: vlean verify theorem.vclaim")]
+    #[command(
+        after_help = "Example: vlean verify theorem.vclaim --address H --no-axioms",
+        group(ArgGroup::new("axiom_policy").required(true).args(["allow_axiom", "no_axioms", "allow_any_axioms"]))
+    )]
     Verify {
         /// Claim produced by vlean open.
         claim: PathBuf,
@@ -109,7 +112,7 @@ enum Command {
         #[arg(long, value_name = "FILE", conflicts_with = "strict_publication")]
         initial: Option<PathBuf>,
         /// Require a proven address. Repeat for multiple addresses.
-        #[arg(long, value_name = "H")]
+        #[arg(long, value_name = "H", required = true)]
         address: Vec<Hex>,
         /// Permit this axiom address. Repeat to build an allowlist.
         #[arg(long, value_name = "H", conflicts_with = "no_axioms")]
@@ -117,12 +120,18 @@ enum Command {
         /// Require every opening to have an empty axiom bound.
         #[arg(long)]
         no_axioms: bool,
+        /// Accept any axiom bound and report the axioms used by each opening.
+        #[arg(long)]
+        allow_any_axioms: bool,
         /// Audit every leaf of an empty-rooted publication against --export.
         #[arg(long, value_name = "PUB", requires = "export")]
         strict_publication: Option<PathBuf>,
-        /// Consumer's Lean kernel export for inductive member addresses or a strict audit.
+        /// Consumer's Lean kernel export for requested inductive members and initial or strict interface checks.
         #[arg(long, value_name = "FILE")]
         export: Option<PathBuf>,
+        /// Keep initial entries that the export cannot resolve and list them in the verdict.
+        #[arg(long, requires_all = ["initial", "export"])]
+        allow_unresolved_initial: bool,
         /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
         base: Vec<PathBuf>,
@@ -325,7 +334,15 @@ fn main() -> ExitCode {
             } else {
                 eprintln!("{e:#}");
             }
-            if verify || (comparator && !e.is::<vlean_cli::StartupError>()) {
+            if let Some(entries) = e
+                .downcast_ref::<wire::UnresolvedInitial>()
+                .filter(|_| verify && json)
+            {
+                println!(
+                    "{}",
+                    serde_json::json!({"result": "rejected", "initial": {"unresolved": entries.0}})
+                );
+            } else if verify || (comparator && !e.is::<vlean_cli::StartupError>()) {
                 println!(
                     "{}",
                     if json {
@@ -490,19 +507,24 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             initial,
             address,
             allow_axiom,
-            no_axioms,
+            no_axioms: _,
+            allow_any_axioms,
+            allow_unresolved_initial,
             strict_publication,
             export,
             base,
         } => {
-            let opt = Options {
-                initial,
-                strict: strict_publication.zip(export.clone()),
-                export,
-                addresses: address,
-                bases: base,
-                allow: (no_axioms || !allow_axiom.is_empty()).then_some(allow_axiom),
+            let policy = if allow_any_axioms {
+                wire::AxiomPolicy::AllowAny
+            } else {
+                wire::AxiomPolicy::AllowOnly(allow_axiom)
             };
+            let mut opt = Options::new(address, policy)?;
+            opt.initial = initial;
+            opt.strict = strict_publication.zip(export.clone());
+            opt.export = export;
+            opt.bases = base;
+            opt.allow_unresolved_initial = allow_unresolved_initial;
             let v = wire::verify(&claim, &opt)?;
             if cli.json {
                 println!("{}", serde_json::to_string(&v)?)
@@ -651,6 +673,20 @@ fn write_human(v: &wire::Verdict, mut out: impl std::io::Write) -> Result<()> {
             addresses(&v.assumed_axioms_missing_self)
         )?;
     }
+    if let Some(entries) = &v.initial.unresolved {
+        writeln!(
+            out,
+            "Initial entries unresolved by export: {}",
+            entries.len()
+        )?;
+        for entry in entries {
+            writeln!(
+                out,
+                "  label {:?} {} (name digest {})",
+                entry.label, entry.address, entry.name_digest
+            )?;
+        }
+    }
     writeln!(out, "Proven root: {}", v.after)?;
     for p in &v.proven {
         let axioms = addresses(&p.axioms);
@@ -693,6 +729,7 @@ mod tests {
             initial: wire::Initial {
                 basis: "trusted",
                 trusted: vec![premise()],
+                unresolved: None,
             },
             assumed_axioms_missing_self: vec![h],
             proven: vec![premise()],
@@ -700,6 +737,21 @@ mod tests {
         let mut out = Vec::new();
         write_human(&verdict, &mut out)?;
         assert_eq!(String::from_utf8(out)?,format!("Initial: 1 trusted declarations ({h})\nTrusted axioms missing self: [{h}]\nProven root: {h}\nProven: {h} axioms=[] (trusted premise)\nResult: accepted (conditional on 1 trusted declarations)\n"));
+        let mut verdict = verdict;
+        verdict.initial.unresolved = Some(vec![wire::UnresolvedInitialEntry {
+            label: "unlisted".into(),
+            address: h,
+            name_digest: h,
+        }]);
+        let mut out = Vec::new();
+        write_human(&verdict, &mut out)?;
+        assert!(String::from_utf8(out)?.contains(&format!(
+            "Initial entries unresolved by export: 1\n  label \"unlisted\" {h} (name digest {h})"
+        )));
+        assert_eq!(
+            serde_json::to_value(&verdict)?["initial"]["unresolved"],
+            serde_json::json!([{"label":"unlisted","address":h,"name_digest":h}])
+        );
         Ok(())
     }
 }

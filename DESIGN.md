@@ -111,8 +111,8 @@ OpenVM stack with its recursion circuit; and its accumulator makes proven sets c
   `unsafe` or `partial`.
 - The kernel refuses a safe declaration that mentions an `unsafe` or `partial` constant
   (`type_checker.cpp`, `infer_constant`).
-- The kernel checks that every new name is fresh. vlean binds the name into the address but does not
-  check freshness across a tree (section 5.5).
+- The kernel checks that every new name is fresh. vlean binds names and checks freshness across the public slots
+  of each K proof. It does not check freshness across a tree (section 5.5).
 - Whether theorem bodies can be unfolded is in flux. The C++ kernel still unfolds them as a last
   resort; Lean PR #14896 (open) makes them opaque. vlean treats them as opaque.
 - Accelerated `Nat` operations on literals (reported at lean4 `cc15f31`): `succ, add, sub, mul,
@@ -318,7 +318,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | C++ evaluation guards depend on the search path. Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` because it evaluates the power, and K rejects it too: wherever K evaluates, unfolds, or relates a primitive application to another term, or reduces it as a successor major premise, it requires the kernel's `reduce_nat` to pass there (`docs/rules.md` section 7.4). Unhashed reducibility hints and the kernel's fixed search still decide some evaluations K does not see: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K admits the `f` declaration in both cases by unfolding `f`. More generally K can admit a declaration whose guard fires only in a part of Lean's search that K's derivation does not contain: an abandoned argument comparison, the side the hints unfold first, or the major premise of a recursor application or the argument of a beta redex that the kernel reduces in `whnf_core` and K compares by congruence. For example, `Nat.rec 0 (fun _ ih => ih) (Nat.pow 2 4294967296) = Nat.rec (0 + 0) (fun _ ih => ih) (Nat.pow 2 4294967296) := rfl`, which Lean rejects. Recursion depth and heartbeat limits are not modelled. |
 | Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | A custom prelude can define a different constant at a reserved name in Lean. K excludes such environments. Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
+| Declarations are identified by name and content. Each public slot in a batch has a distinct name, including imported slots and every public inductive member. Kernel-reserved names require their pinned Init addresses on every slot. | Private auxiliary-family slots used to check nested inductives have no kernel environment entry. Each private family must be consumed by a completed nested admission in the same proof. Restored auxiliary recursors are public. The tree is addressed by content, so different batches can contribute leaves for the same non-reserved name. A name conflict with an indirect dependency outside the batch can evade the freshness check. |
 | K opens admitted names and restricts the names of constructors copied during nested translation (section 8.10). | Lean permits standalone declarations rooted at `_nested` and some constructor suffixes that K excludes. K requires nonanonymous inductive names. A macro-scoped inductive name requires a literal sort as its declared type. A nested container's constructors must be immediate children of their type. String suffixes containing an underscore must end in something other than an ASCII digit. These restrictions keep generated auxiliary type, constructor and recursor names distinct. Ordinary constructor admission permits private and independently named constructors. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
@@ -373,8 +373,9 @@ Notes
   info omits the value. For block members the info is derived data that the address does not
   determine by hashing alone.
 - **Names are part of the address.** K opens the name of each admitted slot from its string and numeral components.
-  The verifier computes the same digest from the exported name. A block names its types and constructors;
-  recursor names are derived (`I.rec`).
+  The verifier computes the same digest from the exported name. The relative interface commits the names of all public
+  inductive members. Opaque declarations and inductive members also open their name in the info;
+  quotient imports check their fixed template name.
 - **Theorems are addressed by name and statement only.** Dependents never unfold a theorem, so the address
   still binds everything a dependent can observe. Proof terms are checked but never hashed, two
   proofs of one statement share an address, and a verifier can compute a theorem's address from its
@@ -385,8 +386,8 @@ Notes
   block's own inductive types is hashed as a self-reference node with the inductive's index, and
   every other node as in section 6.2. This keeps the hash acyclic. Everywhere else, including in a
   member's info, the same reference is an ordinary constant hashed with the member's address.
-  Recursors are not part of the block content. They are derived, and the circuit certifies that a
-  member's info is correctly derived for its address. A block and all its members are admitted in
+  Recursors are derived, and the interface fold binds their names and relative infos into the
+  final block address together with the structural digest. A block and all its members are admitted in
   one batch. The enumeration of roles and indices, including the recursors of mutual and nested
   blocks, is fixed by the hashing spec.
 - **Reducibility hints** are not hashed. They only guide the untrusted search.
@@ -411,8 +412,8 @@ core = H(CORE, address, info_digest, axiom_set_digest)
 leaf = H(LEAF, core)
 ```
 
-- The name is inside the address (section 6.3), so the leaf has no name field, and it has no
-  other field.
+- The name is bound through the address and info (section 6.3), so the leaf needs no separate
+  name field.
 - The kernel circuit works only with cores, so changing where an entry sits in a tree never
   invalidates a kernel proof. Renaming a declaration changes its address and the addresses of
   everything that mentions it, so their batches must be re-proven.
@@ -1266,7 +1267,7 @@ Open question 7 covers what remains to be confirmed here.
 
 The quotient rules bind five additional constant identities, the address of
 the canonical Eq block member and the four addresses derived from its quotient
-package. K reserves these 30 names at admission, including unpublished slots. It also reserves
+package. K reserves these 30 names for every slot, including imports and unpublished slots. It also reserves
 `outParam`, `semiOutParam`, `optParam` and `autoParam`, which Lean strips when deriving
 inductive telescopes, and `eagerReduce`, which selects eager argument conversion.
 For these 35 names only the genuine Init v4.36.0 address is admissible. The slot
@@ -2593,8 +2594,8 @@ vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
 vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
 vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
 vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
-vlean verify CLAIM [--initial FILE] [--export FILE] [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
-vlean verify CLAIM --strict-publication PUB --export FILE [address and axiom options] [--base FILE]... [--json]
+vlean verify CLAIM [--initial FILE] [--export FILE] [--allow-unresolved-initial] --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
+vlean verify CLAIM --strict-publication PUB --export FILE --address H [--address H]... (--no-axioms | --allow-axiom H [--allow-axiom H]... | --allow-any-axioms) [--base FILE]... [--json]
 vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
 
@@ -2609,8 +2610,8 @@ mkdir -p "$d"
 "$v" prove "$f/PhaseA.ndjson" --initial "$d/base.vlean" --work-dir "$d/ext.work" -o "$d/ext.vlean"  # Prove the extension conditional on the base.
 "$v" aggregate "$d/base.vlean" "$d/ext.vlean" -o "$d/closed.vlean"    # Discharge the base premises.
 "$v" open "$d/closed.vlean" useAxiom -o "$d/theorem.vclaim"          # Extract the theorem opening.
-"$v" hash useAxiom --export "$f/PhaseA.ndjson"                       # Compute its address independently.
-"$v" verify "$d/theorem.vclaim"                                      # Read the proven address, axiom bound and trust basis.
+address=$("$v" hash useAxiom --export "$f/PhaseA.ndjson")                       # Compute its address independently.
+"$v" verify "$d/theorem.vclaim" --address "$address" --allow-any-axioms                                      # Read the proven address, axiom bound and trust basis.
 "$v" comparator --config "$f/PhaseA.comparator.json" --challenge-from-export "$f/PhaseA.ndjson" --claim "$d/theorem.vclaim"  # Check the statement and permitted axioms.
 ```
 
@@ -2630,7 +2631,7 @@ below.
 Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
 and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
 UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
-`{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":K,"before":P,"after":R}`, where K is
+`{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":K,"before":P,"after":R}`, where K is
 `"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
 lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
 Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
@@ -2699,21 +2700,21 @@ B stands for the padded base64 of the final proof produced by proving that four-
 copies those exact bytes. In publication, claim and list order:
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"publication","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"publication","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"claim","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"claim","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"opening","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
 {"k":"proof","codec":"openvm-stark-v1","data":"B"}
 ```
 
 ```jsonl
-{"k":"header","format":"vlean","version":1,"hash_version":5,"kind":"list","before":"E","after":"L"}
+{"k":"header","format":"vlean","version":1,"hash_version":6,"kind":"list","before":"E","after":"L"}
 {"k":"set","id":0,"axioms":["A"]}
 {"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
 ```
@@ -2788,24 +2789,26 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
    E as well. For P ≠ E require `--initial` naming a publication or list. Expand and hash every initial leaf
    occurrence, set and branch, compare the result to P and retain all premises. A missing file argument, opaque
    subtree or mismatch rejects. An initial publication supplies trusted interfaces and bounds even when it
-   carries a proof. The verifier checks the committed digests without interpreting initial leaves against an
-   export. Their meaning is whatever the consumer established, for example by independently running `vlean hash`.
+   carries a proof. Reject a reserved name at any address other than its pin. When `--export` is
+   supplied, also compare both the address and info of each initial declaration the export can resolve.
+   Reject unresolved entries by default. With `--allow-unresolved-initial`, keep them as premises
+   and report their publication labels, addresses and committed name digests. A resolved mismatch always rejects.
 3. In strict mode, audit the complete publication against the supplied export as described below.
 4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
    layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
    Match both authenticated public roots to the header.
-5. Require every requested `--address` among these openings. A requested inductive type,
+5. Require at least one `--address` and an opening for each requested address. An opening whose
+   full core occurs in the initial tree cannot by itself satisfy the request. A requested inductive type,
    constructor or recursor also requires `--export` and a matching address and info from that
-   export. When any
-   `--allow-axiom` is given, every opening's bound must be a subset of the supplied addresses. `--no-axioms`
-   selects an explicitly empty allowlist and conflicts with `--allow-axiom`. Without either option report the
-   bounds unfiltered.
+   export. Require one axiom policy. Repeat `--allow-axiom` to set an allowlist, which each
+   opening's bound must be a subset of. `--no-axioms` requires every opening to have an empty
+   bound. `--allow-any-axioms` accepts any bound and prints it.
 
 Under sections 5.2–5.5 and 7.4, from E each opened declaration in the consumer's interpretation satisfies
 section 5.1: its addressed environment is accepted by the reference theory, its interface is sound, and its
 dependencies use only axioms in the exhibited bound. For a theorem some proof of that statement exists within
 the bound. P ≠ E gives this same conclusion **conditional on every listed initial core being valid in the same
-interpretation**, including its interface and axiom bound. The opened core may itself be a premise. Verification
+interpretation**, including its interface and axiom bound. Other openings in the same claim may be premises. Verification
 does not identify a particular proof term, establish minimal axiom use, or validate the meaning of
 publisher-chosen addresses. Compare against addresses computed independently with `vlean hash`; for an
 interface-specific claim also compare the info digest in the JSON result.
@@ -2827,6 +2830,9 @@ Result: accepted
 JSON success is `{"result":"accepted","conditional":C,"before":P,"after":R,"initial":S,"assumed_axioms_missing_self":A,"proven":O}`. C is true exactly when P differs from E. A lists the addresses of trusted axioms missing themselves, in the same order as the human report. S is
 `{"basis":"empty","trusted":[]}` or `{"basis":"trusted","trusted":[...]}`. Trusted entries (left-to-right, all
 occurrences) and O (all openings in claim order) contain `{address,info,axioms}` with the actual address lists.
+When an initial export audit runs, the human verdict lists unresolved initial entries and S includes
+`unresolved` with their publication labels, addresses and committed name digests. Rejection for unresolved entries reports the same
+list on stderr and, in JSON mode, under `initial.unresolved`.
 Each opening also has a boolean `premise`. When its full core occurs in the initial set, the human suffix is ` (trusted premise)`; otherwise it is empty.
 The proof of a claim authenticates membership. `--strict-publication PUB --export FILE` additionally requires P
 = E, the same proof bytes and roots in PUB, resolves its entire tree, and recomputes each address and info from
@@ -3079,7 +3085,8 @@ On the matched strict 3,450-unit prefix, reuse reduced the certificates from
 K uses the production app(24) parameters. L uses the leaf preset and both joins use
 the internal preset. Each key must meet the VK-specific 100-bit floor (section 8.12 says where
 it is checked); WHIR is the limiting term for all four keys. The default app preset's 100-AIR inventory
-assumption is exceeded (section 8.12). Registered budgets for the pinned keys:
+assumption is exceeded (section 8.12). The last production-key measurements preceded
+the per-batch name check and the hash version 6 changes:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
@@ -3088,8 +3095,8 @@ assumption is exceeded (section 8.12). Registered budgets for the pinned keys:
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
-K uses 157 buses. Its largest individual width, interaction count and scalar constraint count are 646,
-651 and 644. The larger cached K table adds one column and one constraint to L’s AIR 19.
+In that measurement K used 157 buses. Its largest individual width, interaction count and scalar
+constraint count were 646, 651 and 644. The larger cached K table adds one column and one constraint to L’s AIR 19.
 This changes the J0 pin. J0’s inventory stays fixed, so the recursive J pin is reproduced. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The

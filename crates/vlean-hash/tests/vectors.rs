@@ -265,6 +265,7 @@ impl Ctx {
 
     fn recursor(&self, r: &Value) -> Recursor {
         Recursor {
+            name: self.name(&r["lean_name"]),
             u: r["u"].as_u64().unwrap(),
             ty: self.expr(&r["type"]),
             num_indices: r["numIndices"].as_u64().unwrap(),
@@ -336,7 +337,7 @@ fn vectors() {
     let mut file: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
         file["format"].as_str().unwrap().split(';').next(),
-        Some("vlean-hash test vectors v5")
+        Some(format!("vlean-hash test vectors v{HASH_VERSION}").as_str())
     );
     let bless = std::env::var("VLEAN_BLESS").is_ok();
     let mut ctx = Ctx {

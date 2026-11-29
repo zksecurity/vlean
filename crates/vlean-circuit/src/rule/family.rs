@@ -352,6 +352,12 @@ impl Rule<'_> {
         let private = self.s.flag(&self.g, "private");
         let public = self.s.and(self.g.clone(), c(1) - private.clone());
         self.interface_admission(public);
+        let private_family = self.s.and(self.g.clone(), private.clone());
+        self.s.provide_once(
+            Bus::PrivateFamilyUse,
+            [block.clone(), last.clone()],
+            private_family,
+        );
         let context = self.family_group_context(chain.clone(), private.clone());
         let recursive = self.s.flag(&self.g, "group-recursive");
         let erasable = self.s.flag(&self.g, "group-erasable");
@@ -654,9 +660,12 @@ impl Rule<'_> {
             k.clone(),
             nctors.clone(),
         ];
-        let initial_rules = self
-            .s
-            .tagged(&self.g, tag::INFO_REC, &rec_fields, &[rec_ty]);
+        let initial_rules = self.s.tagged(
+            &self.g,
+            tag::INFO_REC,
+            &rec_fields,
+            &[rec.name.clone(), rec_ty],
+        );
         let initial_ax = self.block_axioms(ind.ty.clone());
         self.give(
             Bus::FamilyChain,
@@ -690,7 +699,9 @@ impl Rule<'_> {
             private,
         );
         let ih = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
-        let ii = self.s.tagged(&self.g, tag::INFO_IND, &ind_fields, &[ih]);
+        let ii = self
+            .s
+            .tagged(&self.g, tag::INFO_IND, &ind_fields, &[ind.name.clone(), ih]);
         let ri = rule_chain;
         self.conclusion(
             Bus::RecData,
@@ -1004,7 +1015,7 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_CTOR,
             &[ctor.u.clone(), nparams.clone(), nfields.clone()],
-            &[kh],
+            &[ctor.name.clone(), kh],
         );
         self.conclusion(Bus::CtorData, [ctor_id.clone(), nparams, nfields]);
         self.publish_family_member(ctor_id, ctor, 1, j, &root, info);

@@ -966,6 +966,7 @@ impl<'a> Materializer<'a> {
                 }
                 (
                     h::inductive_info(
+                        &name,
                         u,
                         u64::from(*num_params),
                         u64::from(*num_indices),
@@ -985,6 +986,7 @@ impl<'a> Materializer<'a> {
                 fields.insert("num_fields".into(), Field::Integer(u64::from(*num_fields)));
                 (
                     h::constructor_info(
+                        &name,
                         u,
                         u64::from(*num_params),
                         u64::from(*num_fields),
@@ -1024,6 +1026,7 @@ impl<'a> Materializer<'a> {
                 }
                 (
                     h::recursor_info(&h::RecursorInfo {
+                        name,
                         u,
                         num_params: u64::from(*num_params),
                         num_indices: u64::from(*num_indices),

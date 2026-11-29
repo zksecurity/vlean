@@ -79,12 +79,12 @@ case("evenodd", "block", u=0, numParams=0, types=[
     {"lean_name": ["Even"], "type": pi(N, PROP), "numIndices": 1, "isRec": True,
      "ctors": [{"lean_name": ["Even", "zero"], "type": app(Even(), Zc), "numFields": 0},
                {"lean_name": ["Even", "succ"], "type": pi(N, pi(app(Odd(), bvar(0)), app(Even(), app(S, bvar(1))))), "numFields": 2}],
-     "rec": {"u": 0, "type": even_rec_ty, "numIndices": 1, "numMotives": 2, "numMinors": 3, "k": False,
+     "rec": {"lean_name": ["Even", "rec"], "u": 0, "type": even_rec_ty, "numIndices": 1, "numMotives": 2, "numMinors": 3, "k": False,
              "rules": [{"ctor": [0, 0], "nfields": 0, "rhs": lam(PROP, lam(PROP, lam(PROP, bvar(0))))},
                        {"ctor": [0, 1], "nfields": 2, "rhs": lam(N, lam(app(Odd(), bvar(0)), app(member(2, 1, 0), bvar(1), bvar(0))))}]}},
     {"lean_name": ["Odd"], "type": pi(N, PROP), "numIndices": 1, "isRec": True,
      "ctors": [{"lean_name": ["Odd", "succ"], "type": pi(N, pi(app(Even(), bvar(0)), app(Odd(), app(S, bvar(1))))), "numFields": 2}],
-     "rec": {"u": 0, "type": pi(motive_ty(), PROP), "numIndices": 1, "numMotives": 2, "numMinors": 3, "k": False,
+     "rec": {"lean_name": ["Odd", "rec"], "u": 0, "type": pi(motive_ty(), PROP), "numIndices": 1, "numMotives": 2, "numMinors": 3, "k": False,
              "rules": [{"ctor": [1, 0], "nfields": 2, "rhs": lam(N, app(member(2, 0, 0), bvar(0)))}]}},
 ])
 
@@ -94,15 +94,15 @@ case("pair", "block", u=2, numParams=2, types=[
     {"lean_name": ["Pair"], "type": pi(sort(param(0)), pi(sort(param(1)), sort({"max": [{"max": [succ(Z), param(0)]}, param(1)]}))),
      "numIndices": 0, "isRec": False,
      "ctors": [{"lean_name": ["Pair", "mk"], "type": pi(sort(param(0)), pi(sort(param(1)), pi(bvar(1), pi(bvar(1), app(P(), bvar(3), bvar(2)))))), "numFields": 2}],
-     "rec": {"u": 3, "type": pi(sort(param(0)), pi(sort(param(1)), pi(pi(app(P(), bvar(1), bvar(0)), sort(param(2))), sort(param(2))))),
+     "rec": {"lean_name": ["Pair", "rec"], "u": 3, "type": pi(sort(param(0)), pi(sort(param(1)), pi(pi(app(P(), bvar(1), bvar(0)), sort(param(2))), sort(param(2))))),
              "numIndices": 0, "numMotives": 1, "numMinors": 1, "k": False,
              "rules": [{"ctor": [0, 0], "nfields": 2, "rhs": lam(bvar(0), lam(bvar(1), app(bvar(2), bvar(1), bvar(0))))}]}},
 ])
 
 # a nested block (docs/hashing.md section 8): Rose.{u} (A : Type u) with leaf : A -> Rose A and
 # node : List (Rose A) -> Rose A, nested in an external List with constructors nil and cons.
-# The block address hashes the original type and constructors only; the auxiliary recursor
-# Rose.rec_1 continues the recursor index after the original types, and its rules name the
+# The structural digest hashes the original type and constructors. The interface fold also
+# includes Rose.rec_1, whose index follows the original types and whose rules name the
 # external constructors by address. Recursor types and right-hand sides are shapes only.
 case("List", "axiom", lean_name=["List"], u=1, type=pi(sort(succ(param(0))), sort(succ(param(0)))))
 case("List_nil", "axiom", lean_name=["List", "nil"], u=1, type=sort(succ(param(0))))
@@ -117,12 +117,12 @@ case("rose", "nested_block", u=1, numParams=1, types=[
     {"lean_name": ["Rose"], "type": pi(TU, TU), "numIndices": 0, "isRec": True,
      "ctors": [{"lean_name": ["Rose", "leaf"], "type": pi(TU, pi(bvar(0), app(Rose(), bvar(1)))), "numFields": 1},
                {"lean_name": ["Rose", "node"], "type": pi(TU, pi(ListOf(app(Rose(), bvar(0))), app(Rose(), bvar(1)))), "numFields": 1}],
-     "rec": {"u": 2, "type": rose_rec_ty, "numIndices": 0, "numMotives": 2, "numMinors": 4, "k": False,
+     "rec": {"lean_name": ["Rose", "rec"], "u": 2, "type": rose_rec_ty, "numIndices": 0, "numMotives": 2, "numMinors": 4, "k": False,
              "rules": [{"ctor": [0, 0], "nfields": 1, "rhs": lam(TU, lam(bvar(0), app(bvar(4), bvar(0))))},
                        {"ctor": [0, 1], "nfields": 1, "rhs": lam(TU, lam(ListOf(app(Rose(), bvar(0))),
                                                                        app(bvar(3), bvar(0), app(member(2, 1, 0, [param(0), param(1)]), bvar(0)))))}]}},
 ], auxiliary=[
-    {"u": 2, "type": pi(sort(succ(param(1))), sort(param(0))), "numIndices": 0, "numMotives": 2, "numMinors": 4, "k": False,
+    {"lean_name": ["Rose", "rec_1"], "u": 2, "type": pi(sort(succ(param(1))), sort(param(0))), "numIndices": 0, "numMotives": 2, "numMinors": 4, "k": False,
      "rules": [{"ctor": ref("List_nil/address"), "nfields": 0, "rhs": lam(TU, bvar(2))},
                {"ctor": ref("List_cons/address"), "nfields": 2,
                 "rhs": lam(TU, lam(app(Rose(), bvar(0)), lam(ListOf(app(Rose(), bvar(1))),
@@ -162,6 +162,6 @@ for code,left,right in [(1,PROP,TYPE),(2,y,x),(3,app(lam(x,bvar(0)),y),y),
                         (4,app(y,y),app(y,z)),(5,param(0),succ(param(0)))]:
     case(f"judgment_boundary_{code}", "judgment", code=code, left=left, right=right,
          kl=2 if code==5 else 0, kr=3 if code==5 else 0)
-json.dump({"format": "vlean-hash test vectors v5; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
+json.dump({"format": "vlean-hash test vectors v6; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
            "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
 print(len(C), "cases")
