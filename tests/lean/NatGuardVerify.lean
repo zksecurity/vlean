@@ -63,6 +63,12 @@ run_cmd liftCoreM do
   let u := mkApp (mkConst `Uq) big
   addDecl <| defn `verUnitDelta (eqT Level.one punit u star) (reflT Level.one punit u)
 
+  -- Both sides have the fieldless result type and neither is a constructor application.
+  addDecl <| .opaqueDecl
+    { name := `Uvalue, levelParams := [], type := punit, isUnsafe := false, value := star }
+  addDecl <| defn `verUnitDeltaOpaque (eqT Level.one punit u (mkConst `Uvalue))
+    (reflT Level.one punit u)
+
   -- (eta) A definition application against its eta expansion. The kernel's lazy delta
   -- unfolds the definition before `try_eta_expansion`.
   let nn := arrow nat nat

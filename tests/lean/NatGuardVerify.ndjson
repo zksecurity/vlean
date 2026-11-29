@@ -807,3 +807,9 @@
 {"in":168,"str":{"pre":0,"str":"verPrefix"}}
 {"app":{"arg":581,"fn":573},"ie":584}
 {"def":{"all":[168],"hints":{"regular":1},"levelParams":[],"name":168,"safety":"safe","type":584,"value":577}}
+{"in":169,"str":{"pre":0,"str":"Uvalue"}}
+{"opaque":{"all":[169],"isUnsafe":false,"levelParams":[],"name":169,"type":157,"value":224}}
+{"in":170,"str":{"pre":0,"str":"verUnitDeltaOpaque"}}
+{"const":{"name":169,"us":[]},"ie":585}
+{"app":{"arg":585,"fn":463},"ie":586}
+{"def":{"all":[170],"hints":{"regular":1},"levelParams":[],"name":170,"safety":"safe","type":586,"value":465}}

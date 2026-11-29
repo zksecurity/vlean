@@ -179,7 +179,7 @@ fn open_gap_unit_argument_comparison_k_recursor_and_let_remain_admitted() {
 }
 
 #[test]
-fn late_eta_rules_reject_unfoldable_heads() {
+fn late_equality_rules_reject_unfoldable_heads() {
     let m = Mutations::new();
     let cases: &[Target] = &[
         // Lazy delta unfolds `Ug` before structure eta.
@@ -188,6 +188,13 @@ fn late_eta_rules_reject_unfoldable_heads() {
             &["verUnitDelta"],
             &[POW, ("Uq", "Ug", "verUgDecl")],
             "defeq-struct",
+        ),
+        // With neither side a constructor, the comparison uses the unit-like test.
+        (
+            "verUnitDeltaOpaque",
+            &["verUnitDeltaOpaque"],
+            &[POW, ("Uq", "Ug", "verUgDecl")],
+            "defeq-unit",
         ),
         // Lazy delta unfolds `Fg` before eta expansion.
         (
