@@ -346,15 +346,22 @@ fn check_resume(run: PathBuf) -> Result<()> {
     let ax = w.axioms.pop().unwrap();
     assert_eq!(reject(&policy, &w, &proof), "axiom set digest");
     w.axioms.push(ax);
-    let allowed = policy.allowed_axioms.pop().unwrap();
-    assert_eq!(
-        reject(&policy, &w, &proof),
+    // Dropping each allowed name in turn rejects the opening at that axiom's address, whatever
+    // order the addresses sort in.
+    let mut named = std::collections::BTreeSet::new();
+    for i in 0..policy.allowed_axioms.len() {
+        let allowed = policy.allowed_axioms.remove(i);
+        named.insert(reject(&policy, &w, &proof));
+        policy.allowed_axioms.insert(i, allowed);
+    }
+    let outside = |a| {
         format!(
             "axiom outside allowlist: {}",
-            vlean_verify::wire::Hex::from(h::from_u32s(ax))
+            vlean_verify::wire::Hex::from(h::from_u32s(a))
         )
-    );
-    policy.allowed_axioms.push(allowed);
+    };
+    assert_eq!(named.len(), 2);
+    assert_eq!(named, w.axioms.iter().copied().map(outside).collect());
     w.path[0].current_on_right = !w.path[0].current_on_right;
     assert_eq!(reject(&policy, &w, &proof), "theorem opening endpoint");
     w.path[0].current_on_right = !w.path[0].current_on_right;
