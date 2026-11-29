@@ -316,9 +316,9 @@ fn attributes(s: &mut Spec, g: &E, expr: &Expr, [lbr, fvb, lpb, ax]: [E; 4]) {
 /// `NatOp(slot, class, elim)`: the class of a slot's authenticated address among the primitives
 /// the pinned kernel's `reduce_nat` evaluates (`vlean_hash::reserved::nat_primitive_addresses`),
 /// or 0. The first limbs of the pinned addresses are distinct, so at most one is selected, and
-/// the full digest comparison decides it. Each slot has exactly one class, and a nonzero class is public. `elim` is 1 exactly
-/// for a recursor, `Quot.lift` or `Quot.ind`: the constants whose applications `whnf_core`
-/// reduces through `reduce_recursor`.
+/// the full digest comparison decides it. Each slot has exactly one class, and every slot
+/// with a nonzero class is public. `elim` is 1 for a recursor, `Quot.lift` or `Quot.ind`, the
+/// constants whose applications `whnf_core` reduces through `reduce_recursor`.
 fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, kind: &E, private: E) {
     let mut candidate: D = std::array::from_fn(|_| c(0));
     let mut found = c(0);
