@@ -594,7 +594,7 @@ mod corpus {
         )?;
         // The recorded derivation of `ByteArray.extract_append`, large enough for the budgets
         // below and for the partition test.
-        assert_eq!(c.rules.len(), 3163, "saved derivation of the fixture");
+        assert_eq!(c.rules.len(), 3186, "saved derivation of the fixture");
         let expected = vlean_refcheck::check(&c)?.exports;
         let graph = dependencies::replay(&c)?;
         let admitted = c.rules.iter().position(|r| r.rule == "adm-thm").unwrap();
