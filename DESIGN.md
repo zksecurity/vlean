@@ -2795,9 +2795,11 @@ claim from an aggregate inherits its composed before root. Both `aggregate` and 
    occurrence, set and branch, compare the result to P and retain all premises. A missing file argument, opaque
    subtree or mismatch rejects. An initial publication supplies trusted interfaces and bounds even when it
    carries a proof. Reject a reserved name at any address other than its pin. When `--export` is
-   supplied, also compare both the address and info of each initial declaration the export can resolve.
-   Reject unresolved entries by default. With `--allow-unresolved-initial`, keep them as premises
-   and report their publication labels, addresses and committed name digests. A resolved mismatch always rejects.
+   supplied, derive and compare the address and info for each initial declaration named in it.
+   An incomplete derivation or an interface mismatch rejects. By default, entries absent from
+   the export also reject. With `--allow-unresolved-initial`, keep absent entries as premises
+   and report their publication labels, addresses and committed name digests. The option
+   requires `--initial` and `--export`.
 3. In strict mode, audit the complete publication against the supplied export as described below.
 4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
    layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
