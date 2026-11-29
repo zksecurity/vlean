@@ -121,6 +121,12 @@ impl Boundary {
     ) -> Result<CheckedBatch> {
         for (id, slot) in stores.slots.iter() {
             if let Some(rank) = slot.role.admission_rank() {
+                if slot.role.is_private() {
+                    require(
+                        hash::reserved::nat_primitive_class(&hashes.address(stores, id)?) == 0,
+                        "Nat primitive slots must be public",
+                    )?;
+                }
                 if let Some(expected) = hash::reserved::reserved_address(&canonical(slot.name)?) {
                     require(
                         !slot.role.is_private(),
