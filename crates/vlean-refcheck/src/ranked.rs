@@ -652,7 +652,7 @@ impl Replay<'_, '_> {
         need(Inst(n("rhs_tail"), n("reversed"), 0, n("reduct")))?;
         self.premise(0, Fact::Infer(n("lhs"), n("expected")))?;
         self.premise(1, Fact::Infer(n("reduct"), n("actual")))?;
-        self.optional_eq(2, n("actual"), n("expected"))?;
+        self.optional_eq(2, n("actual"), n("expected"), 0)?;
         Ok(key)
     }
 

@@ -138,7 +138,7 @@ impl Rule<'_> {
         self.need(Bus::Inst, [tail, reversed, c(0), reduct.clone()]);
         self.premise(0, Bus::Infer, [lhs, expected.clone()]);
         self.premise(1, Bus::Infer, [reduct, actual.clone()]);
-        self.optional(2, Bus::DefEq, actual, expected);
+        self.defeq_optional(2, actual, expected, c(0));
         self.give(
             Bus::RecursorRuleCheck,
             [rec, prefix, indices, major, binders, rhs, self.rank.clone()],
