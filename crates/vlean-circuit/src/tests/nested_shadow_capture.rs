@@ -463,7 +463,7 @@ fn publication_digests(
                 0,
                 n("nctors"),
             ],
-            &[ty],
+            &[hash::from_u32s(rec.name), ty],
         )
         .unwrap();
         for j in 0..n("nctors") {
