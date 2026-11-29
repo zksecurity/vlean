@@ -1619,11 +1619,11 @@ stuck-rec      Spine(w) = (head, args)    head = const(r, us)    kind(r) = recur
                Spine(F) = (const(I, ls), _)    kind(I) = inductive    public(I)
                IndData(I) = (np, ni, nc, rec) @<r [5]    nc ≠ 1                  ==>  Stuck(w, 1) @r
 stuck-rec-one  as stuck-rec, with nc = 1 instead of nc ≠ 1, and
-               CtorOf(k, I, 0)    CtorData(k) = (np, nf) @<r [6]    nf ≥ 1
+               CtorOf(k, I, 0)    public(k)    CtorData(k) = (np, nf) @<r [6]    nf ≥ 1
                if ni = 0 and rec = 0:  Infer(F, S) @<r [7]    Red(S, sort l) @<r (optional) [8]
                                        l the level node zero                    ==>  Stuck(w, 1) @r
 stuck-rec-opaque
-               the recursor application, RecData [0], Red(major, m) [1] as stuck-rec, and
+               the public recursor application, RecData [0], Red(major, m) [1] as stuck-rec, and
                RecK(r, np) @<r [3] with Stuck(m, 1) @<r [2],
                or Spine(m) = (const(d, _), _) with kind(d) = theorem              ==>  Stuck(w, 1) @r
 stuck-quot     Spine(w) = (head, args)    head = const(c, us)    kind(c) ∈ {Quot.lift, Quot.ind}
@@ -1696,7 +1696,7 @@ shape-other    Spine(e) = (head, args)    head a free variable, sort, pi, litera
 normal-shape   Shape(e)    l ∈ {1, 2}                                           ==>  Normal(e, l) @r
 normal-stuck   Stuck(e, n) @<r [0]    l ∈ {1, 2}                                ==>  Normal(e, l) @r
 normal-partial-rec
-               Spine(e) = (head, args)    head = const(c, us)    kind(c) = recursor
+               Spine(e) = (head, args)    head = const(c, us)    kind(c) = recursor    public(c)
                RecData(c) = (np, ni) @<r [0]    len(args) ≤ np + ni    l ∈ {1, 2}
                                                                                 ==>  Normal(e, l) @r
 normal-partial-quot

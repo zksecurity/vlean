@@ -331,6 +331,7 @@ impl Recording {
         // nonrecursive inductive outside `Prop`.
         let rule = if ctors.len() == 1 {
             let ctor = ctors[0];
+            self.require_public_slot(ctor)?;
             let ctor_info = tc
                 .env
                 .get(ctor)
@@ -534,6 +535,7 @@ impl Recording {
                     ]);
                     return match data {
                         Some((prefix, indices)) => {
+                            self.require_public_slot(c)?;
                             fields.extend([("np", prefix), ("ni", indices)]);
                             let q = self.constant_fact_rank(&info)?;
                             self.push(tc, "normal-partial-rec", &fields, &[(0, q)], true)
@@ -584,6 +586,7 @@ impl Recording {
         else {
             unreachable!()
         };
+        self.require_public_slot(rec)?;
         if tc.whnf_core(e, false, true)? != e {
             return Self::unsupported("recursor application reduces");
         }

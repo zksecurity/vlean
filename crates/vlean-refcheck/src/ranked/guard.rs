@@ -151,6 +151,10 @@ impl Replay<'_, '_> {
                     require(n("nc") == 1, "stuck-rec-one needs one constructor")?;
                     self.structural
                         .premise(StructuralFact::CtorOf(n("k"), n("I"), 0))?;
+                    require(
+                        !self.stores.slots.get(n("k"))?.role.is_private(),
+                        "stuck-rec-one needs a public constructor",
+                    )?;
                     self.premise(6, Fact::CtorData(n("k"), n("np"), n("nf")))?;
                     require(
                         n("nf") > 0,
@@ -185,9 +189,10 @@ impl Replay<'_, '_> {
                         levels: n("us"),
                     },
                 )?;
+                let slot = self.stores.slots.get(rec)?;
                 require(
-                    self.stores.slots.get(rec)?.kind == SlotKind::Recursor,
-                    "expected a recursor head",
+                    slot.kind == SlotKind::Recursor && !slot.role.is_private(),
+                    "expected a public recursor head",
                 )?;
                 let len = |field| Ok::<_, Error>(self.stores.expression_arrays.get(n(field))?.len);
                 self.premise(0, Fact::RecData(rec, len("prefix")?, len("indices")?))?;
@@ -587,16 +592,19 @@ impl Replay<'_, '_> {
                     },
                 )?;
                 let len = self.stores.expression_arrays.get(n("args"))?.len;
-                let kind = &self.stores.slots.get(n("c"))?.kind;
+                let slot = self.stores.slots.get(n("c"))?;
                 if form == "partial-rec" {
-                    require(*kind == SlotKind::Recursor, "expected a recursor head")?;
+                    require(
+                        slot.kind == SlotKind::Recursor && !slot.role.is_private(),
+                        "expected a public recursor head",
+                    )?;
                     self.premise(0, Fact::RecData(n("c"), n("np"), n("ni")))?;
                     require(
                         len <= n("np") + n("ni"),
                         "the recursor application has its major premise",
                     )?;
                 } else {
-                    let bound = match kind {
+                    let bound = match slot.kind {
                         SlotKind::QuotLift => 5,
                         SlotKind::QuotInd => 4,
                         _ => return Err(Error("expected a quotient eliminator head".into())),

@@ -82,6 +82,7 @@ impl Rule<'_> {
                 let kind = slot(&mut self.s, &self.g, id.clone()).kind;
                 if form == "partial-rec" {
                     self.eq(kind, c(REC));
+                    self.need(Bus::SlotPrivate, [id.clone(), c(0)]);
                     let [prefix, indices] = ["np", "ni"].map(|k| self.n(k));
                     self.premise(0, Bus::RecData, [id, prefix.clone(), indices.clone()]);
                     self.le(len, prefix + indices);
@@ -193,6 +194,7 @@ impl Rule<'_> {
         self.ex(head, CONST, &[rec.clone(), self.n("us")]);
         let kind = slot(&mut self.s, &self.g, rec.clone()).kind;
         self.eq(kind, c(REC));
+        self.need(Bus::SlotPrivate, [rec.clone(), c(0)]);
         let [prefix, indices, before, through, tail, major, m] = [
             "prefix",
             "indices",
@@ -243,6 +245,7 @@ impl Rule<'_> {
         self.ex(head, CONST, &[rec.clone(), self.n("us")]);
         let kind = slot(&mut self.s, &self.g, rec.clone()).kind;
         self.eq(kind, c(REC));
+        self.need(Bus::SlotPrivate, [rec.clone(), c(0)]);
         let [prefix, indices, before, through, tail, major, m] = [
             "prefix",
             "indices",
@@ -279,6 +282,7 @@ impl Rule<'_> {
         self.ex(family_head, CONST, &[ind.clone(), levels]);
         let kind = slot(&mut self.s, &self.g, ind.clone()).kind;
         self.eq(kind, c(IND));
+        self.need(Bus::SlotPrivate, [ind.clone(), c(0)]);
         let [np, ni, nc, recursive] = ["np", "ni", "nc", "recursive"].map(|k| self.n(k));
         self.premise(
             5,
@@ -299,6 +303,7 @@ impl Rule<'_> {
         self.eq(nc, c(1));
         let [ctor, fields] = ["k", "nf"].map(|k| self.n(k));
         self.need(Bus::CtorOf, [ctor.clone(), ind, c(0)]);
+        self.need(Bus::SlotPrivate, [ctor.clone(), c(0)]);
         self.premise(6, Bus::CtorData, [ctor, np, fields.clone()]);
         self.lt(c(0), fields);
         // A structure-like inductive must be a proposition: `is_prop` of the major's type.
