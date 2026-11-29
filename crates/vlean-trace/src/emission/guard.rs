@@ -351,7 +351,7 @@ impl Recording {
                 let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
                     return Self::unsupported("major type is not a type");
                 };
-                // `to_cnstr_when_structure` compares the sort with `Prop` syntactically.
+                // Literal zero suffices for the kernel's normalized `is_prop` test.
                 if l != crate::level::ZERO {
                     return Self::unsupported("structure eta expands the major premise");
                 }
@@ -849,7 +849,7 @@ impl Recording {
                 let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
                     return Self::unsupported("compared term has no type");
                 };
-                // The kernel's `is_prop` compares the sort with `Prop` syntactically.
+                // Literal zero suffices for the kernel's normalized `is_prop` test.
                 if l != crate::level::ZERO {
                     return Self::unsupported("compared term is not normal and not a proof");
                 }

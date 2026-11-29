@@ -170,7 +170,7 @@ impl Replay<'_, '_> {
                     if structure {
                         self.optional_red(8, n("S"), n("sort_l"))?;
                         self.expr("sort_l", ExprNode::Sort { level: n("l") })?;
-                        // `to_cnstr_when_structure` compares the sort with `Prop` syntactically.
+                        // Literal zero suffices for the kernel's normalized `is_prop` test.
                         self.level("l", LevelNode::Zero)?;
                     } else {
                         require(n("S") == n("sort_l"), "unused sort fields differ")?;
@@ -488,7 +488,7 @@ impl Replay<'_, '_> {
             self.premise(6, Fact::Infer(ty, sort))?;
             self.optional_red(7, sort, sort_l)?;
             self.expr("sort_l", ExprNode::Sort { level: self.n("l") })?;
-            // The kernel's `is_prop` compares the sort with `Prop` syntactically.
+            // Literal zero suffices for the kernel's normalized `is_prop` test.
             self.level("l", LevelNode::Zero)?;
         } else {
             require(sort == sort_l, "unused sort fields differ")?;

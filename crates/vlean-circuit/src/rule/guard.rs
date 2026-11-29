@@ -329,7 +329,7 @@ impl Rule<'_> {
         self.s.eq(structure.clone(), node.kind, c(SORT));
         self.s
             .eq(structure.clone(), node.fields[0].clone(), l.clone());
-        // `to_cnstr_when_structure` compares the sort with `Prop` syntactically.
+        // Literal zero suffices for the kernel's normalized `is_prop` test.
         let kind = level(&mut self.s, &structure, l).kind;
         self.s.eq(structure, kind, c(ZERO));
     }
@@ -564,7 +564,7 @@ impl Rule<'_> {
         let node = expression(&mut self.s, &proof, sort_l);
         self.s.eq(proof.clone(), node.kind, c(SORT));
         self.s.eq(proof.clone(), node.fields[0].clone(), l.clone());
-        // The kernel's `is_prop` compares the sort with `Prop` syntactically.
+        // Literal zero suffices for the kernel's normalized `is_prop` test.
         let kind = level(&mut self.s, &proof, l).kind;
         self.s.eq(proof, kind, c(ZERO));
     }

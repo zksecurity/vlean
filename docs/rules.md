@@ -1657,11 +1657,11 @@ Every `Stuck` subject has no loose bound variables. `public` is as in section 7.
   that is not a constructor application, and both need an inductive with exactly one
   constructor. `to_cnstr_when_K` runs first, for a K-like recursor: a proposition whose one
   constructor has no fields. `to_cnstr_when_structure` runs after `whnf`, for a structure-like
-  inductive (one constructor, no indices, not recursive) whose major type's sort is not
-  syntactically `Prop`. `stuck-rec` excludes one constructor. `stuck-rec-one` allows it when the
+  inductive (one constructor, no indices, not recursive) whose major type is outside
+  `Prop` according to `is_prop`. `stuck-rec` excludes one constructor. `stuck-rec-one` allows it when the
   constructor has a field, so the recursor is not K-like, and when the inductive has indices, is
-  recursive, or has the sort `sort zero` (the level node itself, because the kernel compares
-  `whnf(infer_type(e_type))` with `Prop` syntactically). The major's inferred type has the
+  recursive, or has the sort `sort zero`. The literal zero required by K suffices for the
+  kernel's normalized `is_prop` test. The major's inferred type has the
   recursor's major inductive as its head when the recursor application is well typed.
 - A quotient eliminator: `quot_reduce_rec` puts the argument at position 5 (`Quot.lift`) or 4
   (`Quot.ind`) in `whnf` and reduces only an application of `Quot.mk` to three arguments. No
@@ -1812,15 +1812,24 @@ Each comparison rule now states what the kernel has in hand when it compares:
   free variable of `a` exempts nothing. Lazy delta can drop it before it reaches `b_full`, and
   the kernel then evaluates `b_full` with both terms closed (`ordDropFvar` in
   `tests/lean/NatGuardOrder.lean`). A proof `b` is compared by `is_def_eq_proof_irrel`, which
-  decides before lazy delta, so only the first `whnf_core` matters. The kernel's `is_prop` test
-  is syntactic, hence the level node `zero`.
+  decides before lazy delta, so only the first `whnf_core` matters. K requires the level node `zero`, which suffices for Lean's normalized `is_prop` test.
 - `defeq-delta-nat` unfolds a primitive at the head of `a` without evaluating it. That is the
   kernel's delta step: `reduce_nat(a)` returns nothing for fewer than two arguments, and is
   skipped for an open pair outside eager mode. Its other side is treated as in `defeq-red-ev`.
   `Red` gets no unguarded primitive unfolding, because `red-app` would lift it into a `whnf`
   context.
 - `defeq-irrel` and `defeq-proj` need `Normal(·, 1)` of both subjects. `defeq-eta` (the
-  non-lambda side), `defeq-struct` and `defeq-unit` need `Normal(·, 2)`. `defeq-string` reaches
+  non-lambda side), `defeq-struct` and `defeq-unit` need `Normal(·, 2)`.
+  The first `whnf_core` pass uses cheap projections. The quick comparison decides pairs
+  of lambdas or pairs of pis before proof irrelevance, so `defeq-irrel` excludes both.
+  After proof irrelevance, lazy delta unfolds definitions and theorems at either head.
+  The full `whnf_core` pass then restarts comparison if it changes either side. When the
+  application comparison fails, eta compares one lambda with a non-lambda of pi type, and
+  structure eta compares a term with a fully applied constructor of a nonrecursive structure.
+  The unit-like test follows String expansion and compares types at a fieldless structure.
+  In these three late rules K authenticates the relevant spines and excludes definition and
+  theorem heads. A lambda in eta and the saturated constructor in structure eta meet this
+  condition by shape. `defeq-string` reaches
   its other side through a reduction of the expansion. `defeq-lam`, `defeq-pi`, `defeq-sort` and
   `defeq-const` relate terms `whnf_core` leaves unchanged by their shape. `defeq-symm` inherits
   its premise.
@@ -1869,9 +1878,14 @@ refuses. The kernel's verdicts are in `tests/lean/NatGuardKernel.lean`, and the 
   `stuck-rec-opaque` claims `Stuck` for a recursor whose major premise reduces to a theorem
   application. Example: `ordThmMajor`, `Eq.rec 1 (T y h) = Eq.rec (0 + 1) (T y h)` for a theorem
   `T` whose body is a recursor application on `Nat.pow 2 4294967296`.
-- *Sorts.* `stuck-rec-one` and the proof case of `defeq-red-ev` read the sort from K's own
-  `Infer`, which is the kernel's inferred type up to definitional equality only. Where the two
-  sort expressions differ syntactically, the kernel's `Prop` test can differ from K's.
+- *Argument comparison before the unit-like test.* In `verUnitApp`, Lean compares the arguments
+  of the two applications before it can use the fieldless result type. K takes `defeq-unit`.
+- *Let-bound variables.* In `verLet`, Lean compares a let variable with a copy of its value.
+  K substitutes the value before checking the body.
+- *Congruence and function heads.* In `verPrefix`, K relates the function parts by unfolding
+  and then compares the applications. Lean unfolds the complete applications first.
+  The verdicts and regression tests for these cases and the K-like recursor case are in
+  `tests/lean/NatGuardVerifyKernel.lean` and `crates/vlean-circuit/src/tests/nat_guard_verify.rs`.
 
 ## 8. Definitional equality
 
@@ -2085,7 +2099,7 @@ The value's `Check` cannot use `ConstType(c)`: that fact has rank `q`, and the p
 below `q`. So no declaration is used in its own admission (section 8.3).
 
 `adm-thm` accepts a type whose sort is `sort l` with `l` equivalent to zero; Lean's `is_prop`
-requires `sort 0` syntactically after head reduction. The rule is more permissive and still sound.
+also tests the sort level up to normalization.
 
 **Soundness.** By induction on admission rank: when the row is valid, `t` is a closed type with
 declared universe parameters (`IsType ... [] t`, which is `VConstant.WF`), the value has type `t`
@@ -3765,15 +3779,15 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `defeq-pi` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d, strict` | `DefEq(a,b,strict)` @r | 0: `DefEq(A,A_prime,strict)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime,strict)` ? (`s_prime=t_prime`) |
 | `defeq-sort` | E: `a, b`; L: `u, v, n`; N: `strict` | `DefEq(a,b,strict)` @r | — |
 | `defeq-const` | E: `a, b`; C: `c`; LA: `us, vs`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `LvlEqA(us,vs)` |
-| `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime`; EA: `args, nil`; N: `d, strict` | `DefEq(a,f,strict)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime,strict)` ? (`A=A_prime`); 3: `DefEq(s_prime,y,strict)` ? (`s_prime=y`); 4: `Normal(f,2)` |
+| `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime, f_head`; EA: `args, nil, f_args`; N: `d, strict` | `DefEq(a,f,strict)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime,strict)` ? (`A=A_prime`); 3: `DefEq(s_prime,y,strict)` ? (`s_prime=y`); 4: `Normal(f,2)` |
 | `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `Infer(b,Q)`; 4: `DefEq(P,Q,strict)` ? (`P=Q`); 5: `Normal(a,1)`; 6: `Normal(b,1)` |
 | `defeq-proj` | E: `a, b, x, y`; C: `c`; N: `i, strict` | `DefEq(a,b,strict)` @r | 0: `DefEq(x,y,strict)` ? (`x=y`); 1: `Normal(a,1)`; 2: `Normal(b,1)` |
 | `eta-fields-nil` | E: `a`; EA: `fields`; C: `c`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | — |
 | `eta-fields-snoc` | E: `a, proj, value`; C: `c`; EA: `fields, p`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | 0: `EtaFields(c,a,p,exact)`; 1: `DefEq(proj,value,1)` ? (`proj=value`) |
-| `defeq-struct` | E: `a, b, A, head, B`; C: `c, k`; EA: `params, fields, args`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,A)`; 1: `Infer(b,B)`; 2: `DefEq(A,B,strict)` ? (`A=B`); 3: `IndData(c, parameter_count, 0, 1, 0)`; 4: `CtorData(k, parameter_count, field_count)`; 5: `EtaFields(c,a,fields,0)`; 6: `Normal(a,2)`; 7: `Normal(b,2)` |
+| `defeq-struct` | E: `a, b, A, head, B, a_head`; C: `c, k`; EA: `params, fields, args, a_args`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,A)`; 1: `Infer(b,B)`; 2: `DefEq(A,B,strict)` ? (`A=B`); 3: `IndData(c, parameter_count, 0, 1, 0)`; 4: `CtorData(k, parameter_count, field_count)`; 5: `EtaFields(c,a,fields,0)`; 6: `Normal(a,2)`; 7: `Normal(b,2)` |
 | `eta-major` | E: `A, a, b, family, family_head, head`; EA: `args, fields, params`; C: `c, k`; LA: `us` | `EtaMajor(a,b)` @r | 0: `Infer(a,A)`; 1: `Red(A,family)` ? (`A=family`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, field_count)`; 4: `EtaFields(c,a,fields,1)`; 5: `EtaData(family)` |
 | `eta-data` | E: `S, family, sort`; L: `l` | `EtaData(family)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
-| `defeq-unit` | E: `a, b, A, B, T, head`; EA: `params`; C: `c, k`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,A)`; 1: `Red(A,T)` ? (`A=T`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, 0)`; 4: `Infer(b,B)`; 5: `DefEq(T,B,strict)` ? (`T=B`); 6: `Normal(a,2)`; 7: `Normal(b,2)` |
+| `defeq-unit` | E: `a, b, A, B, T, head, a_head, b_head`; EA: `params, a_args, b_args`; C: `c, k`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,A)`; 1: `Red(A,T)` ? (`A=T`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, 0)`; 4: `Infer(b,B)`; 5: `DefEq(T,B,strict)` ? (`T=B`); 6: `Normal(a,2)`; 7: `Normal(b,2)` |
 | `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
 | `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t,0)` ? (`V=t`) |
 | `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t,0)` ? (`V=t`) |
