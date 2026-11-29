@@ -230,11 +230,26 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let other_name = "otherRecursor";
     slot.name_components = vec![vlean_cert::NameComponent::Str(other_name.into())];
     slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), other_name).unwrap());
-    assert!(vlean_refcheck::check(&wrong_rec_name).is_err());
+    let error = vlean_refcheck::check(&wrong_rec_name).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("constructor-free recursor name mismatch"),
+        "{error}"
+    );
+    let (_, missing) = crate::witness::build(&circuit, &wrong_rec_name, &vk).unwrap();
+    // The admitted recursor name also commits to the relative member info. The
+    // fold cannot connect that member to the original interface claim.
+    assert_eq!(missing.len(), 2, "{missing:?}");
+    assert!(missing.keys().all(|(bus, message)| {
+        *bus == crate::Bus::InterfaceFold.index()
+            && message[2] == F::from_u64(rec as u64)
+            && message[3] == F::from_u32(hash::role::RECURSOR as u32)
+    }));
     reject(
         "incorrect generated recursor name",
         &wrong_rec_name,
-        ConstraintSum,
+        LookupSum,
     );
 
     let mut wrong_rec_type = empty;
