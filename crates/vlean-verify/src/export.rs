@@ -680,17 +680,14 @@ impl Resolver<'_> {
             "initial declaration interface mismatch for {spelling:?}"
         );
         if self.export.by_name.contains_key(&name) {
-            match self.preimages(name) {
-                Ok(declaration) => {
-                    ensure!(
-                        interface(&declaration)? == (address, info),
-                        "initial declaration interface mismatch for {spelling:?}"
-                    );
-                    return Ok(true);
-                }
-                Err(error) if error.is::<Missing>() => (),
-                Err(error) => return Err(error),
-            }
+            let declaration = self.preimages(name).wrap_err_with(|| {
+                format!("cannot derive initial declaration interface for {spelling:?}")
+            })?;
+            ensure!(
+                interface(&declaration)? == (address, info),
+                "initial declaration interface mismatch for {spelling:?}"
+            );
+            return Ok(true);
         }
         if let Some(coordinates) = coordinates {
             // The member address commits to the relative interface. Check it
