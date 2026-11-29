@@ -658,8 +658,9 @@ mod tests {
         let input = root.join("../../tests/lean/PhaseA.ndjson");
         let coverage = records(&[root.join("tests/data/phase-a.ndjson")])?;
         let run = certificate_run_dir("certificate-bound")?;
+        // At 50 rows, the merged PhaseA trace exercises the refill of the first packed prefix.
         let budget = Budget {
-            rows: 48,
+            rows: 50,
             memory_mib: 10240,
         };
         pipeline::CERTIFICATE_FILE_SAMPLES.with_borrow_mut(|samples| {
