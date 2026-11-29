@@ -912,6 +912,7 @@ mod cycle {
                 fields: [
                     ("a".into(), Field::Integer(a)),
                     ("b".into(), Field::Integer(b)),
+                    ("strict".into(), Field::Integer(1)),
                     ("premise_0_rank".into(), Field::Integer(0)),
                 ]
                 .into(),
