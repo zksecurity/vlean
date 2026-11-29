@@ -1887,6 +1887,10 @@ refuses. The kernel's verdicts are in `tests/lean/NatGuardKernel.lean`, and the 
   The verdicts and regression tests for these cases and the K-like recursor case are in
   `tests/lean/NatGuardVerifyKernel.lean` and `crates/vlean-circuit/src/tests/nat_guard_verify.rs`.
 
+**Completeness.** For `stuck-rec-one` and the proof case of `defeq-red-ev`, K requires
+a literal zero sort level. Lean accepts any level that normalizes to zero, including
+`imax 1 0`.
+
 ## 8. Definitional equality
 
 ```
@@ -1900,11 +1904,14 @@ defeq-pi       likewise with pi
 defeq-sort     a = sort u     b = sort v     LNorm(u) = n     LNorm(v) = n          ==>  DefEq(a, b) @r
 defeq-const    a = const(c, us)   b = const(c, vs)   LvlEqA(us, vs) @<r
                us = vs if c is a definition or a theorem                     ==>  DefEq(a, b) @r
-defeq-eta      a = lam A s     Infer(f, F) @<r     Red(F, P) @<r (opt.)     P = pi A' B
+defeq-eta      a = lam A s     f is a non-lambda
+               Spine(f) = (f_head, f_args)    f_head is neither a definition nor a theorem
+               Infer(f, F) @<r     Red(F, P) @<r (opt.)     P = pi A' B
                DefEq(A, A') @<r (opt.)
                z = fvar(d, A)     d >= fvb(a), fvb(f)     y = app f z
                Inst(s, [z], 0) = s'     DefEq(s', y) @<r (opt.)                ==>  DefEq(a, f) @r
-defeq-irrel    Infer(a, P) @<r     Infer(P, S) @<r     Red(S, sort l) @<r (opt.)
+defeq-irrel    a and b are neither a pair of lambdas nor a pair of pis
+               Infer(a, P) @<r     Infer(P, S) @<r     Red(S, sort l) @<r (opt.)
                zero(l)     Infer(b, Q) @<r     DefEq(P, Q) @<r (opt.)          ==>  DefEq(a, b) @r
 ```
 
@@ -1957,6 +1964,7 @@ eta-fields-snoc  fields = snoc(p, value)    proj = proj(c, len(p), a)    exact â
                  DefEq(proj, value) @<r (optional) [1]                          ==>  EtaFields(c, a, fields, exact) @r
 
 defeq-struct
+  Spine(a) = (a_head, a_args)    a_head is neither a definition nor a theorem
   Infer(a, A) @<r [0]    Infer(b, B) @<r [1]    DefEq(A, B) @<r (optional) [2]
   constructor application
     Spine(b) = (head, args)    head = const(k, _)    Concat(params, fields) = args
@@ -1977,6 +1985,8 @@ eta-data         Infer(family, S) @<r [0]    Red(S, sort) @<r (optional) [1]
                  sort = sort l    zero(l) = 0                                   ==>  EtaData(family) @r
 
 defeq-unit
+  Spine(a) = (a_head, a_args)    Spine(b) = (b_head, b_args)
+  neither head is a definition or theorem
   Infer(a, A) @<r [0]    Red(A, T) @<r (optional) [1]
   Spine(T) = (head, params)    head = const(c, levels)    len(levels) = u(c)
   CtorOf(k, c, 0)    IndData(c) = (np, 0, 1, 0) @<r [2]    CtorData(k) = (np, 0) @<r [3]
