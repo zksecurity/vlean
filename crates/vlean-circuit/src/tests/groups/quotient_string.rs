@@ -124,6 +124,12 @@ impl Member<'_> {
         let gate = self.and(F::ONE, F::ONE - same);
         self.premise(index, bus, [a, b], gate);
     }
+    /// A `DefEq` premise in `mode`, omitted for equal ids.
+    fn optional_defeq(&mut self, index: usize, a: F, b: F, mode: F) {
+        let same = self.zero(a - b);
+        let gate = self.and(F::ONE, F::ONE - same);
+        self.premise(index, Bus::DefEq, [a, b, mode], gate);
+    }
     fn conclusion(&mut self, bus: Bus, args: &[F]) {
         if matches!(bus, Bus::DefEq | Bus::Red) {
             for &id in args {
@@ -326,7 +332,7 @@ impl Member<'_> {
             let [a, b] = self.names([a, b]);
             self.need(Bus::Get, [p, f(j as u32), a]);
             self.need(Bus::Get, [cp, f(j as u32), b]);
-            self.optional(3 + j, Bus::DefEq, a, b);
+            self.optional_defeq(3 + j, a, b, F::ONE);
         }
         self.need(Bus::Spine, self.names(["e", "head", "args"]));
         let len = self.array(p)[3];
@@ -399,13 +405,22 @@ impl Member<'_> {
         self.conclusion(Bus::StringExpansion, &[s, expanded]);
     }
     fn equality(&mut self) {
-        let [a, b, expanded, norm] = self.names(["a", "b", "expanded", "normalized"]);
+        let [a, b, expanded, norm, strict] =
+            self.names(["a", "b", "expanded", "normalized", "strict"]);
+        self.boolean(strict);
+        let strict = self.and(F::ONE, strict);
         self.premise(0, Bus::StringExpansion, [a, expanded], F::ONE);
         let (head, _) = self.app(b);
         self.constant(head, hash::string_of_list_address(), false, 3);
         self.optional(1, Bus::Red, expanded, norm);
-        self.optional(2, Bus::DefEq, norm, b);
-        self.conclusion(Bus::DefEq, &[a, b]);
+        self.optional_defeq(2, norm, b, strict);
+        for &id in &[a, b] {
+            let node = self.record::<8>(Bus::Expr, id);
+            self.eq(node[4], F::ZERO);
+        }
+        let rank = self.inputs["rank"];
+        self.give(Bus::DefEq, [a, b, F::ZERO, rank], F::ONE);
+        self.give(Bus::DefEq, [a, b, F::ONE, rank], strict);
     }
     fn major(&mut self, source: F, target: F, first: usize) {
         let [s, expanded] = self.names(["s", "expanded"]);

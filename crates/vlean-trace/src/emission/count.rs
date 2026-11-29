@@ -124,7 +124,7 @@ impl Counts {
             Field::Integer(n) => n as N,
             _ => unreachable!("slot field"),
         };
-        if row.rule.starts_with("red-delta") {
+        if crate::certificate::unfolds(&row.rule) {
             self.unfolded.insert(slot("c"));
         }
         if let Some(parent) = crate::certificate::parent_field(&row.rule) {

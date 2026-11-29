@@ -315,7 +315,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Divergence | Effect |
 |---|---|
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
-| C++ evaluation guards depend on the search path. Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` because it evaluates the power, and K rejects it too: wherever K evaluates, unfolds, or relates a primitive application to another term, or reduces it as a successor major premise, it requires the kernel's `reduce_nat` to pass there (`docs/rules.md` section 7.4). Unhashed reducibility hints and the kernel's fixed search still decide some evaluations K does not see: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K admits the `f` declaration in both cases by unfolding `f`. More generally K can admit a declaration whose guard fires only in a part of Lean's search that K's derivation does not contain: an abandoned argument comparison, the side the hints unfold first, or the major premise of a recursor application or the argument of a beta redex that the kernel reduces in `whnf_core` and K compares by congruence. For example, `Nat.rec 0 (fun _ ih => ih) (Nat.pow 2 4294967296) = Nat.rec (0 + 0) (fun _ ih => ih) (Nat.pow 2 4294967296) := rfl`, which Lean rejects. Recursion depth and heartbeat limits are not modelled. |
+| C++ evaluation guards depend on the search path. Lean rejects `powGuard : Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl` because it evaluates the power, and K rejects it too. Wherever K evaluates, unfolds or compares a primitive application, or reduces it as a successor major premise, it requires the kernel's `reduce_nat` to pass there. Every comparison starts from terms that the kernel's `whnf_core` leaves unchanged, so K also rejects `Nat.rec 0 (fun _ ih => ih) (Nat.pow 2 4294967296) = Nat.rec (0 + 0) (fun _ ih => ih) (Nat.pow 2 4294967296) := rfl`. A free variable exempts a comparison only outside eager mode (`docs/rules.md` section 7.4). Unhashed reducibility hints and the kernel's fixed search still decide some evaluations K does not see: with `f n := 0`, applying `f` to both sides makes `rfl` succeed with `abbrev` and fail with `regular 1`. | K admits the `f` declaration in both cases by unfolding `f`. More generally K can admit a declaration whose guard fires only in a part of Lean's search that K's derivation does not contain: an abandoned argument comparison, the side the hints unfold first, a failed structure eta or unit-like test, the type comparison of proof irrelevance, or a reduction inside `infer_type`. K also does not mirror the comparison of `to_cnstr_when_K` for a K-like recursor or the kernel's unfolding of a theorem in `whnf` (`stuck-rec-opaque`). For example, Lean rejects `∀ h : Nat.pow 2 4294967296 = 0, Eq.rec 0 h = Eq.rec (0 + 0) h := fun h => rfl` (motive `fun _ _ => Nat`) and K admits it. Recursion depth and heartbeat limits are not modelled. |
 | Theorem bodies are never unfolded. | Completeness risk only. The native survey accepted all 739,452 declarations of pinned Mathlib with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
 | Declarations are identified by name and content. Each public slot in a batch has a distinct name, including imported slots and every public inductive member. Kernel-reserved names require their pinned Init addresses on every slot. | Private auxiliary-family slots used to check nested inductives have no kernel environment entry. Each private family must be consumed by a completed nested admission in the same proof. Restored auxiliary recursors are public. The tree is addressed by content, so different batches can contribute leaves for the same non-reserved name. A name conflict with an indirect dependency outside the batch can evade the freshness check. |
@@ -1246,8 +1246,9 @@ Open question 7 covers what remains to be confirmed here.
   Literal typing, both successor directions, and numeric primitive results require at most
   2^24 machine words. Power and nonzero left shift also check Lean's count and size estimates
   when evaluated. These bounds restrict the derivations K accepts. K unfolds a primitive only
-  where `reduce_nat` returns no result, and evaluates it where it relates it to another term or
-  reduces it as a successor major (`docs/rules.md` section 7.4).
+  where `reduce_nat` returns no result or lazy delta skips it for a free variable. It requires
+  evaluation evidence wherever the kernel calls `reduce_nat` on a term that K relates to
+  another term or reduces as a successor major (`docs/rules.md` section 7.4).
   Applications of `Nat.log2` reduce through the exported definition.
 - **String literals.** A literal of length n expands to `String.ofList` applied to
   a list of n characters. Each `Char.ofNat` argument is the Nat literal for the
@@ -1497,6 +1498,10 @@ projection, and structure and unit eta in `group-reduction-helpers`. The `nat-ad
 `nat-safe-*` rules serve `red-nat-add` and `red-iota-succ` in `group-nat-add` and
 `group-nat-safe`, respectively. The `group-level-combine` and `group-level-normal` groups
 serve universe instantiation, `Pi` sort construction, and sort and universe-array equality.
+The `shape-*` and `normal-*` rules, which tell the standalone comparison rules what the
+kernel's `whnf_core` leaves unchanged, are in `group-shape` and `group-normal`. `red-iota-eta`
+is the exception among the iota rules: it consumes `Stuck`, which only
+`group-evaluation-guards` provides, so it is a member of that group.
 Every other bus that a standalone rule
 consumes and a group member provides also has a standalone provider, so it activates a group only
 in a batch that admits an inductive. A test recomputes this from the AIRs' interactions.

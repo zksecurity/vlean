@@ -67,6 +67,8 @@ pub(crate) enum Fact {
     TemplateAbsent(Id, u64, u64, vlean_cert::Digest),
     Zero(Id),
     Pos(Id),
+    /// `whnf_core` leaves `e` unchanged by its head and `reduce_nat(e)` reads no argument.
+    Shape(Id),
 }
 
 #[derive(Default)]
@@ -218,6 +220,7 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
             n("nidx"),
         ),
         "lz-zero" | "lz-max" | "lz-imax" => Zero(n("l")),
+        "shape-const" | "shape-other" => Shape(n("e")),
         "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => Pos(n("l")),
         _ => return None,
     };
@@ -325,6 +328,49 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "shape-const" | "shape-other" => {
+                premise(Spine(n("e"), n("head"), n("args")))?;
+                let len = stores.expression_arrays.get(n("args"))?.len;
+                let normal = match *expr("head")? {
+                    ExprNode::Const { slot, levels } if rule == "shape-const" => {
+                        require(
+                            slot == n("c") && levels == n("us"),
+                            "shape constant fields mismatch",
+                        )?;
+                        let kind = &stores.slots.get(slot)?.kind;
+                        let class = vlean_hash::reserved::nat_primitive_class(
+                            &hashes.address(stores, slot)?,
+                        );
+                        let primitive = match class {
+                            0 => false,
+                            vlean_hash::reserved::NAT_SUCC_CLASS => len == 1,
+                            _ => len == 2,
+                        };
+                        !primitive
+                            && !matches!(
+                                kind,
+                                vlean_cert::SlotKind::Recursor
+                                    | vlean_cert::SlotKind::QuotLift
+                                    | vlean_cert::SlotKind::QuotInd
+                            )
+                    }
+                    ExprNode::Fvar { .. }
+                    | ExprNode::Sort { .. }
+                    | ExprNode::Pi { .. }
+                    | ExprNode::Nat { .. }
+                    | ExprNode::Str { .. }
+                        if rule == "shape-other" =>
+                    {
+                        true
+                    }
+                    ExprNode::Lam { .. } if rule == "shape-other" => len == 0,
+                    _ => false,
+                };
+                require(
+                    normal,
+                    "shape head is not normal under whnf_core or is a primitive application",
+                )?;
+            }
             "scope-clear" => {
                 let hidden = n("hidden");
                 let children = match *expr("e")? {

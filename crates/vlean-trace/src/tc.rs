@@ -520,7 +520,17 @@ impl<'a> TypeChecker<'a> {
         Ok(self.st().sort(r))
     }
 
-    fn is_eager_reduce(&self, e: E) -> bool {
+    /// Whether the checker compares in the kernel's eager-reduction mode.
+    pub(crate) fn eager(&self) -> bool {
+        self.eager_reduce
+    }
+
+    /// Set the eager-reduction mode and return the previous one.
+    pub(crate) fn set_eager(&mut self, eager: bool) -> bool {
+        std::mem::replace(&mut self.eager_reduce, eager)
+    }
+
+    pub(crate) fn is_eager_reduce(&self, e: E) -> bool {
         let f = self.env.store.app_fn(e);
         self.is_const_named(f, self.env.prims.eager_reduce) && self.env.store.app_num_args(e) == 2
     }

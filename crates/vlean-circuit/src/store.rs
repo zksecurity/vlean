@@ -24,6 +24,7 @@ pub(crate) const IND: u32 = 4;
 pub(crate) const CTOR: u32 = 5;
 pub(crate) const REC: u32 = 6;
 pub(crate) const QUOT: u32 = 7;
+pub(crate) const QUOT_LIFT: u32 = 9;
 pub(crate) const QUOT_IND: u32 = 10;
 
 pub(crate) const EXPR_FIELDS: [&str; 8] = ["kind", "x", "y", "z", "lbr", "fvb", "lpb", "ax"];
@@ -312,11 +313,13 @@ fn attributes(s: &mut Spec, g: &E, expr: &Expr, [lbr, fvb, lpb, ax]: [E; 4]) {
     );
 }
 
-/// `NatOp(slot, class)`: the class of a slot's authenticated address among the primitives the
-/// pinned kernel's `reduce_nat` evaluates (`vlean_hash::reserved::nat_primitive_addresses`),
+/// `NatOp(slot, class, elim)`: the class of a slot's authenticated address among the primitives
+/// the pinned kernel's `reduce_nat` evaluates (`vlean_hash::reserved::nat_primitive_addresses`),
 /// or 0. The first limbs of the pinned addresses are distinct, so at most one is selected, and
-/// the full digest comparison decides it. Each slot has exactly one class.
-fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, private: E) {
+/// the full digest comparison decides it. Each slot has exactly one class, and a nonzero class is public. `elim` is 1 exactly
+/// for a recursor, `Quot.lift` or `Quot.ind`: the constants whose applications `whnf_core`
+/// reduces through `reduce_recursor`.
+fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, kind: &E, private: E) {
     let mut candidate: D = std::array::from_fn(|_| c(0));
     let mut found = c(0);
     let mut class = c(0);
@@ -338,7 +341,12 @@ fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, private: E) {
     let pinned = s.digest_equal(&gate, address, &candidate);
     s.eq(pinned.clone(), private, c(0));
     let class = s.and(pinned, class);
-    s.provide(Bus::NatOp, [id, class], v.clone());
+    let mut elim = c(0);
+    for k in [REC, QUOT_LIFT, QUOT_IND] {
+        elim = elim + s.is_zero(v, kind.clone() - c(k));
+    }
+    let elim = s.and(v.clone(), elim);
+    s.provide(Bus::NatOp, [id, class, elim], v.clone());
 }
 
 pub(crate) fn level_air() -> Spec {
@@ -517,7 +525,7 @@ pub(crate) fn slot_air() -> Spec {
     let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
     s.digest_eq(&reserved, &slot.address, &candidate_address);
     s.eq(reserved, private.clone(), c(0));
-    nat_primitive_class(&mut s, &v, id.clone(), &slot.address, private.clone());
+    nat_primitive_class(&mut s, &v, id.clone(), &slot.address, &slot.kind, private.clone());
     s.provide_once(
         Bus::PublicSlotName,
         std::iter::once(id.clone()).chain(slot.name),

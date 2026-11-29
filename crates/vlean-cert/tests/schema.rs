@@ -110,7 +110,7 @@ fn import_info_contract_distinguishes_addresses_from_infos() {
 #[test]
 fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     let c = catalog();
-    assert_eq!(c.rules.len(), 361);
+    assert_eq!(c.rules.len(), 373);
     assert_eq!(c.imports.len(), 11);
     assert_eq!(
         c.rules
@@ -142,6 +142,15 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
                 assert_eq!(Some(left_ty), schema.fields.get(right));
                 assert_ne!(*left_ty, FieldType::Digest);
                 assert_ne!(left, right);
+            }
+            if let Some(flag) = &p.present_if {
+                assert!(
+                    p.optional_equal.is_none(),
+                    "{}: two premise guards",
+                    schema.rule
+                );
+                assert_eq!(schema.fields.get(flag), Some(&FieldType::Natural));
+                fields.insert(flag.clone(), Field::Integer(1));
             }
             fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
         }
@@ -239,6 +248,9 @@ fn rendered_inventory_cannot_drift_from_shared_schema() {
                 let mut text = format!("{index}: `{}`", p.fact);
                 if let Some([a, b]) = &p.optional_equal {
                     text += &format!(" ? (`{a}={b}`)");
+                }
+                if let Some(flag) = &p.present_if {
+                    text += &format!(" if `{flag}`");
                 }
                 text
             })

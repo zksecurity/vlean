@@ -6,7 +6,8 @@ pub(super) enum Query {
     Type(E, bool),
     Reduce(E, Reduction),
     Delta(E),
-    Equal(E, E),
+    /// `DefEq(a, b)`, with whether the remembered fact holds in eager mode.
+    Equal(E, E, bool),
 }
 
 type Key = (Vec<N>, Query);

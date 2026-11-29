@@ -354,10 +354,16 @@ impl Batch {
         Materializer::new(env, &self.recording, &self.boundary).finish(&self.exports)
     }
 }
+/// Rules that unfold the constant in their field `c`, so its import binds its value.
+pub(crate) fn unfolds(rule: &str) -> bool {
+    rule.starts_with("red-delta") || rule == "defeq-delta-nat"
+}
+
 pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
     match rule {
         "nested-visit-step" | "nested-recursor-rule" => Some("parent"),
         "red-iota-k" => Some("family_slot"),
+        "stuck-rec-one" => Some("I"),
         "defeq-unit" | "check-proj" | "infer-proj" | "red-proj" | "red-proj-string"
         | "defeq-struct" | "eta-major" | "nested-copy-ctor" | "nested-ctors-step" => Some("c"),
         _ => None,
@@ -454,7 +460,7 @@ impl<'a> Materializer<'a> {
         let unfolded = r
             .rules()
             .iter()
-            .filter(|row| row.instance.rule.starts_with("red-delta"))
+            .filter(|row| unfolds(&row.instance.rule))
             .filter_map(|row| match row.instance.fields.get("c") {
                 Some(Field::Integer(name)) => Some(*name),
                 _ => None,

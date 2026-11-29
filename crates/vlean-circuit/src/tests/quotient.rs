@@ -73,15 +73,51 @@ fn real_quotient_exports_and_axioms() {
     }
 }
 
+/// A rule row with integer fields. A `DefEq` rule row is strict unless `fields` says otherwise.
 pub(super) fn rule(name: &str, fields: &[(&str, u64)]) -> RuleInstance {
+    let mut fields = fields
+        .iter()
+        .map(|&(k, v)| (k.to_owned(), Field::Integer(v)))
+        .collect::<Fields>();
+    if name.starts_with("defeq-") {
+        fields
+            .entry("strict".to_owned())
+            .or_insert(Field::Integer(1));
+    }
     RuleInstance {
         rule: name.into(),
         rank: None,
-        fields: fields
-            .iter()
-            .map(|&(k, v)| (k.to_owned(), Field::Integer(v)))
-            .collect::<Fields>(),
+        fields,
     }
+}
+
+/// The spine and shape rows of `e`: `Shape(e)` for a term whose head leaves it unchanged under
+/// `whnf_core` and which is not a primitive application.
+pub(super) fn shape(c: &mut Certificate, e: u64) {
+    let mut args = vec![];
+    let mut head = e;
+    while let ExprNode::App { function, argument } =
+        c.stores.expressions.rows[head as usize].node.node
+    {
+        args.push(argument);
+        head = function;
+    }
+    args.reverse();
+    let (_, xs) = spine(c, head, &args);
+    let row = match c.stores.expressions.rows[head as usize].node.node {
+        ExprNode::Const { slot, levels } => rule(
+            "shape-const",
+            &[
+                ("e", e),
+                ("head", head),
+                ("args", xs),
+                ("c", slot),
+                ("us", levels),
+            ],
+        ),
+        _ => rule("shape-other", &[("e", e), ("head", head), ("args", xs)]),
+    };
+    c.rules.push(row);
 }
 pub(super) fn set(r: &mut RuleInstance, key: &str, id: u64) {
     r.fields.insert(key.into(), Field::Integer(id));

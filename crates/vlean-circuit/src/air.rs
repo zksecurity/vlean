@@ -208,6 +208,8 @@ pub(crate) enum Bus {
     DirectRuleCheck,
     PublicSlotName,
     PrivateFamilyUse,
+    Shape,
+    Normal,
 }
 
 impl Bus {

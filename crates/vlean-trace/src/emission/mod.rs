@@ -101,7 +101,7 @@ impl RecordedRule {
             "check-const" | "infer-const" => name == "t",
             "adm-direct" | "adm-direct-prop" => name == "levels",
             "family-ctor" => matches!(name, "S" | "sort"),
-            "red-delta" | "red-delta-nat-left" | "red-delta-nat-right" => {
+            "red-delta" | "red-delta-nat-left" | "red-delta-nat-right" | "defeq-delta-nat" => {
                 matches!(name, "t" | "v")
             }
             "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {

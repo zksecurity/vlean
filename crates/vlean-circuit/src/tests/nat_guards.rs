@@ -15,25 +15,26 @@ const CONTROLS: &[(&str, &[&str])] = &[
     (
         "addOne",
         &[
-            "red-delta-nat-left",
-            "stuck-fvar",
-            "defeq-red-nat",
-            "nat-safe-stuck",
+            "defeq-delta-nat",
+            "defeq-app-ev",
+            "nat-safe-red",
+            "red-iota-succ",
         ],
     ),
     (
         "powSucc",
         &[
-            "red-delta-nat-right",
+            "defeq-delta-nat",
             "stuck-succ",
-            "defeq-app-nat",
-            "nat-safe-red",
+            "defeq-app-ev",
+            "defeq-red-ev",
+            "nat-safe-stuck",
         ],
     ),
     ("axiomAdd", &["red-delta-nat-left", "stuck-const"]),
-    ("recAdd", &["red-delta-nat-left", "stuck-rec"]),
-    ("projAdd", &["red-delta-nat-left", "stuck-proj"]),
-    ("lengthCons", &["defeq-app-nat", "stuck-rec", "stuck-proj"]),
+    ("recAdd", &["defeq-delta-nat", "stuck-rec", "normal-stuck"]),
+    ("projAdd", &["defeq-delta-nat", "stuck-proj"]),
+    ("lengthCons", &["defeq-app-ev", "stuck-rec", "normal-proj"]),
     (
         "iotaSucc",
         &[
@@ -43,10 +44,7 @@ const CONTROLS: &[(&str, &[&str])] = &[
             "stuck-const",
         ],
     ),
-    (
-        "smallGuard",
-        &["red-nat-pow", "red-nat-add", "defeq-red-nat"],
-    ),
+    ("smallGuard", &["red-nat-pow", "red-nat-add"]),
     ("bigPower", &[]),
     ("bigPowerRefl", &[]),
 ];
@@ -182,8 +180,8 @@ fn guard_certificate(name: &str) -> Certificate {
 
 /// `Nat.add (Nat.pow 2 5000000000) 0 = Nat.pow 2 5000000000`, as a theorem and as a
 /// definition's value. Lean refuses to evaluate the power. The honest certificate of the copy
-/// unfolds the addition by `red-delta`, which the genuine `Nat.add` does not allow, and
-/// relates the power to the other side without evidence.
+/// unfolds the addition by `red-delta`, which the genuine `Nat.add` does not allow, and ends
+/// its derivation at the power as a term that `reduce_nat` does not evaluate (`Shape`).
 #[test]
 fn unfolding_a_pinned_primitive_past_a_guard_is_rejected() {
     let m = Mutations::new();
@@ -204,36 +202,35 @@ fn unfolding_a_pinned_primitive_past_a_guard_is_rejected() {
         let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
         assert!(
             error.contains("a pinned Nat primitive unfolds only through red-delta-nat")
-                || error.contains("reduction beside a primitive application"),
+                || error.contains(SHAPE),
             "{name}: {error}"
         );
         let traces = m.traces(&cert);
-        // The unfolding finds no class-0 slot, and the comparison beside the power has no
-        // evaluation evidence.
+        // The unfolding finds no class-0 slot, and the power is not a shape-normal term.
         m.reject(&traces, nested::Expect::Bus(Bus::NatOp), name);
-        m.reject(&traces, nested::Expect::Air("defeq-red"), name);
+        m.reject(&traces, nested::Expect::Air("group-shape"), name);
     }
 }
 
 /// `Nat.pow 2 5000000000 = myPow 2 5000000000` with `myPow := Nat.pow`. The kernel's lazy delta
 /// evaluates the closed power before it unfolds `myPow`. The certificate unfolds `myPow` and
-/// compares by identity, which `defeq-red` no longer allows beside a primitive application.
+/// ends at the power, which `defeq-red` allows only for a term that `reduce_nat` does not
+/// evaluate (`Shape`); `defeq-red-ev` would need `NatSafe` of it.
 #[test]
 fn reducing_beside_a_guarded_application_is_rejected() {
     let m = Mutations::new();
     let cert = guard_certificate("myPowGuard");
-    refused(
-        &cert,
-        "reduction beside a primitive application needs evaluation evidence",
-    );
+    refused(&cert, SHAPE);
     let traces = m.traces(&cert);
     assert_eq!(
         m.failing_airs(&traces),
-        BTreeSet::from(["defeq-red".to_string()])
+        BTreeSet::from(["group-shape".to_string()])
     );
     assert!(m.unbalanced_buses(&traces).is_empty());
-    m.reject(&traces, nested::Expect::Air("defeq-red"), "myPowGuard");
+    m.reject(&traces, nested::Expect::Air("group-shape"), "myPowGuard");
 }
+
+const SHAPE: &str = "shape head is not normal under whnf_core or is a primitive application";
 
 fn honest(name: &str) -> Certificate {
     let cert = emit(GUARDS, &[name]);
@@ -263,57 +260,56 @@ fn iota_on_a_successor_major_needs_evaluation_evidence() {
     m.reject(&traces, nested::Expect::Air("red-iota"), "iotaSucc");
 }
 
-/// Congruence beside `Nat.pow 2 (Nat.succ n)` needs evidence for each primitive subject.
+/// Congruence beside `Nat.pow 2 (Nat.succ n)`. The comparison is open, so outside eager mode
+/// the kernel does not evaluate the primitive subject and the row has no evidence; it is then
+/// not strict. As a strict row, or as plain `defeq-app`, it is rejected.
 #[test]
 fn congruence_on_a_primitive_application_needs_evaluation_evidence() {
     let m = Mutations::new();
     let cert = honest("powSucc");
-    let row = cert
+    let index = cert
         .rules
         .iter()
-        .find(|r| r.rule == "defeq-app-nat")
-        .unwrap()
-        .clone();
-    let (side, index) = if number(&row, "a_safe") != number(&row, "a") {
-        ("a", 2)
-    } else {
-        ("b", 3)
-    };
-    // Dropping the evidence of a primitive subject breaks the presence constraint.
-    let mut missing = cert.clone();
-    let target = missing
-        .rules
-        .iter_mut()
-        .find(|r| r.fields == row.fields)
+        .position(|r| {
+            r.rule == "defeq-app-ev"
+                && ((number(r, "a_normal") == 0 && number(r, "a_safe") == number(r, "a"))
+                    || (number(r, "b_normal") == 0 && number(r, "b_safe") == number(r, "b")))
+        })
         .unwrap();
-    target
+    assert_eq!(number(&cert.rules[index], "strict"), 0);
+    // In eager mode the kernel evaluates it, so a strict row needs `NatSafe`.
+    let mut strict = cert.clone();
+    strict.rules[index]
         .fields
-        .insert(format!("{side}_safe"), row.fields[side].clone());
-    target.fields.remove(&format!("premise_{index}_rank"));
-    refused(&missing, "primitive application needs evaluation evidence");
-    let traces = m.traces(&missing);
+        .insert("strict".into(), Field::Integer(1));
+    // The reference checker first finds a premise outside eager mode, the circuit also the
+    // missing evidence.
+    refused(&strict, "missing ranked premise 0 DefEq");
+    let traces = m.traces(&strict);
     m.reject(
         &traces,
         nested::Expect::Air("group-evaluation-guards"),
-        "defeq-app-nat",
+        "strict defeq-app-ev",
     );
-    // Plain congruence on the same subjects is excluded.
+    // Plain congruence relates only terms with `Shape`, which excludes a primitive application.
     let mut plain = cert.clone();
-    let target = plain
-        .rules
-        .iter_mut()
-        .find(|r| r.fields == row.fields)
-        .unwrap();
+    let target = &mut plain.rules[index];
     target.rule = "defeq-app".into();
-    for key in ["a_safe", "b_safe", "premise_2_rank", "premise_3_rank"] {
+    for key in [
+        "a_safe",
+        "b_safe",
+        "a_normal",
+        "b_normal",
+        "premise_2_rank",
+        "premise_3_rank",
+        "premise_4_rank",
+        "premise_5_rank",
+    ] {
         target.fields.remove(key);
     }
-    refused(
-        &plain,
-        "congruence on a primitive application needs evaluation evidence",
-    );
+    refused(&plain, "missing structural premise Shape");
     let traces = m.traces(&plain);
-    m.reject(&traces, nested::Expect::Air("defeq-app"), "defeq-app");
+    m.reject(&traces, nested::Expect::Bus(Bus::Shape), "defeq-app");
 }
 
 /// The count guard: an exponent below 2^32 passes for base one, 2^32 does not.
@@ -407,19 +403,66 @@ fn operands_reach_their_literal_by_reduction_not_equality() {
             .map(|&(k, v)| (k.to_string(), Field::Integer(v)))
             .collect()
     };
+    // The derivation ends at `Nat.zero`, a constructor: `Shape` from its spine.
+    let ExprNode::Const { slot, levels } = cert
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .find(|r| r.id(cert.stores.expressions.providers) == Some(zero))
+        .unwrap()
+        .node
+        .node
+        .clone()
+    else {
+        unreachable!()
+    };
+    let nil = cert
+        .rules
+        .iter()
+        .find_map(|r| match r.fields.get("nil") {
+            Some(Field::Integer(n)) => Some(*n),
+            _ => None,
+        })
+        .unwrap();
+    for (rule, fields) in [
+        ("spine-head", integer(&[("e", zero), ("as", nil)])),
+        (
+            "shape-const",
+            integer(&[
+                ("e", zero),
+                ("head", zero),
+                ("args", nil),
+                ("c", slot),
+                ("us", levels),
+            ]),
+        ),
+    ] {
+        cert.rules.push(RuleInstance {
+            rule: rule.into(),
+            fields,
+            rank: None,
+        });
+    }
     cert.rules.push(RuleInstance {
         rule: "defeq-red".into(),
         fields: integer(&[
             ("a", literal),
             ("a_prime", zero),
             ("b", zero),
+            ("strict", 1),
             ("premise_0_rank", expansion),
         ]),
         rank: Some(top + 1),
     });
     cert.rules.push(RuleInstance {
         rule: "defeq-symm".into(),
-        fields: integer(&[("a", zero), ("b", literal), ("premise_0_rank", top + 1)]),
+        fields: integer(&[
+            ("a", zero),
+            ("b", literal),
+            ("strict", 1),
+            ("premise_0_rank", top + 1),
+        ]),
         rank: Some(top + 2),
     });
     vlean_refcheck::check(&cert).unwrap();

@@ -56,7 +56,7 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "check-fvar" => ("Check", &["e", "A"]),
         "check-string" | "check-nat" | "check-sort" | "check-const" | "check-let" | "check-pi"
         | "check-proj" => ("Check", &["e", "T"]),
-        "check-app" => ("Check", &["e", "R"]),
+        "check-app" | "check-app-open" => ("Check", &["e", "R"]),
         "check-lam" => ("Check", &["e", "P"]),
         "infer-fvar" => ("Infer", &["e", "A"]),
         "infer-string" | "infer-nat" | "infer-sort" | "infer-const" | "infer-let" | "infer-pi"
@@ -124,13 +124,23 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "nat-shift-left" => ("NatShift", &["a", "v", "q", "s", "0", "i+1"]),
         "nat-shift-right" => ("NatShift", &["a", "v", "q", "s", "1", "i+1"]),
         "red-trans" => ("Red", &["e", "e2"]),
-        "stuck-fvar" | "stuck-const" | "stuck-proj" | "stuck-rec" => ("Stuck", &["w", "1"]),
+        "stuck-fvar" | "stuck-const" | "stuck-proj" | "stuck-rec" | "stuck-rec-one"
+        | "stuck-rec-opaque" | "stuck-quot" => ("Stuck", &["w", "1"]),
         "stuck-succ" => ("Stuck", &["w", "0"]),
         "nat-safe-red" | "nat-safe-stuck" => ("NatSafe", &["e", "w"]),
-        "defeq-symm" | "defeq-red" | "defeq-red-nat" | "defeq-app" | "defeq-app-nat"
-        | "defeq-lam" | "defeq-pi" | "defeq-sort" | "defeq-const" | "defeq-irrel"
-        | "defeq-proj" | "defeq-struct" | "defeq-unit" | "defeq-string" => ("DefEq", &["a", "b"]),
-        "defeq-eta" => ("DefEq", &["a", "f"]),
+        "shape-const" | "shape-other" => ("Shape", &["e"]),
+        "normal-shape"
+        | "normal-stuck"
+        | "normal-partial-rec"
+        | "normal-partial-quot"
+        | "normal-proj" => ("Normal", &["e", "l"]),
+        // A strict row's fact holds in both modes; the projection keeps the row's own mode.
+        "defeq-symm" | "defeq-red" | "defeq-red-ev" | "defeq-app" | "defeq-app-ev"
+        | "defeq-delta-nat" | "defeq-lam" | "defeq-pi" | "defeq-sort" | "defeq-const"
+        | "defeq-irrel" | "defeq-proj" | "defeq-struct" | "defeq-unit" | "defeq-string" => {
+            ("DefEq", &["a", "b", "strict"])
+        }
+        "defeq-eta" => ("DefEq", &["a", "f", "strict"]),
         "eta-fields-nil" | "eta-fields-snoc" => ("EtaFields", &["c", "a", "fields", "exact"]),
         "eta-major" => ("EtaMajor", &["a", "b"]),
         "eta-data" => ("EtaData", &["family"]),

@@ -850,6 +850,8 @@ const HOT_PATH_GROUPS: &[&str] = &[
     "group-nat-safe",
     "group-level-combine",
     "group-level-normal",
+    "group-shape",
+    "group-normal",
 ];
 
 /// A bus that a standalone AIR looks up and that only group members provide activates that group

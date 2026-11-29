@@ -654,7 +654,7 @@ built from an export.
 | `Check(e, T)` | `(e, T, r)` | `e` is well-typed and has type `T` |
 | `Infer(e, T)` | `(e, T, r)` | if `e` is well-typed, `T` is its type |
 | `Red(e, e')` | `(e, e', r)` | if `e` is well-typed, `e'` is well-typed and definitionally equal to `e`, reached by catalog head steps at symbolic parameters (DESIGN 8.14.2) |
-| `DefEq(a, b)` | `(a, b, r)` | if `a` and `b` are well-typed, they are definitionally equal |
+| `DefEq(a, b, m)` | `(a, b, m, r)` | if `a` and `b` are well-typed, they are definitionally equal; the mode `m` is 1 when the derivation uses no exemption that eager reduction removes (section 7.4) |
 | `LvlLeq(u, ku, v, kv)` | `(u, ku, v, kv, r)` | with `ku = kv = 0`, the kernel's `is_geq(v, u)` (section 5), which implies `u <= v` under every assignment of the universe parameters |
 | `LvlEqA(us, vs)` | `(us, vs, r)` | the level arrays have equal lengths and pairwise equivalent entries |
 
@@ -1158,15 +1158,16 @@ rule in the basic typing group has an `Infer` premise; `check-proj` consumes Inf
 red-beta       e = app f a     f = lam A b     Inst(b, [a], 0) = e'            ==>  Red(e, e') @r
 red-zeta       e = let A v b   Inst(b, [v], 0) = e'                            ==>  Red(e, e') @r
 red-delta      e = const(c, us)   ConstValue(c) = v @q   ConstType(c) = (n, _) @q   q < r
-               len(us) = n     LInstS(v, us) = e'    NatOp(c, 0)               ==>  Red(e, e') @r
+               len(us) = n     LInstS(v, us) = e'    NatOp(c, 0, 0)            ==>  Red(e, e') @r
 red-app        e = app f a     Red(f, f') @<r     e' = app f' a                ==>  Red(e, e') @r
 red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               ==>  Red(e, e2) @r
 ```
 
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
-(decision 6, section 5.5). `NatOp(c, 0)` excludes the pinned primitives that the kernel
+(decision 6, section 5.5). `NatOp(c, 0, 0)` excludes the pinned primitives that the kernel
 evaluates (section 7.4). They unfold only through `red-delta-nat-*`, applied to two arguments,
-so `red-app` cannot lift an unfolding of the bare constant to an application.
+so `red-app` cannot lift an unfolding of the bare constant to an application, and in a
+comparison through `defeq-delta-nat`.
 
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
@@ -1469,12 +1470,13 @@ red-iota-k
     Spine(family) = (family_head, family_args)
     Concat(ctor_args, family_indices) = family_args    len(family_indices) = len(indices)
     CtorOf(k, family_slot, 0)
-    DefEq(major, major_reduced) @<r (optional)                        [4]
+    DefEq(major, major_reduced, 1) @<r (optional)                     [4]
 
 red-iota-eta
   as red-iota, with Red(major, major_reduced) [1] replaced by
     Red(major, eta_target) @<r (optional)                             [1]
     EtaMajor(eta_target, major_reduced) @<r                           [2]
+    Stuck(eta_target, 1) @<r                                          [3]
 ```
 
 `public(c)` says that the slot store does not mark `c` private: `c` is not a member of the
@@ -1535,7 +1537,9 @@ of section 8, where `DefEq(a, b)` on well-typed terms means `a ≡ b : A` for on
 
 `red-iota-eta` is the kernel's `to_cnstr_when_structure`: a major premise of a non-recursive,
 unindexed structure type that is not a proposition is expanded to the constructor applied to the
-parameters and the projections of the major (`EtaMajor`, end of section 8). The rule item's
+parameters and the projections of the major (`EtaMajor`, end of section 8). The kernel expands
+only the `whnf` of the major, and only when that is not a constructor application, so
+`Stuck(eta_target, 1)` certifies both (section 7.4). The rule item's
 constructor `k` is the structure's only constructor, so the structure is the recursor's major
 inductive, as the kernel requires.
 
@@ -1552,7 +1556,7 @@ This is the kernel's `reduce_proj`: once the target reduces to a constructor app
 projection is the argument at the parameter count plus the field index. `CtorOf` binds the
 constructor to the projection's owner, and `CtorData` fixes its parameter and field counts.
 
-### 7.4 Evaluation guards
+### 7.4 Evaluation guards and the kernel's reduction order
 
 The pinned kernel's `reduce_nat` acts on a *primitive application*: one of the fourteen pinned
 binary primitives of section 7.1 applied to exactly two arguments, or `Nat.succ` applied to one,
@@ -1561,19 +1565,37 @@ first one first, and evaluates when both are literals or `Nat.zero`. It refuses 
 when a guard fires: a `Nat.pow` exponent or nonzero `Nat.shiftLeft` amount beyond 32 bits, the
 power or shift size estimate, or a successor, sum, difference or product result beyond the
 numeral limit. `whnf` calls `reduce_nat` on every `whnf_core` result before it unfolds a
-definition, and `lazy_delta_reduction` calls it on both compared terms before every delta step
-when neither has free variables (or in eager mode).
+definition. `lazy_delta_reduction` calls it on both compared terms before every delta step, but
+only when neither has a free variable or in eager mode.
 
-`NatOp(c, k)` is an unranked fact of the slot store. `k` is the class of the slot's
+The order of `is_def_eq_core(t, s)` decides where those calls happen. After `quick_is_def_eq`
+(equal terms, lambdas, pis, sorts, literals), both terms go through `whnf_core` with
+`cheap_proj = true`. Then come `is_def_eq_proof_irrel` and `lazy_delta_reduction`, the
+constant, free-variable and projection comparisons, and `whnf_core` with `cheap_proj = false`.
+Only then come `is_def_eq_app`, eta, structure eta, String literal expansion and the unit-like
+test. `whnf_core` performs beta, zeta and projection steps, and recursor and quotient
+reductions: with `cheap_proj = true` it puts a projected term through `whnf_core`, otherwise
+through `whnf`, and it always puts a recursor's or quotient eliminator's major premise through
+`whnf`. It neither unfolds definitions nor calls `reduce_nat` at the head. So the kernel computes
+`whnf` of a major premise, and through it `reduce_nat`, before it compares anything. A K
+derivation that compares a term without reducing it must show that the kernel's `whnf_core`
+leaves that term unchanged, or the kernel may have evaluated inside it.
+
+`m_eager_reduce` (eager mode) is set only around the comparison `is_def_eq(a_type, d_type)` that
+`infer_app` makes in checking mode when the argument is `eagerReduce _ _`, and it stays set for
+everything that comparison computes.
+
+`NatOp(c, k, x)` is an unranked fact of the slot store. `k` is the class of the slot's
 authenticated address: 1 to 14 for the binary primitives in the order of
 `vlean_hash::reserved::nat_primitive_addresses`, 15 for `Nat.succ`, and 0 for every other
 slot. The store compares the first limb with each pinned address (the first limbs are
 distinct), selects at most one, and compares the full digest. Each slot has exactly one class,
 and a slot of nonzero class is public.
+`x` is 1 when the slot's kind is recursor, `Quot.lift` or `Quot.ind`, and 0 otherwise.
 
 ```
 red-delta-nat-left
-               e = app f b    f = app op a    op = const(c, lnil)    NatOp(c, k)    1 ≤ k ≤ 14
+               e = app f b    f = app op a    op = const(c, lnil)    NatOp(c, k, _)    1 ≤ k ≤ 14
                ConstValue(c) = v @q    ConstType(c) = (0, t) @q    q < r
                e' = app f' b    f' = app v a    LInstS(v, lnil) = v
                Red(a, w) @<r (optional) [2]    Stuck(w, n) @<r [3]               ==>  Red(e, e') @r
@@ -1595,17 +1617,29 @@ stuck-rec      Spine(w) = (head, args)    head = const(r, us)    kind(r) = recur
                Red(major, m) @<r (optional) [1]    Stuck(m, 1) @<r [2]
                Infer(major, T) @<r [3]    Red(T, F) @<r (optional) [4]
                Spine(F) = (const(I, ls), _)    kind(I) = inductive    public(I)
-               IndData(I) = (np, ni, nc, rec) @<r [5]    nc ≥ 2                  ==>  Stuck(w, 1) @r
-stuck-succ     w = app head v    head = const(c, lnil)    NatOp(c, 15)
+               IndData(I) = (np, ni, nc, rec) @<r [5]    nc ≠ 1                  ==>  Stuck(w, 1) @r
+stuck-rec-one  as stuck-rec, with nc = 1 instead of nc ≠ 1, and
+               CtorOf(k, I, 0)    CtorData(k) = (np, nf) @<r [6]    nf ≥ 1
+               if ni = 0 and rec = 0:  Infer(F, S) @<r [7]    Red(S, sort l) @<r (optional) [8]
+                                       l the level node zero                    ==>  Stuck(w, 1) @r
+stuck-rec-opaque
+               the recursor application, RecData [0], Red(major, m) [1] as stuck-rec, and
+               RecK(r, np) @<r [3] with Stuck(m, 1) @<r [2],
+               or Spine(m) = (const(d, _), _) with kind(d) = theorem              ==>  Stuck(w, 1) @r
+stuck-quot     Spine(w) = (head, args)    head = const(c, us)    kind(c) ∈ {Quot.lift, Quot.ind}
+               through = snoc(prefix, major)    Concat(through, tail) = args
+               len(prefix) = 5 for Quot.lift, 4 for Quot.ind
+               Red(major, m) @<r (optional) [0]    Stuck(m, n) @<r [1]          ==>  Stuck(w, 1) @r
+stuck-succ     w = app head v    head = const(c, lnil)    NatOp(c, 15, _)
                Red(v, m) @<r (optional) [0]    Stuck(m, n') @<r [1]              ==>  Stuck(w, 0) @r
 ```
 
 Every `Stuck` subject has no loose bound variables. `public` is as in section 7.2.
 
 `Stuck(w, n)` says that the kernel's `whnf(w)` is `w` and that `w` is neither a literal nor
-`Nat.zero`. `n = 1` says moreover that `w` is not a constructor application. Each rule is the
-case of `whnf` (`type_checker.cpp`, `whnf`, `whnf_core`, `reduce_nat`, `unfold_definition`) that
-returns its argument:
+`Nat.zero`. `n = 1` says moreover that `w` is not a constructor application. Each rule except
+`stuck-rec-opaque` is the case of `whnf` (`type_checker.cpp`, `whnf`, `whnf_core`, `reduce_nat`,
+`unfold_definition`) that returns its argument:
 
 - A free-variable head: K has no let-bound free variables, so `whnf_core` leaves the spine,
   `reduce_nat` sees no constant head and `unfold_definition` finds none.
@@ -1617,12 +1651,30 @@ returns its argument:
   `cheap_proj = false`) and projects only from a string literal or a constructor application.
   `Stuck(m, 1)` excludes both.
 - A recursor head: `inductive_reduce_rec` puts the major premise in `whnf` and finds a rule only
-  for a constructor application, after expanding a literal. The K rule and structure eta can
-  replace a major premise that is not a constructor application, but both need an inductive
-  with one constructor. `nc ≥ 2` excludes them. The major's inferred type has the recursor's
-  major inductive as its head when the recursor application is well typed.
+  for a constructor application, after expanding a literal. Two steps can replace a major premise
+  that is not a constructor application, and both need an inductive with exactly one
+  constructor. `to_cnstr_when_K` runs first, for a K-like recursor: a proposition whose one
+  constructor has no fields. `to_cnstr_when_structure` runs after `whnf`, for a structure-like
+  inductive (one constructor, no indices, not recursive) whose major type's sort is not
+  syntactically `Prop`. `stuck-rec` excludes one constructor. `stuck-rec-one` allows it when the
+  constructor has a field, so the recursor is not K-like, and when the inductive has indices, is
+  recursive, or has the sort `sort zero` (the level node itself, because the kernel compares
+  `whnf(infer_type(e_type))` with `Prop` syntactically). The major's inferred type has the
+  recursor's major inductive as its head when the recursor application is well typed.
+- A quotient eliminator: `quot_reduce_rec` puts the argument at position 5 (`Quot.lift`) or 4
+  (`Quot.ind`) in `whnf` and reduces only an application of `Quot.mk` to three arguments. No
+  `Stuck` rule has a `Quot.mk` head.
 - `Nat.succ v`: `reduce_nat` puts `v` in `whnf`, which is not a literal or `Nat.zero` by the
   premise, and returns no result; a constructor does not unfold.
+
+`stuck-rec-opaque` is not such a case. It covers what K does not compute: for a K-like
+recursor, the comparison in `to_cnstr_when_K` of the major's type with the type of the
+constructor, which K would need to show fails; and for a major premise that reduces to a
+theorem application, the kernel's unfolding of the theorem in `whnf`. Honest Init
+declarations need it: 24 of the 11,194 Init units of the review census use it, for example
+`WellFounded.fixF_eq` and `BitVec.iunfoldr.eq_test`. The kernel can reduce such an application
+where K claims `Stuck`, and a guard can fire in that computation. The end of this section lists
+this as a residual.
 
 For a premise `Red(a, w)` with `Stuck(w, n)`, the kernel's `whnf(a)` is not a literal: K's
 reduction steps are kernel head steps, so `whnf(a)` and `w` have a common reduct, and every
@@ -1635,61 +1687,187 @@ conclusion is the unfolding equation of the pinned definition, so soundness is t
 `red-delta`.
 
 ```
+shape-const    Spine(e) = (head, args)    head = const(c, us)    NatOp(c, k, 0)
+               not (1 ≤ k ≤ 14 and len(args) = 2)    not (k = 15 and len(args) = 1)
+                                                                                ==>  Shape(e)
+shape-other    Spine(e) = (head, args)    head a free variable, sort, pi, literal or String
+               literal, or a lambda with len(args) = 0                          ==>  Shape(e)
+
+normal-shape   Shape(e)    l ∈ {1, 2}                                           ==>  Normal(e, l) @r
+normal-stuck   Stuck(e, n) @<r [0]    l ∈ {1, 2}                                ==>  Normal(e, l) @r
+normal-partial-rec
+               Spine(e) = (head, args)    head = const(c, us)    kind(c) = recursor
+               RecData(c) = (np, ni) @<r [0]    len(args) ≤ np + ni    l ∈ {1, 2}
+                                                                                ==>  Normal(e, l) @r
+normal-partial-quot
+               Spine(e) = (head, args)    head = const(c, us)    l ∈ {1, 2}
+               kind(c) = Quot.lift and len(args) ≤ 5, or kind(c) = Quot.ind and len(args) ≤ 4
+                                                                                ==>  Normal(e, l) @r
+normal-proj    Spine(e) = (head, args)    head = proj(s, i, x)    Normal(x, 1) @<r [0]
+               Spine(x) = (x_head, _)    x_head neither a String literal nor a constructor
+                                                                                ==>  Normal(e, 1) @r
+```
+
+`Shape(e)` is unranked: `e`'s head leaves it unchanged under `whnf_core` in both projection
+modes, and `e` is not a primitive application, so `reduce_nat(e)` returns no result without
+reading an argument. A constant that is not an eliminator is not reduced by `whnf_core`, which
+unfolds nothing. A free variable has no let value in K. A sort, pi or literal head, and a lambda
+without arguments, are values of `whnf_core`. Any other head is a beta, zeta, projection,
+recursor or quotient redex candidate and has no `Shape`.
+
+`Normal(e, l)` says that the kernel's `whnf_core(e)` returns `e` without refusing, with
+`cheap_proj = true` for `l = 1` and `cheap_proj = false` for `l = 2`. `whnf(e) = e` implies both
+(`normal-stuck`). `inductive_reduce_rec` returns at once when the application stops before the
+major premise, and `quot_reduce_rec` when it has at most `mk_pos` arguments (`normal-partial-*`).
+With `cheap_proj = true`, `reduce_proj` puts the projected term through `whnf_core` and projects
+only from a constructor application or a String literal (`normal-proj`, level 1 only).
+
+```
 nat-safe-red   Red(e, w) @<r [0]                                                ==>  NatSafe(e, w) @r
 nat-safe-stuck e = app head w    Stuck(e, 0) @<r [0]                            ==>  NatSafe(e, w) @r
-
-defeq-app      as in section 8, and no subject is a primitive application unless both are
-               Nat.succ applications
-defeq-app-nat  as defeq-app, without that restriction, and for each subject s ∈ {a, b} that is
-               a primitive application, unless both are Nat.succ applications:
-               NatSafe(s, s_safe) @<r, with s_safe ≠ s [2 for a, 3 for b]       ==>  DefEq(a, b) @r
-defeq-red      as in section 8, and b is not a primitive application unless b is a Nat.succ
-               application and a a positive literal
-defeq-red-nat  as defeq-red, where b is a primitive application outside that exception:
-               NatSafe(b, b_safe) @<r [2]                                       ==>  DefEq(a, b) @r
-red-iota       as in section 7.2, and a Nat.succ constructor (NatOp(k, 15)) only for a literal major
-red-iota-succ  as red-iota, with NatOp(k, 15) and NatSafe(major_reduced, major_safe) @<r [2]
-                                                                                ==>  Red(e, e') @r
 ```
 
 `NatSafe(e, w)` says that the kernel's `reduce_nat(e)` returns without refusing. Every
 reduction of a primitive application starts with a rule of section 7.1, which checks the guards
 of the evaluation, or with `red-delta-nat-*`, which certifies that `reduce_nat` returns no
 result. No other reduction step applies: `red-app` needs a reduction of the partial application
-and finally `red-delta` of the constant, which `NatOp(c, 0)` excludes, and a constructor does not
-unfold. A primitive application with no reduction is a stuck `Nat.succ` application, whose
+and finally `red-delta` of the constant, which `NatOp(c, 0, 0)` excludes, and a constructor does
+not unfold. A primitive application with no reduction is a stuck `Nat.succ` application, whose
 `Stuck(e, 0)` certifies that `reduce_nat` returns no result. The witness `w` differs from `e` in
 both cases; it lets a consumer omit the premise exactly when it is not needed.
 
-The detection in `defeq-app`, `defeq-red` and `red-iota` is deterministic: it reads the
-subject's function node, that node's function node, the constant's level list and the slot's
-`NatOp` class, all through recorded store rows.
+**Modes.** `DefEq(a, b, m)` carries a mode. Every `DefEq` rule row has a Boolean field
+`strict`. It provides `DefEq(a, b, 0)`, and also `DefEq(a, b, 1)` when `strict = 1`, and its own
+`DefEq` premises ask for mode `strict`. A row that takes one of the free-variable exemptions
+below must have `strict = 0`. So a mode-1 fact holds in eager mode, where lazy delta calls
+`reduce_nat` regardless of free variables, and every fact holds outside it. Consumers:
 
-The consumers follow `is_def_eq_core` and `lazy_delta_reduction`. The kernel compares two terms
-after `whnf_core`, and before every delta step it decides `is_def_eq_offset` and calls
-`reduce_nat` on both terms. So whenever K relates a primitive application to a different term,
-by congruence or by reducing the other term, the kernel would call `reduce_nat` on it unless
-`is_def_eq_offset` decides first. That happens for two successors, and for a positive literal
-against a successor. The rules ignore free variables, which make the kernel skip `reduce_nat` in
-lazy delta but not in eager mode or in `whnf`, so they are stricter than the kernel there. A
-`defeq-red` conclusion needs no evidence for its reduced side `a`: its premise `Red(a, a')` is
-itself an evaluation or an unfolding of the kind above when `a` is a primitive application.
-The other `DefEq` rules never relate a primitive application: `defeq-irrel` needs proofs,
-`defeq-struct` and `defeq-unit` structure or unit-like types, `defeq-eta` a function type, and
-the remaining rules other term shapes. `defeq-symm` inherits its premise's evidence.
+- `check-app` asks for mode 1, which is valid for any argument. `check-app-open` asks for mode 0
+  and proves that its argument is not `eagerReduce _ _`, the kernel's `is_eager_reduce` test:
+  the argument is not an application of an application of the constant with the pinned
+  `eagerReduce` address.
+- `check-let`, the admission rules and `open-tele-snoc` ask for mode 0: the kernel makes these
+  comparisons outside any eager scope.
+- `red-iota-k`, `red-quot-lift`, `red-quot-ind` and `eta-fields-snoc` ask for mode 1, because
+  `Red` and `EtaFields` facts carry no mode and can serve an eager comparison.
+- A `DefEq` judgment crosses a batch boundary in mode 1: the export needs a mode-1 fact, and the
+  import provides both modes.
+
+A strict fact serves a consumer outside eager mode. Where eager mode evaluates a primitive
+application with a free variable beside it, the kernel outside eager mode unfolds the
+application instead. This assumes that nothing along that unfolding refuses where the
+evaluation did not. The evaluations on that path have smaller operands.
+
+```
+defeq-app      as in section 8, and Shape(a), Shape(b)
+defeq-app-ev   as defeq-app, without Shape, and for each subject s ∈ {a, b}:
+               if s is a primitive application, NatSafe(s, s_safe) @<r [2 for a, 3 for b],
+                 present exactly when s_safe ≠ s, required when (fvb(a) = fvb(b) = 0 or
+                 strict = 1) unless both subjects are Nat.succ applications;
+               otherwise Normal(s, 2) @<r [4 for a, 5 for b]                    ==>  DefEq(a, b, strict) @r
+defeq-red      as in section 8, and Shape(b) when DefEq(a', b) is omitted (a' = b)
+defeq-red-ev   as defeq-red, without Shape; when a' = b, either
+               a proof b:  Normal(b, 1) @<r [4]    Infer(b, P) @<r [5]    Infer(P, S) @<r [6]
+                           Red(S, sort l) @<r (optional) [7]    l the level node zero
+               or  Red(b, b_full) @<r (optional) [8]  and
+                 if b_full is a primitive application, NatSafe(b_full, b_safe) @<r [2], present
+                   exactly when b_safe ≠ b_full, required unless b_full is a Nat.succ application
+                   and a a positive literal, or strict = 0 and fvb(b_full) > 0;
+                 otherwise Normal(b_full, 2) @<r [3]                              ==>  DefEq(a, b, strict) @r
+defeq-delta-nat
+               Apps(op, args) = a    op = const(c, lnil)    NatOp(c, k, _)    1 ≤ k ≤ 14    len(args) ≤ 2
+               ConstValue(c) = v @<r [0]    ConstType(c) = (0, t) @<r [1]    LInstS(v, lnil) = v
+               Apps(v, args) = a'    DefEq(a', b, strict) @<r (optional) [2]
+               if len(args) = 2:  fvb(a) + fvb(b_full) > 0  and  strict = 0
+               Red(b, b_full) @<r (optional) [5], and
+                 if b_full is a primitive application, NatSafe(b_full, b_safe) @<r [3], required
+                   when fvb(a) = fvb(b_full) = 0 or strict = 1;
+                 otherwise Normal(b_full, 2) @<r [4]                              ==>  DefEq(a, b, strict) @r
+red-iota       as in section 7.2, and a Nat.succ constructor (NatOp(k, 15, _)) only for a literal major
+red-iota-succ  as red-iota, with NatOp(k, 15, _) and NatSafe(major_reduced, major_safe) @<r [2]
+                                                                                ==>  Red(e, e') @r
+```
+
+Each comparison rule now states what the kernel has in hand when it compares:
+
+- `defeq-app` and `defeq-app-ev` are the kernel's congruence: `is_def_eq_app`, or the
+  same-head argument comparison of a lazy delta step. Both run after `whnf_core` left both
+  terms unchanged. `Shape` gives that, and so does `Normal(s, 2)` with the second mode's
+  `whnf_core`. A primitive application is unchanged by its head. Before the delta step
+  `lazy_delta_reduction` calls `reduce_nat` on both terms when the pair is closed or in eager
+  mode, unless `is_def_eq_offset` decides two `Nat.succ` applications. A primitive subject then
+  needs `NatSafe`.
+- `defeq-red` reduces `a` and compares the result with `b`. While the premise `DefEq(a', b)` is
+  present, that derivation relates `b` itself. Where the derivation ends (`a' = b`), the kernel
+  compares its reducts of `a` with its `whnf_core` of `b`. A one-sided delta step also tries
+  `try_unfold_proj_app`, which takes `b` through the full `whnf_core`. So `defeq-red-ev`
+  certifies `b_full`, the kernel's full `whnf_core(b)`. That is either a primitive application,
+  which every lazy delta iteration with a closed pair passes to `reduce_nat` (offset: a positive
+  literal against `Nat.succ`), or `Normal(b_full, 2)`. A free variable of `b_full` exempts the
+  row outside eager mode: the kernel's term on that side stays `b_full` while it reduces `a`. A
+  free variable of `a` exempts nothing. Lazy delta can drop it before it reaches `b_full`, and
+  the kernel then evaluates `b_full` with both terms closed (`ordDropFvar` in
+  `tests/lean/NatGuardOrder.lean`). A proof `b` is compared by `is_def_eq_proof_irrel`, which
+  decides before lazy delta, so only the first `whnf_core` matters. The kernel's `is_prop` test
+  is syntactic, hence the level node `zero`.
+- `defeq-delta-nat` unfolds a primitive at the head of `a` without evaluating it. That is the
+  kernel's delta step: `reduce_nat(a)` returns nothing for fewer than two arguments, and is
+  skipped for an open pair outside eager mode. Its other side is treated as in `defeq-red-ev`.
+  `Red` gets no unguarded primitive unfolding, because `red-app` would lift it into a `whnf`
+  context.
+- `defeq-irrel` and `defeq-proj` need `Normal(·, 1)` of both subjects. `defeq-eta` (the
+  non-lambda side), `defeq-struct` and `defeq-unit` need `Normal(·, 2)`. `defeq-string` reaches
+  its other side through a reduction of the expansion. `defeq-lam`, `defeq-pi`, `defeq-sort` and
+  `defeq-const` relate terms `whnf_core` leaves unchanged by their shape. `defeq-symm` inherits
+  its premise.
+- `red-iota-eta` requires `Stuck(eta_target, 1)`: `inductive_reduce_rec` puts the major in
+  `whnf` and expands it by structure eta only when the result is not a constructor
+  application (section 7.2).
+
+Each other `DefEq` rule either reduces a side through `Red`, whose steps on a primitive
+application are evaluations or `red-delta-nat-*`, or compares terms that the rules above certify.
+The detection of a primitive application in `shape-const`, `defeq-*-ev`, `defeq-delta-nat` and
+`red-iota` is deterministic: it reads the subject's function node, that node's function node, the
+constant's level list and the slot's `NatOp` class, all through recorded store rows.
 
 `inductive_reduce_rec` puts the major premise in `whnf`, whose `reduce_nat` evaluates a
 `Nat.succ` application. It expands a literal major without evaluating, which `red-iota` keeps.
 
-**What this guarantees.** In an accepted derivation every primitive application that K
-evaluates, unfolds, relates to a different term, or reduces as a `Nat.succ` major premise
-passes the kernel's `reduce_nat` without a refusal at that term, and K unfolds a primitive only
-where `reduce_nat` returns no result. Guards that fire elsewhere in the kernel's fixed search
-are not covered: the kernel can try a comparison that K's derivation does not contain (the
-arguments of two applications of one regular definition, the side that the reducibility hints
-unfold first, a failed structure eta or unit test), and its `whnf_core` reduces the major
-premise of a recursor application, or the argument of a beta redex, that K may compare by
-congruence instead. A guard can fire in that part of the search. DESIGN §5.5 gives examples.
+**What this guarantees.** In an accepted derivation, every comparison K makes without reducing a
+side relates terms that the kernel's `whnf_core` leaves unchanged at that point. The full
+`whnf_core` applies for congruence, eta, structure eta and the unit-like test, the cheap one for
+proof irrelevance and projections, and the reduct `b_full` where a reduction ends at the other
+side. Every primitive application that K evaluates, unfolds, compares, or reduces as a
+`Nat.succ` major premise passes `reduce_nat` without a refusal wherever the kernel calls it there:
+in `whnf` always, and in lazy delta for a closed pair or in eager mode. K unfolds a primitive only
+where `reduce_nat` returns no result or lazy delta skips it. A mode-1 fact uses no free-variable
+exemption, and an `eagerReduce` argument's type is compared only through mode-1 facts.
+
+**What it does not guarantee.** Each case below lets K admit a declaration that Lean 4.36.0
+refuses. The kernel's verdicts are in `tests/lean/NatGuardKernel.lean`, and the tests in
+`crates/vlean-circuit/src/tests/nat_guard_review.rs` show K admitting them.
+
+- *The fixed search.* K's derivation need not follow the kernel's choices. These include the
+  side that the reducibility hints unfold first (hints are not hashed), the arguments of two
+  applications of one definition that lazy delta compares and then abandons, a structure eta or
+  unit-like test that fails, the type comparison inside `is_def_eq_proof_irrel`, and the
+  reductions that `infer_type` makes inside a comparison. A guard can fire in a computation K
+  does not contain. Example: `revI`,
+  `f (Nat.pow 2 4294967296) = f (Nat.pow 2 (Nat.succ 4294967295))` with `f := fun _ => 0`,
+  which Lean refuses with `regular` hints and accepts with `abbrev` hints.
+- *K-like recursors.* `to_cnstr_when_K` compares the major premise's type with the type of the
+  constructor application before it puts the major in `whnf`. K certifies neither that
+  comparison nor its failure, so `stuck-rec-opaque` claims `Stuck` for a K-like recursor whose
+  major is stuck. Example: `ordEqRecBig`,
+  `∀ h : Nat.pow 2 4294967296 = 0, Eq.rec 0 h = Eq.rec (0 + 0) h`; the kernel evaluates the
+  power when it compares `0` with it.
+- *Theorem unfolding.* K never unfolds a theorem (DESIGN §5.5), but the kernel's `whnf` does.
+  `stuck-rec-opaque` claims `Stuck` for a recursor whose major premise reduces to a theorem
+  application. Example: `ordThmMajor`, `Eq.rec 1 (T y h) = Eq.rec (0 + 1) (T y h)` for a theorem
+  `T` whose body is a recursor application on `Nat.pow 2 4294967296`.
+- *Sorts.* `stuck-rec-one` and the proof case of `defeq-red-ev` read the sort from K's own
+  `Infer`, which is the kernel's inferred type up to definitional equality only. Where the two
+  sort expressions differ syntactically, the kernel's `Prop` test can differ from K's.
 
 ## 8. Definitional equality
 
@@ -1714,6 +1892,17 @@ defeq-irrel    Infer(a, P) @<r     Infer(P, S) @<r     Red(S, sort l) @<r (opt.)
 
 `defeq-const` requires the same slot. There is no transitivity rule (section 8.7, decision 16);
 equalities chain only through `defeq-red` and `defeq-symm`.
+
+**Modes and the kernel's order.** In this section a `DefEq(a, b)` premise or conclusion of a rule
+row stands for `DefEq(a, b, strict)` with the row's Boolean field `strict`. The row provides its
+conclusion in mode 0, and also in mode 1 when `strict = 1` (section 7.4). Except in
+`eta-fields-snoc`, which asks for mode 1, a `DefEq` premise of this section asks for the row's
+own mode. The rules also require what the kernel's `is_def_eq_core` has computed before it
+compares (section 7.4). `defeq-app` requires `Shape(a)` and `Shape(b)`. `defeq-red` requires
+`Shape(b)` when it omits `DefEq(a', b)`. `defeq-irrel` and `defeq-proj` require `Normal(a, 1)` and
+`Normal(b, 1)` as their last premises. `defeq-eta` requires `Normal(f, 2)`, and `defeq-struct` and
+`defeq-unit` require `Normal(a, 2)` and `Normal(b, 2)`. `defeq-app-ev`, `defeq-red-ev` and
+`defeq-delta-nat` (section 7.4) carry evaluation evidence instead.
 
 **Conditional premises.** All are about sub-terms or reducts of the subjects, or types of them:
 `defeq-lam` opens both bodies with one fresh `z` whose type `A` is a type if `a` is well-typed;
@@ -3213,20 +3402,20 @@ rule of the theory and vlean needs none.
 | `infer_constant`: unsafe or partial constants in safe declarations | not needed: such constants have no address (section 5.5) |
 | `check_level`, undeclared universe parameters | `lpb <= u` at admission |
 | `ensure_sort_core`, `ensure_pi_core` | optional `Red` premises to `sort` and `pi` |
-| `is_prop` | the `zero` attribute (`normalizes_to_zero`) of `l` after `Red` to `sort l` |
+| `is_prop` | the `zero` attribute (`normalizes_to_zero`) of `l` after `Red` to `sort l`; the level node `zero` in `stuck-rec-one` and `defeq-red-ev`, section 7.4 |
 | `whnf_core`: beta, `let` | `red-beta`, `red-zeta` |
 | `whnf_fvar`: let-bound free variables | not needed: `let` substitutes its value (decision 17) |
 | `unfold_definition`, `is_delta` | `red-delta`; theorems are not unfolded (divergence, section 5.5); pinned primitives only by `red-delta-nat-*`, section 7.4 |
-| `is_def_eq_core`: `quick_is_def_eq`, caches, `lazy_delta_reduction` order, hints | search |
+| `is_def_eq_core`: `quick_is_def_eq`, caches, `lazy_delta_reduction` order, hints | search; `whnf_core` before every comparison by `Shape` and `Normal`, section 7.4 |
 | `is_def_eq_binding` | `defeq-lam`, `defeq-pi` |
-| `is_def_eq_app`, `is_def_eq_args` | `defeq-app` (one argument per step), `defeq-app-nat` for primitive applications, section 7.4 |
+| `is_def_eq_app`, `is_def_eq_args` | `defeq-app` (one argument per step), `defeq-app-ev` with `NatSafe` and `Normal` evidence, section 7.4 |
 | constants with equal levels; sorts | `defeq-const`, `defeq-sort` |
 | `is_def_eq_proof_irrel` | `defeq-irrel` |
 | `try_eta_expansion` | `defeq-eta` |
-| `Bool.true` eager check | search (`defeq-red` covers it) |
+| `Bool.true` eager check | search (`defeq-red` and `defeq-red-ev` cover it) |
 | failure caches, success cache (union-find) | search; the union-find's transitivity is not available (open question 4) |
 | `infer_proj`, `reduce_proj`, `lazy_delta_proj_reduction`, `try_unfold_proj_app` | `check-proj`, `infer-proj`, `red-proj`, `defeq-proj` |
-| `reduce_recursor` (`inductive_reduce_rec`, `to_cnstr_when_K`, `to_cnstr_when_structure`) | `red-iota`, `red-iota-k`, `red-iota-eta`, section 7.2 |
+| `reduce_recursor` (`inductive_reduce_rec`, `to_cnstr_when_K`, `to_cnstr_when_structure`) | `red-iota`, `red-iota-k`, `red-iota-eta`, section 7.2; `Stuck` of recursor and quotient applications, section 7.4 |
 | `try_eta_struct`, `is_def_eq_unit_like` | `defeq-struct`, `defeq-unit`, section 8 |
 | `infer_lit` | `check-nat`, `check-string`, `infer-nat`, `infer-string`, section 6.1 |
 | `is_def_eq_offset`, `nat_lit_to_constructor` | `red-nat-zero`, `red-nat-succ`, section 7.1 |
@@ -3235,7 +3424,8 @@ rule of the theory and vlean needs none.
 | `reduce_nat` for unary `Nat.succ` | `red-nat-succ-lit`, section 7.1 |
 | `reduce_bin_nat_pred` for `Nat.beq` | `red-nat-beq-{true,less,greater}`, section 7.1 |
 | `reduce_bin_nat_op`, `reduce_pow`, and shifts | sub, mul, div, mod, gcd, pow, land, lor, xor, shiftLeft and shiftRight rules, section 7.1 |
-| `reduce_nat` returning no result; `reduce_nat` before delta in `whnf` and `lazy_delta_reduction` | `Stuck`, `red-delta-nat-*`, `NatSafe`, `defeq-red-nat`, `defeq-app-nat`, `red-iota-succ`, section 7.4 |
+| `reduce_nat` returning no result; `reduce_nat` before delta in `whnf` and `lazy_delta_reduction` | `Stuck`, `red-delta-nat-*`, `NatSafe`, `defeq-red-ev`, `defeq-app-ev`, `defeq-delta-nat`, `red-iota-succ`, section 7.4 |
+| `m_eager_reduce` around `infer_app`'s comparison for `eagerReduce _ _` | the `DefEq` mode: `check-app` (mode 1), `check-app-open` (mode 0), section 7.4 |
 | `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
@@ -3468,9 +3658,10 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `check-nat` | E: `e, T, t`; C: `c`; LA: `us` | `Check(e,T)` @r | 0: `ConstType(c)=(0,t)` |
 | `check-sort` | E: `e, T`; L: `l, succ_l` | `Check(e,T)` @r | — |
 | `check-const` | E: `e, t, T`; C: `c`; LA: `us`; N: `n` | `Check(e,T)` @r | 0: `ConstType(c)=(n,t)` |
-| `check-app` | E: `e, f, a, F, P, A, B, A_prime, R`; EA: `args, nil` | `Check(e,R)` @r | 0: `Check(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `Check(a,A_prime)`; 3: `DefEq(A_prime,A)` ? (`A_prime=A`) |
+| `check-app` | E: `e, f, a, F, P, A, B, A_prime, R`; EA: `args, nil` | `Check(e,R)` @r | 0: `Check(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `Check(a,A_prime)`; 3: `DefEq(A_prime,A,1)` ? (`A_prime=A`) |
+| `check-app-open` | E: `e, f, a, F, P, A, B, A_prime, R`; EA: `args, nil` | `Check(e,R)` @r | 0: `Check(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `Check(a,A_prime)`; 3: `DefEq(A_prime,A,0)` ? (`A_prime=A`) |
 | `check-lam` | E: `e, A, b, S, sort_u, x, b_prime, B_prime, B, P`; L: `u`; EA: `args, nil`; N: `d` | `Check(e,P)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(b_prime,B_prime)` |
-| `check-let` | E: `e, A, v, b, S, sort_u, V, b_prime, T`; L: `u`; EA: `args, nil` | `Check(e,T)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(v,V)`; 3: `DefEq(V,A)` ? (`V=A`); 4: `Check(b_prime,T)` |
+| `check-let` | E: `e, A, v, b, S, sort_u, V, b_prime, T`; L: `u`; EA: `args, nil` | `Check(e,T)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(v,V)`; 3: `DefEq(V,A,0)` ? (`V=A`); 4: `Check(b_prime,T)` |
 | `check-pi` | E: `e, A, b, S, sort_u, x, b_prime, S_prime, sort_v, T`; L: `u, v, imax_uv`; EA: `args, nil`; N: `d` | `Check(e,T)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(b_prime,S_prime)`; 3: `Red(S_prime,sort_v)` ? (`S_prime=sort_v`) |
 | `infer-fvar` | E: `e, A`; N: `d` | `Infer(e,A)` @r | — |
 | `infer-string` | E: `e, T, t`; C: `c`; LA: `us` | `Infer(e,T)` @r | 0: `ConstType(c)=(0,t)` |
@@ -3536,8 +3727,18 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `stuck-succ` | E: `head, m, v, w`; C: `c`; N: `m_neutral` | `Stuck(w)=0` @r | 0: `Red(v,m)` ? (`v=m`); 1: `Stuck(m)=m_neutral` |
 | `stuck-proj` | E: `head, m, w, x`; EA: `args`; C: `c`; N: `i` | `Stuck(w)=1` @r | 0: `Red(x,m)` ? (`x=m`); 1: `Stuck(m)=1` |
 | `stuck-rec` | E: `head, m, major, w, family, family_head, major_type`; EA: `args, before_major, indices, prefix, tail, through_major, family_args`; LA: `us, ls`; C: `r, I`; N: `nc, ni, np, recursive` | `Stuck(w)=1` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,m)` ? (`major=m`); 2: `Stuck(m)=1`; 3: `Infer(major,major_type)`; 4: `Red(major_type,family)` ? (`major_type=family`); 5: `IndData(I)=(np,ni,nc,recursive)` |
+| `stuck-rec-one` | E: `w, head, major, m, major_type, family, family_head, S, sort_l`; EA: `args, prefix, indices, before_major, through_major, tail, family_args`; C: `r, I, k`; LA: `us, ls`; N: `np, ni, nc, recursive, nf, structure`; L: `l` | `Stuck(w)=1` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,m)` ? (`major=m`); 2: `Stuck(m)=1`; 3: `Infer(major,major_type)`; 4: `Red(major_type,family)` ? (`major_type=family`); 5: `IndData(I)=(np,ni,nc,recursive)`; 6: `CtorData(k, np, nf)`; 7: `Infer(family,S)` if `structure`; 8: `Red(S,sort_l)` ? (`S=sort_l`) |
+| `stuck-rec-opaque` | E: `w, head, major, m, m_head`; EA: `args, prefix, indices, before_major, through_major, tail, m_args`; C: `r`; LA: `us`; N: `np, k, thm, m_stuck` | `Stuck(w)=1` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,m)` ? (`major=m`); 2: `Stuck(m)=1` if `m_stuck`; 3: `RecK(r, np)` if `k` |
+| `stuck-quot` | E: `w, head, major, m`; EA: `args, prefix, through_major, tail`; C: `c`; LA: `us`; N: `n` | `Stuck(w)=1` @r | 0: `Red(major,m)` ? (`major=m`); 1: `Stuck(m)=n` |
 | `nat-safe-red` | E: `e, w` | `NatSafe(e,w)` @r | 0: `Red(e,w)` |
 | `nat-safe-stuck` | E: `e, head, w` | `NatSafe(e,w)` @r | 0: `Stuck(e)=0` |
+| `shape-const` | E: `e, head`; EA: `args`; C: `c`; LA: `us` | `Shape(e)` | — |
+| `shape-other` | E: `e, head`; EA: `args` | `Shape(e)` | — |
+| `normal-shape` | E: `e`; N: `l` | `Normal(e,l)` @r | — |
+| `normal-stuck` | E: `e`; N: `l, n` | `Normal(e,l)` @r | 0: `Stuck(e)=n` |
+| `normal-partial-rec` | E: `e, head`; N: `l, np, ni`; EA: `args`; C: `c`; LA: `us` | `Normal(e,l)` @r | 0: `RecData(c, np, ni)` |
+| `normal-partial-quot` | E: `e, head`; N: `l`; EA: `args`; C: `c`; LA: `us` | `Normal(e,l)` @r | — |
+| `normal-proj` | E: `e, head, x, x_head`; N: `l, i`; EA: `args, x_args`; C: `s` | `Normal(e,l)` @r | 0: `Normal(x,1)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
@@ -3546,35 +3747,36 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-delta-nat-right` | E: `A, a, a_whnf, b, e, e_prime, f, f_prime, op, t, v, w`; C: `c`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(0,t)`; 2: `Red(a,a_whnf)` ? (`a=a_whnf`); 3: `Red(A,a_whnf)` ? (`A=a_whnf`); 4: `Red(b,w)` ? (`b=w`); 5: `Stuck(w)=n` |
 | `red-iota` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`) |
 | `red-iota-succ` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, major_safe, prefix_app, rhs, rhs_shifted`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; LA: `us`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`); 2: `NatSafe(major_reduced,major_safe)` |
-| `red-iota-k` | E: `ctor_head, e, e_prime, family, family_head, field_app, head, major, major_reduced, major_type, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, family_args, family_indices, fields, indices, prefix, tail, through_major`; C: `family_slot, k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `RecK(r, parameter_count)`; 2: `Infer(major,major_type)`; 3: `Red(major_type,family)` ? (`major_type=family`); 4: `DefEq(major,major_reduced)` ? (`major=major_reduced`) |
-| `red-iota-eta` | E: `ctor_head, e, e_prime, eta_target, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,eta_target)` ? (`major=eta_target`); 2: `EtaMajor(eta_target,major_reduced)` |
+| `red-iota-k` | E: `e, e_prime, head, major, major_reduced, ctor_head, rhs, rhs_shifted, prefix_app, field_app, major_type, family, family_head`; EA: `args, prefix, indices, before_major, through_major, tail, ctor_args, ctor_prefix, fields, family_args, family_indices`; C: `r, k, family_slot`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `RecK(r, parameter_count)`; 2: `Infer(major,major_type)`; 3: `Red(major_type,family)` ? (`major_type=family`); 4: `DefEq(major,major_reduced,1)` ? (`major=major_reduced`) |
+| `red-iota-eta` | E: `e, e_prime, head, major, major_reduced, ctor_head, rhs, rhs_shifted, prefix_app, field_app, eta_target`; EA: `args, prefix, indices, before_major, through_major, tail, ctor_args, ctor_prefix, fields`; C: `r, k`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,eta_target)` ? (`major=eta_target`); 2: `EtaMajor(eta_target,major_reduced)`; 3: `Stuck(eta_target)=1` |
 | `red-app` | E: `e, f, a, f_prime, e_prime` | `Red(e,e_prime)` @r | 0: `Red(f,f_prime)` |
 | `red-trans` | E: `e, e1, e2` | `Red(e,e2)` @r | 0: `Red(e,e1)`; 1: `Red(e1,e2)` |
-| `defeq-symm` | E: `a, b` | `DefEq(a,b)` @r | 0: `DefEq(b,a)` |
-| `defeq-red` | E: `a, b, a_prime` | `DefEq(a,b)` @r | 0: `Red(a,a_prime)`; 1: `DefEq(a_prime,b)` ? (`a_prime=b`) |
-| `defeq-red-nat` | E: `a, a_prime, b, b_safe` | `DefEq(a,b)` @r | 0: `Red(a,a_prime)`; 1: `DefEq(a_prime,b)` ? (`a_prime=b`); 2: `NatSafe(b,b_safe)` |
-| `defeq-app` | E: `a, b, f, x, g, y` | `DefEq(a,b)` @r | 0: `DefEq(f,g)` ? (`f=g`); 1: `DefEq(x,y)` ? (`x=y`) |
-| `defeq-app-nat` | E: `a, a_safe, b, b_safe, f, g, x, y` | `DefEq(a,b)` @r | 0: `DefEq(f,g)` ? (`f=g`); 1: `DefEq(x,y)` ? (`x=y`); 2: `NatSafe(a,a_safe)` ? (`a=a_safe`); 3: `NatSafe(b,b_safe)` ? (`b=b_safe`) |
-| `defeq-lam` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
-| `defeq-pi` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
-| `defeq-sort` | E: `a, b`; L: `u, v, n` | `DefEq(a,b)` @r | — |
-| `defeq-const` | E: `a, b`; C: `c`; LA: `us, vs` | `DefEq(a,b)` @r | 0: `LvlEqA(us,vs)` |
-| `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime`; EA: `args, nil`; N: `d` | `DefEq(a,f)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime)` ? (`A=A_prime`); 3: `DefEq(s_prime,y)` ? (`s_prime=y`) |
-| `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l` | `DefEq(a,b)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `Infer(b,Q)`; 4: `DefEq(P,Q)` ? (`P=Q`) |
-| `defeq-proj` | E: `a, b, x, y`; C: `c`; N: `i` | `DefEq(a,b)` @r | 0: `DefEq(x,y)` ? (`x=y`) |
+| `defeq-symm` | E: `a, b`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `DefEq(b,a,strict)` |
+| `defeq-red` | E: `a, b, a_prime`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Red(a,a_prime)`; 1: `DefEq(a_prime,b,strict)` ? (`a_prime=b`) |
+| `defeq-red-ev` | E: `a, b, a_prime, b_safe, P, S, sort_l, b_full`; N: `strict, b_normal, proof`; L: `l` | `DefEq(a,b,strict)` @r | 0: `Red(a,a_prime)`; 1: `DefEq(a_prime,b,strict)` ? (`a_prime=b`); 2: `NatSafe(b_full,b_safe)` ? (`b_full=b_safe`); 3: `Normal(b_full,2)` if `b_normal`; 4: `Normal(b,1)` if `proof`; 5: `Infer(b,P)` if `proof`; 6: `Infer(P,S)` if `proof`; 7: `Red(S,sort_l)` ? (`S=sort_l`); 8: `Red(b,b_full)` ? (`b=b_full`) |
+| `defeq-app` | E: `a, b, f, x, g, y`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `DefEq(f,g,strict)` ? (`f=g`); 1: `DefEq(x,y,strict)` ? (`x=y`) |
+| `defeq-app-ev` | E: `a, b, f, x, g, y, a_safe, b_safe`; N: `strict, a_normal, b_normal` | `DefEq(a,b,strict)` @r | 0: `DefEq(f,g,strict)` ? (`f=g`); 1: `DefEq(x,y,strict)` ? (`x=y`); 2: `NatSafe(a,a_safe)` ? (`a=a_safe`); 3: `NatSafe(b,b_safe)` ? (`b=b_safe`); 4: `Normal(a,2)` if `a_normal`; 5: `Normal(b,2)` if `b_normal` |
+| `defeq-delta-nat` | E: `a, b, a_prime, op, t, v, b_safe, b_full`; C: `c`; EA: `args`; N: `strict, b_normal` | `DefEq(a,b,strict)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(0,t)`; 2: `DefEq(a_prime,b,strict)` ? (`a_prime=b`); 3: `NatSafe(b_full,b_safe)` ? (`b_full=b_safe`); 4: `Normal(b_full,2)` if `b_normal`; 5: `Red(b,b_full)` ? (`b=b_full`) |
+| `defeq-lam` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d, strict` | `DefEq(a,b,strict)` @r | 0: `DefEq(A,A_prime,strict)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime,strict)` ? (`s_prime=t_prime`) |
+| `defeq-pi` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d, strict` | `DefEq(a,b,strict)` @r | 0: `DefEq(A,A_prime,strict)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime,strict)` ? (`s_prime=t_prime`) |
+| `defeq-sort` | E: `a, b`; L: `u, v, n`; N: `strict` | `DefEq(a,b,strict)` @r | — |
+| `defeq-const` | E: `a, b`; C: `c`; LA: `us, vs`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `LvlEqA(us,vs)` |
+| `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime`; EA: `args, nil`; N: `d, strict` | `DefEq(a,f,strict)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime,strict)` ? (`A=A_prime`); 3: `DefEq(s_prime,y,strict)` ? (`s_prime=y`); 4: `Normal(f,2)` |
+| `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `Infer(b,Q)`; 4: `DefEq(P,Q,strict)` ? (`P=Q`); 5: `Normal(a,1)`; 6: `Normal(b,1)` |
+| `defeq-proj` | E: `a, b, x, y`; C: `c`; N: `i, strict` | `DefEq(a,b,strict)` @r | 0: `DefEq(x,y,strict)` ? (`x=y`); 1: `Normal(a,1)`; 2: `Normal(b,1)` |
 | `eta-fields-nil` | E: `a`; EA: `fields`; C: `c`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | — |
-| `eta-fields-snoc` | E: `a, proj, value`; EA: `fields, p`; C: `c`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | 0: `EtaFields(c,a,p,exact)`; 1: `DefEq(proj,value)` ? (`proj=value`) |
-| `defeq-struct` | E: `A, B, a, b, head`; EA: `args, fields, params`; C: `c, k` | `DefEq(a,b)` @r | 0: `Infer(a,A)`; 1: `Infer(b,B)`; 2: `DefEq(A,B)` ? (`A=B`); 3: `IndData(c, parameter_count, 0, 1, 0)`; 4: `CtorData(k, parameter_count, field_count)`; 5: `EtaFields(c,a,fields,0)` |
+| `eta-fields-snoc` | E: `a, proj, value`; C: `c`; EA: `fields, p`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | 0: `EtaFields(c,a,p,exact)`; 1: `DefEq(proj,value,1)` ? (`proj=value`) |
+| `defeq-struct` | E: `a, b, A, head, B`; C: `c, k`; EA: `params, fields, args`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,A)`; 1: `Infer(b,B)`; 2: `DefEq(A,B,strict)` ? (`A=B`); 3: `IndData(c, parameter_count, 0, 1, 0)`; 4: `CtorData(k, parameter_count, field_count)`; 5: `EtaFields(c,a,fields,0)`; 6: `Normal(a,2)`; 7: `Normal(b,2)` |
 | `eta-major` | E: `A, a, b, family, family_head, head`; EA: `args, fields, params`; C: `c, k`; LA: `us` | `EtaMajor(a,b)` @r | 0: `Infer(a,A)`; 1: `Red(A,family)` ? (`A=family`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, field_count)`; 4: `EtaFields(c,a,fields,1)`; 5: `EtaData(family)` |
 | `eta-data` | E: `S, family, sort`; L: `l` | `EtaData(family)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
-| `defeq-unit` | E: `A, B, T, a, b, head`; EA: `params`; C: `c, k` | `DefEq(a,b)` @r | 0: `Infer(a,A)`; 1: `Red(A,T)` ? (`A=T`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, 0)`; 4: `Infer(b,B)`; 5: `DefEq(T,B)` ? (`T=B`) |
+| `defeq-unit` | E: `a, b, A, B, T, head`; EA: `params`; C: `c, k`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `Infer(a,A)`; 1: `Red(A,T)` ? (`A=T`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, 0)`; 4: `Infer(b,B)`; 5: `DefEq(T,B,strict)` ? (`T=B`); 6: `Normal(a,2)`; 7: `Normal(b,2)` |
 | `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
-| `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
-| `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
-| `recursor-rule` | E: `actual, at_indices, expected, lhs, major, rec, rec_applied, reduct, rhs, rhs_shifted, rhs_tail`; EA: `binders, indices, prefix, reversed` | `RecursorRuleCheck(rec,prefix,indices,major,binders,rhs)` @r | 0: `Infer(lhs,expected)`; 1: `Infer(reduct,actual)`; 2: `DefEq(actual,expected)` ? (`actual=expected`) |
+| `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t,0)` ? (`V=t`) |
+| `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t,0)` ? (`V=t`) |
+| `recursor-rule` | E: `actual, at_indices, expected, lhs, major, rec, rec_applied, reduct, rhs, rhs_shifted, rhs_tail`; EA: `binders, indices, prefix, reversed` | `RecursorRuleCheck(rec,prefix,indices,major,binders,rhs)` @r | 0: `Infer(lhs,expected)`; 1: `Infer(reduct,actual)`; 2: `DefEq(actual,expected,0)` ? (`actual=expected`) |
 | `recursor-direct-rule` | E: `entry, major, rec, rhs, rhs_open`; EA: `binders, fields, indices, prefix`; N: `count, nfields` | `DirectRuleCheck(rec,entry,rhs,count,nfields)` @r | — |
 | `adm-empty` | E: `rec_S`; C: `c, r`; N: `first` | `Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)` @r | 0: `Check(rec_ty,rec_S)` |
-| `adm-opaque` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
+| `adm-opaque` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t,0)` ? (`V=t`) |
 | `lam-prefix-nil` | E: `e, t` | `LamPrefix(t,e,0)=e` | — |
 | `lam-prefix-step` | E: `e, e_body, t, t_body, tail`; N: `n` | `LamPrefix(t,e,n)=tail` | — |
 | `bvar-app-nil` | E: `head`; N: `index` | `BvarApp(head,head,index,0)` | — |
@@ -3624,7 +3826,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `family-hyps-rec` | E: `argument, call_body, cursor, domain, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, argument_domains, block, calls, domains, fields, full_recursive_indices, hyps, motives, nil, params, prefix, previous_calls, previous_domains, previous_fields, previous_hyps, rec_entries, recursive_indices`; LA: `shifted`; N: `min_depth, nidx, prior_rec, target` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
 | `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; AX: `ax`; N: `first, large, ready` | `BlockDone(block,first,last,family)` @r | — |
 | `open-tele-nil` | E: `t`; EA: `block, domains, params, xs`; N: `raw` | `OpenTele(t,block,params,raw,xs,domains,t)` @r | — |
-| `open-tele-snoc` | E: `A, X, body, cursor, pi, result, stripped, t, x`; EA: `args, block, domains, nil, p, params, previous_domains, xs`; N: `d, raw, shared` | `OpenTele(t,block,params,raw,xs,domains,result)` @r | 0: `OpenTele(t,block,params,raw,p,previous_domains,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
+| `open-tele-snoc` | E: `t, cursor, pi, A, X, body, x, result, stripped`; EA: `p, xs, nil, args, block, params, domains, previous_domains`; N: `d, raw, shared` | `OpenTele(t,block,params,raw,xs,domains,result)` @r | 0: `OpenTele(t,block,params,raw,p,previous_domains,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X,0)` ? (`A=X`) |
 | `uniform-plain` | E: `e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
 | `uniform-target` | E: `e`; EA: `block, params`; LA: `levels`; N: `i` | `Uniform(e,block,params,levels)` | — |
 | `uniform-app` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
@@ -3700,12 +3902,12 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `adm-quot-mk` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
 | `adm-quot-lift` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
 | `adm-quot-ind` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
-| `red-quot-lift` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
-| `red-quot-ind` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
+| `red-quot-lift` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha,1)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation,1)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
+| `red-quot-ind` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha,1)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation,1)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
 | `string-list-nil` | E: `s, xs`; N: `i` | `StringList(s,i,xs)` @r | 0: `ConstType(nil,1,type(nil))`; 1: `ConstType(char,0,type(char))` |
 | `string-list-cons` | E: `s, xs, tail`; N: `i, scalar` | `StringList(s,i,xs)` @r | 0: `StringList(s,i+1,tail)`; 1: `ConstType(cons,1,type(cons))`; 2: `ConstType(char,0,type(char))`; 3: `ConstType(ofNat,0,type(ofNat))` |
 | `string-expand` | E: `s, expanded, list, T` | `StringExpansion(s,expanded)` @r | 0: `StringList(s,0,list)`; 1: `ConstType(ofList,0,type(ofList))`; 2: `Check(s,T)` |
-| `defeq-string` | E: `a, b, expanded, normalized` | `DefEq(a,b)` @r | 0: `StringExpansion(a,expanded)`; 1: `Red(expanded,normalized)` ? (`expanded=normalized`); 2: `DefEq(normalized,b)` ? (`normalized=b`); 3: `ConstType(rightHead,0,type(rightHead))` |
+| `defeq-string` | E: `a, b, expanded, normalized`; N: `strict` | `DefEq(a,b,strict)` @r | 0: `StringExpansion(a,expanded)`; 1: `Red(expanded,normalized)` ? (`expanded=normalized`); 2: `DefEq(normalized,b,strict)` ? (`normalized=b`); 3: `ConstType(rightHead,0,type(rightHead))` |
 | `red-proj-string` | E: `e, x, major, head, e_prime, s, expanded`; EA: `args`; C: `c, k`; N: `i, j, np, nf` | `Red(e,e_prime)` @r | 0: `Red(x,s)` ? (`x=s`); 1: `CtorData(k,np,nf)`; 2: `StringExpansion(s,expanded)`; 3: `Red(expanded,major)` ? (`expanded=major`) |
 | `red-iota-string` | E: `e, e_prime, head, major, major_reduced, ctor_head, rhs, rhs_shifted, prefix_app, field_app, s, expanded`; EA: `args, prefix, indices, before_major, through_major, tail, ctor_args, ctor_prefix, fields`; C: `r, k`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,s)` ? (`major=s`); 2: `StringExpansion(s,expanded)`; 3: `Red(expanded,major_reduced)` ? (`expanded=major_reduced`) |
 

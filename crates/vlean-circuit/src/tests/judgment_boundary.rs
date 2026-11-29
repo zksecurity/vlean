@@ -195,7 +195,7 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
         })
         .collect();
     for (index, premise) in schema.premises.iter().enumerate() {
-        if premise.optional_equal.is_none() {
+        if premise.optional_equal.is_none() && premise.present_if.is_none() {
             fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
         }
     }
