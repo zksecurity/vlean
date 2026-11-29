@@ -129,8 +129,8 @@ enum Command {
         /// Consumer's Lean kernel export for requested inductive members and initial or strict interface checks.
         #[arg(long, value_name = "FILE")]
         export: Option<PathBuf>,
-        /// Keep initial entries that the export cannot resolve and list them in the verdict.
-        #[arg(long, requires_all = ["initial", "export"])]
+        /// Keep initial entries that the export does not name and list them in the verdict.
+        #[arg(long, requires_all = ["initial", "export"], conflicts_with = "strict_publication")]
         allow_unresolved_initial: bool,
         /// Search this file for a referenced base before searching siblings. Repeatable.
         #[arg(long, value_name = "FILE")]
