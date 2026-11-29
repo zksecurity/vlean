@@ -2481,7 +2481,7 @@ as specified there. A root cannot be L; L alone is accepted only in a standalone
 
 ### 10.8 Link measurements
 
-L's cached K constraint table occupies 137,467 rows, padded to 262,144,
+L's cached K constraint table occupies 168,161 rows, padded to 262,144,
 within the leaf height limit of 2^21. Section 10.17 gives the key-specific estimates.
 
 The planner supplies the link witness `vlean_link::Boundary` alongside the K proof: the
@@ -3094,19 +3094,20 @@ On the matched strict 3,450-unit prefix, reuse reduced the certificates from
 K uses the production app(24) parameters. L uses the leaf preset and both joins use
 the internal preset. Each key must meet the VK-specific 100-bit floor (section 8.12 says where
 it is checked); WHIR is the limiting term for all four keys. The default app preset's 100-AIR inventory
-assumption is exceeded (section 8.12). The last production-key measurements preceded
-the per-batch name check and the hash version 6 changes:
+assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 231 | 24,022 / 9,910 / 11,570 | 137,467 | 100.089831 |
-| L | 47 of 50 | 1,993 of 2,000 / 637 / 2,669 | 25,277 | 100.011720 |
-| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
-| J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
+| K | 238 | 26,681 / 11,688 / 13,553 | 168,161 | 100.089831 |
+| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,537 | 100.011720 |
+| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
+| J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
-In that measurement K used 157 buses. Its largest individual width, interaction count and scalar
-constraint count were 646, 651 and 644. The larger cached K table adds one column and one constraint to L’s AIR 19.
-This changes the J0 pin. J0’s inventory stays fixed, so the recursive J pin is reproduced. Every
+K uses 185 buses. Its largest individual width, interaction count and scalar constraint count are
+791, 741 and 741. Since the previous measurement (K with 231 AIRs), absorbing the import header
+added one column and one interaction to L’s AIR 42 and removed 14 of its scalar constraints. The
+J0 and J inventories are unchanged, but their constraint DAGs grew by 82 rows each, so all four
+pins changed. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
 `judgment_boundary_production_key_pins` test in `vlean-join` checks all four
