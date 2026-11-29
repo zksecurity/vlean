@@ -282,14 +282,16 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
                 row.rule, cited[0]
             ));
             let (sides, application) = match (row.rule.as_str(), &cited[..]) {
-                ("check-app", [3]) => ((number(row, "A_prime"), number(row, "A")), row),
+                ("check-app" | "check-app-open", [3]) => {
+                    ((number(row, "A_prime"), number(row, "A")), row)
+                }
                 ("defeq-pi", [0]) => {
                     let outer = (number(row, "a"), number(row, "b"));
                     let application = cert
                         .rules
                         .iter()
                         .find(|app| {
-                            app.rule == "check-app"
+                            matches!(app.rule.as_str(), "check-app" | "check-app-open")
                                 && (number(app, "A_prime"), number(app, "A")) == outer
                                 && Some(number(app, "premise_3_rank")) == row.rank
                         })

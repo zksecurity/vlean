@@ -956,8 +956,10 @@ check-const    e = const(c, us)     ConstType(c) = (n, t) @q     q < r
 
 check-app      e = app f a
                Check(f, F) @<r     Red(F, P) @<r (optional)     P = pi A B
-               Check(a, A') @<r    DefEq(A', A) @<r (optional)
+               Check(a, A') @<r    DefEq(A', A, 1) @<r (optional)
                Inst(B, [a], 0) = R                                              ==>  Check(e, R) @r
+check-app-open as check-app, using DefEq(A', A, 0) and requiring a different shape or
+               head address than the pinned eagerReduce applied to two arguments
 
 check-lam      e = lam A b
                Check(A, S) @<r     Red(S, sort u) @<r (optional)
@@ -1710,7 +1712,9 @@ normal-proj    Spine(e) = (head, args)    head = proj(s, i, x)    Normal(x, 1) @
 
 `Shape(e)` is unranked: `e`'s head leaves it unchanged under `whnf_core` in both projection
 modes, and `e` is not a primitive application, so `reduce_nat(e)` returns no result without
-reading an argument. A constant that is not an eliminator is not reduced by `whnf_core`, which
+reading an argument. The test of shape uses only the constant's slot class and kind. It does
+not take a ranked member fact and can inspect an expression in the staged private family.
+A constant that is not an eliminator is not reduced by `whnf_core`, which
 unfolds nothing. A free variable has no let value in K. A sort, pi or literal head, and a lambda
 without arguments, are values of `whnf_core`. Any other head is a beta, zeta, projection,
 recursor or quotient redex candidate and has no `Shape`.
@@ -2265,7 +2269,7 @@ recursor-rule
   LInstS(rhs, ls) = rhs_shifted    LamTail(rhs_shifted, len(binders)) = rhs_tail
   ArrayReverse(binders) = reversed    Inst(rhs_tail, reversed, 0) = reduct
   Infer(lhs, expected) @<r [0]    Infer(reduct, actual) @<r [1]
-  DefEq(actual, expected) @<r (optional) [2]
+  DefEq(actual, expected, 0) @<r (optional) [2]
   ------------------------------------------------------------------------------
   RecursorRuleCheck(rec, prefix, indices, major, binders, rhs) @r
 
