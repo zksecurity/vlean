@@ -5831,7 +5831,7 @@
           "optional_equal": null
         },
         {
-          "fact": "DefEq(actual,expected)",
+          "fact": "DefEq(actual,expected,0)",
           "optional_equal": [
             "actual",
             "expected"
