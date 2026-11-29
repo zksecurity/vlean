@@ -212,10 +212,13 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .arg(&copy)
         .status()?;
     ensure!(copied.success(), "copy resumable run");
+    // The directory also holds each certificate's `.check` record, so pick a certificate.
     let cert = fs::read_dir(copy.join("certificates"))?
-        .next()
-        .unwrap()?
-        .path();
+        .map(|entry| Ok(entry?.path()))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .find(|path| path.extension().is_some_and(|e| e == "bin"))
+        .unwrap();
     fs::rename(&cert, cert.with_extension("interrupted"))?;
     let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", 256, &ext, 0)?;
     assert_eq!(repaired, x);
@@ -242,8 +245,8 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         assert_eq!(zero["batches"], json!([]));
         assert!(!dir.join("nothing.vlean").exists());
     }
-    d.command("plan", "PhaseBase", "pin-change.work", 260, &[], 0)?;
-    let (_, msg) = d.command("plan", "Excluded", "pin-change.work", 260, &[], 0)?;
+    d.command("plan", "PhaseBase", "pin-change.work", 500, &[], 0)?;
+    let (_, msg) = d.command("plan", "Excluded", "pin-change.work", 500, &[], 0)?;
     assert!(
         msg.contains("Replaced pinned plan")
             && d.dir.join("pin-change.work/previous-after.vlist").is_file()
@@ -296,14 +299,15 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         0,
     )?;
     assert_eq!(named["skipped"], json!([]));
-    let (planned, _) = d.command("plan", "Excluded", "excluded.work", 260, &[], 0)?;
+    // 500 rows admit Nat (415 with its generated recursor check) but not OfNat (587).
+    let (planned, _) = d.command("plan", "Excluded", "excluded.work", 500, &[], 0)?;
     assert!(!dir.join("excluded.work/after.vlist").exists());
     fs::write(dir.join("refused.vlean"), "old")?;
     let (refused, _) = d.command(
         "prove",
         "Excluded",
         "excluded.work",
-        260,
+        500,
         &["-o", "refused.vlean"],
         1,
     )?;
@@ -313,7 +317,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         "prove",
         "Excluded",
         "excluded.work",
-        260,
+        500,
         &["--partial", "-o", "partial.vlean"],
         0,
     )?;
