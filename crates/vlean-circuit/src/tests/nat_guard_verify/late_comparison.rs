@@ -391,43 +391,44 @@ fn proof_irrelevance_cannot_skip_comparison_of_two_pi_types() {
     );
 }
 
+// The control is a constant of the same type whose slot is not unfoldable, so the two
+// certificates differ only in the kind of the head's slot.
 #[test]
 fn eta_expansion_rejects_a_theorem_head() {
     let m = Mutations::new();
     let eta = |theorem| {
         let mut t = Comparison::new();
-        let slot = t
-            .cert
-            .slots
-            .rows
-            .iter()
-            .find(|r| {
-                r.node.role == vlean_cert::SlotRole::Imported && r.node.kind == SlotKind::Theorem
-            })
-            .expect("ProofPackage.identity imports ProofPackage.witness");
-        assert_eq!(slot.node.u, 0);
-        let pi = slot.node.ty;
-        let f = if theorem {
-            let levels = t
-                .cert
-                .stores
-                .level_arrays
+        let imported = |kinds: &[SlotKind]| {
+            t.cert
+                .slots
                 .rows
                 .iter()
-                .find(|r| r.node.len == 0)
+                .find(|r| {
+                    r.node.role == vlean_cert::SlotRole::Imported
+                        && r.node.u == 0
+                        && kinds.contains(&r.node.kind)
+                })
+                .map(|r| (r.seq, r.node.ty))
                 .unwrap()
-                .seq;
-            t.expr(
-                ExprNode::Const {
-                    slot: slot.seq,
-                    levels,
-                },
-                0,
-                0,
-            )
-        } else {
-            t.fvar(0, pi)
         };
+        // ProofPackage.identity imports the theorem ProofPackage.witness, whose type is the
+        // function type of the comparison, and the structure ProofPackage.
+        let (witness, pi) = imported(&[SlotKind::Theorem]);
+        let (slot, _) = if theorem {
+            (witness, pi)
+        } else {
+            imported(&[SlotKind::Inductive, SlotKind::Constructor])
+        };
+        let levels = t
+            .cert
+            .stores
+            .level_arrays
+            .rows
+            .iter()
+            .find(|r| r.node.len == 0)
+            .unwrap()
+            .seq;
+        let f = t.expr(ExprNode::Const { slot, levels }, 0, 0);
         t.eta(f, pi)
     };
     assert_guard(

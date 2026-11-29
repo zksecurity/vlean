@@ -976,7 +976,8 @@ fn late_equality_rules_require_the_authenticated_spine_head() {
         ),
     ];
     for &(names, swaps, rule, [subject_key, head_key, args_key]) in cases {
-        m.honest(&emit(VERIFY, names));
+        let standin = verdict(&m, &emit(VERIFY, names));
+        assert!(standin.admitted(), "{rule}: {:?}", standin.reference);
         let base = genuine(names, swaps);
         let v = verdict(&m, &base);
         let (air, _) = m.circuit.locate(rule).unwrap();
