@@ -241,10 +241,10 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     // The admitted recursor name also commits to the relative member info. The
     // fold cannot connect that member to the original interface claim.
     assert_eq!(missing.len(), 2, "{missing:?}");
+    let rank = empty.slots.rows[rec].node.role.admission_rank().unwrap();
+    let recursor_fold = [rank, 2, 2, hash::role::RECURSOR, 0, 0].map(F::from_u64);
     assert!(missing.keys().all(|(bus, message)| {
-        *bus == crate::Bus::InterfaceFold.index()
-            && message[2] == F::from_u64(rec as u64)
-            && message[3] == F::from_u32(hash::role::RECURSOR as u32)
+        *bus == crate::Bus::InterfaceFold.index() && message.starts_with(&recursor_fold)
     }));
     reject(
         "incorrect generated recursor name",
