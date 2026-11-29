@@ -1524,8 +1524,10 @@ checking the whole term in one batch if we had enough room”.
 
 A kernel proof may discharge a premise of another kernel proof. For example,
 one batch derives a long `DefEq(a,b)` and exports it. The batch checking the
-application then needs the two operands and an authenticated import. Only the
-batch admitting the declaration makes its interface available to dependents.
+application then needs the two operands and an authenticated import. A
+`DefEq` export requires evidence valid in eager mode, and its import supplies
+both equality modes. Only the batch admitting the declaration makes its
+interface available to dependents.
 
 **Evidence.** A census of saved certificates (reports below) cut them at Check,
 Infer, Red, DefEq and LvlLeq (including the catalog's two natural offsets);
