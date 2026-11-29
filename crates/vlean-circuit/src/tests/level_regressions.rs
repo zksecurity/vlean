@@ -1,5 +1,7 @@
 //! Kernel universe comparisons and instantiation, including generated recursor admission,
 //! normal forms, and single-field AIR mutations.
+mod guard_privacy;
+
 use super::nested::Mutations;
 use super::*;
 use crate::air::Bus;
