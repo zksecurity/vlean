@@ -214,7 +214,7 @@ impl Rule<'_> {
         let kind = slot(&mut self.s, &active, node.fields[0].clone()).kind;
         for unfoldable in [DEF, THM] {
             let matches = self.s.is_zero(&active, kind.clone() - c(unfoldable));
-            self.eq(matches, c(0));
+            self.s.eq(active.clone(), matches, c(0));
         }
     }
 
