@@ -9,6 +9,8 @@
 //!
 //! The tests pin the surviving differences and check that the restricted rules reject
 //! late eta on reducible heads and proof irrelevance on two lambdas.
+mod late_comparison;
+
 use super::*;
 use nested::Mutations;
 use std::collections::{BTreeMap, BTreeSet};
@@ -935,4 +937,150 @@ fn open_gap_congruence_on_two_definitions_skips_the_kernels_unfolding() {
         v.unbalanced
     );
     m.honest(&cert);
+}
+
+/// The head that a late equality rule excludes cannot be misreported. On each of the three
+/// certificates that the restricted rules refuse, the row's head field is replaced by: the
+/// subject itself with an empty argument array (with and without a forged `spine-head` row
+/// for that application), another constant whose slot is not a definition or theorem, and an
+/// expression that is not a constant. Every attempt is refused by the constraints or buses,
+/// with a witness, and by the reference checker. The control: the stand-in certificate is
+/// admitted, and the genuine one is refused by the unfoldable-head guard alone.
+#[test]
+fn late_equality_rules_require_the_authenticated_spine_head() {
+    let m = Mutations::new();
+    type Case = (
+        &'static [&'static str],
+        &'static [Swap],
+        &'static str,
+        [&'static str; 3],
+    );
+    let cases: &[Case] = &[
+        (
+            &["verUnitDelta"],
+            &[POW, ("Uq", "Ug", "verUgDecl")],
+            "defeq-struct",
+            ["a", "a_head", "a_args"],
+        ),
+        (
+            &["verUnitDeltaOpaque"],
+            &[POW, ("Uq", "Ug", "verUgDecl")],
+            "defeq-unit",
+            ["a", "a_head", "a_args"],
+        ),
+        (
+            &["verEtaDelta"],
+            &[POW, ("Fq", "Fg", "verFgDecl")],
+            "defeq-eta",
+            ["f", "f_head", "f_args"],
+        ),
+    ];
+    for &(names, swaps, rule, [subject_key, head_key, args_key]) in cases {
+        m.honest(&emit(VERIFY, names));
+        let base = genuine(names, swaps);
+        let v = verdict(&m, &base);
+        let (air, _) = m.circuit.locate(rule).unwrap();
+        assert_eq!(
+            v.failing,
+            BTreeSet::from([m.circuit.air_name(air).unwrap().into()])
+        );
+        assert!(v.unbalanced.is_empty(), "{rule}: {:?}", v.unbalanced);
+        assert!(
+            v.reference.unwrap_err().contains("unfoldable head"),
+            "{rule}"
+        );
+        let unfoldable = |cert: &Certificate, id: u64| match expression(cert, id) {
+            ExprNode::Const { slot, .. } => matches!(
+                cert.slots.rows[*slot as usize].node.kind,
+                SlotKind::Definition | SlotKind::Theorem
+            ),
+            _ => false,
+        };
+        let target = base
+            .rules
+            .iter()
+            .position(|r| r.rule == rule && unfoldable(&base, number(r, head_key)))
+            .unwrap_or_else(|| panic!("{rule}: no row with an unfoldable head"));
+        let subject = number(&base.rules[target], subject_key);
+        assert!(matches!(expression(&base, subject), ExprNode::App { .. }));
+        let nil = base
+            .stores
+            .expression_arrays
+            .rows
+            .iter()
+            .position(|row| row.node.len == 0)
+            .unwrap() as u64;
+        let ids = || 0..base.stores.expressions.rows.len() as u64;
+        let other_constant = ids()
+            .find(|&id| {
+                matches!(expression(&base, id), ExprNode::Const { .. }) && !unfoldable(&base, id)
+            })
+            .unwrap();
+        let not_constant = ids()
+            .find(|&id| {
+                !matches!(
+                    expression(&base, id),
+                    ExprNode::Const { .. } | ExprNode::App { .. }
+                )
+            })
+            .unwrap();
+        let mut attempts: Vec<(&str, Certificate)> = Vec::new();
+        for (label, head, args, forge_spine) in [
+            ("own head", subject, Some(nil), false),
+            ("own head with a forged spine row", subject, Some(nil), true),
+            ("another constant", other_constant, None, false),
+            ("a non-constant head", not_constant, None, false),
+        ] {
+            let mut cert = base.clone();
+            let row = &mut cert.rules[target];
+            *row.fields.get_mut(head_key).unwrap() = Field::Integer(head);
+            if let Some(args) = args {
+                *row.fields.get_mut(args_key).unwrap() = Field::Integer(args);
+            }
+            if forge_spine {
+                cert.rules.push(RuleInstance {
+                    rule: "spine-head".into(),
+                    fields: [
+                        ("e".to_string(), Field::Integer(subject)),
+                        ("as".to_string(), Field::Integer(nil)),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    rank: None,
+                });
+            }
+            attempts.push((label, cert));
+        }
+        // Every attempt escapes the unfoldable-head guard, so only the spine binding refuses it:
+        // the forged row fails its own shape check, and every other attempt leaves the `Spine`
+        // lookup of the late rule unmatched.
+        for (label, cert) in attempts {
+            let v = verdict(&m, &cert);
+            let reason = v.reference.unwrap_err();
+            eprintln!(
+                "{rule}: {label}: {reason}; {:?} {:?}",
+                v.failing, v.unbalanced
+            );
+            assert!(!reason.contains("unfoldable head"), "{rule}: {label}");
+            if label.contains("forged") {
+                assert!(
+                    reason.contains("spine-head shape mismatch"),
+                    "{rule}: {label}"
+                );
+                assert_eq!(v.failing, BTreeSet::from(["spine-head".into()]), "{rule}");
+                assert!(v.unbalanced.is_empty(), "{rule}: {label}");
+            } else {
+                assert!(
+                    reason.contains("missing structural premise Spine"),
+                    "{rule}"
+                );
+                assert!(v.failing.is_empty(), "{rule}: {label}: {:?}", v.failing);
+                assert_eq!(
+                    v.unbalanced,
+                    BTreeSet::from([crate::air::Bus::Spine.index()]),
+                    "{rule}"
+                );
+            }
+        }
+    }
 }
