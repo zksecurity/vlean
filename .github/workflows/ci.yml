@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Overrides target-cpu=native from .cargo/config.toml so cached artifacts run on any runner CPU.
+  RUSTFLAGS: -C target-cpu=x86-64-v3
+  # Debug info is not needed in CI and would not fit on the runner disk.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Install Lean 4.36.0
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan downloads toolchains lazily, so fetch it now rather than during the tests.
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.36.0
+          "$HOME/.elan/bin/lake" --version
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --exclude vlean-link --locked --no-run
+      # Cheap tests only: skip the tests that generate and verify real proofs, including the
+      # vlean-link suite, and those that need a host with more than 10 GiB of memory, including
+      # the vlean-plan integration tests.
+      - run: >
+          cargo test --workspace --exclude vlean-link --exclude vlean-plan --locked --
+          --skip verify_and_resume_phase_a
+          --skip phase_a_claims
+          --skip comparator_challenge
+          --skip planning::
+          --skip closed_init_tree
+          --skip tree_of_toy_proofs
+          --skip honest_full_debug_prove_verify
+          --skip tests::proving::
+          --skip link_pin_must_match_the_kernel_recorded_at_key_generation
+      - run: >
+          cargo test -p vlean-plan --lib --locked --
+          --skip check_piece_prefixes_and_prunes_among_neighbouring_batches
+          --skip mixed_admissions_verify_with_the_production_kernel
+          --skip failed_candidate_write_leaves_the_plan_usable
+          --skip refill_and_bisection_bound_certificate_files
