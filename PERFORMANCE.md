@@ -85,23 +85,46 @@ It covers eight batches with 8,633,513 singleton and 4,550,620 packed rows.
 The heavy export includes the three earliest successful census units in the
 225,000–280,000 row band, their dependencies, the literal bootstrap and all four
 quotient declarations. It keeps the original export order and intern table
-indices. On the baseline build it covers 1,494 units and three batches with
+indices. It covers 1,494 units and three batches with
 2,994,124 singleton and 1,866,464 packed rows.
 
-Baseline at `d60ce117`, median [min, max] of three runs.
+Median [min, max] of three runs in seconds, except the rate. The reference
+build is `d60ce117` and the job-file build is `ab8e5ffc`.
 
-| Metric | Prefix | Heavy |
-|---|---:|---:|
-| End to end, seconds | 797.15 [793.20, 801.94] | 299.37 [298.82, 304.22] |
-| Record | 111.06 [110.98, 113.34] | 42.46 [42.24, 44.25] |
-| Plan | 295.87 [295.79, 298.16] | 91.19 [89.91, 91.25] |
-| Certificate checks | 2.08 [2.07, 2.13] | 3.35 [3.19, 3.37] |
-| Kernel | 239.82 [239.42, 240.74] | 100.55 [99.67, 101.84] |
-| Link | 84.44 [83.36, 84.68] | 31.15 [30.85, 31.24] |
-| Join | 55.32 [53.78, 55.88] | 21.57 [21.20, 21.87] |
-| Final | 1.46 [1.42, 1.49] | 1.37 [1.36, 1.47] |
-| Publication | 3.11 [3.09, 3.24] | 2.36 [2.35, 2.38] |
-| Singleton rows/s, end to end | 10,830 [10,766, 10,884] | 10,001 [9,842, 10,020] |
+| Metric | Prefix before | Prefix after | Heavy before | Heavy after |
+|---|---:|---:|---:|---:|
+| End to end | 797.15 [793.20, 801.94] | 809.19 [802.69, 829.54] | 299.37 [298.82, 304.22] | 300.08 [298.06, 302.61] |
+| Record | 111.06 [110.98, 113.34] | 111.29 [110.69, 120.45] | 42.46 [42.24, 44.25] | 44.15 [43.41, 45.30] |
+| Plan | 295.87 [295.79, 298.16] | 302.35 [299.73, 314.34] | 91.19 [89.91, 91.25] | 91.24 [90.62, 91.78] |
+| Certificate checks | 2.08 [2.07, 2.13] | 0.73 [0.73, 0.74] | 3.35 [3.19, 3.37] | 0.31 [0.30, 0.31] |
+| Kernel | 239.82 [239.42, 240.74] | 248.26 [243.94, 249.38] | 100.55 [99.67, 101.84] | 101.46 [100.66, 101.78] |
+| Link | 84.44 [83.36, 84.68] | 83.18 [82.49, 83.90] | 31.15 [30.85, 31.24] | 30.64 [30.56, 30.82] |
+| Join | 55.32 [53.78, 55.88] | 55.80 [54.70, 56.38] | 21.57 [21.20, 21.87] | 22.05 [21.99, 22.17] |
+| Final | 1.46 [1.42, 1.49] | 1.41 [1.39, 1.46] | 1.37 [1.36, 1.47] | 1.41 [1.38, 1.44] |
+| Publication | 3.11 [3.09, 3.24] | 3.21 [3.17, 3.24] | 2.36 [2.35, 2.38] | 2.38 [2.34, 2.41] |
+| Startup and setup | 3.19 [3.15, 3.24] | 2.79 [2.79, 2.85] | 6.65 [6.53, 6.78] | 6.65 [6.50, 6.69] |
+| Singleton rows/s, end to end | 10,830 [10,766, 10,884] | 10,669 [10,408, 10,756] | 10,001 [9,842, 10,020] | 9,978 [9,894, 10,046] |
+
+The end-to-end median rises 1.5% for the prefix and 0.2% for the heavy
+workload. Median certificate-stage time falls from 2.08 to 0.73 seconds for the prefix and from 3.35 to 0.31 seconds for
+the heavy workload. Fresh runs start zero certificate workers. Maximum descriptor
+load is 12.4 ms, including the link openings when required. Strict verification
+accepts all twelve publications with identical batch plans and roots per input.
+
+### Full Init storage and loading
+
+An offline conversion uses the archived plan and the matching hash version at
+`a4ccb6f0` with the current storage code. The 2.07 GB plan takes 18.3 s to
+parse and produces a 25.7 MB index for 304 batches and 328 joins. A cached
+plan-only invocation, including the full export, peaks at 0.88 GiB RSS. The
+largest batch descriptor is 700 kB and its read, hash and parse take 18 ms.
+The largest join descriptor is 482 bytes. The largest separate link opening is
+1.70 MB and takes 6 ms to read, hash and decode. The cut witness archive holds
+six binary files and uses 1.01 GB, with a second copy in the certificate cache.
+
+The archived worker timings put about 12.3 h in full-plan loading and the
+certificate stage. Applying the measured layout and checksum overheads to that
+run gives an estimated 11.4 h end to end.
 
 ### What the baseline shows
 
@@ -124,34 +147,33 @@ are estimates for full Init on the development box.
 
 | After step | End to end | Basis |
 |---|---:|---|
-| Today | 23.5 h | measured |
-| 1. Pipeline waste removed | about 11.7 h | measured stage times minus the waste |
+| Reference pipeline | 23 h 39 min | measured |
+| 1. Pipeline waste removed | about 11.4 h | archived stage times and offline loading measurements |
 | 2. One-pass planner | about 5 h | recorder rate of the record pass |
 | 3. Machine-sized scheduler | about 3 h | AWS speed-up with provers side by side |
-| 4–5. Prover and structure | unknown | needs the profile from step 0 |
+| 4–5. Prover and structure | unknown | depends on prover and batch-layout experiments |
 
 ### 0. Instrumentation and benchmark
 
-- **Phase timings in every job.** Report key generation, input read, native replay, trace
-  generation, proving and self-verification as separate fields of the job's JSON line. Today only
-  kernel trace time is split out, and about 25 s of each kernel job is unattributed.
-- **Planner progress.** The planner prints nothing between start and the saved plan.
-- **Regression workload.** The 3,450-declaration Init prefix, plus a bucket from Init's heavy
-  tail: 34% of Init's rows are in units above 100,000 rows, and the prefix has none above 207,000.
-- **Procedure.** Three runs on a quiet machine, median and range. The development box repeats
-  within 5% when idle and is enough for comparing versions.
+Run `scripts/benchmark-init.py` from the worktree. It builds once and freezes
+the executable, or copies one supplied via `--binary`. Worker job lines report
+phase wall times, CPU time, faults and memory peaks. The planner reports progress
+and per-stage timings on stderr. The `prove --json` result includes end-to-end
+stage times and singleton rows per second.
 
-### 1. Remove pipeline waste
+### 1. Pipeline storage and certificate checks
 
-- **Per-batch job descriptors.** `timed_worker` parses the whole plan to read the memory budget,
-  then `worker` parses it again. Write one small file per batch and per join node at plan time,
-  holding only what that job reads, and pass the memory budget on the command line.
-- **Keep bulk data out of the plan.** Of the 2.07 GB plan, 1.22 GB is the `pieces` section for
-  five cut units and 0.82 GB is per-batch data, mostly import openings. With both in separate
-  files the launcher no longer holds 11.6 GiB and a worker no longer loads about 6 GiB.
-- **Skip the certificate stage.** When the plan has any cut piece, `Scopes::execute` launches one
-  worker per batch to confirm a certificate the planner already wrote. Compare the saved checksum
-  in the launcher and start a worker only for a missing or mismatched file.
+The launcher holds the scheduling index and publication manifest. Workers read
+only their job's inputs and receive the scope budget on the command line.
+Link openings and cut certificates live outside the index. The launcher
+streams certificate checksums and schedules only mismatches or missing files.
+The original witness for each cut remains available for repair.
+
+In representative prefix jobs, K spends 7.5 s generating traces at 1.5 cores,
+23.8 s proving at 7.6 cores, and 1.9 s replaying natively on one core. Link and
+Join spend 9.5 s and 7.5 s proving at 12.8 and 11.6 cores. Key generation takes
+0.15 s for K and about 0.7 s for Link or Join. Self-verification takes 0.06 s for
+K, 0.03 s for Link and 0.42 s for Join.
 
 ### 2. One-pass planner
 

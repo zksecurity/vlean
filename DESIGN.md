@@ -789,17 +789,16 @@ path. A lower layer is lifted with unary empty-path Replace until the keys match
 link is lifted to J0. Binary Replace requires both children to have the same kind, so J0 is
 lifted once when combined with J.
 
-**Reuse and resume.** For an ordinary plan, one certificate worker loads the export
-and checks the source selection for each batch. It reuses a certificate when its
-checksum matches. Without a checksum it replays the certificate against the plan.
-A missing or mismatched certificate is recorded again. If the shared worker fails,
-each batch gets its own scope. K reuses a proof only after native verification under
-the current key against the planned statement, without opening its certificate.
-Before proving, K replays the certificate and checks its boundary. If that check
-rejects an ordinary certificate, the pipeline removes it, records it again and
-retries K in a fresh scope. Link and Join reuse requires native verification under
-the current keys at the planned endpoints. Resume validates every Link path and
-prune witness.
+**Reuse and resume.** The launcher checks each saved certificate checksum before
+admitting a recording job. A worker checks the source selection and regenerates a
+missing or mismatched certificate. With no sidecar it can replay an existing
+ordinary certificate and refresh the checksum. Missing ordinary certificates can
+share one worker. If it fails, unmatched batches get individual scopes. K reuses a
+proof only after native verification under the current key against the planned
+statement. Before proving, K replays the certificate and checks its boundary. If
+that check rejects an ordinary certificate, the pipeline removes it, records it
+again and retries K in a fresh scope. Link and Join reuse requires native
+verification under the current keys at the planned endpoints.
 
 **Native verifier.** The verifier library implements the export-based theorem and strict
 publication checks of sections 7.6 and 8.14. Its policy API can also discharge a before
@@ -2565,7 +2564,7 @@ and can move the stack-overflow boundary by a few frames near the recursion limi
 The coordinator checks worker replies for structure, budget and consistency
 with its own results. Within those checks it trusts worker measurements,
 batch membership and order, and the completeness and multiplicity of imports.
-Downstream stages treat the plan and retained certificates as untrusted.
+Downstream stages treat the plan, job inputs and retained certificates as untrusted.
 
 Planning clears interrupted staging under the run lock and keeps the published
 plan's certificates until replacement. Each packing writer keeps at most one
@@ -2574,16 +2573,34 @@ certificates under their statement keys during ordered replay. Singleton
 lookahead retains only measurements. A separate pool records final ordinary
 singletons. The coordinator records them on the fixed planner stack when
 planning serially, when admission declines or when the pool cannot start.
-Execution records any certificate that remains missing.
+Execution records missing ordinary certificates and restores missing cut certificates from their archived witnesses.
 
-The work directory stores ordinary certificates as `certificates/<key>.bin`,
-with SHA-256 sidecars at `certificates/<key>.check`. Planning stages candidates
-under `certificates/packing/` and publishes files by rename. It refuses a
-symlinked cache directory. The first cache write failure stops further planner
-cache writes and produces a warning. Planning and execution prune only cache
-files unreferenced by the plan on disk and interrupted staging. Prune failures
-are warnings. If plan publication runs out of space, the coordinator prunes
-against the plan on disk and retries publication.
+The locked work directory stores the manifest and scheduling metadata in
+`plan.json`. Its index names content-addressed files under `jobs/` by SHA-256.
+Each physical batch has a certificate statement and a reference to its separate
+binary link openings. Each Join descriptor holds its endpoints, children and
+optional Rearrange input reference. Planning checks paths and reconstructs the
+before roots before committing the index. A proof worker loads the descriptor
+named on its command line and uses the accompanying memory limit. Join
+self-verification authenticates the planned endpoints under the locally generated
+keys. Publication independently authenticates the full manifest.
+
+Planning syncs the job files before publishing the index by rename. It retains
+the active index's job files until the replacement commits, including across a
+storage-exhaustion retry. `manifest.json` is a copy of the authoritative manifest
+in the plan. A pinned proof requires the index and its referenced files to
+match their checksums.
+
+An ordinary certificate is `certificates/<statement-key>.bin` with a SHA-256
+sidecar `certificates/<statement-key>.check`. A cut certificate is
+`certificates/<witness-sha256>.bin`. Its job references an independent archive
+under `jobs/`, which supplies the exact witness for repair. Planning stages
+ordinary candidates under `certificates/packing/` and publishes files by rename.
+It refuses a symlinked cache directory. The first ordinary cache write failure
+stops further ordinary cache writes and produces a warning. Pruning keeps the
+active index's job files and the certificates referenced by the plan on disk.
+Prune failures are warnings. If plan publication runs out of storage, the
+coordinator prunes the certificate cache against the active plan and retries.
 
 The `plan_timing` event on stderr reports phase wall times, summed worker CPU
 and elapsed time, per-cut and per-chunk time, queue occupancy, discarded work,
