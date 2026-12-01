@@ -446,15 +446,17 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     let stage_start = Instant::now();
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
-    let stamp = read::<PlanStamp>(&stamp_path).ok();
-    let valid = same
-        && stamp.as_ref().is_some_and(|s| {
-            s.records == records_hash
-                && checksum(&plan_file).ok().as_ref() == Some(&s.plan)
-                && pipeline::load(work)
-                    .and_then(|p| p.check_job_files(work))
-                    .is_ok()
-        });
+    let cached = same.then(|| -> Result<PlanStamp> {
+        let stamp = read::<PlanStamp>(&stamp_path)
+            .wrap_err_with(|| format!("read plan checksum {stamp_path:?}"))?;
+        ensure!(stamp.records == records_hash, "coverage checksum differs");
+        ensure!(
+            checksum(&plan_file)? == stamp.plan,
+            "plan index checksum differs"
+        );
+        pipeline::load(work)?.check_job_files(work)?;
+        Ok(stamp)
+    });
     let save_state = |recovery: &Recovery| -> Result<()> {
         write(
             &stamp_path,
@@ -466,12 +468,16 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         )
     };
     let mut recovery = Recovery::default();
-    if valid {
-        recovery = stamp.unwrap().recovery;
-    } else {
-        ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
-        scopes.launch("plan", 0, budget.memory_mib, None, None)?;
-        save_state(&recovery)?;
+    match cached {
+        Some(Ok(stamp)) => recovery = stamp.recovery,
+        cached => {
+            ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
+            if let Some(Err(error)) = cached {
+                eprintln!("Replanning {plan_file:?}: {error:#}");
+            }
+            scopes.launch("plan", 0, budget.memory_mib, None, None)?;
+            save_state(&recovery)?;
+        }
     }
     timings.add("plan", stage_start);
     let mut stage_start = Instant::now();
