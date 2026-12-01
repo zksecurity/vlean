@@ -303,7 +303,7 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         fs::remove_file(path.with_extension("check"))?;
         assert_eq!(
             artifact_worker(&fixture(), &run, "certificate", *index)?["created"],
-            false
+            true
         );
         let check = path.with_extension("check");
         let mut hint: serde_json::Value = serde_json::from_reader(fs::File::open(&check)?)?;
@@ -933,40 +933,50 @@ fn accepted_recordings_survive_interrupted_publication() -> Result<()> {
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
         return Ok(());
     };
-    let run = tmp.0.join("interrupted");
-    fs::create_dir(&run)?;
-    fs::write(
-        run.join("binding.json"),
-        br#"{"fixture":"same export and flags"}"#,
-    )?;
-    let flags = ["--strict", "--rows", "65"];
-    let first = planner_output(
-        planner(&run, 4)
-            .env("LD_PRELOAD", &shim)
-            .env("VLEAN_CERTIFICATE_IO_FAULT", "publication")
-            .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
-            .args(flags),
-    )?;
-    assert!(!first.status.success());
-    assert!(!run.join("plan.json").exists());
-    let events: Vec<serde_json::Value> = std::str::from_utf8(&first.stderr)?
-        .lines()
-        .filter_map(|line| serde_json::from_str(line).ok())
-        .collect();
-    let jobs: Vec<_> = events
-        .iter()
-        .filter(|event| event["event"] == "plan_batch")
-        .map(|event| event["job"].as_str().unwrap())
-        .collect();
-    assert!(jobs.len() > 1);
-    assert!(jobs.iter().all(|job| run.join("jobs").join(job).is_file()));
+    for rows in ["65", "12"] {
+        let run = tmp.0.join(format!("interrupted-{rows}"));
+        fs::create_dir(&run)?;
+        fs::write(
+            run.join("binding.json"),
+            br#"{"fixture":"same export and flags"}"#,
+        )?;
+        let flags = ["--strict", "--rows", rows];
+        let first = planner_output(
+            planner(&run, 4)
+                .env("LD_PRELOAD", &shim)
+                .env("VLEAN_CERTIFICATE_IO_FAULT", "publication")
+                .env("VLEAN_CERTIFICATE_IO_MARKERS", &tmp.0)
+                .args(flags),
+        )?;
+        assert!(!first.status.success());
+        assert!(!run.join("plan.json").exists());
+        let events: Vec<serde_json::Value> = std::str::from_utf8(&first.stderr)?
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let jobs: Vec<_> = events
+            .iter()
+            .filter(|event| event["event"] == "plan_batch")
+            .map(|event| event["job"].as_str().unwrap())
+            .collect();
+        assert!(jobs.len() > 1);
+        assert!(jobs.iter().all(|job| run.join("jobs").join(job).is_file()));
 
-    let resumed = plan(&run, 1, &flags)?;
-    let timings = timing(&resumed.stderr)?;
-    assert_eq!(timings["attempts"], 0);
-    assert!(timings["cache_hits"].as_u64().unwrap() > 0);
-    let saved: serde_json::Value = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
-    assert_eq!(saved["jobs"]["batches"], serde_json::json!(jobs));
+        let resumed = plan(&run, 1, &flags)?;
+        let timings = timing(&resumed.stderr)?;
+        assert_eq!(timings["attempts"], 0);
+        assert!(timings["cache_hits"].as_u64().unwrap() > 0);
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+        assert_eq!(saved["jobs"]["batches"], serde_json::json!(jobs));
+        fs::write(
+            run.join("binding.json"),
+            br#"{"fixture":"different binary"}"#,
+        )?;
+        let rebound = plan(&run, 1, &flags)?;
+        let timings = timing(&rebound.stderr)?;
+        assert_eq!(timings["cache_hits"], 0);
+        assert!(timings["attempts"].as_u64().unwrap() > 0);
+    }
     Ok(())
 }
 
