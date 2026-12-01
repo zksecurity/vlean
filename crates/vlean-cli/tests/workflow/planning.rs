@@ -53,11 +53,22 @@ impl Driver<'_> {
             "{action} {fixture} {extra:?}: {}: {err}",
             out.status
         );
-        let json = if out.stdout.is_empty() {
+        let mut json: Value = if out.stdout.is_empty() {
             Value::Null
         } else {
             serde_json::from_slice(&out.stdout)?
         };
+        if action == "prove" && !json.is_null() {
+            let timing = json.as_object_mut().unwrap().remove("timing").unwrap();
+            assert!(timing["seconds"].as_f64().unwrap() > 0.0);
+            assert_eq!(
+                timing["batches"].as_u64().unwrap() as usize,
+                json["batches"].as_array().unwrap().len()
+            );
+            if code == 0 {
+                assert!(timing["singleton_rows_per_second"].as_f64().unwrap() > 0.0);
+            }
+        }
         Ok((json, err))
     }
 }
@@ -68,7 +79,7 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
         binary: bin,
     };
     let (plan, _) = driver.command("plan", "PhaseA", "empty.work", 65, &[], 0)?;
-    let (mut proved, _) = driver.command(
+    let (proved, _) = driver.command(
         "prove",
         "PhaseA",
         "empty.work",
@@ -76,12 +87,6 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
         &["-o", "full.vlean"],
         0,
     )?;
-    let timing = proved.as_object_mut().unwrap().remove("timing").unwrap();
-    assert!(timing["singleton_rows_per_second"].as_f64().unwrap() > 0.0);
-    assert_eq!(
-        timing["batches"].as_u64().unwrap() as usize,
-        plan["batches"].as_array().unwrap().len()
-    );
     assert_eq!(plan, proved);
     let human = Command::new(bin)
         .current_dir(dir)
