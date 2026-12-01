@@ -194,12 +194,23 @@ impl Candidates {
         }
         let dir = self.recording(indices, cap);
         let result = (|| -> Result<Option<T>> {
-            let path = dir.join("result.json");
+            if !cache_directory_exists(&dir)? {
+                return Ok(None);
+            }
+            let path = dir.join("result");
             if !path.try_exists()? {
                 return Ok(None);
             }
-            let (key, result): (Option<String>, T) =
-                serde_json::from_reader(wire::open_input(&path)?)?;
+            let mut reader = wire::open_input(&path)?.take(16 << 20);
+            let mut checksum = [0; 32];
+            reader.read_exact(&mut checksum)?;
+            let mut bytes = Vec::new();
+            reader.read_to_end(&mut bytes)?;
+            ensure!(
+                <[u8; 32]>::from(Sha256::digest(&bytes)) == checksum,
+                "recording checkpoint checksum differs"
+            );
+            let (key, result): (Option<String>, T) = serde_json::from_slice(&bytes)?;
             if let Some(key) = key {
                 ensure!(
                     key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -231,8 +242,11 @@ impl Candidates {
                 if key.is_none() {
                     Self::discard(&dir)?;
                 }
-                publish(&dir.join("result.json"), |w| {
-                    Ok(serde_json::to_writer(w, &(key, outcome))?)
+                let bytes = serde_json::to_vec(&(key, outcome))?;
+                let checksum = Sha256::digest(&bytes);
+                publish(&dir.join("result"), |w| {
+                    w.write_all(&checksum)?;
+                    Ok(w.write_all(&bytes)?)
                 })
             })();
             self.note_failure(result);
@@ -243,7 +257,7 @@ impl Candidates {
         let dir = self.recording(indices, cap);
         self.accepted.lock().unwrap().insert(dir.clone());
         let result = (|| {
-            if !cache_directory_exists(&self.dir)? {
+            if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&dir)? {
                 return Ok(());
             }
             for ext in ["bin", "check"] {
@@ -272,6 +286,7 @@ impl Candidates {
         if self.writes_enabled() {
             let dest = dir.join(format!("{key}.bin"));
             let result = (|| {
+                cache_directory_exists(dir)?;
                 let (writing, digest, bytes) = encode(&dest, cert)?;
                 save_check(&dest, cert, self.binding, writing, digest, bytes)
             })();
