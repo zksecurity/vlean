@@ -586,7 +586,13 @@ fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Resu
     let plan_bytes = fs::read(run.join("plan.json"))?;
     let manifest_bytes = fs::read(run.join("manifest.json"))?;
     let previous = vlean_plan::pipeline::read_plan(&run)?;
-    let certificates = certificate_bytes(&run, &previous)?;
+    let certificates = common::ordinary_certificates(&run, &previous)?
+        .into_iter()
+        .map(|(_, path)| {
+            let bytes = fs::read(&path)?;
+            Ok((path, bytes))
+        })
+        .collect::<Result<Vec<_>>>()?;
     assert_ne!(plan_bytes, fs::read(reference.join("plan.json"))?);
     let publish = |fault: &str| {
         planner_output(
@@ -611,7 +617,13 @@ fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Resu
     );
     assert_eq!(fs::read(run.join("plan.json"))?, plan_bytes);
     assert_eq!(fs::read(run.join("manifest.json"))?, manifest_bytes);
-    assert!(certificate_bytes(&run, &previous)? == certificates);
+    for (path, expected) in &certificates {
+        assert_eq!(
+            &fs::read(path)?,
+            expected,
+            "previous plan certificate {path:?}"
+        );
+    }
 
     fs::remove_file(markers.join("publication-failed"))?;
     let retried = publish("publication-once")?;
@@ -784,11 +796,9 @@ fn excluded_units_do_not_require_cuts() -> Result<()> {
     let baseline = plan(&serial, 1, &flags)?;
     let output = plan(&parallel, 16, &flags)?;
     let report: serde_json::Value = serde_json::from_slice(&output.stdout)?;
-    assert!(report["excluded"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| { entry["unit"] == "deltaId" && entry["reason"] == "dependency: baseP" }));
+    assert!(report["excluded"].as_array().unwrap().iter().any(|entry| {
+        entry["unit"] == "throughDelta" && entry["reason"] == "dependency: baseP"
+    }));
     assert_eq!(output.stdout, baseline.stdout);
     for file in ["plan.json", "manifest.json"] {
         assert_eq!(fs::read(parallel.join(file))?, fs::read(serial.join(file))?);
