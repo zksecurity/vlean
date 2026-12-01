@@ -98,6 +98,7 @@ fn emitted_simplifications_are_semantic_identities() {
             .collect();
         let e = tc.env.store.sort(l);
         let mut recording = Recording::new();
+        recording.set_scope(TARGET.to_vec());
         let out = recording
             .instantiate_lparams_simplifying(&mut tc, e, &SOURCE, &us)
             .unwrap();
@@ -150,7 +151,8 @@ fn emitted_simplifications_are_semantic_identities() {
                         rule.starts_with("linsts-")
                             || rule.starts_with("linstls-")
                             || rule.starts_with("linstas-")
-                            || rule.starts_with("lget-"),
+                            || rule.starts_with("lget-")
+                            || rule.starts_with("llt-"),
                         "unexpected row {rule}"
                     );
                     continue;

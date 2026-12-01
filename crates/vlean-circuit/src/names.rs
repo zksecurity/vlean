@@ -124,7 +124,8 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
             let hygienic = s.digest_equal(&string, &header, &marker);
             s.eq(string.clone(), scoped.clone(), hygienic);
         }
-        s.compress(&g, header, previous)
+        let initial = s.hash_start(&g, header);
+        s.compress(&g, initial, previous)
     };
     let more = s.less_than(&g, c(width as u32), remaining.clone());
     let next = s.and(g.clone(), more);
@@ -199,9 +200,11 @@ pub(crate) fn selected_prefix(member: bool) -> Spec {
             &[owner, ty],
         )
     } else {
-        crate::air::header(
+        s.tagged(
+            &base,
             tag::ADDR_BLOCK,
             &[fields[0].clone(), fields[1].clone(), count.clone()],
+            &[],
         )
     };
     s.digest_eq(&base, &state, &start);

@@ -1,4 +1,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeMap;
+use vlean_cert::inductive::interfaces::{Group, Input, Opening, Stores as InterfaceStores};
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind};
 use vlean_hash as hash;
 
@@ -15,6 +17,7 @@ enum Node {
 
 pub(crate) struct Digests<'a> {
     imported: &'a FxHashMap<Id, hash::Digest>,
+    interfaces: &'a BTreeMap<u64, Group>,
     empty_members: FxHashMap<Id, hash::Digest>,
     constructed_members: FxHashMap<Id, hash::AddrInfo>,
     pub direct_blocks: FxHashMap<Id, crate::direct::Block>,
@@ -40,10 +43,11 @@ impl<'a> Digests<'a> {
             _ => unreachable!(),
         };
         require(
-            slot.kind == kind && matches!(slot.role, vlean_cert::SlotRole::Admitted { .. }),
+            slot.kind == kind && slot.role.admission_rank().is_some(),
             "nested block contains a slot of the wrong kind or role",
         )?;
-        let address = hash::member_address(root, role, i, j)?;
+        let root = self.bound_root(slot.role.admission_rank().unwrap(), *root);
+        let address = hash::member_address(&root, role, i, j)?;
         require(
             self.values.insert(Node::Address(id), address).is_none(),
             "duplicate nested member slot",
@@ -65,15 +69,67 @@ impl<'a> Digests<'a> {
         )
     }
 
-    pub fn new(imported: &'a FxHashMap<Id, hash::Digest>) -> Self {
+    pub fn new(
+        imported: &'a FxHashMap<Id, hash::Digest>,
+        interfaces: &'a BTreeMap<u64, Group>,
+    ) -> Self {
         Self {
             imported,
+            interfaces,
             empty_members: FxHashMap::default(),
             constructed_members: FxHashMap::default(),
             direct_blocks: FxHashMap::default(),
             values: FxHashMap::default(),
             block_values: FxHashMap::default(),
         }
+    }
+
+    pub fn bound_root(&self, rank: u64, structure: hash::Digest) -> hash::Digest {
+        self.interfaces
+            .get(&rank)
+            .and_then(Group::opened_commitment)
+            .map_or(structure, |commitment| {
+                hash::inductive::bind_block(structure, commitment)
+            })
+    }
+
+    pub fn check_interfaces(
+        &mut self,
+        interface_stores: &InterfaceStores<'_>,
+        stores: &Stores<'_>,
+    ) -> Result<()> {
+        for group in self.interfaces.values() {
+            require(
+                !group.malformed,
+                "duplicate or misplaced inductive interface data",
+            )?;
+            let commitment = group
+                .opened_commitment()
+                .ok_or_else(|| Error("missing inductive interface commitment or members".into()))?;
+            let mut opening = Opening {
+                expressions: BTreeMap::new(),
+                stores: interface_stores,
+                group,
+            };
+            let mut input = |input| match input {
+                Input::Expr(id) => self.expr(stores, id),
+                Input::Levels(id) => self.levels(stores, id),
+                Input::Address(id) => self.address(stores, id),
+            };
+            let mut items = Vec::new();
+            for (&member, item) in &group.members {
+                let mut info = opening.seed(member.role, item, &mut input)?;
+                for rule in item.rules.values() {
+                    info = hash::compress(&info, &opening.rule(*rule, &mut input)?);
+                }
+                items.push(member.interface(info)?);
+            }
+            require(
+                hash::inductive::interface_root(&items)? == commitment,
+                "inductive interface commitment does not match the published members",
+            )?;
+        }
+        Ok(())
     }
 
     pub fn expr(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
@@ -106,6 +162,7 @@ impl<'a> Digests<'a> {
                         vlean_cert::SlotRole::Admitted { rank: q } => {
                             q < rank && facts.admitted(slot, q)
                         }
+                        vlean_cert::SlotRole::Private { .. } => false,
                     };
                     require(
                         available,
@@ -203,8 +260,11 @@ impl<'a> Digests<'a> {
         let ty = self.expr(stores, slot.ty)?;
         if let Some(&address) = self.empty_members.get(&id) {
             let info = match slot.kind {
-                SlotKind::Inductive => hash::inductive_info(slot.u, 0, 0, 0, false, &ty)?,
+                SlotKind::Inductive => {
+                    hash::inductive_info(&canonical(slot.name)?, slot.u, 0, 0, 0, false, &ty)?
+                }
                 SlotKind::Recursor => hash::recursor_info(&hash::RecursorInfo {
+                    name: canonical(slot.name)?,
                     u: slot.u,
                     num_params: 0,
                     num_indices: 0,
@@ -236,7 +296,18 @@ impl<'a> Digests<'a> {
             "constructor-free inductive type must be a sort",
         )?;
         let ty = self.expr(stores, slot.ty)?;
-        let [ind, rec] = hash::empty_inductive_addresses(slot.u, canonical(slot.name)?, ty)?;
+        let structure = hash::block_address(
+            slot.u,
+            0,
+            &[hash::IndSpec {
+                name: canonical(slot.name)?,
+                ty,
+                ctors: vec![],
+            }],
+        )?;
+        let bound = self.bound_root(slot.role.admission_rank().unwrap_or(0), structure);
+        let ind = hash::member_address(&bound, hash::role::INDUCTIVE, 0, 0)?;
+        let rec = hash::member_address(&bound, hash::role::RECURSOR, 0, 0)?;
         for (id, addr) in [(c, ind), (r, rec)] {
             require(
                 !self.imported.contains_key(&id)
@@ -301,7 +372,8 @@ impl<'a> Digests<'a> {
             });
         }
         let u = stores.level_arrays.get(n("shifted"))?.len;
-        let root = hash::block_address(u, params, &specs)?;
+        let structure = hash::block_address(u, params, &specs)?;
+        let root = self.bound_root(rank, structure);
         // Seed every member address before hashing any computation rule.
         for (i, member) in members.iter().enumerate() {
             let field = |key| crate::number(&member.fields, key);
@@ -341,14 +413,24 @@ impl<'a> Digests<'a> {
                     rhs,
                 });
                 let ty = self.expr(stores, ctor.ty)?;
-                let info = hash::constructor_info(ctor.u, params, fields, &ty)?;
+                let info =
+                    hash::constructor_info(&canonical(ctor.name)?, ctor.u, params, fields, &ty)?;
                 self.constructed_members
                     .insert(id, hash::AddrInfo { address, info });
             }
             let ind_ty = self.expr(stores, ind.ty)?;
             let rec_ty = self.expr(stores, rec.ty)?;
-            let ind_info = hash::inductive_info(ind.u, params, indices, count, recursive, &ind_ty)?;
+            let ind_info = hash::inductive_info(
+                &canonical(ind.name)?,
+                ind.u,
+                params,
+                indices,
+                count,
+                recursive,
+                &ind_ty,
+            )?;
             let rec_info = hash::recursor_info(&hash::RecursorInfo {
+                name: canonical(rec.name)?,
                 u: rec.u,
                 num_params: params,
                 num_indices: indices,
@@ -398,6 +480,7 @@ impl<'a> Digests<'a> {
                 ctors: specs,
             }],
         )?;
+        let root = self.bound_root(row.rank.expect("direct admission rank"), root);
         for (id, role, index) in block.address_roles() {
             require(
                 !self.imported.contains_key(&id)
@@ -413,6 +496,7 @@ impl<'a> Digests<'a> {
         }
         let count = block.constructors.len() as u64;
         let ind_info = hash::inductive_info(
+            &canonical(ind.name)?,
             ind.u,
             0,
             0,
@@ -425,7 +509,7 @@ impl<'a> Digests<'a> {
             let slot = stores.slots.get(ctor.slot)?;
             let ty = self.expr(stores, slot.ty)?;
             let nfields = u64::from(ctor.recursive || ctor.field.is_some());
-            let info = hash::constructor_info(slot.u, 0, nfields, &ty)?;
+            let info = hash::constructor_info(&canonical(slot.name)?, slot.u, 0, nfields, &ty)?;
             let address = self.values[&Node::Address(ctor.slot)];
             self.constructed_members
                 .insert(ctor.slot, hash::AddrInfo { address, info });
@@ -437,6 +521,7 @@ impl<'a> Digests<'a> {
         }
         let rec = stores.slots.get(block.recursor)?;
         let rec_info = hash::recursor_info(&hash::RecursorInfo {
+            name: canonical(rec.name)?,
             u: rec.u,
             num_params: 0,
             num_indices: 0,

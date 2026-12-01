@@ -53,7 +53,7 @@ impl Recording {
         }
         let (params, indices) = args.split_at(np);
         self.concat_with(Some(tc), params, indices)?;
-        let shifted = self.instantiate_lparams(tc, k.ty, &k.lparams, &us)?;
+        let shifted = self.instantiate_lparams_simplifying(tc, k.ty, &k.lparams, &us)?;
 
         let mut result_fields = vec![
             ("c", ind as u64),

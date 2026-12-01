@@ -82,14 +82,20 @@ impl Replay<'_, '_> {
         }
         Ok(Fact::StringList(s, i, xs))
     }
-    pub(super) fn string_defeq(&self, a: Id, b: Id, hashes: &mut Digests<'_>) -> Result<()> {
+    pub(super) fn string_defeq(
+        &self,
+        a: Id,
+        b: Id,
+        strict: u64,
+        hashes: &mut Digests<'_>,
+    ) -> Result<()> {
         let expanded = self.n("expanded");
         let normalized = self.n("normalized");
         self.premise(0, Fact::StringExpansion(a, expanded))?;
         let (head, _) = self.string_app(b)?;
         self.string_constant(hashes, head, hash::string_of_list_address(), false, 3)?;
         self.optional_red(1, expanded, normalized)?;
-        self.optional_eq(2, normalized, b)
+        self.optional_eq(2, normalized, b, strict)
     }
     pub(super) fn string_major(
         &self,

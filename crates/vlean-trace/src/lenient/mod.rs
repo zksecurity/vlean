@@ -45,6 +45,9 @@ pub enum Check {
     KTarget,
     /// `check_recursors` (the port's type-preservation check of the generated rules).
     RecursorRules,
+    /// `add_inductive` after `restore_nested`: the re-check of the restored constructor types,
+    /// recursor types and rule right-hand sides of a nested block.
+    RestoredMembers,
     /// Comparison of the generated members (types, constructors, recursors, and for a nested
     /// block the restored ones) with the exported members.
     ExportedMembers,
@@ -53,6 +56,10 @@ pub enum Check {
     /// `is_nested_inductive_app` / `replace_if_nested`: container parameters of a nested
     /// occurrence contain no loose bound variable.
     NestedLooseBound,
+    /// `quick_is_def_eq`: two sorts are equal only when their levels are `is_equivalent`. The
+    /// switch makes the port accept any two sorts, so that the recorder attempts a definition
+    /// the kernel rejects.
+    LevelEquivalence,
 
     // Recorder switches (`crate::emission`). Where the recorder would refuse a block because a
     // premise of its rule rows cannot hold, it writes the rows a malicious prover would write.
@@ -64,7 +71,8 @@ pub enum Check {
     ForgeIndexOccurrence,
     /// Write `IndApp` with parameters, universes or index count other than the block's.
     ForgeApplication,
-    /// Cite rank 1 as the premise of a false universe inequality.
+    /// Cite rank 1 as the premise of a false universe inequality, and give one side's normal
+    /// form as the common normal form of two inequivalent universes.
     ForgeLevelLeq,
     /// Cite rank 1 as the premise of a false definitional equality of binder domains.
     ForgeDefEq,
@@ -76,6 +84,9 @@ pub enum Check {
     ForgeRuleRhs,
     /// Write the exported restored term instead of the restoration's result.
     ForgeRestoredTerm,
+    /// Cite rank 1 for a generated recursor type that does not check, and leave out each
+    /// `recursor-rule` row whose computation check cannot be derived.
+    ForgeRecursorChecks,
 }
 
 #[cfg(feature = "lenient-admission")]

@@ -306,26 +306,22 @@ impl<'a> TypeChecker<'a> {
         })
     }
 
-    /// The pinned kernel's comparison decides success; successful comparisons also
-    /// construct the catalogue's level-order certificate (not a normalization claim).
+    /// The pinned kernel's comparison decides success; successful comparisons also record
+    /// the kernel's derivation of it (normal forms and `is_geq` branches).
     pub fn is_level_geq(&mut self, a: L, b: L) -> R<bool> {
-        let yes = self.env.store.levels.is_geq(a, b);
+        let order = self.lparams.clone().unwrap_or_default();
+        let yes = self.env.store.levels.is_geq(a, b, &order);
         if yes && self.recording.is_some() {
-            self.record_scoped(&[], &[a, b], |r, tc| {
-                r.level_leq(tc, b, 0, a, 0).map(|_| ())
-            })?;
+            self.record_scoped(&[], &[a, b], |r, tc| r.level_leq(tc, b, a).map(|_| ()))?;
         }
         Ok(yes)
     }
 
     pub fn is_level_equivalent(&mut self, a: L, b: L) -> R<bool> {
-        let yes = self.env.store.levels.is_equivalent(a, b);
+        let order = self.lparams.clone().unwrap_or_default();
+        let yes = self.env.store.levels.is_equivalent(a, b, &order);
         if yes && self.recording.is_some() {
-            self.record_scoped(&[], &[a, b], |r, tc| {
-                r.level_leq(tc, a, 0, b, 0)?;
-                r.level_leq(tc, b, 0, a, 0)?;
-                Ok(())
-            })?;
+            self.record_scoped(&[], &[a, b], |r, tc| r.level_eq(tc, a, b).map(|_| ()))?;
         }
         Ok(yes)
     }
@@ -524,7 +520,17 @@ impl<'a> TypeChecker<'a> {
         Ok(self.st().sort(r))
     }
 
-    fn is_eager_reduce(&self, e: E) -> bool {
+    /// Whether the checker compares in the kernel's eager-reduction mode.
+    pub(crate) fn eager(&self) -> bool {
+        self.eager_reduce
+    }
+
+    /// Set the eager-reduction mode and return the previous one.
+    pub(crate) fn set_eager(&mut self, eager: bool) -> bool {
+        std::mem::replace(&mut self.eager_reduce, eager)
+    }
+
+    pub(crate) fn is_eager_reduce(&self, e: E) -> bool {
         let f = self.env.store.app_fn(e);
         self.is_const_named(f, self.env.prims.eager_reduce) && self.env.store.app_num_args(e) == 2
     }
@@ -1082,7 +1088,7 @@ impl<'a> TypeChecker<'a> {
         self.inductive_reduce_rec(e, cheap)
     }
 
-    fn is_let_fvar(&self, e: E) -> bool {
+    pub(crate) fn is_let_fvar(&self, e: E) -> bool {
         self.env
             .store
             .local_decl(e)
@@ -1532,10 +1538,11 @@ impl<'a> TypeChecker<'a> {
 
     /// `is_def_eq(levels, levels)`
     fn is_def_eq_levels(&mut self, a: &[L], b: &[L]) -> bool {
+        let order = self.lparams.clone().unwrap_or_default();
         a.len() == b.len()
             && a.iter()
                 .zip(b)
-                .all(|(&x, &y)| self.env.store.levels.is_equivalent(x, y))
+                .all(|(&x, &y)| self.env.store.levels.is_equivalent(x, y, &order))
     }
 
     fn key(t: E, s: E) -> (E, E) {
@@ -1557,7 +1564,11 @@ impl<'a> TypeChecker<'a> {
                 Ok(lb(self.is_def_eq_binding(t, s)?))
             }
             (ExprNode::Sort(a), ExprNode::Sort(b)) => {
-                Ok(lb(self.env.store.levels.is_equivalent(a, b)))
+                let order = self.lparams.clone().unwrap_or_default();
+                Ok(lb(self.env.store.levels.is_equivalent(a, b, &order)
+                    || crate::lenient::skip(
+                        crate::lenient::Check::LevelEquivalence,
+                    )))
             }
             (ExprNode::NatLit(_), ExprNode::NatLit(_))
             | (ExprNode::StrLit(_), ExprNode::StrLit(_)) => Ok(LBool::False),

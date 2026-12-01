@@ -24,10 +24,6 @@ enum Outcome {
     NoCertificate(&'static str),
     /// A certificate is produced and the reference checker rejects it (class C).
     Rejected(&'static str),
-    /// A certificate is produced and accepted, but it certifies the kernel's members, not the
-    /// exported ones: the changed member's exported core is not certified, and every certified
-    /// core is the core of the honest block the kernel accepts.
-    CertifiesKernelMembers(&'static str),
 }
 use Outcome::*;
 
@@ -36,11 +32,14 @@ const INDEX: Outcome = NoCertificate("block occurrence in an inductive index");
 const APPLICATION: Outcome =
     NoCertificate("inductive parameters, universes or index count do not match");
 const LEQ: Outcome = NoCertificate("level inequality is false");
+const LEVEL_EQ: Outcome = NoCertificate("levels are not equivalent");
 const SORT: Outcome = NoCertificate("expected the family telescope to end in a sort");
 const DEFEQ: Outcome = NoCertificate("no base equality rule for kernel equality");
 const OTHER_BLOCK: Outcome = NoCertificate("recursive field targets a different block");
 const ELIMINATION: Outcome = Rejected("(adm-family-block): incorrect elimination mode");
 const K_FLAG: Outcome = Rejected("(adm-family): incorrect K flag");
+const INTERFACE: Outcome =
+    Rejected("inductive interface commitment does not match the published members");
 
 /// The reference outcome of every case, in catalogue order.
 const OUTCOMES: &[(&str, Outcome)] = &[
@@ -62,8 +61,10 @@ const OUTCOMES: &[(&str, Outcome)] = &[
     ),
     ("field_universe_too_big", LEQ),
     ("field_universe_too_big_polymorphic", LEQ),
-    ("mutual_field_universe_in_larger_sort", LEQ),
-    ("mutual_different_sorts", LEQ),
+    ("field_universe_imax_parameter", LEQ),
+    ("field_universe_imax_parameter_control", Accepted),
+    ("mutual_field_universe_in_larger_sort", LEVEL_EQ),
+    ("mutual_different_sorts", LEVEL_EQ),
     ("type_not_a_sort", SORT),
     ("type_reduces_to_non_sort", SORT),
     ("mutual_parameters_disagree", DEFEQ),
@@ -80,19 +81,10 @@ const OUTCOMES: &[(&str, Outcome)] = &[
         "recursor_rule_differs",
         NoCertificate("constructed computation rule differs from the export"),
     ),
-    (
-        "recursor_num_motives_differs",
-        CertifiesKernelMembers("Good.rec"),
-    ),
-    (
-        "recursor_num_minors_differs",
-        CertifiesKernelMembers("Good.rec"),
-    ),
-    (
-        "recursor_num_indices_differs",
-        CertifiesKernelMembers("Good.rec"),
-    ),
-    ("recursor_k_differs", CertifiesKernelMembers("Good.rec")),
+    ("recursor_num_motives_differs", INTERFACE),
+    ("recursor_num_minors_differs", INTERFACE),
+    ("recursor_num_indices_differs", INTERFACE),
+    ("recursor_k_differs", INTERFACE),
     (
         "type_mentions_its_block",
         NoCertificate("an inductive type mentions its block"),
@@ -170,8 +162,12 @@ const FORGED: &[(&str, Result<&str, &str>)] = &[
         Ok("(ctor-field): missing ranked premise 2 Leq"),
     ),
     (
+        "imax_field_universe_forged_leq",
+        Ok("missing ranked premise 3 Leq"),
+    ),
+    (
         "mutual_universes_forged_leq",
-        Ok("(adm-family): missing ranked premise 1 Leq"),
+        Ok("(adm-family): missing structural premise LNorm"),
     ),
     (
         "mutual_field_universe_forged_leq",
@@ -212,7 +208,7 @@ const FORGED: &[(&str, Result<&str, &str>)] = &[
     ),
     (
         "duplicate_constructor_name",
-        Ok("(digest): structural digest mismatch"),
+        Ok("duplicate public slot name"),
     ),
 ];
 
@@ -273,21 +269,6 @@ fn run_case(case: &Case, outcome: &Outcome) {
             certified.sort();
             sorted.sort();
             assert_eq!(certified, sorted, "{name}");
-        }
-        CertifiesKernelMembers(changed) => {
-            let cert = certificate.unwrap_or_else(|e| panic!("{name}: {e}"));
-            let certified = certified_cores(&cert);
-            let bad = export::importer_cores(&built.text, &names);
-            let honest = honest_export("honest_pair");
-            let honest = export::importer_cores(&honest.text, &names);
-            for ((member, bad_core), (_, honest_core)) in bad.iter().zip(&honest) {
-                assert!(certified.contains(honest_core), "{name}: {member}");
-                if member == changed {
-                    assert_ne!(bad_core, honest_core, "{name}");
-                    assert!(!certified.contains(bad_core), "{name}: SOUNDNESS: {member}");
-                }
-            }
-            assert_eq!(certified.len(), honest.len(), "{name}");
         }
     }
 }

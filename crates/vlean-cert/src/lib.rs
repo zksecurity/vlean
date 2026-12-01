@@ -178,6 +178,29 @@ pub enum ExprNode {
         value: String,
     },
 }
+impl ExprNode {
+    pub fn mentions_private<E>(
+        &self,
+        slot: impl Fn(Id) -> Result<bool, E>,
+        child: impl Fn(Id) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        match *self {
+            Self::Const { slot: id, .. } => slot(id),
+            Self::Fvar { ty, .. } => child(ty),
+            Self::App { function, argument } => Ok(child(function)? | child(argument)?),
+            Self::Lam { domain, body } | Self::Pi { domain, body } => {
+                Ok(child(domain)? | child(body)?)
+            }
+            Self::Let { ty, value, body } => Ok(child(ty)? | child(value)? | child(body)?),
+            Self::Proj {
+                structure, target, ..
+            } => Ok(slot(structure)? | child(target)?),
+            Self::Bvar { .. } | Self::Sort { .. } | Self::Nat { .. } | Self::Str { .. } => {
+                Ok(false)
+            }
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Level {
@@ -255,6 +278,20 @@ impl SlotKind {
 pub enum SlotRole {
     Imported,
     Admitted { rank: u64 },
+    Private { rank: u64 },
+}
+
+impl SlotRole {
+    pub fn admission_rank(&self) -> Option<u64> {
+        match self {
+            Self::Imported => None,
+            Self::Admitted { rank } | Self::Private { rank } => Some(*rank),
+        }
+    }
+
+    pub fn is_private(&self) -> bool {
+        matches!(self, Self::Private { .. })
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

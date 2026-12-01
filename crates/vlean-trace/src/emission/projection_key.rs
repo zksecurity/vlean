@@ -3,9 +3,6 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
     Some(match rule {
         "get-last" | "get-prev" => ("Get", &["a", "i", "e"]),
         "lget-last" | "lget-prev" => ("LGet", &["a", "i", "e"]),
-        "lsub-param-hit" => ("LSubst", &["l", "i", "w", "w"]),
-        "lsub-param-miss" | "lsub-zero" => ("LSubst", &["l", "i", "w", "l"]),
-        "lsub-succ" | "lsub-max" | "lsub-imax" => ("LSubst", &["l", "i", "w", "l_prime"]),
         "linstl-skip" | "linstl-zero" => ("LInstL", &["l", "us", "l"]),
         "linstl-param" => ("LInstL", &["l", "us", "u"]),
         "linstl-succ" | "linstl-max" | "linstl-imax" => ("LInstL", &["l", "us", "l_prime"]),
@@ -42,14 +39,24 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "spine-head" => ("Spine", &["e", "e", "as"]),
         "lz-zero" | "lz-max" | "lz-imax" => ("LZero", &["l"]),
         "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => ("LPos", &["l"]),
-        "leq-split" | "leq-zero" | "leq-param" | "leq-succ-l" | "leq-succ-r" | "leq-max-l"
-        | "leq-max-r1" | "leq-max-r2" | "leq-imax-l0" | "leq-imax-l+" | "leq-imax-r0"
-        | "leq-imax-r1" | "leq-imax-r2" => ("LvlLeq", &["u", "ku", "v", "kv"]),
+        r if r.starts_with("geq-") => ("LvlLeq", &["u", "0", "v", "0"]),
+        r if r.starts_with("llt-") => ("LLt", &["a", "b"]),
+        "lflat-leaf" => ("LFlat", &["t", "t"]),
+        "lflat-l" | "lflat-r" => ("LFlat", &["m", "t"]),
+        "lnorm-atom" => ("LNorm", &["l", "l"]),
+        "lnorm-imax" | "lnorm-max" => ("LNorm", &["l", "n"]),
+        "lnorm-arg" => ("LArg", &["r", "x"]),
+        "lnlist-one" => ("LNList", &["r", "k", "args", "out", "x", "kx"]),
+        "lnlist-snoc" => ("LNList", &["r", "k", "args", "out", "x", "maxoff"]),
+        "ldom-max" => ("LDom", &["m", "args"]),
+        "ldom-leaf" => ("LDom", &["t", "args"]),
+        "ldomn-max" => ("LDomN", &["m", "args"]),
+        "ldomn-leaf" => ("LDomN", &["a", "args"]),
         "lvleqa-nil" | "lvleqa-snoc" => ("LvlEqA", &["us", "vs"]),
         "check-fvar" => ("Check", &["e", "A"]),
         "check-string" | "check-nat" | "check-sort" | "check-const" | "check-let" | "check-pi"
         | "check-proj" => ("Check", &["e", "T"]),
-        "check-app" => ("Check", &["e", "R"]),
+        "check-app" | "check-app-open" => ("Check", &["e", "R"]),
         "check-lam" => ("Check", &["e", "P"]),
         "infer-fvar" => ("Infer", &["e", "A"]),
         "infer-string" | "infer-nat" | "infer-sort" | "infer-const" | "infer-let" | "infer-pi"
@@ -94,7 +101,10 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         | "red-beta"
         | "red-zeta"
         | "red-delta"
+        | "red-delta-nat-left"
+        | "red-delta-nat-right"
         | "red-iota"
+        | "red-iota-succ"
         | "red-iota-k"
         | "red-iota-eta"
         | "red-app"
@@ -114,10 +124,23 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "nat-shift-left" => ("NatShift", &["a", "v", "q", "s", "0", "i+1"]),
         "nat-shift-right" => ("NatShift", &["a", "v", "q", "s", "1", "i+1"]),
         "red-trans" => ("Red", &["e", "e2"]),
-        "defeq-symm" | "defeq-red" | "defeq-app" | "defeq-lam" | "defeq-pi" | "defeq-sort"
-        | "defeq-const" | "defeq-irrel" | "defeq-proj" | "defeq-struct" | "defeq-unit"
-        | "defeq-string" => ("DefEq", &["a", "b"]),
-        "defeq-eta" => ("DefEq", &["a", "f"]),
+        "stuck-fvar" | "stuck-const" | "stuck-proj" | "stuck-rec" | "stuck-rec-one"
+        | "stuck-rec-opaque" | "stuck-quot" => ("Stuck", &["w", "1"]),
+        "stuck-succ" => ("Stuck", &["w", "0"]),
+        "nat-safe-red" | "nat-safe-stuck" => ("NatSafe", &["e", "w"]),
+        "shape-const" | "shape-other" => ("Shape", &["e"]),
+        "normal-shape"
+        | "normal-stuck"
+        | "normal-partial-rec"
+        | "normal-partial-quot"
+        | "normal-proj" => ("Normal", &["e", "l"]),
+        // A strict row's fact holds in both modes; the projection keeps the row's own mode.
+        "defeq-symm" | "defeq-red" | "defeq-red-ev" | "defeq-app" | "defeq-app-ev"
+        | "defeq-delta-nat" | "defeq-lam" | "defeq-pi" | "defeq-sort" | "defeq-const"
+        | "defeq-irrel" | "defeq-proj" | "defeq-struct" | "defeq-unit" | "defeq-string" => {
+            ("DefEq", &["a", "b", "strict"])
+        }
+        "defeq-eta" => ("DefEq", &["a", "f", "strict"]),
         "eta-fields-nil" | "eta-fields-snoc" => ("EtaFields", &["c", "a", "fields", "exact"]),
         "eta-major" => ("EtaMajor", &["a", "b"]),
         "eta-data" => ("EtaData", &["family"]),

@@ -10,11 +10,15 @@ use p3_baby_bear::{default_babybear_poseidon2_16, Poseidon2BabyBear};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_symmetric::Permutation;
 
+pub mod inductive;
 pub mod quotient;
 pub mod reserved;
+mod reserved_pins;
 pub mod term;
 
 pub type Digest = [F; 8];
+
+pub const HASH_VERSION: u32 = 6;
 
 pub const ZERO: Digest = [F::ZERO; 8];
 
@@ -71,6 +75,10 @@ pub mod tag {
     pub const ADDR_QUOT_PKG: u32 = 55;
     pub const ADDR_QUOT: u32 = 56;
     pub const ADDR_FACT: u32 = 57;
+    pub const BLOCK_INTERFACE: u32 = 58;
+    pub const MEMBER_INTERFACE: u32 = 59;
+    pub const MEMBER_REFERENCE: u32 = 60;
+    pub const MEMBER_INTERFACES: u32 = 61;
     pub const INFO_AXIOM: u32 = 64;
     pub const INFO_DEF: u32 = 65;
     pub const INFO_THM: u32 = 66;
@@ -127,12 +135,13 @@ pub fn permute(state: [F; 16]) -> [F; 16] {
     s
 }
 
-/// `compress(a, b)`: the first 8 elements of `P(a || b)`.
+/// Poseidon2 compression: the first 8 elements of `P(a || b) + (a || b)`.
 pub fn compress(a: &Digest, b: &Digest) -> Digest {
     let mut s = [F::ZERO; 16];
     s[..8].copy_from_slice(a);
     s[8..].copy_from_slice(b);
-    permute(s)[..8].try_into().unwrap()
+    let output = permute(s);
+    std::array::from_fn(|i| output[i] + a[i])
 }
 
 // Section 2: the object hash
@@ -154,14 +163,11 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
     Ok(h)
 }
 
-/// Folds the payload into the header by compression; an empty payload absorbs one zero digest.
+/// Absorbs the header from a fixed initial state, then folds in the payload.
 pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
-    if payload.is_empty() {
-        return compress(header, &ZERO);
-    }
-    payload
-        .iter()
-        .fold(*header, |state, item| compress(&state, item))
+    payload.iter().fold(compress(&ZERO, header), |state, item| {
+        compress(&state, item)
+    })
 }
 
 pub fn hash_tagged(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Digest> {
@@ -346,7 +352,7 @@ pub fn theorem(u: u64, name: &Digest, ty: &Digest) -> Result<AddrInfo> {
 pub fn opaque(u: u64, name: &Digest, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
         address: hash_tagged(tag::ADDR_OPAQUE, &[u], &[*name, *ty, *value])?,
-        info: hash_tagged(tag::INFO_OPAQUE, &[u], &[*ty])?,
+        info: hash_tagged(tag::INFO_OPAQUE, &[u], &[*name, *ty])?,
     })
 }
 
@@ -397,214 +403,101 @@ pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Diges
     hash_tagged(tag::ADDR_MEMBER, &[role, i, j], &[*block])
 }
 
-fn nat_block_address() -> Digest {
-    let name = name_str(&name_anon(), "Nat").unwrap();
-    let self_ty = expr_self(0, &level_list(&[]).unwrap()).unwrap();
-    let sort = expr_sort(&level_succ(&level_zero()));
-    let spec = IndSpec {
-        name,
-        ty: sort,
-        ctors: vec![
-            (name_str(&name, "zero").unwrap(), self_ty),
-            (
-                name_str(&name, "succ").unwrap(),
-                expr_pi(&self_ty, &self_ty),
-            ),
-        ],
-    };
-    block_address(0, 0, &[spec]).unwrap()
-}
-
-/// Address of the inductive used by Lean's natural-number literal typing rule.
+/// The primitive addresses are pinned to the Lean v4.36.0 Init export.
 pub fn nat_address() -> Digest {
-    member_address(&nat_block_address(), role::INDUCTIVE, 0, 0).unwrap()
+    reserved::pinned_address("Nat")
 }
 
-/// Pinned member used when exposing the constructor of a natural literal.
-pub fn nat_constructor_address(successor: bool) -> Digest {
-    member_address(
-        &nat_block_address(),
-        role::CONSTRUCTOR,
-        0,
-        u64::from(successor),
-    )
-    .unwrap()
-}
-
-/// The addresses below are pinned to the Lean v4.36.0 Init export;
-/// `crates/vlean-import/tests/pinned_addresses.rs` derives each of them with the importer.
 pub fn string_address() -> Digest {
-    from_u32s([
-        0x1eafea05, 0x2bdfb7e5, 0x756a4ea9, 0x658f9e10, 0x7138b42b, 0x6c6d6112, 0x641af601,
-        0x353beebd,
-    ])
+    reserved::pinned_address("String")
 }
 
 pub fn char_address() -> Digest {
-    from_u32s([
-        0x3a687e14, 0x75d33955, 0x6396f56e, 0x2477920f, 0x5c0cb821, 0x1f6ae0a3, 0x5b073ce4,
-        0x37b14f19,
-    ])
+    reserved::pinned_address("Char")
 }
 
 pub fn char_of_nat_address() -> Digest {
-    from_u32s([
-        0x2e6203e3, 0x5eaa7a7c, 0x63157fdf, 0x08c51297, 0x765352ba, 0x2f242e48, 0x52c24612,
-        0x31626c16,
-    ])
+    reserved::pinned_address("Char.ofNat")
 }
 
 pub fn list_nil_address() -> Digest {
-    from_u32s([
-        0x74456b07, 0x73ef985e, 0x2bc9fee9, 0x3b5a3655, 0x469a4a0d, 0x5016c6e4, 0x56e65d3b,
-        0x3d3ac039,
-    ])
+    reserved::pinned_address("List.nil")
 }
 
 pub fn list_cons_address() -> Digest {
-    from_u32s([
-        0x6653277d, 0x38f39a8b, 0x4a46728a, 0x619d0235, 0x2e67ad99, 0x37e39ef7, 0x2f12376f,
-        0x12bc714c,
-    ])
+    reserved::pinned_address("List.cons")
 }
 
 pub fn string_of_list_address() -> Digest {
-    from_u32s([
-        0x0039e921, 0x6d5aa7ec, 0x62f19e3d, 0x27b23da4, 0x3e2d5868, 0x0cac440d, 0x40398dd7,
-        0x1577d491,
-    ])
+    reserved::pinned_address("String.ofList")
 }
 
 pub fn nat_ble_address() -> Digest {
-    from_u32s([
-        0x12087644, 0x080b2f6d, 0x36161609, 0x3fcb30af, 0x17cf28e0, 0x4c3f3c3d, 0x6a8a25cf,
-        0x252a8b11,
-    ])
-}
-
-pub fn bool_constructor_address(value: bool) -> Digest {
-    from_u32s(if value {
-        [
-            0x3149a055, 0x37c7d297, 0x6e790b55, 0x01e8a3e7, 0x0143c64d, 0x19921040, 0x568d76ba,
-            0x48517150,
-        ]
-    } else {
-        [
-            0x563f96af, 0x66c2c19f, 0x32a2a5b9, 0x73571038, 0x6eff000f, 0x3d0b093f, 0x18dc18b5,
-            0x399354ad,
-        ]
-    })
+    reserved::pinned_address("Nat.ble")
 }
 
 pub fn nat_beq_address() -> Digest {
-    from_u32s([
-        0x7790d524, 0x47780c36, 0x2d9e95e3, 0x36269ef8, 0x569c8988, 0x0282ac6c, 0x1578370a,
-        0x0359f4fe,
-    ])
+    reserved::pinned_address("Nat.beq")
 }
 
 pub fn nat_sub_address() -> Digest {
-    from_u32s([
-        0x67dd01b2, 0x23486960, 0x161592a4, 0x56a6b40b, 0x5e8d73bb, 0x7139fd22, 0x27fd7ccd,
-        0x3ec35a9a,
-    ])
+    reserved::pinned_address("Nat.sub")
 }
 
 pub fn nat_mul_address() -> Digest {
-    from_u32s([
-        0x3db2826c, 0x611f5282, 0x47dada4c, 0x604b0aa6, 0x56e0e2a5, 0x59a5029d, 0x42da3ada,
-        0x22635582,
-    ])
+    reserved::pinned_address("Nat.mul")
 }
 
 pub fn nat_div_address() -> Digest {
-    from_u32s([
-        0x46931461, 0x08994101, 0x64c87c71, 0x379590a6, 0x5f903f22, 0x47e1a0a6, 0x4890c896,
-        0x3b9dcc0c,
-    ])
+    reserved::pinned_address("Nat.div")
 }
 
 pub fn nat_mod_address() -> Digest {
-    from_u32s([
-        0x76790804, 0x416823ff, 0x164c860e, 0x777a33f5, 0x0522a6f6, 0x3d778057, 0x4e829394,
-        0x4ba450a6,
-    ])
+    reserved::pinned_address("Nat.mod")
 }
 
 pub fn nat_gcd_address() -> Digest {
-    from_u32s([
-        0x413baa19, 0x246269cd, 0x5f7dde7d, 0x2cc874ee, 0x23b4581b, 0x512af91b, 0x71842405,
-        0x0d7297ab,
-    ])
+    reserved::pinned_address("Nat.gcd")
 }
 
 pub fn nat_land_address() -> Digest {
-    from_u32s([
-        0x62cc5478, 0x4a64310c, 0x627de04b, 0x54feae5f, 0x58c646d3, 0x05d3d157, 0x73cd0480,
-        0x3d8074a9,
-    ])
+    reserved::pinned_address("Nat.land")
 }
 
 pub fn nat_lor_address() -> Digest {
-    from_u32s([
-        0x6aeb0d6f, 0x25b12299, 0x753f7dcc, 0x559f654c, 0x71d352c4, 0x21277e10, 0x111798d1,
-        0x485f0bf4,
-    ])
+    reserved::pinned_address("Nat.lor")
 }
 
 pub fn nat_xor_address() -> Digest {
-    from_u32s([
-        0x02e7376d, 0x07c89a2f, 0x3955b9fe, 0x1c47ff50, 0x193817ac, 0x2d23329e, 0x696d1fec,
-        0x306913f9,
-    ])
+    reserved::pinned_address("Nat.xor")
 }
 
 pub fn nat_pow_address() -> Digest {
-    from_u32s([
-        0x72dd3740, 0x0ab6f899, 0x3c97e076, 0x5660662f, 0x5716fe59, 0x06e2c95f, 0x2fbefb20,
-        0x2953d7cf,
-    ])
+    reserved::pinned_address("Nat.pow")
 }
 
 pub fn nat_shift_left_address() -> Digest {
-    from_u32s([
-        0x10230f27, 0x6aba1501, 0x2609eb5e, 0x4b4dd563, 0x3c9b865f, 0x6f53f716, 0x1dc97217,
-        0x034bba7c,
-    ])
+    reserved::pinned_address("Nat.shiftLeft")
 }
 
 pub fn nat_shift_right_address() -> Digest {
-    from_u32s([
-        0x5adb1d32, 0x300ec29b, 0x680675e3, 0x3f6eef7d, 0x6ac8a602, 0x05bf4fe7, 0x281c6c5f,
-        0x337fa9f3,
-    ])
+    reserved::pinned_address("Nat.shiftRight")
 }
 
 pub fn nat_add_address() -> Digest {
-    from_u32s([
-        0x1ca95a79, 0x534dec43, 0x6644aea5, 0x2b396363, 0x19113816, 0x6541568e, 0x395708fa,
-        0x142aa4e6,
-    ])
+    reserved::pinned_address("Nat.add")
 }
 
-/// Type and recursor addresses for a single constructor-free type with no parameters.
-pub fn empty_inductive_addresses(u: u64, name: Digest, ty: Digest) -> Result<[Digest; 2]> {
-    let block = block_address(
-        u,
-        0,
-        &[IndSpec {
-            name,
-            ty,
-            ctors: vec![],
-        }],
-    )?;
-    Ok([
-        member_address(&block, 0, 0, 0)?,
-        member_address(&block, 2, 0, 0)?,
-    ])
+pub fn nat_constructor_address(successor: bool) -> Digest {
+    reserved::pinned_address(if successor { "Nat.succ" } else { "Nat.zero" })
+}
+
+pub fn bool_constructor_address(value: bool) -> Digest {
+    reserved::pinned_address(if value { "Bool.true" } else { "Bool.false" })
 }
 
 pub fn inductive_info(
+    name: &Digest,
     u: u64,
     num_params: u64,
     num_indices: u64,
@@ -615,12 +508,18 @@ pub fn inductive_info(
     hash_tagged(
         tag::INFO_IND,
         &[u, num_params, num_indices, num_ctors, is_rec as u64],
-        &[*ty],
+        &[*name, *ty],
     )
 }
 
-pub fn constructor_info(u: u64, num_params: u64, num_fields: u64, ty: &Digest) -> Result<Digest> {
-    hash_tagged(tag::INFO_CTOR, &[u, num_params, num_fields], &[*ty])
+pub fn constructor_info(
+    name: &Digest,
+    u: u64,
+    num_params: u64,
+    num_fields: u64,
+    ty: &Digest,
+) -> Result<Digest> {
+    hash_tagged(tag::INFO_CTOR, &[u, num_params, num_fields], &[*name, *ty])
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -636,6 +535,7 @@ pub fn rec_rule(rule: &RecRule) -> Result<Digest> {
 
 #[derive(Clone, Debug)]
 pub struct RecursorInfo {
+    pub name: Digest,
     pub u: u64,
     pub num_params: u64,
     pub num_indices: u64,
@@ -647,7 +547,7 @@ pub struct RecursorInfo {
 }
 
 pub fn recursor_info(r: &RecursorInfo) -> Result<Digest> {
-    let mut payload = vec![r.ty];
+    let mut payload = vec![r.name, r.ty];
     for rule in &r.rules {
         payload.push(rec_rule(rule)?);
     }
@@ -717,12 +617,11 @@ pub fn core(address: &Digest, info: &Digest, axioms: &Digest) -> Digest {
 }
 
 pub fn leaf(core: &Digest) -> Digest {
-    compress(&header(tag::LEAF, &[]).unwrap(), core)
+    hash_tagged(tag::LEAF, &[], &[*core]).unwrap()
 }
 
 pub fn node(left: &Digest, right: &Digest) -> Digest {
-    let inner = compress(&header(tag::NODE, &[]).unwrap(), left);
-    compress(&inner, right)
+    hash_tagged(tag::NODE, &[], &[*left, *right]).unwrap()
 }
 
 pub fn empty() -> Digest {

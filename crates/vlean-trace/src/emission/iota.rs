@@ -30,6 +30,7 @@ impl Recording {
         else {
             return Self::unsupported("head is not a recursor");
         };
+        self.require_public_slot(rec)?;
         let prefix_count = num_params as usize + num_motives as usize + num_minors as usize;
         let major_pos = prefix_count + num_indices as usize;
         let args = tc.env.store.app_args(e);
@@ -85,16 +86,18 @@ impl Recording {
             return Self::unsupported("major premise has no constructor head")
                 .map_err(|e| e.with_refusal(stuck));
         };
+        self.require_public_slot(ctor)?;
         let Some((index, rule)) = rules.iter().enumerate().find(|(_, r)| r.ctor == ctor) else {
             return Self::unsupported("major premise has no computation rule")
                 .map_err(|e| e.with_refusal(stuck));
         };
+        self.require_private_free(tc, rule.rhs)?;
         let major_args = tc.env.store.app_args(reduced);
         let Some(field_start) = major_args.len().checked_sub(rule.nfields as usize) else {
             return Self::unsupported("constructor is missing fields");
         };
         let levels = tc.env.store.llist(levels).to_vec();
-        let rhs = self.instantiate_lparams(tc, rule.rhs, &info.lparams, &levels)?;
+        let rhs = self.instantiate_lparams_simplifying(tc, rule.rhs, &info.lparams, &levels)?;
         let prefix = &args[..prefix_count];
         let indices = &args[prefix_count..major_pos];
         let tail = &args[major_pos + 1..];
@@ -162,11 +165,27 @@ impl Recording {
         } else if let Some(rank) = eta_rank {
             self.optional_red(major, eta_target, red, 1, &mut premises)?;
             premises.push((2, rank));
+            // Structure eta expands the major's `whnf`, which is not a constructor application.
+            let (stuck, neutral) = self.stuck(tc, eta_target)?;
+            if neutral != 1 {
+                return Self::unsupported("structure eta on a constructor application");
+            }
+            premises.push((3, stuck));
             row.push(("eta_target", eta_target as u64));
             "red-iota-eta"
         } else {
             self.optional_red(major, reduced, red, 1, &mut premises)?;
-            "red-iota"
+            // The kernel evaluates a successor major unless it expands a literal.
+            if Some(ctor) == tc.env.prims.nat_succ
+                && !matches!(tc.env.store.node(major), ExprNode::NatLit(_))
+            {
+                let (safe, rank) = self.nat_safe(tc, reduced)?;
+                premises.push((2, rank));
+                row.push(("major_safe", safe as u64));
+                "red-iota-succ"
+            } else {
+                "red-iota"
+            }
         };
         let rank = self.push_in_scope(
             name,
@@ -227,7 +246,10 @@ impl Recording {
         for i in 0..2 {
             self.get_expr(tc, prefix, i, args[i])?;
             self.get_expr(tc, ctor_args, i, elements[i])?;
-            self.optional_eq(tc, args[i], elements[i], 3 + i, &mut ps)?;
+            // `Red` facts carry no mode: the comparison must hold in eager mode as well.
+            if args[i] != elements[i] {
+                ps.push((3 + i, self.strict_defeq(tc, args[i], elements[i])?));
+            }
         }
         let ExprNode::Const(_, us) = tc.env.store.node(head) else {
             unreachable!()
@@ -307,7 +329,9 @@ impl Recording {
         let indices = self.expression_array(indices);
         premises.push((2, infer));
         self.optional_red(ty, family, red, 3, premises)?;
-        self.optional_eq(tc, major, replacement, 4, premises)?;
+        if major != replacement {
+            premises.push((4, self.strict_defeq(tc, major, replacement)?));
+        }
         row.extend([
             ("major_type", ty as u64),
             ("family", family as u64),

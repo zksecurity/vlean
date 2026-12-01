@@ -1,4 +1,5 @@
 mod family;
+mod order;
 mod product;
 mod shift;
 mod simplify;
@@ -14,7 +15,6 @@ use crate::{digest_field, natural, number, require, Error, Result, Stores};
 pub(crate) enum Fact {
     Get(Id, u64, Id),
     LGet(Id, u64, Id),
-    LSubst(Id, u64, Id, Id),
     LInstL(Id, Id, Id),
     LInstA(Id, Id, Id),
     LInst(Id, Id, Id),
@@ -24,6 +24,13 @@ pub(crate) enum Fact {
     LOffset(Id, Id, u64),
     LMaxS(Id, Id, Id),
     LIMaxS(Id, Id, Id),
+    LLt(Id, Id),
+    LFlat(Id, Id),
+    LNorm(Id, Id),
+    LArg(Id, Id),
+    LNList(Id, u64, Id, Id, Id, u64),
+    LDom(Id, Id),
+    LDomN(Id, Id),
     Inst(Id, Id, u64, Id),
     Abs(Id, Id, u64, u64, Id),
     Spine(Id, Id, Id),
@@ -60,6 +67,8 @@ pub(crate) enum Fact {
     TemplateAbsent(Id, u64, u64, vlean_cert::Digest),
     Zero(Id),
     Pos(Id),
+    /// `whnf_core` leaves `e` unchanged by its head and `reduce_nat(e)` reads no argument.
+    Shape(Id),
 }
 
 #[derive(Default)]
@@ -74,9 +83,6 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
     let fact = match row.rule.as_str() {
         "get-last" | "get-prev" => Get(n("a"), n("i"), n("e")),
         "lget-last" | "lget-prev" => LGet(n("a"), n("i"), n("e")),
-        "lsub-param-hit" => LSubst(n("l"), n("i"), n("w"), n("w")),
-        "lsub-param-miss" | "lsub-zero" => LSubst(n("l"), n("i"), n("w"), n("l")),
-        "lsub-succ" | "lsub-max" | "lsub-imax" => LSubst(n("l"), n("i"), n("w"), n("l_prime")),
         "linstl-skip" | "linstl-zero" => LInstL(n("l"), n("us"), n("l")),
         "linstl-param" => LInstL(n("l"), n("us"), n("u")),
         "linstl-succ" | "linstl-max" | "linstl-imax" => LInstL(n("l"), n("us"), n("l_prime")),
@@ -100,6 +106,18 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "limax-same" => LIMaxS(n("a"), n("a"), n("a")),
         "limax-zero-r" | "limax-zero-l" | "limax-one-l" => LIMaxS(n("a"), n("b"), n("b")),
         "limax-pos" | "limax-plain" => LIMaxS(n("a"), n("b"), n("out")),
+        r if r.starts_with("llt-") => LLt(n("a"), n("b")),
+        "lflat-leaf" => LFlat(n("t"), n("t")),
+        "lflat-l" | "lflat-r" => LFlat(n("m"), n("t")),
+        "lnorm-atom" => LNorm(n("l"), n("l")),
+        "lnorm-imax" | "lnorm-max" => LNorm(n("l"), n("n")),
+        "lnorm-arg" => LArg(n("r"), n("x")),
+        "lnlist-one" => LNList(n("r"), n("k"), n("args"), n("out"), n("x"), n("kx")),
+        "lnlist-snoc" => LNList(n("r"), n("k"), n("args"), n("out"), n("x"), n("maxoff")),
+        "ldom-max" => LDom(n("m"), n("args")),
+        "ldom-leaf" => LDom(n("t"), n("args")),
+        "ldomn-max" => LDomN(n("m"), n("args")),
+        "ldomn-leaf" => LDomN(n("a"), n("args")),
         "inst-skip" => Inst(n("e"), n("s"), n("k"), n("e")),
         "inst-var" => Inst(n("e"), n("s"), n("k"), n("x")),
         "inst-app" | "inst-lam" | "inst-pi" | "inst-let" | "inst-proj" => {
@@ -202,6 +220,7 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
             n("nidx"),
         ),
         "lz-zero" | "lz-max" | "lz-imax" => Zero(n("l")),
+        "shape-const" | "shape-other" => Shape(n("e")),
         "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => Pos(n("l")),
         _ => return None,
     };
@@ -304,8 +323,54 @@ impl Structural {
         if simplify::is_simplifying(rule) {
             return self.validate_simplifying(row, stores);
         }
+        if order::is_order(rule) {
+            return self.validate_order(row, stores);
+        }
         let premise = |fact| self.premise(fact);
         match rule {
+            "shape-const" | "shape-other" => {
+                premise(Spine(n("e"), n("head"), n("args")))?;
+                let len = stores.expression_arrays.get(n("args"))?.len;
+                let normal = match *expr("head")? {
+                    ExprNode::Const { slot, levels } if rule == "shape-const" => {
+                        require(
+                            slot == n("c") && levels == n("us"),
+                            "shape constant fields mismatch",
+                        )?;
+                        let kind = &stores.slots.get(slot)?.kind;
+                        let class = vlean_hash::reserved::nat_primitive_class(
+                            &hashes.address(stores, slot)?,
+                        );
+                        let primitive = match class {
+                            0 => false,
+                            vlean_hash::reserved::NAT_SUCC_CLASS => len == 1,
+                            _ => len == 2,
+                        };
+                        !primitive
+                            && !matches!(
+                                kind,
+                                vlean_cert::SlotKind::Recursor
+                                    | vlean_cert::SlotKind::QuotLift
+                                    | vlean_cert::SlotKind::QuotInd
+                            )
+                    }
+                    ExprNode::Fvar { .. }
+                    | ExprNode::Sort { .. }
+                    | ExprNode::Pi { .. }
+                    | ExprNode::Nat { .. }
+                    | ExprNode::Str { .. }
+                        if rule == "shape-other" =>
+                    {
+                        true
+                    }
+                    ExprNode::Lam { .. } if rule == "shape-other" => len == 0,
+                    _ => false,
+                };
+                require(
+                    normal,
+                    "shape head is not normal under whnf_core or is a primitive application",
+                )?;
+            }
             "scope-clear" => {
                 let hidden = n("hidden");
                 let children = match *expr("e")? {
@@ -401,6 +466,11 @@ impl Structural {
             "ctor-parent" => {
                 use vlean_cert::SlotKind;
                 let root = digest_field(&row.fields, "root")?;
+                require(
+                    stores.slots.get(n("c"))?.role.is_private()
+                        == stores.slots.get(n("k"))?.role.is_private(),
+                    "constructor and its parent have different visibility",
+                )?;
                 for (id, kind, role, j) in [
                     (n("c"), SlotKind::Inductive, vlean_hash::role::INDUCTIVE, 0),
                     (
@@ -421,7 +491,9 @@ impl Structural {
             "block-type" => {
                 let id = n("c");
                 let slot = stores.slots.get(id)?;
-                let root = block_type_address(row)?;
+                let structure = block_type_address(row)?;
+                let interfaces = crate::digest_field(&row.fields, "interfaces")?;
+                let root = vlean_hash::inductive::bind_block(structure, interfaces);
                 require(
                     slot.kind == vlean_cert::SlotKind::Inductive
                         && slot.u == n("u")
@@ -884,35 +956,22 @@ impl Structural {
                     })?;
                 }
             }
-            "lsub-param-hit" | "lsub-param-miss" | "linstl-param" => {
-                let index = if rule == "lsub-param-miss" {
-                    n("j")
-                } else {
-                    n("i")
-                };
+            "linstl-param" => {
+                let index = n("i");
                 require(
                     *level("l")? == LevelNode::Param { index },
                     "level parameter mismatch",
                 )?;
-                if rule == "lsub-param-miss" {
-                    require(
-                        index != n("i"),
-                        "level substitution miss matches the target",
-                    )?;
-                }
-                if rule == "linstl-param" {
-                    premise(LGet(n("us"), index, n("u")))?;
-                }
+                premise(LGet(n("us"), index, n("u")))?;
             }
-            "lsub-zero" | "linstl-zero" | "lz-zero" => {
+            "linstl-zero" | "lz-zero" => {
                 require(*level("l")? == LevelNode::Zero, "expected a zero level")?;
             }
             "linstl-skip" => require(
                 stores.levels.get(n("l"))?.lpb == 0,
                 "level skip has parameters",
             )?,
-            "lsub-succ" | "lsub-max" | "lsub-imax" | "linstl-succ" | "linstl-max"
-            | "linstl-imax" => {
+            "linstl-succ" | "linstl-max" | "linstl-imax" => {
                 let (shape, binary) = if rule.ends_with("-succ") {
                     (LevelShape::Succ, false)
                 } else if rule.ends_with("-imax") {
@@ -935,13 +994,7 @@ impl Structural {
                     *level("l_prime")? == shape.node(ap, bp),
                     "level substitution result shape mismatch",
                 )?;
-                let recurse = |input, output| {
-                    premise(if rule.starts_with("lsub-") {
-                        LSubst(input, n("i"), n("w"), output)
-                    } else {
-                        LInstL(input, n("us"), output)
-                    })
-                };
+                let recurse = |input, output| premise(LInstL(input, n("us"), output));
                 recurse(a, ap)?;
                 if binary {
                     recurse(b, bp)?;

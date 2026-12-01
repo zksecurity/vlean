@@ -37,6 +37,9 @@ pub struct Premise {
     pub fact: String,
     /// Omit this premise exactly when these two base fields have equal ids.
     pub optional_equal: Option<[String; 2]>,
+    /// Include this premise exactly when this Boolean base field is 1.
+    #[serde(default)]
+    pub present_if: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -94,9 +97,6 @@ pub fn is_point_admission(rule: &str) -> bool {
             | "adm-quot-mk"
             | "adm-quot-lift"
             | "adm-quot-ind"
-            | "adm-empty"
-            | "adm-direct"
-            | "adm-direct-prop"
     )
 }
 
@@ -145,7 +145,14 @@ impl Catalog {
         for (index, premise) in schema.premises.iter().enumerate() {
             let key = format!("premise_{index}_rank");
             let required = match &premise.optional_equal {
-                None => true,
+                None => match &premise.present_if {
+                    None => true,
+                    Some(flag) => match instance.fields.get(flag) {
+                        Some(Field::Integer(0)) => false,
+                        Some(Field::Integer(1)) => true,
+                        _ => return Err(SchemaError(format!("invalid schema flag field {flag}"))),
+                    },
+                },
                 Some([left, right]) => {
                     let left = instance
                         .fields

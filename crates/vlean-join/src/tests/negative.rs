@@ -1,6 +1,7 @@
 //! Exercise the generated join relations with independently supplied child statements.
 //! A comparison checks the entire set of failing AIRs and buses.
 mod backend;
+mod feed_forward;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 use vlean_hash::{self as hash, Digest};
@@ -185,8 +186,7 @@ fn rearrange() -> Fixture {
     let out = hash::node(&x, &empty);
     let mut f = Fixture::statement(vec![[digest(2), x]], 2, digest(2), out);
     f.rows[0].1.row[4] = F::TWO;
-    let mut tag = hash::ZERO;
-    tag[0] = F::from_u8(83);
+    let tag = hash::hash_tagged(hash::tag::NODE, &[], &[]).unwrap();
     for (kind, idx, root) in [(2, 0, out), (1, 0, x), (0, 1, empty)] {
         let mut row = F::zero_vec(51);
         row[kind] = F::ONE;
@@ -203,6 +203,17 @@ fn rearrange() -> Fixture {
     let path = vlean_link::item_paths([(0, x, &[][..])], x, &mut Default::default()).unwrap();
     f.row(43, path.common_main.values);
     f
+}
+
+#[test]
+fn join_item_rejects_raw_poseidon_output() {
+    let mut f = rearrange();
+    f.check(&[]);
+    let initial = hash::hash_tagged(hash::tag::NODE, &[], &[]).unwrap();
+    for (out, left) in f.rows[1].1.row[43..51].iter_mut().zip(initial) {
+        *out -= left;
+    }
+    f.check(&[Failure::Bus(HASH)]);
 }
 
 #[test]
@@ -277,7 +288,6 @@ fn changed_node_children_in_paths_and_item_branch() {
     let b = hash::from_u32s([
         853955587, 1909980850, 754997894, 52534326, 1573947224, 1158638738, 1513305811, 54240979,
     ]);
-    assert_eq!(hash::compress(&e, &e), hash::compress(&a, &b));
     let target = hash::node(&e, &e);
     let actual = hash::node(&a, &b);
     assert_ne!(target, actual);
@@ -317,8 +327,7 @@ fn changed_node_children_in_paths_and_item_branch() {
     f.rows[0].1.row[4] = F::TWO;
     let mut parent = F::zero_vec(51);
     parent[2] = F::ONE;
-    let mut header = hash::ZERO;
-    header[0] = F::from_u8(83);
+    let header = hash::hash_tagged(hash::tag::NODE, &[], &[]).unwrap();
     for (chunk, value) in parent[11..].as_chunks_mut::<8>().0.iter_mut().zip([
         target,
         actual,

@@ -1,7 +1,7 @@
 use vlean_hash::{tag, INLINE, NAT_BASE_BITS};
 
 use crate::{
-    air::{c, zeros, Bus, Spec, E},
+    air::{c, Bus, Spec, E},
     store::{expression, NAT, STR},
 };
 
@@ -98,13 +98,13 @@ pub(crate) fn literal_hash() -> Spec {
     s.lt(&long, c(INLINE as u32), count.clone());
     s.le(&short, count.clone(), c(INLINE as u32));
     let chain = s.digest("chain");
-    let inline = s.compress(&short, header.clone(), zeros());
+    let inline = s.hash_start(&g, header);
     s.digest_eq(&short, &chain, &inline);
     s.lookup(
         Bus::LiteralChunks,
         [id.clone(), count]
             .into_iter()
-            .chain(header)
+            .chain(inline)
             .chain(chain.clone()),
         long,
     );
@@ -148,23 +148,23 @@ pub(crate) fn literal_chunk() -> Spec {
     let first = s.is_zero(&g, start.clone() - c(INLINE as u32));
     let base = s.and(g.clone(), first);
     let more = g.clone() - base.clone();
-    let header = s.digest("header");
+    let initial = s.digest("initial");
     let previous = s.digest("previous");
     s.lookup(
         Bus::LiteralChunks,
         [id.clone(), start]
             .into_iter()
-            .chain(header.clone())
+            .chain(initial.clone())
             .chain(previous.clone()),
         more.clone(),
     );
     let acc = s.digest("chain");
-    s.digest_eq(&base, &previous, &header);
+    s.digest_eq(&base, &previous, &initial);
     let next = s.compress(&g, previous, chunk);
     s.digest_eq(&g, &acc, &next);
     s.provide_once(
         Bus::LiteralChunks,
-        [id, end].into_iter().chain(header).chain(acc),
+        [id, end].into_iter().chain(initial).chain(acc),
         g,
     );
     s

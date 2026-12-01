@@ -167,10 +167,59 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         self.poseidon2_compress_bus.lookup_key(
             builder,
             Poseidon2CompressMessage {
+                output: from_fn(|i| pvs.subject[i].clone() - input[i].clone()),
                 input,
-                output: pvs.subject,
             },
             l.is_first,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{interactions::eval_all, Engine, F};
+    use openvm_stark_backend::{test_utils::default_test_params_small, StarkEngine};
+    use std::sync::Arc;
+    use vlean_hash::{compress, permute, ZERO};
+
+    #[test]
+    fn spike_aggregation_lookup_rejects_raw_poseidon_output() {
+        let air = VleanPvsAir {
+            public_values_bus: PublicValuesBus::new(0),
+            poseidon2_compress_bus: Poseidon2CompressBus::new(1),
+            pvs_air_consistency_bus: PvsAirConsistencyBus::new(2),
+        };
+        // The PVS AIR has constraint degree 4.
+        let mut params = default_test_params_small();
+        params.max_constraint_degree = 4;
+        let engine = Engine::new(params);
+        let (_, vk) = engine.keygen(&[Arc::new(air)]);
+        let dag = &vk.inner.per_air[0].symbolic_constraints;
+        let lookup = dag
+            .interactions
+            .iter()
+            .find(|port| port.bus_index == 1)
+            .unwrap();
+        let left = from_fn(|i| F::from_usize(i + 1));
+        let row = [[F::ZERO, F::ONE, F::ONE, F::ZERO].as_slice(), &left, &ZERO].concat();
+        let next = [F::ZERO; 20];
+        let raw = permute([left, ZERO].concat().try_into().unwrap());
+        let evaluate = |digest: &[F]| {
+            let pvs = [digest, &ZERO].concat();
+            let values = eval_all(&dag.constraints.nodes, &row, &next, &pvs, true, false);
+            assert!(dag
+                .constraints
+                .constraint_idx
+                .iter()
+                .all(|&i| values[i] == F::ZERO));
+            assert_eq!(values[lookup.count], F::ONE);
+            lookup.message[16..]
+                .iter()
+                .map(|&i| values[i])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(evaluate(&compress(&left, &ZERO)), raw[..8]);
+        assert_ne!(evaluate(&raw[..8]), raw[..8]);
     }
 }

@@ -1,13 +1,25 @@
 mod adversarial;
 mod binary_expression;
 mod bounded_maximum;
+mod feed_forward_audit;
 mod groups;
+mod inductive_interfaces;
+mod interface_binding;
 mod judgment_boundary;
+mod level_regressions;
+mod levels;
 mod mutation_sweep;
+mod name_constraints;
+mod names_and_imports;
+mod nat_guard_review;
+mod nat_guard_verify;
+mod nat_guards;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;
+mod nested_shadow_capture;
 mod primitive_pins;
+mod private_family_use;
 mod proving;
 mod quotient;
 mod record_reuse;
@@ -1633,13 +1645,12 @@ fn higher_order_recursive_fields_need_block_free_domains_and_an_inductive_target
 #[test]
 fn admission_intervals_cannot_interleave() {
     let mut cert = emit(INDUCTIVES, &["Empty.rec", "Nat.rec", "NatBox.rec"]);
-    let ranks: Vec<_> = cert
+    // The last row is the `NatBox` admission, which closes the batch's last interval.
+    let last_rank = cert.rules.iter().filter_map(|row| row.rank).max().unwrap();
+    assert!(cert
         .rules
         .iter()
-        .filter(|row| vlean_cert::schema::is_point_admission(&row.rule))
-        .map(|row| row.rank.unwrap())
-        .collect();
-    let last_rank = *ranks.iter().max().unwrap();
+        .any(|row| row.rule == "adm-direct" && row.rank == Some(last_rank)));
     let owner = number(
         cert.rules.iter().find(|r| r.rule == "ctor-field").unwrap(),
         "block",
@@ -2073,10 +2084,16 @@ fn mutual_member_opening() -> (Certificate, vlean_import::BlockStats) {
             fields: fields
                 .map(|(key, value)| (key.into(), Field::Integer(value)))
                 .into_iter()
-                .chain([(
-                    "specs".into(),
-                    Field::Digests(block.member_specs.iter().map(hash::to_u32s).collect()),
-                )])
+                .chain([
+                    (
+                        "specs".into(),
+                        Field::Digests(block.member_specs.iter().map(hash::to_u32s).collect()),
+                    ),
+                    (
+                        "interfaces".into(),
+                        Field::Digest(hash::to_u32s(&block.interfaces)),
+                    ),
+                ])
                 .collect(),
             rank: None,
         });
@@ -2556,6 +2573,10 @@ fn nested_site_discovers_and_reuses_its_container_template() {
                 .collect(),
         ),
     );
+    opening.fields.insert(
+        "interfaces".into(),
+        Field::Digest(hash::to_u32s(&source_block.interfaces)),
+    );
     cert.rules.push(opening);
     let mirror = simplifying_mirror(&cert);
     cert.rules.extend(mirror);
@@ -2704,26 +2725,14 @@ fn nested_site_discovers_and_reuses_its_container_template() {
         .unwrap()
         .bind_type = false;
     assert!(vlean_refcheck::check(&unbound).is_err());
-    let (traces, missing) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
+    // The group itself does not read the target's type: a sealed nested admission only uses
+    // private targets, whose types the private family's admission checks.
+    let (traces, _) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
     reject_trace(
         &engine,
         &circuit,
         &traces,
-        "nested target without a bound type",
-    );
-    let missing_types = |counts: &vlean_spike::interactions::LookupCounts| -> F {
-        counts
-            .iter()
-            .filter(|((bus, _), _)| *bus == crate::air::Bus::ConstType.index())
-            .map(|(_, &n)| n)
-            .sum()
-    };
-    // Other rules also read Nat. Isolate the group's contribution to the missing opening.
-    unbound.rules.retain(|row| row.rule != "nested-group-step");
-    let (_, without_group) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
-    assert_eq!(
-        missing_types(&missing),
-        missing_types(&without_group) + F::ONE
+        "nested container parameter without a bound type",
     );
     let mut skipped = cert.clone();
     skipped.rules[site_index].rule = "nested-site-clear".into();
@@ -2859,6 +2868,10 @@ fn nested_constructor_list_requires_every_source_constructor() {
                 "specs".into(),
                 Field::Digests(source.member_specs.iter().map(hash::to_u32s).collect()),
             );
+            opening.fields.insert(
+                "interfaces".into(),
+                Field::Digest(hash::to_u32s(&source.interfaces)),
+            );
             opening
         },
         row("nested-ctors-nil", &ctx, Some(admission)),
@@ -2878,7 +2891,10 @@ fn nested_constructor_list_requires_every_source_constructor() {
                     None,
                 ),
                 "root",
-                root,
+                hash::to_u32s(&hash::inductive::bind_block(
+                    source.address,
+                    source.interfaces,
+                )),
             ),
             row("pi-tail-nil", &[("t", ty)], None),
             row("linsts-skip", &[("e", ty), ("us", us)], None),
@@ -3103,10 +3119,10 @@ fn natural_literal_indices_bind_all_their_digits() {
     let mut cert = emit(LITERALS, &["LiteralIndex.rec"]);
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
-    // Preserve the chunk data while supplying a different inline digit.
+    // Preserve the chunk data while supplying a different absorbed header.
     let (air, rows) = rule_rows(&circuit, &traces, "literal-chunk");
     let start = witness_column(&circuit, "literal-chunk", "start");
-    let header = witness_column(&circuit, "literal-chunk", "header.2");
+    let header = witness_column(&circuit, "literal-chunk", "initial.2");
     let mut bad = traces.clone();
     let matrix = &mut bad[air].as_mut().unwrap().matrix;
     let row = rows
@@ -3152,8 +3168,9 @@ fn literal_successor_certificate() -> Certificate {
     // Opening the computed literal back to its constructor reuses the same carry chain.
     let mut reverse = forward.clone();
     reverse.rule = "red-nat-succ".into();
-    reverse.fields.remove("a");
-    reverse.fields.remove("premise_1_rank");
+    for field in ["a", "a_whnf", "premise_1_rank", "premise_2_rank"] {
+        reverse.fields.remove(field);
+    }
     reverse
         .fields
         .insert("e".into(), forward.fields["e_prime"].clone());
@@ -3827,9 +3844,11 @@ fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
     assign_multiplicities(&circuit, &vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     assert!(!counts.is_empty());
-    assert!(counts
-        .keys()
-        .all(|(bus, _)| *bus == Bus::FamilyGroupChain.index()));
+    let buses: std::collections::BTreeSet<_> = counts.keys().map(|(bus, _)| *bus).collect();
+    assert_eq!(
+        buses,
+        [Bus::FamilyGroupChain.index(), Bus::InterfaceFields.index()].into()
+    );
     reject_trace(
         &engine,
         &circuit,
@@ -3839,28 +3858,33 @@ fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
 }
 
 #[test]
-fn mutual_universe_equivalence_needs_both_earlier_inequalities() {
+fn mutual_universe_equivalence_needs_equal_normal_forms() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
+    // `Type (max u v)` and `Type (max v u)` have one normal form; their spellings differ.
     let mut cert = emit(INDUCTIVES, &["MaxRight.rec"]);
     let member = cert
         .rules
         .iter_mut()
         .find(|row| row.rule == "adm-family" && number(row, "result_level") != number(row, "l"))
         .unwrap();
-    let rank = member.rank.unwrap();
-    member
-        .fields
-        .insert("premise_1_rank".into(), Field::Integer(rank));
-    assert!(vlean_refcheck::check(&cert).is_err());
-    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
-    reject_trace(
-        &engine,
-        &circuit,
-        &traces,
-        "mutual universe inequality at the seal rank",
+    assert_ne!(number(member, "n"), number(member, "result_level"));
+    let spelled = number(member, "result_level");
+    member.fields.insert("n".into(), Field::Integer(spelled));
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("missing structural premise LNorm"),
+        "{error}"
     );
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    let m = nested::Mutations::new();
+    m.reject(
+        &traces,
+        nested::Expect::Bus(crate::air::Bus::LNorm),
+        "mutual universe spelling",
+    );
+    reject_trace(&engine, &circuit, &traces, "mutual universe spelling");
 }
 
 #[test]
@@ -4104,10 +4128,10 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
 
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    let (padding, None) = circuit.locate("lsub-param-hit").unwrap() else {
+    let (padding, None) = circuit.locate("linstls-skip").unwrap() else {
         panic!("expected standalone substitution table")
     };
-    let (live, None) = circuit.locate("lsub-zero").unwrap() else {
+    let (live, None) = circuit.locate("linstls-param").unwrap() else {
         panic!("expected standalone substitution table")
     };
     assert!(padding < live);
@@ -4121,9 +4145,9 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
             public_values: vec![],
         });
     }
-    // Both rows encode LSubst(0, 0, 0) = 0, but only the second is active.
+    // Both rows encode LInstLS(0, 0) = 0, but only the second is active.
     let count = F::from_u32(9);
-    let mut requests = [((crate::air::Bus::LSubst.index(), vec![F::ZERO; 4]), count)]
+    let mut requests = [((crate::air::Bus::LInstLS.index(), vec![F::ZERO; 3]), count)]
         .into_iter()
         .collect();
     crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);
@@ -4210,69 +4234,33 @@ fn judgment_boundary_kernel_intake() {
 }
 
 #[test]
-fn application_congruence_accepts_the_documented_power_evaluation_guard_divergence() {
-    // DESIGN.md §5.5 permits comparing the arguments where Lean v4.36.0 tries to evaluate Nat.pow.
+fn application_congruence_cannot_compare_past_the_power_evaluation_guard() {
+    // `Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl`: Lean v4.36.0 evaluates
+    // the closed power before it compares the arguments, and refuses the 2^32 exponent.
     let source = include_str!("../../../tests/lean/PowGuard.ndjson");
     let export = source.replace("\"str\":\"powX\"", "\"str\":\"pow\"");
     let mut genuine = vlean_import::Import::new();
     genuine.read(Cursor::new(&export)).unwrap();
-    let mut copy = vlean_import::Import::new();
-    copy.read(Cursor::new(source)).unwrap();
-    let names: Vec<_> = copy
+    let pow = genuine
         .decls
         .iter()
-        .map(|d| copy.name_string(d.name))
-        .collect();
-    let mut cert = emit(
-        source,
-        &names.iter().map(String::as_str).collect::<Vec<_>>(),
-    );
-    assert!(cert.imports.is_empty());
-    assert!(names.iter().any(|s| s == "powGuard"));
-    let pow = names.iter().position(|s| s == "Nat.powX").unwrap();
+        .position(|d| genuine.name_string(d.name) == "Nat.pow")
+        .unwrap();
     assert_eq!(genuine.decls[pow].address, hash::nat_pow_address());
-    for (old, new) in copy.decls.clone().into_iter().zip(genuine.decls.clone()) {
-        let old = hash::to_u32s(&copy.name_digest(old.name));
-        let parts = genuine.name_parts(new.name);
-        let new = hash::to_u32s(&genuine.name_digest(new.name));
-        if old != new {
-            let slot = &mut cert
-                .slots
-                .rows
-                .iter_mut()
-                .find(|r| r.node.name == old)
-                .unwrap()
-                .node;
-            slot.name = new;
-            slot.name_components = parts
-                .into_iter()
-                .map(|p| match p {
-                    hash::NamePart::Num(n) => vlean_cert::NameComponent::Num(n),
-                    hash::NamePart::Str(s) => vlean_cert::NameComponent::Str(s),
-                })
-                .collect();
-        }
-    }
-    cert.rules.retain(|r| r.rule != "digest");
-    let reference = vlean_refcheck::check(&cert).unwrap();
-    let names: Vec<_> = genuine
-        .decls
-        .iter()
-        .map(|d| genuine.name_string(d.name))
-        .collect();
-    for (export, (_, core)) in reference.exports.iter().zip(expected_exports(
-        &cert,
-        &mut genuine,
-        &names.iter().map(String::as_str).collect::<Vec<_>>(),
-    )) {
-        assert_eq!(
-            hash::core(
-                &hash::from_u32s(export.address),
-                &hash::from_u32s(export.info),
-                &hash::from_u32s(export.axioms)
-            ),
-            core
-        );
-    }
-    nested::Mutations::new().honest(&cert);
+    let cert = nat_guards::genuine(source, &["pow"], &[]);
+    assert!(cert.rules.iter().any(|r| r.rule == "defeq-app"));
+    // Plain congruence relates only `Shape` terms, and the shape row of the power fails: it
+    // is a primitive application, which `reduce_nat` evaluates.
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("shape head is not normal under whnf_core or is a primitive application"),
+        "{error}"
+    );
+    let m = nested::Mutations::new();
+    let traces = m.traces(&cert);
+    assert_eq!(
+        m.failing_airs(&traces),
+        std::collections::BTreeSet::from(["group-shape".to_string()])
+    );
+    m.reject(&traces, nested::Expect::Air("group-shape"), "powGuard");
 }

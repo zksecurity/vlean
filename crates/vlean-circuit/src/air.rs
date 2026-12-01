@@ -37,6 +37,8 @@ pub(crate) enum Bus {
     LInst,
     LInstL,
     LInstA,
+    /// Unused since the level case split was removed; kept so later bus indices stay put.
+    #[allow(dead_code)]
     LSubst,
     Spine,
     Zero,
@@ -179,6 +181,35 @@ pub(crate) enum Bus {
     NestedNameChild,
     NestedSelectedSpec,
     NestedSelectedBlock,
+    SlotPrivate,
+    ExprPrivate,
+    PrivateRecItem,
+    NestedStageSlot,
+    InterfaceAdmission,
+    InterfaceCoordinate,
+    InterfaceFields,
+    InterfaceRule,
+    InterfaceRecFold,
+    InterfaceExpr,
+    InterfaceItem,
+    InterfaceFold,
+    InterfaceRoot,
+    LLt,
+    LFlat,
+    LNorm,
+    LArg,
+    LNList,
+    LDom,
+    LDomN,
+    NatOp,
+    Stuck,
+    NatSafe,
+    RecursorRuleCheck,
+    DirectRuleCheck,
+    PublicSlotName,
+    PrivateFamilyUse,
+    Shape,
+    Normal,
 }
 
 impl Bus {
@@ -480,6 +511,10 @@ impl Spec {
         out
     }
 
+    pub fn bit_or(&mut self, left: E, right: E) -> E {
+        left.clone() + right.clone() - self.and(left, right)
+    }
+
     pub fn is_zero(&mut self, gate: &E, diff: E) -> E {
         let zero = self.push(Column::Zero(diff.clone()));
         let inverse = self.push(Column::Inverse(diff.clone()));
@@ -714,17 +749,26 @@ impl Spec {
         let out = std::array::from_fn(|i| self.push(Column::Compress(inputs.clone(), i)));
         self.lookup(
             Bus::Compress,
-            left.into_iter().chain(right).chain(out.iter().cloned()),
+            left.iter().cloned().chain(right).chain(
+                out.iter()
+                    .zip(&left)
+                    .map(|(digest, input)| digest.clone() - input.clone()),
+            ),
             gate.clone(),
         );
         out
     }
 
-    pub fn tagged(&mut self, gate: &E, tag: u32, scalars: &[E], payload: &[D]) -> D {
-        let initial = header(tag, scalars);
-        if payload.is_empty() {
-            return self.compress(gate, initial, zeros());
+    pub fn hash_start(&mut self, gate: &E, header: D) -> D {
+        if header.iter().all(|limb| limb.terms.is_empty()) {
+            return vlean_hash::compress(&vlean_hash::ZERO, &header.map(|limb| limb.offset))
+                .map(E::constant);
         }
+        self.compress(gate, zeros(), header)
+    }
+
+    pub fn tagged(&mut self, gate: &E, tag: u32, scalars: &[E], payload: &[D]) -> D {
+        let initial = self.hash_start(gate, header(tag, scalars));
         payload.iter().fold(initial, |state, child| {
             self.compress(gate, state, child.clone())
         })
@@ -842,6 +886,30 @@ impl Spec {
             values.push(value);
         }
         values
+    }
+}
+
+#[cfg(test)]
+impl Spec {
+    /// A short label for every column, for test reports.
+    pub(crate) fn column_labels(&self) -> Vec<String> {
+        self.columns
+            .iter()
+            .map(|c| match c {
+                Column::Input(n) => format!("in:{n}"),
+                Column::Record(bus, _, i) => format!("rec:{bus:?}.{i}"),
+                Column::Product(..) => "product".into(),
+                Column::Zero(_) => "zero".into(),
+                Column::Inverse(_) => "inverse".into(),
+                Column::Bit(_, i) => format!("bit{i}"),
+                Column::Low(_) => "low".into(),
+                Column::High(_) => "high".into(),
+                Column::Smaller(..) => "smaller".into(),
+                Column::NextRow(_) => "nextrow".into(),
+                Column::Compress(_, i) => format!("compress.{i}"),
+                Column::Mult => "mult".into(),
+            })
+            .collect()
     }
 }
 

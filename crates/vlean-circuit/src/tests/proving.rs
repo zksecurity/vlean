@@ -29,7 +29,7 @@ use vlean_spike::{
 
 use super::{
     emit, emit_with_importer, engine, expected_exports, number, panic_message, reject_trace,
-    BATCHES, ETA_DOMAIN, EXISTS_TRUE_LEFT, INDUCTIVES, PHASE, PHASE_EXPORTS,
+    rule_rows, BATCHES, ETA_DOMAIN, EXISTS_TRUE_LEFT, INDUCTIVES, PHASE, PHASE_EXPORTS,
 };
 
 #[test]
@@ -226,15 +226,64 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut wrong_rec_name = empty.clone();
     let rec = empty.exports[0] as usize;
     let slot = &mut wrong_rec_name.slots.rows[rec].node;
-    // Keep the name opening valid to isolate the generated recursor name constraint.
+    // Change the name while keeping its opening valid.
     let other_name = "otherRecursor";
     slot.name_components = vec![vlean_cert::NameComponent::Str(other_name.into())];
     slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), other_name).unwrap());
-    assert!(vlean_refcheck::check(&wrong_rec_name).is_err());
+    let error = vlean_refcheck::check(&wrong_rec_name).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("constructor-free recursor name mismatch"),
+        "{error}"
+    );
+    let (traces, missing) = crate::witness::build(&circuit, &wrong_rec_name, &vk).unwrap();
+    // Check the name-derivation constraints directly, independently of the lookup failure.
+    let (air, rows) = rule_rows(&circuit, &traces, "adm-empty");
+    let trace = traces[air].as_ref().unwrap();
+    let dag = &vk.inner.per_air[air].symbolic_constraints.constraints;
+    let width = trace.matrix.width();
+    let height = trace.matrix.height();
+    let mut residuals = Vec::new();
+    for row in rows {
+        let next = (row + 1) % height;
+        let values = vlean_spike::interactions::eval_all(
+            &dag.nodes,
+            &trace.matrix.values[row * width..(row + 1) * width],
+            &trace.matrix.values[next * width..(next + 1) * width],
+            &trace.public_values,
+            row == 0,
+            row + 1 == height,
+        );
+        residuals.extend(
+            dag.constraint_idx
+                .iter()
+                .map(|&node| values[node])
+                .filter(|&value| value != F::ZERO),
+        );
+    }
+    let expected_name = hash::from_u32s(empty.slots.rows[rec].node.name);
+    let renamed = hash::from_u32s(wrong_rec_name.slots.rows[rec].node.name);
+    let name_difference: Vec<_> = renamed
+        .into_iter()
+        .zip(expected_name)
+        .map(|(actual, expected)| actual - expected)
+        .filter(|&value| value != F::ZERO)
+        .collect();
+    assert!(!name_difference.is_empty());
+    assert_eq!(residuals, name_difference);
+    // The admitted recursor name also commits to the relative member info. The
+    // fold cannot connect that member to the original interface claim.
+    assert_eq!(missing.len(), 2, "{missing:?}");
+    let rank = empty.slots.rows[rec].node.role.admission_rank().unwrap();
+    let recursor_fold = [rank, 2, 2, hash::role::RECURSOR, 0, 0].map(F::from_u64);
+    assert!(missing.keys().all(|(bus, message)| {
+        *bus == crate::Bus::InterfaceFold.index() && message.starts_with(&recursor_fold)
+    }));
     reject(
         "incorrect generated recursor name",
         &wrong_rec_name,
-        ConstraintSum,
+        LookupSum,
     );
 
     let mut wrong_rec_type = empty;
@@ -244,7 +293,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     reject(
         "recursor for a different inductive slot",
         &wrong_rec_type,
-        ConstraintSum,
+        LookupSum,
     );
 
     let mut wrong_universe = emit(INDUCTIVES, &["PEmpty.rec"]);
@@ -349,7 +398,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     assert_eq!(ty, number(typing, "T"));
     let rule_count = no_instantiation.rules.len();
     no_instantiation.rules.retain(|row| {
-        !(row.rule == "linst-skip" && number(row, "e") == ty && number(row, "us") == arguments)
+        !(row.rule == "linsts-skip" && number(row, "e") == ty && number(row, "us") == arguments)
     });
     assert!(no_instantiation.rules.len() < rule_count);
     reject("missing structural premise", &no_instantiation, LookupSum);
@@ -361,6 +410,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         fields: Fields::from([
             ("a".into(), Field::Integer(a)),
             ("b".into(), Field::Integer(a)),
+            ("strict".into(), Field::Integer(1)),
             ("premise_0_rank".into(), Field::Integer(1)),
         ]),
         rank: Some(1),
@@ -643,7 +693,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         .unwrap_err()
         .to_string();
     assert!(error.contains(&format!(
-        "(defeq-eta): missing ranked premise 2 DefEq({a}, {b}) at {unprovided}"
+        "(defeq-eta): missing ranked premise 2 DefEq({a}, {b}, 1) at {unprovided}"
     )));
     reject(
         "eta without its domain equality",

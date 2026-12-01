@@ -45,6 +45,7 @@ pub(in crate::ranked) enum Interface {
 /// What one publication row concludes, applied by `Facts::finish_publication`.
 pub(in crate::ranked) struct Publication {
     pub block: Id,
+    pub first: u64,
     pub ax: Id,
     pub given: Vec<Link>,
     pub needed: Vec<Link>,
@@ -132,6 +133,7 @@ impl Facts {
             )?;
         }
         for e in publication.within {
+            stores.public_expression(e)?;
             let ax = stores.expressions.get(e)?.ax;
             let included = stores.axiom_union(&[publication.ax, ax], None)?;
             require(
@@ -156,6 +158,13 @@ impl Facts {
             self.judgments
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             self.judgments.insert((Fact::Admitted(id), rank));
+            if matches!(
+                interface,
+                Interface::Constructor(..) | Interface::Recursor(..)
+            ) {
+                self.stage_slots
+                    .insert([publication.block, id, publication.first, rank]);
+            }
             match interface {
                 Interface::Inductive(data) => self.inductive(id, data, rank),
                 Interface::Constructor(np, fields) => self.constructor(id, np, fields, rank),
@@ -177,13 +186,20 @@ impl Facts {
     /// Fixed multiplicity of the same-rank publication chains: every link that a row provides
     /// is consumed by exactly one row, and every consumed link is provided exactly once.
     pub fn finish_links(&self) -> Result<()> {
+        require(
+            self.private_families.is_empty(),
+            "private family has no consuming nested admission",
+        )?;
         let mut unbalanced: Vec<_> = self.links.iter().filter(|(_, &n)| n != 0).collect();
         unbalanced.sort_by_key(|(link, _)| match link {
             Link::Outer(seal, [i, ..], _) => (seal.rank, *i, 0, 0),
             Link::Inner(seal, [i, j, _], _) => (seal.rank, *i, 1, *j),
         });
         match unbalanced.first() {
-            None => Ok(()),
+            None => require(
+                self.stage_uses.is_subset(&self.stage_slots),
+                "staged inductive slot has no matching publication",
+            ),
             Some((link, &count)) => {
                 let (chain, position) = match link {
                     Link::Outer(_, [i, ..], _) => ("outer", format!("recursor {i}")),
@@ -270,7 +286,13 @@ impl Replay<'_, '_> {
     ) -> Result<hash::Digest> {
         let address = hashes.address(self.stores, id)?;
         require(
-            address == hash::member_address(&hash::from_u32s(seal.root), role, i, j)?,
+            address
+                == hash::member_address(
+                    &hashes.bound_root(seal.rank, hash::from_u32s(seal.root)),
+                    role,
+                    i,
+                    j,
+                )?,
             "nested member address does not match its position in the sealed block",
         )?;
         Ok(address)
@@ -307,11 +329,16 @@ impl Replay<'_, '_> {
         )?;
         Ok(Publication {
             block,
+            first: seal.first,
             ax: n("ax"),
             given: vec![Link::Outer(
                 seal,
                 [0, 0, 0],
-                hash::to_u32s(&hash::header(hash::tag::ADDR_BLOCK, &[u, np, types])?),
+                hash::to_u32s(&hash::hash_tagged(
+                    hash::tag::ADDR_BLOCK,
+                    &[u, np, types],
+                    &[],
+                )?),
             )],
             needed: vec![Link::Outer(
                 seal,
@@ -323,6 +350,19 @@ impl Replay<'_, '_> {
             within: Vec::new(),
             block_axioms: Some(block_axioms),
         })
+    }
+
+    pub(in crate::ranked) fn nested_stage(&self) -> Result<(Fact, [u64; 4])> {
+        let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
+        let slot = self.stores.slots.get(id)?;
+        require(
+            first < self.rank && self.rank < last && slot.role.admission_rank() == Some(last),
+            "invalid staged inductive slot or rank",
+        )?;
+        Ok((
+            Fact::ConstType(id, slot.u, slot.ty),
+            [block, id, first, last],
+        ))
     }
 
     pub(in crate::ranked) fn nested_publish(
@@ -337,6 +377,7 @@ impl Replay<'_, '_> {
         let original_types = self.stores.expression_arrays.get(block)?.len;
         let mut publication = Publication {
             block,
+            first: seal.first,
             ax: seal.ax,
             given: Vec::new(),
             needed: Vec::new(),
@@ -400,16 +441,16 @@ impl Replay<'_, '_> {
                     hash::to_u32s(&next_spec),
                 ));
                 let rec = self.stores.slots.get(r)?;
+                self.premise(if original { 2 } else { 1 }, Fact::Check(rec.ty, n("S")))?;
                 let rec_ty = hashes.expr(self.stores, rec.ty)?;
-                let header = hash::header(
+                let seed = hash::hash_tagged(
                     hash::tag::INFO_REC,
                     &[rec.u, np, ni, count, nminors, 0, nctors],
+                    &[canonical(rec.name)?, rec_ty],
                 )?;
-                publication.given.push(Link::Inner(
-                    seal,
-                    [i, 0, offset],
-                    hash::to_u32s(&hash::compress(&header, &rec_ty)),
-                ));
+                publication
+                    .given
+                    .push(Link::Inner(seal, [i, 0, offset], hash::to_u32s(&seed)));
                 publication
                     .needed
                     .push(Link::Inner(seal, [i, nctors, offset], rules));
@@ -459,7 +500,15 @@ impl Replay<'_, '_> {
                         self.check_member_address(hashes, &seal, c, [hash::role::INDUCTIVE, i, 0])?;
                     publication.within.push(source.ty);
                     let ty = hashes.expr(self.stores, source.ty)?;
-                    let info = hash::inductive_info(u, np, ni, nctors, is_rec == 1, &ty)?;
+                    let info = hash::inductive_info(
+                        &canonical(source.name)?,
+                        u,
+                        np,
+                        ni,
+                        nctors,
+                        is_rec == 1,
+                        &ty,
+                    )?;
                     publication.members.push((
                         c,
                         info,
@@ -480,6 +529,7 @@ impl Replay<'_, '_> {
                         [i, r, j, k, nfields, rhs],
                     ),
                 )?;
+                self.premise(1, Fact::Check(rhs, n("S")))?;
                 let address = if form == "ctor" {
                     require(
                         i < original_types,
@@ -487,6 +537,7 @@ impl Replay<'_, '_> {
                     )?;
                     self.nested_entry(public_ctors, offset + j, n("entry"), k)?;
                     let ctor = self.stores.slots.get(k)?;
+                    self.premise(2, Fact::Check(ctor.ty, n("ctor_S")))?;
                     require(
                         ctor.kind == SlotKind::Constructor && ctor.u == u,
                         "invalid public nested constructor slot",
@@ -503,7 +554,7 @@ impl Replay<'_, '_> {
                     let ty = hashes.expr(self.stores, ctor.ty)?;
                     publication.members.push((
                         k,
-                        hash::constructor_info(u, np, nfields, &ty)?,
+                        hash::constructor_info(&canonical(ctor.name)?, u, np, nfields, &ty)?,
                         Interface::Constructor(np, nfields),
                     ));
                     address

@@ -259,7 +259,7 @@ impl Rule<'_> {
         .map(|key| self.n(key))
     }
 
-    fn family_group_context(&self, root: D) -> Vec<E> {
+    fn family_group_context(&self, root: D, private: E) -> Vec<E> {
         self.family_target_key()
             .into_iter()
             .chain([
@@ -268,7 +268,9 @@ impl Rule<'_> {
                 self.n("large"),
                 self.n("ax"),
                 self.n("first"),
+                self.n("ready"),
                 self.rank.clone(),
+                private,
             ])
             .chain(root)
             .collect()
@@ -289,9 +291,11 @@ impl Rule<'_> {
                     "ind_const",
                     "motive",
                     "rec_applied",
+                    "rec_const",
                     "l",
                     "large",
                     "ax",
+                    "ready",
                 ]
                 .map(|key| self.n(key)),
             )
@@ -312,6 +316,8 @@ impl Rule<'_> {
 
     pub(super) fn family_block(&mut self) {
         let (block, first, last) = (self.n("block"), self.n("first"), self.rank.clone());
+        self.le(first.clone(), self.n("ready"));
+        self.lt(self.n("ready"), last.clone());
         let (params, motives, minors) = (self.n("params"), self.n("motives"), self.n("minors"));
         self.need(
             Bus::AdmissionSpan,
@@ -337,11 +343,22 @@ impl Rule<'_> {
         self.need(Bus::LocalsAfter, [minors, bound]);
 
         let chain = self.s.digest("group-spec");
-        let initial = crate::air::header(
+        let initial = self.s.tagged(
+            &self.g,
             tag::ADDR_BLOCK,
             &[u.clone(), nparams.clone(), count.clone()],
+            &[],
         );
-        let context = self.family_group_context(chain.clone());
+        let private = self.s.flag(&self.g, "private");
+        let public = self.s.and(self.g.clone(), c(1) - private.clone());
+        self.interface_admission(public);
+        let private_family = self.s.and(self.g.clone(), private.clone());
+        self.s.provide_once(
+            Bus::PrivateFamilyUse,
+            [block.clone(), last.clone()],
+            private_family,
+        );
+        let context = self.family_group_context(chain.clone(), private.clone());
         let recursive = self.s.flag(&self.g, "group-recursive");
         let erasable = self.s.flag(&self.g, "group-erasable");
         self.s.provide_once(
@@ -389,6 +406,7 @@ impl Rule<'_> {
                 nminors,
                 recursive,
                 large,
+                private,
             ],
         );
         self.give(Bus::BlockDone, [block, first, last, c(0)]);
@@ -491,20 +509,13 @@ impl Rule<'_> {
             SORT,
             std::slice::from_ref(&result_level),
         );
+        // `check_inductive_types`: every member's universe `is_equivalent` to the block's.
         let equal = self.s.is_zero(&self.g, result_level.clone() - l.clone());
         let different = self.s.and(self.g.clone(), c(1) - equal);
-        self.premise_when(
-            0,
-            Bus::Leq,
-            [result_level.clone(), c(0), l.clone(), c(0)],
-            different.clone(),
-        );
-        self.premise_when(
-            1,
-            Bus::Leq,
-            [l.clone(), c(0), result_level, c(0)],
-            different,
-        );
+        let n = self.n("n");
+        self.s
+            .lookup(Bus::LNorm, [result_level, n.clone()], different.clone());
+        self.s.lookup(Bus::LNorm, [l.clone(), n], different);
         self.need(Bus::Concat, [params.clone(), indices, full_indices.clone()]);
         self.need(Bus::LocalsAfter, [full_indices.clone(), c(0)]);
         let first_member = self.s.is_zero(&self.g, self.n("i"));
@@ -516,7 +527,7 @@ impl Rule<'_> {
             .eq(self.g.clone() - first_gate, shared.clone(), params);
         let terminal = self.n("terminal");
         self.premise(
-            2,
+            0,
             Bus::OpenTele,
             [
                 t_shifted,
@@ -528,7 +539,8 @@ impl Rule<'_> {
                 terminal.clone(),
             ],
         );
-        self.optional(3, Bus::Red, terminal, result_sort);
+        self.optional(1, Bus::Red, terminal, result_sort);
+        self.before_recursor_checks(0..2);
 
         let [_, _, _, nctors, ..] = self.ea(self.n("ctors"));
         let [_, _, _, nrules, ..] = self.ea(self.n("rhses"));
@@ -540,7 +552,9 @@ impl Rule<'_> {
             ["recursive", "erasable", "nullary"].map(|key| self.s.flag(&self.g, key));
         let [spec_chain, rule_chain] = ["spec-chain", "rule-chain"].map(|key| self.s.digest(key));
         let root = self.s.digest("root");
-        let group = self.family_group_context(root.clone());
+        let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
+        self.need(Bus::SlotPrivate, [rec_id.clone(), private.clone()]);
+        let group = self.family_group_context(root.clone(), private.clone());
         let global_rec = self.s.flag(&self.g, "group-recursive");
         self.need(
             Bus::FamilyGroup,
@@ -618,6 +632,8 @@ impl Rule<'_> {
         self.eq(rec_u, rec.u.clone());
         self.need(Bus::LevelParams, [self.n("rec_levels"), c(0)]);
         self.family_rec_shape(rec.ty.clone(), params_bound, large);
+        self.check_recursor_type(rec.ty.clone(), 2);
+        self.stage_slot(self.n("block"), rec_id.clone(), self.n("ready"));
 
         let rec_name = self.s.tagged(
             &self.g,
@@ -635,19 +651,20 @@ impl Rule<'_> {
             &[ind.name.clone(), ind_block],
         );
         let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
+        let rec_fields = [
+            rec.u.clone(),
+            nparams.clone(),
+            nidx.clone(),
+            count.clone(),
+            nminors.clone(),
+            k.clone(),
+            nctors.clone(),
+        ];
         let initial_rules = self.s.tagged(
             &self.g,
             tag::INFO_REC,
-            &[
-                rec.u.clone(),
-                nparams.clone(),
-                nidx.clone(),
-                count.clone(),
-                nminors.clone(),
-                k.clone(),
-                nctors.clone(),
-            ],
-            &[rec_ty],
+            &rec_fields,
+            &[rec.name.clone(), rec_ty],
         );
         let initial_ax = self.block_axioms(ind.ty.clone());
         self.give(
@@ -662,19 +679,29 @@ impl Rule<'_> {
             ),
         );
 
-        let ih = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
-        let ii = self.s.tagged(
-            &self.g,
-            tag::INFO_IND,
-            &[
-                ind.u.clone(),
-                nparams.clone(),
-                nidx.clone(),
-                nctors.clone(),
-                global_rec.clone(),
-            ],
-            &[ih],
+        let ind_fields = [
+            ind.u.clone(),
+            nparams.clone(),
+            nidx.clone(),
+            nctors.clone(),
+            global_rec.clone(),
+        ];
+        self.interface_fields(
+            id.clone(),
+            [c(0), i.clone(), c(0)],
+            &ind_fields,
+            private.clone(),
         );
+        self.interface_fields(
+            rec_id.clone(),
+            [c(2), i.clone(), c(0)],
+            &rec_fields,
+            private,
+        );
+        let ih = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
+        let ii = self
+            .s
+            .tagged(&self.g, tag::INFO_IND, &ind_fields, &[ind.name.clone(), ih]);
         let ri = rule_chain;
         self.conclusion(
             Bus::RecData,
@@ -785,6 +812,12 @@ impl Rule<'_> {
         let ctor = slot(&mut self.s, &self.g, ctor_id.clone());
         self.eq(ctor.kind.clone(), c(CTOR));
         self.eq(ctor.u.clone(), ind.u.clone());
+        let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
+        self.need(Bus::SlotPrivate, [ctor_id.clone(), private.clone()]);
+        let private_gate = self.s.and(self.g.clone(), private.clone());
+        let public = self.g.clone() - private_gate.clone();
+        self.s
+            .lookup(Bus::ExprPrivate, [self.n("rhs"), c(0)], public);
         let root = self.s.digest("root");
         let nidx = self.n("nidx");
         let context = self.family_context(nidx.clone(), root.clone());
@@ -879,6 +912,20 @@ impl Rule<'_> {
         );
 
         self.family_minor(field_bound);
+        self.before_recursor_checks(0..5);
+        self.stage_slot(self.n("block"), ctor_id.clone(), self.n("ready"));
+        self.need(
+            Bus::RecursorRuleCheck,
+            [
+                self.n("rec_const"),
+                self.n("prefix"),
+                self.n("result_indices"),
+                self.n("constructor"),
+                self.n("rhs_binders"),
+                self.n("rhs"),
+                self.rank.clone(),
+            ],
+        );
 
         let prior = ["prev-recursive", "prev-erasable", "prev-nullary"]
             .map(|key| self.s.flag(&self.g, key));
@@ -898,11 +945,22 @@ impl Rule<'_> {
         let ctor_ty = self.relative_type(ctor.ty.clone(), "ctor-block");
         let spec_next = self.s.compress(&self.g, spec_prev, ctor.name.clone());
         let spec_next = self.s.compress(&self.g, spec_next, ctor_ty);
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_MEMBER,
-            &[c(1), self.n("i"), j.clone()],
-            std::slice::from_ref(&root),
+        let address = ctor.address.clone();
+        self.interface_rule(
+            [
+                self.n("r"),
+                j.clone(),
+                ctor_id.clone(),
+                nfields.clone(),
+                self.n("rhs"),
+            ],
+            private.clone(),
+        );
+        self.interface_fields(
+            ctor_id.clone(),
+            [c(1), self.n("i"), j.clone()],
+            &[ctor.u.clone(), nparams.clone(), nfields.clone()],
+            private,
         );
         let rhs = self.s.record(Bus::ExprHash, self.n("rhs"), &self.g);
         self.family_expression_axioms(self.n("rhs"));
@@ -915,6 +973,18 @@ impl Rule<'_> {
         self.give(
             Bus::RecItem,
             [self.n("r"), j.clone()].into_iter().chain(rule.clone()),
+        );
+        self.s.provide(
+            Bus::PrivateRecItem,
+            [
+                self.n("r"),
+                j.clone(),
+                ctor_id.clone(),
+                nfields.clone(),
+                self.n("rhs"),
+                self.rank.clone(),
+            ],
+            private_gate,
         );
         let rule_next = self.s.compress(&self.g, rule_prev, rule);
         let is_rec = self.s.flag(&self.g, "is_rec");
@@ -945,10 +1015,19 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_CTOR,
             &[ctor.u.clone(), nparams.clone(), nfields.clone()],
-            &[kh],
+            &[ctor.name.clone(), kh],
         );
         self.conclusion(Bus::CtorData, [ctor_id.clone(), nparams, nfields]);
         self.publish_family_member(ctor_id, ctor, 1, j, &root, info);
+    }
+
+    // Constructor formation and telescope checks see inductive types, before staging constructors
+    // and recursors for the generated recursor checks.
+    fn before_recursor_checks(&mut self, indices: std::ops::Range<usize>) {
+        for index in indices {
+            let premise = self.s.input(&format!("premise_{index}_rank"));
+            self.le(premise, self.n("ready"));
+        }
     }
 
     fn family_minor(&mut self, field_bound: E) {

@@ -28,7 +28,7 @@ fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {
             dag.interactions.len(),
             dag.constraints.constraint_idx.len()
         ),
-        (156, 39, 79)
+        (166, 44, 86)
     );
     let union = dag
         .interactions

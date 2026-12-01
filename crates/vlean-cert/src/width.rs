@@ -1,7 +1,7 @@
 //! Certificate intake limits, before K repacks store identifiers.
 use crate::{
     schema::{catalog, FieldType, SchemaError},
-    ArrayNode, Certificate, ExprNode, Field, LevelNode, SlotRole, Store,
+    ArrayNode, Certificate, ExprNode, Field, LevelNode, Store,
 };
 
 /// Sparse input identifiers can exceed the range of a dense circuit index.
@@ -139,7 +139,7 @@ impl Certificate {
                 id(value)?;
             }
             id(slot.ax)?;
-            if let SlotRole::Admitted { rank } = slot.role {
+            if let Some(rank) = slot.role.admission_rank() {
                 bounded(rank, INTEGER_LIMIT.into(), "admission rank out of range")?;
             }
         }

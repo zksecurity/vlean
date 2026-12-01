@@ -195,7 +195,7 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
         })
         .collect();
     for (index, premise) in schema.premises.iter().enumerate() {
-        if premise.optional_equal.is_none() {
+        if premise.optional_equal.is_none() && premise.present_if.is_none() {
             fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
         }
     }
@@ -323,10 +323,9 @@ fn judgment_boundary_rebuilt_openings() {
                 match mutation {
                     "unlisted assumption" => {
                         let empty = hash::import_fold(&[]).unwrap();
-                        rows.insert(
-                            "imports".into(),
-                            vec![crate::boundary::empty_import_row(empty); 2],
-                        );
+                        let mut imports = vec![crate::boundary::empty_import_row(empty); 2];
+                        imports[0].insert("first".into(), F::ONE);
+                        rows.insert("imports".into(), imports);
                         public.insert("imports".into(), empty.to_vec());
                     }
                     "unused occurrence" => {
@@ -622,6 +621,8 @@ fn judgment_boundary_inventory_fingerprint() {
     let circuit = KernelCircuit::new();
     let (_, mut vk) = circuit.keygen(&engine());
     let mut expected = include_str!("judgment-field-probes.txt").lines();
+    let bless = std::env::var_os("VLEAN_BLESS").is_some();
+    let mut probes = String::new();
     let mut state = 13_u64;
     let mut words = |n| -> Vec<F> {
         (0..n)
@@ -640,12 +641,15 @@ fn judgment_boundary_inventory_fingerprint() {
             && !name.starts_with("nested-selected-")
             && !name.starts_with("open-expression-")
             && !name.starts_with("judgment-")
+            && !name.starts_with("interface-")
             && !matches!(
                 name,
                 "imports"
                     | "exports"
                     | "export-leaf"
                     | "slot-store"
+                    | "public-slot-names"
+                    | vlean_cert::inductive::interfaces::CLAIM
                     | "group-admission"
                     | "group-nested-seal"
             )
@@ -693,6 +697,13 @@ fn judgment_boundary_inventory_fingerprint() {
                     .sum::<F>();
                 (key.interactions.len() as u32, sum.as_canonical_u32())
             };
+        if bless {
+            use std::fmt::Write;
+            let (neq, equations) = residuals(&dag.constraints.constraint_idx);
+            let (nmsg, messages) = packets(dag);
+            writeln!(probes, "{name} {neq} {nmsg} {equations} {messages}").unwrap();
+            continue;
+        }
         let line = expected.next().expect("missing AIR expectation");
         let mut fields = line.split_ascii_whitespace();
         assert_eq!(fields.next(), Some(name));
@@ -721,7 +732,18 @@ fn judgment_boundary_inventory_fingerprint() {
             dag.interactions.insert(i, old);
         }
     }
-    assert!(expected.next().is_none());
+    if bless {
+        std::fs::write(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/src/tests/judgment-field-probes.txt"
+            ),
+            probes,
+        )
+        .unwrap();
+    } else {
+        assert!(expected.next().is_none());
+    }
 }
 
 #[test]
@@ -825,7 +847,7 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
 }
 
 #[test]
-fn judgment_boundary_distinct_admitted_slots_can_export_equal_cores() {
+fn judgment_boundary_rejects_duplicate_declarations() {
     let (mut cert, _) = emit(PHASE, &["baseP"]);
     assert_eq!(cert.exports, [0]);
     let mut slot = cert.slots.rows[0].clone();
@@ -838,14 +860,15 @@ fn judgment_boundary_distinct_admitted_slots_can_export_equal_cores() {
     admission.rank = Some(rank);
     cert.rules.push(admission);
     cert.exports.push(1);
-    let result = check(&cert).unwrap(); // Native replay, K debugger and both public commitments.
-    assert_eq!(result.exports.len(), 2);
-    assert_eq!(result.exports[0], result.exports[1]);
-    eprintln!(
-        "{} rule rows; slots {:?}; equal cores {:?}",
-        cert.rules.len(),
-        cert.exports,
-        result.exports[0]
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(error.contains("duplicate public slot name"), "{error}");
+    let m = nested::Mutations::new();
+    let traces = m.traces(&cert);
+    assert!(m.unbalanced_buses(&traces).is_empty());
+    m.reject(
+        &traces,
+        nested::Expect::Air("public-slot-names"),
+        "equal export cores from two slots",
     );
 }
 
@@ -869,7 +892,7 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
                     let mut items = cert.imports.clone();
                     items.push(items[0].clone());
                     let mut chain =
-                        hash::header(hash::tag::IMPORTS, &[items.len() as u64]).unwrap();
+                        hash::hash_tagged(hash::tag::IMPORTS, &[items.len() as u64], &[]).unwrap();
                     let mut table = Vec::new();
                     for (i, item) in items.iter().enumerate() {
                         let core = hash::core(
@@ -883,6 +906,7 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
                             rows["imports"][i % cert.imports.len()]["slot"],
                         );
                         row.insert("remaining".into(), F::from_usize(items.len() - i));
+                        row.insert("first".into(), F::from_bool(i == 0));
                         digest(&mut row, "core", core);
                         digest(&mut row, "previous", chain);
                         chain = hash::compress(&chain, &core);

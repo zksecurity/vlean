@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, SlotRole};
 use vlean_hash as hash;
 
-use crate::ranked::Facts;
+use crate::ranked::{Fact as RankedFact, Facts};
 use crate::structural::{Fact, Structural};
 use crate::{canonical, number, require, Error, Result, Stores};
 
@@ -130,6 +130,7 @@ impl Block {
         stores: &Stores<'_>,
         structural: &Structural,
         facts: &Facts,
+        first: u64,
         rank: u64,
     ) -> Result<()> {
         let ind = stores.slots.get(self.inductive)?;
@@ -203,6 +204,16 @@ impl Block {
             let (minor, next) = pi(stores, rest)?;
             rest = next;
             let binder = ctor.recursive || ctor.field.is_some();
+            facts.recursor_check(
+                RankedFact::DirectRuleCheck([
+                    self.rec_const,
+                    ctor.entry,
+                    ctor.rhs,
+                    n,
+                    u64::from(binder),
+                ]),
+                rank,
+            )?;
             let (result, domain) = if binder {
                 let (field, body) = pi(stores, minor)?;
                 if ctor.recursive {
@@ -214,7 +225,7 @@ impl Block {
                     (result, field)
                 } else {
                     let original = ctor.field.expect("nonrecursive constructor field");
-                    facts.ctor_field(self.inductive, ctor.slot, original, rank)?;
+                    facts.ctor_field(self.inductive, ctor.slot, original, first)?;
                     structural.premise(Fact::LInst(original, shifted, field))?;
                     (body, field)
                 }

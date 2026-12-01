@@ -129,7 +129,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let rank_limit = 1 << rank_bits;
     let mut stores = Stores::new(certificate, rank_limit)?;
     let boundary = boundary::Boundary::new(certificate, &stores)?;
-    let mut hashes = digest::Digests::new(&boundary.addresses);
+    let interface_stores = vlean_cert::inductive::interfaces::Stores::new(certificate)?;
+    let groups = vlean_cert::inductive::interfaces::groups(certificate, &interface_stores)?;
+    let mut hashes = digest::Digests::new(&boundary.addresses, &groups);
     let mut structural = structural::Structural::default();
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
@@ -143,6 +145,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             catalog().validate_rule_shape(row)?;
             let schema = catalog().rule(&row.rule).expect("checked rule name");
             validate_fields(row, schema, &stores)?;
+            if row.rule == vlean_cert::inductive::interfaces::CLAIM {
+                return Ok(());
+            }
             if row.rule == "admission-span" {
                 let first = number(&row.fields, "first");
                 let last = number(&row.fields, "last");
@@ -180,6 +185,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         blocks.push((rank, index, row));
                     }
                     "adm-nested-block" => facts.mark_completion(row, rank)?,
+
                     "nested-spec-member" | "nested-spec-root" | "nested-map-seal" => {
                         let n = |key| number(&row.fields, key);
                         let seeds: &mut ranked::Seeds = nested.entry(n("block")).or_default();
@@ -237,8 +243,10 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     // member recursors, and then the completed block.
     ranked.sort_unstable_by_key(|&(rank, index, row)| {
         let phase = match row.rule.as_str() {
-            "adm-family" => 1,
-            "adm-family-block" => 2,
+            "recursor-direct-rule" => 1,
+            "family-ctor" | "adm-direct" | "adm-direct-prop" => 2,
+            "adm-family" => 3,
+            "adm-family-block" => 4,
             _ => 0,
         };
         (rank, phase, index)
@@ -250,7 +258,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .map_err(|error| rule_error(index, row, error))?;
     }
     facts.finish_links()?;
-    boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)
+    let checked = boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)?;
+    hashes.check_interfaces(&interface_stores, &stores)?;
+    Ok(checked)
 }
 
 fn rule_error(index: usize, row: &RuleInstance, error: Error) -> Error {

@@ -843,7 +843,16 @@ fn an_unselected_member_counts_nothing() {
 /// Groups whose members serve standalone rules outside inductive admission (reduction, typing,
 /// equality), and so may be active in a batch that admits no inductive (DESIGN.md section 8.13,
 /// "Which rules are grouped"). They must stay narrow.
-const HOT_PATH_GROUPS: &[&str] = &["group-nat-add", "group-reduction-helpers"];
+/// The level groups serve universe instantiation, sort comparison and `Pi` types.
+const HOT_PATH_GROUPS: &[&str] = &[
+    "group-nat-add",
+    "group-reduction-helpers",
+    "group-nat-safe",
+    "group-level-combine",
+    "group-level-normal",
+    "group-shape",
+    "group-normal",
+];
 
 /// A bus that a standalone AIR looks up and that only group members provide activates that group
 /// in every batch using the standalone AIR. Every such bus must be provided by a narrow hot-path
@@ -877,7 +886,11 @@ fn standalone_consumers_activate_only_hot_path_groups() {
             continue; // the range table and Poseidon2 are not specs
         };
         if sources.iter().any(|p| !owner.contains_key(p))
-            || users.iter().all(|u| owner.contains_key(u))
+            || users.iter().all(|u| {
+                owner.contains_key(u)
+                    || u.starts_with("interface-")
+                    || *u == vlean_cert::inductive::interfaces::CLAIM
+            })
         {
             continue;
         }
@@ -1075,7 +1088,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(38, 24), (70, 43), (32, 22), (43, 25), (66, 40), (89, 59)]
+        [(38, 24), (70, 43), (32, 22), (49, 28), (66, 40), (93, 63)]
     );
     for (n, i, interactions, constraints) in [
         ("literal-hash", 6, 129, 216),
@@ -1094,8 +1107,8 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         );
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
-    assert_eq!(key.constraints.constraint_idx.len(), 139);
-    assert_eq!(key.interactions.len(), 213);
+    assert_eq!(key.constraints.constraint_idx.len(), 144);
+    assert_eq!(key.interactions.len(), 220);
 }
 
 mod quotient_string;

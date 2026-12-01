@@ -47,9 +47,10 @@ impl Replay<'_, '_> {
                 group(
                     0,
                     0,
-                    hash::header(
+                    hash::hash_tagged(
                         hash::tag::ADDR_BLOCK,
                         &[self.stores.level_arrays.get(levels)?.len, np, len(block)?],
+                        &[],
                     )?,
                 ),
                 Vec::new(),

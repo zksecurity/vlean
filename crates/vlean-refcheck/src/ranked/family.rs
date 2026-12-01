@@ -15,7 +15,7 @@ impl Replay<'_, '_> {
         self.family_entry("block", "entry", id)?;
         require(
             ind.kind == SlotKind::Inductive
-                && ind.role == (SlotRole::Admitted { rank: last })
+                && ind.role.admission_rank() == Some(last)
                 && self.facts.spans.contains(&(block, self.rank, last))
                 && self
                     .facts
@@ -106,10 +106,14 @@ impl Replay<'_, '_> {
         ))
     }
 
-    pub(super) fn family_block(&self) -> Result<(Vec<Id>, Vec<Id>)> {
+    pub(super) fn family_block(&self) -> Result<(Vec<Id>, Vec<Id>, bool)> {
         use StructuralFact::*;
         let n = |key| self.n(key);
         let (owner, first, last) = (n("block"), n("first"), self.rank);
+        require(
+            first <= n("ready") && n("ready") < last,
+            "invalid recursor staging interval",
+        )?;
         require(
             self.facts.spans.contains(&(owner, first, last)),
             "missing family admission interval",
@@ -137,6 +141,7 @@ impl Replay<'_, '_> {
         let mut generated = Vec::new();
         let mut total = 0;
         let mut erasable = true;
+        let mut visibility = None;
         for i in 0..count {
             let member = self
                 .facts
@@ -147,6 +152,11 @@ impl Replay<'_, '_> {
             require(
                 field("offset") == total,
                 "minor order differs from constructor order",
+            )?;
+            let private = self.stores.slots.get(field("c"))?.role.is_private();
+            require(
+                visibility.get_or_insert(private) == &private,
+                "inductive family mixes private and public members",
             )?;
             own_types.insert(field("c"));
             roots.push(self.stores.slots.get(field("c"))?.ty);
@@ -192,7 +202,7 @@ impl Replay<'_, '_> {
         require(n("large") == u64::from(large), "incorrect elimination mode")?;
 
         let external = self.block_external_axioms(roots, &own_types)?;
-        Ok((external, generated))
+        Ok((external, generated, visibility.expect("nonempty family")))
     }
 
     pub(in crate::ranked) fn block_external_axioms(
@@ -244,6 +254,10 @@ impl Replay<'_, '_> {
         let n = |key| self.n(key);
         let (id, rec_id) = (n("c"), n("r"));
         let (ind, rec) = (self.stores.slots.get(id)?, self.stores.slots.get(rec_id)?);
+        require(
+            ind.role.is_private() == rec.role.is_private(),
+            "recursor and inductive type have different visibility",
+        )?;
         let (block, first, last) = (n("block"), n("first"), self.rank);
         let group = self.facts.family_seal(block, last)?;
         for key in [
@@ -256,6 +270,7 @@ impl Replay<'_, '_> {
             "l",
             "large",
             "first",
+            "ready",
             "ax",
         ] {
             require(
@@ -314,10 +329,7 @@ impl Replay<'_, '_> {
                 level: result_level,
             },
         )?;
-        if l != result_level {
-            self.premise(0, Fact::Leq(result_level, 0, l, 0))?;
-            self.premise(1, Fact::Leq(l, 0, result_level, 0))?;
-        }
+        self.equivalent(result_level, l, n("n"))?;
         let shared = n("shared_params");
         let shared_matches = if n("i") == 0 {
             self.stores.expression_arrays.get(shared)?.node == ArrayNode::Nil
@@ -326,7 +338,7 @@ impl Replay<'_, '_> {
         };
         require(shared_matches, "wrong shared parameters for member type")?;
         self.premise(
-            2,
+            0,
             Fact::OpenTele(
                 n("t_shifted"),
                 block,
@@ -337,7 +349,8 @@ impl Replay<'_, '_> {
                 n("terminal"),
             ),
         )?;
-        self.optional_red(3, n("terminal"), n("result_sort"))?;
+        self.optional_red(1, n("terminal"), n("result_sort"))?;
+        self.before_recursor_checks(0..2)?;
 
         let arrays = &self.stores.expression_arrays;
         let count = arrays.get(n("ctors"))?.len;
@@ -369,13 +382,14 @@ impl Replay<'_, '_> {
         )?;
         need(LevelParams(n("rec_levels"), 0))?;
         self.family_rec_shape(rec.ty)?;
+        self.check_recursor_type(rec.ty, 2)?;
         Ok([id, rec_id])
     }
 
     fn family_member(&self, member: &vlean_cert::Slot) -> Result<()> {
         let expected = self.stores.axioms.get(self.n("ax"))?;
         require(
-            member.role == (SlotRole::Admitted { rank: self.rank })
+            member.role.admission_rank() == Some(self.rank)
                 && member.value.is_none()
                 && self.stores.axioms.get(member.ax)?.digest == expected.digest,
             "invalid family member rank, value or axiom set",
@@ -468,6 +482,7 @@ impl Replay<'_, '_> {
             "ind_const",
             "motive",
             "rec_applied",
+            "rec_const",
             "prefix",
             "shifted",
             "l",
@@ -476,6 +491,7 @@ impl Replay<'_, '_> {
             "offset",
             "large",
             "ax",
+            "ready",
         ] {
             require(
                 n(key) == number(&header.fields, key),
@@ -506,6 +522,13 @@ impl Replay<'_, '_> {
             self.stores.slots.get(slot)?,
             self.stores.slots.get(n("r"))?,
         );
+        require(
+            ind.role.is_private() == ctor.role.is_private(),
+            "constructor and inductive type have different visibility",
+        )?;
+        if !ind.role.is_private() {
+            self.stores.public_expression(n("rhs"))?;
+        }
         require(
             ctor.kind == SlotKind::Constructor
                 && ctor.u == ind.u
@@ -560,6 +583,18 @@ impl Replay<'_, '_> {
             ),
         )?;
         self.family_minor()?;
+        self.before_recursor_checks(0..5)?;
+        self.facts.recursor_check(
+            Fact::RecursorRuleCheck([
+                n("rec_const"),
+                n("prefix"),
+                n("result_indices"),
+                n("constructor"),
+                n("rhs_binders"),
+                n("rhs"),
+            ]),
+            self.rank,
+        )?;
         Ok((
             block,
             i,

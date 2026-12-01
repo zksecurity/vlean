@@ -23,12 +23,14 @@ def permutation(s):
         s = external([pow(x+c,7,P) for x,c in zip(s,FINAL[16*r:16*r+16])])
     return s
 
-def compress(a,b): return permutation(list(a)+list(b))[:8]
+def compress(a,b):
+    raw=permutation(list(a)+list(b))
+    return [(x+y)%P for x,y in zip(raw,a)]
 def obj(tag,small=(),payload=()):
     assert len(small)<=7 and all(0<=x<2**30 for x in small)
     h=[tag]+list(map(int,small))+[0]*(7-len(small))
-    state=h
-    for block in payload or [[0]*8]:
+    state=compress([0]*8,h)
+    for block in payload:
         state=compress(state,block)
     return state
 def digits(n):
@@ -61,7 +63,8 @@ def expr(e,block=None,relative=False,opened=False):
     if k=='const': return obj(18,payload=[ref(v[0]),levels(v[1])])
     if k=='member':
         role,i,j,ls=v
-        if relative and role==0: return obj(26,[i],[levels(ls)])
+        if relative is True and role==0: return obj(26,[i],[levels(ls)])
+        if relative=='interface': return obj(18,payload=[obj(60,[role,i,j]),levels(ls)])
         assert block is not None
         return obj(18,payload=[obj(54,[role,i,j],[block]),levels(ls)])
     if k in ('app','lam','pi','let'): return obj({'app':19,'lam':20,'pi':21,'let':22}[k],payload=[sub(x) for x in v])
@@ -73,7 +76,7 @@ def name(parts):
     d=obj(32)
     for x in parts: d=packed(33,list(map(ord,x)),[d]) if isinstance(x,str) else packed(34,digits(x['num']),[d])
     return d
-def node(left,right): return compress(compress([83]+[0]*7,left),right)
+def node(left,right): return obj(83,payload=[left,right])
 def tree(xs,export):
     if not xs:return obj(86 if export else 84)
     if len(xs)==1:return xs[0]
@@ -98,7 +101,7 @@ def compute(c):
     elif k in ('axiom','theorem','def','opaque'):
         a,b={'axiom':(48,64),'theorem':(50,66),'def':(49,65),'opaque':(51,67)}[k]
         t=expr(c['type']); v=[expr(c['value'])] if k in ('def','opaque') else []
-        return {'address':obj(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],[t]+(v if k=='def' else []))}
+        return {'address':obj(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],([name(c['lean_name'])] if k=='opaque' else [])+[t]+(v if k=='def' else []))}
     elif k in ('block','nested_block'):
         out={}; specs=[]
         for i,t in enumerate(c['types']):
@@ -107,23 +110,37 @@ def compute(c):
                 ds.append(name(ct['lean_name']))
                 ds.append(expr(ct['type'],relative=True));out[f'rel.ctor.{i}.{j}.type']=ds[-1]
             specs.append(obj(53,[len(t['ctors'])],ds))
-        b=obj(52,[c['u'],c['numParams'],len(specs)],specs);out['block']=b
-        for i,t in enumerate(c['types']):
-            ex=lambda e:expr(e,b)
-            out[f'ind.{i}.address']=obj(54,[0,i,0],[b])
-            out[f'ind.{i}.info']=obj(68,[c['u'],c['numParams'],t['numIndices'],len(t['ctors']),t['isRec']],[ex(t['type'])])
-            for j,ct in enumerate(t['ctors']):
-                out[f'ctor.{i}.{j}.address']=obj(54,[1,i,j],[b])
-                out[f'ctor.{i}.{j}.info']=obj(69,[c['u'],c['numParams'],ct['numFields']],[ex(ct['type'])])
-        # A nested block's auxiliary recursors continue the recursor index after the original
-        # types; a rule names a constructor of the block by position or an external one by REF.
-        recs=[t['rec'] for t in c['types']]+c.get('auxiliary',[])
-        ex=lambda e:expr(e,b)
-        ctor=lambda x:ref(x) if isinstance(x,dict) else obj(54,[1]+x,[b])
-        for i,r in enumerate(recs):
-            rules=[obj(71,[rr['nfields']],[ctor(rr['ctor']),ex(rr['rhs'])]) for rr in r['rules']]
-            out[f'rec.{i}.address']=obj(54,[2,i,0],[b])
-            out[f'rec.{i}.info']=obj(70,[r['u'],c['numParams'],r['numIndices'],r['numMotives'],r['numMinors'],r['k'],len(rules)],[ex(r['type'])]+rules)
+        structural = obj(52, [c['u'], c['numParams'], len(specs)], specs)
+        params = c['numParams']
+        def members(block):
+            mode = 'interface' if block is None else False
+            term = lambda e: expr(e, block, relative=mode)
+            ctor = lambda x: (ref(x) if isinstance(x, dict) else
+                              obj(60, [1]+x) if block is None else obj(54, [1]+x, [block]))
+            constructors = []
+            for i, t in enumerate(c['types']):
+                yield [0,i,0], f'ind.{i}', obj(68, [
+                    c['u'], params, t['numIndices'], len(t['ctors']), t['isRec']
+                ], [name(t['lean_name']),term(t['type'])])
+                for j, ct in enumerate(t['ctors']):
+                    constructors.append(([1,i,j], f'ctor.{i}.{j}', obj(69, [
+                        c['u'], params, ct['numFields']
+                    ], [name(ct['lean_name']),term(ct['type'])])))
+            yield from constructors
+            # Auxiliary recursors follow the original recursors, ordered by their suffix.
+            recs = [t['rec'] for t in c['types']] + c.get('auxiliary', [])
+            for i, r in enumerate(recs):
+                rules = [obj(71, [rr['nfields']], [ctor(rr['ctor']), term(rr['rhs'])])
+                         for rr in r['rules']]
+                yield [2,i,0], f'rec.{i}', obj(70, [
+                    r['u'], params, r['numIndices'], r['numMotives'], r['numMinors'], r['k'], len(rules)
+                ], [name(r['lean_name']),term(r['type'])]+rules)
+        interfaces = [obj(59, coord, [info]) for coord, _, info in members(None)]
+        b = obj(58, payload=[structural, obj(61, [len(interfaces)], interfaces)])
+        out['block'] = b
+        for coord, key, info in members(b):
+            out[f'{key}.address'] = obj(54, coord, [b])
+            out[f'{key}.info'] = info
         return out
     elif k=='quot':
         p=obj(55,payload=[ref(c['eq'])]);out={'package':p}

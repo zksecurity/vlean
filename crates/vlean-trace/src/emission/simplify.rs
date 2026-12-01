@@ -1,9 +1,10 @@
-//! Simplifying universe instantiation (`docs/rules.md` section 3.10).
+//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10).
 //!
-//! Lean's `instantiate_lparams` rebuilds a `max` or `imax` node whose children changed with
-//! `mk_max` or `mk_imax`, which simplify. The recorder re-runs the port's own decisions
-//! (`Levels::max_case`, `Levels::imax_case`) and records the branch the port takes, so the
-//! certified result is the port's result; every emission checks this and fails otherwise.
+//! Lean's `instantiate_lparams` rebuilds every `max` or `imax` node that mentions a parameter
+//! with `mk_max` or `mk_imax` when the arguments are fresh objects. The recorder re-runs the
+//! port's own decisions (`Levels::max_case`, `Levels::imax_case`) and records the branch the
+//! port takes, with the evidence that no earlier branch applies, so the certified result is the
+//! port's result; every emission checks this and fails otherwise.
 use super::*;
 use crate::level::{IMaxCase, MaxCase};
 
@@ -171,20 +172,12 @@ impl Recording {
                         ("a_prime", ap as u64),
                         ("b_prime", bp as u64),
                     ]);
-                    // The kernel's `update_max` keeps a node whose children are unchanged; the
-                    // plain combination case then names that same node.
-                    let unchanged = ap == a && bp == b;
-                    let out = match (max, unchanged) {
-                        (true, true) => self.lmaxs_plain(tc, a, b)?,
-                        (false, true) => self.limaxs_plain(tc, a, b)?,
-                        (true, false) => self.lmaxs(tc, ap, bp)?,
-                        (false, false) => self.limaxs(tc, ap, bp)?,
+                    // With fresh argument objects `update_max` rebuilds the node.
+                    let out = if max {
+                        self.lmaxs(tc, ap, bp)?
+                    } else {
+                        self.limaxs(tc, ap, bp)?
                     };
-                    if unchanged && out != l {
-                        return Err(KernelError::operational(
-                            "unchanged level node is not hash-consed".into(),
-                        ));
-                    }
                     (if max { "linstls-max" } else { "linstls-imax" }, out)
                 }
                 LevelNode::Zero => unreachable!("zero has no parameters"),
@@ -240,7 +233,7 @@ impl Recording {
     }
 
     /// `LOffset(l) = (base, k)`: `l` is `succ^k base` and `base` is not a successor.
-    fn loffset(&mut self, tc: &TypeChecker<'_>, l: L) -> R<(L, u64)> {
+    pub(super) fn loffset(&mut self, tc: &TypeChecker<'_>, l: L) -> R<(L, u64)> {
         let key = self.key("loffset", &[], vec![l as u64]);
         if let Some(&packed) = self.memo.get(&key) {
             return Ok(((packed >> 32) as L, packed & u64::from(u32::MAX)));
@@ -273,7 +266,7 @@ impl Recording {
     }
 
     /// `LMaxS(a, b) = out` by the branch of `mk_max` that the port takes.
-    fn lmaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
+    pub(super) fn lmaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
         let case = tc.env.store.levels.max_case(a, b);
         let out = tc.env.store.levels.max(a, b);
         let key = self.key("lmaxs", &[], vec![a as u64, b as u64, out as u64]);
@@ -308,7 +301,33 @@ impl Recording {
                 };
                 (name, vec![("x", x as u64), ("y", y as u64)])
             }
-            MaxCase::Plain => ("lmax-plain", vec![("out", out as u64)]),
+            MaxCase::Plain => {
+                let (base_a, ka) = self.loffset(tc, a)?;
+                let (base_b, kb) = self.loffset(tc, b)?;
+                let mut fs = vec![
+                    ("out", out as u64),
+                    ("base_a", base_a as u64),
+                    ("base_b", base_b as u64),
+                    ("ka", ka),
+                    ("kb", kb),
+                    ("d_base", self.distinct_bit(tc, base_a, base_b)?),
+                ];
+                // Neither argument is a child of the other when that one is a maximum.
+                for (outer, inner, names) in [(b, a, ["d_bl", "d_br"]), (a, b, ["d_al", "d_ar"])] {
+                    let children = match tc.env.store.levels.node(outer) {
+                        LevelNode::Max(x, y) => Some([x, y]),
+                        _ => None,
+                    };
+                    for (k, name) in names.into_iter().enumerate() {
+                        let bit = match children {
+                            Some(children) => self.distinct_bit(tc, inner, children[k])?,
+                            None => 0,
+                        };
+                        fs.push((name, bit));
+                    }
+                }
+                ("lmax-plain", fs)
+            }
         };
         fs.push(("a", a as u64));
         if case != MaxCase::Same {
@@ -319,23 +338,8 @@ impl Recording {
         Ok(out)
     }
 
-    /// The plain case `LMaxS(a, b) = max a b`, used where the kernel keeps an unchanged node.
-    fn lmaxs_plain(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
-        let out = tc.env.store.levels.mk(LevelNode::Max(a, b));
-        let key = self.key("lmaxs", &[], vec![a as u64, b as u64, out as u64]);
-        if !self.memo.contains_key(&key) {
-            self.provide_structural(
-                tc,
-                "lmax-plain",
-                &[("a", a as u64), ("b", b as u64), ("out", out as u64)],
-            )?;
-            self.memo_insert(key, 0);
-        }
-        Ok(out)
-    }
-
     /// `LIMaxS(a, b) = out` by the branch of `mk_imax` that the port takes.
-    fn limaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
+    pub(super) fn limaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
         let case = tc.env.store.levels.imax_case(a, b);
         let out = tc.env.store.levels.imax(a, b);
         let key = self.key("limaxs", &[], vec![a as u64, b as u64, out as u64]);
@@ -367,27 +371,13 @@ impl Recording {
             }
             IMaxCase::Same => "limax-same",
             IMaxCase::Plain => {
-                fs.extend([("b", b as u64), ("out", out as u64)]);
+                let d = self.distinct_bit(tc, a, b)?;
+                fs.extend([("b", b as u64), ("out", out as u64), ("d", d)]);
                 "limax-plain"
             }
         };
         self.provide_structural(tc, name, &fs)?;
         self.memo_insert(key, 0);
-        Ok(out)
-    }
-
-    /// The plain case `LIMaxS(a, b) = imax a b`, used where the kernel keeps an unchanged node.
-    fn limaxs_plain(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
-        let out = tc.env.store.levels.mk(LevelNode::IMax(a, b));
-        let key = self.key("limaxs", &[], vec![a as u64, b as u64, out as u64]);
-        if !self.memo.contains_key(&key) {
-            self.provide_structural(
-                tc,
-                "limax-plain",
-                &[("a", a as u64), ("b", b as u64), ("out", out as u64)],
-            )?;
-            self.memo_insert(key, 0);
-        }
         Ok(out)
     }
 }

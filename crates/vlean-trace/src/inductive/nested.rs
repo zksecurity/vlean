@@ -403,7 +403,10 @@ fn expand_and_check(
     for member in types.iter().chain(ctors).chain(recs) {
         env.consts.remove(&member.name);
     }
-    result
+    match result {
+        Err(_) if lenient::skip(Check::RestoredMembers) => Ok(true),
+        result => result,
+    }
 }
 
 impl Expansion<'_> {

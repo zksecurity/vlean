@@ -6,7 +6,6 @@
 use std::{borrow::BorrowMut, collections::HashMap};
 
 use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
-use openvm_stark_sdk::config::baby_bear_poseidon2::poseidon2_compress_with_capacity;
 use p3_field::{Field, PrimeCharacteristicRing};
 use p3_matrix::dense::RowMajorMatrix;
 
@@ -544,7 +543,7 @@ fn export_core(f: &RedFact) -> [F; DIGEST] {
 }
 
 pub fn compress(left: [F; DIGEST], right: [F; DIGEST]) -> [F; DIGEST] {
-    poseidon2_compress_with_capacity(left, right).0
+    vlean_hash::compress(&left, &right)
 }
 
 pub fn chain_digest(cores: impl IntoIterator<Item = [F; DIGEST]>) -> [F; DIGEST] {

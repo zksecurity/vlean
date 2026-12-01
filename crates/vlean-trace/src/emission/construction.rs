@@ -126,4 +126,72 @@ impl Recording {
             Ok(current)
         })
     }
+
+    pub(super) fn binder_tail(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        term: E,
+        count: usize,
+        pi: bool,
+    ) -> R<E> {
+        let mut frames = Vec::new();
+        let mut current = term;
+        for n in (1..=count).rev() {
+            let body = match tc.env.store.node(current) {
+                ExprNode::Pi(_, b) if pi => b,
+                ExprNode::Lam(_, b) if !pi => b,
+                _ => return Recording::unsupported("missing syntactic binder"),
+            };
+            frames.push((current, body, n as u64));
+            current = body;
+        }
+        let (nil, step) = if pi {
+            ("pi-tail-nil", "pi-tail-step")
+        } else {
+            ("lam-tail-nil", "lam-tail-step")
+        };
+        self.provide_structural(tc, nil, &[("t", current as u64)])?;
+        for (cursor, body, n) in frames.into_iter().rev() {
+            self.provide_structural(
+                tc,
+                step,
+                &[
+                    ("t", cursor as u64),
+                    ("body", body as u64),
+                    ("tail", current as u64),
+                    ("n", n),
+                ],
+            )?;
+        }
+        Ok(current)
+    }
+
+    pub(super) fn reverse(&mut self, tc: &TypeChecker<'_>, xs: &[E]) -> R<Vec<E>> {
+        let mut reversed = Vec::new();
+        let mut p = 0;
+        let mut prev = 0;
+        self.provide_structural(tc, "reverse-nil", &[("xs", 0)])?;
+        for &x in xs {
+            let args = self.expression_array(&[x]);
+            let out = self.concat_with(Some(tc), &[x], &reversed)?;
+            let xs = self.expression_snoc(p, x);
+            self.provide_structural(
+                tc,
+                "reverse-snoc",
+                &[
+                    ("xs", xs),
+                    ("p", p),
+                    ("x", x as u64),
+                    ("prev", prev),
+                    ("out", out),
+                    ("args", args),
+                    ("nil", 0),
+                ],
+            )?;
+            reversed.insert(0, x);
+            p = xs;
+            prev = out;
+        }
+        Ok(reversed)
+    }
 }

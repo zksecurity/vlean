@@ -19,6 +19,11 @@ struct PublishedRule {
     checked: u64,
 }
 
+struct Checks {
+    constructors: HashMap<N, (E, u64)>,
+    recursor_terms: HashMap<E, (E, u64)>,
+}
+
 struct Names {
     aliases: Vec<E>,
     public: Vec<E>,
@@ -271,6 +276,17 @@ impl Nested<'_, '_> {
         for c in types.iter().chain(ctors) {
             self.clear(c.ty, hidden)?;
         }
+        let member_stages = self.r.stage_members(
+            &mut self.tc,
+            block,
+            first,
+            &[
+                (ctors, SlotKind::Constructor),
+                (&self.copy.public_recs, SlotKind::Recursor),
+            ],
+            false,
+        )?;
+        let mut floor = self.r.last_admission_rank();
         let mut recipes = self.emit("nested-template-nil", &[("templates", 0)], &[], &[], 0)?;
         let mut prefix = 0;
         for &recipe in &self.templates.clone() {
@@ -291,11 +307,28 @@ impl Nested<'_, '_> {
             )?;
             prefix = array;
         }
+        let mut checks = Checks {
+            constructors: HashMap::new(),
+            recursor_terms: HashMap::new(),
+        };
+        for member in ctors {
+            self.r.set_scope(member.lparams.clone());
+            let check = self.r.infer(&mut self.tc, member.ty, false)?;
+            floor = floor.max(check.1);
+            checks.constructors.insert(member.name, check);
+        }
         self.r.set_scope(rec_scope);
-        let floor = publications
-            .iter()
-            .flat_map(|p| std::iter::once(p.checked).chain(p.rules.iter().map(|r| r.checked)))
-            .fold(first, u64::max);
+        for p in &publications {
+            floor = floor.max(p.checked);
+            for term in std::iter::once(p.ty).chain(p.rules.iter().map(|rule| rule.rhs)) {
+                let check = self.r.infer(&mut self.tc, term, false)?;
+                floor = floor.max(check.1);
+                checks.recursor_terms.insert(term, check);
+            }
+            for rule in &p.rules {
+                floor = floor.max(rule.checked);
+            }
+        }
         let last = self.emit(
             "adm-nested-block",
             &[("first", first), ("ax", types[0].name as u64)],
@@ -303,21 +336,13 @@ impl Nested<'_, '_> {
             &[(0, mapped), (1, root_rank), (2, recipes)],
             floor,
         )?;
-        self.publish(types, &publications, first, root, last)?;
-        for stage in stages {
-            self.r.rules[stage]
-                .instance
-                .fields
-                .insert("last".into(), Field::Integer(last));
-        }
-        self.r.provide_structural(
+        self.publish(types, &publications, checks, first, root, last)?;
+        self.r.seal_stages(
             &self.tc,
-            "admission-span",
-            &[
-                ("owner", self.value("block")),
-                ("first", first),
-                ("last", last),
-            ],
+            block,
+            first,
+            last,
+            stages.into_iter().chain(member_stages),
         )?;
         for (group, kind) in [
             (types, SlotKind::Inductive),
@@ -326,7 +351,7 @@ impl Nested<'_, '_> {
         ] {
             for c in group {
                 self.r
-                    .publish_admission(c, kind.clone(), None, c.name as u64, last);
+                    .publish_admission(c, kind.clone(), None, c.name as u64, last, false);
                 self.tc.env.add(c.clone());
             }
         }
@@ -340,6 +365,7 @@ impl Nested<'_, '_> {
         &mut self,
         types: &[ConstInfo],
         publications: &[Publication],
+        checks: Checks,
         first: u64,
         root: vlean_cert::Digest,
         last: u64,
@@ -347,13 +373,14 @@ impl Nested<'_, '_> {
         let scope = self.copy.public_recs[0].lparams.clone();
         let mut offset = 0u64;
         let mut total = 0u64;
-        let mut spec = hash::header(
+        let mut spec = hash::hash_tagged(
             hash::tag::ADDR_BLOCK,
             &[
                 self.outer_scope.len() as u64,
                 self.np as u64,
                 types.len() as u64,
             ],
+            &[],
         )?;
         for p in publications {
             let original = p.i < types.len();
@@ -376,7 +403,7 @@ impl Nested<'_, '_> {
                     0,
                     p.rules.len() as u64,
                 ],
-                &[ty],
+                &[self.boundary.digest_name(p.rec)?, ty],
             )?;
             for (j, rule) in p.rules.iter().enumerate() {
                 let digest = hash::rec_rule(&hash::RecRule {
@@ -397,8 +424,13 @@ impl Nested<'_, '_> {
                     ("nfields", rule.nfields),
                     ("rhs", rule.rhs as u64),
                 ];
+                let (ty, checked) = checks.recursor_terms[&rule.rhs];
+                fields.push(("S", ty as u64));
+                let mut premises = vec![(0, rule.checked), (1, checked)];
                 if original {
-                    fields.push(("entry", rule.entry as u64));
+                    let (ty, checked) = checks.constructors[&rule.ctor];
+                    fields.extend([("entry", rule.entry as u64), ("ctor_S", ty as u64)]);
+                    premises.push((2, checked));
                 }
                 self.emit(
                     if original {
@@ -408,7 +440,7 @@ impl Nested<'_, '_> {
                     },
                     &fields,
                     &[("root", root), ("previous", hash::to_u32s(&chain))],
-                    &[(0, rule.checked)],
+                    &premises,
                     last - 1,
                 )?;
                 chain = hash::compress(&chain, &digest);
@@ -423,6 +455,8 @@ impl Nested<'_, '_> {
                 premises.push((1, rank));
                 spec = hash::compress(&spec, &hash::from_u32s(ctor_spec));
             }
+            let (ty, checked) = checks.recursor_terms[&p.ty];
+            premises.push((if original { 2 } else { 1 }, checked));
             self.emit(
                 if original {
                     "nested-publish-type"
@@ -440,6 +474,7 @@ impl Nested<'_, '_> {
                     ("r", p.rec as u64),
                     ("ni", p.ni),
                     ("nctors", nctors),
+                    ("S", ty as u64),
                 ],
                 &digests,
                 &premises,
@@ -609,6 +644,9 @@ impl Nested<'_, '_> {
         let Some((leading, rest)) = inputs.split_at_checked(params.len()) else {
             return Recording::unsupported("auxiliary application is missing parameters");
         };
+        if leading != params {
+            return Recording::unsupported("auxiliary application changed its parameters");
+        }
         self.r.concat_with(Some(&self.tc), leading, rest)?;
         let (array, entry, recipes, recipe) = if ctor {
             (
@@ -637,8 +675,10 @@ impl Nested<'_, '_> {
             &self.outer_scope,
             &self.outer_levels,
         )?;
-        let tail = self.binder_tail(instance, params.len(), false)?;
-        let reverse = self.reverse(params)?;
+        let tail = self
+            .r
+            .binder_tail(&self.tc, instance, params.len(), false)?;
+        let reverse = self.r.reverse(&self.tc, params)?;
         let app = self.r.instantiate(&mut self.tc, tail, &reverse, 0)?;
         fields.extend([
             ("i", i as u64),

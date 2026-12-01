@@ -31,17 +31,8 @@ fn build() -> Package {
     let sort_u = expr_sort(&u);
     let prop = expr_sort(&level_zero());
 
-    let eq_name = name_str(&name_anon(), "Eq").unwrap();
     let eq_ty = pi(sort_u, pi(b(0), pi(b(1), prop)));
-    let eq_self = expr_self(0, &us).unwrap();
-    let refl_ty = pi(sort_u, pi(b(0), app(app(app(eq_self, b(1)), b(0)), b(0))));
-    let spec = IndSpec {
-        name: eq_name,
-        ty: eq_ty,
-        ctors: vec![(name_str(&eq_name, "refl").unwrap(), refl_ty)],
-    };
-    let block = block_address(1, 2, &[spec]).unwrap();
-    let eq = member_address(&block, role::INDUCTIVE, 0, 0).unwrap();
+    let eq = reserved::pinned_address("Eq");
     let package = quot_package(&eq);
     let address = |i| hash_tagged(tag::ADDR_QUOT, &[i], &[package]).unwrap();
 

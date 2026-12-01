@@ -35,7 +35,8 @@ impl Replay<'_, '_> {
                 exact == 0 || proj == value,
                 "eta expansion must use the exact projection",
             )?;
-            self.optional_eq(1, proj, value)?;
+            // `EtaFields` carries no mode: the comparison holds in eager mode as well.
+            self.optional_eq(1, proj, value, 1)?;
         }
         Ok(Fact::EtaFields(ind, a, fields, exact))
     }
@@ -59,12 +60,12 @@ impl Replay<'_, '_> {
         Ok(levels)
     }
 
-    pub(super) fn structure_equality(&self, a: Id, b: Id) -> Result<()> {
+    pub(super) fn structure_equality(&self, a: Id, b: Id, strict: u64) -> Result<()> {
         let n = |name| self.n(name);
         self.structure_constructor(b, 3)?;
         self.premise(0, Fact::Infer(a, n("A")))?;
         self.premise(1, Fact::Infer(b, n("B")))?;
-        self.optional_eq(2, n("A"), n("B"))?;
+        self.optional_eq(2, n("A"), n("B"), strict)?;
         self.premise(5, Fact::EtaFields(n("c"), a, n("fields"), 0))
     }
 

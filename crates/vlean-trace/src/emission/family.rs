@@ -1,4 +1,5 @@
 use super::inductive::OpenTelescope;
+use super::recursor::Computation;
 use super::*;
 use crate::{
     env::{ConstInfo, ConstKind, Env},
@@ -41,6 +42,8 @@ struct FamilyContext<'a> {
 
 struct PreparedConstructor {
     fields: Vec<E>,
+    indices: Vec<E>,
+    major: E,
     domains: Vec<E>,
     hypotheses: Vec<Recursion>,
     min_depth: u64,
@@ -91,6 +94,7 @@ impl Recording {
         ctors: &[ConstInfo],
         recs: &[ConstInfo],
         opts: Options,
+        private: bool,
     ) -> R<()> {
         self.validate_retained_arena(env)?;
         if types
@@ -177,15 +181,16 @@ impl Recording {
                     &mut serial,
                 )?;
                 let common = *result_level.get_or_insert(level);
-                if level != common {
-                    for (i, (lhs, rhs)) in
-                        [(level, common), (common, level)].into_iter().enumerate()
-                    {
-                        let q = r.level_leq(&mut tc, lhs, 0, rhs, 0)?;
-                        recursor.premises.push((i, q));
-                        rank_floor = rank_floor.max(q);
-                    }
-                }
+                // `check_inductive_types`: the same universe up to `is_equivalent`.
+                let normal = if level != common
+                    && crate::lenient::skip(crate::lenient::Check::ForgeLevelLeq)
+                {
+                    r.attempt(|r| r.level_eq(&mut tc, level, common))
+                        .unwrap_or(level)
+                } else {
+                    r.level_eq(&mut tc, level, common)?
+                };
+                recursor.row.push(("n", normal as u64));
                 for &(_, rank) in &recursor.premises {
                     rank_floor = rank_floor.max(rank);
                 }
@@ -270,6 +275,7 @@ impl Recording {
             ];
             let mut offset = 0;
             let mut admissions = Vec::with_capacity(ctors.len() + sources.len());
+            let mut computations = Vec::with_capacity(ctors.len());
             for (i, (((source, context), mut shape), constructors)) in sources
                 .iter()
                 .zip(&contexts)
@@ -309,6 +315,15 @@ impl Recording {
                             "constructed computation rule differs from the export",
                         );
                     }
+                    let mut binders = prefix.clone();
+                    binders.extend(&ctor.fields);
+                    computations.push((
+                        shape.rec_const,
+                        ctor.indices.clone(),
+                        ctor.major,
+                        binders,
+                        rhs,
+                    ));
                     rhses.push(rhs);
                 }
                 let ctors_id = r.expression_array(&entries);
@@ -330,6 +345,7 @@ impl Recording {
                         }),
                     );
                     ctor.row.extend(member_fields);
+                    ctor.row.push(("rec_const", shape.rec_const as u64));
                     admissions.push(Admission {
                         rule: "family-ctor",
                         row: std::mem::take(&mut ctor.row),
@@ -358,6 +374,59 @@ impl Recording {
                 });
                 offset += entries.len();
             }
+            let ready = rank_floor;
+            let member_stages = r.stage_members(
+                &mut tc,
+                block,
+                ready,
+                &[(ctors, SlotKind::Constructor), (recs, SlotKind::Recursor)],
+                private,
+            )?;
+            rank_floor = r.last_admission_rank;
+            for row in &mut admissions {
+                row.row.push(("ready", ready));
+            }
+            for (row, source) in admissions
+                .iter_mut()
+                .filter(|row| row.rule == "adm-family")
+                .zip(&sources)
+            {
+                let (sort, rank) = r.check_recursor_type(&mut tc, source.rec.ty)?;
+                row.row.push(("rec_S", sort as u64));
+                row.premises.push((2, rank));
+                rank_floor = rank_floor.max(rank);
+            }
+            let mut checks = Vec::with_capacity(computations.len());
+            for (head, indices, major, binders, rhs) in &computations {
+                let computation = r.forgeable(|r| {
+                    r.recursor_computation(
+                        &mut tc,
+                        Computation {
+                            head: *head,
+                            prefix: &prefix,
+                            indices,
+                            major: *major,
+                            binders,
+                            rhs: *rhs,
+                        },
+                    )
+                })?;
+                if let Some(proof) = computation {
+                    for &(_, rank) in &proof.premises {
+                        rank_floor = rank_floor.max(rank);
+                    }
+                    checks.push(proof);
+                }
+            }
+            for proof in checks {
+                r.push_with_floor(
+                    "recursor-rule",
+                    &proof.row,
+                    &proof.premises,
+                    true,
+                    rank_floor,
+                )?;
+            }
             for row in admissions {
                 r.push_in_scope(
                     row.rule,
@@ -372,22 +441,19 @@ impl Recording {
             end.extend([
                 ("prefix_with_motives", prefix_with_motives),
                 ("first", first_rank),
+                ("ready", ready),
             ]);
             let last = r.push_with_floor("adm-family-block", &end, &[], true, rank_floor)?;
-            for stage in stages {
-                r.rules[stage]
-                    .instance
-                    .fields
-                    .insert("last".into(), Field::Integer(last));
-            }
-            r.provide_structural(
+            r.seal_stages(
                 &tc,
-                "admission-span",
-                &[("owner", block), ("first", first_rank), ("last", last)],
+                block,
+                first_rank,
+                last,
+                stages.into_iter().chain(member_stages),
             )?;
 
-            for ty in types {
-                tc.env.consts.remove(&ty.name);
+            for member in types.iter().chain(ctors).chain(recs) {
+                tc.env.consts.remove(&member.name);
             }
             crate::inductive::add_inductive(
                 tc.env,
@@ -402,14 +468,21 @@ impl Recording {
                 (recs, SlotKind::Recursor),
             ] {
                 for member in members {
-                    r.publish_admission(member, kind.clone(), None, member.name as u64, last);
+                    r.publish_admission(
+                        member,
+                        kind.clone(),
+                        None,
+                        member.name as u64,
+                        last,
+                        private,
+                    );
                 }
             }
             Ok(())
         });
         if result.is_err() {
-            for ty in types {
-                env.consts.remove(&ty.name);
+            for member in types.iter().chain(ctors).chain(recs) {
+                env.consts.remove(&member.name);
             }
         }
         self.arena_retention = Some(env.store.retention_stamp());
@@ -460,7 +533,7 @@ impl Recording {
                 true,
                 floor,
             )?;
-            self.publish_admission(ty, SlotKind::Inductive, None, ty.name as u64, first);
+            self.publish_admission(ty, SlotKind::Inductive, None, ty.name as u64, first, false);
             tc.env.add(ty.clone());
         }
         Ok((first, stage))
@@ -499,8 +572,8 @@ impl Recording {
             _ if crate::lenient::skip(crate::lenient::Check::ForgeSort) => ZERO,
             _ => return Self::unsupported("expected the family telescope to end in a sort"),
         };
-        let mut premises = vec![(2, telescope.rank)];
-        self.optional_red(terminal, result_sort, red, 3, &mut premises)?;
+        let mut premises = vec![(0, telescope.rank)];
+        self.optional_red(terminal, result_sort, red, 1, &mut premises)?;
         self.ordered_locals(tc, &binders, 0)?;
         let full_indices = self.concat_with(Some(tc), params, &indices)?;
         let major_type = self.apps(tc, ind_const, &binders)?;
@@ -703,6 +776,8 @@ impl Recording {
         ];
         Ok(PreparedConstructor {
             fields,
+            indices: result_indices.to_vec(),
+            major: constructor,
             domains: domain_suffix,
             hypotheses,
             min_depth,
@@ -883,7 +958,7 @@ impl Recording {
             let next_erasable = erasable && (visible || tc.normalizes_to_zero(field_level));
             premises.push((0, rank));
             if !prop {
-                premises.push((3, self.level_leq(tc, field_level, 0, ctx.level, 0)?));
+                premises.push((3, self.level_leq(tc, field_level, ctx.level)?));
             }
             let next = self.expression_snoc(p, x);
             let domains = self.expression_snoc(previous_domains, domain);

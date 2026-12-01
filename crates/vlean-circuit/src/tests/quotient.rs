@@ -73,15 +73,51 @@ fn real_quotient_exports_and_axioms() {
     }
 }
 
+/// A rule row with integer fields. A `DefEq` rule row is strict unless `fields` says otherwise.
 pub(super) fn rule(name: &str, fields: &[(&str, u64)]) -> RuleInstance {
+    let mut fields = fields
+        .iter()
+        .map(|&(k, v)| (k.to_owned(), Field::Integer(v)))
+        .collect::<Fields>();
+    if name.starts_with("defeq-") {
+        fields
+            .entry("strict".to_owned())
+            .or_insert(Field::Integer(1));
+    }
     RuleInstance {
         rule: name.into(),
         rank: None,
-        fields: fields
-            .iter()
-            .map(|&(k, v)| (k.to_owned(), Field::Integer(v)))
-            .collect::<Fields>(),
+        fields,
     }
+}
+
+/// The spine and shape rows of `e`: `Shape(e)` for a term whose head leaves it unchanged under
+/// `whnf_core` and which is not a primitive application.
+pub(super) fn shape(c: &mut Certificate, e: u64) {
+    let mut args = vec![];
+    let mut head = e;
+    while let ExprNode::App { function, argument } =
+        c.stores.expressions.rows[head as usize].node.node
+    {
+        args.push(argument);
+        head = function;
+    }
+    args.reverse();
+    let (_, xs) = spine(c, head, &args);
+    let row = match c.stores.expressions.rows[head as usize].node.node {
+        ExprNode::Const { slot, levels } => rule(
+            "shape-const",
+            &[
+                ("e", e),
+                ("head", head),
+                ("args", xs),
+                ("c", slot),
+                ("us", levels),
+            ],
+        ),
+        _ => rule("shape-other", &[("e", e), ("head", head), ("args", xs)]),
+    };
+    c.rules.push(row);
 }
 pub(super) fn set(r: &mut RuleInstance, key: &str, id: u64) {
     r.fields.insert(key.into(), Field::Integer(id));
@@ -325,7 +361,7 @@ fn quotient_admission_requires_eq_and_its_member_template() {
     rejected(
         &m,
         &substituted,
-        "canonical Eq inductive",
+        "reserved kernel name at another address",
         Expect::Bus(Bus::Address),
     );
     assert_eq!(
@@ -353,7 +389,9 @@ fn quotient_admission_requires_eq_and_its_member_template() {
     let mut c = cert.clone();
     c.slots.rows[eq as usize].node.name =
         hash::to_u32s(&hash::name_str(&hash::name_anon(), "OtherEq").unwrap());
-    c.imports.iter_mut().find(|i| i.slot == eq).unwrap().address = hash::to_u32s(&other.address);
+    let opening = c.imports.iter_mut().find(|i| i.slot == eq).unwrap();
+    opening.address = hash::to_u32s(&other.address);
+    opening.info = hash::to_u32s(&other.info);
     rejected(&m, &c, "canonical Eq inductive", Expect::Bus(Bus::Address));
 
     // Both types have a real Check at the same rank. Their only difference is
@@ -622,7 +660,11 @@ fn quotient_imports_pin_the_core_and_the_slot() {
             rejected(
                 &m,
                 &c,
-                "quotient import template mismatch",
+                if matches!(which, "address" | "name") {
+                    "reserved kernel name at another address"
+                } else {
+                    "quotient import template mismatch"
+                },
                 Expect::Air("group-quotient"),
             );
         }

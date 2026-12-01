@@ -28,3 +28,28 @@ fn honest_full_debug_prove_verify() {
         b.exports_digest().to_vec()
     );
 }
+
+#[test]
+fn spike_export_chain_rejects_raw_poseidon_output() {
+    use std::borrow::BorrowMut;
+    use vlean_spike::{kernel::airs::ExportCols, F};
+
+    let engine = kernel_engine();
+    let kc = KernelCircuit::new(0);
+    let (_, vk) = kc.keygen(&engine);
+    let (mut traces, left) = examples::full().build_traces(&kc, &vk, |_| {});
+    assert!(left.is_empty());
+    circuit::debug(&engine, &kc, &traces);
+
+    let trace = traces[air_id::EXPORT].as_mut().unwrap();
+    let width = trace.matrix.width;
+    let last: &mut ExportCols<F> = trace.matrix.values[width..].borrow_mut();
+    for (out, left) in last.acc.iter_mut().zip(last.prev) {
+        *out -= left;
+    }
+    trace.public_values.copy_from_slice(&last.acc);
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        circuit::debug(&engine, &kc, &traces);
+    }))
+    .is_err());
+}

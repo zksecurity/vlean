@@ -40,9 +40,29 @@ lean tests/lean/PowGuard.lean -o tests/lean/PowGuard.olean
 "$exporter" PowGuard -- powGuard > tests/lean/PowGuard.ndjson
 lean tests/lean/NestedNames.lean -o tests/lean/NestedNames.olean
 "$exporter" NestedNames -- NestedNameField Allowed._nested.value > tests/lean/NestedNames.ndjson
+lean tests/lean/NestedTwins.lean -o tests/lean/NestedTwins.olean
+"$exporter" NestedTwins -- Rose TwinA TwinB Outer UsesRose > tests/lean/NestedTwins.ndjson
 lean tests/lean/NestedConstructorNames.lean -o tests/lean/NestedConstructorNames.olean
 "$exporter" NestedConstructorNames -- T > tests/lean/NestedConstructorNames.ndjson
 lean tests/lean/MetadataPositions.lean -o tests/lean/MetadataPositions.olean
 "$exporter" MetadataPositions -- MetadataUnit metadataValue MetadataField Eq Quot > tests/lean/MetadataPositions.ndjson
 lean tests/lean/MetadataAnnotation.lean
 lean tests/lean/ReducibilityHints.lean
+lean tests/lean/NatGuards.lean -o tests/lean/NatGuards.olean
+"$exporter" NatGuards -- addOne powSucc axiomAdd recAdd projAdd lengthCons iotaSucc smallGuard powBaseMax shiftZeroHuge bigPower bigPowerRefl iotaSuccPoly > tests/lean/NatGuards.ndjson
+"$exporter" NatGuards -- natGuard natGuardValue myPowGuard > tests/lean/NatGuardCopies.ndjson
+lean tests/lean/NestedShadowCapture.lean -o tests/lean/NestedShadowCapture.olean
+"$exporter" NestedShadowCapture -- CapS CapT CapT2 capGood capBad > tests/lean/NestedShadowCapture.ndjson
+lean tests/lean/NestedSharedFamily.lean -o tests/lean/NestedSharedFamily.olean
+"$exporter" NestedSharedFamily -- ShT1 ShT2 > tests/lean/NestedSharedFamily.ndjson
+lean tests/lean/NatGuardResidual.lean -o tests/lean/NatGuardResidual.olean
+"$exporter" NatGuardResidual -- revPowDecl revReport revReportDef revOld revF revI revIIa revIIb revG revIIc revIrrel revId revRedB revProj revEta > tests/lean/NatGuardResidual.ndjson
+lean tests/lean/NatGuardOpen.lean -o tests/lean/NatGuardOpen.olean
+"$exporter" NatGuardOpen -- revFreeVar revFreeVarMul revId2 revOpenAdd10 revOpenAdd100 revOpenAdd1000 > tests/lean/NatGuardOpen.ndjson
+lean tests/lean/NatGuardKernel.lean
+lean tests/lean/NatGuardOrder.lean -o tests/lean/NatGuardOrder.olean
+"$exporter" NatGuardOrder -- ordPowDecl ordEager ordEagerBig ordOpenArg ordEqRec ordEqRecBig ordThmBody ordThmMajor ordAndRec ordAccRec ordQuotLift ordPartialRec ordDrop ordDropFvar > tests/lean/NatGuardOrder.ndjson
+lean tests/lean/NatGuardVerify.lean -o tests/lean/NatGuardVerify.olean
+"$exporter" NatGuardVerify -- verPowDecl verUnitApp verUgDecl verUnitDelta verFgDecl verEtaDelta verKReduces verLet verLamA verLamB verLam verPrefixCtl verPrefixL verPrefixR verPrefix verUnitDeltaOpaque > tests/lean/NatGuardVerify.ndjson
+lean tests/lean/NatGuardVerifyKernel.lean
+lean tests/lean/RecursorShapesKernel.lean > tests/lean/RecursorShapesKernel.out

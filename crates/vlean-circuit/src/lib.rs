@@ -6,6 +6,7 @@ mod boundary;
 mod groups;
 mod hash_air;
 mod hash_witness;
+mod interface;
 mod judgment;
 mod literal;
 mod names;
@@ -96,6 +97,7 @@ impl KernelCircuit {
             array_air(false),
             array_air(true),
             slot_air(),
+            public_slot_names(),
             names::component(false, false),
             names::component(true, false),
             names::component(false, true),
@@ -125,6 +127,7 @@ impl KernelCircuit {
         specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET, PROJ].map(hash_air::expression_hash));
         specs.extend([ZERO, PARAM, SUCC, MAX, IMAX].map(hash_air::level_hash));
         specs.extend(hash_air::block_hash_airs());
+        specs.extend(interface::airs());
         specs.extend([literal::literal_hash(), literal::literal_chunk()]);
         specs.extend(
             vlean_cert::schema::catalog()

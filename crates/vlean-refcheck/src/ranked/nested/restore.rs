@@ -80,8 +80,8 @@ impl Replay<'_, '_> {
                 let ctor = form == "ctor";
                 let nparams = len(params)?;
                 require(
-                    len(leading)? == nparams,
-                    "nested restoration dropped the wrong number of arguments",
+                    leading == params,
+                    "nested restoration dropped arguments other than its parameters",
                 )?;
                 self.check_const_entry(entry, aux)?;
                 self.check_const_entry(head, aux)?;

@@ -83,12 +83,8 @@ impl Rule<'_> {
         {
             self.need(Bus::Get, [self.n("prefix"), c(position), self.n(left)]);
             self.need(Bus::Get, [self.n("ctor_args"), c(position), self.n(right)]);
-            self.optional(
-                3 + position as usize,
-                Bus::DefEq,
-                self.n(left),
-                self.n(right),
-            );
+            // `Red` facts carry no mode: the comparison must hold in eager mode as well.
+            self.defeq_optional(3 + position as usize, self.n(left), self.n(right), c(1));
         }
         self.need(Bus::Spine, [self.n("e"), self.n("head"), self.n("args")]);
         let [_, _, _, len, ..] = self.ea(self.n("prefix"));

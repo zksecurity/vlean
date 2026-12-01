@@ -68,7 +68,7 @@ impl Recording {
                         "undeclared universe parameter".into(),
                     ));
                 }
-                let ty = self.instantiate_lparams(tc, info.ty, &info.lparams, &us)?;
+                let ty = self.instantiate_lparams_simplifying(tc, info.ty, &info.lparams, &us)?;
                 let us = self.level_array(&us);
                 fs.extend([
                     ("c", c as u64),
@@ -96,16 +96,36 @@ impl Recording {
                     ("A", a_ty as u64),
                     ("B", b as u64),
                 ]);
+                let mut form = "app";
                 if !infer_only {
                     let (at, ar) = self.infer(tc, a, false)?;
                     ps.push((2, ar));
-                    self.optional_eq(tc, at, a_ty, 3, &mut ps)?;
                     fs.push(("A_prime", at as u64));
+                    if at != a_ty {
+                        // `infer_app` compares in eager mode for an `eagerReduce _ _`
+                        // argument. `check-app` takes a fact that holds in eager mode;
+                        // `check-app-open` one outside it, for any other argument.
+                        let saved = tc.set_eager(tc.is_eager_reduce(a));
+                        let result = if crate::lenient::skip(crate::lenient::Check::ForgeDefEq) {
+                            Ok(self
+                                .attempt(|s| s.defeq_mode(tc, at, a_ty))
+                                .unwrap_or((1, true)))
+                        } else {
+                            self.defeq_mode(tc, at, a_ty)
+                        };
+                        tc.set_eager(saved);
+                        let (rank, strict) = result?;
+                        ps.push((3, rank));
+                        if !strict {
+                            self.open_argument(tc, a)?;
+                            form = "app-open";
+                        }
+                    }
                 }
                 let ty = self.instantiate(tc, b, &[a], 0)?;
                 let args = self.expression_array(&[a]);
                 fs.extend([("R", ty as u64), ("args", args), ("nil", 0)]);
-                ("app", ty)
+                (form, ty)
             }
             ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
                 let lam = matches!(tc.env.store.node(e), ExprNode::Lam(..));
@@ -149,7 +169,8 @@ impl Recording {
                     let ExprNode::Sort(v) = tc.env.store.node(sort_v) else {
                         return Err(KernelError::operational("type expected".into()));
                     };
-                    let im = tc.env.store.levels.mk(LevelNode::IMax(u.unwrap(), v));
+                    // `infer_pi`: `mk_imax` of the domain and body sorts.
+                    let im = self.limaxs(tc, u.unwrap(), v)?;
                     let ty = tc.env.store.sort(im);
                     fs.extend([
                         ("S_prime", bt as u64),
@@ -272,7 +293,14 @@ impl Recording {
         e: E,
         stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
+        if let Some(guard::Primitive::Binary { .. }) = Self::primitive_application(tc, e) {
+            let (out, rank) = self.delta_nat(tc, e)?;
+            return Ok((out, Some(rank)));
+        }
         match tc.env.store.node(e) {
+            ExprNode::Const(c, _) if tc.env.prims.nat_ops.contains_key(&c) => {
+                Self::unsupported("a pinned primitive unfolds only applied to two arguments")
+            }
             ExprNode::Const(c, ll) => {
                 let info = tc
                     .env
@@ -291,7 +319,7 @@ impl Recording {
                 if us.len() != info.lparams.len() {
                     return Err(KernelError::operational("universe arity".into()));
                 }
-                let out = self.instantiate_lparams(tc, value, &info.lparams, &us)?;
+                let out = self.instantiate_lparams_simplifying(tc, value, &info.lparams, &us)?;
                 let us = self.level_array(&us);
                 let q = self.constant_fact_rank(&info)?;
                 let r = self.push_in_scope(

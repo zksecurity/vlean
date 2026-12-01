@@ -1,6 +1,16 @@
 use super::*;
 use vlean_hash as h;
 
+fn exported_address(dir: &Path, export: &Path, name: &str) -> Result<String> {
+    Ok(invoke(
+        dir,
+        &["hash", name, "--export", export.to_str().unwrap()],
+        0,
+    )?
+    .trim()
+    .to_owned())
+}
+
 struct Driver<'a> {
     binary: &'a Path,
     root: &'a Path,
@@ -160,11 +170,26 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     )?
     .1
     .contains("from the empty accumulator; use vlean aggregate"));
-    invoke(dir, &["verify", claim], 1)?;
-    assert!(
-        invoke(dir, &["verify", claim, "--initial", "base.vlean"], 0)?
-            .contains("conditional on 2 trusted declarations")
-    );
+    let address = exported_address(dir, &root.join("tests/lean/PhaseA.ndjson"), "useAxiom")?;
+    invoke(
+        dir,
+        &["verify", claim, "--allow-any-axioms", "--address", &address],
+        1,
+    )?;
+    assert!(invoke(
+        dir,
+        &[
+            "verify",
+            claim,
+            "--allow-any-axioms",
+            "--address",
+            &address,
+            "--initial",
+            "base.vlean"
+        ],
+        0
+    )?
+    .contains("conditional on 2 trusted declarations"));
     let (list, resume) = d.command(
         "prove",
         "PhaseA",
@@ -187,10 +212,13 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .arg(&copy)
         .status()?;
     ensure!(copied.success(), "copy resumable run");
+    // The directory also holds each certificate's `.check` record, so pick a certificate.
     let cert = fs::read_dir(copy.join("certificates"))?
-        .next()
-        .unwrap()?
-        .path();
+        .map(|entry| Ok(entry?.path()))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .find(|path| path.extension().is_some_and(|e| e == "bin"))
+        .unwrap();
     fs::rename(&cert, cert.with_extension("interrupted"))?;
     let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", 256, &ext, 0)?;
     assert_eq!(repaired, x);
@@ -217,8 +245,8 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         assert_eq!(zero["batches"], json!([]));
         assert!(!dir.join("nothing.vlean").exists());
     }
-    d.command("plan", "PhaseBase", "pin-change.work", 260, &[], 0)?;
-    let (_, msg) = d.command("plan", "Excluded", "pin-change.work", 260, &[], 0)?;
+    d.command("plan", "PhaseBase", "pin-change.work", 500, &[], 0)?;
+    let (_, msg) = d.command("plan", "Excluded", "pin-change.work", 500, &[], 0)?;
     assert!(
         msg.contains("Replaced pinned plan")
             && d.dir.join("pin-change.work/previous-after.vlist").is_file()
@@ -271,14 +299,15 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         0,
     )?;
     assert_eq!(named["skipped"], json!([]));
-    let (planned, _) = d.command("plan", "Excluded", "excluded.work", 260, &[], 0)?;
+    // 500 rows admit Nat (415 with its generated recursor check) but not OfNat (587).
+    let (planned, _) = d.command("plan", "Excluded", "excluded.work", 500, &[], 0)?;
     assert!(!dir.join("excluded.work/after.vlist").exists());
     fs::write(dir.join("refused.vlean"), "old")?;
     let (refused, _) = d.command(
         "prove",
         "Excluded",
         "excluded.work",
-        260,
+        500,
         &["-o", "refused.vlean"],
         1,
     )?;
@@ -288,7 +317,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         "prove",
         "Excluded",
         "excluded.work",
-        260,
+        500,
         &["--partial", "-o", "partial.vlean"],
         0,
     )?;
@@ -333,12 +362,27 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         ],
         0,
     )?;
-    invoke(dir, &["verify", "quot.vclaim"], 0)?;
+    let quot_export = root.join("tests/lean/QuotBase.ndjson");
+    let quot = exported_address(dir, &quot_export, "Quot")?;
     invoke(
         dir,
         &[
             "verify",
             "quot.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &quot,
+        ],
+        0,
+    )?;
+    invoke(
+        dir,
+        &[
+            "verify",
+            "quot.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &quot,
             "--strict-publication",
             "quot.vlean",
             "--export",
@@ -393,9 +437,20 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         &["open", "subset.vlean", "Eq.refl", "-o", "subset.vclaim"],
         0,
     )?;
+    let refl = exported_address(dir, &quot_export, "Eq.refl")?;
     invoke(
         dir,
-        &["verify", "subset.vclaim", "--initial", "eq.vlist"],
+        &[
+            "verify",
+            "subset.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &refl,
+            "--export",
+            quot_export.to_str().unwrap(),
+            "--initial",
+            "eq.vlist",
+        ],
         0,
     )?;
     Ok(())
@@ -548,9 +603,23 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     assert!(!d.dir.join("alias.work").exists());
     assert_eq!(fs::read(d.dir.join("base.vlean"))?, base_bytes);
     let open = |src, name| run(&["open", src, name, "-o", "agg.vclaim"], 0);
-    for name in ["baseP", "useAxiom"] {
+    let phase = d.root.join("tests/lean/PhaseA.ndjson");
+    let base_p = exported_address(d.dir, &phase, "baseP")?;
+    let use_axiom = exported_address(d.dir, &phase, "useAxiom")?;
+    let top_p = exported_address(d.dir, &d.root.join("tests/lean/PhaseThird.ndjson"), "topP")?;
+    for (name, address) in [("baseP", &base_p), ("useAxiom", &use_axiom)] {
         open("closed.vlean", name)?;
-        assert!(run(&["verify", "agg.vclaim"], 0)?.contains("Initial: empty accumulator"));
+        assert!(run(
+            &[
+                "verify",
+                "agg.vclaim",
+                "--allow-any-axioms",
+                "--address",
+                address
+            ],
+            0
+        )?
+        .contains("Initial: empty accumulator"));
     }
     run(
         &[
@@ -571,6 +640,9 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &[
             "verify",
             "agg.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &use_axiom,
             "--strict-publication",
             "closed.vlean",
             "--export",
@@ -593,6 +665,9 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         &[
             "verify",
             "agg.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &top_p,
             "--initial",
             "detached/ext.vlean",
             "--base",
@@ -602,7 +677,15 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     )?
     .contains("conditional"));
     assert!(run(
-        &["verify", "agg.vclaim", "--initial", "detached/ext.vlean"],
+        &[
+            "verify",
+            "agg.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &top_p,
+            "--initial",
+            "detached/ext.vlean"
+        ],
         1
     )?
     .contains("supply --base"));
@@ -645,9 +728,19 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         );
     }
     open("bc.vlean", "topP")?;
-    assert!(
-        run(&["verify", "agg.vclaim", "--initial", "base.vlean"], 0)?.contains("conditional on 2")
-    );
+    assert!(run(
+        &[
+            "verify",
+            "agg.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &top_p,
+            "--initial",
+            "base.vlean"
+        ],
+        0
+    )?
+    .contains("conditional on 2"));
     join("base.vlean", "bc.vlean", "right.vlean")?;
     assert_eq!(
         rows(&d.dir.join("left.vlean"))?[0],
@@ -655,7 +748,17 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     );
     for publication in ["left.vlean", "right.vlean"] {
         open(publication, "baseP")?;
-        assert!(run(&["verify", "agg.vclaim"], 0)?.contains("Initial: empty accumulator"));
+        assert!(run(
+            &[
+                "verify",
+                "agg.vclaim",
+                "--allow-any-axioms",
+                "--address",
+                &base_p
+            ],
+            0
+        )?
+        .contains("Initial: empty accumulator"));
     }
     let mut ax = rows(&d.dir.join("base.vlean"))?
         .into_iter()
@@ -692,7 +795,15 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     )?;
     open("missing-self.vlean", "topP")?;
     assert!(run(
-        &["verify", "agg.vclaim", "--initial", "missing-self.vlist"],
+        &[
+            "verify",
+            "agg.vclaim",
+            "--allow-any-axioms",
+            "--address",
+            &top_p,
+            "--initial",
+            "missing-self.vlist"
+        ],
         0
     )?
     .contains(&format!("Trusted axioms missing self: [{address}]")));
@@ -972,7 +1083,7 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let export = root.join("tests/lean/PhaseA.ndjson");
-        // Captured from the unmodified a1de18c CLI. That planner did not chunk.
+        // Both serial oracles pin the current hash and K trace costs.
         let ordinary: (&[u8], &[u8]) = (
             include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json"),
             include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json"),

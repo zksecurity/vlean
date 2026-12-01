@@ -1,0 +1,32 @@
+field [imax u 1]: REJECTED: (kernel) application type mismatch
+struct-param [imax u 1]: REJECTED: (kernel) application type mismatch
+k-like [imax u 1]: REJECTED: (kernel) application type mismatch
+small-elim [imax u 1]: REJECTED: (kernel) application type mismatch
+indexed-recursive [imax u 1]: REJECTED: (kernel) application type mismatch
+reflexive-prop [imax u 1]: REJECTED: (kernel) application type mismatch
+field [max u 1]: ACCEPTED
+struct-param [max u 1]: ACCEPTED
+k-like [max u 1]: ACCEPTED
+small-elim [max u 1]: ACCEPTED
+indexed-recursive [max u 1]: ACCEPTED
+reflexive-prop [max u 1]: ACCEPTED
+field [imax u 0]: ACCEPTED
+struct-param [imax u 0]: ACCEPTED
+small-elim [imax u 0]: ACCEPTED
+indexed-recursive [imax u 0]: ACCEPTED
+reflexive-prop [imax u 0]: ACCEPTED
+field [imax 1 u]: ACCEPTED
+struct-param [imax 1 u]: ACCEPTED
+small-elim [imax 1 u]: ACCEPTED
+indexed-recursive [imax 1 u]: ACCEPTED
+reflexive-prop [imax 1 u]: ACCEPTED
+field [max u u]: ACCEPTED
+struct-param [max u u]: ACCEPTED
+small-elim [max u u]: ACCEPTED
+indexed-recursive [max u u]: ACCEPTED
+reflexive-prop [max u u]: ACCEPTED
+field [u]: ACCEPTED
+struct-param [u]: ACCEPTED
+small-elim [u]: ACCEPTED
+indexed-recursive [u]: ACCEPTED
+reflexive-prop [u]: ACCEPTED

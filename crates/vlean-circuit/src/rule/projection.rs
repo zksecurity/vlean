@@ -33,7 +33,7 @@ impl Rule<'_> {
         let [_, _, _, ni, ..] = self.ea(indices);
         let [_, _, _, previous, ..] = self.ea(fields);
         self.eq(previous, index);
-        self.need(Bus::LInst, [ctor_ty.clone(), levels, shifted.clone()]);
+        self.need(Bus::LInstS, [ctor_ty.clone(), levels, shifted.clone()]);
 
         self.premise(0, typing, [target.clone(), ty.clone()]);
         self.optional(1, Bus::Red, ty, family.clone());

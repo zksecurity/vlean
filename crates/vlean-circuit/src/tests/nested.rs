@@ -126,18 +126,12 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
 /// - `linsts-proj`, `nested-expand-proj`, `nested-restore-proj`: elaborated constructor types
 ///   never contain a primitive projection (`Expr.proj`), and the kernel's generated recursor
 ///   types and rules contain none either.
-/// - `limax-zero-l`, `limax-one-l`, `limax-same`, `limax-plain`: specializing a container whose
-///   universe Lean accepts never produces these `mk_imax` branches; they are covered by the
-///   relation tests (`tests/simplify.rs`).
-const UNREACHED_NESTED_RULES: &[&str] = &[
-    "linsts-proj",
-    "limax-zero-l",
-    "limax-one-l",
-    "limax-same",
-    "limax-plain",
-    "nested-expand-proj",
-    "nested-restore-proj",
-];
+///
+/// Specializing a container whose universe Lean accepts never produces the `mk_imax` branches
+/// `limax-zero-l`, `limax-one-l`, `limax-same` and `limax-plain`; the fixtures reach them through
+/// the `Check` premises that type the restored members.
+const UNREACHED_NESTED_RULES: &[&str] =
+    &["linsts-proj", "nested-expand-proj", "nested-restore-proj"];
 
 const ROSE: &[&str] = &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"];
 const MUTUAL: &[&str] = &[
@@ -337,6 +331,160 @@ fn slot_named(cert: &Certificate, name: &str) -> usize {
         .iter()
         .position(|row| row.node.name == digest)
         .unwrap()
+}
+
+#[test]
+fn nested_translation_requires_a_private_family() {
+    use crate::air::Bus;
+    use vlean_cert::SlotRole;
+
+    let mut cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let mut changed = 0;
+    for row in &mut cert.slots.rows {
+        if let SlotRole::Private { rank } = row.node.role {
+            row.node.role = SlotRole::Admitted { rank };
+            changed += 1;
+        }
+    }
+    assert!(changed > 0);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("nested-map-seal") && error.contains("FamilySeal"),
+        "{error}"
+    );
+    m.reject(
+        &m.traces(&cert),
+        Expect::Bus(Bus::FamilySeal),
+        "ordinary family offered as the nested translation",
+    );
+}
+
+#[test]
+fn nested_copies_cannot_take_private_container_data() {
+    use crate::air::Bus;
+    use vlean_cert::SlotRole;
+
+    let mut cert = emit(NESTED, &["NestedVector", "RankedRose"]);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let container = slot_named(&cert, "NestedVector");
+    let rank = cert.slots.rows[container]
+        .node
+        .role
+        .admission_rank()
+        .unwrap();
+    for row in &mut cert.slots.rows {
+        if row.node.role.admission_rank() == Some(rank) {
+            row.node.role = SlotRole::Private { rank };
+            cert.exports.retain(|&id| id != row.seq);
+        }
+    }
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("public expression mentions a private inductive member"),
+        "{error}"
+    );
+    let traces = m.traces(&cert);
+    m.reject(
+        &traces,
+        Expect::Bus(Bus::ExprPrivate),
+        "private container in a public type",
+    );
+    assert!(m
+        .unbalanced_buses(&traces)
+        .contains(&Bus::SlotPrivate.index()));
+}
+
+#[test]
+fn a_private_nested_member_cannot_be_exported() {
+    use vlean_cert::{SlotKind, SlotRole};
+
+    let mut cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    let rec = cert
+        .slots
+        .rows
+        .iter()
+        .find(|row| {
+            row.node.kind == SlotKind::Recursor && matches!(row.node.role, SlotRole::Private { .. })
+        })
+        .unwrap()
+        .seq;
+    cert.exports.push(rec);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("export row names a non-admitted slot"),
+        "{error}"
+    );
+    m.reject(
+        &m.traces(&cert),
+        Expect::Air("slot-store"),
+        "private recursor selected for export",
+    );
+}
+
+#[test]
+fn nested_restoration_requires_the_exact_private_computation_rule() {
+    use crate::air::Bus;
+
+    let mut cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let rows = indices(&cert, "nested-recursor-rule");
+    let other_rhs = number(&cert.rules[rows[1]], "old_rhs");
+    assert_ne!(number(&cert.rules[rows[0]], "old_rhs"), other_rhs);
+    set_field(&mut cert.rules[rows[0]], "old_rhs", other_rhs);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(error.contains("exact private computation rule"), "{error}");
+    m.reject(
+        &m.traces(&cert),
+        Expect::Bus(Bus::PrivateRecItem),
+        "different private rule body",
+    );
+}
+
+#[test]
+fn nested_publication_requires_restored_term_checks() {
+    use crate::air::Bus;
+
+    let rose = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    m.honest(&rose);
+    let mut unsealed = rose.clone();
+    let seal = &rose.rules[indices(&rose, "adm-nested-block")[0]];
+    let block = number(seal, "block");
+    let stage = indices(&unsealed, "nested-stage")
+        .into_iter()
+        .find(|&i| number(&unsealed.rules[i], "block") == block)
+        .unwrap();
+    set_field(&mut unsealed.rules[stage], "first", 0);
+    let error = vlean_refcheck::check(&unsealed).unwrap_err().to_string();
+    assert!(
+        error.contains("staged inductive slot has no matching publication"),
+        "{error}"
+    );
+    m.reject(
+        &m.traces(&unsealed),
+        Expect::Bus(Bus::NestedStageSlot),
+        "stage assigned to another interval",
+    );
+
+    for (rule, field) in [
+        ("nested-publish-type", "premise_2_rank"),
+        ("nested-publish-aux", "premise_1_rank"),
+        ("nested-publish-ctor", "premise_1_rank"),
+        ("nested-publish-ctor", "premise_2_rank"),
+        ("nested-publish-rule", "premise_1_rank"),
+    ] {
+        let mut cert = rose.clone();
+        let i = indices(&cert, rule)[0];
+        set_field(&mut cert.rules[i], field, 0);
+        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(error.contains(rule) && error.contains("Check"), "{error}");
+        m.reject(&m.traces(&cert), Expect::Bus(Bus::Check), field);
+    }
 }
 
 #[test]

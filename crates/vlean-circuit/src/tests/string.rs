@@ -1,7 +1,7 @@
 use super::*;
 use crate::air::Bus;
 use nested::{Expect, Mutations};
-use quotient::{app, rejected, set};
+use quotient::{app, rejected, set, shape};
 
 pub(super) const SOURCE: &str = include_str!("../../../../tests/lean/Step6String.ndjson");
 pub(super) const EXPORTS: &[&str] = &[
@@ -121,6 +121,9 @@ fn string_equality_accepts_a_separately_stored_right_head() {
     eq.fields.remove("premise_1_rank");
     eq.rank = Some(eq.rank.unwrap().max(4));
     cert.rules.push(eq);
+    // Congruence relates terms the kernel's `whnf_core` leaves unchanged.
+    shape(&mut cert, expanded);
+    shape(&mut cert, b);
     vlean_refcheck::check(&cert).unwrap();
     Mutations::new().honest(&cert);
 }
@@ -416,6 +419,7 @@ fn string_expansion_is_scoped_to_its_consumers() {
         ("a", s),
         ("a_prime", x),
         ("b", x),
+        ("strict", 1),
         ("premise_0_rank", number(eq, "premise_0_rank")),
     ] {
         set(&mut r, k, id);
@@ -741,6 +745,8 @@ fn string_equality_requires_the_pinned_right_head_even_on_a_convertible_alias() 
         r.rank = Some(rank + offset);
         cert.rules.push(r);
     }
+    // The reduction of the alias ends at the expansion, which `whnf_core` leaves unchanged.
+    shape(&mut cert, expanded);
     vlean_refcheck::check(&cert).unwrap();
     m.honest(&cert);
     // The other function takes the same list and reduces to this very expansion.

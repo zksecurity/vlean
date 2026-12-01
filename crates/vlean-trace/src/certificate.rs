@@ -43,6 +43,7 @@ struct Addressed {
 #[derive(Clone)]
 pub(crate) struct BlockOpening {
     pub address: c::Digest,
+    pub interfaces: Option<c::Digest>,
     pub specifications: std::sync::Arc<[Vec<c::Digest>]>,
     pub specs: std::sync::Arc<[c::Digest]>,
     pub universes: u64,
@@ -78,6 +79,7 @@ impl Boundary {
             .iter()
             .map(|block| BlockOpening {
                 address: h::to_u32s(&block.address),
+                interfaces: Some(h::to_u32s(&block.interfaces)),
                 specifications: block
                     .specifications
                     .iter()
@@ -233,6 +235,7 @@ impl Boundary {
         let root = h::block_address_from_specs(u, params, &members)?;
         let block = BlockOpening {
             address: h::to_u32s(&root),
+            interfaces: None,
             specifications: specs.iter().map(h::IndSpec::opening).collect(),
             specs: members.iter().map(h::to_u32s).collect(),
             universes: u,
@@ -351,10 +354,16 @@ impl Batch {
         Materializer::new(env, &self.recording, &self.boundary).finish(&self.exports)
     }
 }
+/// Rules that unfold the constant in their field `c`, so its import binds its value.
+pub(crate) fn unfolds(rule: &str) -> bool {
+    rule.starts_with("red-delta") || rule == "defeq-delta-nat"
+}
+
 pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
     match rule {
         "nested-visit-step" | "nested-recursor-rule" => Some("parent"),
         "red-iota-k" => Some("family_slot"),
+        "stuck-rec-one" => Some("I"),
         "defeq-unit" | "check-proj" | "infer-proj" | "red-proj" | "red-proj-string"
         | "defeq-struct" | "eta-major" | "nested-copy-ctor" | "nested-ctors-step" => Some("c"),
         _ => None,
@@ -451,7 +460,7 @@ impl<'a> Materializer<'a> {
         let unfolded = r
             .rules()
             .iter()
-            .filter(|row| row.instance.rule == "red-delta")
+            .filter(|row| unfolds(&row.instance.rule))
             .filter_map(|row| match row.instance.fields.get("c") {
                 Some(Field::Integer(name)) => Some(*name),
                 _ => None,
@@ -886,22 +895,25 @@ impl<'a> Materializer<'a> {
                 return error("admitted declaration uses the reserved _nested prefix");
             }
         }
-        let id =
-            append(
-                &mut self.cert.slots,
-                c::Slot {
-                    kind: kind.clone(),
-                    u: c.lparams.len() as u64,
-                    ty: 0,
-                    value: None,
-                    name: frozen.name,
-                    name_components,
-                    ax,
-                    role: admitted.as_ref().map_or(c::SlotRole::Imported, |a| {
+        let id = append(
+            &mut self.cert.slots,
+            c::Slot {
+                kind: kind.clone(),
+                u: c.lparams.len() as u64,
+                ty: 0,
+                value: None,
+                name: frozen.name,
+                name_components,
+                ax,
+                role: admitted.as_ref().map_or(c::SlotRole::Imported, |a| {
+                    if a.private {
+                        c::SlotRole::Private { rank: a.rank }
+                    } else {
                         c::SlotRole::Admitted { rank: a.rank }
-                    }),
-                },
-            );
+                    }
+                }),
+            },
+        );
         self.slots.insert(n, id);
         let ty = self.expr(c.ty, &c.lparams)?;
         let ty_hash = self.digest(c.ty, &c.lparams)?;
@@ -960,6 +972,7 @@ impl<'a> Materializer<'a> {
                 }
                 (
                     h::inductive_info(
+                        &name,
                         u,
                         u64::from(*num_params),
                         u64::from(*num_indices),
@@ -979,6 +992,7 @@ impl<'a> Materializer<'a> {
                 fields.insert("num_fields".into(), Field::Integer(u64::from(*num_fields)));
                 (
                     h::constructor_info(
+                        &name,
                         u,
                         u64::from(*num_params),
                         u64::from(*num_fields),
@@ -1018,6 +1032,7 @@ impl<'a> Materializer<'a> {
                 }
                 (
                     h::recursor_info(&h::RecursorInfo {
+                        name,
                         u,
                         num_params: u64::from(*num_params),
                         num_indices: u64::from(*num_indices),
@@ -1174,6 +1189,13 @@ impl<'a> Materializer<'a> {
         if induct != ind {
             return error("constructor belongs to a different parent");
         }
+        let b = parent.block.as_ref().unwrap();
+        let root = b.interfaces.map_or(root, |interfaces| {
+            h::to_u32s(&h::inductive::bind_block(
+                h::from_u32s(root),
+                h::from_u32s(interfaces),
+            ))
+        });
         Ok(c::RuleInstance {
             rule: "ctor-parent".into(),
             fields: c::Fields::from([
@@ -1238,6 +1260,33 @@ impl<'a> Materializer<'a> {
             }
             self.cert.rules.push(row);
         }
+        let mut interfaces = BTreeMap::new();
+        for (&name, &id) in &self.slots {
+            let member = &self.cert.slots.rows[id as usize].node;
+            if let c::SlotRole::Admitted { rank } = member.role {
+                if let Some(root) = self.b.get(name)?.block.as_ref().and_then(|b| b.interfaces) {
+                    if interfaces
+                        .insert(rank, root)
+                        .is_some_and(|previous| previous != root)
+                    {
+                        return error("inductive members disagree on their interface commitment");
+                    }
+                }
+            }
+        }
+        self.cert
+            .rules
+            .extend(interfaces.into_iter().map(|(admission, interfaces)| {
+                c::RuleInstance {
+                    rule: "inductive-interfaces".into(),
+                    rank: None,
+                    fields: [
+                        ("admission".into(), Field::Integer(admission)),
+                        ("interfaces".into(), Field::Digest(interfaces)),
+                    ]
+                    .into(),
+                }
+            }));
         let mut roots = vec![];
         for slot in &self.cert.slots.rows {
             roots.push(slot.node.ty);
@@ -1248,7 +1297,7 @@ impl<'a> Materializer<'a> {
         for rule in &self.cert.rules {
             if matches!(
                 rule.rule.as_str(),
-                "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string"
+                "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string"
             ) {
                 let Field::Integer(rhs) = rule.fields["rhs"] else {
                     unreachable!("checked rule shape");
@@ -1403,7 +1452,7 @@ fn record_inductive(
             }
         }
     }
-    r.admit_inductive_family(env, types, ctors, recs, opts)
+    r.admit_inductive_family(env, types, ctors, recs, opts, false)
 }
 
 // Check the syntax needed by the scan's target predicate independently of recording.

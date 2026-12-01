@@ -3,7 +3,7 @@
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
-objects contain what they contain; this document says how they are encoded. This is version 3 of the encoding.
+objects contain what they contain; this document says how they are encoded. This is version 6 of the encoding.
 
 ## 1. Field and permutation
 
@@ -19,9 +19,9 @@ objects contain what they contain; this document says how they are encoded. This
   Poseidon2 AIR of the OpenVM recursion circuit evaluates. A known-answer vector is in
   `vectors/vectors.json`.
 - **Digest.** 8 field elements.
-- **Compression.** For digests `a` and `b`, `compress(a, b)` is the first 8 elements of
-  `P(a || b)`. This is `poseidon2_compress_with_capacity(a, b).0` in `openvm-stark-sdk`, and the
-  output of a lookup on the recursion circuit's `Poseidon2CompressBus` with input `a || b`.
+- **Compression.** `compress(a, b) = left8(P(a || b)) + a`, with limbwise field addition.
+  The OpenVM recursion circuit's `Poseidon2CompressBus` supplies the raw `left8(P(a || b))`.
+  vlean's AIRs look up the application output minus `a` on this bus.
 - `ZERO` is the digest of eight zeros.
 
 ## 2. The object hash
@@ -30,13 +30,13 @@ Every hashed object has a **header** `H`, which is 8 field elements, and a **pay
 sequence of `k` digests `D1, ..., Dk`. Its digest is
 
 ```
-hash(H; )            = compress(H, ZERO)
-S_0                  = H
+S_0                  = compress(ZERO, H)
 S_i                  = compress(S_(i-1), D_i)       1 <= i <= k
-hash(H; D1, ..., Dk) = S_k                          k >= 1
+hash(H; D1, ..., Dk) = S_k                            k >= 0
 ```
 
-It costs `max(1, k)` permutations.
+It costs `1 + k` permutations, with the first result precomputed in AIRs when
+the header is constant.
 
 Rules for headers:
 
@@ -58,46 +58,26 @@ zero.
 **Lists of digests.** A list is an object whose header holds a list tag and the length `n`, and
 whose payload is the `n` digests in order.
 
-**Binding.** The first half entering each permutation is a header or the result
-of an earlier absorption. For a fixed header, arity is fixed even when its empty
-payload is represented by one zero block. A proper prefix of a longer absorption
-is an intermediate value, not a second completed encoding with that header.
-Working backwards from equal outputs, identical final inputs allow removal of
-a common suffix. Different inputs with the same truncated output require a
-collision on *reachable* inputs. If one history reaches its header while the other still has absorptions
-left, that header equals an intermediate state of the other history. The identical-input argument alone does not exclude
-this event.
+**Binding.** The header is the first message block, and every hash starts
+from ZERO. Peel the same final inputs from two equal digests. The first
+different input pair gives a compression collision. If only one history has
+blocks left, that history must have returned to ZERO. Tagged headers determine
+the payload length and distinguish the domains of completed encodings.
 
-In an ideal width-16 permutation, write N = p^8. Fresh forward output halves
-collide with birthday probability of order q²/N after q queries. Inverse queries
-can prescribe the output half, so this bound alone does not apply to arbitrary
-compression inputs. A candidate inverse input must connect to a reachable
-carried half, including any allowed initial header. A fresh uniform half hits
-a set of h headers with probability h/N (up to sampling without replacement).
-Header hits do not by themselves establish a second opening. The common suffix
-must realize the other header's prescribed length, payload and use-site checks.
-Binding for completed, possibly differently typed openings of the concrete
-Poseidon2 constructions is an assumption. The backend proof-security calculator
-does not measure it.
+In an ideal width-16 permutation, set N = p^8. The generic work scales are
+sqrt(N) for a collision and N/T to hit any of T distinct fixed target states,
+counting the exposed states between the headers and final digests as potential
+targets. Feed-forward makes the compression output depend on both the chosen
+and the sampled halves of an inverse query. A variable set of acceptable
+headers cannot supply extra initial states. This analysis assumes ideal
+permutation behavior. The backend proof-security calculator does not measure
+the security of the concrete hash.
 
-**Recursor imports (decision 87).** A locally valid INFO_REC opening passes K's
-metadata, count and rule-chain checks. When the import does not bind its type,
-the first payload is an opaque digest. Unused rule items can also be opaque.
-For one prescribed count there are h = 2(2^28)^5 possible K headers. In the
-ideal-permutation model the expected number of matching-count pairs among q
-candidate inverse first halves at a common truncated output is approximately
-q(q−1) M h²/(2N²), for M eligible counts and N=p^8. The pair scale
-N/(h sqrt(M)) is about 2^98.3 if only M=2^16 rule counts are eligible.
-K does not enforce that restriction. Its 28-bit range check on numRules admits
-M=2^28 counts, giving a pair scale of about 2^92.3 before trace limits.
-Both figures concern two freely chosen local openings with equal remaining
-rule items. For a recursor info anchored by an honest admission, the ideal-model
-work scale for a targeted second opening is N/h, about 2^106.3. No second
-opening of an honestly admitted info or proof of a false declaration has been
-shown. For a recursor info authenticated by admission or a before-root
-interpretation, assume it is infeasible to supply a conflicting opening usable
-by the kernel in that interpretation. Section 7.2 of the design permits
-arbitrary before roots. Local consistency alone cannot discharge that premise.
+**Recursor imports (decision 87).** The metadata and counted chain bind the
+type digest and the rule digests even when the type and unused rules stay
+opaque. Type authentication is required when a rule uses a local expression
+as the recursor's type. An arbitrary before root still needs the validity
+premise in design section 7.2.
 
 ## 3. Tags
 
@@ -132,13 +112,17 @@ arbitrary before roots. Local consistency alone cannot discharge that premise.
 | 54 | `ADDR_MEMBER` | role, i, j | block address |
 | 55 | `ADDR_QUOT_PKG` | | address of `Eq` |
 | 56 | `ADDR_QUOT` | kind | quotient package address |
+| 58 | `BLOCK_INTERFACE` | | structural root, interface root |
+| 59 | `MEMBER_INTERFACE` | role, i, j | relative info |
+| 60 | `MEMBER_REFERENCE` | role, i, j | empty |
+| 61 | `MEMBER_INTERFACES` | member count | ordered member interface digests |
 | 64 | `INFO_AXIOM` | u | type |
 | 65 | `INFO_DEF` | u | type, value |
 | 66 | `INFO_THM` | u | type |
-| 67 | `INFO_OPAQUE` | u | type |
-| 68 | `INFO_IND` | u, numParams, numIndices, numCtors, isRec | type |
-| 69 | `INFO_CTOR` | u, numParams, numFields | type |
-| 70 | `INFO_REC` | u, numParams, numIndices, numMotives, numMinors, k, numRules | type, then each `REC_RULE` |
+| 67 | `INFO_OPAQUE` | u | name, type |
+| 68 | `INFO_IND` | u, numParams, numIndices, numCtors, isRec | name, type |
+| 69 | `INFO_CTOR` | u, numParams, numFields | name, type |
+| 70 | `INFO_REC` | u, numParams, numIndices, numMotives, numMinors, k, numRules | name, type, then each `REC_RULE` |
 | 71 | `REC_RULE` | nfields | constructor address, rhs |
 | 72 | `INFO_QUOT` | u | type |
 | 80 | `AXSET` | n | n axiom addresses, sorted |
@@ -150,12 +134,12 @@ arbitrary before roots. Local consistency alone cannot discharge that premise.
 | 86 | `EXPORT_EMPTY` | | |
 | 87 | `IMPORTS` | count n | n cores in occurrence order |
 
-Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, 88 to 89, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 90.
+Tags 7 to 15, 28 to 31, 35 to 47, 62 to 63, 74 to 79, 88 to 89, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 90.
 
 ### Header counts and arities
 
-Divide each count below by N = p^8 for its fraction of the eight-limb space.
-These are header-format counts under scalar range checks. Store availability,
+These counts describe the header format under scalar range checks. Section 2
+gives the security analysis for the feed-forward compression. Store availability,
 trace-height limits, and equality to a particular declaration may further
 restrict a use site. K's `Spec::range` reconstructs the value from a 16-bit low limb and a
 12-bit high limb, each checked against its own range table, hence R = 2^28. The native
@@ -180,6 +164,9 @@ For native name constructors substitute B for R. Quotient templates are constant
 | 54 | R²+2R under the role and index field bounds | 1 |
 | 55, 56 | 1, 4 | 1 |
 | 57 | 1 | 1 |
+| 58 | 1 | 2 |
+| 59, 60 | R²+2R under the role and index field bounds | 1, 0 |
+| 61 | R | number of members |
 | 64, 65, 66, 67 | R | 1, 2, 1, 1 |
 | 68, 69, 70, 71, 72 | 2R⁴, R³, 2R⁶, R, 2 | 1, 1, 1+numRules, 2, 1 |
 | 73 | 1 | 0 |
@@ -191,9 +178,6 @@ F(M,a,t) counts padded inline strings by length. It is one for length zero,
 plus the sum of a^(n−1) times (a−1 if t else a) for n=1 through 6,
 plus (M−7)a^6 for 7 ≤ n < M. The nonzero final Nat digit is outside the
 header for n>6. Recursor k and inductive isRec are boolean even on import.
-The INFO_REC fraction is about 2^−78.3 in K. Scalar restrictions alone give
-no 124-bit generic separation estimate. The same count with B replacing R
-in native INFO_REC gives about 2^−66.3.
 
 Fixed arities come from constructor-specific lookups. Level arrays begin at
 length zero and each snoc adds one. Axiom prefixes count from one to the
@@ -208,46 +192,34 @@ state depends on the final list length as well as the prefix array id.
 Only lists with the same header may share that prefix computation.
 Names follow the native traversal. Opaque digests do not certify a new opening.
 
-The largest K header domains by scalar checks are NAME_NUM and EXPR_NAT, approximately
-2^−75.3 of the state space. For a prescribed nonzero block count its
-fraction is at most 8d^6/N, approximately 2^−100.3. Its blocks must also
-pass the digit and padding checks. For EXPR_STR, the corresponding fractions
-are about 2^−98.7 across all K lengths and 2^−123.7 at fixed positive block
-count. Native NAME_NUM and EXPR_NAT have header fraction about 2^−73.3,
-and native NAME_STR and EXPR_STR about 2^−96.7, since the native count bound
-is 30 bits. A valid header hit still requires compatible suffix length and
-payload fields, including the prefix name for a native name.
-INFO_REC at a prescribed rule count has
-fraction 2R^5/N, approximately 2^−106.3. At a K recursor import the type
+Literal and name openings also constrain the suffix length, digits or characters,
+and padding. At a K recursor import the type
 digest can remain opaque: `bind-type` gates the expression lookup, while
 RecData, the rule chain and (when k=1) RecK are independent of that flag.
-A rule item is a supplied digest until a consumer opens it. Security of
-these openings cannot be justified by requiring every type to be opened.
-Section 13 question 11 of the design distinguishes fixed-count and
-variable-count comparisons.
+A rule item is a supplied digest until a consumer opens it.
 
-The first absorbed block has the following constraints. Each entry describes
+The first payload block after the header has the following constraints. Each entry describes
 the corresponding opening, including the weakest permitted import binding.
 
 | Tags | First block |
 |---|---|
-| 1, 5, 16, 32, 84, 86 | ZERO |
-| 2–4, 6, 17, 19–22, 26 | A level, expression or level-list digest checked through its provider (ZERO for an empty list). |
+| 1, 5, 16, 32, 84, 86 | Absent. |
+| 2–4, 6, 17, 19–22, 26 | A level, expression or level-list digest checked through its provider (absent for an empty list). |
 | 18, 23 | Address authenticated for a slot. Some imported addresses are opaque. |
-| 24, 25 | ZERO for no overflow, otherwise range-checked and canonically padded digits or scalars. |
+| 24, 25 | Absent for no overflow, otherwise range-checked and canonically padded digits or scalars. |
 | 33, 34 | Prefix name digest. A native name computes its prefix recursively; K accepts a prefix digest when it constructs a recursor suffix. |
 | 48–51, 53 | Name digest, opaque at a slot. |
 | 52 | Member-spec digest, computed at admission and supplied in an independent block opening. |
 | 54–56 | Block, Eq address or quotient package digest respectively. The quotient package and its members are pinned in K. |
 | 64–70 | Type digest computed at admission. Imports can carry it without binding a local expression. |
 | 71, 72 | Constructor address from a slot or a checked member address, and type of a pinned quotient respectively. |
-| 80 | Address constrained by set order, or ZERO if empty. |
+| 80 | Address constrained by set order, or absent if empty. |
 | 81, 82 | Address and core respectively. L opens the complete core at each export leaf. |
 | 83, 85 | Left child, arbitrary at an accumulator node, or authenticated by the K export-tree lookup. |
-| 87 | Verified import core, or ZERO for no imports. |
+| 87 | Verified import core, absent for no imports. |
 | 27 | Checked open digest of the very fvar row’s carried type. |
 | 57 | Checked fact digest. |
-| 73 | ZERO. |
+| 73 | Absent. |
 | 90 | Checked left expression or level digest for the selected kind. |
 
 ## 4. Levels, expressions, names
@@ -292,7 +264,7 @@ section 5.5). Generated fields and proof witnesses have different roles as noted
 for zero itself. Signs (including `-0`), exponents, fractions and the opposite JSON type are rejected.
 The value in base `2^24`, least significant digit first, without trailing zero
 digits; zero has `n = 0` digits. Digits are packed as in section 2. A value below `2^144` therefore
-costs one permutation.
+costs one permutation when its digits fit in the header.
 
 **String literals.** The sequence of Unicode scalar values of the string (what Lean's `String.data`
 holds, and what the kernel's expansion to `String.ofList` uses), one per element, packed as in
@@ -307,7 +279,9 @@ dependents) the same constant is an ordinary `EXPR_CONST` with the member's addr
 
 **Names.** A declaration's name is part of its address (section 5). K opens admitted slot names,
 checks constructor suffixes at nested sites and derives recursor names. The verifier computes
-the digest from the exported name. `anonymous` is
+the digest from the exported name. Each leaf opens the name through its address for simple
+axioms, definitions and theorems, through the fixed quotient template for quotient members, or
+through the first payload of its info for opaque declarations and inductive block members. `anonymous` is
 `NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.
@@ -333,7 +307,7 @@ facts require an assigned kind and checked operand schema. If they need a
 different arity, assign a new payload encoding without changing the CORE.
 All fields obey section 2 and K's range checks. The header domains are bounded
 by R−1 for tag 27 (fvb=d+1 is checked), one each for 57 and 73, and 4+R²
-for 90. Tag 73 absorbs ZERO. The other three absorb checked digests.
+for 90. Tag 73 has no payload. The other three absorb checked digests.
 
 Use section 4's ordinary recursive level and expression encodings. For a
 free-variable row fvar(d,A) bind its fields by lookup and compute
@@ -353,8 +327,7 @@ axioms  = hash(H(80,0); empty)
 core    = hash(H(81); address, info, axioms)
 ```
 
-Here “empty” denotes zero payload items, hence one ZERO compression under
-section 2. CORE, LEAF, both canonical trees and the counted occurrence fold
+Here “empty” denotes zero payload items, so only the header is absorbed. CORE, LEAF, both canonical trees and the counted occurrence fold
 keep their section 7 encodings. Declaration address and info openings use their
 original tags and closed expression mode.
 
@@ -371,12 +344,12 @@ content: two declarations with the same content and different names have differe
 | axiom | `ADDR_AXIOM [u]; name, type` | `INFO_AXIOM [u]; type` |
 | definition | `ADDR_DEF [u]; name, type, value` | `INFO_DEF [u]; type, value` |
 | theorem | `ADDR_THM [u]; name, type` | `INFO_THM [u]; type` |
-| opaque | `ADDR_OPAQUE [u]; name, type, value` | `INFO_OPAQUE [u]; type` |
+| opaque | `ADDR_OPAQUE [u]; name, type, value` | `INFO_OPAQUE [u]; name, type` |
 
 Reducibility hints, the `all` lists of mutual definitions, and safety are not hashed. `unsafe` and
 `partial` declarations are dropped before hashing and have no address.
 
-### 5.2 Inductive blocks (non-nested)
+### 5.2 Inductive blocks
 
 A block is a list of inductive types `I0, ..., I(m-1)` in the order Lean exports them (the order of
 the `all` list), with shared `u` and `numParams`. Inductive `Ii` has a type and constructors
@@ -385,7 +358,7 @@ the `all` list), with shared `u` and `numParams`. Inductive `Ii` has a type and 
 ```
 spec_i  = hash(IND_SPEC [ci]; N(Ii), T(Ii), N(Ci,0), T(Ci,0), ..., N(Ci,(ci-1)), T(Ci,(ci-1)))
                                        N = name digest, T = block-relative digest
-block   = hash(ADDR_BLOCK [u, numParams, m]; spec_0, ..., spec_(m-1))
+structure = hash(ADDR_BLOCK [u, numParams, m]; spec_0, ..., spec_(m-1))
 ```
 
 Members and their addresses, `hash(ADDR_MEMBER [role, i, j]; block)`:
@@ -408,10 +381,21 @@ block is an `EXPR_CONST` with the member's address.
 
 | Member | Info |
 |---|---|
-| inductive type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; type` |
-| constructor | `INFO_CTOR [u, numParams, numFields]; type` |
-| recursor | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, k, numRules]; type, rule_0, ..., rule_(numRules-1)` |
+| inductive type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; name, type` |
+| constructor | `INFO_CTOR [u, numParams, numFields]; name, type` |
+| recursor | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, k, numRules]; name, type, rule_0, ..., rule_(numRules-1)` |
 | recursor rule | `REC_RULE [nfields]; constructor address, rhs` |
+
+The address also commits to those same info preimages in relative mode. Whenever a constant,
+projection owner, or rule constructor names a member of this block, its address in the preimage
+is replaced by `hash(MEMBER_REFERENCE [role, i, j]; ∅)`. External references use their ordinary
+addresses. The relative infos are wrapped and ordered by ascending `(role, i, j)`.
+
+```
+item       = hash(MEMBER_INTERFACE [role, i, j]; relative_info)
+interfaces = hash(MEMBER_INTERFACES [number of members]; ordered items)
+block      = hash(BLOCK_INTERFACE []; structure, interfaces)
+```
 
 The fields are the ones Lean's type checker reads when it checks dependents: `isRec`,
 `numIndices`, and the number of constructors decide whether a type is structure-like (eta and
@@ -441,13 +425,14 @@ starting at element 0. The empty set is `hash([80, 0, 0, ...]; )`.
 ## 7. Cores, leaves, trees
 
 ```
-core   = hash(CORE; address, info, axiom set)            3 permutations
-leaf   = hash(LEAF; core)                       1 permutation
-node   = compress(compress(H(83), left), right)                          2 permutations
+core   = hash(CORE; address, info, axiom set)             4 permutations
+leaf   = hash(LEAF; core)                                2 permutations
+node   = hash(NODE; left, right)                         3 permutations
 EMPTY  = hash(EMPTY; )
 ```
 
-H(83) is the eight-limb header with tag 83 and seven zeros. The name is inside
+The CORE, LEAF and NODE header absorptions are precomputed in the AIRs.
+The name is inside
 the address. A tree is `EMPTY`, a leaf, or a `NODE` of two trees (DESIGN.md section 7.1).
 
 **Canonical shape.** For a list `x1, ..., xn` of items and a node constructor `N`, the canonical
@@ -461,7 +446,7 @@ certificate trace numbers leaves in certificate order. Valid traces can choose a
 `E = hash(EXPORT_EMPTY; )`, with distinct tags for its core items and the accumulator's leaves.
 
 **Batch imports.** Hash the ordered occurrence sequence with H(87,n).
-For n=0 use compress(H(87,0), ZERO). K and L check that the initial count
+The initial state after the header block is compress(ZERO, H(87,n)). K and L check that the count
 equals the number of live import occurrences. This binds arity without
 adding public limbs. For repeated cores absorb once per occurrence.
 
@@ -470,8 +455,6 @@ in the same order, with `N = NODE` and `E = EMPTY`.
 
 ## 8. Nested inductive blocks
 
-Nested blocks add no tag.
-
 A nested block is a declaration of original types `I0, ..., I(m-1)`, in the order of their `all`
 list, with shared `u` and `numParams`, some of whose constructor types mention the block's types
 inside the arguments of another inductive type (a *container*, such as `List` in
@@ -479,10 +462,9 @@ inside the arguments of another inductive type (a *container*, such as `List` in
 the original types followed by one copy of each container block specialized to each nested
 occurrence. The encoding hashes only the original declaration and Lean's exported members:
 
-- **Block address.** Section 5.2 over the original types and their constructors only: names,
-  block-relative types (a reference to an original type is a self-reference; containers and every
-  other constant are hashed by address), and the ordinary header `ADDR_BLOCK [u, numParams, m]`.
-  The auxiliary block does not enter the address.
+- **Block address.** The structural root opens the original types and constructors. The interface
+  root opens every public member, including the original and auxiliary recursors. The private
+  auxiliary types, constructors, and recursors used to derive them have local structural addresses.
 - **Members.** `hash(ADDR_MEMBER [role, i, j]; block)` with:
 
   | Member | role | i | j |
@@ -501,9 +483,9 @@ occurrence. The encoding hashes only the original declaration and Lean's exporte
 
   | Member | Info |
   |---|---|
-  | original type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; type`, with the original type's index and constructor counts; `isRec` is Lean's, which the kernel computes on the auxiliary block: true when a binder domain of some constructor type of the auxiliary block mentions one of its types (`is_rec` in `third_party/lean4-kernel/kernel/inductive.cpp`) |
-  | constructor | `INFO_CTOR [u, numParams, numFields]; type`, with the original (nested) constructor type |
-  | recursor, original or auxiliary | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, 0, numRules]; type, rule_0, ..., rule_(numRules-1)` |
+  | original type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; name, type`, with the original type's index and constructor counts; `isRec` is Lean's, which the kernel computes on the auxiliary block: true when a binder domain of some constructor type of the auxiliary block mentions one of its types (`is_rec` in `third_party/lean4-kernel/kernel/inductive.cpp`) |
+  | constructor | `INFO_CTOR [u, numParams, numFields]; name, type`, with the original (nested) constructor type |
+  | recursor, original or auxiliary | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, 0, numRules]; name, type, rule_0, ..., rule_(numRules-1)` |
   | recursor rule | `REC_RULE [nfields]; constructor address, rhs` |
 
   A recursor's type and rule right-hand sides are Lean's exported ones: the auxiliary block's
@@ -526,12 +508,9 @@ The test vector `rose` in `crates/vlean-hash/vectors/` fixes this layout for a b
 original type, two constructors, and one auxiliary recursor whose rules name external
 constructors.
 
-**Known non-canonicity.** The address depends only on the original declaration, but a recursor's
-info hashes its restored type and rules, which contain the specialized container types. The
-circuit accepts any equivalent spelling of the universes that specialization produces
-(`docs/rules.md` section 3.10), so two certificates can publish different recursor infos at one
-address. Every spelling is sound; the honest recorder reproduces the kernel's spelling and hence
-Lean's export (`DESIGN.md` sections 8.9 and 11.9).
+The recorder uses the kernel's spelling of specialized universe terms. The interface commitment
+distinguishes different spellings, including when the universes are equivalent
+(`DESIGN.md` sections 8.9 and 11.9).
 
 ## 9. Not covered
 
@@ -539,7 +518,7 @@ Primitive addresses used by kernel rules are specified in `DESIGN.md` section 8.
 
 ## 10. Test vectors
 
-The JSON object in `vectors/vectors.json` identifies v3 in its `format` string.
+The JSON object in `vectors/vectors.json` identifies v4 in its `format` string.
 Its `cases` array gives named cases with typed inputs
 and an `expect` map. Each digest is eight canonical integers in limb order.
 A digest argument is a literal `{"digest":[...]}` or an earlier output

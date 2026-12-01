@@ -125,17 +125,70 @@ fn round_trip(
     assert_eq!(old.export_root, consumed.export_root);
 }
 
+/// A piece that proves and exports `LvlLeq(0, 0, 0, 0)`: the kernel's `is_geq(0, 0)` by equal
+/// normal forms. Only inductive admissions consume this judgment, and their blocks exclude
+/// boundaries, so no recorded admission cuts it.
+fn level_producer() -> (Certificate, Id) {
+    let (mut p, _) = emit(PHASE, &["baseP"]);
+    assert_eq!(p.stores.levels.providers, 1);
+    p.slots.rows.retain(|r| r.node.role == SlotRole::Imported);
+    p.rules.retain(|r| r.rank.is_none());
+    p.exports.clear();
+    let zero = p
+        .stores
+        .levels
+        .rows
+        .iter()
+        .find(|r| r.node.node == LevelNode::Zero)
+        .unwrap()
+        .seq;
+    for (name, fields) in [
+        ("loffset-base", vec![("l", zero)]),
+        ("lnorm-atom", vec![("l", zero), ("r", zero), ("k", 0)]),
+    ] {
+        let mut structural = row(name, &fields, 0);
+        structural.rank = None;
+        p.rules.push(structural);
+    }
+    p.rules
+        .push(row("geq-eq", &[("u", zero), ("v", zero), ("n", zero)], 1));
+    let opening = fact(JudgmentKind::LvlLeq, zero, zero);
+    mixed(&mut p).exports.push(ExportEntry::Judgment {
+        opening,
+        provider_rank: 1,
+    });
+    (p, zero)
+}
+
+/// Import the exported level judgment of `level_producer` with offsets `kl` and `kr`.
+fn level_consumer(core: vlean_cert::Digest, kl: u64, kr: u64) -> Certificate {
+    let (mut c, _) = emit(PHASE, &["baseP"]);
+    let zero = c
+        .stores
+        .levels
+        .rows
+        .iter()
+        .find(|r| r.node.node == LevelNode::Zero)
+        .unwrap()
+        .seq;
+    let mut opening = fact(JudgmentKind::LvlLeq, zero, zero);
+    opening.kl = kl;
+    opening.kr = kr;
+    mixed(&mut c)
+        .imports
+        .push(ImportEntry::Judgment { opening, core });
+    c
+}
+
 #[test]
 fn check_and_level_round_trip() {
-    let (cert, _) = emit(PHASE, &["idProof"]);
-    let r = cert.rules.iter().find(|r| r.rule == "leq-imax-l0").unwrap();
-    round_trip(
-        &cert,
-        "leq-imax-l0",
-        fact(JudgmentKind::LvlLeq, n(r, "u"), n(r, "v")),
-        "adm-thm",
-        4,
-    );
+    let (p, _) = level_producer();
+    let produced = check(&p).unwrap();
+    assert_eq!(produced.exports.len(), 1);
+    let core = hash::to_u32s(&produced.exports[0].digest());
+    let c = level_consumer(core, 0, 0);
+    let (plain, _) = emit(PHASE, &["baseP"]);
+    assert_eq!(check(&c).unwrap().exports, check(&plain).unwrap().exports);
     let (cert, _) = emit(PHASE, &["baseP"]);
     let r = cert.rules.iter().find(|r| r.rule == "check-sort").unwrap();
     round_trip(
@@ -314,14 +367,21 @@ fn mixed_order_and_repeated_occurrences() {
     );
 }
 
+/// A ranked row with integer fields; a `DefEq` rule row is strict unless `fields` says otherwise.
 pub(super) fn row(name: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
+    let mut fields: vlean_cert::Fields = fields
+        .iter()
+        .map(|(k, v)| (k.to_string(), Field::Integer(*v)))
+        .collect();
+    if name.starts_with("defeq-") {
+        fields
+            .entry("strict".to_owned())
+            .or_insert(Field::Integer(1));
+    }
     RuleInstance {
         rule: name.to_owned(),
         rank: Some(rank),
-        fields: fields
-            .iter()
-            .map(|(k, v)| (k.to_string(), Field::Integer(*v)))
-            .collect(),
+        fields,
     }
 }
 
@@ -468,16 +528,9 @@ fn loose_index_and_level_offset() {
     let loose = add_expr(&mut c, ExprNode::Bvar { index: 0 }, 1, 0, 0, ax);
     import(&mut c).0.right = loose;
     reject(&c, "judgment expression has loose bound variables");
-    let (cert, _) = emit(PHASE, &["idProof"]);
-    let r = cert.rules.iter().find(|r| r.rule == "leq-imax-l0").unwrap();
-    let (mut p, mut c) = split(
-        &cert,
-        "leq-imax-l0",
-        fact(JudgmentKind::LvlLeq, n(r, "u"), n(r, "v")),
-        "adm-thm",
-        4,
-    );
-    import(&mut c).0.kl = 1;
+    let (mut p, _) = level_producer();
+    let core = hash::to_u32s(&check(&p).unwrap().exports[0].digest());
+    let c = level_consumer(core, 1, 0);
     reject(&c, "judgment import core mismatch");
     let ExportEntry::Judgment { opening, .. } = &mut mixed(&mut p).exports[0] else {
         panic!()
@@ -527,11 +580,17 @@ fn reject_block_boundary(cert: &Certificate) {
                 .imports
                 .push(ImportEntry::Judgment { opening: j, core });
         } else {
-            batch.rules.push(row(
-                "leq-zero",
-                &[("u", lv), ("v", lv), ("ku", 0), ("kv", 0)],
-                1,
-            ));
+            for (name, fields) in [
+                ("loffset-base", vec![("l", lv)]),
+                ("lnorm-atom", vec![("l", lv), ("r", lv), ("k", 0)]),
+            ] {
+                let mut structural = row(name, &fields, 0);
+                structural.rank = None;
+                batch.rules.push(structural);
+            }
+            batch
+                .rules
+                .push(row("geq-eq", &[("u", lv), ("v", lv), ("n", lv)], 1));
             mixed(&mut batch).exports.push(ExportEntry::Judgment {
                 opening: j,
                 provider_rank: 1,
@@ -1020,6 +1079,25 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
                 &[("a", dst), ("b", src), ("premise_0_rank", 8)],
                 9,
             ));
+            // The reduction ends at the sort, which `whnf_core` leaves unchanged.
+            p.stores.expression_arrays.rows.push(Row {
+                seq: 0,
+                tag: 0,
+                node: vlean_cert::ExpressionArray {
+                    node: vlean_cert::ArrayNode::Nil,
+                    len: 0,
+                    lbr: 0,
+                    fvb: 0,
+                },
+            });
+            for (rule, fields) in [
+                ("spine-head", &[("e", dst), ("as", 0)][..]),
+                ("shape-other", &[("e", dst), ("head", dst), ("args", 0)]),
+            ] {
+                let mut r = row(rule, fields, 0);
+                r.rank = None;
+                p.rules.push(r);
+            }
             kind = JudgmentKind::DefEq;
             mixed(&mut p).exports[0] = ExportEntry::Judgment {
                 opening: fact(kind, dst, src),
@@ -1119,6 +1197,8 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
                     FieldType::Slot => new_slot,
                     FieldType::Expression => expr[&n(rule, name)],
                     FieldType::LevelArray => levels,
+                    // The empty argument list of the shape rows.
+                    FieldType::ExpressionArray if n(rule, name) == 0 => 0,
                     FieldType::Natural => continue,
                     _ => panic!("unexpected delta fixture operand"),
                 };

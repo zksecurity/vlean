@@ -25,6 +25,8 @@ pub(crate) fn open_hash(kind: u32) -> Spec {
             s.record(Bus::ExprHash, id.clone(), &g)
         }
         CONST | PROJ => {
+            // Rank-zero slots are public. A private admitted slot forces declaration
+            // batch mode in slot_air, which excludes judgment boundaries.
             let owner = slot(&mut s, &g, x.clone());
             s.le(&g, owner.rank, bound.clone());
             let address = s.record(Bus::Address, x, &g);
@@ -100,7 +102,21 @@ pub(crate) fn opening(import: bool, kind: u32) -> Spec {
         let bus = [Bus::Check, Bus::Infer, Bus::Red, Bus::DefEq][kind as usize - 1];
         let l = operand(&mut s, &g, left.clone(), bound.clone());
         let r = operand(&mut s, &g, right.clone(), bound);
-        (bus, l, r, c(0), c(0), vec![left, right, rank])
+        // A `DefEq` judgment crosses a boundary as a strict fact: the export needs one that
+        // holds in eager-reduction mode, and the import provides it in both modes.
+        if import && bus == Bus::DefEq {
+            s.provide(
+                Bus::DefEq,
+                [left.clone(), right.clone(), c(0), rank.clone()],
+                g.clone(),
+            );
+        }
+        let msg = if bus == Bus::DefEq {
+            vec![left, right, c(1), rank]
+        } else {
+            vec![left, right, rank]
+        };
+        (bus, l, r, c(0), c(0), msg)
     };
     let fact = s.tagged(&g, tag::FACT, &[c(kind), kl, kr], &[l, r]);
     let address = s.tagged(&g, tag::ADDR_FACT, &[], &[fact]);

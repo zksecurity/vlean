@@ -108,15 +108,28 @@ impl Recording {
         )
     }
 
-    pub(super) fn prior_equality(&mut self, tc: &TypeChecker<'_>, a: E, b: E) -> R<Option<u64>> {
+    /// An earlier `DefEq(a, b)` provider and whether it holds in eager mode. A strict one is
+    /// preferred; `strict` asks for nothing else.
+    pub(super) fn prior_equality(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        a: E,
+        b: E,
+        strict: bool,
+    ) -> R<Option<(u64, bool)>> {
         if !self.certificate {
             return Ok(None);
         }
-        let fact = Fact(
-            "DefEq",
-            vec![self.expression_id(tc, a)?, self.expression_id(tc, b)?],
-        );
-        let provider = self.providers.facts.get(&fact).copied();
+        let (x, y) = (self.expression_id(tc, a)?, self.expression_id(tc, b)?);
+        let mut provider = None;
+        for mode in [1, 0] {
+            if mode == 1 || !strict {
+                if let Some(&rank) = self.providers.facts.get(&Fact("DefEq", vec![x, y, mode])) {
+                    provider = Some((rank, mode == 1));
+                    break;
+                }
+            }
+        }
         if provider.is_some() {
             self.fvb(tc, a)?;
             self.fvb(tc, b)?;
@@ -523,6 +536,8 @@ mod tests {
                     | "adm-empty"
                     | "adm-direct"
                     | "adm-direct-prop"
+                    | "recursor-rule"
+                    | "recursor-direct-rule"
                     | "ctor-parent"
                     | "nested-map-seal"
                     | "nested-spec-nil"
@@ -531,11 +546,13 @@ mod tests {
                     | "nested-spec-member"
                     | "nested-spec-root"
                     | "adm-nested-block"
+                    | "nested-stage"
                     | "nested-publish-type"
                     | "nested-publish-aux"
                     | "nested-publish-ctor"
                     | "nested-publish-rule"
                     | "admission-span"
+                    | "inductive-interfaces"
                     | "adm-family-type"
                     | "adm-family"
                     | "family-ctor"

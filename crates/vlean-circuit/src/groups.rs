@@ -40,6 +40,8 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "adm-family-type",
             "adm-family-block",
             "direct-start",
+            "recursor-rule",
+            "recursor-direct-rule",
         ],
     ),
     (
@@ -198,28 +200,33 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "ctor-parent",
         ],
     ),
-    // Simplifying universe instantiation (`docs/rules.md` section 3.10): used only by the
-    // nested specialisation rules `nested-copy-*`, so cold-path.
+    // Positional renaming of universe parameters into a recursor's scope (`docs/rules.md`
+    // sections 3.2 and 3.3): used only by inductive admission, so cold-path.
     (
-        "group-level-simplify",
+        "group-level-shift",
         &[
-            "linsts-skip",
-            "linsts-sort",
-            "linsts-const",
-            "linsts-app",
-            "linsts-lam",
-            "linsts-pi",
-            "linsts-proj",
-            "linsts-let",
-            "linstls-skip",
-            "linstls-param",
-            "linstls-succ",
-            "linstls-max",
-            "linstls-imax",
-            "linstas-nil",
-            "linstas-snoc",
-            "loffset-base",
-            "loffset-succ",
+            "linstl-skip",
+            "linstl-param",
+            "linstl-zero",
+            "linstl-succ",
+            "linstl-max",
+            "linstl-imax",
+            "linsta-nil",
+            "linsta-snoc",
+            "linst-skip",
+            "linst-sort",
+            "linst-const",
+            "linst-app",
+            "linst-lam",
+            "linst-pi",
+            "linst-proj",
+            "linst-let",
+        ],
+    ),
+    // The kernel's `mk_max` and `mk_imax` (`docs/rules.md` section 3.10).
+    (
+        "group-level-combine",
+        &[
             "lmax-explicit",
             "lmax-same",
             "lmax-zero-l",
@@ -234,6 +241,47 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "limax-one-l",
             "limax-same",
             "limax-plain",
+        ],
+    ),
+    // The kernel's level order and normal form (`docs/rules.md` section 5).
+    (
+        "group-level-normal",
+        &[
+            "llt-offset",
+            "llt-zero",
+            "llt-max",
+            "llt-imax",
+            "llt-param",
+            "llt-lhs",
+            "llt-rhs",
+            "lflat-leaf",
+            "lflat-l",
+            "lflat-r",
+            "lnorm-atom",
+            "lnorm-imax",
+            "lnorm-max",
+            "lnorm-arg",
+            "lnlist-one",
+            "lnlist-snoc",
+            "ldom-max",
+            "ldom-leaf",
+            "ldomn-max",
+            "ldomn-leaf",
+        ],
+    ),
+    // The kernel's `is_geq` (`docs/rules.md` section 5): only inductive admission compares
+    // universes by `is_geq`, so cold-path.
+    (
+        "group-level-geq",
+        &[
+            "geq-eq",
+            "geq-zero",
+            "geq-max-r",
+            "geq-max-l",
+            "geq-imax-r",
+            "geq-imax-l",
+            "geq-offset",
+            "geq-succ",
         ],
     ),
     (
@@ -360,10 +408,11 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "nested-spec-root",
         ],
     ),
-    // The public seal and its two publication chains.
+    // The public stages, seal and publication chains.
     (
         "group-nested-seal",
         &[
+            "nested-stage",
             "adm-nested-block",
             "nested-publish-type",
             "nested-publish-aux",
@@ -382,6 +431,43 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "defeq-string",
             "red-proj-string",
             "red-iota-string",
+        ],
+    ),
+    // Evidence that the kernel's `reduce_nat` returns no result (`docs/rules.md` section 7.4).
+    (
+        "group-evaluation-guards",
+        &[
+            "red-delta-nat-left",
+            "red-delta-nat-right",
+            "stuck-fvar",
+            "stuck-const",
+            "stuck-proj",
+            "stuck-rec",
+            "stuck-rec-one",
+            "stuck-rec-opaque",
+            "stuck-quot",
+            "stuck-succ",
+            "defeq-red-ev",
+            "defeq-app-ev",
+            "defeq-delta-nat",
+            // Structure eta in iota consumes `Stuck`; grouped so that it does not activate
+            // this group from a standalone AIR.
+            "red-iota-eta",
+        ],
+    ),
+    // `NatSafe` evidence: consumed by the standalone `red-iota-succ`, so kept narrow.
+    ("group-nat-safe", &["nat-safe-red", "nat-safe-stuck"]),
+    // `whnf_core` normality: `Shape` for the plain `defeq-app` and `defeq-red`, `Normal` for
+    // the evidence variants and the rarer comparisons (`docs/rules.md` section 7.4).
+    ("group-shape", &["shape-const", "shape-other"]),
+    (
+        "group-normal",
+        &[
+            "normal-shape",
+            "normal-stuck",
+            "normal-partial-rec",
+            "normal-partial-quot",
+            "normal-proj",
         ],
     ),
 ];

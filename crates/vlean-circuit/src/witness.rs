@@ -29,6 +29,7 @@ fn integer(n: u64) -> Result<F> {
 }
 
 mod family_axioms;
+mod interfaces;
 mod names;
 
 fn valid() -> Inputs {
@@ -75,7 +76,7 @@ struct Set {
 impl Set {
     fn new(digest: Digest, opening: Option<Vec<Digest>>) -> Self {
         let opening = opening.map(|addresses| {
-            let mut chain = hash::header(hash::tag::AXSET, &[addresses.len() as u64])
+            let mut chain = hash::hash_tagged(hash::tag::AXSET, &[addresses.len() as u64], &[])
                 .expect("bounded axiom set");
             addresses
                 .into_iter()
@@ -134,6 +135,7 @@ impl Witness {
     }
 
     fn stores(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
+        let mut private_exprs = FxHashMap::default();
         for row in &cert.stores.expressions.rows {
             use ExprNode::*;
             let e = &row.node;
@@ -181,6 +183,31 @@ impl Witness {
                 ],
                 &digests,
             )?;
+            let private = e.node.mentions_private(
+                |slot| {
+                    cert.slots
+                        .rows
+                        .get(slot as usize)
+                        .map(|row| row.node.role.is_private())
+                        .ok_or_else(|| eyre!("missing slot {slot}"))
+                },
+                |child| {
+                    private_exprs
+                        .get(&child)
+                        .copied()
+                        .ok_or_else(|| eyre!("missing expression child {child}"))
+                },
+            )?;
+            private_exprs.insert(id, private);
+            let stored = self
+                .rows
+                .get_mut(&format!("expression-{}", row.tag))
+                .unwrap();
+            field(stored.last_mut().unwrap(), "private", u64::from(private))?;
+            self.records.insert(
+                (Bus::ExprPrivate, integer(id)?),
+                vec![F::from_bool(private)],
+            );
         }
         let mut flags: Vec<[bool; 2]> = Vec::with_capacity(cert.stores.levels.rows.len());
         for row in &cert.stores.levels.rows {
@@ -253,12 +280,11 @@ impl Witness {
             )?;
         }
         let exports: FxHashSet<_> = cert.declaration_exports().collect();
+        let mut public_names = Vec::new();
         for row in &cert.slots.rows {
             let slot = &row.node;
-            let rank = match slot.role {
-                SlotRole::Imported => 0,
-                SlotRole::Admitted { rank } => rank,
-            };
+            let rank = slot.role.admission_rank().unwrap_or(0);
+            let private = slot.role.is_private();
             self.store(
                 "slot-store",
                 Bus::Slot,
@@ -278,11 +304,20 @@ impl Witness {
                     ("address", hashes.values[&Node::Address(row.seq)]),
                 ],
             )?;
+            let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
+            field(slot_row, "private", u64::from(private))?;
+            self.records.insert(
+                (Bus::SlotPrivate, integer(row.seq)?),
+                vec![F::from_bool(private)],
+            );
             if rank != 0 {
                 let scoped = self.name_components(&slot.name_components)?;
                 let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
                 field(slot_row, "macro-scoped", u64::from(scoped))?;
                 field(slot_row, "name-depth", slot.name_components.len() as u64)?;
+            }
+            if !private {
+                public_names.push((slot.name, row.seq));
             }
             if exports.contains(&row.seq) {
                 self.rows
@@ -292,6 +327,13 @@ impl Witness {
                     .unwrap()
                     .insert("exported".into(), F::ONE);
             }
+        }
+        public_names.sort_unstable();
+        for (name, slot) in public_names {
+            let mut row = valid();
+            field(&mut row, "slot", slot)?;
+            limbs(&mut row, "name", digest(name)?);
+            self.row("public-slot-names", row);
         }
         for (&node, &hash) in &hashes.values {
             let (bus, id, name) = match node {
@@ -331,6 +373,15 @@ impl Witness {
                 Node::Address(id) => {
                     self.records
                         .insert((Bus::Address, integer(id)?), hash.to_vec());
+                    let class = vlean_hash::reserved::nat_primitive_class(&hash);
+                    let elim = matches!(
+                        cert.slots.rows[id as usize].node.kind,
+                        SlotKind::Recursor | SlotKind::QuotLift | SlotKind::QuotInd
+                    );
+                    self.records.insert(
+                        (Bus::NatOp, integer(id)?),
+                        vec![F::from_u32(class), F::from_bool(elim)],
+                    );
                     continue;
                 }
                 Node::BlockExpr(block, id) => {
@@ -343,6 +394,7 @@ impl Witness {
             field(&mut row, "id", id)?;
             self.row(&name, row);
         }
+        self.interface_rows(hashes)?;
         for (&(id, total), &(prev, state)) in &hashes.chains {
             let mut row = valid();
             field(&mut row, "id", id)?;
@@ -394,11 +446,8 @@ impl Witness {
         for (limb, digit) in header[2..].iter_mut().zip(head) {
             *limb = F::from_u32(*digit);
         }
-        let mut chain = if tail.is_empty() {
-            hash::compress(&header, &hash::ZERO)
-        } else {
-            header
-        };
+        let initial = hash::hash(&header, &[]);
+        let mut chain = initial;
         for chunk in tail.chunks(8) {
             let mut row = valid();
             field(&mut row, "id", id)?;
@@ -407,7 +456,7 @@ impl Witness {
             pack(&mut row, 8, chunk)?;
             limbs(&mut row, "previous", chain);
             let word = std::array::from_fn(|i| F::from_u32(chunk.get(i).copied().unwrap_or(0)));
-            limbs(&mut row, "header", header);
+            limbs(&mut row, "initial", initial);
             chain = hash::compress(&chain, &word);
             start += chunk.len();
             limbs(&mut row, "chain", chain);
@@ -515,7 +564,10 @@ impl Witness {
             limbs(row, "last", last.0);
             limbs(row, "chain", last.1);
             if let Some(records) = set.opening {
-                let mut prev = (hash::ZERO, hash::header(hash::tag::AXSET, &[len])?);
+                let mut prev = (
+                    hash::ZERO,
+                    hash::hash_tagged(hash::tag::AXSET, &[len], &[])?,
+                );
                 for (index, &(address, chain)) in records.iter().enumerate() {
                     let mut row = valid();
                     field(&mut row, "set", id)?;
@@ -533,7 +585,7 @@ impl Witness {
     }
 
     fn block_spec_prefix(&mut self, fields: [u64; 3], specs: &[[u32; 8]]) -> Result<Digest> {
-        let mut state = hash::header(hash::tag::ADDR_BLOCK, &fields)?;
+        let mut state = hash::hash_tagged(hash::tag::ADDR_BLOCK, &fields, &[])?;
         let mut prefix = valid();
         for (key, value) in ["u", "params", "count"].into_iter().zip(fields) {
             field(&mut prefix, key, value)?;
@@ -573,6 +625,9 @@ impl Witness {
             })
             .collect();
         for rule in &cert.rules {
+            if rule.rule == vlean_cert::inductive::interfaces::CLAIM {
+                continue;
+            }
             if rule.rule == "admission-span" {
                 spans.insert((
                     read_id(rule, "first"),
@@ -584,6 +639,13 @@ impl Witness {
             let mut row = valid();
             input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
             if let Some(rank) = rule.rank {
+                if let Some(group) = hashes.interfaces.get(&rank) {
+                    limbs(
+                        &mut row,
+                        "interfaces",
+                        group.opened_commitment().unwrap_or(hash::ZERO),
+                    );
+                }
                 field(&mut row, "rank", rank)?;
                 if vlean_cert::schema::is_point_admission(&rule.rule) {
                     spans.insert((rank, rank, None));
@@ -626,6 +688,11 @@ impl Witness {
                     let ax = &self.family_axioms[&(block, rank)];
                     let complete = family.group.last().expect("opened block");
                     if rule.rule == "adm-family-block" {
+                        let first = *family_axioms::array_slots(cert, block)?
+                            .first()
+                            .ok_or_else(|| eyre!("empty inductive family"))?;
+                        let private = cert.slots.rows[first as usize].node.role.is_private();
+                        field(&mut row, "private", u64::from(private))?;
                         field(&mut row, "group-axioms", *ax.group.last().unwrap())?;
                         field(&mut row, "group-recursive", complete.recursive.into())?;
                         field(&mut row, "group-erasable", complete.erasable.into())?;
@@ -847,7 +914,12 @@ impl Witness {
         field(&mut start, "prefix_rules", block.nil[1])?;
         self.row("direct-start", start);
         field(&mut common, "rank", block.rank)?;
+        common.insert("first".into(), header["first"]);
         limbs(&mut common, "block", block.block);
+        for i in 0..8 {
+            let key = format!("interfaces.{i}");
+            common.insert(key.clone(), header[&key]);
+        }
         for (j, member) in block.members.iter().enumerate() {
             let mut row = common.clone();
             for (key, value) in [
@@ -930,11 +1002,7 @@ impl Witness {
         let boundary = cert.boundary.as_ref();
         let count = boundary.map_or(cert.imports.len(), |b| b.imports.len());
         let mut mode = false;
-        let mut acc = if count == 0 {
-            hash::import_fold(&[])?
-        } else {
-            hash::header(hash::tag::IMPORTS, &[count as u64])?
-        };
+        let mut acc = hash::hash_tagged(hash::tag::IMPORTS, &[count as u64], &[])?;
         for index in 0..count {
             let import = match boundary.map(|b| &b.imports[index]) {
                 None => &cert.imports[index],
@@ -1001,7 +1069,8 @@ impl Witness {
                     };
                     fields.push(n);
                 }
-                let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[ty])?;
+                let seed =
+                    hash::hash_tagged(hash::tag::INFO_REC, &fields, &[digest(slot.name)?, ty])?;
                 let mut hash = seed;
                 for (i, rule) in std::iter::once(Ok(hash::ZERO))
                     .chain(import.recursor_rules.iter().map(|&d| digest(d)))
@@ -1032,6 +1101,7 @@ impl Witness {
         imports.resize_with(height(imports.len()), || {
             crate::boundary::empty_import_row(acc)
         });
+        field(&mut imports[0], "first", 1)?;
         self.public.insert("imports".into(), acc.to_vec());
 
         let mut cores = Vec::new();

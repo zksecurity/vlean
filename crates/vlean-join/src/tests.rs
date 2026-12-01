@@ -11,7 +11,7 @@ fn keys() -> &'static (JoinKey, JoinKey) {
     KEYS.get_or_init(|| generate_keys().unwrap())
 }
 #[test]
-fn native_compression_matches_recursion_poseidon2() {
+fn recursion_poseidon2_provides_raw_output_for_feed_forward() {
     let (j0, j) = keys();
     // J0 verifies L, and J was constructed over J0.
     check_compression(&j0.child, 43); // L Path AIR
@@ -81,7 +81,8 @@ fn check_compression(key: &Vk, consumer_air: usize) {
         assert_eq!(values[compression.count], -F::ONE);
         assert_eq!(compression.bus_index, first_lookup.bus_index);
         let message: Vec<_> = compression.message.iter().map(|&i| values[i]).collect();
-        assert_eq!(message, [input.as_slice(), &native].concat());
+        let raw: [F; 8] = from_fn(|i| native[i] - input[i]);
+        assert_eq!(message, [input.as_slice(), &raw].concat());
     }
 }
 
@@ -227,7 +228,8 @@ fn table_oracle(table: usize, t: &Window, base: u16) -> (Vec<F>, Vec<Message>) {
     let mut eq = Vec::new();
     let mut msgs = Vec::new();
     let mut send = |bus, count, parts: &[&[F]]| msgs.push(message(bus, 1, count, &parts.concat()));
-    let tag = [F::from_u8(83), z, z, z, z, z, z, z];
+    let tag = vlean_hash::hash_tagged(vlean_hash::tag::NODE, &[], &[]).unwrap();
+    let raw = |output: &[F], left: &[F]| -> [F; 8] { from_fn(|i| output[i] - left[i]) };
     match table {
         1 => {
             let [two, unary, a, k] = r[..4].try_into().unwrap();
@@ -293,8 +295,8 @@ fn table_oracle(table: usize, t: &Window, base: u16) -> (Vec<F>, Vec<Message>) {
             send(base + 5, branch, &[&[i, m], l, target]);
             send(base + 5, branch, &[&[i + m, q], right, target]);
             send(base + 2, open, &[&[i, k], x, target]);
-            send(2, branch, &[&tag, l, mid]);
-            send(2, branch, &[mid, right, x]);
+            send(2, branch, &[&tag, l, &raw(mid, &tag)]);
+            send(2, branch, &[mid, right, &raw(x, mid)]);
         }
         42 | 43 => {
             let (step, done) = (r[0], r[1]);
@@ -338,8 +340,8 @@ fn table_oracle(table: usize, t: &Window, base: u16) -> (Vec<F>, Vec<Message>) {
                 eq.extend(mid.iter().chain(out).map(|&x| done * x));
                 let left: [F; 8] = from_fn(|j| (one - dir) * a[j] + dir * sib[j]);
                 let right: [F; 8] = from_fn(|j| dir * a[j] + (one - dir) * sib[j]);
-                send(2, step, &[&tag, &left, mid]);
-                send(2, step, &[mid, &right, out]);
+                send(2, step, &[&tag, &left, &raw(mid, &tag)]);
+                send(2, step, &[mid, &right, &raw(out, mid)]);
             }
         }
         _ => unreachable!(),

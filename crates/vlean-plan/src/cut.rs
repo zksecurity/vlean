@@ -103,7 +103,11 @@ impl KernelCosts {
                 cost.axiom_tables += cells;
             } else if name == "poseidon2" {
                 cost.poseidon += cells;
-            } else if name.starts_with("digest-expression-") || name.starts_with("digest-level-") {
+            } else if name.starts_with("digest-expression-")
+                || name.starts_with("digest-level-")
+                || name.starts_with("interface-")
+                || name == vlean_cert::inductive::interfaces::CLAIM
+            {
                 cost.closed_hashes += cells;
             }
         }
@@ -317,7 +321,7 @@ impl Derivation<'_> {
             .collect();
         let mut c = stores::restrict(source, rules, MixedBoundary { imports, exports });
         for r in &mut c.slots.rows {
-            if let SlotRole::Admitted { rank } = &mut r.node.role {
+            if let SlotRole::Admitted { rank } | SlotRole::Private { rank } = &mut r.node.role {
                 *rank = *ranks
                     .get(rank)
                     .ok_or_else(|| eyre::eyre!("piece references an uncompleted local slot"))?;
@@ -579,15 +583,18 @@ mod corpus {
     use super::*;
     use std::{fs::File, io::BufReader, path::Path};
     #[test]
-    fn five_cut_kinds_from_recorded_theorem() -> Result<()> {
+    fn four_cut_kinds_from_recorded_theorem() -> Result<()> {
         use vlean_cert::JudgmentKind::*;
         let file =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-same.bin");
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-append.bin");
         let c = Certificate::read(
             BufReader::new(File::open(file)?),
             vlean_cert::Format::Bincode,
             1 << 24,
         )?;
+        // The recorded derivation of `ByteArray.extract_append`, large enough for the budgets
+        // below and for the partition test.
+        assert_eq!(c.rules.len(), 3186, "saved derivation of the fixture");
         let expected = vlean_refcheck::check(&c)?.exports;
         let graph = dependencies::replay(&c)?;
         let admitted = c.rules.iter().position(|r| r.rule == "adm-thm").unwrap();
@@ -600,7 +607,8 @@ mod corpus {
         let rows = d.region(admitted);
         let costs = KernelCosts::new();
         let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
-        for kind in [Check, Infer, Red, DefEq, LvlLeq] {
+        // `LvlLeq` is consumed only inside inductive admissions, which exclude boundaries.
+        for kind in [Check, Infer, Red, DefEq] {
             let id = *rows
                 .iter()
                 .find(|&&i| d.graph[i].judgment.is_some_and(|j| j.kind == kind))
@@ -629,7 +637,7 @@ mod corpus {
         let pieces = split(
             &c,
             Budget {
-                rows: 726,
+                rows: (c.rules.len() / 4) as u64,
                 memory_mib: 10240,
             },
             &costs,
@@ -904,6 +912,7 @@ mod cycle {
                 fields: [
                     ("a".into(), Field::Integer(a)),
                     ("b".into(), Field::Integer(b)),
+                    ("strict".into(), Field::Integer(1)),
                     ("premise_0_rank".into(), Field::Integer(0)),
                 ]
                 .into(),

@@ -270,6 +270,10 @@ impl Levels {
         }
     }
 
+    /// `instantiate` with argument levels that share no object with `l`, as when a
+    /// declaration's own terms instantiate an environment constant: `update_max` then sees a
+    /// changed child under every `max` or `imax` node that mentions a parameter and rebuilds it
+    /// with `mk_max` or `mk_imax`; a node without parameters is returned unchanged.
     pub fn instantiate(&mut self, l: L, ps: &[u32], ls: &[L]) -> L {
         if !self.has_param(l) {
             return l;
@@ -281,18 +285,12 @@ impl Levels {
             },
             LevelNode::Succ(a) => {
                 let a2 = self.instantiate(a, ps, ls);
-                if a2 == a {
-                    l
-                } else {
-                    self.succ(a2)
-                }
+                self.succ(a2)
             }
             LevelNode::Max(a, b) | LevelNode::IMax(a, b) => {
                 let a2 = self.instantiate(a, ps, ls);
                 let b2 = self.instantiate(b, ps, ls);
-                if a2 == a && b2 == b {
-                    l
-                } else if matches!(self.node(l), LevelNode::Max(..)) {
+                if matches!(self.node(l), LevelNode::Max(..)) {
                     self.max(a2, b2)
                 } else {
                     self.imax(a2, b2)
@@ -324,7 +322,10 @@ impl Levels {
         l
     }
 
-    fn is_norm_lt(&self, a: L, b: L) -> bool {
+    /// `is_norm_lt`. Parameters are ordered by their position in `order` (the declaration's
+    /// universe parameters), which the kernel's name order matches when the names are ordered
+    /// like the positions; a parameter outside `order` follows all of them, by name index.
+    pub fn is_norm_lt(&self, a: L, b: L, order: &[u32]) -> bool {
         if a == b {
             return false;
         }
@@ -336,13 +337,15 @@ impl Levels {
                 return n1.kind() < n2.kind();
             }
             match (n1, n2) {
-                (LevelNode::Param(x), LevelNode::Param(y)) => x < y,
+                (LevelNode::Param(x), LevelNode::Param(y)) => {
+                    Self::param_rank(x, order) < Self::param_rank(y, order)
+                }
                 (LevelNode::Max(a1, b1), LevelNode::Max(a2, b2))
                 | (LevelNode::IMax(a1, b1), LevelNode::IMax(a2, b2)) => {
                     if a1 != a2 {
-                        self.is_norm_lt(a1, a2)
+                        self.is_norm_lt(a1, a2, order)
                     } else {
-                        self.is_norm_lt(b1, b2)
+                        self.is_norm_lt(b1, b2, order)
                     }
                 }
                 _ => unreachable!(),
@@ -352,7 +355,14 @@ impl Levels {
         }
     }
 
-    fn push_max_args(&self, l: L, r: &mut Vec<L>) {
+    fn param_rank(n: u32, order: &[u32]) -> (usize, u32) {
+        match order.iter().position(|&p| p == n) {
+            Some(i) => (i, 0),
+            None => (order.len(), n),
+        }
+    }
+
+    pub(crate) fn push_max_args(&self, l: L, r: &mut Vec<L>) {
         if let LevelNode::Max(a, b) = self.node(l) {
             self.push_max_args(a, r);
             self.push_max_args(b, r);
@@ -376,14 +386,15 @@ impl Levels {
         r
     }
 
-    pub fn normalize(&mut self, l: L) -> L {
+    /// `normalize`, with parameters ordered by `order` (see `is_norm_lt`).
+    pub fn normalize(&mut self, l: L, order: &[u32]) -> L {
         let (r, k) = self.to_offset(l);
         match self.node(r) {
             LevelNode::Succ(_) => unreachable!(),
             LevelNode::Zero | LevelNode::Param(_) => l,
             LevelNode::IMax(a, b) => {
-                let l1 = self.normalize(a);
-                let l2 = self.normalize(b);
+                let l1 = self.normalize(a, order);
+                let l2 = self.normalize(b, order);
                 let im = self.imax(l1, l2);
                 self.mk_succ_n(im, k)
             }
@@ -392,13 +403,13 @@ impl Levels {
                 let mut args = vec![];
                 self.push_max_args(r, &mut todo);
                 for a in todo {
-                    let na = self.normalize(a);
+                    let na = self.normalize(a, order);
                     self.push_max_args(na, &mut args);
                 }
                 args.sort_by(|&a, &b| {
-                    if self.is_norm_lt(a, b) {
+                    if self.is_norm_lt(a, b, order) {
                         std::cmp::Ordering::Less
-                    } else if self.is_norm_lt(b, a) {
+                    } else if self.is_norm_lt(b, a, order) {
                         std::cmp::Ordering::Greater
                     } else {
                         std::cmp::Ordering::Equal
@@ -447,27 +458,27 @@ impl Levels {
         }
     }
 
-    pub fn is_equivalent(&mut self, a: L, b: L) -> bool {
-        a == b || self.normalize(a) == self.normalize(b)
+    pub fn is_equivalent(&mut self, a: L, b: L, order: &[u32]) -> bool {
+        a == b || self.normalize(a, order) == self.normalize(b, order)
     }
 
-    fn is_geq_core(&mut self, l1: L, l2: L) -> bool {
+    fn is_geq_core(&mut self, l1: L, l2: L, order: &[u32]) -> bool {
         if l1 == l2 || l2 == ZERO {
             return true;
         }
         if let LevelNode::Max(a, b) = self.node(l2) {
-            return self.is_geq(l1, a) && self.is_geq(l1, b);
+            return self.is_geq(l1, a, order) && self.is_geq(l1, b, order);
         }
         if let LevelNode::Max(a, b) = self.node(l1) {
-            if self.is_geq(a, l2) || self.is_geq(b, l2) {
+            if self.is_geq(a, l2, order) || self.is_geq(b, l2, order) {
                 return true;
             }
         }
         if let LevelNode::IMax(a, b) = self.node(l2) {
-            return self.is_geq(l1, a) && self.is_geq(l1, b);
+            return self.is_geq(l1, a, order) && self.is_geq(l1, b, order);
         }
         if let LevelNode::IMax(_, b) = self.node(l1) {
-            return self.is_geq(b, l2);
+            return self.is_geq(b, l2, order);
         }
         let p1 = self.to_offset(l1);
         let p2 = self.to_offset(l2);
@@ -475,14 +486,14 @@ impl Levels {
             return p1.1 >= p2.1;
         }
         if p1.1 == p2.1 && p1.1 > 0 {
-            return self.is_geq(p1.0, p2.0);
+            return self.is_geq(p1.0, p2.0, order);
         }
         false
     }
 
-    pub fn is_geq(&mut self, l1: L, l2: L) -> bool {
-        let a = self.normalize(l1);
-        let b = self.normalize(l2);
-        self.is_geq_core(a, b)
+    pub fn is_geq(&mut self, l1: L, l2: L, order: &[u32]) -> bool {
+        let a = self.normalize(l1, order);
+        let b = self.normalize(l2, order);
+        self.is_geq_core(a, b, order)
     }
 }

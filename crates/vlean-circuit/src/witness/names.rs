@@ -67,7 +67,7 @@ impl Witness {
                 block[j + if first { 2 } else { 0 }] = F::from_u32(word);
             }
             previous = if first {
-                hash::compress(&block, &previous)
+                hash::hash(&block, &[previous])
             } else {
                 hash::compress(&previous, &block)
             };
@@ -144,7 +144,7 @@ impl Witness {
         }
         field(&mut base, "selected", read_id(rule, "i"))?;
         limbs(&mut base, "wanted", chain);
-        chain = hash::header(hash::tag::ADDR_BLOCK, &fields)?;
+        chain = hash::hash_tagged(hash::tag::ADDR_BLOCK, &fields, &[])?;
         limbs(&mut base, "state", chain);
         self.row("nested-selected-block", base.clone());
         for (i, spec) in specs.iter().enumerate() {

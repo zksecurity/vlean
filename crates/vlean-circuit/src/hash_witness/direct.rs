@@ -144,8 +144,9 @@ impl DirectBlock {
         }
         let block = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[ind.u, 0, 1], &[spec_chain])?;
 
+        let bound = hashes.bound_root(row.rank.expect("admission rank"), block);
         let mut publish = |id, role, index| {
-            let address = hash::member_address(&block, role, 0, index)?;
+            let address = hash::member_address(&bound, role, 0, index)?;
             ensure!(
                 hashes.values.insert(Node::Address(id), address).is_none(),
                 "duplicate direct member slot"
@@ -163,7 +164,7 @@ impl DirectBlock {
         let mut rule_chain = hash::hash_tagged(
             hash::tag::INFO_REC,
             &[rec_slot.u, 0, 0, 1, count, u64::from(k), count],
-            &[hashes.values[&rec_ty]],
+            &[digest(rec_slot.name)?, hashes.values[&rec_ty]],
         )?;
         let [motive, mut cursor] = pi(hashes, rec_slot.ty)?;
         let [major, _] = pi(hashes, motive)?;
@@ -208,17 +209,23 @@ impl DirectBlock {
             hashes.compute(rhs)?;
             let addr = hashes.values[&Node::Address(ctor.slot)];
             let nfields = u64::from(ctor.recursive || ctor.domain.is_some());
-            let digest = hash::rec_rule(&hash::RecRule {
+            let rule_digest = hash::rec_rule(&hash::RecRule {
                 ctor: addr,
                 nfields,
                 rhs: hashes.values[&rhs],
             })?;
-            rule_chain = hash::compress(&rule_chain, &digest);
+            rule_chain = hash::compress(&rule_chain, &rule_digest);
 
             let cslot = slot(ctor.slot);
             let ty = Node::Expr(cslot.ty);
             hashes.compute(ty)?;
-            let info = hash::constructor_info(cslot.u, 0, nfields, &hashes.values[&ty])?;
+            let info = hash::constructor_info(
+                &digest(cslot.name)?,
+                cslot.u,
+                0,
+                nfields,
+                &hashes.values[&ty],
+            )?;
             hashes.declarations.insert(
                 ctor.slot,
                 AddrInfo {
@@ -228,7 +235,8 @@ impl DirectBlock {
             );
         }
 
-        let ind_info = hash::inductive_info(ind.u, 0, 0, count, recursive, &ind_hash)?;
+        let ind_info =
+            hash::inductive_info(&digest(ind.name)?, ind.u, 0, 0, count, recursive, &ind_hash)?;
         let rec_info = rule_chain;
         for (id, info) in [(id, ind_info), (rec_id, rec_info)] {
             hashes.declarations.insert(

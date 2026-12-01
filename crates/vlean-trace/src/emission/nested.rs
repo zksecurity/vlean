@@ -73,7 +73,7 @@ impl Recording {
         ctors: &[ConstInfo],
         opts: Options,
     ) -> R<()> {
-        self.admit_inductive_family(env, &copy.types, &copy.ctors, &copy.recs, opts)?;
+        self.admit_inductive_family(env, &copy.types, &copy.ctors, &copy.recs, opts, true)?;
         let rank = self.last_admission_rank;
         let mut tc = TypeChecker::new(env, opts);
         let entries = |tc: &mut TypeChecker<'_>, refs: &[ConstInfo]| {
@@ -262,70 +262,6 @@ impl Nested<'_, '_> {
         }
         self.r.ordered_locals(&self.tc, &locals, 0)?;
         Ok((body, locals))
-    }
-
-    fn binder_tail(&mut self, term: E, count: usize, pi: bool) -> R<E> {
-        let mut frames = Vec::new();
-        let mut current = term;
-        for n in (1..=count).rev() {
-            let body = match self.tc.env.store.node(current) {
-                ExprNode::Pi(_, b) if pi => b,
-                ExprNode::Lam(_, b) if !pi => b,
-                _ => return Recording::unsupported("missing syntactic parameter binder"),
-            };
-            frames.push((current, body, n as u64));
-            current = body;
-        }
-        let (nil, step) = if pi {
-            ("pi-tail-nil", "pi-tail-step")
-        } else {
-            ("lam-tail-nil", "lam-tail-step")
-        };
-        self.r
-            .provide_structural(&self.tc, nil, &[("t", current as u64)])?;
-        for (cursor, body, n) in frames.into_iter().rev() {
-            self.r.provide_structural(
-                &self.tc,
-                step,
-                &[
-                    ("t", cursor as u64),
-                    ("body", body as u64),
-                    ("tail", current as u64),
-                    ("n", n),
-                ],
-            )?;
-        }
-        Ok(current)
-    }
-
-    fn reverse(&mut self, xs: &[E]) -> R<Vec<E>> {
-        let mut reversed = Vec::new();
-        let mut p = 0;
-        let mut prev = 0;
-        self.r
-            .provide_structural(&self.tc, "reverse-nil", &[("xs", 0)])?;
-        for &x in xs {
-            let args = self.r.expression_array(&[x]);
-            let out = self.r.concat_with(Some(&self.tc), &[x], &reversed)?;
-            let xs = self.r.expression_snoc(p, x);
-            self.r.provide_structural(
-                &self.tc,
-                "reverse-snoc",
-                &[
-                    ("xs", xs),
-                    ("p", p),
-                    ("x", x as u64),
-                    ("prev", prev),
-                    ("out", out),
-                    ("args", args),
-                    ("nil", 0),
-                ],
-            )?;
-            reversed.insert(0, x);
-            p = xs;
-            prev = out;
-        }
-        Ok(reversed)
     }
 
     fn clear(&mut self, e: E, hidden: u64) -> R<()> {

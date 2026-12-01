@@ -81,6 +81,10 @@ impl Replay<'_, '_> {
                         && self.stores.expressions.get(matched)?.fvb == 0,
                     "free variable in a nested template digest",
                 )?;
+                require(
+                    abstracted == matched,
+                    "nested template must match by expression identity",
+                )?;
                 let [entry, target, target_head, applied, recipe] =
                     ["entry", "target", "target_head", "applied", "recipe"].map(n);
                 self.premise(0, Fact::NestedSite([e, block, c, us, args, indices]))?;

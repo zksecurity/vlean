@@ -2,7 +2,10 @@
 
 use eyre::{ensure, eyre, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
-use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Id, LevelNode, SlotKind, SlotRole};
+use vlean_cert::{
+    inductive::interfaces, ArrayNode, Certificate, ExprNode, Field, Id, LevelNode, SlotKind,
+    SlotRole,
+};
 use vlean_hash::{self as hash, AddrInfo, Digest};
 
 use crate::normalize::digest;
@@ -27,6 +30,7 @@ pub(crate) struct Hashes<'a> {
     pub declarations: FxHashMap<Id, AddrInfo>,
     pub direct: Vec<DirectBlock>,
     pub families: FxHashMap<(Id, u64), FamilyBlock>,
+    pub interfaces: std::collections::BTreeMap<u64, interfaces::Group>,
     pub block_indices: FxHashMap<(Id, Id), Option<u64>>,
 }
 
@@ -121,7 +125,11 @@ impl<'a> Hashes<'a> {
                         Field::Integer(id) => id,
                         _ => unreachable!("normalized slot field"),
                     };
-                    empty_blocks.push((member("c"), member("r")));
+                    empty_blocks.push((
+                        member("c"),
+                        member("r"),
+                        rule.rank.expect("admission rank"),
+                    ));
                     continue;
                 }
                 _ => continue,
@@ -140,13 +148,24 @@ impl<'a> Hashes<'a> {
             direct: Vec::new(),
             families: FxHashMap::default(),
             block_indices: FxHashMap::default(),
+            interfaces: interfaces::groups(cert, &interfaces::Stores::new(cert)?)?,
         };
-        for &(c, r) in &empty_blocks {
+        for &(c, r, rank) in &empty_blocks {
             let slot = &cert.slots.rows[c as usize].node;
             let ty = Node::Expr(slot.ty);
             hashes.compute(ty)?;
-            let [ind, rec] =
-                hash::empty_inductive_addresses(slot.u, digest(slot.name)?, hashes.values[&ty])?;
+            let structure = hash::block_address(
+                slot.u,
+                0,
+                &[hash::IndSpec {
+                    name: digest(slot.name)?,
+                    ty: hashes.values[&ty],
+                    ctors: vec![],
+                }],
+            )?;
+            let root = hashes.bound_root(rank, structure);
+            let ind = hash::member_address(&root, 0, 0, 0)?;
+            let rec = hash::member_address(&root, 2, 0, 0)?;
             for (id, address) in [(c, ind), (r, rec)] {
                 ensure!(
                     hashes.values.insert(Node::Address(id), address).is_none(),
@@ -154,14 +173,23 @@ impl<'a> Hashes<'a> {
                 );
             }
         }
-        for (c, r) in empty_blocks {
+        for (c, r, _) in empty_blocks {
             let ind_slot = &cert.slots.rows[c as usize].node;
             let rec_slot = &cert.slots.rows[r as usize].node;
             let ind_ty = Node::Expr(ind_slot.ty);
             let rec_ty = Node::Expr(rec_slot.ty);
             hashes.compute(rec_ty)?;
-            let ind = hash::inductive_info(ind_slot.u, 0, 0, 0, false, &hashes.values[&ind_ty])?;
+            let ind = hash::inductive_info(
+                &digest(ind_slot.name)?,
+                ind_slot.u,
+                0,
+                0,
+                0,
+                false,
+                &hashes.values[&ind_ty],
+            )?;
             let rec = hash::recursor_info(&hash::RecursorInfo {
+                name: digest(rec_slot.name)?,
                 u: rec_slot.u,
                 num_params: 0,
                 num_indices: 0,
@@ -273,6 +301,15 @@ impl<'a> Hashes<'a> {
         Ok(hashes)
     }
 
+    fn bound_root(&self, rank: u64, structure: Digest) -> Digest {
+        self.interfaces
+            .get(&rank)
+            .and_then(interfaces::Group::opened_commitment)
+            .map_or(structure, |commitment| {
+                hash::inductive::bind_block(structure, commitment)
+            })
+    }
+
     fn nested_members(&self) -> Result<Vec<NestedMember<'a>>> {
         let mut roots = FxHashMap::default();
         for row in self
@@ -313,8 +350,9 @@ impl<'a> Hashes<'a> {
     }
 
     fn seed_nested(&mut self) -> Result<()> {
-        for (id, root, role, i, j, _) in self.nested_members()? {
-            let address = hash::member_address(&root, role, i, j)?;
+        for (id, root, role, i, j, row) in self.nested_members()? {
+            let bound = self.bound_root(row.rank.expect("nested rank"), root);
+            let address = hash::member_address(&bound, role, i, j)?;
             ensure!(
                 self.values.insert(Node::Address(id), address).is_none(),
                 "duplicate nested member slot"
@@ -347,6 +385,7 @@ impl<'a> Hashes<'a> {
             let ty = self.values[&Node::Expr(slot.ty)];
             let info = match role {
                 hash::role::INDUCTIVE => hash::inductive_info(
+                    &digest(slot.name)?,
                     n("u"),
                     n("np"),
                     n("ni"),
@@ -355,7 +394,7 @@ impl<'a> Hashes<'a> {
                     &ty,
                 )?,
                 hash::role::CONSTRUCTOR => {
-                    hash::constructor_info(n("u"), n("np"), n("nfields"), &ty)?
+                    hash::constructor_info(&digest(slot.name)?, n("u"), n("np"), n("nfields"), &ty)?
                 }
                 _ => {
                     let Field::Digest(rules) = row.fields["rules"] else {
@@ -432,6 +471,7 @@ impl<'a> Hashes<'a> {
             .node
             .len;
         let root = hash::block_address(u, params, &specs)?;
+        let bound = self.bound_root(rank, root);
         for (i, member) in members.iter().enumerate() {
             for (id, role, j) in [(rule_id(member, "c"), 0, 0), (rule_id(member, "r"), 2, 0)]
                 .into_iter()
@@ -443,7 +483,7 @@ impl<'a> Hashes<'a> {
                         .map(|(j, row)| (rule_id(row, "k"), 1, j as u64)),
                 )
             {
-                let address = hash::member_address(&root, role, i as u64, j)?;
+                let address = hash::member_address(&bound, role, i as u64, j)?;
                 ensure!(
                     self.values.insert(Node::Address(id), address).is_none(),
                     "duplicate inductive member slot"
@@ -452,7 +492,7 @@ impl<'a> Hashes<'a> {
         }
 
         let mut state = GroupState {
-            spec: hash::header(hash::tag::ADDR_BLOCK, &[u, params, count])?,
+            spec: hash::hash_tagged(hash::tag::ADDR_BLOCK, &[u, params, count], &[])?,
             recursive: false,
             erasable: true,
         };
@@ -477,7 +517,7 @@ impl<'a> Hashes<'a> {
                         rule_id(member, "has_k"),
                         nctors,
                     ],
-                    &[self.values[&Node::Expr(rec.ty)]],
+                    &[digest(rec.name)?, self.values[&Node::Expr(rec.ty)]],
                 )?,
                 flags: [false, true, true],
             };
@@ -506,6 +546,7 @@ impl<'a> Hashes<'a> {
                 states.push(chain);
                 rec_rules.push(rule);
                 let info = hash::constructor_info(
+                    &digest(ctor_slot.name)?,
                     ctor_slot.u,
                     params,
                     fields,
@@ -527,6 +568,7 @@ impl<'a> Hashes<'a> {
             let nidx = array_len(field("indices"));
             self.compute(Node::Expr(ind.ty))?;
             let ind_info = hash::inductive_info(
+                &digest(ind.name)?,
                 ind.u,
                 params,
                 nidx,
@@ -535,6 +577,7 @@ impl<'a> Hashes<'a> {
                 &self.values[&Node::Expr(ind.ty)],
             )?;
             let rec_info = hash::recursor_info(&hash::RecursorInfo {
+                name: digest(rec.name)?,
                 u: rec.u,
                 num_params: params,
                 num_indices: nidx,
@@ -793,12 +836,13 @@ impl<'a> Hashes<'a> {
                         .iter()
                         .filter_map(|n| match *n {
                             Node::Open(child) => Some(self.slot_bounds[&child]),
-                            Node::Address(slot) => {
-                                Some(match self.cert.slots.rows[slot as usize].node.role {
-                                    SlotRole::Imported => 0,
-                                    SlotRole::Admitted { rank } => rank,
-                                })
-                            }
+                            Node::Address(slot) => Some(
+                                self.cert.slots.rows[slot as usize]
+                                    .node
+                                    .role
+                                    .admission_rank()
+                                    .unwrap_or(0),
+                            ),
                             _ => None,
                         })
                         .max()
@@ -850,11 +894,7 @@ impl<'a> Hashes<'a> {
             Node::Levels(id) => {
                 let (nil, path) = self.level_path(id)?;
                 let total = self.levels(id).len;
-                let mut state = if total == 0 {
-                    hash::level_list(&[])?
-                } else {
-                    hash::header(hash::tag::LEVEL_LIST, &[total])?
-                };
+                let mut state = hash::hash_tagged(hash::tag::LEVEL_LIST, &[total], &[])?;
                 self.chains.insert((nil, total), (hash::ZERO, state));
                 for (prefix, item) in path {
                     let next = hash::compress(&state, &self.values[&Node::Level(item)]);

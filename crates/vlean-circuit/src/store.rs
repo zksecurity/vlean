@@ -24,6 +24,7 @@ pub(crate) const IND: u32 = 4;
 pub(crate) const CTOR: u32 = 5;
 pub(crate) const REC: u32 = 6;
 pub(crate) const QUOT: u32 = 7;
+pub(crate) const QUOT_LIFT: u32 = 9;
 pub(crate) const QUOT_IND: u32 = 10;
 
 pub(crate) const EXPR_FIELDS: [&str; 8] = ["kind", "x", "y", "z", "lbr", "fvb", "lpb", "ax"];
@@ -149,6 +150,7 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     let mut literal = c(0);
     let mut binary = c(0);
     let mut binder = c(0);
+    let mut kinds_and_gates = Vec::new();
     for &kind in kinds {
         let eq = s.is_zero(&valid, expr.kind.clone() - c(kind));
         let g = s.and(valid.clone(), eq);
@@ -159,6 +161,7 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
                 s.eq(g.clone(), field.clone(), c(0));
             }
         }
+        kinds_and_gates.push((kind, g.clone()));
         match kind {
             BVAR => {
                 s.range(&g, x.clone());
@@ -223,7 +226,45 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
         );
     }
     s.eq(c(1), recognized, valid.clone());
-    s.provide(Bus::Expr, std::iter::once(id).chain(row), valid);
+    s.provide(
+        Bus::Expr,
+        std::iter::once(id.clone()).chain(row),
+        valid.clone(),
+    );
+
+    // A private reference propagates through every expression child, including a
+    // free variable's type and a projection's owner slot.
+    let private = s.flag(&valid, "private");
+    let mut expected = c(0);
+    for (kind, gate) in kinds_and_gates {
+        let record = |s: &mut Spec, bus, key| s.record::<1>(bus, key, &gate)[0].clone();
+        let from_children = match kind {
+            CONST => record(&mut s, Bus::SlotPrivate, x.clone()),
+            PROJ => {
+                let owner = record(&mut s, Bus::SlotPrivate, x.clone());
+                let target = record(&mut s, Bus::ExprPrivate, z.clone());
+                s.bit_or(owner, target)
+            }
+            FVAR => record(&mut s, Bus::ExprPrivate, y.clone()),
+            LET => {
+                let a = record(&mut s, Bus::ExprPrivate, x.clone());
+                let b = record(&mut s, Bus::ExprPrivate, y.clone());
+                let body = record(&mut s, Bus::ExprPrivate, z.clone());
+                let tail = s.bit_or(b, body);
+                s.bit_or(a, tail)
+            }
+            _ => continue,
+        };
+        expected = expected + s.and(gate, from_children);
+    }
+    if arity == 2 {
+        let [a] = s.record(Bus::ExprPrivate, x, &binary);
+        let [b] = s.record(Bus::ExprPrivate, y, &binary);
+        let either = s.bit_or(a, b);
+        expected = expected + s.and(binary, either);
+    }
+    s.eq(valid.clone(), private.clone(), expected);
+    s.provide(Bus::ExprPrivate, [id, private], valid);
     s
 }
 
@@ -270,6 +311,42 @@ fn attributes(s: &mut Spec, g: &E, expr: &Expr, [lbr, fvb, lpb, ax]: [E; 4]) {
         &[a, b, c0, d, e, f, h, i],
         &[a0, b0, c1, d0, e0, f0, h0, i0],
     );
+}
+
+/// `NatOp(slot, class, elim)`: the class of a slot's authenticated address among the primitives
+/// the pinned kernel's `reduce_nat` evaluates (`vlean_hash::reserved::nat_primitive_addresses`),
+/// or 0. The first limbs of the pinned addresses are distinct, so at most one is selected, and
+/// the full digest comparison decides it. Each slot has exactly one class, and every slot
+/// with a nonzero class is public. `elim` is 1 for a recursor, `Quot.lift` or `Quot.ind`, the
+/// constants whose applications `whnf_core` reduces through `reduce_recursor`.
+fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, kind: &E, private: E) {
+    let mut candidate: D = std::array::from_fn(|_| c(0));
+    let mut found = c(0);
+    let mut class = c(0);
+    let mut prefixes = std::collections::HashSet::new();
+    for (i, pin) in vlean_hash::reserved::nat_primitive_addresses()
+        .iter()
+        .enumerate()
+    {
+        let pin = vlean_hash::to_u32s(pin);
+        assert!(prefixes.insert(pin[0]));
+        let pick = s.is_zero(v, address[0].clone() - c(pin[0]));
+        for (limb, &value) in candidate.iter_mut().zip(&pin) {
+            *limb = limb.clone() + pick.clone().scale(value);
+        }
+        found = found + pick.clone();
+        class = class + pick.scale(i as u32 + 1);
+    }
+    let gate = s.and(v.clone(), found);
+    let pinned = s.digest_equal(&gate, address, &candidate);
+    s.eq(pinned.clone(), private, c(0));
+    let class = s.and(pinned, class);
+    let mut elim = c(0);
+    for k in [REC, QUOT_LIFT, QUOT_IND] {
+        elim = elim + s.is_zero(v, kind.clone() - c(k));
+    }
+    let elim = s.and(v.clone(), elim);
+    s.provide(Bus::NatOp, [id, class, elim], v.clone());
 }
 
 pub(crate) fn level_air() -> Spec {
@@ -389,11 +466,18 @@ pub(crate) fn slot_air() -> Spec {
     s.range(&v, slot.u.clone());
     s.range(&v, slot.rank.clone());
     s.boolean(v.clone(), slot.has_value.clone());
+    let private = s.flag(&v, "private");
+    let public = v.clone() - private.clone();
+    s.lt(&private, c(0), slot.rank.clone());
+    s.le(&private, c(IND), slot.kind.clone());
+    s.le(&private, slot.kind.clone(), c(REC));
+    s.lookup(Bus::ExprPrivate, [slot.ty.clone(), c(0)], public.clone());
     let ty = expression(&mut s, &v, slot.ty.clone());
     declaration_expr(&mut s, &v, &ty, slot.u.clone());
     let has = s.and(v.clone(), slot.has_value.clone());
     let value = expression(&mut s, &has, slot.value.clone());
     declaration_expr(&mut s, &has, &value, slot.u.clone());
+    s.lookup(Bus::ExprPrivate, [slot.value.clone(), c(0)], has.clone());
     s.eq(v.clone() - has.clone(), slot.value.clone(), c(0));
     s.lt(&has, c(AXIOM), slot.kind.clone());
     s.le(&has, slot.kind.clone(), c(OPAQUE));
@@ -430,19 +514,34 @@ pub(crate) fn slot_air() -> Spec {
         let name = vlean_hash::to_u32s(&entry.name);
         let address = vlean_hash::to_u32s(&entry.address);
         assert!(prefixes.insert(name[0]));
-        let pick = s.is_zero(&adm, slot.name[0].clone() - c(name[0]));
+        let pick = s.is_zero(&v, slot.name[0].clone() - c(name[0]));
         for i in 0..8 {
             candidate_name[i] = candidate_name[i].clone() + pick.clone().scale(name[i]);
             candidate_address[i] = candidate_address[i].clone() + pick.clone().scale(address[i]);
         }
         found = found + pick;
     }
-    let candidate = s.and(adm.clone(), found);
+    let candidate = s.and(v.clone(), found);
     let reserved = s.digest_equal(&candidate, &slot.name, &candidate_name);
     s.digest_eq(&reserved, &slot.address, &candidate_address);
+    s.eq(reserved, private.clone(), c(0));
+    nat_primitive_class(
+        &mut s,
+        &v,
+        id.clone(),
+        &slot.address,
+        &slot.kind,
+        private.clone(),
+    );
+    s.provide_once(
+        Bus::PublicSlotName,
+        std::iter::once(id.clone()).chain(slot.name),
+        public,
+    );
     s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
     let published = s.flag(&adm, "exported");
     let selected = s.and(adm.clone(), published);
+    s.eq(selected.clone(), private.clone(), c(0));
     s.provide_once(Bus::DeclarationExportOccurrence, [id.clone()], selected);
     s.lookup(Bus::Imported, [id.clone()], im);
     for kind in [IND, CTOR, REC] {
@@ -451,6 +550,22 @@ pub(crate) fn slot_air() -> Spec {
         s.lookup(Bus::BatchMode, [c(0)], gate);
     }
     s.lookup(Bus::Admitted, [id.clone(), slot.rank], adm);
+    s.provide(Bus::SlotPrivate, [id.clone(), private], v.clone());
     s.provide(Bus::Slot, std::iter::once(id).chain(row), v);
+    s
+}
+
+/// Consume exactly one occurrence from each public slot, in strict name order.
+pub(crate) fn public_slot_names() -> Spec {
+    let mut s = Spec::new("public-slot-names", 0);
+    let id = s.input("slot");
+    let name = s.digest("name");
+    let next = s.next_valid();
+    s.digest_lt(&next, &name, &name.each_ref().map(E::next));
+    s.lookup(
+        Bus::PublicSlotName,
+        std::iter::once(id).chain(name),
+        s.valid.clone(),
+    );
     s
 }

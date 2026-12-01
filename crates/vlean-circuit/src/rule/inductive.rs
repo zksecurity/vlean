@@ -9,9 +9,10 @@ enum ConstructorForm {
 
 impl Rule<'_> {
     pub(super) fn empty_admission(&mut self) {
-        self.point_admission();
         let (id, rec_id) = (self.n("c"), self.n("r"));
+        self.direct_span(c(0), &id, &rec_id);
         let (ind, rec, major, result) = self.inductive_header(&id, &rec_id, c(1));
+        self.check_recursor_type(rec.ty.clone(), 0);
         self.recursor_result(result, major, c(0));
 
         let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
@@ -26,7 +27,13 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_REC,
             &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
-            &[rec_ty],
+            &[rec.name.clone(), rec_ty],
+        );
+        self.interface_fields(
+            rec_id.clone(),
+            [c(2), c(0), c(0)],
+            &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
+            c(0),
         );
         self.publish_inductive(
             (id, ind, ty),
@@ -38,10 +45,112 @@ impl Rule<'_> {
         );
     }
 
+    fn direct_span(&mut self, owner: E, id: &E, rec: &E) {
+        let first = self.n("first");
+        self.need(
+            Bus::AdmissionSpan,
+            [c(1), owner.clone(), first.clone(), self.rank.clone()],
+        );
+        self.stage_slot(owner.clone(), id.clone(), first.clone());
+        self.stage_slot(owner, rec.clone(), first);
+    }
+
+    pub(super) fn stage_slot(&mut self, block: E, id: E, first: E) {
+        self.give(Bus::NestedStageSlot, [block, id, first, self.rank.clone()]);
+    }
+
+    pub(super) fn check_recursor_type(&mut self, ty: E, index: usize) {
+        let sort = self.n("rec_S");
+        self.ex(sort.clone(), SORT, &[]);
+        self.premise(index, Bus::Check, [ty, sort]);
+    }
+
+    pub(super) fn recursor_check(&mut self, direct: bool) {
+        if direct {
+            let [rec, entry, rhs, rhs_open, major] =
+                ["rec", "entry", "rhs", "rhs_open", "major"].map(|key| self.n(key));
+            let [prefix, fields, binders, indices] =
+                ["prefix", "fields", "binders", "indices"].map(|key| self.n(key));
+            let [count, nfields] = ["count", "nfields"].map(|key| self.n(key));
+            let [_, _, _, nprefix, ..] = self.ea(prefix.clone());
+            let [_, _, _, n, ..] = self.ea(fields.clone());
+            let [snoc, ..] = self.ea(indices.clone());
+            self.eq(snoc, c(0));
+            self.eq(nprefix, count.clone() + c(1));
+            self.eq(n, nfields.clone());
+            self.need(
+                Bus::Concat,
+                [prefix.clone(), fields.clone(), binders.clone()],
+            );
+            self.need(Bus::LocalsAfter, [binders.clone(), c(0)]);
+            self.need(Bus::CloseLam, [rhs_open, binders.clone(), rhs.clone()]);
+            self.need(Bus::Apps, [entry.clone(), fields, major.clone()]);
+            self.need(
+                Bus::RecursorRuleCheck,
+                [
+                    rec.clone(),
+                    prefix,
+                    indices,
+                    major,
+                    binders,
+                    rhs.clone(),
+                    self.rank.clone(),
+                ],
+            );
+            self.give(
+                Bus::DirectRuleCheck,
+                [rec, entry, rhs, count, nfields, self.rank.clone()],
+            );
+            return;
+        }
+
+        let [rec, rec_applied, major, at_indices, lhs, rhs, shifted, tail, reduct, expected, actual] =
+            [
+                "rec",
+                "rec_applied",
+                "major",
+                "at_indices",
+                "lhs",
+                "rhs",
+                "rhs_shifted",
+                "rhs_tail",
+                "reduct",
+                "expected",
+                "actual",
+            ]
+            .map(|key| self.n(key));
+        let [prefix, indices, binders, reversed] =
+            ["prefix", "indices", "binders", "reversed"].map(|key| self.n(key));
+        let [_, levels, _] = self.ex(rec.clone(), CONST, &[]).fields;
+        self.need(
+            Bus::Apps,
+            [rec.clone(), prefix.clone(), rec_applied.clone()],
+        );
+        self.need(
+            Bus::Apps,
+            [rec_applied, indices.clone(), at_indices.clone()],
+        );
+        self.ex(lhs.clone(), APP, &[at_indices, major.clone()]);
+        let [_, _, _, n, ..] = self.ea(binders.clone());
+        self.need(Bus::LInstS, [rhs.clone(), levels, shifted.clone()]);
+        self.need(Bus::LamTail, [shifted, n, tail.clone()]);
+        self.need(Bus::ArrayReverse, [binders.clone(), reversed.clone()]);
+        self.need(Bus::Inst, [tail, reversed, c(0), reduct.clone()]);
+        self.premise(0, Bus::Infer, [lhs, expected.clone()]);
+        self.premise(1, Bus::Infer, [reduct, actual.clone()]);
+        self.defeq_optional(2, actual, expected, c(0));
+        self.give(
+            Bus::RecursorRuleCheck,
+            [rec, prefix, indices, major, binders, rhs, self.rank.clone()],
+        );
+    }
+
     // Checks the declarations and the first (motive) binder.
     fn inductive_header(&mut self, id: &E, rec_id: &E, large: E) -> (Slot, Slot, E, E) {
         let ind = slot(&mut self.s, &self.g, id.clone());
         let rec = slot(&mut self.s, &self.g, rec_id.clone());
+        self.need(Bus::SlotPrivate, [id.clone(), c(0)]);
+        self.need(Bus::SlotPrivate, [rec_id.clone(), c(0)]);
         self.eq(ind.kind.clone(), c(IND));
         self.eq(rec.kind.clone(), c(REC));
         self.eq(rec.u.clone(), ind.u.clone() + large.clone());
@@ -98,12 +207,12 @@ impl Rule<'_> {
             &[ind.u.clone(), c(0), c(1)],
             &[spec],
         );
-        let ind_info = self.s.tagged(
-            &self.g,
-            tag::INFO_IND,
-            &[ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()],
-            &[ty],
-        );
+        let ind_fields = [ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()];
+        let ind_info = self
+            .s
+            .tagged(&self.g, tag::INFO_IND, &ind_fields, &[ind.name.clone(), ty]);
+        self.interface_admission(self.g.clone());
+        self.interface_fields(id.clone(), [c(0), c(0), c(0)], &ind_fields, c(0));
         self.conclusion(
             Bus::IndData,
             [id.clone(), c(0), c(0), minors.clone(), recursive],
@@ -151,6 +260,39 @@ impl Rule<'_> {
         self.conclusion(Bus::CtorField, [id, ctor, domain]);
     }
 
+    pub(super) fn interface_admission(&mut self, active: E) {
+        self.s
+            .provide_once(Bus::InterfaceAdmission, [self.rank.clone()], active);
+    }
+
+    pub(super) fn interface_fields(
+        &mut self,
+        id: E,
+        coordinates: [E; 3],
+        fields: &[E],
+        private: E,
+    ) {
+        let public = self.s.and(self.g.clone(), c(1) - private);
+        self.s.provide_once(
+            Bus::InterfaceFields,
+            [self.rank.clone(), id]
+                .into_iter()
+                .chain(coordinates)
+                .chain(fields.iter().cloned())
+                .chain((fields.len()..7).map(|_| c(0))),
+            public,
+        );
+    }
+
+    pub(super) fn interface_rule(&mut self, fields: [E; 5], private: E) {
+        let public = self.s.and(self.g.clone(), c(1) - private);
+        self.s.provide_once(
+            Bus::InterfaceRule,
+            std::iter::once(self.rank.clone()).chain(fields),
+            public,
+        );
+    }
+
     pub(super) fn publish_inductive_member(
         &mut self,
         id: E,
@@ -164,12 +306,32 @@ impl Rule<'_> {
         let (_, _, ax) = crate::axiom::set(&mut self.s, slot.ax, &self.g);
         let (_, _, expected) = crate::axiom::set(&mut self.s, axioms, &self.g);
         self.s.digest_eq(&self.g, &ax, &expected);
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_MEMBER,
-            &[c(role), member_index, ctor_index],
-            std::slice::from_ref(block),
+        let [private] = self.s.record(Bus::SlotPrivate, id.clone(), &self.g);
+        let public = self.s.and(self.g.clone(), c(1) - private.clone());
+        let coordinates = [c(role), member_index, ctor_index];
+        self.s.provide(
+            Bus::InterfaceCoordinate,
+            [self.rank.clone(), id.clone()]
+                .into_iter()
+                .chain(coordinates.clone()),
+            public.clone(),
         );
+        let interfaces = self.s.digest("interfaces");
+        self.s.lookup(
+            Bus::InterfaceRoot,
+            std::iter::once(self.rank.clone()).chain(interfaces.clone()),
+            public.clone(),
+        );
+        let bound = crate::interface::bound_root(&mut self.s, &public, block.clone(), interfaces);
+        let root: D = std::array::from_fn(|i| {
+            bound[i].clone()
+                + self
+                    .s
+                    .and(private.clone(), block[i].clone() - bound[i].clone())
+        });
+        let address = self
+            .s
+            .tagged(&self.g, tag::ADDR_MEMBER, &coordinates, &[root]);
         self.s.digest_eq(&self.g, &address, &slot.address);
         self.give(
             Bus::Address,
@@ -184,9 +346,9 @@ impl Rule<'_> {
 
 impl Rule<'_> {
     pub(super) fn direct_admission(&mut self, prop: bool) {
-        self.point_admission();
         let (id, rec_id) = (self.n("c"), self.n("r"));
         let (ctors, rules) = (self.n("ctors"), self.n("rules"));
+        self.direct_span(ctors.clone(), &id, &rec_id);
         let [_, _, _, n, _, _] = self.ea(ctors.clone());
         let [_, _, _, nrules, _, _] = self.ea(rules.clone());
         self.lt(c(0), n.clone());
@@ -197,6 +359,7 @@ impl Rule<'_> {
             c(1)
         };
         let (ind, rec, major, _) = self.inductive_header(&id, &rec_id, large.clone());
+        self.check_recursor_type(rec.ty.clone(), 0);
         let [l, ..] = self.ex(ind.ty.clone(), SORT, &[]).fields;
         self.need(if prop { Bus::Zero } else { Bus::Pos }, [l]);
         let original = self.n("levels");
@@ -224,6 +387,20 @@ impl Rule<'_> {
                 .chain(rule_chain.clone()),
         );
         let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
+        self.interface_fields(
+            rec_id.clone(),
+            [c(2), c(0), c(0)],
+            &[
+                rec.u.clone(),
+                c(0),
+                c(0),
+                c(1),
+                n.clone(),
+                k.clone(),
+                n.clone(),
+            ],
+            c(0),
+        );
         let block = self.publish_inductive(
             (id.clone(), ind, ty),
             (rec_id, rec, rule_chain),
@@ -236,7 +413,7 @@ impl Rule<'_> {
             Bus::DirectBlock,
             self.direct_key(major, c(u32::from(prop)))
                 .into_iter()
-                .chain([self.rank.clone()])
+                .chain([self.rank.clone(), self.n("first")])
                 .chain(block),
         );
     }
@@ -278,7 +455,7 @@ impl Rule<'_> {
             &self.g,
             tag::INFO_REC,
             &[rec.u, c(0), c(0), c(1), count.clone(), k.clone(), count],
-            &[rec_ty],
+            &[rec.name.clone(), rec_ty],
         );
         self.give(
             Bus::DirectPrefix,
@@ -324,11 +501,12 @@ impl Rule<'_> {
         }
         self.ex(result, CONST, &[ind_id.clone(), self.n("levels")]);
         let field = if form == ConstructorForm::Field {
-            self.premise(
+            let rank = self.premise(
                 0,
                 Bus::CtorField,
                 [ind_id.clone(), ctor_id.clone(), domain.clone()],
             );
+            self.lt(rank, self.n("first"));
             let field = self.n("field");
             self.need(Bus::LInst, [domain.clone(), shifted, field.clone()]);
             field
@@ -379,7 +557,7 @@ impl Rule<'_> {
                 .fields;
             self.ex(argument, BVAR, &[c(u32::from(recursive))]);
         } else {
-            self.eq(introduced, entry);
+            self.eq(introduced, entry.clone());
         }
 
         let body = self.n("body");
@@ -400,7 +578,7 @@ impl Rule<'_> {
             self.ex(minor_head, BVAR, &[n.clone() - j.clone()]);
             self.ex(x, BVAR, &[c(0)]);
         } else {
-            self.ex(body, BVAR, &[n - c(1) - j.clone()]);
+            self.ex(body, BVAR, &[n.clone() - c(1) - j.clone()]);
         }
 
         let previous_recursive = self.s.flag(&self.g, "recursive");
@@ -442,16 +620,27 @@ impl Rule<'_> {
             Bus::DirectBlock,
             key.clone()
                 .into_iter()
-                .chain([self.rank.clone()])
+                .chain([self.rank.clone(), self.n("first")])
                 .chain(block.clone()),
         );
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_MEMBER,
-            &[c(1), c(0), j.clone()],
-            std::slice::from_ref(&block),
-        );
+        let address = ctor.address.clone();
         let nfields = c(u32::from(unary));
+        self.interface_rule(
+            [
+                self.n("r"),
+                j.clone(),
+                ctor_id.clone(),
+                nfields.clone(),
+                rhs.clone(),
+            ],
+            c(0),
+        );
+        self.interface_fields(
+            ctor_id.clone(),
+            [c(1), c(0), j.clone()],
+            &[ctor.u.clone(), c(0), nfields.clone()],
+            c(0),
+        );
         let rhs = self.s.record(Bus::ExprHash, rhs, &self.g);
         let rec_rule = self.s.tagged(
             &self.g,
@@ -473,13 +662,26 @@ impl Rule<'_> {
                 .chain(rule_chain),
         );
         let ty = self.s.record(Bus::ExprHash, ctor.ty.clone(), &self.g);
+        self.need(
+            Bus::DirectRuleCheck,
+            [
+                self.n("rec"),
+                entry,
+                self.n("rhs"),
+                n,
+                nfields.clone(),
+                self.rank.clone(),
+            ],
+        );
+        self.stage_slot(self.n("ctors"), ctor_id.clone(), self.n("first"));
         let info = self.s.tagged(
             &self.g,
             tag::INFO_CTOR,
             &[ctor.u.clone(), c(0), nfields.clone()],
-            &[ty],
+            &[ctor.name.clone(), ty],
         );
         self.conclusion(Bus::CtorData, [ctor_id.clone(), c(0), nfields]);
+        self.need(Bus::SlotPrivate, [ctor_id.clone(), c(0)]);
         self.publish_inductive_member(ctor_id, ctor, (1, c(0), j), &block, (info, c(0)));
     }
 }
@@ -516,6 +718,7 @@ pub(crate) fn admission_airs() -> Vec<Spec> {
                     "next_rules",
                     "cursor",
                     "body",
+                    "first",
                 ])
                 .chain((form == ConstructorForm::Field).then_some("field")),
             true,

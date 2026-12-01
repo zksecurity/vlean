@@ -3,12 +3,12 @@ use crate::{DeclarationIndex, Export};
 use serde_json::{json, Value};
 
 const EXAMPLE: [&str; 6] = [
-    "2172e2e8656e69711cc2878d1a197aae64e9e3f64a5f02705d24900619dce2a4",
-    "04155ec228f7eb617547ade077fc6fa01fe325874867d88b1e88a49e5a13425f",
-    "2a7f995b30aa5a75348f53796ddee7321cd2db943123d298463226445c806184",
-    "11f33248111cb01930ab7b9329d24a1843373da118483f4d46d4dc95704cbf9c",
-    "2ab2d45b430439b73ac1400e1275da8f2973ec365f4ac3fe58c3a4740b49fb70",
-    "5cf0b76140001cc8528d1cbd2942ff1d5a67bec65a60a0996e8d72cc1ae8467a",
+    "4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07",
+    "701b4e58403204514d73fc2d275a9e447488f37f402d26fb390444353c81554e",
+    "6e3209d269e6c231671763f01e94b6574844eb9d46e59bc81022ccc402c7fa81",
+    "1ccf03a36a791afb441ec93117fbd6c8669eebd642f13afc271f1bf3056cf3de",
+    "5b0728d3189fe71116f9d4bf6d6430a5007a0e50384f25375abbb14a0f44bbb2",
+    "0d48f2454c058b8e6242906b3b0e4422529e3d960fa50ddd6769a3204abbca50",
 ];
 #[test]
 fn one_leaf_export() -> Result<()> {
@@ -51,7 +51,7 @@ fn lines(kind: &str) -> Vec<Value> {
         leaf["name"] = json!("baseP")
     }
     let mut rows = vec![
-        json!({"k":"header","format":"vlean","version":1,"hash_version":3,"kind":kind,"before":e,"after":l}),
+        json!({"k":"header","format":"vlean","version":1,"hash_version":h::HASH_VERSION,"kind":kind,"before":e,"after":l}),
         json!({"k":"set","id":0,"axioms":[a]}),
         leaf,
     ];
@@ -175,7 +175,11 @@ fn axiom_order_reports_offending_pair() -> Result<()> {
     let a = EXAMPLE[1].parse::<Hex>()?.digest();
     let b = EXAMPLE[2].parse::<Hex>()?.digest();
     let info = EXAMPLE[3].parse::<Hex>()?.digest();
-    rows[1]["axioms"] = json!([EXAMPLE[1], EXAMPLE[2]]);
+    let mut sorted = [EXAMPLE[1], EXAMPLE[2]];
+    if h::cmp_digest(&a, &b).is_gt() {
+        sorted.reverse();
+    }
+    rows[1]["axioms"] = json!(sorted);
     rows[0]["after"] = json!(Hex::from(h::leaf(&h::core(
         &b,
         &info,

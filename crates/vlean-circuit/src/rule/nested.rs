@@ -22,11 +22,13 @@ impl Rule<'_> {
         let member = slot(&mut self.s, &self.g, ind.clone());
         self.eq(member.kind, c(IND));
         self.eq(member.u, u.clone());
+        let interfaces = self.s.digest("interfaces");
+        let bound = crate::interface::bound_root(&mut self.s, &self.g, root.clone(), interfaces);
         let address = self.s.tagged(
             &self.g,
             tag::ADDR_MEMBER,
             &[c(0), i.clone(), c(0)],
-            std::slice::from_ref(&root),
+            &[bound],
         );
         self.need(Bus::Address, std::iter::once(ind.clone()).chain(address));
         self.give(
@@ -118,6 +120,8 @@ impl Rule<'_> {
         } else {
             ind.clone()
         };
+        self.need(Bus::SlotPrivate, [ind.clone(), c(0)]);
+        self.need(Bus::SlotPrivate, [source.clone(), c(0)]);
         self.premise(0, Bus::ConstType, [source.clone(), u.clone(), ty.clone()]);
         let [_, _, _, nlevels, _] = self.la(levels.clone());
         self.eq(nlevels, u);
@@ -132,6 +136,7 @@ impl Rule<'_> {
         self.inst(tail, reversed, instance.clone());
         self.need(Bus::LocalsAfter, [params.clone(), c(0)]);
         self.need(Bus::ClosePi, [instance, params.clone(), out.clone()]);
+        self.need(Bus::ExprPrivate, [out.clone(), c(0)]);
         self.conclusion(Bus::NestedCopy, [ind, source, levels, args, params, out]);
     }
 
@@ -166,6 +171,7 @@ impl Rule<'_> {
             .fields;
         self.need(Bus::Spine, [e.clone(), head, all.clone()]);
         self.need(Bus::IndMember, [container.clone(), block.clone(), c(0)]);
+        self.need(Bus::SlotPrivate, [container.clone(), c(0)]);
         self.premise(
             0,
             Bus::IndData,

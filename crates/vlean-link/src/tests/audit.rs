@@ -23,8 +23,10 @@ impl Oracle {
                 .collect(),
         ));
     }
+    // The stock table supplies the raw permutation half, the output minus x.
     fn hash(&mut self, count: F, x: &[F], y: &[F], out: &[F]) {
-        self.send(4, count, &[x, y, out]);
+        let raw: Vec<F> = out.iter().zip(x).map(|(o, x)| *o - *x).collect();
+        self.send(4, count, &[x, y, &raw]);
     }
     fn byte(&mut self, count: F, x: F) {
         self.send(2, count, &[&[x, F::from_u8(8)]]);
@@ -48,6 +50,10 @@ fn tag(k: u8) -> Digest {
     let mut h = hash::ZERO;
     h[0] = F::from_u8(k);
     h
+}
+// The state after absorbing the header of tag k with no scalars from ZERO.
+fn seed(k: u8) -> Digest {
+    hash::compress(&hash::ZERO, &tag(k))
 }
 fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle {
     let mut o = Oracle::default();
@@ -101,7 +107,7 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
             }
             o.send(5, v, &[&pv[..8], i]);
             o.send(7, b, &[&[F::ZERO, n], k, x]);
-            o.hash(append, &tag(83), d, m);
+            o.hash(append, &seed(83), d, m);
             o.hash(append, m, x, b2);
             o.send(8, v, &[&r[7..8], d, b2, pv]);
         }
@@ -109,7 +115,8 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
             let end = r[1];
             let live = v + end;
             let (total, i, depth) = (r[2], r[3], r[4]);
-            let (ctx, a, c, b, l) = (&r[5..13], &r[13..21], &r[21..29], &r[29..37], &r[37..]);
+            let (ctx, a, c, b, l) = (&r[5..13], &r[13..21], &r[21..29], &r[29..37], &r[37..45]);
+            let start = r[45];
             o.equations.extend([
                 end.bool_check(),
                 live.bool_check(),
@@ -120,16 +127,17 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
                 tr * v * (next[2] - total),
                 end * (i - total),
                 end * depth,
+                first * (start - one),
+                tr * next[45],
             ]);
             let mut counted = tag(87);
             counted[1] = total;
-            o.equal(first * v, a, &counted);
-            o.equal(first * end, a, &hash::import_fold(&[]).unwrap());
             o.equal(tr * v, &next[13..21], b);
             o.equal(tr * v, &next[5..13], ctx);
-            o.zero(end, &r[21..]);
+            o.zero(end, &r[21..45]);
+            o.hash(start, &hash::ZERO, &counted, a);
             o.hash(v, a, c, b);
-            o.hash(v, &tag(82), c, l);
+            o.hash(v, &seed(82), c, l);
             o.send(6, v, &[&[i, depth], l, ctx]);
             o.send(5, -end, &[ctx, a]);
         }
@@ -175,7 +183,7 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
                 o.zero(done, out);
                 let left: Digest = from_fn(|i| (one - dir) * a[i] + dir * sibling[i]);
                 let right: Digest = from_fn(|i| dir * a[i] + (one - dir) * sibling[i]);
-                o.hash(v, &tag(83), &left, m);
+                o.hash(v, &seed(83), &left, m);
                 o.hash(v, m, &right, out);
             }
         }
@@ -184,10 +192,10 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
             else {
                 unreachable!()
             };
-            o.hash(v, &tag(81), address, first);
+            o.hash(v, &seed(81), address, first);
             o.hash(v, first, info, second);
             o.hash(v, second, axioms, core);
-            o.hash(v, &tag(82), core, leaf);
+            o.hash(v, &seed(82), core, leaf);
             o.send(7, -v, &[&[r[1], one], core, leaf]);
         }
         4 => {
@@ -210,9 +218,9 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
             o.send(7, -v, &[&[i, n], d[6], d[7]]);
             o.send(7, v, &[&[i, m], d[0], d[2]]);
             o.send(7, v, &[&[i + m, n - m], d[1], d[3]]);
-            o.hash(v, &tag(85), d[0], d[4]);
+            o.hash(v, &seed(85), d[0], d[4]);
             o.hash(v, d[4], d[1], d[6]);
-            o.hash(v, &tag(83), d[2], d[5]);
+            o.hash(v, &seed(83), d[2], d[5]);
             o.hash(v, d[5], d[3], d[7]);
         }
         _ => unreachable!(),
@@ -354,7 +362,7 @@ fn generated_key_inventory_matches_section_10_10() {
         (45, 5, 120),
         (4, 2, 5),
         (16, 2, 44),
-        (45, 4, 66),
+        (46, 5, 52),
         (45, 5, 38),
         (58, 5, 1),
         (77, 18, 3),
@@ -393,6 +401,6 @@ fn generated_key_inventory_matches_section_10_10() {
             }
         }
     }
-    assert_eq!(total, (1993, 637, 2669));
+    assert_eq!(total, (1994, 638, 2655));
     assert!(link.soundness_bits >= 100.);
 }

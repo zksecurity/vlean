@@ -8,6 +8,7 @@ use vlean_cert::SlotKind;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdmittedDeclaration {
     pub rank: u64,
+    pub private: bool,
     pub kind: SlotKind,
     pub lparams: Vec<N>,
     pub ty: E,
@@ -92,6 +93,37 @@ impl Recording {
         result
     }
 
+    pub(super) fn require_public_slot(&self, name: N) -> R<()> {
+        if self.admissions.get(&name).is_some_and(|slot| slot.private) {
+            return Self::unsupported("rule needs a public declaration slot");
+        }
+        Ok(())
+    }
+
+    /// Refuse a closed term that names a private slot, as a constant or a projection owner.
+    pub(super) fn require_private_free(&self, tc: &TypeChecker<'_>, e: E) -> R<()> {
+        let mut pending = vec![e];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(e) = pending.pop() {
+            if !seen.insert(e) {
+                continue;
+            }
+            match tc.env.store.node(e) {
+                ExprNode::Const(name, _) => self.require_public_slot(name)?,
+                ExprNode::Proj(name, _, x) => {
+                    self.require_public_slot(name)?;
+                    pending.push(x);
+                }
+                ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                    pending.extend([a, b]);
+                }
+                ExprNode::Let(a, b, c) => pending.extend([a, b, c]),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn constant_fact_rank(&self, c: &ConstInfo) -> R<u64> {
         let Some(admitted) = self.admissions.get(&c.name) else {
             if self.constant_ranks.contains_key(&c.name) {
@@ -144,6 +176,9 @@ impl Recording {
         {
             return Self::unsupported("inductive admission requires a constructor-free sort");
         }
+        if env.get(ind.name).is_some() || env.get(rec.name).is_some() {
+            return Self::unsupported("constructor-free inductive member name already present");
+        }
         let result = self.atomic(|r| {
             r.set_scope(rec.lparams.clone());
             let levels: Vec<_> = rec
@@ -152,14 +187,38 @@ impl Recording {
                 .skip(1)
                 .map(|&p| env.store.levels.param(p))
                 .collect();
-            r.record_level_params(&TypeChecker::new(env, opts), &levels, 1)?;
+            let mut tc = TypeChecker::new(env, opts);
+            r.record_level_params(&tc, &levels, 1)?;
+            let first = r
+                .last_admission_rank
+                .checked_add(1)
+                .ok_or_else(|| KernelError::operational("emission rank overflow".into()))?;
+            let stages = r.stage_members(
+                &mut tc,
+                0,
+                first,
+                &[
+                    (std::slice::from_ref(&ind), SlotKind::Inductive),
+                    (std::slice::from_ref(&rec), SlotKind::Recursor),
+                ],
+                false,
+            )?;
+            let (sort, proof) = r.check_recursor_type(&mut tc, rec.ty)?;
             let rank = r.push_with_floor(
                 "adm-empty",
-                &[("c", ind.name as u64), ("r", rec.name as u64)],
-                &[],
+                &[
+                    ("c", ind.name as u64),
+                    ("r", rec.name as u64),
+                    ("first", first),
+                    ("rec_S", sort as u64),
+                ],
+                &[(0, proof)],
                 true,
                 r.last_admission_rank,
             )?;
+            r.seal_stages(&tc, 0, first, rank, stages)?;
+            env.consts.remove(&ind.name);
+            env.consts.remove(&rec.name);
             crate::inductive::add_inductive(
                 env,
                 opts,
@@ -167,10 +226,21 @@ impl Recording {
                 vec![],
                 vec![rec.clone()],
             )?;
-            r.publish_admission(&ind, SlotKind::Inductive, None, ind.name as u64, rank);
-            r.publish_admission(&rec, SlotKind::Recursor, None, rec.name as u64, rank);
+            r.publish_admission(
+                &ind,
+                SlotKind::Inductive,
+                None,
+                ind.name as u64,
+                rank,
+                false,
+            );
+            r.publish_admission(&rec, SlotKind::Recursor, None, rec.name as u64, rank, false);
             Ok(())
         });
+        if result.is_err() {
+            env.consts.remove(&ind.name);
+            env.consts.remove(&rec.name);
+        }
         // Only our own block check could have rolled back after validation.
         self.arena_retention = Some(env.store.retention_stamp());
         result
@@ -214,7 +284,7 @@ impl Recording {
                 true,
                 self.last_admission_rank,
             )?;
-            self.publish_admission(c, k.slot_kind(), None, axioms, rank);
+            self.publish_admission(c, k.slot_kind(), None, axioms, rank, false);
             return Ok(rank);
         }
         let (name, kind, value) = match c.kind {
@@ -254,13 +324,15 @@ impl Recording {
             self.optional_eq(tc, vt, c.ty, 3, &mut ps)?;
             fields.extend([("v", v as u64), ("V", vt as u64)]);
         }
-        if kind == SlotKind::Theorem {
-            ps.push((4, self.level_leq(tc, l, 0, 0, 0)?));
-            fields.push(("zero", 0));
+        // `add_theorem` requires `is_prop(type)`: the level `normalizes_to_zero`.
+        if kind == SlotKind::Theorem && !tc.normalizes_to_zero(l) {
+            return Err(KernelError::operational(
+                "theorem type is not a proposition".into(),
+            ));
         }
         // Previous admission is an ordering bound, not a fabricated rule premise.
         let rank = self.push_with_floor(name, &fields, &ps, true, self.last_admission_rank)?;
-        self.publish_admission(c, kind, value, axioms, rank);
+        self.publish_admission(c, kind, value, axioms, rank, false);
         Ok(rank)
     }
 
@@ -271,11 +343,13 @@ impl Recording {
         value: Option<E>,
         axioms: u64,
         rank: u64,
+        private: bool,
     ) {
         self.admission_insert(
             c.name,
             AdmittedDeclaration {
                 rank,
+                private,
                 kind,
                 lparams: c.lparams.clone(),
                 ty: c.ty,

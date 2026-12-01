@@ -29,7 +29,7 @@ impl Boundary {
                     .any(|e| matches!(e, ExportEntry::Judgment { .. }));
             let admits_block_member = || {
                 stores.slots.iter().any(|(_, slot)| {
-                    matches!(slot.role, SlotRole::Admitted { .. })
+                    slot.role.admission_rank().is_some()
                         && matches!(
                             slot.kind,
                             SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
@@ -58,7 +58,12 @@ impl Boundary {
                 "duplicate import opening for slot",
             )?;
         }
+        let mut public_names = FxHashSet::default();
         for (id, slot) in stores.slots.iter() {
+            require(
+                slot.role.is_private() || public_names.insert(canonical(slot.name)?),
+                "duplicate public slot name",
+            )?;
             if slot.role == SlotRole::Imported {
                 require(
                     addresses.contains_key(&id),
@@ -115,8 +120,18 @@ impl Boundary {
         judgment_imports: Vec<(Core, CheckedOpening)>,
     ) -> Result<CheckedBatch> {
         for (id, slot) in stores.slots.iter() {
-            if let SlotRole::Admitted { rank } = slot.role {
+            if let Some(rank) = slot.role.admission_rank() {
+                if slot.role.is_private() {
+                    require(
+                        hash::reserved::nat_primitive_class(&hashes.address(stores, id)?) == 0,
+                        "Nat primitive slots must be public",
+                    )?;
+                }
                 if let Some(expected) = hash::reserved::reserved_address(&canonical(slot.name)?) {
+                    require(
+                        !slot.role.is_private(),
+                        "reserved kernel slot must be public",
+                    )?;
                     require(
                         hashes.address(stores, id)? == expected,
                         "reserved kernel name at another address",
@@ -297,17 +312,25 @@ fn check_import(
     } else {
         None
     };
+    let name = canonical(slot.name)?;
+    if let Some(expected) = hash::reserved::reserved_address(&name) {
+        require(
+            canonical(import.address)? == expected,
+            "reserved kernel name at another address",
+        )?;
+    }
     let computed = match slot.kind {
         SlotKind::Axiom | SlotKind::Definition | SlotKind::Theorem => {
-            let computed = declaration_hash(&slot.kind, slot.u, canonical(slot.name)?, ty, value)?;
+            let computed = declaration_hash(&slot.kind, slot.u, name, ty, value)?;
             require(
                 computed.address == canonical(import.address)?,
                 "import address mismatch",
             )?;
             computed.info
         }
-        SlotKind::Opaque => hash::hash_tagged(hash::tag::INFO_OPAQUE, &[slot.u], &[ty])?,
+        SlotKind::Opaque => hash::hash_tagged(hash::tag::INFO_OPAQUE, &[slot.u], &[name, ty])?,
         SlotKind::Inductive => hash::inductive_info(
+            &name,
             slot.u,
             n("num_params"),
             n("num_indices"),
@@ -316,7 +339,7 @@ fn check_import(
             &ty,
         )?,
         SlotKind::Constructor => {
-            hash::constructor_info(slot.u, n("num_params"), n("num_fields"), &ty)?
+            hash::constructor_info(&name, slot.u, n("num_params"), n("num_fields"), &ty)?
         }
         ref kind @ (SlotKind::Quot | SlotKind::QuotMk | SlotKind::QuotLift | SlotKind::QuotInd) => {
             let member = &hash::quotient::package().members[kind.quotient_index().unwrap()];
@@ -331,7 +354,7 @@ fn check_import(
             member.hashes.info
         }
         SlotKind::Recursor => {
-            let mut payload = vec![ty];
+            let mut payload = vec![name, ty];
             for &rule in &import.recursor_rules {
                 payload.push(canonical(rule)?);
             }

@@ -37,7 +37,9 @@ impl Rule<'_> {
             "nil" => {
                 let [_, _, _, count, ..] = self.ea(block);
                 let [_, _, _, u, _] = self.la(levels);
-                let initial = crate::air::header(tag::ADDR_BLOCK, &[u, np, count]);
+                let initial = self
+                    .s
+                    .tagged(&self.g, tag::ADDR_BLOCK, &[u, np, count], &[]);
                 let message = fact(
                     [c(0), c(0)]
                         .into_iter()
@@ -192,9 +194,10 @@ impl Rule<'_> {
     }
 
     pub(in crate::rule) fn nested_seal(&mut self) {
+        self.interface_admission(self.g.clone());
         let (context, root) = self.nested_seal_context();
         let maps = self.nested_seal_maps();
-        let [block, _, templates, public_ctors, ..] = self.nested_block_context();
+        let [block, shadows, templates, public_ctors, ..] = self.nested_block_context();
         let root_spec = root.clone();
         let [first, private, hidden, count, nminors] =
             ["first", "private_rank", "hidden", "count", "nminors"].map(|key| self.n(key));
@@ -202,6 +205,7 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), first.clone(), self.rank.clone()],
         );
+        self.need(Bus::PrivateFamilyUse, [shadows, private.clone()]);
         self.lt(private, first.clone());
         let maps_rank = self.premise(0, Bus::NestedMaps, maps);
         self.lt(maps_rank, first.clone());
@@ -221,7 +225,8 @@ impl Rule<'_> {
         let chain = self.s.digest("chain");
         let [_, _, _, types, ..] = self.ea(block.clone());
         let [_, _, _, universes, _] = self.la(self.n("levels"));
-        let initial = crate::air::header(tag::ADDR_BLOCK, &[universes, self.n("np"), types]);
+        let fields = [universes, self.n("np"), types];
+        let initial = self.s.tagged(&self.g, tag::ADDR_BLOCK, &fields, &[]);
         self.s.digest_eq(&self.g, &chain, &root);
         self.s.provide_once(
             Bus::NestedOuter,
@@ -241,6 +246,20 @@ impl Rule<'_> {
         let [_, levels, _] = self.ex(entry, CONST, &[slot]).fields;
         let [_, _, _, len, _] = self.la(levels);
         self.eq(len, c(0));
+    }
+
+    pub(in crate::rule) fn nested_stage(&mut self) {
+        let [block, id, first, last] = ["block", "c", "first", "last"].map(|key| self.n(key));
+        let member = slot(&mut self.s, &self.g, id.clone());
+        self.eq(member.rank, last.clone());
+        self.lt(first.clone(), self.rank.clone());
+        self.lt(self.rank.clone(), last.clone());
+        self.need(Bus::NestedStageSlot, [block, id.clone(), first, last]);
+        self.conclusion(Bus::ConstType, [id, member.u, member.ty]);
+    }
+
+    fn nested_stage_slot(&mut self, id: E) {
+        self.stage_slot(self.n("block"), id, self.n("first"));
     }
 
     pub(in crate::rule) fn nested_publish(&mut self, form: &str) {
@@ -312,21 +331,30 @@ impl Rule<'_> {
                     ),
                     self.g.clone(),
                 );
+                self.need(Bus::SlotPrivate, [rec_id.clone(), c(0)]);
                 let rec = slot(&mut self.s, &self.g, rec_id.clone());
+                self.premise(
+                    if original { 2 } else { 1 },
+                    Bus::Check,
+                    [rec.ty.clone(), self.n("S")],
+                );
+                self.nested_stage_slot(rec_id.clone());
+                let rec_fields = [
+                    rec.u.clone(),
+                    np.clone(),
+                    ni.clone(),
+                    count.clone(),
+                    nminors.clone(),
+                    c(0),
+                    nctors.clone(),
+                ];
+                self.interface_fields(rec_id.clone(), [c(2), i.clone(), c(0)], &rec_fields, c(0));
                 let rec_ty: D = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
                 let seed = self.s.tagged(
                     &self.g,
                     tag::INFO_REC,
-                    &[
-                        rec.u.clone(),
-                        np.clone(),
-                        ni.clone(),
-                        count.clone(),
-                        nminors.clone(),
-                        c(0),
-                        nctors.clone(),
-                    ],
-                    &[rec_ty],
+                    &rec_fields,
+                    &[rec.name.clone(), rec_ty],
                 );
                 self.s.provide_once(
                     Bus::NestedInner,
@@ -365,6 +393,7 @@ impl Rule<'_> {
                 );
                 self.publish_family_member(rec_id, rec, 2, c(0), &root, rules);
                 if original {
+                    self.need(Bus::SlotPrivate, [ind.clone(), c(0)]);
                     self.eq(source.kind.clone(), c(IND));
                     self.eq(source.u.clone(), u.clone());
                     self.need(
@@ -372,12 +401,14 @@ impl Rule<'_> {
                         [block, ind.clone(), self.rank.clone(), first],
                     );
                     self.need(Bus::ScopeClear, [source.ty.clone(), hidden]);
+                    let ind_fields = [u, np.clone(), ni.clone(), nctors.clone(), is_rec.clone()];
+                    self.interface_fields(ind.clone(), [c(0), i, c(0)], &ind_fields, c(0));
                     let ty = self.s.record(Bus::ExprHash, source.ty.clone(), &self.g);
                     let info = self.s.tagged(
                         &self.g,
                         tag::INFO_IND,
-                        &[u, np.clone(), ni.clone(), nctors.clone(), is_rec.clone()],
-                        &[ty],
+                        &ind_fields,
+                        &[source.name.clone(), ty],
                     );
                     self.conclusion(Bus::IndData, [ind.clone(), np, ni, nctors, is_rec]);
                     self.publish_family_member(ind, source, 0, c(0), &root, info);
@@ -401,7 +432,7 @@ impl Rule<'_> {
                         ],
                     ),
                 );
-                let address = if form == "ctor" {
+                if form == "ctor" {
                     self.lt(i.clone(), original_types);
                     self.nested_entry(
                         public_ctors,
@@ -409,16 +440,22 @@ impl Rule<'_> {
                         self.n("entry"),
                         ctor_id.clone(),
                     );
-                    self.s.tagged(
-                        &self.g,
-                        tag::ADDR_MEMBER,
-                        &[c(1), i.clone(), j.clone()],
-                        std::slice::from_ref(&root),
-                    )
                 } else {
                     self.le(original_types, i.clone());
-                    self.s.record(Bus::Address, ctor_id.clone(), &self.g)
-                };
+                }
+                let address = self.s.record(Bus::Address, ctor_id.clone(), &self.g);
+                self.interface_rule(
+                    [
+                        rec_id.clone(),
+                        j.clone(),
+                        ctor_id.clone(),
+                        nfields.clone(),
+                        rhs.clone(),
+                    ],
+                    c(0),
+                );
+                self.premise(1, Bus::Check, [rhs.clone(), self.n("S")]);
+                self.need(Bus::ExprPrivate, [rhs.clone(), c(0)]);
                 let rhs_digest = self.s.record(Bus::ExprHash, rhs.clone(), &self.g);
                 let rule = self.s.tagged(
                     &self.g,
@@ -453,16 +490,26 @@ impl Rule<'_> {
                     self.g.clone(),
                 );
                 if form == "ctor" {
+                    self.need(Bus::SlotPrivate, [ctor_id.clone(), c(0)]);
                     let ctor = slot(&mut self.s, &self.g, ctor_id.clone());
                     self.eq(ctor.kind.clone(), c(CTOR));
                     self.eq(ctor.u.clone(), u.clone());
+                    self.premise(2, Bus::Check, [ctor.ty.clone(), self.n("ctor_S")]);
+                    self.nested_stage_slot(ctor_id.clone());
                     self.need(Bus::ScopeClear, [ctor.ty.clone(), hidden]);
                     let ty = self.s.record(Bus::ExprHash, ctor.ty.clone(), &self.g);
+                    let ctor_fields = [u, np.clone(), nfields.clone()];
+                    self.interface_fields(
+                        ctor_id.clone(),
+                        [c(1), self.n("i"), j.clone()],
+                        &ctor_fields,
+                        c(0),
+                    );
                     let info = self.s.tagged(
                         &self.g,
                         tag::INFO_CTOR,
-                        &[u, np.clone(), nfields.clone()],
-                        &[ty],
+                        &ctor_fields,
+                        &[ctor.name.clone(), ty],
                     );
                     self.conclusion(Bus::CtorData, [ctor_id.clone(), np, nfields]);
                     self.publish_family_member(ctor_id, ctor, 1, j, &root, info);
