@@ -1,11 +1,3 @@
-//! Recursive levels and expressions with normal and block-relative hashing (section 4).
-//!
-//! References to the members of the block being defined are written symbolically
-//! ([`Expr::Member`]), because their addresses depend on the block's address, which depends on the
-//! block's content. In block-relative mode a reference to an inductive type of the block hashes as
-//! `EXPR_SELF`; in normal mode every member reference hashes as a constant with the member's
-//! address.
-
 use crate::inductive::{bind_block, interface_root, Member};
 use crate::{
     block_address, constructor_info, expr_app, expr_bvar, expr_const, expr_lam, expr_let, expr_nat,
@@ -45,33 +37,23 @@ pub enum Expr {
     FVar(u64, Box<Expr>),
     Sort(Level),
     Const(Digest, Vec<Level>),
-    /// A member of the block being defined: role, i, j (section 5.2).
     Member(u64, u64, u64, Vec<Level>),
     App(Box<Expr>, Box<Expr>),
     Lam(Box<Expr>, Box<Expr>),
     Pi(Box<Expr>, Box<Expr>),
     Let(Box<Expr>, Box<Expr>, Box<Expr>),
     Proj(Digest, u64, Box<Expr>),
-    /// Decimal numeral.
     Nat(String),
     Str(String),
-    /// Metadata wrapper; hashed as the wrapped expression.
     MData(Box<Expr>),
 }
 
-/// How references to the members of the current block are hashed.
 #[derive(Clone, Copy, Debug)]
 pub enum Mode<'a> {
-    /// No block in scope: a `Member` reference panics.
     Plain,
-    /// `DESIGN.md` section 8.14 operands use addressed constants and structural free variables.
     Judgment,
-    /// Hashing the content of the block: inductive types become `EXPR_SELF`, other members are an
-    /// error (constructor and recursor types cannot mention them).
     BlockRelative,
-    /// Types and rules in the block's interface commitment.
     Interface,
-    /// Normal mode inside the block's infos: members are constants of their addresses.
     Normal(&'a Digest),
 }
 
@@ -221,7 +203,6 @@ impl Block {
         block_address(self.u, self.num_params, &specs)
     }
 
-    /// All members in the order: inductive types, constructors, recursors.
     pub fn members(&self) -> Result<Vec<MemberDigests>> {
         self.members_in(Mode::Normal(&self.address()?))
     }

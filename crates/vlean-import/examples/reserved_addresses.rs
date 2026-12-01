@@ -1,4 +1,3 @@
-//! Emit the Rust table of reserved addresses from a genuine Lean export.
 use std::{collections::HashMap, error::Error, fs::File, io::BufReader};
 use vlean_hash::{reserved::reserved_names, to_u32s};
 

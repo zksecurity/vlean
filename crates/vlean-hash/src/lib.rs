@@ -1,8 +1,3 @@
-//! The vlean hashing specification, `docs/hashing.md`, in plain Rust.
-//!
-//! Trusted: the verifier uses this crate to turn an exported Lean statement into an address
-//! (`DESIGN.md` section 5.4). Section numbers below refer to `docs/hashing.md`.
-
 use std::sync::OnceLock;
 
 pub use p3_baby_bear::BabyBear as F;
@@ -22,15 +17,11 @@ pub const HASH_VERSION: u32 = 6;
 
 pub const ZERO: Digest = [F::ZERO; 8];
 
-/// Exclusive upper bound of every small header field (section 2, rule 2).
 pub const SMALL_LIMIT: u32 = 1 << 30;
 
-/// Base of Nat digits (section 4).
 pub const NAT_BASE_BITS: u32 = 24;
-/// Default numeral budget of the pinned 64-bit Lean runtime, in 64-bit words.
 pub const NAT_MAX_WORDS: u32 = 1 << 24;
 
-/// Lean stores a scalar in one machine word and a large natural in GMP limbs.
 pub fn nat_words(digits: &[u32]) -> u64 {
     digits.last().map_or(1, |top| {
         let bits = (digits.len() as u64 - 1) * u64::from(NAT_BASE_BITS)
@@ -39,10 +30,8 @@ pub fn nat_words(digits: &[u32]) -> u64 {
     })
 }
 
-/// Number of packed values held inline in a header (section 2).
 pub const INLINE: usize = 6;
 
-/// Tags (section 3).
 pub mod tag {
     pub const LEVEL_ZERO: u32 = 1;
     pub const LEVEL_SUCC: u32 = 2;
@@ -102,7 +91,6 @@ pub mod tag {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HashError {
-    /// A small header field is `2^30` or more.
     SmallFieldTooLarge(u64),
     BadNatLiteral(String),
     FreeVariableInClosedHash,
@@ -122,8 +110,6 @@ impl std::error::Error for HashError {}
 
 pub type Result<T> = std::result::Result<T, HashError>;
 
-// Section 1: permutation and compression
-
 pub fn permutation() -> &'static Poseidon2BabyBear<16> {
     static PERM: OnceLock<Poseidon2BabyBear<16>> = OnceLock::new();
     PERM.get_or_init(default_babybear_poseidon2_16)
@@ -135,7 +121,6 @@ pub fn permute(state: [F; 16]) -> [F; 16] {
     s
 }
 
-/// Poseidon2 compression: the first 8 elements of `P(a || b) + (a || b)`.
 pub fn compress(a: &Digest, b: &Digest) -> Digest {
     let mut s = [F::ZERO; 16];
     s[..8].copy_from_slice(a);
@@ -143,8 +128,6 @@ pub fn compress(a: &Digest, b: &Digest) -> Digest {
     let output = permute(s);
     std::array::from_fn(|i| output[i] + a[i])
 }
-
-// Section 2: the object hash
 
 fn small(x: u64) -> Result<F> {
     if x >= SMALL_LIMIT as u64 {
@@ -163,7 +146,6 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
     Ok(h)
 }
 
-/// Absorbs the header from a fixed initial state, then folds in the payload.
 pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
     payload.iter().fold(compress(&ZERO, header), |state, item| {
         compress(&state, item)
@@ -174,8 +156,6 @@ pub fn hash_tagged(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Diges
     Ok(hash(&header(tag, fields)?, payload))
 }
 
-/// Hash of an object whose header holds `n` and a packed sequence (section 2), with `prefix`
-/// payload digests before the blocks.
 fn hash_packed(tag: u32, values: &[u32], prefix: &[Digest]) -> Result<Digest> {
     let mut h = header(tag, &[values.len() as u64])?;
     for (i, &v) in values.iter().take(INLINE).enumerate() {
@@ -191,8 +171,6 @@ fn hash_packed(tag: u32, values: &[u32], prefix: &[Digest]) -> Result<Digest> {
     }
     Ok(hash(&h, &payload))
 }
-
-// Section 4: levels, expressions, names
 
 pub fn level_zero() -> Digest {
     hash_tagged(tag::LEVEL_ZERO, &[], &[]).unwrap()
@@ -217,7 +195,6 @@ pub fn expr_fvar(level: u64, ty: &Digest) -> Result<Digest> {
     hash_tagged(tag::EXPR_FVAR, &[level], &[*ty])
 }
 
-/// Address and interface of a `DESIGN.md` section 8.14 judgment over checked operands.
 pub fn judgment(kind: u64, kl: u64, kr: u64, left: &Digest, right: &Digest) -> Result<AddrInfo> {
     if !matches!((kind, kl, kr), (1..=4, 0, 0) | (5, _, _)) {
         return Err(HashError::InvalidJudgmentHeader);
@@ -253,7 +230,6 @@ pub fn expr_let(ty: &Digest, value: &Digest, body: &Digest) -> Digest {
 pub fn expr_proj(structure: &Digest, idx: u64, e: &Digest) -> Result<Digest> {
     hash_tagged(tag::EXPR_PROJ, &[idx], &[*structure, *e])
 }
-/// A Nat literal from its base-2^24 digits, least significant first, without trailing zeros.
 pub fn expr_nat_digits(digits: &[u32]) -> Result<Digest> {
     assert!(digits.last() != Some(&0), "Nat digits must be minimal");
     assert!(digits.iter().all(|&d| d < 1 << NAT_BASE_BITS));
@@ -265,12 +241,10 @@ pub fn expr_nat(decimal: &str) -> Result<Digest> {
 pub fn expr_str(s: &str) -> Result<Digest> {
     hash_packed(tag::EXPR_STR, &code_points(s), &[])
 }
-/// Block-relative self-reference to the inductive at position `i` of the block being hashed.
 pub fn expr_self(i: u64, levels: &Digest) -> Result<Digest> {
     hash_tagged(tag::EXPR_SELF, &[i], &[*levels])
 }
 
-/// Base-2^24 digits of a decimal numeral, least significant first, without trailing zeros.
 pub fn nat_digits(decimal: &str) -> Result<Vec<u32>> {
     if decimal.is_empty() || !decimal.bytes().all(|b| b.is_ascii_digit()) {
         return Err(HashError::BadNatLiteral(decimal.to_string()));
@@ -310,8 +284,6 @@ pub fn name_num(prefix: &Digest, decimal: &str) -> Result<Digest> {
     hash_packed(tag::NAME_NUM, &nat_digits(decimal)?, &[*prefix])
 }
 
-/// `name_digest` of a name given as its components, outermost prefix first (`Nat.add` is
-/// `[Str("Nat"), Str("add")]`). `Num` holds a decimal numeral.
 pub fn name_digest(parts: &[NamePart]) -> Result<Digest> {
     let mut d = hash_tagged(tag::NAME_ANON, &[], &[])?;
     for p in parts {
@@ -322,8 +294,6 @@ pub fn name_digest(parts: &[NamePart]) -> Result<Digest> {
     }
     Ok(d)
 }
-
-// Section 5: declarations
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddrInfo {
@@ -356,14 +326,12 @@ pub fn opaque(u: u64, name: &Digest, ty: &Digest, value: &Digest) -> Result<Addr
     })
 }
 
-/// Roles of block members (section 5.2).
 pub mod role {
     pub const INDUCTIVE: u64 = 0;
     pub const CONSTRUCTOR: u64 = 1;
     pub const RECURSOR: u64 = 2;
 }
 
-/// Types are block-relative digests; each constructor is `(name digest, type digest)`.
 #[derive(Clone, Debug)]
 pub struct IndSpec {
     pub name: Digest,
@@ -372,7 +340,6 @@ pub struct IndSpec {
 }
 
 impl IndSpec {
-    /// The block-relative type followed by ordered constructor name/type pairs.
     pub fn opening(&self) -> Vec<[u32; 8]> {
         std::iter::once(&self.ty)
             .chain(self.ctors.iter().flat_map(|(name, ty)| [name, ty]))
@@ -403,7 +370,6 @@ pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Diges
     hash_tagged(tag::ADDR_MEMBER, &[role, i, j], &[*block])
 }
 
-/// The primitive addresses are pinned to the Lean v4.36.0 Init export.
 pub fn nat_address() -> Digest {
     reserved::pinned_address("Nat")
 }
@@ -566,7 +532,6 @@ pub fn recursor_info(r: &RecursorInfo) -> Result<Digest> {
     )
 }
 
-/// Quotient kinds (section 5.3).
 pub mod quot_kind {
     pub const QUOT: u64 = 0;
     pub const MK: u64 = 1;
@@ -584,9 +549,6 @@ pub fn quot_member(package: &Digest, kind: u64, u: u64, ty: &Digest) -> Result<A
     })
 }
 
-// Sections 6 and 7: axiom sets, cores, leaves, trees
-
-/// The order on addresses: element-wise on canonical integers, element 0 first.
 pub fn cmp_digest(a: &Digest, b: &Digest) -> std::cmp::Ordering {
     let ka = a.map(|x| x.as_canonical_u32());
     let kb = b.map(|x| x.as_canonical_u32());
@@ -600,13 +562,11 @@ pub fn canonical_axioms(addresses: &[Digest]) -> Vec<Digest> {
     v
 }
 
-/// Digest of the axiom set with these members (any order, duplicates allowed).
 pub fn axiom_set(addresses: &[Digest]) -> Result<Digest> {
     let v = canonical_axioms(addresses);
     hash_tagged(tag::AXSET, &[v.len() as u64], &v)
 }
 
-/// The K import commitment includes the total count and preserves repeated occurrences.
 pub fn import_fold(cores: &[Digest]) -> Result<Digest> {
     let initial = header(tag::IMPORTS, &[cores.len() as u64])?;
     Ok(hash(&initial, cores))
@@ -636,7 +596,6 @@ pub fn export_empty() -> Digest {
     hash_tagged(tag::EXPORT_EMPTY, &[], &[]).unwrap()
 }
 
-/// The canonical tree shape of section 7.
 pub fn canonical_tree(
     items: &[Digest],
     node: &impl Fn(&Digest, &Digest) -> Digest,
@@ -664,12 +623,10 @@ pub fn largest_power_of_two_below(n: usize) -> usize {
     m
 }
 
-/// The public value `exports` of a kernel proof: the canonical export tree over cores.
 pub fn export_tree(cores: &[Digest]) -> Digest {
     canonical_tree(cores, &export_node, export_empty())
 }
 
-/// The subtree a link proof contributes: the canonical tree over leaves.
 pub fn leaf_tree(leaves: &[Digest]) -> Digest {
     canonical_tree(leaves, &node, empty())
 }
@@ -678,7 +635,6 @@ pub fn to_u32s(d: &Digest) -> [u32; 8] {
     d.map(|x| x.as_canonical_u32())
 }
 
-/// Digest from canonical integers. Panics on a value `>= p`.
 pub fn from_u32s(v: [u32; 8]) -> Digest {
     v.map(|x| {
         assert!(x < F::ORDER_U32);

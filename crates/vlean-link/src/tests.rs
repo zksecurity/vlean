@@ -69,7 +69,6 @@ const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
 fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = LOCK.lock().unwrap();
-    // Add a definition with exactly one dependency for a real depth-zero import proof.
     let fixture = if names == ["idAlias"] {
         format!(
             r#"{INIT}{{"in":60,"str":{{"pre":0,"str":"idAlias"}}}}
@@ -98,7 +97,6 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
         assert_eq!(cert.exports.len(), 1);
     }
     let checked = vlean_refcheck::check(&cert)?;
-    // Resolve export addresses in the independent importer, preserving K order.
     let mut expected = vec![];
     for c in &checked.exports {
         let id = source
@@ -259,8 +257,6 @@ fn make_openings(
     leaves.resize(leaves.len().next_power_of_two(), hash::empty());
     let frontier_depth = leaves.len().ilog2() as usize;
     let mut empty = hash::empty();
-    // Space the actual imports across the depth-20 context. Fold homogeneous
-    // empty subtrees without materializing a million leaves.
     for _ in frontier_depth..min_depth {
         for o in &mut openings {
             o.path.push(Level {
@@ -337,8 +333,6 @@ fn measure_link() -> Result<()> {
     let kproof = Proof::decode_from_bytes(&fs::read(prefix.with_extension("proof"))?)?;
     let vk = bincode::deserialize(&fs::read(prefix.with_extension("vk"))?)?;
     let link = LinkProver::new(Arc::new(vk))?;
-    // The cached expression trace reserves every child DAG node, plus one row
-    // per multiplicity, message component and bus index of each interaction.
     let dag_rows: usize = link
         .kernel
         .inner

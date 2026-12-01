@@ -21,7 +21,6 @@ fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub
 }
 
-/// Postorder description of the output shape. Branch combines the last two subtrees.
 #[derive(Clone, Copy)]
 pub enum Item<'a> {
     Empty,
@@ -147,7 +146,6 @@ impl JoinKey {
         let flag = meta[0].as_canonical_u32();
         let vk = self.child_vk(flag)?;
         let engine = Engine::new(self.pk.params.clone());
-        // Verify untrusted children before the backend trace generator indexes proof data.
         let verifier = Engine::new(vk.inner.params.clone());
         for child in children {
             ensure!(child.public_values[0][0] == meta[0], "mixed child layers");

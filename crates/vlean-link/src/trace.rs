@@ -1,4 +1,3 @@
-//! Ordered boundary witnesses and the corresponding verifier table requests.
 use super::air::*;
 use eyre::{ensure, Result};
 use openvm_cpu_backend::CpuBackend;
@@ -15,22 +14,16 @@ pub struct Level {
     pub current_on_right: bool,
 }
 #[derive(Clone, Debug)]
-/// One occurrence in the kernel import fold. Duplicate cores keep their own paths.
 pub struct Opening {
     pub core: Digest,
-    /// Ordered from the leaf to the before root.
     pub path: Vec<Level>,
 }
-/// Planner-supplied witness for one kernel proof, in its authenticated occurrence order.
 pub struct Boundary<'a> {
     pub before: Digest,
     pub anchor: Digest,
-    /// From the anchor up to `before`. Both folds use these levels.
     pub anchor_path: &'a [Level],
-    /// Append places the exports on the right. Fill replaces the anchor.
     pub append: bool,
     pub imports: &'a [Opening],
-    /// Ordered address, info and axiom-set digests in K export order.
     pub export_payloads: &'a [[Digest; 3]],
 }
 #[derive(Default)]
@@ -296,7 +289,6 @@ fn append_path(
     Ok(())
 }
 
-/// Construct a double path with both endpoints derived from the same levels.
 pub fn double_path_trace(
     start: Digest,
     end: Digest,

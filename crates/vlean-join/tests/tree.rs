@@ -1,4 +1,3 @@
-//! Composition of four real Init batches with independently computed roots.
 #[path = "tree/negative.rs"]
 mod negative;
 use eyre::{ensure, Result};
@@ -196,9 +195,6 @@ fn closed_init_tree() -> Result<()> {
             export_payloads: &qs,
         };
         if i == 0 {
-            // The link introduces K.cache. Its actual committed K DAG is authenticated
-            // at J0. Keep every link row and the actual DAG, change one advertised limb,
-            // and prove the resulting statement under the real L key.
             let mut ctx = link.proving_ctx(&proof, &boundary)?;
             ctx.per_trace[0].1.public_values[1] += F::ONE;
             let leaf = Engine::new(link.pk.params.clone());
@@ -219,8 +215,6 @@ fn closed_init_tree() -> Result<()> {
                     .transport_pk_to_device(first.proving_key()),
                 ctx,
             );
-            // CachedCommitBus has exactly one unmatched receive and send. The
-            // original advertised limb is used in the passing J0 lift below.
             assert!(matches!(
                 result,
                 Err(openvm_cpu_backend::CpuProverError::LogupZerocheck(
@@ -260,8 +254,6 @@ fn closed_init_tree() -> Result<()> {
     let authenticated = close(&final_proof, root)?;
     check_native_pin_slots(&first, &recursive, &left, 0);
     check_native_pin_slots(&first, &recursive, &final_proof, 1);
-    // Eq.trans is the rightmost singleton batch. Use its kernel-level type
-    // digest, its name and the accepted empty axiom list at the verified root.
     let last = &certs[3];
     let slot = &last
         .slots
@@ -361,8 +353,6 @@ fn closed_init_tree() -> Result<()> {
         "before or after root"
     );
 
-    // Group the Eq block with Eq.symm. This batch imports rfl, whose own
-    // batch imports the Eq block. Both conditional transitions verify.
     let mutual_cert = batch(&["Eq", "Eq.refl", "Eq.rec", "Eq.symm"])?;
     let mutual = vlean_refcheck::check(&mutual_cert)?;
     assert!(mutual
@@ -426,19 +416,14 @@ fn closed_init_tree() -> Result<()> {
         let cycle = first.prove(&pair, plain)?;
         backend_check(&first, &cycle)?;
         assert_eq!(cycle.public_values[1], [expected, expected].concat());
-        // Native before-root equality rejects both orders of the cycle. The
-        // proof and the requested after root are correct.
         assert_eq!(
             close(&cycle, expected).unwrap_err().to_string(),
             "before or after root"
         );
     }
 
-    // Both modes authenticate the indexed child PVs. These library links start at M.
     let m = subjects[0];
     let a = subjects[1];
-    // Init.id forms a separate library and needs no imports. Append it to M
-    // independently of the proof that appends rfl to the same M.
     let id_cert = batch(&["id"])?;
     let id_batch = vlean_refcheck::check(&id_cert)?;
     assert!(id_batch.imports.is_empty());
@@ -476,7 +461,6 @@ fn closed_init_tree() -> Result<()> {
     )?;
     assert_eq!(combined.public_values[1], [m, hash::node(&mb, &a)].concat());
 
-    // Rebuild a duplicate, regroup with E, then prune and retain one occurrence.
     let dup = prove_with_unused_tables(
         &first,
         &links[..1],
@@ -550,7 +534,6 @@ fn closed_init_tree() -> Result<()> {
         Before::Assumptions(&moved_before),
         edited,
     )?;
-    // Both children are genuine and have matching middle roots; their layer flags differ.
     let mixed_layer = [links[0].clone(), combined];
     assert_eq!(
         recursive
@@ -575,7 +558,6 @@ fn closed_init_tree() -> Result<()> {
     close(&with_zeros, m)?;
     let lifted = recursive.prove(&[lift], plain)?;
     close(&lifted, m)?;
-    // The identity transition M -> M chains with itself in either depth profile.
     let identity = first.prove(&links[1..2], Mode::Rearrange(&[Item::Open(m, &left_path)]))?;
     let shallow = recursive.prove(&[identity], plain)?;
     let mut deep = shallow.clone();

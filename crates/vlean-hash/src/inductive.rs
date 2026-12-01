@@ -1,7 +1,5 @@
-//! Hashes of inductive block interfaces, with symbolic references to local members.
 use crate::{hash_tagged, tag, Digest, Result};
 
-/// The position of a declaration in its block, including auxiliary recursors.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Member {
     pub role: u64,
@@ -14,7 +12,6 @@ impl Member {
         [self.role, self.i, self.j]
     }
 
-    /// Used in place of the ordinary declaration address inside a relative interface.
     pub fn reference(self) -> Result<Digest> {
         hash_tagged(tag::MEMBER_REFERENCE, &self.fields(), &[])
     }
@@ -32,7 +29,6 @@ pub fn interface_root(interfaces: &[Digest]) -> Result<Digest> {
     )
 }
 
-/// Bind the structural specification and separately openable interface commitment.
 pub fn bind_block(structure: Digest, interfaces: Digest) -> Digest {
     hash_tagged(tag::BLOCK_INTERFACE, &[], &[structure, interfaces]).unwrap()
 }

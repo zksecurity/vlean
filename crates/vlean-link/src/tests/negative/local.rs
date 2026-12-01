@@ -1,11 +1,8 @@
-//! Single-table checks for the link-specific AIRs in DESIGN section 10.6.
 use super::*;
 use openvm_stark_backend::interaction::debug::{
     generate_logical_interactions, LogicalInteractions,
 };
 
-// Check local AIR equalities without consulting the other tables. A stale hash
-// or a second unbalanced bus cannot account for a rejection here.
 #[test]
 fn last_path_output_matches_context() {
     let mut f = Fixture::standard();
@@ -17,8 +14,6 @@ fn last_path_output_matches_context() {
     }
 }
 
-// Compression lookups of one row whose output is not the raw permutation half
-// of their input, so that no stock Poseidon2 row can supply them.
 fn unsupplied_compressions(f: &Fixture, table: usize, row: usize) -> Vec<Vec<F>> {
     let messages = row_messages(f, table, row).at_bus.remove(&HASH);
     messages
@@ -33,8 +28,6 @@ fn import_seed_lookup(total: F, acc: Digest) -> Vec<F> {
     [ZERO, header(tag::IMPORTS, total), acc].concat()
 }
 
-// The first row looks up its accumulator as the absorbed IMPORTS header; only
-// the compression lookup binds it, so the row's equations still hold.
 #[test]
 fn first_import_accumulator_binds_tag_and_count() {
     let mut f = Fixture::standard();
@@ -53,8 +46,6 @@ fn first_import_accumulator_binds_tag_and_count() {
             acc
         })
         .collect();
-    // A ZERO start omits the IMPORTS tag and count. The bare header was the
-    // start state before headers were absorbed from ZERO.
     starts.extend([ZERO, header(tag::IMPORTS, honest.total)]);
     for acc in starts {
         let row = f.row::<ImportRow<F>>(1, 0);
@@ -83,8 +74,6 @@ fn empty_import_end_binds_the_complete_empty_fold() {
     assert_eq!(row.acc, empty);
     f.check_row(1);
     assert!(unsupplied_compressions(&f, 1, 0).is_empty());
-    // The bare header, ZERO, and the empty fold without feed-forward or a ZERO
-    // start (the previous encoding) are all unsupplied.
     let bare = hash::header(tag::IMPORTS, &[0]).unwrap();
     let previous: Digest = hash::permute([bare, ZERO].concat().try_into().unwrap())[..8]
         .try_into()
@@ -151,7 +140,6 @@ pub(super) fn row_messages(f: &Fixture, table: usize, row: usize) -> LogicalInte
     messages
 }
 
-// Read byte requests from the emitting row independently of provider data.
 fn byte_requests(f: &Fixture, table: usize, row: usize, value: F) -> Vec<(usize, F)> {
     row_messages(f, table, row)
         .at_bus
@@ -181,7 +169,6 @@ fn leaf_flag_is_boolean() {
 fn statement_requires_one_active_row() {
     let mut f = short_import();
     let matrix = &mut f.traces[0].common_main;
-    // An empty batch already has b = n = 0 on its statement row.
     matrix.values.extend_from_within(..);
     f.row::<Statement<F>>(0, 1).v = F::ZERO;
     f.check_row(0);
@@ -279,8 +266,6 @@ fn statement_export_flag_requires_active_row() {
 
 #[test]
 fn signed_interactions_by_row_kind() {
-    // Counts in the specification include each limb request. Keep opposite
-    // directions separate when a row both sends and receives on the same bus.
     fn check(f: &Fixture, table: usize, row: usize, expected: &[(BusIndex, i32)]) {
         let mut expected_slots = vec![];
         for &(bus, count) in expected {
@@ -350,8 +335,6 @@ fn import_item_requires_live_successor() {
 
 #[test]
 fn byte_columns_request_eight_bits() {
-    // A distinct out-of-range marker per column distinguishes requests even
-    // when several columns have the same value in the generated trace.
     fn check(f: &Fixture, table: usize, row: usize, count: u32) {
         for i in 0..count {
             assert_eq!(

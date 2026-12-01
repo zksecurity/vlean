@@ -1,5 +1,3 @@
-//! Exercise the generated join relations with independently supplied child statements.
-//! A comparison checks the entire set of failing AIRs and buses.
 mod backend;
 mod feed_forward;
 use super::*;
@@ -80,8 +78,6 @@ impl Fixture {
                 if n == 0 {
                     continue;
                 }
-                // Free multiplicities: any stock byte and every Poseidon2 input
-                // can be supplied. Determine its output independently of the witness.
                 let valid_lookup = match bus {
                     RANGE => matches!(fields.as_slice(), [0..=255, 8] | [0..=31, 5]),
                     18 => {
@@ -150,7 +146,6 @@ fn replace_binds_both_verified_statements_and_arity() {
         for limb in 0..16 {
             let mut bad = x.clone();
             bad.children[slot][limb / 8][limb % 8] += F::ONE;
-            // Only the indexed PV supply differs.
             bad.check(&[Failure::Bus(PV)]);
         }
     }
@@ -163,17 +158,13 @@ fn replace_binds_both_verified_statements_and_arity() {
         } else {
             bad.children.push([digest(8), digest(9)]);
         }
-        // The fixed statement disagrees on both indexed PVs and consistency.
         bad.check(&[Failure::Bus(PV), Failure::Bus(keys().0.sub.next_bus_idx())]);
     }
-    // Propagate a different middle root through the child supply, statement
-    // and double-path target. Only the first terminal equality rejects.
     let mut bad = x;
     bad.children[0][1][0] += F::ONE;
     bad.rows[0].1.row[15] += F::ONE;
     bad.rows[1].1.row[4] += F::ONE;
     bad.check(&[Failure::Air(42)]);
-    // The second terminal equality independently binds the public after root.
     let mut bad = replace(false, &[]);
     bad.rows[0].1.pv[8] += F::ONE;
     bad.rows[1].1.row[12] += F::ONE;
@@ -228,12 +219,10 @@ fn every_open_item_consumes_one_path_to_its_child() {
         .extend([honest.rows[4].clone(), honest.rows[4].clone()]);
     bad.check(std::slice::from_ref(&path));
     let mut bad = honest.clone();
-    // A locally valid terminal for a different root leaves the Path bus unmatched.
     bad.rows[4].1.row[5] += F::ONE;
     bad.rows[4].1.row[13] += F::ONE;
     bad.check(&[path]);
     let mut bad = honest;
-    // Mark the opened nonempty item empty, consistently removing its path.
     bad.rows[2].1.row[0..2].swap(0, 1);
     bad.rows.pop();
     bad.check(&[Failure::Air(44)]);
@@ -244,17 +233,11 @@ fn item_occurrences_require_a_root_and_positive_splits() {
     let item = Failure::Bus(keys().0.sub.next_bus_idx() + 5);
     let honest = rearrange();
     let mut bad = honest.clone();
-    // Detached empty leaf has no item demand.
     bad.rows.push(honest.rows[3].clone());
     bad.check(std::slice::from_ref(&item));
-    // A valid Replace statement leaves the entire rearrangement detached.
     let mut bad = replace(false, &[]);
     bad.rows.extend_from_slice(&honest.rows[1..]);
     bad.check(std::slice::from_ref(&item));
-    // Isolate the branch with fixed messages for both neighbours. Test zero
-    // and a field-wrapped sum, supplying the exact implied child intervals so
-    // that only the byte domain can reject. The positive split uses the same
-    // boundary construction and a real proof.
     for (m, q) in [(F::ONE, F::ONE), (F::ZERO, F::ONE), (-F::ONE, F::TWO)] {
         let mut branch = honest.rows[1].clone();
         branch.1.row[5] = m - F::ONE;
@@ -304,7 +287,6 @@ fn changed_node_children_in_paths_and_item_branch() {
         r[4..12].copy_from_slice(&target);
         f.row(42, r);
     }
-    // Terminal rank zero compares the old target with the new fold.
     f.check(&[Failure::Air(42)]);
     let single = vlean_link::item_paths([(0, a, &levels[..])], actual, &mut req).unwrap();
     let mut f = Fixture::statement(vec![[digest(9), target]], 2, digest(9), a);
@@ -321,8 +303,6 @@ fn changed_node_children_in_paths_and_item_branch() {
         f.row(43, r);
     }
     f.check(&[Failure::Air(43)]);
-    // Both children open to the verified child's actual root. Recompute the
-    // intermediate with a, but claim the fixed target as the branch digest.
     let mut f = Fixture::statement(vec![[digest(9), actual]], 2, digest(9), target);
     f.rows[0].1.row[4] = F::TWO;
     let mut parent = F::zero_vec(51);
@@ -369,7 +349,6 @@ fn mode_selectors_are_boolean_and_partition_the_live_statement() {
         };
         fixture.check(&[]);
         let mut stmt = fixture.rows[0].1.clone();
-        // With all mode bits cleared, the first-row equation alone rejects.
         stmt.row[mode] = F::ZERO;
         assert_eq!(failures(key, 1, &stmt), 1);
         stmt.row[mode] = F::TWO;
@@ -397,8 +376,6 @@ fn rearrange_authenticates_after_and_rejects_a_second_mode() {
 fn switching_between_rearrange_and_lift_changes_the_fixed_statement() {
     let original = rearrange();
     original.check(&[]);
-    // Keep the child's C -> X and the public C -> node(X,E). A unary
-    // zero-level Replace consumes the child but fails its after equality.
     let [c, x] = original.children[0];
     let output = hash::node(&x, &hash::empty());
     let mut bad = Fixture::statement(original.children.clone(), 1, c, output);
@@ -407,9 +384,6 @@ fn switching_between_rearrange_and_lift_changes_the_fixed_statement() {
     row[12..20].copy_from_slice(&output);
     bad.row(42, row);
     bad.check(&[Failure::Air(42)]);
-    // A unary Replace in the left subtree has before=node(C,E).
-    // Rearrange over the same child and in the same public context has
-    // a valid item tree for its after but fails the V=A0 equation.
     let sibling = hash::empty();
     let levels = [vlean_link::Level {
         sibling,
@@ -438,8 +412,6 @@ fn both_slots_bind_every_key_limb_and_depth_profile() {
             w.row[0] = F::from_usize(slot);
             w.first = slot == 0;
             w.last = true;
-            // With the authenticated child PV sender fixed, changing any
-            // single received limb disagrees on its own indexed PV tuple.
             for k in 0..66 {
                 let recv = messages(key, 0, &w, PV);
                 assert_eq!(
@@ -457,8 +429,6 @@ fn both_slots_bind_every_key_limb_and_depth_profile() {
             }
             for start in [1, 17, 33, 50] {
                 for k in start..start + 16 {
-                    // Replacing a child's pair limb in both its authenticated
-                    // PV and row encounters the copy or unset equation.
                     w.row[5 + k] += F::ONE;
                     assert_eq!(failures(key, 0, &w), 1);
                     w.row[5 + k] -= F::ONE;
@@ -473,8 +443,6 @@ fn both_slots_bind_every_key_limb_and_depth_profile() {
 #[test]
 fn frame_and_rebuild_are_checked_before_recursion() {
     let (first, recursive) = keys();
-    // Generate a different frame from existing AIR definitions with the two path
-    // tables in reverse registration order. Exercise both checks on complete keys.
     let engine = Engine::new(internal_params_with_100_bits_security());
     let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
     let mut airs = join_airs(&recursive.sub, recursive.flag);
@@ -487,7 +455,6 @@ fn frame_and_rebuild_are_checked_before_recursion() {
         }
     }
     let different = builder.generate_pk().unwrap();
-    // The height bounds also depend on registration order and are compared first.
     assert_ne!(
         different.trace_height_constraints,
         recursive.pk.trace_height_constraints
@@ -501,7 +468,6 @@ fn frame_and_rebuild_are_checked_before_recursion() {
     assert!(check_rebuild(&recursive.pk.get_vk(), &different.get_vk()).is_err());
     let mut other = recursive.pk.clone();
     check_frame(&first.pk, &other).unwrap();
-    // A rotation mismatch changes verifier frame semantics at the same width.
     other.per_air[42].vk.params.need_rot ^= true;
     assert!(check_frame(&first.pk, &other)
         .unwrap_err()
@@ -509,7 +475,6 @@ fn frame_and_rebuild_are_checked_before_recursion() {
         .contains("frame differs at AIR 42"));
     let vk = recursive.pk.get_vk();
     check_rebuild(&vk, &vk).unwrap();
-    // Whole-key equality also covers the pre-hash and the expression DAG.
     let mut rebuilt = vk.clone();
     rebuilt.pre_hash[0] += F::ONE;
     assert!(check_rebuild(&vk, &rebuilt).is_err());
@@ -548,8 +513,6 @@ fn profile_proofs_reject_changed_child_metadata_at_either_index() {
     ] {
         let key = if flag == 0 { first } else { recursive };
         let mut window = key_window(flag, depth);
-        // Distinct nonzero values in all copied and introduced limbs make a
-        // cache or pre-hash selected from a neighbouring pair distinguishable.
         for offset in [1, 17, 33, 50] {
             for k in offset..offset + 16 {
                 if offset <= introduced {
@@ -570,16 +533,12 @@ fn profile_proofs_reject_changed_child_metadata_at_either_index() {
         let actual = [auth.clone(), auth];
         assert_eq!(profile(key, &rows, &actual), Outcome::Accept);
         for i in 0..2 {
-            // The cache and pre-hash buses independently authenticate this slot.
             let mut bad = actual.clone();
             bad[i].1[6] += F::ONE;
             assert_eq!(profile(key, &rows, &bad), Outcome::Bus);
             let mut bad = actual.clone();
             bad[i].2[7] += F::ONE;
             assert_eq!(profile(key, &rows, &bad), Outcome::Bus);
-            // Changing a copied or unset limb in both the row and PV sender
-            // balances all buses and leaves a nonzero scalar residual. Pick a
-            // pre-hash limb so the per-child actual cache remains constant.
             for k in [9, 25, 41, 58, 49, 0] {
                 let mut bad = actual.clone();
                 let mut invalid = rows.clone();

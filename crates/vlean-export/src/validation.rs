@@ -1,4 +1,3 @@
-//! Validate stream references and declaration records before readers erase export fields.
 use crate::NameNode;
 use std::collections::{HashMap, HashSet};
 
@@ -22,7 +21,6 @@ impl Validation {
         u64::from(id) < self.prefix || self.sparse.contains(&id)
     }
 
-    /// Validate a record and return the canonical position of each exported recursor.
     pub fn observe(&mut self, line: &Line) -> Result<Vec<usize>, &'static str> {
         self.validate(line)?;
         let Some(block) = &line.inductive else {
@@ -317,7 +315,6 @@ impl Validation {
             }
             let mut counts = HashMap::new();
             for c in &block.ctors {
-                // Import uses table indices to retrieve the owner's constructor record.
                 if membership.remove(&self.name(c.name)?) != Some((c.name, c.induct, c.cidx)) {
                     return Err("constructor owner or index");
                 }

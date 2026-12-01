@@ -1,4 +1,3 @@
-//! The two public statements and the Rearrange item table of section 10.7.
 use openvm_continuations::circuit::inner::bus::{PvsAirConsistencyBus, PvsAirConsistencyMessage};
 use openvm_recursion_circuit::{
     bus::{

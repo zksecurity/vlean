@@ -1,8 +1,5 @@
-//! The recursive verifier's bound on the number of child AIRs (DESIGN.md section 8.13).
 use super::*;
 
-/// K's key is accepted, a key padded to 256 AIRs is accepted, and one more AIR is refused
-/// when the verifier sub-circuit is constructed.
 #[test]
 fn recursion_verifier_refuses_more_than_256_child_airs() {
     let engine = Engine::new(app_params_with_100_bits_security(24));

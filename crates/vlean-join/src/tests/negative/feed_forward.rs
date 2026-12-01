@@ -1,5 +1,3 @@
-//! Both absorptions of the Rearrange item node, with the raw permutation half and with the
-//! feed-forward of the wrong operand in place of the digest.
 use super::*;
 
 fn raw(left: &Digest, right: &Digest) -> Digest {
@@ -12,7 +10,6 @@ fn plus(a: &Digest, b: &Digest) -> Digest {
     from_fn(|i| a[i] + b[i])
 }
 
-// ItemRow: x at 11..19, left at 27..35, right at 35..43, mid at 43..51.
 #[test]
 fn join_item_absorptions_reject_raw_and_wrong_operand_outputs() {
     let honest = rearrange();
@@ -27,15 +24,12 @@ fn join_item_absorptions_reject_raw_and_wrong_operand_outputs() {
     assert_ne!(seed, left);
     assert_ne!(mid, right);
 
-    // Second absorption. The changed root travels through the public statement, so the item bus
-    // stays balanced and only the compression lookup is unsupplied.
     for wrong in [raw(&mid, &right), plus(&raw(&mid, &right), &right)] {
         let mut f = rearrange();
         f.rows[1].1.row[11..19].copy_from_slice(&wrong);
         f.rows[0].1.pv[8..16].copy_from_slice(&wrong);
         f.check(&[Failure::Bus(HASH)]);
     }
-    // First absorption. The second one continues honestly from the changed state.
     for wrong in [raw(&seed, &left), plus(&raw(&seed, &left), &left)] {
         let mut f = rearrange();
         let root = hash::compress(&wrong, &right);
@@ -44,7 +38,6 @@ fn join_item_absorptions_reject_raw_and_wrong_operand_outputs() {
         f.rows[0].1.pv[8..16].copy_from_slice(&root);
         f.check(&[Failure::Bus(HASH)]);
     }
-    // The bare tag header is no longer a usable first state.
     let mut bare = hash::ZERO;
     bare[0] = F::from_u32(hash::tag::NODE);
     let mut f = rearrange();

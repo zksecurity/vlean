@@ -1,5 +1,3 @@
-//! Evaluate the generated VK, including rotated columns, on concrete field
-//! inputs. The independent formulas use the serialized layouts in section 10.7.
 use super::*;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
@@ -13,15 +11,13 @@ fn keys() -> &'static (JoinKey, JoinKey) {
 #[test]
 fn recursion_poseidon2_provides_raw_output_for_feed_forward() {
     let (j0, j) = keys();
-    // J0 verifies L, and J was constructed over J0.
-    check_compression(&j0.child, 43); // L Path AIR
-    check_compression(&j.child, 44); // J0 Item AIR
+    check_compression(&j0.child, 43);
+    check_compression(&j.child, 44);
 }
 
 fn check_compression(key: &Vk, consumer_air: usize) {
     use openvm_recursion_circuit::batch_constraint::expr_eval::default_poseidon2_sub_chip;
 
-    // In both consumers, the two node compressions are the only 24-limb lookups.
     let mut lookups = key.inner.per_air[consumer_air]
         .symbolic_constraints
         .interactions
@@ -58,7 +54,7 @@ fn check_compression(key: &Vk, consumer_air: usize) {
             input[8..].try_into().unwrap(),
         );
         let mut row = chip.generate_trace(vec![input]).values;
-        row.extend([F::ZERO, F::ONE]); // one compression, zero permutation lookups
+        row.extend([F::ZERO, F::ONE]);
         let values = vlean_spike::interactions::eval_all(
             &dag.constraints.nodes,
             &row,
@@ -348,9 +344,6 @@ fn table_oracle(table: usize, t: &Window, base: u16) -> (Vec<F>, Vec<Message>) {
     }
     (eq, msgs)
 }
-// Each test compares nonzero equation evaluations and signed bus tuples. A
-// zero-valued equation contributes nothing. Thus detecting a deletion needs a
-// probe on which that specific equation or signed count is nonzero.
 #[test]
 fn single_deletion_audit() {
     let tables = &[0, 1, 42, 43, 44];
@@ -486,9 +479,6 @@ fn child_cache_and_prehash_follow_each_profile() {
                 }
             }
             assert_eq!(failures(key, 0, &t), 0);
-            // Keep the verified PV sender and all row equations consistent.
-            // An actual cache (or verified pre-hash) differing in any one
-            // authenticated limb is now the only changed external sender.
             for (bus, start, header) in [
                 (35, source, vec![t.row[0], F::from_u8(3), z, z]),
                 (36, introduce + 8, vec![t.row[0]]),
@@ -497,8 +487,6 @@ fn child_cache_and_prehash_follow_each_profile() {
                 let expected = [header.as_slice(), &t.pv[start..start + 8]].concat();
                 assert_eq!(actual, [message(bus, 1, -F::ONE, &expected)]);
                 for k in 0..8 {
-                    // Keep the stock sender fixed. Change the propagated pair and
-                    // the corresponding child limb whenever its profile copies it.
                     let mut changed = t.clone();
                     changed.pv[start + k] += F::ONE;
                     if bus == 35 || (flag == 2 && d == 2) {
@@ -537,7 +525,6 @@ fn layer_flag_and_unused_slots() {
             }
         }
     }
-    // Isolate the adjacent-child transition in AIR 0 with two live slots.
     let mut row = key_window(1, 0);
     row.last = false;
     row.next = key_window(2, 1).row;
@@ -640,7 +627,6 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
         24,
     ));
     let mut airs = vlean_circuit::KernelCircuit::new().airs();
-    // A wider range table changes its terminal constant and preserves the frame.
     airs[0] = Arc::new(vlean_spike::kernel::airs::RangeAir {
         bits: 17,
         bus: vlean_spike::kernel::bus::RANGE,
@@ -683,7 +669,6 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     let x = &checked.exports[0];
     let payload = [x.address, x.info, x.axioms].map(vlean_hash::from_u32s);
     let mut traces = vlean_circuit::KernelCircuit::new().traces(&cert, &vk)?;
-    // The additional range values have lookup multiplicity zero.
     let range = &mut traces[0].as_mut().unwrap().matrix;
     for i in (1 << 16)..(1 << 17) {
         range.values.extend([F::from_usize(i), F::ZERO]);

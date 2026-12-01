@@ -1,4 +1,3 @@
-//! Recursive verification of one or two accumulator nodes.
 mod air;
 mod root;
 mod trace;
@@ -19,9 +18,6 @@ use openvm_stark_backend::{
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
 pub use root::{verify_claimed_roots, verify_root, AuthenticatedRoots, Before, BeforeBasis};
-/// Transition-level operations on independently interpreted digests. The caller
-/// supplies the meaning of every assumed triple and enforces its axiom policy.
-/// The vlean-verify crate supplies the consumer's export-level verification API.
 pub mod prehashed {
     pub use super::root::{Assumption, PrehashedOpening};
 }
@@ -34,11 +30,9 @@ use vlean_spike::{
     Engine, SC,
 };
 pub type Vk = MultiStarkVerifyingKey<SC>;
-/// Constructed only by the private builder through deterministic paired key generation.
 pub struct JoinKey {
     kernel: VkCommit<F>,
     pins: std::sync::OnceLock<ExpectedKeys>,
-    // Populated only from the local child VK when generating a producer context.
     producer_child_pins: [std::sync::OnceLock<VkCommit<F>>; 3],
     sub: Arc<SubCircuit>,
     child: Arc<Vk>,
@@ -133,7 +127,6 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams, kernel: VkCommit<F>) ->
         );
         ensure!(
             v.symbolic_constraints.interactions.iter().all(|x| {
-                // AIR 0 supplies the stock consistency lookup with weight zero.
                 let weight_ok = if (2..42).contains(&i) {
                     x.count_weight <= 1
                 } else {
@@ -163,8 +156,6 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams, kernel: VkCommit<F>) ->
     })
 }
 
-/// Generate both join keys from the trusted kernel. Reject incompatible frames
-/// before any prover can use the recursive key to verify its own layer.
 pub fn generate_keys() -> Result<(JoinKey, JoinKey)> {
     let (_, k) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
         openvm_stark_sdk::config::app_params_with_100_bits_security(24),
@@ -252,7 +243,6 @@ impl JoinKey {
     }
 }
 
-/// Commit the four trusted keys with the engines that consume their DAGs.
 pub fn expected_keys(
     link: &LinkProver,
     first: &JoinKey,
@@ -273,8 +263,6 @@ fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> 
         first.flag == 1 && recursive.flag == 2 && first.pk.vk_pre_hash == recursive.child.pre_hash,
         "inconsistent join keys"
     );
-    // JoinKey has one private constructor. Both layers and the recursive fixed point are
-    // deterministic from the trusted kernel, so this first key has exactly one partner.
     if let Some(pins) = first.pins.get() {
         return Ok(*pins);
     }

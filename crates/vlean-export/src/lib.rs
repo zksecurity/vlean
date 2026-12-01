@@ -1,4 +1,3 @@
-//! Shared lean4export record format and intake checks.
 use serde::Deserialize;
 mod json;
 mod validation;
@@ -98,7 +97,6 @@ pub struct AxiomDecl {
     pub ty: u32,
     pub is_unsafe: bool,
 }
-/// `reducibility_hints`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hints {
     Opaque,
@@ -234,8 +232,6 @@ pub fn variant<'a>(v: &'a Value, names: &[&'static str]) -> Result<(&'static str
     Ok(first)
 }
 
-// Check declaration and term objects. Exporter metadata, mdata payloads and
-// reducibility hints do not enter the kernel statement encoding.
 fn fields(kind: &str, obj: &Value) -> Result<()> {
     let allowed = match kind {
         "str" => "pre str",
@@ -281,8 +277,6 @@ fn canonical_nat(text: &str) -> bool {
         || (!text.is_empty() && !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit()))
 }
 
-// Check number tokens before typed deserialization can normalize their spelling.
-// Every numeric token in the record schema denotes a natural.
 fn check_numbers(value: &Value) -> Result<()> {
     match value {
         Value::Number(n) => ensure!(canonical_nat(n.as_str()), "invalid natural number"),
@@ -333,7 +327,6 @@ pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
         match kind.as_str() {
             "meta" => continue,
             "mdata" => check_numbers(&obj["expr"])?,
-            // Preserve the diagnostic for malformed hints.
             "def" => {
                 for (field, value) in obj.as_object().unwrap() {
                     if field == "hints" {
@@ -346,7 +339,6 @@ pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
             }
             _ => check_numbers(obj)?,
         }
-        // These optional fields are erased by Line, but still have schema types.
         if matches!(kind.as_str(), "lam" | "forallE" | "letE") {
             if let Some(name) = obj.get("name") {
                 ensure!(

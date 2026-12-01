@@ -1,4 +1,3 @@
-//! Emit the locally generated pins and key-specific security terms.
 use eyre::Result;
 use openvm_stark_backend::{soundness::SoundnessCalculator, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;

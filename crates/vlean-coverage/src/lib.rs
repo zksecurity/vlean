@@ -1,4 +1,3 @@
-//! Admission-unit recording, measurement and replay for the planner.
 mod air;
 use eyre::{ensure, Result};
 use serde_json::{json, Value};
@@ -111,7 +110,6 @@ impl Scan {
             .values()
             .map(|c| [c.address, c.info, c.axioms])
             .collect();
-        // Only the frozen declaration metadata is needed by Boundary::from_export.
         let mut metadata = vlean_import::Import::new();
         metadata.names = std::mem::take(&mut source.names);
         metadata.decls = std::mem::take(&mut source.decls);
@@ -319,7 +317,6 @@ impl Scan {
     }
 }
 
-/// Measure and replay admission units sequentially in the caller's bounded worker.
 pub fn record(
     input: &Path,
     manifest: &Path,
@@ -341,7 +338,6 @@ pub fn record(
             writeln!(out, "{unit}")?;
             continue;
         }
-        // Reuse the recorder and its frozen export prefix, retaining only the final observation.
         let mut events = Vec::new();
         scan.measure(
             &mut next,
@@ -450,7 +446,6 @@ mod tests {
 
     #[test]
     fn rejects_partially_listed_inductive_block() {
-        // Take Nonempty and its dependencies up to the first block.
         let fixture = include_str!("../../../tests/lean/JudgmentBoundary.ndjson");
         let (prefix, blocks) = fixture.split_at(fixture.find(r#"{"inductive":"#).unwrap());
         let mut block: Value = serde_json::from_str(blocks.lines().next().unwrap()).unwrap();
@@ -465,14 +460,11 @@ mod tests {
 
         let scan = load(&block).unwrap();
         assert_eq!(scan.decls.len(), 1);
-        assert_eq!(scan.expected.len(), 3); // Nonempty, Nonempty.intro, Nonempty.rec
+        assert_eq!(scan.expected.len(), 3);
 
-        // Reuse an interned universe name for the extra constructor below.
         let extra_name = members(&scan.decls[0])[0].lparams[0];
         assert!(!scan.expected.contains_key(&extra_name));
 
-        // The importer skips the whole block when it is unsafe. Intake requires
-        // every member record to state the same safety.
         let mark = |block: &mut Value, unsafe_block: bool| {
             for field in ["types", "ctors", "recs"] {
                 for member in block["inductive"][field].as_array_mut().unwrap() {
@@ -485,8 +477,6 @@ mod tests {
         assert!(scan.decls.is_empty());
         assert!(scan.expected.is_empty());
 
-        // An unlisted constructor fails export intake, which this asserts. The
-        // recorder's member check remains as a guard that intake makes unreachable.
         mark(&mut block, false);
         let mut extra = block["inductive"]["ctors"][0].clone();
         extra["name"] = json!(extra_name);
@@ -513,7 +503,6 @@ mod tests {
         assert_eq!(row["class"], "resource-limit");
         assert_eq!(row["sub_class"], "live-rows");
     }
-    // Faults at different boundaries of the same real theorem must remain distinct.
     #[test]
     fn distinguish_kernel_recorder_and_public_commitment_failures() {
         let run = |change: fn(&mut Scan, usize)| {

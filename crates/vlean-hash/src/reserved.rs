@@ -52,11 +52,8 @@ pub fn reserved_address(name: &Digest) -> Option<Digest> {
         .map(|entry| entry.address)
 }
 
-/// Class of `Nat.succ` among the primitives the pinned kernel's `reduce_nat` evaluates.
 pub const NAT_SUCC_CLASS: u32 = 15;
 
-/// Addresses of the primitives the pinned kernel's `reduce_nat` evaluates, in class order
-/// starting at 1: the fourteen binary functions, then `Nat.succ` (`NAT_SUCC_CLASS`).
 pub fn nat_primitive_addresses() -> [Digest; 15] {
     [
         nat_add_address(),
@@ -77,7 +74,6 @@ pub fn nat_primitive_addresses() -> [Digest; 15] {
     ]
 }
 
-/// The primitive class of a constant address, or 0 for every other constant.
 pub fn nat_primitive_class(address: &Digest) -> u32 {
     nat_primitive_addresses()
         .iter()

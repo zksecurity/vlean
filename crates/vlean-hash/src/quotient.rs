@@ -1,5 +1,3 @@
-//! Fixed types installed by Lean v4.36.0's kernel/quot.cpp.
-//! Binder references below are de Bruijn indices. Universe parameters are positional.
 use super::*;
 use std::sync::OnceLock;
 
@@ -42,7 +40,6 @@ fn build() -> Package {
     let relation = pi(b(0), pi(b(1), prop));
     let bind = |body| pi(sort_u, pi(relation, body));
     let eq_v = expr_const(&eq, &level_list(&[v]).unwrap());
-    // Inside the respectfulness proof: h, b, a, f, β, r, α.
     let respects = pi(
         b(3),
         pi(

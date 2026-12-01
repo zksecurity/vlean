@@ -1,10 +1,8 @@
-//! Native closure check. All commitments come from the locally generated circuit keys.
 use super::*;
 use openvm_stark_backend::proof::Proof;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use vlean_hash::Digest;
 use vlean_spike::{agg::ExpectedKeys, F};
-/// Postorder tree supplied by the verifier, including every accepted declaration triple.
 pub enum Assumption {
     Empty,
     Entry {
@@ -17,7 +15,6 @@ pub enum Assumption {
 pub enum Before<'a> {
     Empty,
     Assumptions(&'a [Assumption]),
-    /// An independently verified transition from the empty root under the same pins.
     Closed(&'a Proof<SC>),
 }
 
@@ -28,7 +25,6 @@ pub enum BeforeBasis {
     Closed,
 }
 
-/// A transition authenticated under the circuit definitions in this executable.
 #[derive(Debug)]
 pub struct AuthenticatedRoots {
     before: Digest,
@@ -46,8 +42,6 @@ impl AuthenticatedRoots {
         self.basis
     }
 }
-/// Low-level opening for a caller that has already interpreted the statement and
-/// checked its axiom policy. Use vlean-verify for consumer theorem checks.
 pub trait PrehashedOpening {
     fn check_prehashed_opening(
         &self,
@@ -57,7 +51,6 @@ pub trait PrehashedOpening {
         exhibited_axioms: &[Digest],
         path: &[vlean_link::Level],
     ) -> Result<()>;
-    /// Explicitly accept an opening conditional on the authenticated before tree.
     fn check_prehashed_opening_allow_assumptions(
         &self,
         universes: u64,
@@ -93,9 +86,6 @@ impl PrehashedOpening for AuthenticatedRoots {
         verify_theorem(self.after, universes, name, ty, exhibited_axioms, path)
     }
 }
-/// Authenticate the requested roots under locally generated K, L, J0 and J keys.
-/// The consumer supplies the acceptable assumptions and expected after root. Proof
-/// metadata and serialized artifacts never select the expected key commitments.
 pub fn verify_root(
     j0: &JoinKey,
     j: &JoinKey,
@@ -176,7 +166,6 @@ fn verify_theorem(
     Ok(())
 }
 
-/// Authenticate a transition before interpreting the caller's trust premises.
 pub fn verify_claimed_roots(
     j0: &JoinKey,
     j: &JoinKey,
@@ -211,7 +200,6 @@ fn verify_transition(
         _ => eyre::bail!("root flag or depth"),
     };
     let vk = vk.pk.get_vk();
-    // The final STARK check uses this locally generated VK, selected by profile.
     ensure!(
         proof.trace_vdata.len() == 45
             && proof

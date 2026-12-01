@@ -1,6 +1,3 @@
-//! Every compression lookup of the six link AIRs, with the raw permutation half and with the
-//! feed-forward of the wrong operand in place of the digest. The stock table may supply any
-//! `(input, left8(P(input)))`, so the lookup tables are rebuilt from the changed witness.
 use super::*;
 use std::array::from_fn;
 
@@ -10,13 +7,11 @@ fn raw(message: &[F]) -> Digest {
         .unwrap()
 }
 
-// Compression lookups of one row with a nonzero count.
 fn hashes(f: &Fixture, table: usize, row: usize) -> Vec<Vec<F>> {
     let messages = local::row_messages(f, table, row).at_bus.remove(&HASH);
     messages.into_iter().flatten().map(|(m, _)| m).collect()
 }
 
-// Every place of the row that holds this digest.
 fn cells(f: &Fixture, table: usize, row: usize, digest: &Digest) -> Vec<usize> {
     let m = &f.traces[table].common_main;
     let values = &m.values[row * m.width..(row + 1) * m.width];
@@ -66,7 +61,6 @@ fn every_link_compression_rejects_raw_and_wrong_operand_outputs() {
                         let sent = [left, right, from_fn(|i| value[i] - left[i])].concat();
                         assert!(hashes(&f, table, row).contains(&sent));
                         let supplied = sent[16..] == raw(&sent);
-                        // The raw half is the digest exactly when the left input is ZERO.
                         let same = if kind == 0 {
                             left == ZERO
                         } else {
@@ -88,11 +82,9 @@ fn every_link_compression_rejects_raw_and_wrong_operand_outputs() {
     }
     eprintln!("lookups per table {lookups:?}, from ZERO {from_zero:?}, {refused} refused");
     assert!(lookups.iter().all(|&n| n > 0), "{lookups:?}");
-    // Only the import fold absorbs a header in the AIR. Every other header is a folded constant.
     assert_eq!(from_zero, [0, 2, 0, 0, 0, 0]);
 }
 
-// The folded constants are the absorbed bare tag headers.
 #[test]
 fn folded_link_headers_are_the_absorbed_tags() {
     for tag in [tag::CORE, tag::LEAF, tag::NODE, tag::EXPORT_NODE] {

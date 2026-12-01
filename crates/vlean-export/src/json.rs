@@ -1,5 +1,3 @@
-//! Build export objects from their actual fields, before serde_json can interpret
-//! a reserved key as a synthetic scalar.
 use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{value::RawValue, Map, Value};
 use std::fmt;

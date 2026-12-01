@@ -1,5 +1,3 @@
-//! Measure one node in a fresh memory-limited scope. Arguments: output prefix,
-//! one or two child proof files. Two Replace children must chain at the selected subtree.
 use eyre::{ensure, Result};
 use openvm_stark_backend::{
     codec::{Decode, Encode},
@@ -132,24 +130,23 @@ fn main() -> Result<()> {
                 0 => children.len(),
                 1 => 1,
                 2 => 0,
-                // The cached expression table reserves one row per DAG record.
                 3 => t.cached_mains[0]
                     .trace
                     .values
                     .chunks_exact(t.cached_mains[0].trace.width)
                     .filter(|r| r.iter().any(|x| *x != F::ZERO))
                     .count(),
-                21 | 40 => height, // fixed lookup domains
+                21 | 40 => height,
                 _ => m
                     .values
                     .chunks_exact(m.width)
                     .filter(|r| match i {
-                        19 => r[1] + r[3] == F::ONE, // includes the per-proof summary
+                        19 => r[1] + r[3] == F::ONE,
                         15 | 26..=28 | 30 | 31 => r[1] == F::ONE,
-                        16 => r[4] == F::ONE, // first transcript mask
+                        16 => r[4] == F::ONE,
                         17 => r[m.width - 1] != F::ZERO || r[m.width - 2] != F::ZERO,
                         18 => r[2] == F::ONE,
-                        29 => r[1] + r[2] == F::ONE, // includes reserved stacking rows
+                        29 => r[1] + r[2] == F::ONE,
                         35 => r[9] == F::ONE,
                         42 | 43 => r[0] + r[1] == F::ONE,
                         44 => r[0] + r[1] + r[2] == F::ONE,

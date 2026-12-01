@@ -1,5 +1,3 @@
-//! Numerical specification of the six custom tables on arbitrary row windows.
-//! Compare multisets, including duplicate equations and identical lookup calls.
 use super::*;
 use p3_field::PrimeField32;
 use std::array::from_fn;
@@ -23,7 +21,6 @@ impl Oracle {
                 .collect(),
         ));
     }
-    // The stock table supplies the raw permutation half, the output minus x.
     fn hash(&mut self, count: F, x: &[F], y: &[F], out: &[F]) {
         let raw: Vec<F> = out.iter().zip(x).map(|(o, x)| *o - *x).collect();
         self.send(4, count, &[x, y, &raw]);
@@ -51,7 +48,6 @@ fn tag(k: u8) -> Digest {
     h[0] = F::from_u8(k);
     h
 }
-// The state after absorbing the header of tag k with no scalars from ZERO.
 fn seed(k: u8) -> Digest {
     hash::compress(&hash::ZERO, &tag(k))
 }
@@ -318,7 +314,6 @@ fn generated_key_inventory_matches_section_10_10() {
     let (_, kernel) = vlean_circuit::KernelCircuit::new()
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
     let link = LinkProver::new(Arc::new(kernel)).unwrap();
-    // Index order (total width, slots, scalar equations).
     let expected = [
         (71, 70, 218),
         (56, 25, 42),

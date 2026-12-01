@@ -1,5 +1,3 @@
-//! Small proof fixture using the production statement and optional join AIRs.
-//! The verifier boundary is fixed. Stock lookup multiplicities follow the trace.
 use super::*;
 use openvm_cpu_backend::{CpuBackend, CpuProverError};
 use openvm_stark_backend::{
@@ -66,8 +64,6 @@ fn prove(airs: &[AirRef<SC>], ctx: Vec<Ctx>) -> Outcome {
     }
 }
 
-// Run AIR 0 against fixed child PV, cache and pre-hash senders. Each slot
-// advertises distinct limbs. Changing an actual commitment leaves the PVs fixed.
 pub(super) fn profile(
     key: &JoinKey,
     rows: &[Window],

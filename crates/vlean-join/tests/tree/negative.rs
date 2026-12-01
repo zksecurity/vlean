@@ -1,4 +1,3 @@
-//! Real verifier traces for must-reject fixtures which the honest witness builder refuses.
 use super::*;
 use openvm_cpu_backend::{CpuBackend, CpuProverError};
 use openvm_recursion_circuit::system::{
@@ -17,8 +16,6 @@ fn generator(s: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     s
 }
 
-// An empty Replace path adds no stock lookups. The actual proofs, their
-// transcript and the cached child key supply every stock row.
 fn stock(
     ctx: &mut ProvingContext<PB>,
     vk: vlean_join::Vk,
@@ -81,15 +78,11 @@ pub(super) fn check_edges(
     let engine = Engine::new(first.proving_key().params.clone());
     let mut two = first.proving_ctx(&links[..2], mode)?;
     let mut one = first.proving_ctx(&links[..1], mode)?;
-    // Exchange the complete statements and double paths. The fixed stock
-    // verifier and key rows authenticate the extra or missing second child.
     for id in [1, 42] {
         std::mem::swap(&mut one.per_trace[id].1, &mut two.per_trace[id].1);
     }
     reject_bus(&engine, first, one);
     reject_bus(&engine, first, two);
-    // Real links in reverse order have a mismatched middle root. Propagate
-    // their authenticated limbs everywhere, including both path endpoints.
     let reversed = [links[1].clone(), links[0].clone()];
     let mut ctx = first.proving_ctx(&links[..2], mode)?;
     stock(&mut ctx, link.pk.get_vk(), &reversed, &engine);
@@ -110,7 +103,6 @@ pub(super) fn check_edges(
             ctx,
         )
         .map_err(|e| eyre::eyre!("unexpected middle-root proving error {e:?}"))?;
-    // The buses balance. Only AIR 42's terminal A=T fails.
     assert!(matches!(
         engine.verify(&first.proving_key().get_vk(), &proof),
         Err(VerifierError::BatchConstraintError(
@@ -118,9 +110,6 @@ pub(super) fn check_edges(
                 | BatchConstraintError::InconsistentClaims
         ))
     ));
-    // Commute a sum in the cached L DAG. The expression has exactly the same
-    // value, and the link and J0 STARKs still verify. The different actual DAG
-    // commitment must be rejected at the native root and on the J0 -> J edge.
     let mut other = link.pk.get_vk();
     let nodes = &mut other.inner.per_air[1]
         .symbolic_constraints

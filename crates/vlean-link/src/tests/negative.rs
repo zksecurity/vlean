@@ -1,6 +1,3 @@
-//! Debug individual balances in the six production AIRs. For the external
-//! buses the fixture supplies fixed K PVs and independently evaluates each
-//! requested compression. Each negative test checks the particular AIR or bus.
 use super::*;
 use crate::trace::Requests;
 use hash::{tag, ZERO};
@@ -112,7 +109,6 @@ impl Fixture {
             export_payloads: qs,
         })
         .unwrap();
-        // An invalid witness keeps the authenticated K limbs while changing the openings.
         let row: &mut Statement<F> = stmt.common_main.values.as_mut_slice().borrow_mut();
         row.imports = fixed_imports;
         row.exports = kernel_exports;
@@ -140,8 +136,6 @@ impl Fixture {
         self.provider(0, 3, -F::ONE, vec![vec![F::ZERO; 3]]);
         self.refresh_lookup_tables();
     }
-    // Populate multiplicities from the current witness, including after a test
-    // changes it. A legal request can move to any other legal table row.
     fn refresh_lookup_tables(&mut self) {
         self.airs.truncate(8);
         self.traces.truncate(8);
@@ -292,9 +286,6 @@ impl Fixture {
             .prove(&device, ctx)
             .is_ok_and(|proof| engine.verify(&vk, &proof).is_ok())
     }
-    // Check this local operation under the stated incoming and outgoing
-    // private tuples. Include the complete byte, power and Poseidon2 domains.
-    // Neighbouring intervals or path ranks are outside this unit fixture.
     fn bad_lookup_row(&self, id: usize, row: usize, bus: BusIndex) {
         let m = &self.traces[id].common_main;
         let data = m.values[row * m.width..(row + 1) * m.width].to_vec();
@@ -421,7 +412,6 @@ fn inconsistent_child_interval() {
 #[test]
 fn changed_kernel_pv() {
     let mut f = Fixture::standard();
-    // Change the fixed sender for import limb 3 only.
     f.traces[6].common_main.values[3 * 5 + 4] += F::ONE;
     f.bad_bus(PV);
 }
@@ -470,8 +460,6 @@ fn reject_root_as_core(root: Digest) {
     let actual = hash::compress(&second, &q);
     assert_ne!(actual, root);
     let x = hash::leaf(&root);
-    // Isolate L44. Both stock provisions evaluate real compressions. The
-    // substituted core's leaf and its entire singleton Tree tuple match.
     let mut data = vec![F::ONE, F::ZERO];
     data.extend([q, q, q, first, second].concat());
     data.extend(root);
@@ -558,8 +546,6 @@ fn live_padding_interaction() {
     f.bad_bus(TREE);
 }
 
-/// Isolate the stock VerifierPvsAir receive from the child-key pre-hash bus.
-/// Both candidate pre-hashes come from key generation for the real K circuit.
 #[test]
 fn different_kernel_key() {
     use openvm_recursion_circuit::bus::{CachedCommitBus, PreHashBus};
@@ -614,7 +600,6 @@ fn wrong_direction() {
 #[test]
 fn noncanonical_split() {
     let mut f = Fixture::standard();
-    // Root has length three: m=1 would leave a longer right subtree.
     let a = f.row::<BranchRow<F>>(4, 1);
     a.e = F::ZERO;
     a.m = F::ONE;
@@ -637,8 +622,6 @@ fn oversized_split_exponent() {
 fn empty_flag_on_nonempty_tree() {
     let mut f = Fixture::standard();
     f.row::<Statement<F>>(0, 0).b = F::ZERO;
-    // Remove the paired tree consistently with the empty flag. The statement
-    // must still bind the nonempty K export root and its count.
     for id in [3, 4] {
         f.traces[id].common_main.values.fill(F::ZERO);
     }
@@ -649,8 +632,6 @@ fn empty_flag_on_nonempty_tree() {
 fn second_end_after_fold() {
     let mut f = Fixture::standard();
     f.row::<ImportRow<F>>(1, 3).end = F::ONE;
-    // Even given an external demand for the extra end tuple, the physical
-    // stream cannot restart after its first end.
     f.provider(END, 16, F::ONE, vec![vec![F::ZERO; 16]]);
     f.bad_row(1);
 }
@@ -671,14 +652,12 @@ pub(super) fn check_proof_count(link: &LinkProver, child: &Proof<SC>, boundary: 
     };
     let bus = link.circuit.sub.next_bus_idx();
     f.balances(Some(bus));
-    // A locally valid two-child prefix supplies an unrequested index 1.
     f.traces[0] = stock(&[child.clone(), child.clone()]);
     f.check_row(0);
     rejected(
         || f.balances(Some(bus)),
         "LogUp multiset equality check failed",
     );
-    // An all-padding verifier table violates the required first live row.
     f.traces[0].common_main.values.fill(F::ZERO);
     rejected(|| f.check_row(0), "VerifierPvsAir");
 }
@@ -711,7 +690,6 @@ fn opening_requires_the_core_in_the_import_fold() {
     done.done = F::ONE;
     done.context = context;
     done.current = context;
-    // The opening is valid at rank zero. Only the core-to-leaf hash disagrees.
     f.bad_bus(HASH);
 }
 #[test]
@@ -747,7 +725,6 @@ fn anchor_folds_use_identical_siblings_and_directions() {
 #[test]
 fn anchor_has_one_rank_for_both_running_digests() {
     let mut f = Fixture::standard();
-    // Take fold B's endpoint one level early. Fold A and the shared countdown continue.
     let early = f.row::<DoubleRow<F>>(5, 0).b;
     f.finish_second_anchor_level(early);
     f.check_row(5);
@@ -799,8 +776,6 @@ fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
             cores[export],
         );
         f.balances(None);
-        // Change the before root, import end and anchor together. Closing from
-        // E requires the terminal import leaf itself to equal E.
         let empty = hash::empty();
         f.traces[0].public_values[..8].copy_from_slice(&empty);
         f.row::<Statement<F>>(0, 0).anchor = empty;
@@ -818,7 +793,6 @@ fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
 #[test]
 fn old_alternate_children_do_not_open_the_fixed_node() {
     let e = hash::empty();
-    // With the previous empty digest, this was a collision under raw truncation.
     let a = hash::from_u32s([
         1629995124, 1120604224, 705501914, 514223362, 639568149, 1050435869, 434738081, 205496909,
     ]);
@@ -839,7 +813,6 @@ fn old_alternate_children_do_not_open_the_fixed_node() {
     assert_eq!(req.compress.len(), 2);
     f.row::<PathRow<F>>(2, 0).context = root;
     f.row::<PathRow<F>>(2, 1).context = root;
-    // The done row compares the actual sponge result with the fixed root.
     rejected(|| f.check_row(2), "PathAir");
 }
 
@@ -851,8 +824,6 @@ fn one_rerooted_import_disagrees_with_the_next_import() {
     assert_ne!(row.context, leaf);
     row.context = leaf;
     row.d = F::ZERO;
-    // The first import has a valid zero-level opening at its leaf. The next
-    // import and the end row keep the statement's before root.
     let paths = &mut f.traces[2].common_main;
     paths.values[..3 * paths.width].fill(F::ZERO);
     let done = f.row::<PathRow<F>>(2, 0);

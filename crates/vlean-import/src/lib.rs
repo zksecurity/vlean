@@ -1,13 +1,3 @@
-//! Importer: lean4export NDJSON (format 3.1.0) to addressed declarations.
-//!
-//! Untrusted. It strips names, binder information, and metadata, drops `unsafe` and `partial`
-//! declarations, computes addresses, info digests, and axiom sets with `vlean-hash`, and builds the
-//! declaration DAG. Encodings follow `docs/hashing.md`.
-//!
-//! Universe parameters are positional in vlean but named in the export, so the digest of an
-//! expression depends on the parameter list of the declaration it occurs in. Digests are memoised
-//! per (expression, parameter list); expressions without universe parameters share one entry.
-
 use std::collections::{BTreeMap, HashMap};
 
 use vlean_hash::{self as vh, inductive, role, Digest, NamePart};
@@ -37,14 +27,12 @@ pub enum LevelNode {
 pub enum ExprNode {
     BVar(u64),
     Sort(u32),
-    /// Name, index into `Import::level_lists`.
     Const(u32, u32),
     App(u32, u32),
     Lam(u32, u32),
     Pi(u32, u32),
     Let(u32, u32, u32),
     Proj(u32, u32, u32),
-    /// Index into `Import::literals`.
     Nat(u32),
     Str(u32),
     MData(u32),
@@ -81,18 +69,14 @@ pub struct Decl {
     pub kind: Kind,
     pub address: Digest,
     pub info: Digest,
-    /// Interned axiom set.
     pub axioms: u32,
-    /// Declarations mentioned in the type and value (for blocks: in the whole block).
     pub deps: Vec<u32>,
     pub block: Option<u32>,
-    /// Distinct expression nodes reachable from the type and value.
     pub size: u64,
 }
 
 #[derive(Clone, Debug)]
 pub struct BlockStats {
-    /// The structural root used when opening an earlier nested container.
     pub address: Digest,
     pub interfaces: Digest,
     pub member_specs: Vec<Digest>,
@@ -106,14 +90,11 @@ pub struct BlockStats {
     pub size: u64,
 }
 
-/// What was dropped or could not be addressed.
 #[derive(Clone, Debug, Default)]
 pub struct Skipped {
     pub units: Vec<(Vec<u32>, String)>,
     pub unsafe_or_partial: BTreeMap<&'static str, u64>,
-    /// Declarations outside the supported fragment (nested inductive blocks).
     pub unsupported: BTreeMap<&'static str, u64>,
-    /// Declarations that mention a constant without an address.
     pub unresolved: Vec<(u32, u32)>,
 }
 
@@ -129,33 +110,24 @@ pub struct Import {
     pub literals: Vec<Box<str>>,
     expr_has_param: Vec<bool>,
     expr_has_const: Vec<bool>,
-    /// Interned axiom set of each expression (0 = empty), or u32::MAX if not yet computed.
     expr_axioms: Vec<u32>,
-    /// Digests of expressions without universe parameters.
     plain_digest: HashMap<u32, Digest>,
-    /// Digests of expressions with universe parameters, per parameter context.
     ctx_digest: HashMap<(u32, u32), Digest>,
     contexts: HashMap<Vec<u32>, u32>,
     pub decls: Vec<Decl>,
-    /// Name index -> declaration index.
     pub by_name: HashMap<u32, u32>,
     pub blocks: Vec<BlockStats>,
-    /// Interned axiom sets: sorted declaration indices of axioms.
     pub axiom_sets: Vec<Vec<u32>>,
     axiom_set_ids: HashMap<Vec<u32>, u32>,
     union_memo: HashMap<(u32, u32), u32>,
     axiom_set_digests: Vec<Option<Digest>>,
     pub skipped: Skipped,
-    /// Scratch for DAG traversals.
     visit_stamp: Vec<u32>,
     stamp: u32,
     pub lines: u64,
     name_digests: Vec<Option<Digest>>,
-    /// Blocks whose recursors the export lists in another order than the canonical one.
     pub reordered_recursor_blocks: u64,
-    /// Blocks with a recursor whose name fits neither `I.rec` nor `I.rec_k`.
     pub unrecognised_recursors: u64,
-    /// Blocks whose `types` are not in the order of their `all` list.
     pub type_order_mismatches: u64,
 }
 
@@ -175,7 +147,6 @@ impl std::fmt::Display for ImportError {
 }
 impl std::error::Error for ImportError {}
 
-/// Block-relative resolution: name index -> inductive position, for the block being hashed.
 type SelfMap = HashMap<u32, u64>;
 
 #[derive(Clone, Copy)]
@@ -207,7 +178,6 @@ impl Import {
         self.finish()
     }
 
-    /// Check the end of a stream supplied through `parsed_line`.
     pub fn finish(&self) -> Result<(), ImportError> {
         self.validation
             .finish()
@@ -229,7 +199,6 @@ impl Import {
         Ok(())
     }
 
-    /// Count this input line and decode its record for consumers sharing the import pass.
     pub fn decode_next(&mut self, text: &str) -> Result<Option<Line>, ImportError> {
         self.lines += 1;
         let line = self.lines;
@@ -240,8 +209,6 @@ impl Import {
             let Some(json) = e.downcast_ref::<serde_json::Error>() else {
                 return ImportError::Json(line, format!("{e:#}"));
             };
-            // Nested export objects are decoded from their own text, so a cause can
-            // carry an inner position; the column is the one in this line.
             let detail = json.to_string();
             let reason = detail
                 .split_once(" at line ")
@@ -254,7 +221,6 @@ impl Import {
         })
     }
 
-    /// Apply an already decoded export record. The original text supplies error context.
     pub fn parsed_line(&mut self, l: Line, text: &str) -> Result<(), ImportError> {
         let line = self.lines;
         let fmt = |m: &str| ImportError::Format(line, m.to_string());
@@ -532,7 +498,6 @@ impl Import {
         *self.contexts.entry(params.to_vec()).or_insert(n)
     }
 
-    /// Digest of expression `e` in normal mode, or in block-relative mode when `selfmap` is given.
     fn expr_digest(
         &mut self,
         e: u32,
@@ -541,7 +506,6 @@ impl Import {
         relative: Option<Relative<'_>>,
         rel_memo: &mut HashMap<u32, Digest>,
     ) -> Result<Digest, Unresolved> {
-        // Iterative post-order to avoid deep recursion on long spines.
         let mut stack: Vec<(u32, bool)> = vec![(e, false)];
         while let Some((x, expanded)) = stack.pop() {
             if self.cached(x, ctx, relative.is_some(), rel_memo).is_some() {
@@ -650,7 +614,6 @@ impl Import {
         }
     }
 
-    /// Digest in normal mode for a declaration with these universe parameters.
     fn digest(&mut self, e: u32, params: &[u32]) -> Result<Digest, Unresolved> {
         let ctx = self.context(params);
         self.expr_digest(e, params, ctx, None, &mut HashMap::new())
@@ -687,8 +650,6 @@ impl Import {
         c
     }
 
-    /// Axiom set of an expression: the union of the axiom sets of the constants in it. Constants
-    /// of the block being admitted (`own`) count as empty.
     fn expr_axioms(&mut self, e: u32, own: &SelfMap) -> u32 {
         let mut stack = vec![(e, false)];
         let mut local: HashMap<u32, u32> = HashMap::new();
@@ -734,8 +695,6 @@ impl Import {
                     mentions_own = true;
                 }
             }
-            // A node that mentions the block being admitted is memoised only locally, because the
-            // block's own constants are not counted.
             if mentions_own {
                 local.insert(x, acc);
             } else {
@@ -758,7 +717,6 @@ impl Import {
         d
     }
 
-    /// Declarations mentioned in the given roots, and the number of distinct nodes.
     fn deps_and_size(&mut self, roots: &[u32]) -> (Vec<u32>, u64) {
         self.stamp += 1;
         if self.visit_stamp.len() < self.exprs.len() {
@@ -836,7 +794,6 @@ impl Import {
         let (deps, size) = self.deps_and_size(&roots);
         let i = self.decls.len() as u32;
         if kind == Kind::Axiom {
-            // An axiom's set contains itself.
             let own = self.intern_axioms(vec![i]);
             ax = self.union(ax, own);
         }
@@ -905,7 +862,6 @@ impl Import {
         let num_params = d.types[0].num_params;
         let nested = d.types.iter().any(|t| t.num_nested > 0);
         if nested {
-            // Keep the coverage bucket for exports requiring nested admission.
             *self
                 .skipped
                 .unsupported
@@ -962,7 +918,6 @@ impl Import {
         let member_specs: Vec<_> = specs.iter().map(|s| vh::ind_spec(s).unwrap()).collect();
         let block = vh::block_address_from_specs(u, num_params, &member_specs).unwrap();
 
-        // The export's terms can name any of these declarations before their addresses exist.
         let mut members = Vec::new();
         let member = |role, i: usize, j: usize| inductive::Member {
             role,
@@ -1004,7 +959,6 @@ impl Import {
         let bound = inductive::bind_block(block, interfaces);
         let first = self.decls.len() as u32;
 
-        // Axiom set of the whole block: types and constructor types, own constants excluded.
         let mut ax = 0;
         for t in &d.types {
             let a = self.expr_axioms(t.ty, &selfmap);
@@ -1074,8 +1028,6 @@ impl Import {
                     self.by_name.remove(&member.name);
                 }
                 self.blocks.pop();
-                // Digests computed while these temporary addresses were visible
-                // must not resolve a later reference to the refused block.
                 self.plain_digest.clear();
                 self.ctx_digest.clear();
                 self.expr_axioms.fill(u32::MAX);

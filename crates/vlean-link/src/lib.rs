@@ -1,4 +1,3 @@
-//! Recursive verification of a kernel proof and its ordered batch boundary.
 mod air;
 mod trace;
 use air::*;
@@ -38,7 +37,6 @@ fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub
 }
 
-/// A leaf-preset prover specialized to a trusted K verifying key.
 pub struct LinkProver {
     engine: Engine,
     circuit: AggCircuit,
@@ -65,7 +63,6 @@ fn buses(sub: &SubCircuit) -> Buses {
     }
 }
 
-/// Single path table with the Path bus at next_bus_idx() + 2.
 pub fn path_air(sub: &SubCircuit) -> AirRef<SC> {
     Arc::new(PathAir(buses(sub)))
 }

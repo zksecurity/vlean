@@ -1,8 +1,3 @@
-//! The pinned primitive addresses of `vlean_hash` are the importer's addresses of the real `Init`
-//! declarations. `tests/lean/LiteralAdmission.ndjson` is a Lean v4.36.0 export whose dependency
-//! closure contains the literal types, String expansion constants and initial Nat primitives.
-//! The remaining Nat operations and the quotient package use their own export fixtures.
-
 use std::io::Cursor;
 
 use vlean_hash as hash;

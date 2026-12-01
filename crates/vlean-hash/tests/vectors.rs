@@ -1,8 +1,3 @@
-//! Runs the test vectors in `vectors/vectors.json` (format: `vectors/README.md`).
-//!
-//! Every case's outputs are computed from its inputs and compared with its `expect` field. With
-//! `VLEAN_BLESS=1` the computed outputs are written into the file instead.
-
 use std::collections::BTreeMap;
 
 use p3_field::PrimeCharacteristicRing;
@@ -17,7 +12,6 @@ const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/vectors.json");
 type Outputs = BTreeMap<String, Value>;
 
 struct Ctx {
-    /// "case/field" -> digest
     known: BTreeMap<String, Digest>,
 }
 
@@ -412,8 +406,6 @@ fn judgment_boundary_hash_domains() {
 
 #[test]
 fn compression_known_answers_from_raw_permutation_vectors() {
-    // These raw Poseidon2 results predate feed-forward. Compute its effect in
-    // canonical integer arithmetic and compare with the native field addition.
     for (left, right, raw) in [
         (
             [0, 1, 2, 3, 4, 5, 6, 7],

@@ -1,4 +1,3 @@
-//! Count rule rows, duplicate instances and repeated ranked subtrees in coverage certificates.
 use eyre::{ensure, Result};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -77,8 +76,6 @@ fn main() -> Result<()> {
                     }
                 }
                 let key = instantiate(conclusion, row);
-                // Count first-seen unordered pairs that already have a two-edge proof path.
-                // This ignores midpoint typing, symmetry costs and shared subtrees.
                 if key.0 == "DefEq" {
                     let (a, b) = (key.1[0], key.1[1]);
                     if !neighbors.get(&a).is_some_and(|ns| ns.contains(&b)) {
