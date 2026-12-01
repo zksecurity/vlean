@@ -769,8 +769,9 @@ fn cuts_match_serial_planner() -> Result<()> {
             let plan = vlean_plan::pipeline::read_plan(&run)?;
             assert!(!plan.pieces.is_empty(), "{label}");
             let certificates = certificate_bytes(&run, &plan)?;
-            if let Some(serial) = &baseline {
-                assert_eq!((&artifacts, &certificates), serial, "{label}");
+            if let Some((serial_artifacts, serial_certificates)) = &baseline {
+                assert_eq!(&artifacts, serial_artifacts, "{label}");
+                assert_eq!(&certificates, serial_certificates, "{label}");
             } else {
                 baseline = Some((artifacts, certificates));
             }
