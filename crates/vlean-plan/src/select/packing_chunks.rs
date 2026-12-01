@@ -101,9 +101,12 @@ fn pack_chunk(
     capture_diagnostics: bool,
 ) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
-    let mut measured = HashMap::new();
+    let mut measured: HashMap<Vec<usize>, (MeasuredBoundary, Option<u64>)> = HashMap::new();
     let mut diagnostics = Vec::new();
     let replayed = source.is_some();
+    let mut progress = staging.map(|_| crate::timing::Progress::new("packing_chunk"));
+    let mut measured_units = 0;
+    let mut measured_rows = 0;
     let mut groups = if chunk.oversized {
         Ok(vec![chunk.units.to_vec()])
     } else if let Some(source) = source {
@@ -132,7 +135,10 @@ fn pack_chunk(
             let previous = (confirmed != 0).then(|| {
                 let mut previous = proposal[..confirmed].to_vec();
                 previous.sort_unstable();
-                measured.remove(&previous);
+                if let Some(((_, old), _)) = measured.remove(&previous) {
+                    measured_units -= previous.len();
+                    measured_rows -= old.rows;
+                }
                 previous[0]
             });
             if let Some((candidates, staging)) = staging {
@@ -154,6 +160,11 @@ fn pack_chunk(
                 })());
             }
             measured.insert(group.to_vec(), (boundary, padded));
+            measured_units += group.len();
+            measured_rows += work.rows;
+            if let Some(progress) = &mut progress {
+                progress.update(measured_units, chunk.units.len(), measured_rows);
+            }
             Ok(work)
         };
         pack(
