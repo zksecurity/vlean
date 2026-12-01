@@ -383,7 +383,7 @@ fn stopped_or_killed_recorder_retries_the_batch() -> Result<()> {
         )?;
         let stderr = std::str::from_utf8(&output.stderr)?;
         ensure!(
-            output.status.success() && stderr.contains("retrying in the coordinator"),
+            output.status.success() && stderr.contains("retrying alone"),
             "{stderr}"
         );
         assert_eq!(timing(&output.stderr)?["retries"], 1);

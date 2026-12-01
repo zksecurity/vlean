@@ -153,6 +153,7 @@ fn serve<R: IndexedReply>(
 
 pub(super) struct Job {
     pub(super) index: usize,
+    pub(super) reserved_mib: u64,
 }
 
 pub(super) struct Completion<R> {

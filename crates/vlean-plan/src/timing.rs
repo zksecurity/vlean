@@ -146,16 +146,7 @@ impl Progress {
     }
 
     pub(crate) fn update(&mut self, done: usize, total: usize, rows: u64) {
-        let stdout = self.stage == "record";
-        self.update_with(done, total, rows, |event| {
-            if stdout {
-                // The launcher streams the record worker's stdout to stderr and
-                // keeps its stderr separate for input error diagnostics.
-                println!("{event}");
-            } else {
-                eprintln!("{event}");
-            }
-        });
+        self.update_with(done, total, rows, |event| eprintln!("{event}"));
     }
 
     pub(crate) fn update_with(

@@ -395,6 +395,8 @@ struct Recorder<'a> {
     groups: &'a [Vec<usize>],
     pool: Option<ProcessPool<Reply>>,
     count: usize,
+    available_mib: u64,
+    ordinary_mib: u64,
     buffered: BTreeMap<usize, Reply>,
     next: usize,
     next_retry: usize,
@@ -442,10 +444,10 @@ impl Recorder<'_> {
     ) -> Result<Reply> {
         if self.pool.is_none() && self.count > 1 {
             self.next = index;
-            if !super::fork_workers::wait_for_coordinator_threads()
-                || self.start(self.count, "batch").is_err()
-            {
-                self.count = 0;
+            if super::fork_workers::wait_for_coordinator_threads() {
+                if let Err(error) = self.start(self.count, "batch") {
+                    eprintln!("could not restart recording workers: {error:#}");
+                }
             }
         }
         let units = consumer.speculate(&self.groups[index]);
@@ -469,6 +471,20 @@ impl Recorder<'_> {
         consumer: &Consumer<'_>,
         timings: &mut PlanTimings,
     ) -> Result<Reply> {
+        if self.pool.is_none()
+            && self.count > 1
+            && index >= self.groups.len()
+            && !self.buffered.contains_key(&index)
+            && super::fork_workers::wait_for_coordinator_threads()
+        {
+            self.next = group + 1;
+            if self.start(self.count, "batch").is_ok() {
+                self.pending.push_front(Request {
+                    index,
+                    units: units.clone(),
+                });
+            }
+        }
         let Some(pool) = &mut self.pool else {
             return match self.buffered.remove(&index) {
                 Some(reply) => Ok(reply),
@@ -481,30 +497,58 @@ impl Recorder<'_> {
         let start = Instant::now();
         let reply = loop {
             let mut failed = None;
+            let mut reserved: u64 = pool
+                .workers
+                .iter()
+                .filter_map(|worker| worker.job.as_ref())
+                .map(|job| job.reserved_mib)
+                .sum();
             for worker in &mut pool.workers {
                 if worker.job.is_some() {
                     continue;
                 }
-                let request = if let Some(retry) = self.pending.pop_front() {
-                    retry
-                } else {
-                    while self.next < limit && self.buffered.contains_key(&self.next) {
-                        self.next += 1;
-                    }
-                    if self.next >= limit {
-                        break;
-                    }
-                    let id = self.next;
+                let retry = self.pending.front();
+                while retry.is_none() && self.next < limit && self.buffered.contains_key(&self.next)
+                {
                     self.next += 1;
-                    Request {
-                        index: id,
-                        units: consumer.speculate(&self.groups[id]),
-                    }
+                }
+                let request = match retry {
+                    Some(retry) => Request {
+                        index: retry.index,
+                        units: retry.units.clone(),
+                    },
+                    None if self.next < limit => Request {
+                        index: self.next,
+                        units: consumer.speculate(&self.groups[self.next]),
+                    },
+                    None => break,
                 };
+                let reserve = match request.units.as_slice() {
+                    [i] if self.units[*i].work.rows > self.budget.rows / 2 => {
+                        self.ordinary_mib.max(
+                            reserve_mib(self.budget.batch_recording_limit(1)).saturating_add(2048),
+                        )
+                    }
+                    [] => 0,
+                    _ => self.ordinary_mib,
+                };
+                if reserved > 0 && reserved.saturating_add(reserve) > self.available_mib {
+                    break;
+                }
+                reserved += reserve;
+                if retry.is_some() {
+                    self.pending.pop_front();
+                } else {
+                    self.next += 1;
+                }
                 worker.job = Some(Job {
                     index: request.index,
+                    reserved_mib: reserve,
                 });
                 if let Err(error) = worker.dispatch.as_ref().unwrap().send(request) {
+                    worker.job.take();
+                    worker.terminate();
+                    worker.reap();
                     failed = Some(eyre!("could not dispatch batch job: {error}"));
                     break;
                 }
@@ -528,16 +572,18 @@ impl Recorder<'_> {
         match reply {
             Ok(reply) => Ok(reply),
             Err(error) => {
-                eprintln!(
-                    "batch recorder transport failed: {error:#}; retrying in the coordinator"
-                );
+                eprintln!("batch recorder transport failed: {error:#}; retrying alone");
+                self.drain();
                 self.pool.take();
                 self.pending.clear();
                 self.count = self.count.saturating_sub(1);
                 timings.retries += 1;
                 // Resource and transport faults can change the number of attempts.
                 // Retry the same required request alone before interpreting it.
-                self.exclusive(index, units)
+                match self.buffered.remove(&index) {
+                    Some(reply) => Ok(reply),
+                    None => self.exclusive(index, units),
+                }
             }
         }
     }
@@ -546,7 +592,10 @@ impl Recorder<'_> {
         if !super::fork_workers::wait_for_coordinator_threads() {
             return self.local(index, &units);
         }
-        self.start(1, "batch-retry")?;
+        if let Err(error) = self.start(1, "batch-retry") {
+            eprintln!("could not start exclusive recorder: {error:#}");
+            return self.local(index, &units);
+        }
         let mut pool = self.pool.take().unwrap();
         let worker = &mut pool.workers[0];
         worker
@@ -554,7 +603,10 @@ impl Recorder<'_> {
             .as_ref()
             .unwrap()
             .send(Request { index, units })?;
-        worker.job = Some(Job { index });
+        worker.job = Some(Job {
+            index,
+            reserved_mib: 0,
+        });
         loop {
             if let Some(reply) = Self::receive(&mut pool)? {
                 return Ok(reply);
@@ -576,6 +628,10 @@ impl Recorder<'_> {
                 .is_some_and(|job| job.index == event.index),
             "unexpected batch recorder response"
         );
+        if event.reply.is_err() {
+            worker.terminate();
+            worker.reap();
+        }
         event.reply.map(Some)
     }
 
@@ -587,10 +643,8 @@ impl Recorder<'_> {
                     self.buffered.insert(reply.index, reply);
                 }
                 Ok(None) => {}
-                Err(_) => {
-                    self.pool.take();
-                    self.pending.clear();
-                    return;
+                Err(error) => {
+                    eprintln!("batch recorder transport failed while draining: {error:#}");
                 }
             }
         }
@@ -1204,6 +1258,8 @@ pub(super) fn plan(
         groups: &groups,
         pool: None,
         count: 0,
+        available_mib: 0,
+        ordinary_mib: 0,
         buffered: BTreeMap::new(),
         next: 0,
         next_retry: groups.len(),
@@ -1213,6 +1269,8 @@ pub(super) fn plan(
         // The fixed cut targets typically yield 60–70% of the maximum
         // live rows. Scope pressure can retire a worker and retry its job.
         let reserve = reserve_mib(budget.recording_limit().saturating_mul(65) / 100);
+        recorder.ordinary_mib = reserve;
+        recorder.available_mib = super::fork_workers::memory_headroom_mib().unwrap_or(0);
         let (count, reason) = workers.bounded_count(groups.len(), Some(reserve), "batch ranges");
         if count > 1 && super::fork_workers::wait_for_coordinator_threads() {
             match recorder.start(count, "batch") {
