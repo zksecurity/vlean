@@ -1,9 +1,3 @@
-//! Evaluation of an AIR's symbolic interactions on concrete trace rows.
-//!
-//! Trace generation never re-implements the interaction formulas of an AIR: it fills every column
-//! except the provider multiplicities, then evaluates the interactions read back from the verifying
-//! key. Untrusted code only; a mistake here costs completeness, never soundness.
-
 use rustc_hash::FxHashMap;
 
 use openvm_stark_backend::{
@@ -22,7 +16,6 @@ pub struct Trace {
     pub public_values: Vec<F>,
 }
 
-/// One trace per AIR; `None` for an AIR absent from the proof.
 pub type Traces = Vec<Option<Trace>>;
 
 pub type LookupCounts = FxHashMap<(BusIndex, Vec<F>), F>;
@@ -88,7 +81,6 @@ fn eval_node(
     }
 }
 
-// Every operand precedes its consumer in the verifying key's topological order.
 fn dependencies(
     nodes: &[SymbolicExpressionNode<F>],
     roots: impl Iterator<Item = usize>,
@@ -160,7 +152,6 @@ fn interaction_rows(
     }
 }
 
-/// Collects every interaction with `count_weight` 1 (a lookup) and non-zero count.
 pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
     use openvm_stark_backend::p3_maybe_rayon::prelude::*;
     traces
@@ -183,7 +174,6 @@ pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> Look
         })
 }
 
-/// Accumulate this trace exactly once. Existing counts include requests from earlier tables.
 pub fn count_table(
     vk: &MultiStarkVerifyingKey<SC>,
     air_idx: usize,
@@ -214,7 +204,6 @@ pub fn count_table(
     });
 }
 
-/// Distinct messages on one bus in lexicographic order of canonical field limbs.
 pub fn messages_on_bus(counts: &LookupCounts, bus: BusIndex) -> Vec<Vec<F>> {
     let mut messages: Vec<_> = counts
         .keys()
@@ -229,10 +218,6 @@ pub fn messages_on_bus(counts: &LookupCounts, bus: BusIndex) -> Vec<Vec<F>> {
     messages
 }
 
-/// For each provider interaction (`count_weight` 0, count `-column`), sets the column on the first
-/// row providing a looked-up message to the lookup count, and removes that message from `counts`.
-/// Provider rows whose message nobody looks up get zero. Rows are visited in AIR order, then row
-/// order. Messages left in `counts` afterwards have no provider.
 pub fn assign_multiplicities(
     vk: &MultiStarkVerifyingKey<SC>,
     traces: &mut Traces,
@@ -241,9 +226,6 @@ pub fn assign_multiplicities(
     assign_multiplicities_where(vk, traces, counts, |_, _, _| true);
 }
 
-/// As [`assign_multiplicities`], but a provider interaction `k` of AIR `air` receives a count on a
-/// row only when `eligible(air, k, row)` holds. AIRs whose rows serve several rules (selector
-/// groups) use this to keep a count off rows where the provider's message is not that rule's.
 pub fn assign_multiplicities_where(
     vk: &MultiStarkVerifyingKey<SC>,
     traces: &mut Traces,
@@ -283,7 +265,6 @@ pub fn assign_multiplicities_where(
         }
         let w = trace.matrix.width();
         let h = trace.matrix.height();
-        // Zero all multiplicity columns first so that evaluation does not depend on stale values.
         for i in 0..h {
             for &(_, col) in &providers {
                 trace.matrix.values[i * w + col] = F::ZERO;

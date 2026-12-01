@@ -1,6 +1,3 @@
-//! Link and join layers over toy kernel proofs: key repetition, a tree of at least three levels,
-//! and native verification of the top proof against expected key commitments.
-
 use std::sync::Arc;
 
 use openvm_continuations::circuit::inner::VerifierCircuitType;
@@ -78,8 +75,6 @@ fn tree_of_toy_proofs() {
         VerifierCircuitType::InternalRecursive,
     );
 
-    // Key repetition: link, join-for-link, and recursive join differ; the recursive join key is a
-    // fixed point.
     let hashes = [&link, &j1, &j2, &j3].map(|p| p.vk.pre_hash);
     println!(
         "pre-hashes: link {:?}\n j1 {:?}\n j2 {:?}\n j3 {:?}",
@@ -142,7 +137,6 @@ fn tree_of_toy_proofs() {
         println!("root at recursion depth {depth} verified");
     }
 
-    // The native verifier rejects wrong expectations.
     let st1 = VleanPvs {
         subject: s1,
         context: imports,
@@ -176,7 +170,6 @@ fn tree_of_toy_proofs() {
         Err(RootError::Statement)
     ));
 
-    // A join whose children have different contexts is rejected.
     let other = {
         let engine = Engine::new(kernel_params());
         let kc = KernelCircuit::new(0);

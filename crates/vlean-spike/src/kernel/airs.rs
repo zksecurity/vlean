@@ -1,13 +1,3 @@
-//! Conventions (DESIGN.md sections 8.1 to 8.3, checked here by hand):
-//! * every lookup uses `LookupBus::lookup_key` (count_weight 1) with a count that is a product of
-//!   columns constrained boolean;
-//! * every provider uses `LookupBus::add_key_with_lookups` (count_weight 0) with a multiplicity
-//!   column `mult`, and `(1 - valid) * mult = 0`;
-//! * no other interaction touches a fact bus;
-//! * judgment premises have strictly smaller rank, checked by a range check of the difference;
-//! * store rows have strictly increasing `seq` along valid rows (valid rows form a prefix), and
-//!   children have strictly smaller identifiers.
-
 use std::{array::from_fn, borrow::Borrow, sync::Arc};
 
 use openvm_poseidon2_air::Poseidon2SubAir;
@@ -25,8 +15,6 @@ use super::{bus, kind, N_EXPR_AIRS, TAG_LEAF, TAG_NODE};
 
 pub const DIGEST: usize = 8;
 
-/// The Poseidon2 AIR of the recursion circuit, reused as K's hash table (degree 3 with one S-box
-/// register). It provides on [`bus::P2_PERMUTE`] and [`bus::P2_COMPRESS`].
 pub type KernelPoseidon2Air<F> = Poseidon2Air<F, 1>;
 
 pub fn kernel_poseidon2_air<F: Field>(subair: Arc<Poseidon2SubAir<F, 1>>) -> KernelPoseidon2Air<F> {
@@ -72,8 +60,6 @@ fn mult_only_if_valid<AB: AirBuilder>(builder: &mut AB, valid: AB::Var, mult: AB
     builder.assert_zero((AB::Expr::ONE - valid.into()) * mult.into());
 }
 
-/// Store ordering (section 8.4): valid rows are a prefix; `has_next` marks a valid row followed by
-/// a valid row; `seq` is range-checked and strictly increasing along valid rows.
 fn eval_seq<AB: InteractionBuilder>(
     builder: &mut AB,
     valid: AB::Var,
@@ -120,7 +106,6 @@ pub struct RangeCols<T> {
     pub mult: T,
 }
 
-/// The table `0 .. 2^bits`, one value per row. Height must be exactly `2^bits`.
 #[derive(Clone, Copy, Debug)]
 pub struct RangeAir {
     pub bus: BusIndex,
@@ -145,8 +130,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
     }
 }
 
-/// Every valid row is absorbed, in row order, and invalid rows are skipped; the last `acc` is the
-/// public value.
 fn eval_chain<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues>(
     builder: &mut AB,
     valid: AB::Var,
@@ -184,8 +167,6 @@ pub struct ImportCols<T> {
     pub mult: T,
 }
 
-/// Required. One row per imported declaration. Provides `CONST(slot, value, 0)` and absorbs the
-/// row's core into the chain exposed as the public value `imports`.
 #[derive(Clone, Copy, Debug)]
 pub struct ImportAir;
 air_traits!(ImportAir, ImportCols, DIGEST);
@@ -232,8 +213,6 @@ pub struct ExportCols<T> {
     pub acc: [T; DIGEST],
 }
 
-/// Required. One row per exported fact `Red(e, out, rank)`; absorbs `[e, out, 0, ..]` into the
-/// chain exposed as the public value `exports`.
 #[derive(Clone, Copy, Debug)]
 pub struct ExportAir;
 air_traits!(ExportAir, ExportCols, DIGEST);
@@ -274,12 +253,10 @@ pub struct ExprLeafCols<T> {
     pub has_next: T,
     pub seq: T,
     pub is_bvar: T,
-    /// de Bruijn index for a bound variable, slot for a constant
     pub f1: T,
     pub mult: T,
 }
 
-/// Nullary nodes: bound variables and constants. Identifier `seq * N + TAG_LEAF`.
 #[derive(Clone, Copy, Debug)]
 pub struct ExprLeafAir;
 air_traits!(ExprLeafAir, ExprLeafCols, 0);
@@ -325,7 +302,6 @@ pub struct ExprNodeCols<T> {
     pub is_lam: T,
     pub f1: T,
     pub f2: T,
-    /// The children's store messages: kind, fields, lbr.
     pub k1: T,
     pub x1: T,
     pub y1: T,
@@ -334,17 +310,13 @@ pub struct ExprNodeCols<T> {
     pub x2: T,
     pub y2: T,
     pub l2: T,
-    /// `nz2 = [l2 != 0]`, with `inv2` its witness.
     pub nz2: T,
     pub inv2: T,
-    /// `lb2 = l2 - is_lam * nz2`: the body's lbr seen from outside a binder.
     pub lb2: T,
-    /// `sel = [l1 >= lb2]`
     pub sel: T,
     pub mult: T,
 }
 
-/// Binary nodes: application and lambda. Identifier `seq * N + TAG_NODE`.
 #[derive(Clone, Copy, Debug)]
 pub struct ExprNodeAir;
 air_traits!(ExprNodeAir, ExprNodeCols, 0);
@@ -377,7 +349,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
             l.valid,
         );
 
-        // lbr = max(l1, lb2) with lb2 = l2 - [is_lam and l2 > 0].
         builder.assert_zero((AB::Expr::ONE - l.nz2.into()) * l.l2.into());
         builder.assert_zero(l.nz2.into() * (l.l2.into() * l.inv2.into() - AB::Expr::ONE));
         builder.assert_eq(l.lb2, l.l2.into() - l.is_lam.into() * l.nz2.into());
@@ -409,21 +380,16 @@ pub struct InstCols<T> {
     pub x: T,
     pub k: T,
     pub out: T,
-    /// Store message of e.
     pub ke: T,
     pub c1: T,
     pub c2: T,
     pub le: T,
-    /// Results for the children, and the lbr of out.
     pub r1: T,
     pub r2: T,
     pub lo: T,
     pub mult: T,
 }
 
-/// `Inst(e, x, k) = out`: bound variable k becomes x. Rules: skip when `lbr(e) <= k` (the `lbr`
-/// shortcut); `bvar k` becomes x; application and lambda recurse, k grows by one under a binder.
-/// There is no rule for `bvar j` with `j > k`, so no fact exists for such a term.
 #[derive(Clone, Copy, Debug)]
 pub struct InstAir;
 air_traits!(InstAir, InstCols, 0);
@@ -509,8 +475,6 @@ pub struct RedBetaCols<T> {
     pub mult: T,
 }
 
-/// `red-beta`: `Red(app (lam ta b) a, out) @r` where `Inst(b, a, 0) = out`, the subject is closed,
-/// and the argument is closed. No judgment premises; `r >= 1`.
 #[derive(Clone, Copy, Debug)]
 pub struct RedBetaAir;
 air_traits!(RedBetaAir, RedBetaCols, 0);
@@ -593,16 +557,6 @@ pub struct RedStepCols<T> {
     pub mult: T,
 }
 
-/// A rule group behind a selector, with shared interaction slots:
-/// * `red-trans`: `Red(e, w1) @q1`, `Red(w1, out) @q2` give `Red(e, out) @r`;
-/// * `red-head`: `e = app w1 w2`, `Red(w1, w3) @q1`, `out = app w3 w2` give `Red(e, out) @r`;
-/// * `red-delta`: `e = const w1`, `CONST(w1, out) @q1` give `Red(e, out) @r`.
-///
-/// Every premise has a strictly smaller rank, and the conclusion's rank is range-checked, so that
-/// every rank on the `Red` bus is a small integer and the gap checks compare integers (section 8.3,
-/// checklist item 6). Without the width check, a cycle of about `p / 2^RANGE_BITS` rows whose rank
-/// gaps sum to `p` would balance. `check_ranks = false` and `check_rank_width = false` build
-/// deliberately broken variants used only to show that the circularity test exercises the rank check.
 #[derive(Clone, Copy, Debug)]
 pub struct RedStepAir {
     pub check_ranks: bool,
@@ -626,7 +580,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         let (st, sh, sd): (AB::Expr, AB::Expr, AB::Expr) =
             (l.s_trans.into(), l.s_head.into(), l.s_delta.into());
 
-        // Slot 1: the first Red premise of trans and head.
         lookup(
             builder,
             bus::RED,
@@ -637,14 +590,12 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
             ],
             st.clone() + sh.clone(),
         );
-        // Slot 2: the second Red premise of trans.
         lookup(
             builder,
             bus::RED,
             [l.w1, l.out, l.q2].map(Into::into),
             st.clone(),
         );
-        // Slot 3: the subject's store entry for head (app) and delta (const), closed.
         lookup(
             builder,
             bus::EXPR,
@@ -657,7 +608,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
             ],
             sh.clone() + sd.clone(),
         );
-        // Slot 4: the result of head.
         lookup(
             builder,
             bus::EXPR,
@@ -670,7 +620,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
             ],
             sh,
         );
-        // Slot 5: the constant fact of delta.
         lookup(builder, bus::CONST, [l.w1, l.out, l.q1].map(Into::into), sd);
         if self.check_ranks {
             range(
@@ -701,7 +650,6 @@ pub struct PadCols<T> {
     pub mult: T,
 }
 
-/// A small AIR that balances its own bus. Used to give K a realistic number of AIRs.
 #[derive(Clone, Copy, Debug)]
 pub struct PadAir {
     pub idx: u32,

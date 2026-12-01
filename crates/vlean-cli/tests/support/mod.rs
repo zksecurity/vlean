@@ -3,7 +3,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Each test removes its directory after all checks pass. Failed runs remain inspectable.
 pub fn in_scratch(test: impl FnOnce(PathBuf) -> eyre::Result<()>) -> eyre::Result<()> {
     let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
     fs::create_dir_all(parent)?;

@@ -1,4 +1,3 @@
-//! Run each stage in a separate memory-limited cgroup.
 use std::{fs, path::Path, sync::Arc, time::Instant};
 
 use eyre::{ensure, Result};
@@ -48,7 +47,6 @@ fn measure(
     }).collect();
     let mut report = json!({"airs":airs,"cells":cells,"vk_soundness_bits":SoundnessCalculator::calculate_from_vk(&vk).total_bits,
         "load_before_prove":fs::read_to_string("/proc/loadavg")?.trim(),"setup_s":start.elapsed().as_secs_f64()});
-    // Column zero is is_enabled in the pinned FinalPolyQueryEvalCols.
     if let Some((_, air)) = ctx
         .per_trace
         .iter()

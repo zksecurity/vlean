@@ -1,4 +1,3 @@
-//! One three-batch run supplies both child transitions and their composed proof.
 #[path = "workflow/planning.rs"]
 mod planning;
 mod support;
@@ -221,7 +220,6 @@ fn check_arguments(dir: PathBuf) -> Result<()> {
         assert!(invoke_output(&dir, &args, 2)?.1.contains("is input"));
         assert_eq!(fs::read(dir.join("source"))?, b"keep");
     }
-    // clap rejects an empty option value; directory syntax reaches preflight.
     invoke_output(&dir, &["open", "source", "x", "-o", ""], 2)?;
     assert!(
         invoke_output(&dir, &["open", "source", "x", "-o", "trailing/"], 2)?
@@ -382,7 +380,6 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         0,
     )?;
 
-    // The two children of the final Replace already prove E -> M and M -> node(M,X).
     let kids = &p.nodes.last().unwrap().children;
     let left = kids[0];
     let right = kids[1];
@@ -663,7 +660,6 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     assert!(openings
         .iter()
         .any(|p| p["address"] == id_address && p["premise"] == false));
-    // The empty export leaves the authenticated base entries unresolved.
     fs::write(
         dir.join("partial.ndjson"),
         "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
@@ -750,7 +746,6 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
         .1
         .contains("changed.vlist"));
     }
-    // Well-formed alternative lists must reach the initial-root comparison.
     let mut entries = Vec::new();
     for rec in base_doc.records() {
         if let Record::Leaf {
@@ -916,7 +911,6 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
 
 fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
     let mut pub_rows = rows(&dir.join("phase-a.vlean"))?;
-    // Display names can collide even when all authenticated data is unchanged.
     for r in &mut pub_rows {
         if r["k"] == "leaf" {
             r["name"] = json!("same");
@@ -947,7 +941,6 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
         fs::read(dir.join("core.vclaim"))?,
         fs::read(dir.join("useAxiom.vclaim"))?
     );
-    // Two equal leaves. Opening copies the proof and selects the left occurrence.
     let mut leaf = pub_rows
         .iter()
         .find(|v| v["k"] == "leaf" && v["address"] == hex(entry.address))
@@ -1048,8 +1041,6 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str, address: &str) -> R
         .expect("deltaId definition");
     def["def"]["value"] = def["def"]["type"].clone();
     save_rows(&dir.join("different.ndjson"), &declarations)?;
-    // Both files carry the same malformed proof, so strict interface replay must
-    // explain the rejection before the verifier tries to decode those bytes.
     let mut bad_claim = rows(&dir.join(claim))?;
     let malformed = serde_json::to_value(Record::proof(b"invalid proof"))?;
     *bad_claim.last_mut().unwrap() = malformed.clone();
@@ -1326,8 +1317,6 @@ fn check_hash_rejections(dir: PathBuf) -> Result<()> {
             .len(),
         64
     );
-    // Expression 23 names no declaration. Intake accepts expression 24, whose universe
-    // only the walk finds unbound, and rejects the other references on line 55.
     for (left, right, reason) in [
         (23, 24, "unbound universe"),
         (24, 23, "unbound universe"),
@@ -1364,9 +1353,9 @@ fn check_hash_rejections(dir: PathBuf) -> Result<()> {
         assert!(output.stdout.is_empty());
         Ok(())
     };
-    test_module(2)?; // Missing manifest.
+    test_module(2)?;
     fs::write(dir.join("lake-manifest.json"), "{}")?;
-    test_module(2)?; // Missing Lake.
+    test_module(2)?;
     let lake = dir.join("lake");
     fs::write(
         &lake,
@@ -1380,10 +1369,10 @@ esac
 "#,
     )?;
     fs::set_permissions(&lake, fs::Permissions::from_mode(0o755))?;
-    test_module(2)?; // Lake succeeded but its toolchain has no exporter.
+    test_module(2)?;
     let valid_lake = fs::read(&lake)?;
     fs::write(&lake, "#!/bin/sh\nexit 1\n")?;
-    test_module(2)?; // lake env cannot locate the toolchain.
+    test_module(2)?;
     fs::write(&lake, valid_lake)?;
     fs::create_dir(dir.join("bin"))?;
     fs::write(dir.join("bin/leanexport"), "#!/bin/sh\nexit 1\n")?;
@@ -1461,7 +1450,6 @@ fn check_challenge(dir: PathBuf) -> Result<()> {
     let (out, err) = compare(&["--config", "bad.json"], 1)?;
     assert!(out.contains("rejected") && err.contains("lake build failed"));
 
-    // Include an unrelated axiom so a second opening exercises the whole-claim allowlist.
     let mut sol = fs::read_to_string(dir.join("Solution.lean"))?;
     sol.push_str("\naxiom extra : True\ndef Statement.{u} (_arg : Sort u) : Prop := True\ntheorem Example.dependent.{u} (_arg : Sort u) : Statement _arg := permitted\n");
     fs::write(dir.join("Solution.lean"), sol)?;
@@ -1681,8 +1669,6 @@ fn check_challenge(dir: PathBuf) -> Result<()> {
     )?;
     alternate("Example.dependent", json!(["permitted"]))?;
     for (body, code) in [("True", 0), ("id True", 1)] {
-        // The positive variant changes only binder and universe parameter names
-        // in the statement closure. The negative also changes the definition body.
         let source = format!("axiom permitted : True\ndef Statement.{{v}} (_renamed : Sort v) : Prop := {body}\ntheorem Example.dependent.{{v}} (_renamed : Sort v) : Statement _renamed := permitted\n");
         fs::write(dir.join("Challenge.lean"), source)?;
         ensure!(
@@ -2124,7 +2110,6 @@ fn verify_flag_matrix() -> Result<()> {
     })
 }
 
-/// Initial lists against reserved pins and a consumer export.
 #[test]
 fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
     support::in_scratch(|dir| {
@@ -2164,7 +2149,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
                 .unwrap()
         };
 
-        // V-05: a definition named Nat.add with another body.
         let nat = Hex::from(pin("Nat").address);
         let body = Hex::from(h::expr_sort(&h::level_zero()));
         let lookalike = [
@@ -2184,7 +2168,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
                 );
             }
         }
-        // The same for an inductive member and a quotient member.
         let block = body;
         let fake_nat = [
             Preimage(tag::ADDR_MEMBER, vec![0, 0, 0], vec![block]),
@@ -2209,7 +2192,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             "{err}"
         );
 
-        // The genuine Nat.add passes the pin (the next check is the premise rule).
         for spelling in [
             "Nat.add",
             "Nat",
@@ -2235,7 +2217,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             }
         }
 
-        // Entries the export resolves and entries it does not.
         let mut index = vlean_verify::DeclarationIndex::new(&phase);
         let poly = index.hash(&"polyId".parse()?)?;
         let genuine = index.opening("polyId", poly.address, poly.info)?;
@@ -2269,7 +2250,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             err.contains("initial declaration interface mismatch"),
             "{err}"
         );
-        // Without the export nothing compares the entry.
         let err = run(
             "definition with another value, no export",
             other_value.clone(),
@@ -2277,7 +2257,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             None,
         )?;
         assert!(err.contains(premise), "{err}");
-        // An absent name is reported under the default audit policy.
         let mut unknown = other_value.clone();
         unknown[0].2[0] = Hex::from(h::name_str(&h::name_anon(), "notInExport")?);
         let err = run(
@@ -2287,7 +2266,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             Some(&phase_path),
         )?;
         assert!(err.contains("initial export could not resolve:"), "{err}");
-        // An exported label on an unknown name.
         let err = run(
             "unknown name under an exported label",
             unknown,
@@ -2298,7 +2276,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
             err.contains("initial declaration interface mismatch"),
             "{err}"
         );
-        // A statement nobody proved, as a trusted theorem under a fresh name.
         let cheat_name = Hex::from(h::name_str(&h::name_anon(), "cheat")?);
         let cheat = [
             Preimage(tag::ADDR_THM, vec![0], vec![cheat_name, body]),
@@ -2340,7 +2317,6 @@ fn initial_lists_enforce_pins_and_export_audits() -> Result<()> {
     })
 }
 
-/// The consumer hasher reproduces every reserved pin from the Lean fixtures.
 #[test]
 fn cli_hash_matches_all_reserved_pins() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -2361,7 +2337,6 @@ fn cli_hash_matches_all_reserved_pins() -> Result<()> {
     Ok(())
 }
 
-/// A leaf at a reserved address whose info names something else.
 #[test]
 fn export_audit_checks_reserved_address_under_another_name() -> Result<()> {
     support::in_scratch(|dir| {
@@ -2370,13 +2345,10 @@ fn export_audit_checks_reserved_address_under_another_name() -> Result<()> {
             let mut index = vlean_verify::DeclarationIndex::new(&fresh);
             let d = index.hash(&spelling.parse()?)?;
             let mut forged = index.opening(spelling, d.address, d.info)?;
-            // Another name and another interface under the genuine address.
             forged[1].2[0] = Hex::from(vlean_hash::name_str(&vlean_hash::name_anon(), "Evil")?);
             forged[1].1[1] += 1;
             for (label, export, want) in [
                 ("Evil", None, "requested address is only a trusted premise"),
-                // The label is reserved and the address is the pin, so the pin check passes
-                // although the info names another declaration with another interface.
                 (
                     spelling,
                     None,

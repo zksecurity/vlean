@@ -1,5 +1,3 @@
-//! `vlean verify` and `vlean comparator` decisions that are made before the proof is read:
-//! the export audit of a trusted initial list and the requested targets.
 mod support;
 use eyre::Result;
 use serde_json::Value;
@@ -54,8 +52,6 @@ fn opening(decl: &Declaration) -> Result<Record> {
     })
 }
 
-/// A trusted list of `leaves` and a claim from its root that opens the first leaf. The claim
-/// only has to parse: every case here is decided before the proof is decoded.
 fn list_and_claim(dir: &Path, leaves: &[(&str, Declaration)]) -> Result<Vec<Hex>> {
     let set = Record::Set {
         id: 0,
@@ -129,8 +125,6 @@ const PREMISE: &str = "requested address is only a trusted premise";
 const MISMATCH: &str = "initial declaration interface mismatch";
 const UNRESOLVED: &str = "initial export could not resolve:";
 
-/// The report names exactly the entries the export does not resolve, in list order, and a
-/// label cannot spell a line of the verdict.
 #[test]
 fn unresolved_report_lists_only_unresolved_entries() -> Result<()> {
     support::in_scratch(|dir| {
@@ -173,13 +167,11 @@ fn unresolved_report_lists_only_unresolved_entries() -> Result<()> {
             "{stderr}"
         );
 
-        // With the opt-in the audit passes and the next check decides.
         let allow = ["--export", export_path, "--allow-unresolved-initial"];
         let (code, _, stderr) = verify(&dir, &addresses[0], &allow)?;
         assert_eq!(code, 1);
         assert!(stderr.contains(PREMISE), "{stderr}");
 
-        // The opt-in never excuses a resolved mismatch, wherever it sits in the list.
         let body = Hex::from(h::expr_sort(&h::level_zero()));
         let mut altered = genuine;
         altered[0].2[2] = body;
@@ -199,7 +191,6 @@ fn unresolved_report_lists_only_unresolved_entries() -> Result<()> {
     })
 }
 
-/// An incomplete export cannot authenticate a declaration it names, even with the opt-in.
 #[test]
 fn named_initial_declaration_with_missing_dependency_is_rejected() -> Result<()> {
     support::in_scratch(|dir| {
@@ -212,7 +203,6 @@ fn named_initial_declaration_with_missing_dependency_is_rejected() -> Result<()>
         altered[0].2[2] = body;
         altered[1].2[1] = body;
 
-        // deltaId's value refers to polyId, declared as name 3 of the fixture.
         let partial: String = fs::read_to_string(&path)?
             .lines()
             .filter(|line| !(line.starts_with("{\"def\"") && line.contains("\"name\":3,")))
@@ -238,7 +228,6 @@ fn named_initial_declaration_with_missing_dependency_is_rejected() -> Result<()>
                 );
                 assert!(!stderr.contains(PREMISE), "{stderr}");
             }
-            // The complete export tells the two apart.
             let (code, _, stderr) = verify(
                 &dir,
                 &address,
@@ -256,7 +245,6 @@ fn named_initial_declaration_with_missing_dependency_is_rejected() -> Result<()>
     })
 }
 
-/// `--allow-unresolved-initial` needs an initial list and an export.
 #[test]
 fn unresolved_opt_in_requires_the_initial_list_and_the_export() -> Result<()> {
     support::in_scratch(|dir| {
@@ -281,7 +269,6 @@ fn unresolved_opt_in_requires_the_initial_list_and_the_export() -> Result<()> {
             assert_eq!(code, 2, "{stderr}");
             assert!(stdout.is_empty());
         }
-        // Strict publication conflicts with the opt-in, even though it supplies an export.
         let mut args = base.to_vec();
         args.extend([
             "--strict-publication",
@@ -298,8 +285,6 @@ fn unresolved_opt_in_requires_the_initial_list_and_the_export() -> Result<()> {
     })
 }
 
-/// The comparator passes its theorem to the verifier: a claim without the theorem's opening
-/// is refused before the proof is read, and one with it is refused for its proof.
 #[test]
 fn comparator_requires_the_target_opening_before_reading_the_proof() -> Result<()> {
     support::in_scratch(|dir| {

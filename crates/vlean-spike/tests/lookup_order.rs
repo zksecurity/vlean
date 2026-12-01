@@ -1,4 +1,3 @@
-//! Dependent kernel AIRs append rows in this API's message order.
 use p3_field::PrimeCharacteristicRing;
 use vlean_spike::{
     interactions::{messages_on_bus, LookupCounts},

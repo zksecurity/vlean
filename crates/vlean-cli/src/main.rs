@@ -1,4 +1,3 @@
-//! The vlean command-line interface.
 use clap::{ArgGroup, Parser, Subcommand};
 use eyre::{Result, WrapErr};
 use std::{
@@ -288,7 +287,6 @@ fn main() -> ExitCode {
         eprintln!("error: {e:#}");
         return 2.into();
     }
-    // Prover and recorder code still walks kernel terms recursively.
     let workers = match &cli.command {
         Command::Worker { stage, .. } if matches!(stage.as_str(), "plan" | "recover-plan") => {
             WorkerLimit::from_env().map(|limit| {
@@ -300,7 +298,6 @@ fn main() -> ExitCode {
     };
     let result = workers.and_then(|workers| {
         if workers.is_some() {
-            // This scoped process is still on its original OS thread.
             std::panic::catch_unwind(|| run(cli, workers))
                 .map_err(|_| eyre::eyre!("command thread failed"))?
         } else if matches!(
@@ -374,7 +371,6 @@ fn check_output(output: &Path) -> Result<()> {
             && !output.is_dir(),
         "expected an output file in an existing directory: {output:?}"
     );
-    // Probe creation as the effective user before spending time proving.
     for seq in 0u64.. {
         let tmp = parent.join(format!(".vlean-probe-{}-{seq}", std::process::id()));
         if tmp == output {

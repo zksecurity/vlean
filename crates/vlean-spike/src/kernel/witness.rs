@@ -1,8 +1,3 @@
-//! Witness builder for K: an untrusted toy "tracer" plus trace generation.
-//!
-//! Honest methods build a correct derivation. `*_raw` methods push rows without any check; the
-//! negative tests use them to build derivations the circuit must reject.
-
 use std::{borrow::BorrowMut, collections::HashMap};
 
 use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
@@ -183,7 +178,6 @@ impl Builder {
         self.intern(Node::Lam(t, b))
     }
 
-    /// `Inst(e, x, k)`, memoised. Panics when no rule applies (a bound variable above k).
     pub fn inst(&mut self, e: u32, x: u32, k: u32) -> u32 {
         if let Some(&out) = self.inst_memo.get(&(e, x, k)) {
             return out;
@@ -293,10 +287,6 @@ impl Builder {
         self.beta.push(BetaRow { valid, fact });
     }
 
-    /// Fills every column except multiplicities, runs `hook` (negative tests tamper with the
-    /// traces here), then builds the Poseidon2 table from the looked-up compressions and assigns
-    /// all provider multiplicities from the AIRs' own interactions. Returns the traces and the
-    /// lookups that no row provides (empty for an honest derivation).
     pub fn build_traces(
         &self,
         circuit: &KernelCircuit,
@@ -422,7 +412,6 @@ impl Builder {
             c.e = F::from_u32(r.fact.e);
             c.out = F::from_u32(r.fact.out);
             c.rank = F::from_u32(r.fact.rank);
-            // Store data, when the subject has the expected shape (raw rows may not).
             if let Some(&(Node::App(f, a), _)) = self.info.get(&r.fact.e) {
                 c.f = F::from_u32(f);
                 c.a = F::from_u32(a);
@@ -664,7 +653,7 @@ fn poseidon2_trace(circuit: &KernelCircuit, mut inputs: Vec<[F; 16]>) -> Option<
     inputs.resize(h, [F::ZERO; 16]);
     let inner = circuit.poseidon2.generate_trace(inputs);
     let inner_w = inner.width;
-    let w = inner_w + 2; // permute_mult, compress_mult
+    let w = inner_w + 2;
     let mut values = F::zero_vec(h * w);
     for (row, inner_row) in values
         .chunks_exact_mut(w)

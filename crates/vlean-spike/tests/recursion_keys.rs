@@ -1,11 +1,3 @@
-//! Which child keys `VerifierSubCircuit::new` accepts.
-//!
-//! The recursive verifier enforces only `sum_i interactions_i * height_i < max_interaction_count`.
-//! Keygen derives, per bus, `sum_i weight_i(bus) * height_i < p`, where `weight_i(bus)` is the
-//! sum of `count_weight` over AIR i's interactions on that bus. The circuit refuses a child key
-//! unless every per-bus constraint is implied, which holds exactly when, for every AIR and bus,
-//! `weight_i(bus) <= interactions_i`, and `max_interaction_count <= p`.
-
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::Arc,
@@ -55,7 +47,6 @@ fn weight_one_and_zero_are_accepted() {
 
 #[test]
 fn weight_above_interaction_count_is_refused() {
-    // One interaction of weight 2: per-bus coefficient 2 > 1 interaction.
     let (_, vk) = engine().keygen(&[dummy(2, true, 0, 2), dummy(2, false, 0, 0)]);
     assert!(!accepts(vk));
 }

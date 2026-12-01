@@ -1,5 +1,3 @@
-//! Compare application compression with the raw OpenVM primitive plus feed-forward.
-
 use openvm_stark_sdk::config::baby_bear_poseidon2::poseidon2_compress_with_capacity;
 use p3_field::PrimeCharacteristicRing;
 use vlean_spike::F;

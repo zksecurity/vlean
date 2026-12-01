@@ -1,6 +1,3 @@
-//! Negative tests of the toy kernel. Each tampered derivation must be rejected by `engine.debug`
-//! and by a real proof (the prover fails, or the proof does not verify).
-
 use std::{
     borrow::BorrowMut,
     panic::{catch_unwind, AssertUnwindSafe},
@@ -39,7 +36,6 @@ fn quiet<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
     r
 }
 
-/// Returns (debug accepted?, real-proof outcome).
 fn run(kc: &KernelCircuit, b: &Builder, hook: impl FnOnce(&mut Traces)) -> (bool, Outcome) {
     run_in(&engine(), kc, b, hook)
 }
@@ -82,8 +78,6 @@ fn assert_rejected(name: &str, kc: &KernelCircuit, b: &Builder, hook: impl FnOnc
     assert_ne!(outcome, Outcome::Accepted, "{name}: real proof accepted");
 }
 
-/// Two `red-trans` rows that justify the same false fact `Red(omega, z)` through each other, at
-/// ranks 5 and 6. Without the rank check the bus balances and the false fact is proven.
 fn circular() -> Builder {
     let mut b = Builder::new();
     let Terms { t, .. } = base(&mut b);
@@ -130,7 +124,6 @@ fn lookup_of_unprovided_fact() {
     });
     assert_rejected("unprovided export", &KernelCircuit::new(0), &b, |_| {});
 
-    // The same through a rule premise: trans from an unprovided first premise.
     let mut b = examples::beta_only(1);
     let good = b.exports[0];
     let fake = RedFact {
@@ -166,7 +159,6 @@ fn nonzero_multiplicity_on_invalid_row() {
 #[test]
 fn duplicated_identifier() {
     let mut b = examples::beta_only(1);
-    // A second leaf with the sequence number (hence identifier) of the last leaf, other content.
     let last = *b.leaf.last().unwrap();
     let id = b.store_raw(last.seq, Node::Const(7));
     let y = b.cnst(1);
@@ -174,8 +166,6 @@ fn duplicated_identifier() {
     assert_rejected("duplicate id", &KernelCircuit::new(0), &b, |_| {});
 }
 
-/// Tampers with the only import row so that it still provides its constant fact but is not
-/// absorbed into the `imports` chain, which then claims the empty import list.
 #[test]
 fn import_row_left_out_of_chain() {
     let b = examples::full();
@@ -195,9 +185,6 @@ fn import_row_left_out_of_chain() {
     }
 }
 
-/// `Red(omega, omega)` at rank 1025, from two copies of the beta fact at rank 1: every rank gap is
-/// in range, but the rank itself is not. The width check is what stops ranks from wrapping around
-/// the field; [`rank_wraparound_cycle`] builds the cycle it stops.
 fn rank_above_width() -> Builder {
     let mut b = Builder::new();
     let Terms { t, .. } = base(&mut b);
@@ -212,11 +199,6 @@ fn rank_above_width() -> Builder {
     b
 }
 
-/// The false fact `Red(omega, z)` through a cycle whose rank gaps sum to p. Cycle row i concludes
-/// `Red(omega, z)` at rank `2 + 1024 i` from the previous cycle fact and from `Red(omega, omega)`
-/// one rank lower; after ceil(p / 1024) rows the rank wraps around to the first row's premise. The
-/// `Red(omega, omega)` facts are true: a chain of `red-trans` rows from the beta fact at rank 1,
-/// each 1024 ranks above the last. Every gap is in range, so only the width check rejects it.
 fn rank_wraparound_cycle() -> Builder {
     use p3_field::PrimeField32;
     let p = u64::from(F::ORDER_U32);
@@ -250,11 +232,9 @@ fn rank_wraparound_cycle() -> Builder {
     b
 }
 
-/// About 3.9 million `red-trans` rows: about 90 s and 14 GB with `--ignored`.
 #[test]
 #[ignore = "builds and proves a cycle of about 2 * p / 1024 rows"]
 fn rank_wraparound_cycle_needs_the_width_check() {
-    // Stacked height 2^22 holds the 2^22-row `red-trans` trace.
     let engine = Engine::new(test_system_params_small(2, 20, 3));
     let b = rank_wraparound_cycle();
     let (debug_ok, outcome) = run_in(&engine, &KernelCircuit::new(0), &b, |_| {});

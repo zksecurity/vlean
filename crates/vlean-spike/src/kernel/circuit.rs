@@ -24,11 +24,8 @@ use crate::{interactions::Traces, Engine, F, SC};
 
 #[derive(Clone)]
 pub struct KernelCircuit {
-    /// Number of padding AIRs appended to the AIR list (measurement only).
     pub num_pad_airs: usize,
-    /// `false` builds the deliberately broken `RedStepAir` without rank checks.
     pub check_ranks: bool,
-    /// `false` builds `RedStepAir` without the range check on its own rank.
     pub check_rank_width: bool,
     pub poseidon2: Arc<Poseidon2SubChip<F, 1>>,
 }
@@ -77,8 +74,6 @@ impl KernelCircuit {
         airs
     }
 
-    /// AIRs that every proof must contain: the range table and the two AIRs that expose public
-    /// values (section 12, item 3).
     pub fn is_required(idx: usize) -> bool {
         matches!(idx, air_id::RANGE | air_id::IMPORT | air_id::EXPORT)
     }
@@ -117,7 +112,6 @@ fn proving_ctx_owned(traces: Traces) -> ProvingContext<CpuBackend<SC>> {
     )
 }
 
-/// Constraint and bus check without proving. Panics on failure.
 pub fn debug(engine: &Engine, circuit: &KernelCircuit, traces: &Traces) {
     engine.debug(&circuit.airs(), &proving_ctx(traces));
 }
@@ -130,7 +124,6 @@ pub fn prove(
     prove_owned(engine, pk, traces.clone())
 }
 
-/// Consume the K matrices so the backend can retain their original allocations.
 pub fn prove_owned(
     engine: &Engine,
     pk: &MultiStarkProvingKey<SC>,

@@ -1,4 +1,3 @@
-//! Lake integration shared by commands that interpret a project module.
 use eyre::{ensure, Result, WrapErr};
 use std::{
     io::{stderr, BufReader},
@@ -16,7 +15,6 @@ impl std::fmt::Display for StartupError {
 }
 impl std::error::Error for StartupError {}
 
-/// Build one module and read the closure of all requested declarations in a single export.
 pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) -> Result<Export> {
     ensure!(!names.is_empty(), "no names requested");
     if !project.join("lake-manifest.json").is_file() {
@@ -55,8 +53,6 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
     );
     let exporter = toolchain.join("bin/leanexport");
     eprintln!("Lean toolchain {toolchain:?}, exporter {exporter:?}");
-    // Check the selected executable before starting Lake, which otherwise reports
-    // a missing bundled tool in exactly the same way as a failed export.
     use std::os::unix::fs::PermissionsExt;
     let meta = exporter
         .metadata()
@@ -90,7 +86,6 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         let parse = scope.spawn(move || {
             let mut reader = BufReader::new(stdout);
             let parsed = Export::read(&mut reader);
-            // Let the exporter finish normally even if parsing stopped at an invalid row.
             if parsed.is_err() {
                 std::io::copy(&mut reader, &mut std::io::sink())?;
             }

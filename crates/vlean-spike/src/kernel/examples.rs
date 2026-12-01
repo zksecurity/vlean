@@ -1,6 +1,5 @@
 use super::witness::{Builder, RedFact};
 
-/// Terms shared by the examples. Slot 0 is imported with value `id = lam T (bvar 0)`.
 pub struct Terms {
     pub t: u32,
     pub id: u32,
@@ -18,9 +17,6 @@ pub fn base(b: &mut Builder) -> Terms {
     Terms { t, id, y, c0 }
 }
 
-/// Uses every rule: `Red(app c0 y, y)` by delta, head, beta, trans; and a beta step under a binder
-/// that exercises all four `Inst` rules: `(lam T (lam T (app (bvar 1) (bvar 0)))) y` reduces to
-/// `lam T (app y (bvar 0))`.
 pub fn full() -> Builder {
     let mut b = Builder::new();
     let Terms { t, y, c0, .. } = base(&mut b);
@@ -42,7 +38,6 @@ pub fn full() -> Builder {
     b
 }
 
-/// Only `red-beta`: the `RedStepAir` is absent from the proof.
 pub fn beta_only(arg_slot: u32) -> Builder {
     let mut b = Builder::new();
     let Terms { id, .. } = base(&mut b);
@@ -53,8 +48,6 @@ pub fn beta_only(arg_slot: u32) -> Builder {
     b
 }
 
-/// `omega = app w w` with `w = lam T (app (bvar 0) (bvar 0))`. `Red(omega, omega)` is a valid beta
-/// fact.
 pub fn omega(b: &mut Builder, t: u32) -> (u32, RedFact) {
     let v0 = b.bvar(0);
     let body = b.app(v0, v0);

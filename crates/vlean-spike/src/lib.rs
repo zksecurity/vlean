@@ -1,7 +1,3 @@
-//! vlean stack spike: a toy kernel and the aggregation layers built on OpenVM's recursion
-//! circuit. Production crates reuse its engine, [`agg`], [`interactions`] and parts of the
-//! toy kernel.
-
 pub mod agg;
 pub mod interactions;
 pub mod kernel;

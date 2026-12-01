@@ -1,18 +1,3 @@
-//! Link and join circuits.
-//!
-//! One circuit, [`AggCircuit`], serves every aggregation layer. Its AIR list is
-//!
-//! | index | AIR | role |
-//! |---|---|---|
-//! | 0 | `VerifierPvsAir` (openvm-continuations, deferrals disabled) | layer flag, recursion depth, verifying-key commitments |
-//! | 1 | [`air::VleanPvsAir`] | subject and context digests |
-//! | 2 | `UnsetPvsAir` with no public values | placeholder, so that `SymbolicExpressionAir` sits at index 3 |
-//! | 3.. | `VerifierSubCircuit<2>` | verifies up to two child proofs of one verifying key |
-//!
-//! The layers follow OpenVM's continuations: link plays the leaf role (child: K), the first join
-//! layer the internal-for-leaf role (child: link), and every higher join layer the
-//! internal-recursive role (child: a join proof). All AIRs are required.
-
 pub mod air;
 
 use std::{
@@ -100,11 +85,8 @@ impl AggCircuit {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChildKind {
-    /// Kernel proofs (link layer).
     Kernel,
-    /// Proofs of the key this layer was built for.
     Standard,
-    /// Proofs of this layer's own key (internal-recursive layer only).
     RecursiveSelf,
 }
 
@@ -163,9 +145,6 @@ impl AggProver {
         }
     }
 
-    /// The commitment pair a parent layer pins for proofs this layer verifies: the cached trace
-    /// commitment of the child's constraint DAG, and the child key's pre-hash. With
-    /// `self_recursive`, the pair for this layer's own key (internal-recursive only).
     pub fn vk_commit(&self, self_recursive: bool) -> VkCommit<F> {
         if self_recursive {
             VkCommit {
@@ -306,8 +285,6 @@ fn vlean_pvs_ctx(
     )
 }
 
-/// Expected constants of the final verifier: the verifying-key commitments of K, link, the first
-/// join layer, and the recursive join layer.
 #[derive(Clone, Copy, Debug)]
 pub struct ExpectedKeys {
     pub kernel: VkCommit<F>,
@@ -333,8 +310,6 @@ impl std::fmt::Display for RootError {
     }
 }
 
-/// Native verification of a final proof (a recursive-join proof) against the expected keys and
-/// the expected statement `(subject, context)`. Mirrors `verify_vm_stark_proof_pvs`.
 pub fn verify_root(
     root_vk: &MultiStarkVerifyingKey<SC>,
     proof: &Proof<SC>,

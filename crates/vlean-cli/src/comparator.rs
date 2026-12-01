@@ -1,4 +1,3 @@
-//! Compare a verified empty-rooted claim to a locally interpreted challenge.
 use eyre::{ensure, Result, WrapErr};
 use serde::Deserialize;
 use std::{

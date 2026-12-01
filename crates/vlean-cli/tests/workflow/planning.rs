@@ -204,7 +204,6 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         fs::read(dir.join("ext.vlean"))?,
         fs::read(dir.join("list.vlean"))?
     );
-    // Omit one certificate in a copy. The other artifacts still verify at their original boundaries.
     let copy = dir.join("repair.work");
     let copied = Command::new("cp")
         .args(["-a"])
@@ -212,7 +211,6 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .arg(&copy)
         .status()?;
     ensure!(copied.success(), "copy resumable run");
-    // The directory also holds each certificate's `.check` record, so pick a certificate.
     let cert = fs::read_dir(copy.join("certificates"))?
         .map(|entry| Ok(entry?.path()))
         .collect::<Result<Vec<_>>>()?
@@ -252,7 +250,6 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
             && d.dir.join("pin-change.work/previous-after.vlist").is_file()
             && !d.dir.join("pin-change.work/after.vlist").exists()
     );
-    // A theorem at the same address and interface with an empty bound is another core.
     let mut leaf = publication
         .iter()
         .find(|r| r["name"] == "useAxiom")
@@ -286,7 +283,6 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .as_array()
         .unwrap()
         .contains(&json!("useAxiom")));
-    // Renaming the display hint of that initial entry cannot supply baseP's core.
     let mut renamed = super::rows(&dir.join("different.vlist"))?;
     renamed[2]["name"] = json!("baseP");
     save_rows(&dir.join("same-name.vlist"), &renamed)?;
@@ -299,7 +295,6 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         0,
     )?;
     assert_eq!(named["skipped"], json!([]));
-    // 500 rows admit Nat (415 with its generated recursor check) but not OfNat (587).
     let (planned, _) = d.command("plan", "Excluded", "excluded.work", 500, &[], 0)?;
     assert!(!dir.join("excluded.work/after.vlist").exists());
     fs::write(dir.join("refused.vlean"), "old")?;
@@ -390,7 +385,6 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         ],
         0,
     )?;
-    // Admit the complete Eq block but export only its two missing members.
     let mut eq = rows(&dir.join("quot.vlean"))?
         .into_iter()
         .find(|r| r["name"] == "Eq")
@@ -466,8 +460,6 @@ fn check_kernel_failure(dir: PathBuf) -> Result<()> {
         .join("../..")
         .canonicalize()?;
     let wrapper = dir.join("systemd-run");
-    // Inject worker exit statuses only. The scanner, planner, scoped certificate
-    // workers, retry logic and dependency propagation run through the normal CLI.
     fs::write(
         &wrapper,
         r#"#!/bin/sh
@@ -689,8 +681,6 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         1
     )?
     .contains("supply --base"));
-    // All three single-batch publications finish at J0. The nested joins lift
-    // SECOND on the left association and FIRST on the right association.
     for name in ["base.work", "ext.work", "third.work"] {
         let p: Plan = serde_json::from_slice(&fs::read(d.dir.join(name).join("plan.json"))?)?;
         assert_eq!(p.nodes.last().unwrap().layer, 1);
@@ -820,7 +810,6 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     save_rows(&d.dir.join("first-proof.vlean"), &first)?;
     first[0]["after"] = json!(Hex::empty());
     save_rows(&d.dir.join("first-layout.vlean"), &first)?;
-    // Substitute the complete base layout and its valid after root under SECOND's proof.
     let mut swapped = rows(&d.dir.join("base.vlean"))?;
     swapped[0]["before"] = ext[0]["before"].clone();
     *swapped.last_mut().unwrap() = ext.last().unwrap().clone();
@@ -1083,7 +1072,6 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let export = root.join("tests/lean/PhaseA.ndjson");
-        // Both serial oracles pin the current hash and K trace costs.
         let ordinary: (&[u8], &[u8]) = (
             include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json"),
             include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json"),

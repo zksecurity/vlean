@@ -1,19 +1,3 @@
-//! `VleanPvsAir`: the spike's own aggregation logic, at AIR index 1 of every aggregation layer.
-//!
-//! One row per child proof (at most two). The node's public values are a subject digest S and a
-//! context digest C:
-//! * link layer (child is a kernel proof): the child's S is K's `exports`, its C is K's `imports`;
-//! * join layers (child is an aggregation proof): the child's S and C are its own public values.
-//!
-//! In both cases `S = compress(S_0, S_1)` with `S_1 = EMPTY` (all zeros) for a missing second
-//! child, and all children must have the same C, which becomes the node's C. This is a toy version
-//! of `Cov(H(S1, S2), C)` (DESIGN.md Appendix A.2, row 18); `vlean-link` builds leaves and checks
-//! Merkle paths instead of passing K's digests through.
-//!
-//! The layer is detected from `has_verifier_pvs`, which `VerifierPvsAir` pins through the
-//! consistency bus, and selects the AIR and public-value indices to read from the child, as
-//! OpenVM's `VmPvsAir` does. The constraints are therefore identical in every layer.
-
 use std::{array::from_fn, borrow::Borrow};
 
 use openvm_continuations::circuit::inner::bus::{PvsAirConsistencyBus, PvsAirConsistencyMessage};
@@ -76,7 +60,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
         let l: &VleanPvsCols<AB::Var> = (*local).borrow();
         let n: &VleanPvsCols<AB::Var> = (*next).borrow();
 
-        // Row bookkeeping, as in VmPvsAir: valid rows form a non-empty prefix, numbered from 0.
         builder.assert_bool(l.is_valid);
         builder.when_first_row().assert_one(l.is_valid);
         builder
@@ -96,7 +79,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
             .when(l.is_valid.into() * n.is_valid.into())
             .assert_eq(l.has_verifier_pvs, n.has_verifier_pvs);
 
-        // The layer flag comes from VerifierPvsAir, once per child proof.
         self.pvs_air_consistency_bus.lookup_key(
             builder,
             l.proof_idx,
@@ -107,8 +89,6 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
             l.is_valid,
         );
 
-        // Read the child's S and C. Link layer: K's export and import AIRs. Join layer: our own
-        // AIR index in the child.
         let is_link: AB::Expr = AB::Expr::ONE - l.has_verifier_pvs.into();
         let is_join: AB::Expr = l.has_verifier_pvs.into();
         let s_air = is_link.clone() * AB::Expr::from_usize(k_air::EXPORT)
@@ -190,7 +170,6 @@ mod tests {
             poseidon2_compress_bus: Poseidon2CompressBus::new(1),
             pvs_air_consistency_bus: PvsAirConsistencyBus::new(2),
         };
-        // The PVS AIR has constraint degree 4.
         let mut params = default_test_params_small();
         params.max_constraint_degree = 4;
         let engine = Engine::new(params);

@@ -1,4 +1,3 @@
-//! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
 #[path = "../../vlean-plan/tests/common/certificate_paths.rs"]
 mod certificate_paths;
 mod support;
@@ -83,8 +82,6 @@ fn position(manifest: &Manifest, theorem: &str) -> (usize, usize) {
         .expect("theorem in fixture")
 }
 
-// Reconstruct the policy from the known PhaseA declarations and the canonical
-// tree shape. The verifier checks these assumptions against the open proof.
 fn policy_prefix(manifest: &Manifest, count: usize) -> Vec<AcceptedNode> {
     fn tree<T>(
         items: &[T],
@@ -118,8 +115,6 @@ fn policy_prefix(manifest: &Manifest, count: usize) -> Vec<AcceptedNode> {
 }
 
 fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
-    // A separate transcript key over the same AIRs and roots. Authenticate the sample
-    // under that key before using it in the production verifier negative test.
     let (first, j) = vlean_join::generate_keys()?;
     let n = plan.nodes.last().unwrap();
     assert_eq!(n.layer, 2);
@@ -172,8 +167,6 @@ fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> 
         serde_json::to_writer(&mut invalid, &record)?;
         invalid.push(b'\n');
     }
-    // Keep the recording stamp valid and the plan stamp stale so the
-    // scoped planner receives the measurement and checks it during selection.
     fs::write(&records, &invalid)?;
     fs::write(&stamp, format!("{:x}", Sha256::digest(&invalid)))?;
     let staging = run.join("certificates/packing");
@@ -191,7 +184,6 @@ fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> 
         "{stderr}"
     );
     assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
-    // Reaching the planner clears abandoned staging, even on a failed run.
     assert!(!staging.exists());
     assert_eq!(certificates()?, cached);
     for (expected, path) in published {
@@ -339,15 +331,12 @@ fn check_resume(run: PathBuf) -> Result<()> {
             .expect("must reject")
             .to_string()
     };
-    // Same hashed statement and allowed list, distinct native rejection reasons.
     policy.theorem = name("idProof");
     assert_eq!(reject(&policy, &w, &proof), "theorem address");
     policy.theorem = name("useAxiom");
     let ax = w.axioms.pop().unwrap();
     assert_eq!(reject(&policy, &w, &proof), "axiom set digest");
     w.axioms.push(ax);
-    // Dropping each allowed name in turn rejects the opening at that axiom's address, whatever
-    // order the addresses sort in.
     let mut named = std::collections::BTreeSet::new();
     for i in 0..policy.allowed_axioms.len() {
         let allowed = policy.allowed_axioms.remove(i);
@@ -365,7 +354,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
     w.path[0].current_on_right = !w.path[0].current_on_right;
     assert_eq!(reject(&policy, &w, &proof), "theorem opening endpoint");
     w.path[0].current_on_right = !w.path[0].current_on_right;
-    // The right half is a genuine open J0 proof. Its after root is the published root.
     let right = *plan.nodes.last().unwrap().children.last().unwrap();
     let right_proof = fs::read(run.join(format!("joins/{right}.proof")))?;
     assert_eq!(reject(&policy, &w, &right_proof), "before or after root");
@@ -386,7 +374,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
             "before or after root"
         );
     }
-    // An interpreted assumption whose content the consumer knows cannot stand in for the full before tree.
     policy.before.push(AcceptedNode::Entry {
         declaration: name("baseP"),
         axioms: vec![name("baseP")],
@@ -437,7 +424,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
             )?)
         );
     }
-    // A unary lift of the last link retains the earlier admitted theorem.
     policy.theorem = name("useAxiom");
     let last = m.batches.len() - 1;
     assert!(batch < last);
@@ -490,8 +476,6 @@ fn check_resume(run: PathBuf) -> Result<()> {
     hint["digest"] = serde_json::json!(<[u8; 32]>::from(Sha256::digest(&contents[0])));
     hint["bytes"] = serde_json::json!(contents[0].len());
     serde_json::to_writer(File::create(check)?, &hint)?;
-    // Make the shared worker fail after publishing its prefix. Restore the
-    // last certificate when the first per-batch scope starts.
     let (_, blocked) = certificates.last().unwrap();
     fs::rename(blocked, run.join("fallback-certificate"))?;
     fs::create_dir(blocked)?;
@@ -596,7 +580,6 @@ fn check_split(run: PathBuf) -> Result<()> {
         p("-o"),
         &publication,
     ];
-    // Interrupt the production pipeline immediately after certificate zero.
     let wrapper = run.join("systemd-run");
     fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = certificate:1 ]; then exit 75; fi\nexec \"$SYSTEMD_RUN\" \"$@\"\n")?;
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
@@ -627,7 +610,6 @@ fn check_split(run: PathBuf) -> Result<()> {
         plan.manifest.before_root == h::to_u32s(&h::empty()),
         "strict E"
     );
-    // A valid producer certificate from a different job cannot be resumed as piece one.
     let expected = vlean_refcheck::check(
         plan.pieces[&1]
             .certificate
@@ -678,8 +660,6 @@ fn check_split(run: PathBuf) -> Result<()> {
     verifier
         .verify_publication(&export, &policy, &open, &proof, &publication)?
         .require_unconditional()?;
-    // The last two links extend the first two. Their unpruned root contains the
-    // theorem. A closed proof of the mixed prefix discharges its assumptions.
     let end = plan.nodes[plan.prunes.keys().next().copied().unwrap()].children[0];
     let [left, right] = plan.nodes[end].children.as_slice() else {
         eyre::bail!("expected balanced split tree")
@@ -704,8 +684,6 @@ fn check_split(run: PathBuf) -> Result<()> {
             Some(&prior),
         )?
         .require_unconditional()?;
-    // Authenticate the same mixed root and its complete physical leaf layout.
-    // Give every judgment a real declaration's display name to test typed openings.
     let mixed_manifest = |count: usize| -> Result<vlean_plan::Manifest> {
         let mut m: Manifest = serde_json::from_value(serde_json::to_value(&plan.manifest)?)?;
         m.after_root = plan.batches[count - 1].after;
@@ -748,7 +726,6 @@ fn check_split(run: PathBuf) -> Result<()> {
         .unwrap_err()
         .to_string()
         .contains("interface mismatch"));
-    // Send corrupted and missing judgment openings to Link with the actual K proof.
     let (_, vk) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
         openvm_stark_sdk::config::app_params_with_100_bits_security(24),
     ));
@@ -839,8 +816,6 @@ fn check_split(run: PathBuf) -> Result<()> {
         .unwrap()
         .to_string()
         .contains("opening does not reach"));
-    // Attempt to reuse the producer's own path just after its insertion. If it
-    // was the last producer, take an earlier tree where the fact is absent.
     if producer + 1 < plan.batches.len() - 1 {
         paths[j] = convert(&mixed_manifest(producer + 1)?.batch_opening(producer, 0)?);
     } else {
