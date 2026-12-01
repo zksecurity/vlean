@@ -115,7 +115,8 @@ accepts all twelve publications with identical batch plans and roots per input.
 
 An offline conversion uses the archived plan and the matching hash version at
 `a4ccb6f0` with the current storage code. The 2.07 GB plan takes 18.3 s to
-parse and produces a 25.7 MB index for 304 batches and 328 joins. A cached
+parse and produces a 25.7 MB index for 304 batches and 328 joins with the exact
+original manifest bytes. A cached
 plan-only invocation, including the full export, peaks at 0.88 GiB RSS. The
 largest batch descriptor is 700 kB and its read, hash and parse take 18 ms.
 The largest join descriptor is 482 bytes. The largest separate link opening is
