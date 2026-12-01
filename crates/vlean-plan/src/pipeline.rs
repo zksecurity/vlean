@@ -243,8 +243,6 @@ pub(crate) fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
         .collect()
 }
 fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
-    let b: LinkData<Vec<ImportPath>, Vec<Step>> =
-        timings.measure("descriptor_read", || job.link.openings(run))?;
     let dest = run.join("links").join(format!("{}.proof", job.index));
     let (vk, l) = timings.measure("keygen", || -> Result<_> {
         let (_, vk) = vlean_circuit::KernelCircuit::new()
@@ -279,6 +277,8 @@ fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
         },
         timings,
         || {
+            let b: LinkData<Vec<ImportPath>, Vec<Step>> =
+                timings.measure("descriptor_read", || job.link.openings(run))?;
             let child = timings.measure("input_read", || proof(&vk, &job.kernel_path(run)))?;
             let ctx = timings.measure("trace", || {
                 let imports = b
@@ -618,7 +618,11 @@ pub(crate) fn storage_exhausted(error: &eyre::Report) -> bool {
         let kind = cause
             .downcast_ref::<Error>()
             .map(Error::kind)
-            .or_else(|| cause.downcast_ref::<serde_json::Error>()?.io_error_kind());
+            .or_else(|| cause.downcast_ref::<serde_json::Error>()?.io_error_kind())
+            .or_else(|| match cause.downcast_ref::<bincode::Error>()?.as_ref() {
+                bincode::ErrorKind::Io(error) => Some(error.kind()),
+                _ => None,
+            });
         matches!(
             kind,
             Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
@@ -1005,41 +1009,42 @@ impl<'a> Scopes<'a> {
             )
         };
         let job = |kind: &str, i| launch(kind, i, None);
-        let start = Instant::now();
-        let current = |i: usize| {
-            let batch = &plan.batches[i];
-            let path = certificate_path(self.run, batch.certificate_key());
-            if let Some(piece) = &batch.piece {
-                piece.source.check_file(&path).is_ok()
-            } else {
-                certificates::matches_check(&path, plan.budget.rows) == Some(true)
-            }
-        };
-        let mut missing: Vec<_> = (0..plan.batches.len()).filter(|&i| !current(i)).collect();
-        if missing.len() > 1 && missing.iter().all(|&i| plan.batches[i].piece.is_none()) {
-            let ids: Vec<_> = missing
-                .iter()
-                .map(|&i| plan.jobs.batches[i].clone())
-                .collect();
-            match self.launch_jobs(
-                "certificates",
-                0,
-                scope_mib("certificates"),
-                None,
-                None,
-                &ids,
-            ) {
-                Ok(()) => missing.clear(),
-                Err(error) => {
-                    eprintln!("retrying certificates in per-batch scopes after {error:#}");
-                    missing.retain(|&i| !current(i));
+        timings.measure("certificate", || -> Result<()> {
+            let current = |i: usize| {
+                let batch = &plan.batches[i];
+                let path = certificate_path(self.run, batch.certificate_key());
+                if let Some(piece) = &batch.piece {
+                    piece.source.check_file(&path).is_ok()
+                } else {
+                    certificates::matches_check(&path, plan.budget.rows) == Some(true)
+                }
+            };
+            let mut missing: Vec<_> = (0..plan.batches.len()).filter(|&i| !current(i)).collect();
+            if missing.len() > 1 && missing.iter().all(|&i| plan.batches[i].piece.is_none()) {
+                let ids: Vec<_> = missing
+                    .iter()
+                    .map(|&i| plan.jobs.batches[i].clone())
+                    .collect();
+                match self.launch_jobs(
+                    "certificates",
+                    0,
+                    scope_mib("certificates"),
+                    None,
+                    None,
+                    &ids,
+                ) {
+                    Ok(()) => missing.clear(),
+                    Err(error) => {
+                        eprintln!("retrying certificates in per-batch scopes after {error:#}");
+                        missing.retain(|&i| !current(i));
+                    }
                 }
             }
-        }
-        for i in missing {
-            job("certificate", i)?;
-        }
-        timings.add("certificate", start);
+            for i in missing {
+                job("certificate", i)?;
+            }
+            Ok(())
+        })?;
         let batches: Vec<_> = (0..plan.batches.len()).collect();
         for stage in ["kernel", "link"] {
             let start = Instant::now();
@@ -1060,21 +1065,24 @@ impl<'a> Scopes<'a> {
             timings.add(stage, start);
             result?;
         }
-        let start = Instant::now();
-        let first: Vec<_> = (0..plan.nodes.len())
-            .filter(|&i| ready_first_layer(plan, i))
-            .collect();
-        if let Some(threads) = pair_threads("join") {
-            paired_jobs(&first, Some(threads), |i, threads| {
-                launch("join", i, threads)
-            })?;
-        }
-        for (i, node) in plan.nodes.iter().enumerate() {
-            if node.layer != 0 && (pair_threads("join").is_none() || !ready_first_layer(plan, i)) {
-                job("join", i)?;
+        timings.measure("join", || -> Result<()> {
+            let first: Vec<_> = (0..plan.nodes.len())
+                .filter(|&i| ready_first_layer(plan, i))
+                .collect();
+            if let Some(threads) = pair_threads("join") {
+                paired_jobs(&first, Some(threads), |i, threads| {
+                    launch("join", i, threads)
+                })?;
             }
-        }
-        timings.add("join", start);
+            for (i, node) in plan.nodes.iter().enumerate() {
+                if node.layer != 0
+                    && (pair_threads("join").is_none() || !ready_first_layer(plan, i))
+                {
+                    job("join", i)?;
+                }
+            }
+            Ok(())
+        })?;
         let start = Instant::now();
         let result = job("final", plan.nodes.len() - 1);
         timings.add("final", start);
@@ -1140,6 +1148,21 @@ fn scope_oom_policy_available() -> bool {
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn opening_encoder_errors_retain_storage_failure_classification() {
+        struct DiskFull;
+        impl Write for DiskFull {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let error = bincode::serialize_into(DiskFull, &0u32).unwrap_err();
+        assert!(storage_exhausted(&eyre::Report::from(error)));
+    }
 
     #[test]
     fn kernel_log_is_relayed_but_only_the_tail_is_saved() -> Result<()> {

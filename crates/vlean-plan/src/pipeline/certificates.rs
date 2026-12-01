@@ -181,12 +181,16 @@ impl Candidates {
     pub(crate) fn discard_unpublished(&self, run: &Path) -> Result<()> {
         // The plan rename can succeed before the manifest publication fails.
         let keep = match super::load(run) {
-            Ok(plan) => retained_paths(&plan, run)?.0,
+            Ok(plan) => {
+                plan.jobs.prune(run)?;
+                retained_paths(&plan, run)?.0
+            }
             Err(error)
                 if error
                     .downcast_ref::<io::Error>()
                     .is_some_and(|error| error.kind() == io::ErrorKind::NotFound) =>
             {
+                super::jobs::Index::default().prune(run)?;
                 HashSet::new()
             }
             Err(error) => return Err(error),

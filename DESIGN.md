@@ -790,8 +790,8 @@ link is lifted to J0. Binary Replace requires both children to have the same kin
 lifted once when combined with J.
 
 **Reuse and resume.** The launcher checks each saved certificate checksum before
-admitting a recording job. A worker checks the source selection and regenerates a
-missing or mismatched certificate. With no sidecar it can replay an existing
+admitting a recording job. A scheduled certificate worker checks the source
+selection and regenerates a missing or mismatched certificate. With no sidecar it can replay an existing
 ordinary certificate and refresh the checksum. Missing ordinary certificates can
 share one worker. If it fails, unmatched batches get individual scopes. K reuses a
 proof only after native verification under the current key against the planned
@@ -2600,7 +2600,8 @@ It refuses a symlinked cache directory. The first ordinary cache write failure
 stops further ordinary cache writes and produces a warning. Pruning keeps the
 active index's job files and the certificates referenced by the plan on disk.
 Prune failures are warnings. If plan publication runs out of storage, the
-coordinator prunes the certificate cache against the active plan and retries.
+coordinator prunes the certificate cache and job files against the active plan
+and retries.
 
 The `plan_timing` event on stderr reports phase wall times, summed worker CPU
 and elapsed time, per-cut and per-chunk time, queue occupancy, discarded work,

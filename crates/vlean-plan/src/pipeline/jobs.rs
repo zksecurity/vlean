@@ -150,7 +150,7 @@ fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
     save(run, |w| Ok(serde_json::to_writer(w, value)?))
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct Index {
     pub(super) batches: Vec<Id>,
     pub(super) joins: BTreeMap<usize, Id>,
@@ -174,7 +174,12 @@ impl Index {
 
     pub(super) fn prune(&self, run: &Path) -> Result<()> {
         let kept: HashSet<_> = self.ids().map(|id| id.0.as_str()).collect();
-        for entry in fs::read_dir(run.join("jobs"))? {
+        let dir = run.join("jobs");
+        match dir.symlink_metadata() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            meta => ensure!(meta?.is_dir(), "expected a job directory at {dir:?}"),
+        }
+        for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let name = entry.file_name();
             if entry.file_type()?.is_file()
@@ -307,11 +312,7 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<(String, O
         !dir.symlink_metadata()?.is_symlink(),
         "job directory is a symbolic link"
     );
-    let mut index = Index {
-        batches: Vec::new(),
-        joins: BTreeMap::new(),
-        inputs: Vec::new(),
-    };
+    let mut index = Index::default();
     let mut arena = Arena::default();
     let base = arena.before(&plan.manifest)?;
     let mut passed: Vec<_> = arena.entries.keys().map(h::to_u32s).collect();

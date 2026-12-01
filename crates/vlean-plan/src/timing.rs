@@ -192,6 +192,13 @@ pub struct RunTimings {
 }
 
 impl RunTimings {
+    pub(crate) fn measure<T>(&mut self, stage: &'static str, f: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let value = f();
+        self.add(stage, start);
+        value
+    }
+
     pub(crate) fn add(&mut self, stage: &'static str, start: Instant) {
         *self.stage_seconds.entry(stage).or_default() += start.elapsed().as_secs_f64();
     }
