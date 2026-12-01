@@ -25,6 +25,8 @@ pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
 #[derive(Serialize, Deserialize)]
 struct Check {
     key: String,
+    #[serde(default)]
+    binding: Option<[u8; 32]>,
     digest: [u8; 32],
     rows: u64,
     bytes: u64,
@@ -48,18 +50,29 @@ fn open_check(dest: &Path) -> Result<Check> {
     )?)
 }
 
-pub(super) fn matches_check(dest: &Path, max_rows: u64) -> Option<bool> {
-    let check = open_check(dest).ok()?;
-    Some(
+pub(super) fn binding(run: &Path) -> Result<Option<[u8; 32]>> {
+    let path = run.join("binding.json");
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let mut sha = Sha256::new();
+    io::copy(&mut wire::open_input(&path)?, &mut sha)?;
+    Ok(Some(sha.finalize().into()))
+}
+
+pub(super) fn matches_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> bool {
+    open_check(dest).is_ok_and(|check| {
         dest.file_stem()
             .is_some_and(|key| key == check.key.as_str())
+            && check.binding == binding
             && check.rows <= max_rows
-            && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes)),
-    )
+            && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes))
+    })
 }
 
 pub(crate) struct Candidates {
     dir: PathBuf,
+    binding: Option<[u8; 32]>,
     failure: UnixDatagram,
     report: UnixDatagram,
 }
@@ -71,6 +84,7 @@ impl Candidates {
         report.set_nonblocking(true)?;
         Ok(Self {
             dir: run.join("certificates"),
+            binding: binding(run)?,
             failure,
             report,
         })
@@ -132,7 +146,7 @@ impl Candidates {
             let dest = dir.join(format!("{key}.bin"));
             let result = (|| {
                 let (writing, digest, bytes) = encode(&dest, cert)?;
-                save_check(&dest, cert, writing, digest, bytes)
+                save_check(&dest, cert, self.binding, writing, digest, bytes)
             })();
             self.note_failure(result.wrap_err_with(|| format!("save {}", dest.display())));
         }
@@ -199,7 +213,7 @@ impl Candidates {
     }
 }
 
-fn remove_file(path: &Path) -> Result<()> {
+pub(super) fn remove_file(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => Ok(result?),
@@ -242,26 +256,23 @@ fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> 
     Ok((start.elapsed(), digest, bytes))
 }
 
-pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
+pub(super) fn write(dest: &Path, cert: &Certificate, binding: Option<[u8; 32]>) -> Result<()> {
     let (writing, digest, bytes) = encode(dest, cert)?;
-    note_certificate_check(save_check(dest, cert, writing, digest, bytes));
+    note_certificate_check(save_check(dest, cert, binding, writing, digest, bytes));
     Ok(())
-}
-
-pub(super) fn remember(dest: &Path, cert: &Certificate) -> Result<()> {
-    let (digest, bytes) = fingerprint(dest)?;
-    save_check(dest, cert, Duration::ZERO, digest, bytes)
 }
 
 fn save_check(
     dest: &Path,
     cert: &Certificate,
+    binding: Option<[u8; 32]>,
     writing: Duration,
     digest: [u8; 32],
     bytes: u64,
 ) -> Result<()> {
     let check = Check {
         key: dest.file_stem().unwrap().to_string_lossy().into_owned(),
+        binding,
         digest,
         rows: cert.rules.len() as u64,
         bytes,

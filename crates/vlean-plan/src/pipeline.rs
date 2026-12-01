@@ -359,28 +359,21 @@ impl BatchJob {
 
 fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job) -> Result<bool> {
     let dest = job.certificate_path(run);
+    certificates::cache_directory_exists(&run.join("certificates"))?;
+    let binding = certificates::binding(run)?;
     timings.measure("native_check", || {
         src.check_exports(&job.indices, job.source_exports.iter().copied())
     })?;
     let ordinary = job.piece.is_none();
     let cached = timings.measure("input_read", || {
         if let Some(piece) = &job.piece {
-            Some(piece.source.check_file(&dest).is_ok())
+            piece.source.check_file(&dest).is_ok()
         } else {
-            certificates::matches_check(&dest, job.budget.rows)
+            certificates::matches_check(&dest, job.budget.rows, binding)
         }
     });
-    match cached {
-        Some(true) => return Ok(false),
-        None => {
-            if let Ok(cert) = measured_certificate(job, &dest, timings) {
-                timings.measure("output_write", || {
-                    note_certificate_check(certificates::remember(&dest, &cert))
-                });
-                return Ok(false);
-            }
-        }
-        Some(false) => {}
+    if cached {
+        return Ok(false);
     }
     let cert = if let Some(piece) = &job.piece {
         timings.measure("input_read", || piece.source.certificate(run))?
@@ -392,7 +385,7 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     timings.measure("native_check", || check_cert(job, &cert))?;
     timings.measure("output_write", || {
         if ordinary {
-            certificates::write(&dest, &cert)
+            certificates::write(&dest, &cert, binding)
         } else {
             publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))
         }
@@ -969,6 +962,16 @@ impl<'a> Scopes<'a> {
     }
 
     pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {
+        let batch = &plan.batches[i];
+        if batch.piece.is_none() {
+            certificates::cache_directory_exists(&self.run.join("certificates"))?;
+            let dest = certificate_path(self.run, &batch.key);
+            certificates::remove_file(&dest)?;
+            certificates::remove_file(&dest.with_extension("check"))?;
+            self.launch_jobs(
+                "certificate", i, plan.budget.memory_mib, None, None, plan.batch_job(i),
+            )?;
+        }
         self.launch_jobs(
             "kernel",
             i,
@@ -1020,13 +1023,14 @@ impl<'a> Scopes<'a> {
         };
         let job = |kind: &str, i| launch(kind, i, None);
         timings.measure("certificate", || -> Result<()> {
+            let binding = certificates::binding(self.run)?;
             let current = |i: usize| {
                 let batch = &plan.batches[i];
                 let path = certificate_path(self.run, batch.certificate_key());
                 if let Some(piece) = &batch.piece {
                     piece.source.check_file(&path).is_ok()
                 } else {
-                    certificates::matches_check(&path, plan.budget.rows) == Some(true)
+                    certificates::matches_check(&path, plan.budget.rows, binding)
                 }
             };
             let mut missing: Vec<_> = (0..plan.batches.len()).filter(|&i| !current(i)).collect();
