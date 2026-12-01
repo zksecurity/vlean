@@ -4,6 +4,7 @@ pub mod pieces;
 pub mod pipeline;
 pub mod publication;
 mod select;
+mod timing;
 pub mod tree;
 pub mod workflow;
 use eyre::{ensure, OptionExt, Result};

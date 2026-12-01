@@ -568,19 +568,36 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         memory_mib: p.memory_mib,
     };
     budget.validate().wrap_err(vlean_cli::StartupError)?;
-    let (plan, accepted) = vlean_plan::workflow::run(vlean_plan::workflow::Request {
-        input: &p.export,
-        initial: p.initial.as_deref(),
-        bases: &p.base,
-        budget,
-        chunk_rows: p.chunk_rows,
-        work: &work,
-        output: output.as_deref(),
-        partial,
-    })?;
+    let (plan, accepted, timings) =
+        vlean_plan::workflow::run_timed(vlean_plan::workflow::Request {
+            input: &p.export,
+            initial: p.initial.as_deref(),
+            bases: &p.base,
+            budget,
+            chunk_rows: p.chunk_rows,
+            work: &work,
+            output: output.as_deref(),
+            partial,
+        })?;
     let report = vlean_plan::workflow::report(&plan);
     if json {
-        println!("{}", serde_json::to_string(&report)?);
+        if output.is_some() {
+            #[derive(serde::Serialize)]
+            struct ProveReport<'a> {
+                #[serde(flatten)]
+                plan: vlean_plan::workflow::Report<'a>,
+                timing: vlean_plan::workflow::RunTimings,
+            }
+            println!(
+                "{}",
+                serde_json::to_string(&ProveReport {
+                    plan: report,
+                    timing: timings
+                })?
+            );
+        } else {
+            println!("{}", serde_json::to_string(&report)?);
+        }
     } else {
         println!("Before: {}\nAfter: {}", report.before, report.after);
         println!(

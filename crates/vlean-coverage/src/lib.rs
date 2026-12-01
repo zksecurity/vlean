@@ -326,23 +326,34 @@ pub fn record(
     output: &Path,
     limit: usize,
     present: &HashSet<[u32; 8]>,
-) -> Result<()> {
+    mut progress: impl FnMut(usize, usize, u64),
+) -> Result<RecordTimings> {
+    let start = std::time::Instant::now();
     let mut scan = Scan::load(input, manifest)?;
+    let input_read = start.elapsed();
+    let mut output_write = std::time::Duration::ZERO;
+    let mut native_check = std::time::Duration::ZERO;
+    let total = scan.decls.len();
+    let mut rows = 0;
     let mut out = BufWriter::new(File::create(output)?);
     let mut next = 0;
     for line in BufReader::new(File::open(manifest)?).lines() {
         let mut unit: Value = serde_json::from_str(&line?)?;
         let i = unit["index"].as_u64().unwrap() as usize;
+        progress(i, total, rows);
         if members(&scan.decls[i])
             .iter()
             .all(|c| present.contains(&hash::to_u32s(&scan.expected[&c.name])))
         {
             unit["class"] = "initial".into();
+            let start = std::time::Instant::now();
             writeln!(out, "{unit}")?;
+            output_write += start.elapsed();
             continue;
         }
         // Reuse the recorder and its frozen export prefix, retaining only the final observation.
         let mut events = Vec::new();
+        let start = std::time::Instant::now();
         scan.measure(
             &mut next,
             std::iter::once(Ok(i)),
@@ -354,6 +365,7 @@ pub fn record(
                 native_only: false,
             },
         )?;
+        native_check += start.elapsed();
         let last = events
             .lines()
             .last()
@@ -383,10 +395,26 @@ pub fn record(
             )
             .into();
         }
+        rows += unit["rule_rows"].as_u64().unwrap_or_default();
+        let start = std::time::Instant::now();
         writeln!(out, "{unit}")?;
+        output_write += start.elapsed();
     }
+    let start = std::time::Instant::now();
     out.flush()?;
-    Ok(())
+    output_write += start.elapsed();
+    progress(total, total, rows);
+    Ok(RecordTimings {
+        input_read,
+        native_check,
+        output_write,
+    })
+}
+
+pub struct RecordTimings {
+    pub input_read: std::time::Duration,
+    pub native_check: std::time::Duration,
+    pub output_write: std::time::Duration,
 }
 
 #[cfg(test)]

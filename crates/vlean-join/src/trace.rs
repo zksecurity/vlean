@@ -280,6 +280,10 @@ impl JoinKey {
     }
     pub fn prove(&self, children: &[Proof<SC>], mode: Mode<'_>) -> Result<Proof<SC>> {
         let ctx = self.proving_ctx(children, mode)?;
+        self.prove_ctx(ctx)
+    }
+
+    pub fn prove_ctx(&self, ctx: ProvingContext<PB>) -> Result<Proof<SC>> {
         let engine = Engine::new(self.pk.params.clone());
         engine
             .prove(&engine.device().transport_pk_to_device(&self.pk), ctx)

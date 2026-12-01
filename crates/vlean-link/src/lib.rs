@@ -301,6 +301,10 @@ impl LinkProver {
     }
     pub fn prove(&self, proof: &Proof<SC>, boundary: &Boundary<'_>) -> Result<Proof<SC>> {
         let ctx = self.proving_ctx(proof, boundary)?;
+        self.prove_ctx(ctx)
+    }
+
+    pub fn prove_ctx(&self, ctx: ProvingContext<PB>) -> Result<Proof<SC>> {
         self.engine
             .prove(&self.device_pk, ctx)
             .map_err(|e| eyre::eyre!("link proof: {e:?}"))

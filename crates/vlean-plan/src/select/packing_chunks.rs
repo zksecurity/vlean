@@ -350,6 +350,11 @@ pub(super) fn pack_selected(
     mut before: HashSet<super::Words>,
     candidates: Option<&Candidates>,
 ) -> Result<Packing> {
+    let mut progress = crate::timing::Progress::new("packing");
+    let total = chunks.iter().map(|c| c.units.len()).sum();
+    if candidates.is_some() {
+        progress.update(0, total, 0);
+    }
     let mut results: Vec<Option<PackedChunk>> = (0..chunks.len()).map(|_| None).collect();
     let jobs = chunks.iter().filter(|c| !c.oversized).count();
     let mut workers = 0;
@@ -419,7 +424,14 @@ pub(super) fn pack_selected(
         workers,
         coordinator_retries: 0,
     };
+    let mut done = 0;
+    let mut rows = 0;
     for (index, (chunk, mut result)) in chunks.iter().zip(results).enumerate() {
+        if candidates.is_some() && index != 0 {
+            progress.update(done, total, rows);
+        }
+        done += chunk.units.len();
+        rows += chunk.units.iter().map(|&i| units[i].work.rows).sum::<u64>();
         let staging = candidates.map(|candidates| candidates.chunk(index));
         if let Some(packed) = &result {
             if let Err(error) = verify_worker_imports(packed, units, &before) {
@@ -488,6 +500,9 @@ pub(super) fn pack_selected(
                 "duplicate checked packing group"
             );
         }
+    }
+    if candidates.is_some() && total != 0 {
+        progress.update(done, total, rows);
     }
     Ok(out)
 }

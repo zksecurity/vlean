@@ -1006,6 +1006,8 @@ pub struct PlanTimings {
     /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
     #[serde(default)]
+    pub output_write: Duration,
+    #[serde(default)]
     pub certificates: Option<pipeline::CertificateTimings>,
 }
 
@@ -1025,6 +1027,7 @@ impl PlanTimings {
                     "packing": self.packing.as_secs_f64(),
                     "oversized_cuts": self.oversized_cuts.as_secs_f64(),
                     "assembly": self.assembly.as_secs_f64(),
+                    "output_write": self.output_write.as_secs_f64(),
                 },
                 "ordinary_certificates": self.certificates.as_ref().map(|certificates| serde_json::json!({
                     "kept": certificates.kept,
@@ -1235,7 +1238,7 @@ pub(crate) unsafe fn plan_selected_locked(
         Ok(certificates) => timings.certificates = Some(certificates),
         Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
     }
-    timings.assembly += start.elapsed();
+    timings.output_write = start.elapsed();
     Ok((plan, timings))
 }
 
@@ -1615,10 +1618,15 @@ fn select(
     } else {
         None
     };
+    let mut singleton_rows = 0u64;
+    let mut progress = crate::timing::Progress::new("selection");
     let mut select_units = || -> Result<()> {
         // Select on the original export prefix. Its dependencies are earlier Lean
         // declarations; single-unit replay exposes the additional kernel imports.
         for i in 0..units.len() {
+            if candidates.is_some() {
+                progress.update(i, units.len(), singleton_rows);
+            }
             if let Some(workers) = &mut workers {
                 let speculate = selection.first.is_none_or(|first| selected.len() < first);
                 measure_elapsed(&mut singleton_recording, |_| {
@@ -1770,8 +1778,12 @@ fn select(
             } else {
                 inventory.covered.push(u.entries[0].name.clone());
                 selected.push(i);
+                singleton_rows += u.work.rows;
                 available.extend(&u.cores);
             }
+        }
+        if candidates.is_some() {
+            progress.update(units.len(), units.len(), singleton_rows);
         }
         Ok(())
     };
@@ -1974,6 +1986,7 @@ fn select(
             oversized_cuts,
             cut_queue,
             assembly: assembly_start.elapsed(),
+            output_write: Duration::ZERO,
             certificates: Default::default(),
         };
         Ok((plan, timings, singleton_jobs))

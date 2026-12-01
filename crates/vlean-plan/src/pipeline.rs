@@ -1,6 +1,7 @@
 //! Bounded proof workers. Only a job that passes native validation reaches its artifact path.
 use crate::{
     select::{core, Source},
+    timing::{Job, RunTimings},
     tree::{digest, Arena},
     Batch, Plan, Token,
 };
@@ -202,9 +203,9 @@ fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
     );
     Ok(())
 }
-fn checked_certificate(plan: &Plan, i: usize, path: &Path) -> Result<Certificate> {
-    let cert = read_cert(path)?;
-    check_cert(plan, i, &cert)?;
+fn measured_certificate(plan: &Plan, i: usize, path: &Path, timings: &Job) -> Result<Certificate> {
+    let cert = timings.measure("input_read", || read_cert(path))?;
+    timings.measure("native_check", || check_cert(plan, i, &cert))?;
     Ok(cert)
 }
 
@@ -224,20 +225,25 @@ fn ensure_proof(
     dest: &Path,
     vk: &Vk,
     check: impl Fn(&Proof<SC>) -> Result<()>,
+    timings: &Job,
     make: impl FnOnce() -> Result<Proof<SC>>,
 ) -> Result<bool> {
     if dest.exists() {
-        let old = proof(vk, dest).and_then(|p| check(&p));
+        let old = timings
+            .measure("input_read", || proof(vk, dest))
+            .and_then(|p| timings.measure("self_verify", || check(&p)));
         if old.is_ok() {
             return Ok(false);
         }
         eprintln!("rebuilding {} after {}", dest.display(), old.unwrap_err());
     }
     let p = make()?;
-    check(&p)?;
-    publish(dest, |w| {
-        w.write_all(&p.encode_to_vec()?)?;
-        Ok(())
+    timings.measure("self_verify", || check(&p))?;
+    timings.measure("output_write", || {
+        publish(dest, |w| {
+            w.write_all(&p.encode_to_vec()?)?;
+            Ok(())
+        })
     })?;
     Ok(true)
 }
@@ -334,11 +340,14 @@ fn prefix(plan: &Plan, mut i: usize) -> Result<Vec<Assumption>> {
         })
         .collect()
 }
-fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> {
-    let (_, vk) = vlean_circuit::KernelCircuit::new()
-        .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-    let vk = Arc::new(vk);
-    let l = vlean_link::LinkProver::new(vk.clone())?;
+fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path, timings: &Job) -> Result<bool> {
+    let (vk, l) = timings.measure("keygen", || -> Result<_> {
+        let (_, vk) = vlean_circuit::KernelCircuit::new()
+            .keygen(&Engine::new(app_params_with_100_bits_security(24)));
+        let vk = Arc::new(vk);
+        let l = vlean_link::LinkProver::new(vk.clone())?;
+        Ok((vk, l))
+    })?;
     let l_vk = l.pk.get_vk();
     let pin = l.kernel_pin();
     let roots = [digest(b.before)?, digest(b.after)?].concat();
@@ -363,36 +372,41 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
             );
             stark(&l_vk, p)
         },
+        timings,
         || {
-            let child = proof(&vk, &path(p, run, "kernel", i)?)?;
-            let imports = b
-                .imports
-                .iter()
-                .map(|o| {
-                    Ok(vlean_link::Opening {
-                        core: digest(o.core)?,
-                        path: levels(&o.path)?,
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?;
-            l.prove(
-                &child,
-                &vlean_link::Boundary {
-                    before: digest(b.before)?,
-                    anchor: digest(b.anchor)?,
-                    anchor_path: &levels(&b.anchor_path)?,
-                    append: b.append,
-                    imports: &imports,
-                    export_payloads: &b
-                        .export_payloads
-                        .iter()
-                        .copied()
-                        .map(|[address, info, axioms]| {
-                            Ok([digest(address)?, digest(info)?, digest(axioms)?])
+            let child =
+                timings.measure("input_read", || proof(&vk, &path(p, run, "kernel", i)?))?;
+            let ctx = timings.measure("trace", || {
+                let imports = b
+                    .imports
+                    .iter()
+                    .map(|o| {
+                        Ok(vlean_link::Opening {
+                            core: digest(o.core)?,
+                            path: levels(&o.path)?,
                         })
-                        .collect::<Result<Vec<_>>>()?,
-                },
-            )
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                l.proving_ctx(
+                    &child,
+                    &vlean_link::Boundary {
+                        before: digest(b.before)?,
+                        anchor: digest(b.anchor)?,
+                        anchor_path: &levels(&b.anchor_path)?,
+                        append: b.append,
+                        imports: &imports,
+                        export_payloads: &b
+                            .export_payloads
+                            .iter()
+                            .copied()
+                            .map(|[address, info, axioms]| {
+                                Ok([digest(address)?, digest(info)?, digest(axioms)?])
+                            })
+                            .collect::<Result<Vec<_>>>()?,
+                    },
+                )
+            })?;
+            timings.measure("prove", || l.prove_ctx(ctx))
         },
     )
 }
@@ -437,19 +451,30 @@ fn kernel_traces(
     Ok(traces)
 }
 
-fn make_certificate(src: &mut Source, p: &Plan, run: &Path, i: usize, dest: &Path) -> Result<bool> {
+fn make_certificate(
+    src: &mut Source,
+    p: &Plan,
+    run: &Path,
+    i: usize,
+    dest: &Path,
+    timings: &Job,
+) -> Result<bool> {
     let batch = &p.batches[i];
-    check_source(src, p, i)?;
+    timings.measure("native_check", || check_source(src, p, i))?;
     let ordinary = !p.pieces.contains_key(&i);
-    let cached = ordinary
-        .then(|| certificates::matches_check(dest, p.budget.rows))
-        .flatten();
+    let cached = timings.measure("input_read", || {
+        ordinary
+            .then(|| certificates::matches_check(dest, p.budget.rows))
+            .flatten()
+    });
     match cached {
         Some(true) => return Ok(false),
         None => {
-            if let Ok(cert) = checked_certificate(p, i, dest) {
+            if let Ok(cert) = measured_certificate(p, i, dest, timings) {
                 if ordinary {
-                    note_certificate_check(certificates::remember(dest, &cert));
+                    timings.measure("output_write", || {
+                        note_certificate_check(certificates::remember(dest, &cert))
+                    });
                 }
                 return Ok(false);
             }
@@ -459,17 +484,24 @@ fn make_certificate(src: &mut Source, p: &Plan, run: &Path, i: usize, dest: &Pat
     let cert = if let Some(piece) = p.pieces.get(&i) {
         match &piece.certificate {
             Some(c) => c.clone(),
-            None => read_cert(&run.join("pieces").join(format!("{i}.bin")))?,
+            None => timings.measure("input_read", || {
+                read_cert(&run.join("pieces").join(format!("{i}.bin")))
+            })?,
         }
     } else {
-        src.emit(&batch.indices, p.budget.recording_limit())?
+        timings.measure("native_check", || {
+            src.emit(&batch.indices, p.budget.recording_limit())
+        })?
     };
-    check_cert(p, i, &cert)?;
-    if ordinary {
-        certificates::write(dest, &cert)?;
-    } else {
-        publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
-    }
+    timings.measure("native_check", || check_cert(p, i, &cert))?;
+    timings.measure("output_write", || {
+        if ordinary {
+            certificates::write(dest, &cert)?;
+        } else {
+            publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+        }
+        Ok::<_, eyre::Report>(())
+    })?;
     Ok(true)
 }
 
@@ -480,22 +512,22 @@ fn uses_plan_memory(stage: &str) -> bool {
     )
 }
 
-fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
+fn worker(input: &Path, run: &Path, stage: &str, i: usize, timings: &Job) -> Result<bool> {
     if stage == "aggregate" {
-        return crate::publication::aggregate_worker(run);
+        return crate::publication::aggregate_worker(run, timings);
     }
-    let plan = load(run)?;
+    let plan = timings.measure("descriptor_read", || load(run))?;
     let p = &plan;
     if stage == "piece-certificates" {
         // The importer metadata and the plan are identical across spooled
         // pieces. Validate every occurrence sequence and statement in one
         // bounded process, dropping each witness before reading the next.
-        let mut src = Source::new(input)?;
-        src.use_initial(&p.manifest)?;
+        let mut src = timings.measure("input_read", || Source::new(input))?;
+        timings.measure("native_check", || src.use_initial(&p.manifest))?;
         for (&j, piece) in &p.pieces {
             if piece.certificate.is_none() {
-                check_source(&src, p, j)?;
-                check_cert(p, j, &read_cert(&path(p, run, "certificate", j)?)?)
+                timings.measure("native_check", || check_source(&src, p, j))?;
+                measured_certificate(p, j, &path(p, run, "certificate", j)?, timings)
                     .wrap_err_with(|| format!("checking spooled certificate {j}"))?;
             }
         }
@@ -504,16 +536,16 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let dest = path(p, run, stage, i)?;
     match stage {
         "certificate" => {
-            let mut src = Source::new(input)?;
-            src.use_initial(&p.manifest)?;
-            make_certificate(&mut src, p, run, i, &dest)
+            let mut src = timings.measure("input_read", || Source::new(input))?;
+            timings.measure("native_check", || src.use_initial(&p.manifest))?;
+            make_certificate(&mut src, p, run, i, &dest, timings)
         }
         "kernel" => {
             let certificate_path = path(p, run, "certificate", i)?;
             let ordinary = !p.pieces.contains_key(&i);
             let k = vlean_circuit::KernelCircuit::new();
             let e = Engine::new(app_params_with_100_bits_security(24));
-            let (pk, vk) = k.keygen(&e);
+            let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
             let (a, b) = boundaries(p, i)?;
             ensure_proof(
                 &dest,
@@ -530,9 +562,10 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     );
                     stark(&vk, x).wrap_err(KernelFailure(i))
                 },
+                timings,
                 || {
-                    let cert =
-                        checked_certificate(&plan, i, &certificate_path).inspect_err(|_| {
+                    let cert = measured_certificate(&plan, i, &certificate_path, timings)
+                        .inspect_err(|_| {
                             if ordinary {
                                 // Removing a rejected file requests a separate recording scope.
                                 let _ = fs::remove_file(&certificate_path);
@@ -544,19 +577,22 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
-                    let ts = kernel_traces(&k, &vk, cert, budget, i)?;
-                    vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts)
-                        .wrap_err(KernelFailure(i))
+                    let ts =
+                        timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, i))?;
+                    timings.measure("prove", || {
+                        vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts)
+                            .wrap_err(KernelFailure(i))
+                    })
                 },
             )
         }
-        "link" => link(p, run, i, &p.batches[i], &dest),
+        "link" => link(p, run, i, &p.batches[i], &dest, timings),
         "join" | "final" => {
-            let (first, recursive) = vlean_join::generate_keys()?;
+            let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
             let n = &p.nodes[i];
             let key = if n.layer == 1 { &first } else { &recursive };
             let vk = key.proving_key().get_vk();
-            let accepted = prefix(p, i)?;
+            let accepted = timings.measure("native_check", || prefix(p, i))?;
             let check = |x: &Proof<SC>| {
                 vlean_join::verify_root(
                     &first,
@@ -567,25 +603,27 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                 )?;
                 Ok(())
             };
-            ensure_proof(&dest, &vk, check, || {
+            ensure_proof(&dest, &vk, check, timings, || {
                 if stage == "final" {
-                    return proof(&vk, &path(p, run, "join", i)?);
+                    return timings.measure("input_read", || proof(&vk, &path(p, run, "join", i)?));
                 }
-                let children = n
-                    .children
-                    .iter()
-                    .map(|&j| {
-                        let node = &p.nodes[j];
-                        let stage = if node.layer == 0 { "link" } else { "join" };
-                        let k = match node.layer {
-                            0 => first.child_vk(0)?,
-                            1 => recursive.child_vk(1)?,
-                            _ => recursive.child_vk(2)?,
-                        };
-                        proof(k, &path(p, run, stage, node.batch.unwrap_or(j))?)
-                    })
-                    .collect::<Result<Vec<_>>>()?;
+                let children = timings.measure("input_read", || {
+                    n.children
+                        .iter()
+                        .map(|&j| {
+                            let node = &p.nodes[j];
+                            let stage = if node.layer == 0 { "link" } else { "join" };
+                            let k = match node.layer {
+                                0 => first.child_vk(0)?,
+                                1 => recursive.child_vk(1)?,
+                                _ => recursive.child_vk(2)?,
+                            };
+                            proof(k, &path(p, run, stage, node.batch.unwrap_or(j))?)
+                        })
+                        .collect::<Result<Vec<_>>>()
+                })?;
                 if let Some(prune) = p.prunes.get(&i) {
+                    let ctx = timings.measure("trace", || -> Result<_> {
                     use crate::pieces::Item;
                     let opened = prune
                         .items
@@ -609,7 +647,6 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                             }
                         })
                         .collect::<Vec<_>>();
-                    use openvm_stark_backend::prover::DeviceDataTransporter;
                     let ctx = key.proving_ctx(&children, Mode::Rearrange(&items))?;
                     let pk = key.proving_key();
                     let cells = ctx
@@ -636,12 +673,15 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                         "path_rows":prune.path_rows,"item_and_path_cells":actual_optional,"padded_main_cells":cells,
                         "before":p.nodes[n.children[0]].after,"after":n.after})
                     );
-                    let engine = Engine::new(pk.params.clone());
-                    engine
-                        .prove(&engine.device().transport_pk_to_device(pk), ctx)
-                        .map_err(|e| eyre!("Rearrange proof: {e:?}"))
+                    Ok(ctx)
+                    })?;
+                    timings
+                        .measure("prove", || key.prove_ctx(ctx))
+                        .wrap_err("Rearrange proof")
                 } else {
-                    key.prove(&children, Mode::Replace(&[]))
+                    let ctx = timings
+                        .measure("trace", || key.proving_ctx(&children, Mode::Replace(&[])))?;
+                    timings.measure("prove", || key.prove_ctx(ctx))
                 }
             })
         }
@@ -1004,12 +1044,14 @@ impl<'a> Scopes<'a> {
         Ok(())
     }
 
-    pub(crate) fn execute(&self) -> Result<()> {
+    pub(crate) fn execute(&self, timings: &mut RunTimings) -> Result<()> {
+        let start = Instant::now();
         let plan = load(self.run)?;
         validate_plan(&plan)?;
         if let Err(error) = prune_certificates(&plan, self.run) {
             eprintln!("cannot prune unreferenced certificates: {error:#}");
         }
+        timings.add("execution_setup", start);
         let machine = self.slice.as_ref().map(|(_, mib)| *mib);
         let scope_mib = |kind: &str| {
             if uses_plan_memory(kind) {
@@ -1038,6 +1080,7 @@ impl<'a> Scopes<'a> {
             )
         };
         let job = |kind: &str, i| launch(kind, i, None);
+        let start = Instant::now();
         let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
         if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
             job("piece-certificates", first)?;
@@ -1049,9 +1092,11 @@ impl<'a> Scopes<'a> {
                 job("certificate", i)?;
             }
         }
+        timings.add("certificate", start);
         let batches: Vec<_> = (0..plan.batches.len()).collect();
         for stage in ["kernel", "link"] {
-            paired_jobs(&batches, pair_threads(stage), |i, threads| {
+            let start = Instant::now();
+            let result = paired_jobs(&batches, pair_threads(stage), |i, threads| {
                 let result = launch(stage, i, threads);
                 if stage == "kernel"
                     && result.is_err()
@@ -1064,8 +1109,11 @@ impl<'a> Scopes<'a> {
                 } else {
                     result
                 }
-            })?;
+            });
+            timings.add(stage, start);
+            result?;
         }
+        let start = Instant::now();
         let first: Vec<_> = (0..plan.nodes.len())
             .filter(|&i| ready_first_layer(&plan, i))
             .collect();
@@ -1079,7 +1127,11 @@ impl<'a> Scopes<'a> {
                 job("join", i)?;
             }
         }
-        job("final", plan.nodes.len() - 1)
+        timings.add("join", start);
+        let start = Instant::now();
+        let result = job("final", plan.nodes.len() - 1);
+        timings.add("final", start);
+        result
     }
 }
 pub(crate) fn scope_directory() -> Result<PathBuf> {
@@ -1101,45 +1153,41 @@ pub(crate) fn check_scope(dir: &Path, mib: u64) -> Result<()> {
     Ok(())
 }
 pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {
+    let timings = Job::start();
     let dir = scope_directory()?;
-    let budget = if uses_plan_memory(stage) {
-        load(run)?.budget.memory_mib
-    } else {
-        10240
-    };
-    check_scope(&dir, budget)?;
-    let mut start = Instant::now();
-    let mut report = |stage: &str, i: usize, created: bool| -> Result<()> {
-        let peak = fs::read_to_string(dir.join("memory.peak"))?
-            .trim()
-            .parse::<u64>()?;
-        println!(
-            "{}",
-            serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})
-        );
-        start = Instant::now();
-        Ok(())
-    };
-    if stage == "certificates" {
-        let plan = load(run)?;
-        ensure!(
-            plan.pieces.is_empty(),
-            "expected ordinary certificate batches"
-        );
-        let mut source = Source::new(input)?;
-        source.use_initial(&plan.manifest)?;
-        for j in 0..plan.batches.len() {
-            let dest = path(&plan, run, "certificate", j)?;
-            let created =
-                make_certificate(&mut source, &plan, run, j, &dest).wrap_err_with(|| {
-                    format!("certificate batch {j}, units {:?}", plan.batches[j].units)
-                })?;
-            report("certificate", j, created)?;
+    let result = (|| {
+        let budget = if uses_plan_memory(stage) {
+            timings
+                .measure("descriptor_read", || load(run))?
+                .budget
+                .memory_mib
+        } else {
+            10240
+        };
+        check_scope(&dir, budget)?;
+        if stage == "certificates" {
+            let plan = timings.measure("descriptor_read", || load(run))?;
+            ensure!(
+                plan.pieces.is_empty(),
+                "expected ordinary certificate batches"
+            );
+            let mut source = timings.measure("input_read", || Source::new(input))?;
+            timings.measure("native_check", || source.use_initial(&plan.manifest))?;
+            let mut created = false;
+            for j in 0..plan.batches.len() {
+                let dest = path(&plan, run, "certificate", j)?;
+                created |= make_certificate(&mut source, &plan, run, j, &dest, &timings)
+                    .wrap_err_with(|| {
+                        format!("certificate batch {j}, units {:?}", plan.batches[j].units)
+                    })?;
+            }
+            Ok(created)
+        } else {
+            worker(input, run, stage, i, &timings)
         }
-    } else {
-        report(stage, i, worker(input, run, stage, i)?)?;
-    }
-    Ok(())
+    })();
+    timings.report(stage, i, result.as_ref().ok().copied(), &dir);
+    result.map(|_| ())
 }
 
 fn scope_oom_policy_available() -> bool {
