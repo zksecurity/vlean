@@ -119,11 +119,18 @@ fn sample_certificate_files(dest: &Path) -> Result<()> {
 }
 
 fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result<T> {
-    fs::create_dir_all(dest.parent().unwrap())
-        .wrap_err_with(|| format!("create parent of {dest:?}"))?;
+    publish_file_to(dest, |file| Ok((dest.to_path_buf(), write(file)?)))
+}
+
+fn publish_file_to<T>(
+    hint: &Path,
+    write: impl FnOnce(File) -> Result<(PathBuf, T)>,
+) -> Result<T> {
+    fs::create_dir_all(hint.parent().unwrap())
+        .wrap_err_with(|| format!("create parent of {hint:?}"))?;
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let (tmp, file) = loop {
-        let tmp = dest.with_extension(format!(
+        let tmp = hint.with_extension(format!(
             "partial-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
@@ -131,14 +138,14 @@ fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result
         match File::create_new(&tmp) {
             Ok(file) => break (tmp, file),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error).wrap_err_with(|| format!("stage {dest:?}")),
+            Err(error) => return Err(error).wrap_err_with(|| format!("stage {hint:?}")),
         }
     };
     let result = (|| {
-        let result = write(file).wrap_err_with(|| format!("write {dest:?}"))?;
+        let (dest, result) = write(file).wrap_err_with(|| format!("write {hint:?}"))?;
         #[cfg(test)]
-        sample_certificate_files(dest)?;
-        fs::rename(&tmp, dest).wrap_err_with(|| format!("publish {dest:?}"))?;
+        sample_certificate_files(&dest)?;
+        fs::rename(&tmp, &dest).wrap_err_with(|| format!("publish {dest:?}"))?;
         Ok(result)
     })();
     if result.is_err() {

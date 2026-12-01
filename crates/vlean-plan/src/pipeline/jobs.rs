@@ -1,4 +1,4 @@
-use super::{boundaries, certificate_path, certificates, publish, publish_file};
+use super::{boundaries, certificate_path, certificates, publish, publish_file_to};
 use crate::{pieces, tree::Arena, Budget, Plan, Words};
 use bincode::Options;
 use eyre::{ensure, OptionExt, Result, WrapErr};
@@ -135,15 +135,14 @@ impl Write for HashWriter {
 
 fn save(run: &Path, write: impl FnOnce(&mut BufWriter<HashWriter>) -> Result<()>) -> Result<Id> {
     let path = run.join("jobs/staged");
-    let id = publish_file(&path, |file| {
+    publish_file_to(&path, |file| {
         let mut w = BufWriter::new(HashWriter(file, Sha256::new()));
         write(&mut w)?;
         w.flush()?;
         w.get_ref().0.sync_all()?;
-        Ok(Id(format!("{:x}", w.get_ref().1.clone().finalize())))
-    })?;
-    fs::rename(path, id.path(run)?)?;
-    Ok(id)
+        let id = Id(format!("{:x}", w.get_ref().1.clone().finalize()));
+        Ok((id.path(run)?, id))
+    })
 }
 
 fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
