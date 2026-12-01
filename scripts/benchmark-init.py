@@ -215,11 +215,15 @@ def main():
                 ], stdout=out, stderr=err, env=env, check=True)
             report = json.loads((run / "stdout.json").read_text())["timing"]
             reports.append(report)
+            claim = run / "proof.vclaim"
+            subprocess.run([binary, "open", publication, "Subtype", "-o", claim],
+                           stdout=subprocess.DEVNULL, env=env, check=True)
             with (run / "verify.json").open("w") as out:
                 subprocess.run([
-                    binary, "verify", publication, "--address", address,
+                    binary, "verify", claim, "--address", address,
+                    "--strict-publication", publication, "--export", export,
                     "--allow-any-axioms", "--json",
-                ], stdout=out, check=True)
+                ], stdout=out, env=env, check=True)
             print(f"Verified after {report['seconds']:.2f} s", flush=True)
     summarize(results)
 
