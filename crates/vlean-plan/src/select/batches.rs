@@ -37,6 +37,7 @@ pub struct PlanTimings {
     out_of_order: usize,
     cache_hits: usize,
     attempts: usize,
+    rerecordings: usize,
     accepted: usize,
     worker: RecordingTimings,
     pub certificates: Option<pipeline::CertificateTimings>,
@@ -61,6 +62,7 @@ struct RecordingTimings {
     write_cpu: WorkerUsage,
     cut: Duration,
     cut_cpu: WorkerUsage,
+    recorded_rows: u64,
     peak_rss_mib: u64,
 }
 
@@ -76,6 +78,7 @@ impl RecordingTimings {
         self.write_cpu.add(other.write_cpu);
         self.cut += other.cut;
         self.cut_cpu.add(other.cut_cpu);
+        self.recorded_rows += other.recorded_rows;
         self.peak_rss_mib = self.peak_rss_mib.max(other.peak_rss_mib);
     }
 }
@@ -304,6 +307,7 @@ fn record(
                 return Ok(Outcome::Refused(src.classify_emission(indices[0], error)?));
             }
         };
+        timings.recorded_rows += cert.rules.len() as u64;
         let checked = measure(&mut timings.replay, &mut timings.replay_cpu, || {
             vlean_refcheck::check(&cert)
         });
@@ -852,6 +856,7 @@ impl<'a> Consumer<'a> {
                         timings.cache_hits += 1;
                     } else {
                         timings.attempts += 1;
+                        timings.rerecordings += usize::from(job.is_some());
                     }
                 }
                 timings.worker.add(std::mem::take(&mut reply.timings));
@@ -887,6 +892,7 @@ impl<'a> Consumer<'a> {
                     timings.cache_hits += 1;
                 } else {
                     timings.attempts += 1;
+                    timings.rerecordings += 1;
                 }
                 timings.worker.add(reply.timings);
                 reply.outcome
