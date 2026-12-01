@@ -148,6 +148,10 @@ def check_host(load_limit):
         if attempt == 10:
             raise SystemExit(f"One-minute load {load:.2f} exceeds {load_limit:.2f}")
         time.sleep(30)
+    check_disk()
+
+
+def check_disk():
     subprocess.run(["df", "-h", "/"], check=True)
     if shutil.disk_usage("/").free < 9 * GIB:
         raise SystemExit("Need 9 GiB free before starting a fresh run")
@@ -171,7 +175,7 @@ def summarize(results):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/vlean")
+    parser.add_argument("--binary", type=Path, help="copy an existing binary instead of building")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--workload", choices=("prefix", "heavy", "both"), default="both")
     parser.add_argument("--load-limit", type=float, default=2.0)
@@ -188,9 +192,24 @@ def main():
     if args.prepare_only:
         return
 
+    source_binary = args.binary
+    if source_binary is None:
+        check_disk()
+        build_env = {
+            **os.environ,
+            "CARGO_TARGET_DIR": str(ROOT / "target"),
+            "CARGO_INCREMENTAL": "0",
+            "CARGO_PROFILE_RELEASE_DEBUG": "0",
+            "CARGO_PROFILE_DEV_DEBUG": "0",
+            "CARGO_PROFILE_TEST_DEBUG": "0",
+        }
+        subprocess.run(["cargo", "build", "--release", "--locked", "--bin", "vlean"],
+                       cwd=ROOT, env=build_env, check=True)
+        source_binary = ROOT / "target/release/vlean"
     binary = directory / "vlean"
-    shutil.copy2(args.binary, binary)
-    print(f"Binary SHA-256 {hashlib.file_digest(binary.open('rb'), 'sha256').hexdigest()}", flush=True)
+    shutil.copy2(source_binary, binary)
+    with binary.open("rb") as file:
+        print(f"Binary SHA-256 {hashlib.file_digest(file, 'sha256').hexdigest()}", flush=True)
     env = {**os.environ, "RAYON_NUM_THREADS": "16"}
     # Jobs create separate swap-free scopes. No worker slice means sequential proof jobs.
     env.pop("VLEAN_WORKER_SLICE", None)
