@@ -2591,7 +2591,10 @@ serial retries and coordinator packing retries. It reports singleton certificate
 recording times and the count, bytes and write time of retained ordinary
 certificates. Cut timings identify export indices and whether the final reply
 was used. Chunk batch counts precede ordered replay. Cut wall time measures
-coordinator work and waits.
+coordinator work and waits. The `plan_progress` event reports units and rows
+completed, or measured within a packing chunk. Each scoped job reports phase
+wall times, process CPU and faults, and process RSS and cgroup memory peaks.
+Proof job phases also report the CPU consumed during the phase.
 
 #### Command line
 
@@ -2758,7 +2761,7 @@ with the proof from E of the initial layer.
 Both commands report before/after roots, covered, skipped and excluded units, and the ordered physical batches
 with their members, rule rows and estimated MiB. In JSON use `{before,after,covered,skipped,excluded,batches}`,
 where a block’s unit name is its first inductive type’s name in export order. Covered and skipped are arrays of unit names, excluded entries are `{unit,members,reason}` and batches are
-`{members,rows,memory_mib}`. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
+`{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with total and per-stage wall seconds, selected units, physical batches, singleton and packed rule rows, and singleton rows per second. A split unit contributes its original recording's rows once to the singleton count. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
 zero-batch refusal `prove` prints this report and exits 1.
 
 #### Layers and openings
