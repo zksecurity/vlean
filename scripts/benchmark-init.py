@@ -29,6 +29,7 @@ def prepare(source, directory):
     """Keep the original intern table indices and declaration order."""
     positions = []
     units = []
+    quotients = []
     providers = {}
     names = {0: ""}
     # Two child fields cover most expressions. letE has a third child.
@@ -76,6 +77,8 @@ def prepare(source, directory):
                 roots = []
                 mentions = []
                 index = len(units)
+                if kind == "quot":
+                    quotients.append(index)
                 for member in members:
                     providers[member["name"]] = index
                     roots.append(member["type"])
@@ -92,10 +95,11 @@ def prepare(source, directory):
         if len(units) <= max(HEAVY):
             raise SystemExit("Init export ends before the heavy bucket")
 
-    # The bootstrap includes declarations used implicitly by kernel literals and quotients.
+    # Keep the literal bootstrap and all four quotient entries. Lean needs the
+    # whole quotient family even when no selected term explicitly names Quot.ind.
     selected = set()
     seen = bytearray(len(references))
-    pending = [*range(100), *HEAVY]
+    pending = [*range(100), *quotients, *HEAVY]
     while pending:
         unit = pending.pop()
         if unit in selected:
@@ -213,7 +217,10 @@ def main():
                     "--rows", "750000", "--memory-mib", "24576", "--work-dir", run / "work",
                     "-o", publication, "--json",
                 ], stdout=out, stderr=err, env=env, check=True)
-            report = json.loads((run / "stdout.json").read_text())["timing"]
+            result = json.loads((run / "stdout.json").read_text())
+            if label == "heavy" and (missing := set(HEAVY.values()) - set(result["covered"])):
+                raise SystemExit(f"Heavy proof omitted target units: {sorted(missing)}")
+            report = result["timing"]
             reports.append(report)
             claim = run / "proof.vclaim"
             subprocess.run([binary, "open", publication, "Subtype", "-o", claim],
