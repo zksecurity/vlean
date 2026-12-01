@@ -2,7 +2,7 @@
 use crate::{
     select::{core, Source},
     timing::{Job, RunTimings},
-    tree::{digest, Arena},
+    tree::digest,
     ImportPath, Plan, Step,
 };
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
@@ -27,11 +27,13 @@ use vlean_spike::{Engine, F, SC};
 
 mod certificates;
 mod jobs;
+mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
+pub use stored::{read_plan, StoredPlan};
 
-pub(crate) fn load(run: &Path) -> Result<Plan> {
+pub(crate) fn load(run: &Path) -> Result<StoredPlan> {
     let path = run.join("plan.json");
     serde_json::from_reader(BufReader::new(vlean_verify::wire::open_input(&path)?))
         .wrap_err_with(|| format!("read {path:?}"))
@@ -67,30 +69,10 @@ pub(crate) fn certificate_key(
     Ok(certificates::key(&imports, &exports))
 }
 
-fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
-    Ok(match stage {
-        "certificate"
-            if p.pieces
-                .get(&i)
-                .is_some_and(|piece| piece.certificate.is_none()) =>
-        {
-            run.join("pieces").join(format!("{i}.bin"))
-        }
-        "certificate" | "kernel" => {
-            let (a, b) = boundaries(p, i)?;
-            let key = certificates::key(&a, &b);
-            if stage == "kernel" {
-                run.join("kernel").join(format!("{key}.proof"))
-            } else {
-                run.join("certificates").join(format!("{key}.bin"))
-            }
-        }
-        "link" => run.join("links").join(format!("{i}.proof")),
-        "join" => run.join("joins").join(format!("{i}.proof")),
-        "final" => run.join("final.proof"),
-        _ => eyre::bail!("unknown stage {stage}"),
-    })
+fn certificate_path(run: &Path, key: &str) -> PathBuf {
+    run.join("certificates").join(format!("{key}.bin"))
 }
+
 pub(crate) fn publish(
     dest: &Path,
     f: impl FnOnce(&mut BufWriter<File>) -> Result<()>,
@@ -262,7 +244,7 @@ pub(crate) fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
 }
 fn link(run: &Path, job: &BatchJob, timings: &Job) -> Result<bool> {
     let b: LinkData<Vec<ImportPath>, Vec<Step>> =
-        timings.measure("descriptor_read", || job.link.read(run))?;
+        timings.measure("descriptor_read", || job.link.openings(run))?;
     let dest = run.join("links").join(format!("{}.proof", job.index));
     let (vk, l) = timings.measure("keygen", || -> Result<_> {
         let (_, vk) = vlean_circuit::KernelCircuit::new()
@@ -361,7 +343,7 @@ fn kernel_traces(
 
 impl BatchJob {
     fn certificate_path(&self, run: &Path) -> PathBuf {
-        run.join("certificates").join(format!("{}.bin", self.key))
+        certificate_path(run, &self.key)
     }
     fn kernel_path(&self, run: &Path) -> PathBuf {
         run.join("kernel").join(format!("{}.proof", self.key))
@@ -371,7 +353,6 @@ impl BatchJob {
 fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job) -> Result<bool> {
     let dest = job.certificate_path(run);
     timings.measure("native_check", || {
-        src.set_initial(job.passed.iter().copied());
         src.check_exports(&job.indices, job.source_exports.iter().copied())
     })?;
     let ordinary = job.piece.is_none();
@@ -561,9 +542,17 @@ fn worker(
     };
     if stage == "certificates" || stage == "certificate" {
         let mut source = timings.measure("input_read", || Source::new(input))?;
+        ensure!(!ids.is_empty(), "missing certificate job descriptor");
         let mut created = false;
+        let mut initial = None;
         for id in ids {
             let job = load_batch(id)?;
+            if initial.as_ref() != Some(&job.initial) {
+                let cores: Vec<crate::Words> =
+                    timings.measure("descriptor_read", || job.initial.read(run))?;
+                source.set_initial(cores);
+                initial = Some(job.initial.clone());
+            }
             ensure!(
                 stage == "certificates" || job.index == i,
                 "certificate job index"
@@ -612,13 +601,15 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
     })?;
     Ok(lock)
 }
-pub(crate) fn check_job_files(run: &Path) -> Result<()> {
-    jobs::Index::read(run)?.check(run)
+impl StoredPlan {
+    pub(crate) fn check_job_files(&self, run: &Path) -> Result<()> {
+        self.jobs.check(run)
+    }
 }
 
 pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
     let _lock = lock_run(run)?;
-    save_locked(run, plan)
+    save_locked(run, plan).map(|_| ())
 }
 pub(crate) fn storage_exhausted(error: &eyre::Report) -> bool {
     use std::io::{Error, ErrorKind};
@@ -635,21 +626,23 @@ pub(crate) fn storage_exhausted(error: &eyre::Report) -> bool {
     })
 }
 
-pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<()> {
-    let index = jobs::save_all(run, plan)?;
-    jobs::write_index(run, &index)?;
+pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<StoredPlan> {
+    let (index, keys) = jobs::save_all(run, plan)?;
+    let stored = StoredPlan::from_plan(plan, index, keys);
+    File::open(run)?.sync_all()?;
     publish(&run.join("plan.json"), |w| {
-        Ok(serde_json::to_writer(w, plan)?)
+        Ok(serde_json::to_writer(w, &stored)?)
     })?;
     publish(&run.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
     })?;
     File::open(run)?.sync_all()?;
-    if let Err(error) = index.prune(run) {
+    if let Err(error) = stored.jobs.prune(run) {
         eprintln!("cannot prune obsolete job files: {error:#}");
     }
-    Ok(())
+    Ok(stored)
 }
+#[cfg(test)]
 fn validate_plan(plan: &Plan) -> Result<()> {
     plan.budget.validate()?;
     ensure!(
@@ -670,7 +663,7 @@ fn validate_plan(plan: &Plan) -> Result<()> {
         plan.logical_index(plan.batches.len()) == plan.manifest.batches.len(),
         "manifest batch count"
     );
-    Arena::default().read(&plan.manifest)?;
+    crate::tree::Arena::default().read(&plan.manifest)?;
     for b in &plan.batches {
         b.check_paths()?;
     }
@@ -728,7 +721,7 @@ fn worker_slice() -> Result<Option<(String, u64)>> {
 }
 
 /// First-layer joins with only link children can all start after the link barrier.
-fn ready_first_layer(plan: &Plan, index: usize) -> bool {
+fn ready_first_layer(plan: &StoredPlan, index: usize) -> bool {
     let node = &plan.nodes[index];
     node.layer == 1
         && node
@@ -978,21 +971,21 @@ impl<'a> Scopes<'a> {
         Ok(())
     }
 
-    pub(crate) fn retry_kernel(&self, i: usize, mib: u64, estimate: u64) -> Result<()> {
-        let jobs = jobs::Index::read(self.run)?;
-        self.launch_jobs("kernel", i, mib, Some(estimate), None, &jobs.batches[i..=i])
+    pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {
+        self.launch_jobs(
+            "kernel",
+            i,
+            plan.budget.memory_mib,
+            Some(plan.batches[i].estimate_mib),
+            None,
+            plan.batch_job(i),
+        )
     }
 
-    pub(crate) fn execute(&self, timings: &mut RunTimings) -> Result<()> {
+    pub(crate) fn execute(&self, plan: &StoredPlan, timings: &mut RunTimings) -> Result<()> {
         let start = Instant::now();
-        let plan = load(self.run)?;
-        let descriptors = jobs::Index::read(self.run)?;
-        ensure!(
-            descriptors.batches.len() == plan.batches.len(),
-            "batch job count"
-        );
-        validate_plan(&plan)?;
-        if let Err(error) = prune_certificates(&plan, self.run) {
+        plan.validate()?;
+        if let Err(error) = prune_certificates(plan, self.run) {
             eprintln!("cannot prune unreferenced certificates: {error:#}");
         }
         timings.add("execution_setup", start);
@@ -1016,9 +1009,9 @@ impl<'a> Scopes<'a> {
         };
         let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
             let ids = match kind {
-                "certificates" => descriptors.batches.as_slice(),
-                "join" | "final" => std::slice::from_ref(&descriptors.joins[&i]),
-                _ => &descriptors.batches[i..=i],
+                "certificates" => plan.jobs.batches.as_slice(),
+                "join" | "final" => std::slice::from_ref(&plan.jobs.joins[&i]),
+                _ => plan.batch_job(i),
             };
             self.launch_jobs(
                 kind,
@@ -1031,7 +1024,7 @@ impl<'a> Scopes<'a> {
         };
         let job = |kind: &str, i| launch(kind, i, None);
         let start = Instant::now();
-        if plan.pieces.is_empty() {
+        if plan.batches.iter().all(|b| b.piece.is_none()) {
             ordinary_certificates(plan.batches.len(), job)?;
         } else {
             for i in 0..plan.batches.len() {
@@ -1046,8 +1039,8 @@ impl<'a> Scopes<'a> {
                 let result = launch(stage, i, threads);
                 if stage == "kernel"
                     && result.is_err()
-                    && !plan.pieces.contains_key(&i)
-                    && !path(&plan, self.run, "certificate", i)?.exists()
+                    && plan.batches[i].piece.is_none()
+                    && !certificate_path(self.run, &plan.batches[i].key).exists()
                 {
                     eprintln!("re-recording rejected certificate for batch {i}");
                     launch("certificate", i, threads)?;
@@ -1061,7 +1054,7 @@ impl<'a> Scopes<'a> {
         }
         let start = Instant::now();
         let first: Vec<_> = (0..plan.nodes.len())
-            .filter(|&i| ready_first_layer(&plan, i))
+            .filter(|&i| ready_first_layer(plan, i))
             .collect();
         if let Some(threads) = pair_threads("join") {
             paired_jobs(&first, Some(threads), |i, threads| {
@@ -1069,7 +1062,7 @@ impl<'a> Scopes<'a> {
             })?;
         }
         for (i, node) in plan.nodes.iter().enumerate() {
-            if node.layer != 0 && (pair_threads("join").is_none() || !ready_first_layer(&plan, i)) {
+            if node.layer != 0 && (pair_threads("join").is_none() || !ready_first_layer(plan, i)) {
                 job("join", i)?;
             }
         }
@@ -1296,7 +1289,12 @@ mod cut_plan {
             .join("tmp")
             .join(format!("piece-prefixes-{}", std::process::id()));
         let _lock = lock_run(&run)?;
-        let descriptors = jobs::save_all(&run, &p)?;
+        let saved = save_locked(&run, &p)?;
+        assert_eq!(
+            serde_json::to_vec(&p)?,
+            serde_json::to_vec(&read_plan(&run)?)?
+        );
+        let descriptors = saved.jobs;
         let source = Source::new(&input)?;
         for (i, n) in p.nodes.iter().enumerate() {
             if let Some(b) = n.batch {

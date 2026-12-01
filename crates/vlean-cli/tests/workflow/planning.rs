@@ -703,7 +703,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     // All three single-batch publications finish at J0. The nested joins lift
     // SECOND on the left association and FIRST on the right association.
     for name in ["base.work", "ext.work", "third.work"] {
-        let p: Plan = serde_json::from_slice(&fs::read(d.dir.join(name).join("plan.json"))?)?;
+        let p: Plan = vlean_plan::pipeline::read_plan(&d.dir.join(name))?;
         assert_eq!(p.nodes.last().unwrap().layer, 1);
     }
     assert!(run(
@@ -1171,7 +1171,7 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
                 ];
                 if let Some((legacy, legacy_stdout)) = oracle {
                     assert!(
-                        artifacts[0] == legacy,
+                        serde_json::to_vec(&vlean_plan::pipeline::read_plan(&work)?)? == legacy,
                         "{rows}/{chunk}/{workers} changed main's plan"
                     );
                     assert_eq!(Some(&artifacts[1]), manifest.as_ref());

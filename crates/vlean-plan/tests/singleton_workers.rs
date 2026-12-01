@@ -168,7 +168,7 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
                     "whole derivation of idProof exceeded the recording limit of 5 rule rows"
                 ));
             }
-            let decoded = serde_json::from_slice(&plan)?;
+            let decoded = vlean_plan::pipeline::read_plan(&run)?;
             certificates.push(certificate_bytes(&run, &decoded)?);
             outputs.push([
                 plan,
@@ -216,6 +216,8 @@ fn artifact_worker(
     stage: &str,
     index: usize,
 ) -> Result<serde_json::Value> {
+    let plan: serde_json::Value = serde_json::from_reader(fs::File::open(run.join("plan.json"))?)?;
+    let id = plan["jobs"]["batches"][index].as_str().unwrap();
     let output = planner_output(
         Command::new("systemd-run")
             .args([
@@ -231,7 +233,8 @@ fn artifact_worker(
             .arg(input)
             .arg(run)
             .arg(stage)
-            .arg(index.to_string()),
+            .arg(index.to_string())
+            .arg(id),
     )?;
     ensure!(
         output.status.success(),
@@ -271,7 +274,7 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         4,
         &["--strict", "--base", base.to_str().unwrap(), "--rows", "12"],
     )?;
-    let plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    let plan: vlean_plan::Plan = vlean_plan::pipeline::read_plan(&run)?;
     let base: vlean_plan::Manifest = serde_json::from_slice(&fs::read(base)?)?;
     assert_eq!(plan.manifest.before_root, base.after_root);
     assert!(!plan.pieces.is_empty());
@@ -414,9 +417,8 @@ fn stopped_or_killed_singleton_worker_retries_serially() -> Result<()> {
         for file in ["plan.json", "manifest.json"] {
             assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
         }
-        let read_plan = |dir: &Path| -> Result<vlean_plan::Plan> {
-            Ok(serde_json::from_slice(&fs::read(dir.join("plan.json"))?)?)
-        };
+        let read_plan =
+            |dir: &Path| -> Result<vlean_plan::Plan> { vlean_plan::pipeline::read_plan(dir) };
         assert_eq!(
             certificate_bytes(&run, &read_plan(&run)?)?,
             certificate_bytes(&serial, &read_plan(&serial)?)?
@@ -565,7 +567,7 @@ fn chunked_packing_matches_at_all_worker_counts() -> Result<()> {
             assert_eq!(singleton["coordinator_recordings"], 0);
             assert!(singleton["worker_recordings"].as_u64().unwrap() > 0);
         }
-        let persisted = certificate_bytes(&run, &serde_json::from_slice(&plan)?)?;
+        let persisted = certificate_bytes(&run, &vlean_plan::pipeline::read_plan(&run)?)?;
         let payload = (
             plan,
             fs::read(run.join("manifest.json"))?,
@@ -714,7 +716,7 @@ fn forked_certificate_writers_recover_from_io_failure_and_stop() -> Result<()> {
     let flags = ["--strict", "--rows", "65", "--chunk-rows", "45"];
     let serial = tmp.0.join("serial");
     let baseline = plan(&serial, 1, &flags)?;
-    let decoded = serde_json::from_reader(fs::File::open(serial.join("plan.json"))?)?;
+    let decoded = vlean_plan::pipeline::read_plan(&serial)?;
     let expected = certificate_bytes(&serial, &decoded)?;
 
     for fault in ["space", "stop", "singleton-stop"] {
@@ -788,7 +790,7 @@ fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Resu
     plan(&run, 1, &["--strict", "--rows", "65"])?;
     let plan_bytes = fs::read(run.join("plan.json"))?;
     let manifest_bytes = fs::read(run.join("manifest.json"))?;
-    let previous = serde_json::from_slice(&plan_bytes)?;
+    let previous = vlean_plan::pipeline::read_plan(&run)?;
     let certificates = certificate_bytes(&run, &previous)?;
     assert_ne!(plan_bytes, fs::read(reference.join("plan.json"))?);
     let publish = |fault: &str| {
@@ -900,7 +902,7 @@ fn honest_packing_workers_keep_canonical_export_order() -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(timing["packing_chunks"]["coordinator_retries"], 0);
-    let plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    let plan: vlean_plan::Plan = vlean_plan::pipeline::read_plan(&run)?;
     assert!(plan
         .batches
         .iter()
@@ -916,7 +918,7 @@ fn honest_packing_workers_keep_canonical_export_order() -> Result<()> {
         assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
     }
     let kept = certificate_bytes(&run, &plan)?;
-    let serial_plan = serde_json::from_slice(&fs::read(serial.join("plan.json"))?)?;
+    let serial_plan = vlean_plan::pipeline::read_plan(&serial)?;
     ensure!(
         kept == certificate_bytes(&serial, &serial_plan)?,
         "packing changed certificate bytes"
@@ -962,7 +964,7 @@ fn failed_packing_worker_retries_the_chunk() -> Result<()> {
             assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
         }
         let certificate_files = |dir: &Path| -> Result<Vec<Vec<u8>>> {
-            let plan = serde_json::from_reader(fs::File::open(dir.join("plan.json"))?)?;
+            let plan = vlean_plan::pipeline::read_plan(dir)?;
             certificate_bytes(dir, &plan)
         };
         assert_eq!(certificate_files(&run)?, certificate_files(&serial)?);
@@ -1258,14 +1260,14 @@ fn run_artifact_worker() -> Result<()> {
     let stage = args.next().unwrap();
     let index = args.next().unwrap();
     let index: usize = index.to_str().unwrap().parse()?;
-    let jobs: serde_json::Value = serde_json::from_reader(fs::File::open(run.join("jobs.json"))?)?;
+    let id = args.next().unwrap();
     vlean_plan::pipeline::timed_worker(
         &input,
         &run,
         stage.to_str().unwrap(),
         index,
         10240,
-        &[jobs["batches"][index].as_str().unwrap().to_owned()],
+        &[id.to_str().unwrap().to_owned()],
     )
 }
 

@@ -592,7 +592,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
             output: output.as_deref(),
             partial,
         })?;
-    let report = vlean_plan::workflow::report(&plan);
+    let report = vlean_plan::workflow::stored_report(&plan);
     if json {
         if output.is_some() {
             #[derive(serde::Serialize)]

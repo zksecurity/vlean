@@ -1,5 +1,4 @@
-use super::{note_certificate_check, path, publish, publish_file};
-use crate::Plan;
+use super::{certificate_path, note_certificate_check, publish, publish_file, StoredPlan};
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -278,24 +277,21 @@ pub struct CertificateTimings {
     pub writing: Duration,
 }
 
-fn retained_paths(plan: &Plan, run: &Path) -> Result<(HashSet<PathBuf>, HashSet<PathBuf>)> {
-    let dir = run.join("certificates");
+fn retained_paths(plan: &StoredPlan, run: &Path) -> Result<(HashSet<PathBuf>, HashSet<PathBuf>)> {
     let mut keep = HashSet::new();
     let mut ordinary = HashSet::new();
-    for i in 0..plan.batches.len() {
-        let dest = path(plan, run, "certificate", i)?;
-        if dest.parent() == Some(&dir) {
-            if !plan.pieces.contains_key(&i) {
-                ordinary.insert(dest.clone());
-                keep.insert(dest.with_extension("check"));
-            }
-            keep.insert(dest);
+    for batch in &plan.batches {
+        let dest = certificate_path(run, &batch.key);
+        if batch.piece.is_none() {
+            ordinary.insert(dest.clone());
+            keep.insert(dest.with_extension("check"));
         }
+        keep.insert(dest);
     }
     Ok((keep, ordinary))
 }
 
-pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
+pub(crate) fn prune(plan: &StoredPlan, run: &Path) -> Result<CertificateTimings> {
     let dir = run.join("certificates");
     let (keep, ordinary) = retained_paths(plan, run)?;
     prune_directory(&dir, &keep)?;

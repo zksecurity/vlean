@@ -19,7 +19,7 @@ use tree::{Arena, Subtree};
 pub use tree::{Entry, Manifest, Step, Token, Words};
 use vlean_hash as h;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Refusal {
     pub name: String,
     pub address: Option<Words>,
@@ -46,7 +46,7 @@ pub struct Batch {
     pub append: bool,
     pub imports: Vec<ImportPath>,
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ProofNode {
     pub layer: u8,
     pub batch: Option<usize>,
@@ -72,13 +72,13 @@ pub struct Plan {
     pub prunes: std::collections::BTreeMap<usize, pieces::Prune>,
     pub cycle_splits: Vec<Vec<String>>,
 }
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Inventory {
     pub covered: Vec<String>,
     pub skipped: Vec<String>,
     pub excluded: Vec<Exclusion>,
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Exclusion {
     pub unit: String,
     pub members: Vec<String>,

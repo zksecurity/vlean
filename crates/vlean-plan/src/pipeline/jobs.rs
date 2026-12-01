@@ -1,5 +1,6 @@
-use super::{boundaries, certificates, publish, publish_file};
+use super::{boundaries, certificates, publish_file};
 use crate::{pieces, tree::Arena, Budget, Plan, Words};
+use bincode::Options;
 use eyre::{ensure, OptionExt, Result, WrapErr};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -34,6 +35,15 @@ impl Id {
 
     pub(super) fn read<T: DeserializeOwned>(&self, run: &Path) -> Result<T> {
         self.decode(run, |input| Ok(serde_json::from_reader(input)?))
+    }
+
+    pub(super) fn openings<T: DeserializeOwned>(&self, run: &Path) -> Result<T> {
+        self.decode(run, |input| {
+            Ok(bincode::DefaultOptions::new()
+                .with_fixint_encoding()
+                .with_limit(LIMIT)
+                .deserialize_from(input)?)
+        })
     }
 
     pub(super) fn certificate(&self, run: &Path) -> Result<Certificate> {
@@ -130,12 +140,6 @@ pub(super) struct Index {
 }
 
 impl Index {
-    pub(super) fn read(run: &Path) -> Result<Self> {
-        Ok(serde_json::from_reader(BufReader::new(open_input(
-            &run.join("jobs.json"),
-        )?))?)
-    }
-
     pub(super) fn check(&self, run: &Path) -> Result<()> {
         for id in self.ids() {
             id.check(run)?;
@@ -175,7 +179,7 @@ pub(super) struct BatchJob {
     pub(super) budget: Budget,
     pub(super) key: String,
     pub(super) indices: Vec<usize>,
-    pub(super) passed: Vec<Words>,
+    pub(super) initial: Id,
     pub(super) source_exports: Vec<Words>,
     pub(super) imports: Vec<Words>,
     pub(super) export_payloads: Vec<[Words; 3]>,
@@ -242,7 +246,7 @@ fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
         if count != logical_count {
             logical_count = count;
             previous.clear();
-            let tree = arena.canonical(&logical[..count]);
+            let tree = arena.canonical(logical.get(..count).ok_or_eyre("manifest batch count")?);
             root = append(arena, base, tree);
         }
         let before = if previous.is_empty() {
@@ -278,7 +282,7 @@ fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<Index> {
+pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<String>)> {
     let dir = run.join("jobs");
     fs::create_dir_all(&dir)?;
     ensure!(
@@ -294,8 +298,17 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<Index> {
     let base = arena.before(&plan.manifest)?;
     let mut passed: Vec<_> = arena.entries.keys().map(h::to_u32s).collect();
     passed.sort_unstable();
+    let initial = json(run, &passed)?;
+    index.inputs.push(initial.clone());
+    let mut keys = Vec::new();
+    ensure!(
+        plan.logical_index(plan.batches.len()) == plan.manifest.batches.len(),
+        "manifest batch count"
+    );
+    Arena::default().read(&plan.manifest)?;
     prefix_roots(plan, &mut arena, base)?;
     for (i, batch) in plan.batches.iter().enumerate() {
+        batch.check_paths()?;
         let logical = plan.logical_index(i);
         let source_exports = plan.manifest.batches[logical]
             .iter()
@@ -319,22 +332,26 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<Index> {
             })
             .transpose()?;
         let (imports, exports) = boundaries(plan, i)?;
-        let link = json(
-            run,
-            &LinkData {
-                imports: &batch.imports,
-                anchor: batch.anchor,
-                anchor_path: &batch.anchor_path,
-                append: batch.append,
-            },
-        )?;
+        let link = save(run, |w| {
+            Ok(bincode::DefaultOptions::new()
+                .with_fixint_encoding()
+                .serialize_into(
+                    w,
+                    &LinkData {
+                        imports: &batch.imports,
+                        anchor: batch.anchor,
+                        anchor_path: &batch.anchor_path,
+                        append: batch.append,
+                    },
+                )?)
+        })?;
         index.inputs.push(link.clone());
         let job = BatchJob {
             index: i,
             budget: plan.budget,
             key: certificates::key(&imports, &exports),
             indices: batch.indices.clone(),
-            passed: passed.clone(),
+            initial: initial.clone(),
             source_exports,
             imports: batch.imports.iter().map(|p| p.core).collect(),
             export_payloads: batch.export_payloads.clone(),
@@ -346,6 +363,7 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<Index> {
             piece,
         };
         index.batches.push(json(run, &job)?);
+        keys.push(job.key);
     }
     for (i, n) in plan.nodes.iter().enumerate() {
         if let Some(b) = n.batch {
@@ -394,11 +412,5 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<Index> {
         index.joins.insert(i, json(run, &job)?);
     }
     File::open(&dir)?.sync_all()?;
-    Ok(index)
-}
-
-pub(super) fn write_index(run: &Path, index: &Index) -> Result<()> {
-    publish(&run.join("jobs.json"), |w| {
-        Ok(serde_json::to_writer(w, index)?)
-    })
+    Ok((index, keys))
 }

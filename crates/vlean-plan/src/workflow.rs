@@ -1,10 +1,11 @@
 //! Locked, content-bound planning and publication from a Lean export.
 pub use crate::timing::RunTimings;
 use crate::{
-    pipeline, publication,
+    pipeline::{self, StoredPlan},
+    publication,
     timing::{Job, Progress},
     tree::Arena,
-    Budget, Entry, Manifest, Plan, Token, WorkerLimit,
+    Budget, Entry, Manifest, Token, WorkerLimit,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
@@ -106,7 +107,6 @@ struct Recovery {
 struct PlanStamp {
     records: String,
     plan: String,
-    jobs: String,
     recovery: Recovery,
 }
 /// Prepare the export coverage or save the ordered plan in its memory scope.
@@ -210,18 +210,40 @@ struct BatchReport<'a> {
     rows: u64,
     memory_mib: u64,
 }
-pub fn report(p: &Plan) -> Report<'_> {
-    Report {
-        before: h::from_u32s(p.manifest.before_root).into(),
-        after: h::from_u32s(p.manifest.after_root).into(),
-        inventory: &p.inventory,
-        batches: p
-            .batches
+pub fn report(p: &crate::Plan) -> Report<'_> {
+    report_parts(
+        &p.manifest,
+        &p.inventory,
+        p.batches
             .iter()
-            .map(|b| BatchReport {
-                members: &b.units,
-                rows: b.rows,
-                memory_mib: b.estimate_mib,
+            .map(|b| (b.units.as_slice(), b.rows, b.estimate_mib)),
+    )
+}
+
+pub fn stored_report(p: &StoredPlan) -> Report<'_> {
+    report_parts(
+        &p.manifest,
+        &p.inventory,
+        p.batches
+            .iter()
+            .map(|b| (b.units.as_slice(), b.rows, b.estimate_mib)),
+    )
+}
+
+fn report_parts<'a>(
+    manifest: &Manifest,
+    inventory: &'a crate::Inventory,
+    batches: impl Iterator<Item = (&'a [String], u64, u64)>,
+) -> Report<'a> {
+    Report {
+        before: h::from_u32s(manifest.before_root).into(),
+        after: h::from_u32s(manifest.after_root).into(),
+        inventory,
+        batches: batches
+            .map(|(members, rows, memory_mib)| BatchReport {
+                members,
+                rows,
+                memory_mib,
             })
             .collect(),
     }
@@ -270,7 +292,6 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "plan.sha256"
                         | "plan.previous"
                         | "manifest.json"
-                        | "jobs.json"
                         | "jobs"
                         | "recovery.json"
                         | "final.proof"
@@ -287,11 +308,11 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 /// Return the completed plan and whether the requested operation succeeded.
-pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
+pub fn run(req: Request<'_>) -> Result<(StoredPlan, bool)> {
     run_timed(req).map(|(plan, accepted, _)| (plan, accepted))
 }
 
-pub fn run_timed(req: Request<'_>) -> Result<(Plan, bool, RunTimings)> {
+pub fn run_timed(req: Request<'_>) -> Result<(StoredPlan, bool, RunTimings)> {
     let start = Instant::now();
     let mut timings = RunTimings::default();
     let (plan, accepted) = run_inner(req, &mut timings)?;
@@ -303,7 +324,7 @@ pub fn run_timed(req: Request<'_>) -> Result<(Plan, bool, RunTimings)> {
     Ok((plan, accepted, timings))
 }
 
-fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)> {
+fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, bool)> {
     let start = Instant::now();
     let Request {
         input,
@@ -430,8 +451,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
         && stamp.as_ref().is_some_and(|s| {
             s.records == records_hash
                 && checksum(&plan_file).ok().as_ref() == Some(&s.plan)
-                && checksum(&work.join("jobs.json")).ok().as_ref() == Some(&s.jobs)
-                && pipeline::check_job_files(work).is_ok()
+                && pipeline::load(work)
+                    .and_then(|p| p.check_job_files(work))
+                    .is_ok()
         });
     let save_state = |recovery: &Recovery| -> Result<()> {
         write(
@@ -439,7 +461,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
             &PlanStamp {
                 records: records_hash.clone(),
                 plan: checksum(&plan_file)?,
-                jobs: checksum(&work.join("jobs.json"))?,
                 recovery: recovery.clone(),
             },
         )
@@ -488,7 +509,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
                 return Ok((p, false));
             }
             timings.add("publication_setup", stage_start);
-            if let Err(error) = scopes.execute(timings) {
+            if let Err(error) = scopes.execute(&p, timings) {
                 let recovery_start = Instant::now();
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
@@ -508,7 +529,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
                 if indices.len() == 1 {
                     // A fresh retry of the isolated witness must fail in K too. Signals,
                     // cgroup failures and I/O never qualify as declaration failures.
-                    match scopes.retry_kernel(i, budget.memory_mib, p.batches[i].estimate_mib) {
+                    match scopes.retry_kernel(&p, i) {
                         Ok(()) => {
                             timings.add("kernel_retry", recovery_start);
                             stage_start = Instant::now();
@@ -557,7 +578,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
     }
 }
 
-fn singleton_rows(plan: &Plan, records: &Path) -> Result<u64> {
+fn singleton_rows(plan: &StoredPlan, records: &Path) -> Result<u64> {
     #[derive(Deserialize)]
     struct RowCount {
         index: usize,

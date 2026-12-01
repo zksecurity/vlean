@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use vlean_plan::{publication::write_publication, Manifest, Plan};
+use vlean_plan::{publication::write_publication, Manifest};
 use vlean_verify::{
     wire::{Document, Hex, Kind, Record},
     Export,
@@ -261,7 +261,7 @@ fn check_phase_a_claims(dir: PathBuf) -> Result<()> {
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_vlean"));
     let run = planning::empty(&root, &dir, &bin)?;
     planning::layers(&root, &dir, &bin)?;
-    let p: Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    let p = vlean_plan::pipeline::read_plan(&run)?;
     let export = Export::read(fs::read(&input)?.as_slice())?;
     write_publication(
         &p.manifest,

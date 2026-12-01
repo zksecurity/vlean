@@ -258,7 +258,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
     };
     let create_plan = |rows| -> Result<Plan> {
         cli(&binary, &plan_args(rows))?;
-        Ok(serde_json::from_reader(File::open(run.join("plan.json"))?)?)
+        vlean_plan::pipeline::read_plan(&run)
     };
     let old_plan = create_plan("48")?;
     let old = certificate_paths::ordinary_certificates(&run, &old_plan)?;
@@ -618,7 +618,7 @@ fn check_split(run: PathBuf) -> Result<()> {
         "unexpected interruption: {}",
         String::from_utf8_lossy(&interrupted.stderr)
     );
-    let plan: Plan = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
+    let plan: Plan = vlean_plan::pipeline::read_plan(&run)?;
     ensure!(
         plan.pieces.len() > 1 && plan.prunes.len() == 1,
         "expected split and prune"

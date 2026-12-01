@@ -667,8 +667,8 @@ mod tests {
         let cert = Source::new(&input)?.emit(&[0], 1000)?;
         candidates.write(&"0".repeat(64), &cert);
         assert!(fs::read_dir(run.join("certificates"))?.next().is_none());
-        pipeline::save_locked(&run, &plan)?;
-        let timing = pipeline::prune_certificates(&plan, &run)?;
+        let stored = pipeline::save_locked(&run, &plan)?;
+        let timing = pipeline::prune_certificates(&stored, &run)?;
         assert_eq!(timing.kept, 0);
         assert_eq!(timing.missing, plan.batches.len());
         fs::remove_dir_all(run)?;

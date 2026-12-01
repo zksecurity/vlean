@@ -46,14 +46,14 @@ pub enum Token {
     Branch,
     Subtree(Words),
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Subtree {
     pub root: Words,
     pub role: String,
     pub tree: Vec<Token>,
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AfterItem {
     Empty,
@@ -62,7 +62,7 @@ pub enum AfterItem {
     Branch,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub before: Vec<Token>,

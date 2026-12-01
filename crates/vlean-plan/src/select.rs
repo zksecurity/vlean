@@ -1230,8 +1230,8 @@ pub(crate) unsafe fn plan_selected_locked(
         saved
     };
     candidates.report_failure();
-    saved?;
-    match pipeline::prune_certificates(&plan, run) {
+    let stored = saved?;
+    match pipeline::prune_certificates(&stored, run) {
         Ok(certificates) => timings.certificates = Some(certificates),
         Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
     }
