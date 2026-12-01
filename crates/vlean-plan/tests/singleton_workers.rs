@@ -202,8 +202,20 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
 
 fn certificate_bytes(run: &Path, plan: &vlean_plan::Plan) -> Result<Vec<Vec<u8>>> {
     let certificates = common::ordinary_certificates(run, plan)?;
-    let files = fs::read_dir(run.join("certificates"))?.collect::<io::Result<Vec<_>>>()?;
-    assert_eq!(files.len(), 2 * certificates.len());
+    let mut expected = std::collections::BTreeSet::new();
+    for (_, path) in &certificates {
+        expected.insert(path.clone());
+        expected.insert(path.with_extension("check"));
+    }
+    let saved: serde_json::Value = serde_json::from_reader(fs::File::open(run.join("plan.json"))?)?;
+    for &i in plan.pieces.keys() {
+        let key = saved["batches"][i]["piece"]["source"].as_str().unwrap();
+        expected.insert(run.join("certificates").join(format!("{key}.bin")));
+    }
+    let files = fs::read_dir(run.join("certificates"))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<io::Result<std::collections::BTreeSet<_>>>()?;
+    assert_eq!(files, expected);
     certificates
         .into_iter()
         .map(|(_, path)| Ok(fs::read(path)?))
@@ -381,7 +393,7 @@ fn declined_selection_pool_keeps_serial_certificates() -> Result<()> {
         fs::read(run.join("manifest.json"))?,
         fs::read(serial.join("manifest.json"))?
     );
-    let plan: vlean_plan::Plan = serde_json::from_slice(&bytes)?;
+    let plan = vlean_plan::pipeline::read_plan(&run)?;
     ensure!(
         certificate_bytes(&run, &plan)? == certificate_bytes(&serial, &plan)?,
         "declined selection pool changed certificate bytes"
@@ -656,7 +668,7 @@ fn declined_singleton_certificate_pool_keeps_serial_certificates() -> Result<()>
     let flags = ["--strict", "--rows", "65", "--chunk-rows", "45"];
     let baseline = plan(&serial, 1, &flags)?;
     let expected_plan = fs::read(serial.join("plan.json"))?;
-    let decoded = serde_json::from_slice(&expected_plan)?;
+    let decoded = vlean_plan::pipeline::read_plan(&serial)?;
     let expected = certificate_bytes(&serial, &decoded)?;
     let host_memory = tmp.0.join("meminfo");
     fs::write(
@@ -856,7 +868,7 @@ fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Resu
     let bytes = fs::read(run.join("plan.json"))?;
     assert_eq!(bytes, fs::read(reference.join("plan.json"))?);
     assert_eq!(fs::read(run.join("manifest.json"))?, manifest_bytes);
-    let plan = serde_json::from_slice(&bytes)?;
+    let plan = vlean_plan::pipeline::read_plan(&run)?;
     assert!(certificate_bytes(&run, &plan)? == certificate_bytes(&reference, &plan)?);
     Ok(())
 }
