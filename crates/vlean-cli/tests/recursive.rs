@@ -643,11 +643,13 @@ fn check_split(run: PathBuf) -> Result<()> {
     let saved: serde_json::Value = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
     let key = saved["batches"][1]["piece"]["source"].as_str().unwrap();
     let stale = run.join(format!("certificates/{key}.bin"));
+    let replacement = run.join("wrong-piece.bin");
     plan.pieces[&0]
         .certificate
         .as_ref()
         .expect("IdProof embeds its pieces")
-        .write(File::create(&stale)?, vlean_cert::Format::Bincode)?;
+        .write(File::create(&replacement)?, vlean_cert::Format::Bincode)?;
+    fs::rename(replacement, &stale)?;
     let output = cli(bin, &args)?;
     fs::write(run.join("jobs.log"), &output)?;
     ensure!(
