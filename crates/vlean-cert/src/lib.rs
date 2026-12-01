@@ -1,8 +1,3 @@
-//! Untrusted witness transport; see DESIGN.md section 11.2.
-//!
-//! Decoding checks the wire format and size limit only. It does **not**
-//! validate store integrity, digest limbs, rules, or kernel acceptance. Certificates carry no
-//! version; a certificate must be replayed with the catalogue it was emitted for.
 use bincode::Options;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -35,7 +30,6 @@ pub struct Certificate {
     pub imports: Vec<Import>,
     pub exports: Vec<Id>,
     pub rules: Vec<RuleInstance>,
-    /// Extended occurrence sequences. Legacy lists must be empty when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boundary: Option<MixedBoundary>,
 }
@@ -95,7 +89,6 @@ pub enum JudgmentKind {
     LvlLeq,
 }
 
-/// Rows need not be globally sorted; sequence numbers increase within each tag.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Store<T> {
@@ -112,7 +105,6 @@ pub struct Row<T> {
 }
 
 impl<T> Row<T> {
-    /// Compute `seq * N + tag` without wrapping. This checks only the id encoding.
     pub fn id(&self, providers: u32) -> Option<Id> {
         if providers == 0 || self.tag >= providers {
             return None;
@@ -216,7 +208,6 @@ pub enum LevelNode {
     Imax { left: Id, right: Id },
     Param { index: u64 },
 }
-/// The id of an array is the id of its final snoc cell.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ArrayNode {
@@ -243,7 +234,6 @@ pub struct LevelArray {
 pub struct AxiomSet {
     pub id: Id,
     pub digest: Digest,
-    /// None keeps an imported set unopened; Some([]) opens the empty set.
     pub addresses: Option<Vec<Digest>>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -336,7 +326,6 @@ pub struct Import {
     pub info: Digest,
     pub axioms: Digest,
     pub info_fields: Fields,
-    /// Ordered REC_RULE digests opening the INFO_REC payload; empty for other kinds.
     pub recursor_rules: Vec<Digest>,
     pub bind_type: bool,
     pub bind_value: bool,
@@ -346,7 +335,6 @@ pub struct Import {
 pub struct RuleInstance {
     pub rule: String,
     pub fields: Fields,
-    /// None for unranked structural/hash/boundary facts.
     pub rank: Option<u64>,
 }
 
@@ -391,7 +379,6 @@ fn options() -> impl Options {
         .with_little_endian()
         .reject_trailing_bytes()
 }
-// Bytes 4..12 would be an impossible legacy expression row count.
 const MIXED_MAGIC: &[u8] = b"VLCJ\xff\xff\xff\xff\xff\xff\xff\xff";
 
 impl Certificate {
@@ -421,7 +408,6 @@ impl Certificate {
         )
     }
 
-    /// Read exactly one certificate. Limit counts encoded bytes, including JSON whitespace.
     pub fn read(reader: impl Read, format: Format, limit: u64) -> Result<Self, Error> {
         let mut bytes = Vec::new();
         reader
@@ -469,8 +455,6 @@ impl Certificate {
         }
         Ok(())
     }
-    /// Write one certificate. For file output, callers should use a `BufWriter`
-    /// and explicitly flush it to observe any delayed I/O errors.
     pub fn write(&self, mut writer: impl Write, format: Format) -> Result<(), Error> {
         self.check_boundary_format()?;
         match format {

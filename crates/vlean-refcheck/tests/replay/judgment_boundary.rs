@@ -25,8 +25,6 @@ pub(super) fn fact(kind: JudgmentKind, left: Id, right: Id) -> Judgment {
     }
 }
 
-/// Split one selected provider and redirect its named premise. These small fixtures
-/// have one point admission and never refer to the admitted slot in their stores.
 fn split(
     cert: &Certificate,
     provider_name: &str,
@@ -74,8 +72,6 @@ fn split(
     (producer, consumer)
 }
 
-/// The cutter above retains the source ids and all structural rows. Rebuild the
-/// proof from the two pieces alone, restoring each missing provider and edge.
 fn glue(producer: &Certificate, consumer: &Certificate, rule: &str, premise: usize) -> Certificate {
     let produced = check(producer).unwrap();
     let mut glued = consumer.clone();
@@ -125,9 +121,6 @@ fn round_trip(
     assert_eq!(old.export_root, consumed.export_root);
 }
 
-/// A piece that proves and exports `LvlLeq(0, 0, 0, 0)`: the kernel's `is_geq(0, 0)` by equal
-/// normal forms. Only inductive admissions consume this judgment, and their blocks exclude
-/// boundaries, so no recorded admission cuts it.
 fn level_producer() -> (Certificate, Id) {
     let (mut p, _) = emit(PHASE, &["baseP"]);
     assert_eq!(p.stores.levels.providers, 1);
@@ -160,7 +153,6 @@ fn level_producer() -> (Certificate, Id) {
     (p, zero)
 }
 
-/// Import the exported level judgment of `level_producer` with offsets `kl` and `kr`.
 fn level_consumer(core: vlean_cert::Digest, kl: u64, kr: u64) -> Certificate {
     let (mut c, _) = emit(PHASE, &["baseP"]);
     let zero = c
@@ -367,7 +359,6 @@ fn mixed_order_and_repeated_occurrences() {
     );
 }
 
-/// A ranked row with integer fields; a `DefEq` rule row is strict unless `fields` says otherwise.
 pub(super) fn row(name: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
     let mut fields: vlean_cert::Fields = fields
         .iter()
@@ -410,8 +401,6 @@ pub(super) fn add_expr(
     seq
 }
 
-// The carried Pi can use one variable twice, distinct IDs for the same variable,
-// or two genuinely different variables at the same level.
 pub(super) fn local_piece(
     consumer: bool,
     duplicate: bool,
@@ -490,8 +479,6 @@ fn structural_locals_and_carried_types() {
         });
         let checked = check(&c).unwrap();
         assert_eq!(expected.exports, checked.imports);
-        // Replay the producer's check-fvar in the consumer's store. Row 94
-        // permits different local ids and different sharing inside the Pi.
         let mut glued = c.clone();
         mixed(&mut glued).imports.clear();
         let mut provider = p.rules[0].clone();
@@ -625,7 +612,6 @@ pub(super) fn carried_slot_fixture() -> (Certificate, Certificate, u64, Id, Id) 
         ax,
     );
     let x = add_expr(&mut cert, ExprNode::Fvar { level: 0, ty }, 0, 1, 0, ax);
-    // The imported equality mentions the constant exclusively inside x's carried type.
     let opening = fact(JudgmentKind::DefEq, x, x);
     let addr = check(&cert).unwrap().exports[0].address;
     let hty = hash::expr_const(&hash::from_u32s(addr), &hash::level_list(&[]).unwrap());
@@ -1079,7 +1065,6 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
                 &[("a", dst), ("b", src), ("premise_0_rank", 8)],
                 9,
             ));
-            // The reduction ends at the sort, which `whnf_core` leaves unchanged.
             p.stores.expression_arrays.rows.push(Row {
                 seq: 0,
                 tag: 0,
@@ -1114,7 +1099,6 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
         for imp in &mut c.imports {
             imp.bind_value = false;
         }
-        // The consumer has its own declaration checks and no producer-only reductions.
         for rule in &mut c.rules {
             if let Some(rank) = &mut rule.rank {
                 *rank += 12;
@@ -1143,8 +1127,6 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
         let received = check(&c).unwrap();
         assert_eq!(received.exports, expected.exports);
         assert_eq!(received.imports.last(), provided.exports.first());
-        // Glue using only the pieces. Unify the constant slot via the opened
-        // declaration triple, then bind type, value and levels in the target store.
         let mut glued = c.clone();
         let b = glued.boundary.take().unwrap();
         glued.imports = b
@@ -1197,7 +1179,6 @@ fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
                     FieldType::Slot => new_slot,
                     FieldType::Expression => expr[&n(rule, name)],
                     FieldType::LevelArray => levels,
-                    // The empty argument list of the shape rows.
                     FieldType::ExpressionArray if n(rule, name) == 0 => 0,
                     FieldType::Natural => continue,
                     _ => panic!("unexpected delta fixture operand"),

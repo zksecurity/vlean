@@ -1,4 +1,3 @@
-//! Replay the canonical recursor construction for singleton direct inductives.
 use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, SlotRole};
 use vlean_hash as hash;

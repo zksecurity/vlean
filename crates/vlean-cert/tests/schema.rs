@@ -20,7 +20,6 @@ fn rule(name: &str, fields: Fields, rank: Option<u64>) -> RuleInstance {
 
 #[test]
 fn optional_premises_keep_fixed_indices_and_compare_ids() {
-    // Equal F/P ids skip premise 1; unequal A'/A ids require premise 3.
     let mut row = rule(
         "check-app",
         integers(&[
@@ -47,14 +46,12 @@ fn optional_premises_keep_fixed_indices_and_compare_ids() {
         .insert("premise_1_rank".into(), Field::Integer(1));
     assert!(c.validate_rule_shape(&row).is_err());
     row.fields.remove("premise_1_rank");
-    // Compacted numbering after skipping a premise is forbidden.
     let rank = row.fields.remove("premise_2_rank").unwrap();
     row.fields.insert("premise_1_rank".into(), rank);
     assert!(c.validate_rule_shape(&row).is_err());
     row.fields.remove("premise_1_rank");
     row.fields
         .insert("premise_2_rank".into(), Field::Integer(2));
-    // These two ids could denote duplicate pi nodes; unequal ids still need Red.
     row.fields.insert("P".into(), Field::Integer(31));
     assert!(c.validate_rule_shape(&row).is_err());
     row.fields

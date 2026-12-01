@@ -67,7 +67,6 @@ pub(crate) enum Fact {
     TemplateAbsent(Id, u64, u64, vlean_cert::Digest),
     Zero(Id),
     Pos(Id),
-    /// `whnf_core` leaves `e` unchanged by its head and `reduce_nat(e)` reads no argument.
     Shape(Id),
 }
 
@@ -262,11 +261,6 @@ impl Structural {
         Ok(())
     }
 
-    // Every recursive premise decreases a designated input id (the binder
-    // array in Close, whose body grows). Cross-relation premises
-    // flow from expression substitutions to level/array substitutions and from
-    // substitutions to lookup and occurrence to membership, so the
-    // pre-indexed rows cannot justify a cycle.
     pub fn premise(&self, fact: Fact) -> Result<()> {
         if self.facts.contains(&fact) {
             crate::dependencies::structural(fact);

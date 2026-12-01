@@ -1,4 +1,3 @@
-//! Collect the data used by public inductive publication rows.
 use super::{integer, Families};
 use crate::{
     schema::SchemaError, ArrayNode, Certificate, ExprNode, ExpressionArray, Field, Id, Slot, Store,
@@ -33,7 +32,6 @@ fn error(message: &str) -> SchemaError {
     SchemaError(message.into())
 }
 
-/// Resolve certificate IDs through provider tags, including compacted and repacked stores.
 pub struct Stores<'a> {
     slots: HashMap<Id, &'a Slot>,
     expressions: HashMap<Id, &'a ExprNode>,

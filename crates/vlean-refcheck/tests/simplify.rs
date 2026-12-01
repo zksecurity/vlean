@@ -1,10 +1,3 @@
-//! The soundness principle of simplifying universe instantiation (`docs/rules.md` section
-//! 3.10), on the rows the tracer emits: for random levels over three universe parameters,
-//! instantiated with random levels over two others, every `LOffset`, `LMaxS` and `LIMaxS` row
-//! the recorder emits is a semantic identity, and the instantiated level is equivalent to the
-//! unsimplified substitution, under every assignment in a small range. Plain Rust, no proof
-//! system; the tracer itself checks that its result is the port's `instantiate_lparams`.
-
 use vlean_cert::Field;
 use vlean_trace::{
     emission::Recording,
@@ -14,7 +7,6 @@ use vlean_trace::{
     tc::{Options, TypeChecker},
 };
 
-/// Source parameters (export name indices) and the target parameters of the instantiation.
 const SOURCE: [u32; 3] = [10, 11, 12];
 const TARGET: [u32; 2] = [20, 21];
 const RANGE: u64 = 4;
@@ -106,7 +98,6 @@ fn emitted_simplifications_are_semantic_identities() {
             panic!("instantiated sort is not a sort");
         };
         let levels = &tc.env.store.levels;
-        // The result is the unsimplified substitution, semantically.
         for values in assignments() {
             let target = target(values);
             let source = |n: u32| {
@@ -118,7 +109,6 @@ fn emitted_simplifications_are_semantic_identities() {
             };
             assert_eq!(eval(levels, l_prime, &target), eval(levels, l, &source));
         }
-        // Every emitted combination and offset row is a semantic identity.
         for recorded in recording.rules() {
             let row = &recorded.instance;
             let n = |key: &str| match row.fields.get(key) {
@@ -171,6 +161,5 @@ fn emitted_simplifications_are_semantic_identities() {
         }
     }
     assert!(simplified > 1000, "only {simplified} simplifying rows");
-    // Every branch of `mk_max` and `mk_imax` was taken.
     assert_eq!(seen.len(), 14, "{seen:?}");
 }

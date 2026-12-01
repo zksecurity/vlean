@@ -1,8 +1,3 @@
-//! Shared field schemas from `docs/rule-fields.json`.
-//!
-//! Shape validation is opt-in, separate from the codecs. It checks field names,
-//! wire types, and which ranks must be present. It does not check store references,
-//! premise derivations, rank bounds/order, or the truth of any rule.
 use crate::{Field, Fields, RuleInstance, SlotKind};
 use serde::Deserialize;
 use std::{collections::BTreeMap, fmt, sync::OnceLock};
@@ -33,11 +28,8 @@ impl FieldType {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Premise {
-    /// Display notation only, not a rule language or an executable expression.
     pub fact: String,
-    /// Omit this premise exactly when these two base fields have equal ids.
     pub optional_equal: Option<[String; 2]>,
-    /// Include this premise exactly when this Boolean base field is 1.
     #[serde(default)]
     pub present_if: Option<String>,
 }
@@ -47,11 +39,9 @@ pub struct RuleSchema {
     pub rule: String,
     pub fields: BTreeMap<String, FieldType>,
     pub ranked: bool,
-    /// The reference checker can replay this rule before a circuit implementation exists.
     #[serde(default)]
     pub reference_only: bool,
     pub conclusion: String,
-    /// Only rank-bearing premises; index fixes the `premise_{index}_rank` key.
     pub premises: Vec<Premise>,
 }
 #[derive(Debug, Deserialize)]
@@ -85,7 +75,6 @@ pub fn catalog() -> &'static Catalog {
     })
 }
 
-/// Admissions whose members all become available at a single rank.
 pub fn is_point_admission(rule: &str) -> bool {
     matches!(
         rule,
@@ -129,7 +118,6 @@ impl Catalog {
     pub fn import(&self, kind: &SlotKind) -> Option<&ImportSchema> {
         self.imports.iter().find(|s| &s.kind == kind)
     }
-    /// Check the field contract only. Success is not kernel acceptance.
     pub fn validate_rule_shape(&self, instance: &RuleInstance) -> Result<(), SchemaError> {
         let schema = self
             .rule(&instance.rule)
@@ -183,7 +171,6 @@ impl Catalog {
         }
         Ok(())
     }
-    /// Opening shape only, including the ordered recursor payload.
     pub fn validate_import_shape(
         &self,
         kind: &SlotKind,
@@ -211,8 +198,6 @@ impl Catalog {
         }
         Ok(())
     }
-    /// Check only the opened info's fields. Binding flags, hash equality, and `u`
-    /// agreement with the slot are obligations of the reference checker/circuit.
     pub fn validate_import_fields(
         &self,
         kind: &SlotKind,

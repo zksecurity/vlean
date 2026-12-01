@@ -1,5 +1,3 @@
-//! Success establishes the conditional batch statement given by the returned
-//! commitments. Callers must authenticate the imports.
 mod boundary;
 pub mod dependencies;
 mod digest;
@@ -77,7 +75,6 @@ fn natural(value: u64) -> Result<u64> {
     Ok(value)
 }
 
-/// Widest rank accepted by the shared certificate intake.
 pub const DEFAULT_RANK_BITS: u32 = vlean_cert::width::INTEGER_LIMIT.ilog2();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +84,6 @@ pub struct Core {
     pub axioms: Digest,
 }
 
-/// Typed witness at an import-chain or export-tree index of the checked certificate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckedOpening {
     Declaration {
@@ -102,24 +98,18 @@ pub enum CheckedOpening {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedBatch {
-    /// Cores in the certificate's import-chain order.
     pub imports: Vec<Core>,
-    /// Same occurrence indices as `imports`.
     pub import_openings: Vec<CheckedOpening>,
     pub import_chain: Digest,
-    /// Cores in the certificate's export-tree order.
     pub exports: Vec<Core>,
-    /// Same occurrence indices as `exports`.
     pub export_openings: Vec<CheckedOpening>,
     pub export_root: Digest,
 }
 
-/// Replay all rows, including rows unused by any export.
 pub fn check(certificate: &Certificate) -> Result<CheckedBatch> {
     check_with_rank_bits(certificate, DEFAULT_RANK_BITS)
 }
 
-/// Replay with ranks in `[0, 2^rank_bits)`. Zero is exclusive to imports.
 pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result<CheckedBatch> {
     require(
         (1..=DEFAULT_RANK_BITS).contains(&rank_bits),
@@ -218,8 +208,6 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
         require(previous < first, "overlapping admission spans")?;
         previous = last;
     }
-    // A later family can hash an earlier nested type. Its address is a claim
-    // checked by its publication row in ranked replay, as in the K witness.
     for (block, seeds) in &nested {
         ranked::seed_publication(&stores, &mut hashes, *block, seeds)?;
     }
@@ -239,8 +227,6 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .map_err(|error| rule_error(index, row, error))?;
     }
     let judgment_imports = boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
-    // Ordinary premises use strict ranks. At the seal, replay constructors,
-    // member recursors, and then the completed block.
     ranked.sort_unstable_by_key(|&(rank, index, row)| {
         let phase = match row.rule.as_str() {
             "recursor-direct-rule" => 1,
@@ -274,7 +260,6 @@ fn validate_fields(row: &RuleInstance, schema: &RuleSchema, stores: &Stores<'_>)
             continue;
         }
         if *kind == FieldType::Digests {
-            // The block opening checks the length and canonicalizes every digest.
             continue;
         }
         let id = number(&row.fields, name);

@@ -35,7 +35,6 @@ impl Replay<'_, '_> {
                 exact == 0 || proj == value,
                 "eta expansion must use the exact projection",
             )?;
-            // `EtaFields` carries no mode: the comparison holds in eager mode as well.
             self.optional_eq(1, proj, value, 1)?;
         }
         Ok(Fact::EtaFields(ind, a, fields, exact))

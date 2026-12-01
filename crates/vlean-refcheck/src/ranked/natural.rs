@@ -166,7 +166,6 @@ impl Replay<'_, '_> {
             "natural reduction needs the pinned operation",
         )?;
         self.premise(2, Fact::ConstType(id, 0, t))?;
-        // `reduce_nat` takes each operand through `whnf` to a literal or `Nat.zero`.
         let boolean = rule.starts_with("red-nat-beq-") || rule.starts_with("red-nat-ble-");
         let first = if boolean { 4 } else { 3 };
         for (i, (arg, lit, reduct)) in [(a, left, "a_whnf"), (b, right, "b_whnf")]

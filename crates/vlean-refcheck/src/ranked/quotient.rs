@@ -94,7 +94,6 @@ impl Replay<'_, '_> {
         for (i, left, right) in [(0, "alpha", "ctor_alpha"), (1, "relation", "ctor_relation")] {
             self.structural.premise(Get(n("prefix"), i, n(left)))?;
             self.structural.premise(Get(n("ctor_args"), i, n(right)))?;
-            // `Red` facts carry no mode: the comparison holds in eager mode as well.
             self.optional_eq(3 + i as usize, n(left), n(right), 1)?;
         }
         self.optional_red(2, n("major"), n("mk"))?;

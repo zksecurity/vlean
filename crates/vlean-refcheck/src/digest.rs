@@ -136,8 +136,6 @@ impl<'a> Digests<'a> {
         self.compute(stores, Node::Expr(id))
     }
 
-    /// Authenticate the entire opening per occurrence, including types below free variables.
-    /// A prior digest cache hit does not establish availability at this rank.
     pub fn judgment_operand(
         &mut self,
         stores: &Stores<'_>,
@@ -286,9 +284,6 @@ impl<'a> Digests<'a> {
         declaration_hash(&slot.kind, slot.u, canonical(slot.name)?, ty, value)
     }
 
-    /// Addresses depend only on the closed sort and the inductive name. Index
-    /// them before hashing recursor types, which refer to the inductive slot.
-    /// The ranked replay below must still validate every admission row.
     pub fn empty_block(&mut self, stores: &Stores<'_>, c: Id, r: Id) -> Result<()> {
         let slot = stores.slots.get(c)?;
         require(
@@ -374,7 +369,6 @@ impl<'a> Digests<'a> {
         let u = stores.level_arrays.get(n("shifted"))?.len;
         let structure = hash::block_address(u, params, &specs)?;
         let root = self.bound_root(rank, structure);
-        // Seed every member address before hashing any computation rule.
         for (i, member) in members.iter().enumerate() {
             let field = |key| crate::number(&member.fields, key);
             for (id, role, j) in [(field("c"), 0, 0), (field("r"), 2, 0)].into_iter().chain(
@@ -545,8 +539,6 @@ impl<'a> Digests<'a> {
     }
 
     fn compute(&mut self, stores: &Stores<'_>, root: Node) -> Result<hash::Digest> {
-        // Same-store edges decrease by id. Slot/expression edges may cross stores,
-        // so track the active path as well. The stack is independent of term depth.
         let mut pending = vec![(root, false)];
         let mut active = FxHashSet::default();
         while let Some((node, expanded)) = pending.pop() {

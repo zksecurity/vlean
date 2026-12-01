@@ -20,7 +20,6 @@ pub(crate) enum Fact {
     Check(Id, Id),
     Infer(Id, Id),
     Red(Id, Id),
-    /// `DefEq(a, b, m)`: `m = 1` holds in the kernel's eager-reduction mode, `m = 0` outside it.
     DefEq(Id, Id, u64),
     Leq(Id, u64, Id, u64),
     LevelArraysEqual(Id, Id),
@@ -70,8 +69,6 @@ pub(crate) enum Fact {
     Normal(Id, u64),
 }
 
-/// The seal that completed an admission interval `(block, last rank)`. Family and nested
-/// seals carry different fields; each consumer requires the kind it reads.
 pub(crate) enum Completion {
     Family(RuleInstance),
     Nested(RuleInstance),
@@ -96,12 +93,9 @@ pub(crate) struct Facts {
     rec_items: FxHashSet<(Id, u64, hash::Digest)>,
     recursive_blocks: FxHashSet<(Id, u64)>,
     private_families: FxHashSet<(Id, u64)>,
-    /// The accumulated block axiom set of each nested specification fact.
     spec_axioms: FxHashMap<Fact, nested::AxiomList>,
-    /// Balance of the same-rank nested publication chain links (`nested::Link`).
     links: FxHashMap<nested::Link, i64>,
     nested_names: FxHashMap<(Id, vlean_cert::Digest), Id>,
-    /// Provisional constant types are discharged by the nested publication chain.
     stage_uses: FxHashSet<[u64; 4]>,
     stage_slots: FxHashSet<[u64; 4]>,
 }
@@ -111,7 +105,6 @@ impl Facts {
         self.spans.insert((owner, first, last));
     }
 
-    // Indexed before replay. Every indexed completion still has to pass replay.
     pub fn mark_completion(&mut self, row: &RuleInstance, last: u64) -> Result<()> {
         let owner = number(&row.fields, "block");
         let completion = match row.rule.as_str() {
@@ -125,8 +118,6 @@ impl Facts {
         )
     }
 
-    /// The `adm-family-block` row sealing `(block, last)`. A nested seal does not complete a
-    /// family member or constructor.
     fn family_seal(&self, block: Id, last: u64) -> Result<&RuleInstance> {
         match self.completed.get(&(block, last)) {
             Some(Completion::Family(row)) => Ok(row),
@@ -189,7 +180,6 @@ impl Facts {
         }
     }
 
-    /// An imported `DefEq` judgment holds in both modes: only a strict fact is exported.
     pub fn import_judgment(&mut self, opening: &vlean_cert::Judgment) {
         let fact = Self::boundary_fact(opening);
         if let Fact::DefEq(a, b, _) = fact {
@@ -526,7 +516,6 @@ impl Facts {
         }
         crate::dependencies::conclusion(conclusion, rank);
         self.judgments.insert((conclusion, rank));
-        // A strict `DefEq` row also holds in eager-reduction mode.
         if let Fact::DefEq(a, b, 0) = conclusion {
             let strict = number(&row.fields, "strict");
             require(strict <= 1, "non-Boolean strict flag")?;
@@ -686,7 +675,6 @@ impl Replay<'_, '_> {
         Ok(())
     }
 
-    /// `DefEq(left, right, mode)` at `index`, omitted exactly when the ids are equal.
     fn optional_eq(&self, index: usize, left: Id, right: Id, mode: u64) -> Result<()> {
         if left != right {
             self.premise(index, Fact::DefEq(left, right, mode))?;
@@ -694,7 +682,6 @@ impl Replay<'_, '_> {
         Ok(())
     }
 
-    /// The mode of the premises of a `DefEq` rule row.
     fn strict(&self) -> u64 {
         self.n("strict")
     }
@@ -769,7 +756,6 @@ impl Replay<'_, '_> {
         Ok((slot, levels, arity))
     }
 
-    /// The kernel's `is_equivalent(u, v)`: equal ids, or equal normal forms.
     fn equivalent(&self, u: Id, v: Id, n: Id) -> Result<()> {
         if u != v {
             self.structural.premise(StructuralFact::LNorm(u, n))?;
@@ -809,8 +795,6 @@ impl Replay<'_, '_> {
         Err(Error("unsupported universe rule".into()))
     }
 
-    /// `LvlLeq(u, 0, v, 0)`: the kernel's `is_geq(v, u)`, by the branch of `is_geq_core` on
-    /// `n1 = normalize(v)` and `n2 = normalize(u)` (`docs/rules.md` section 5).
     fn geq(&self, form: &str) -> Result<Fact> {
         use Fact::Leq;
         let n = |field| self.n(field);
@@ -946,7 +930,6 @@ impl Replay<'_, '_> {
                 self.optional_red(1, n("F"), n("P"))?;
                 if checking {
                     self.premise(2, Check(n("a"), n("A_prime")))?;
-                    // `infer_app` compares in eager mode for an `eagerReduce _ _` argument.
                     let open = form == "app-open";
                     self.optional_eq(3, n("A_prime"), n("A"), u64::from(!open))?;
                     if open {
@@ -1236,7 +1219,6 @@ impl Replay<'_, '_> {
             }
             "red-iota-string" => self.string_major(n("major"), n("major_reduced"), 1, 2)?,
             "red-iota-eta" => {
-                // Structure eta applies to the major's `whnf`, not a constructor application.
                 self.optional_red(1, n("major"), n("eta_target"))?;
                 self.premise(2, Fact::EtaMajor(n("eta_target"), n("major_reduced")))?;
                 self.premise(3, Fact::Stuck(n("eta_target"), 1))?;
@@ -1292,9 +1274,6 @@ impl Replay<'_, '_> {
                 && self.stores.expression_arrays.get(n("family_indices"))?.len == index_count,
             "K major has a different inductive kind or number of indices",
         )?;
-        // The major's type must be the recursor's own inductive, as in the
-        // kernel's `to_cnstr_when_K`. The rule item already binds `k` to the
-        // recursor; this binds `family_slot` to `k`.
         self.structural.premise(CtorOf(n("k"), slot, 0))?;
         self.structural
             .premise(Spine(n("family"), n("family_head"), n("family_args")))?;
@@ -1383,7 +1362,6 @@ impl Replay<'_, '_> {
                 self.optional_eq(1, n("a_prime"), b, strict)?;
                 let end = n("a_prime") == b;
                 if rule == "defeq-red" {
-                    // Where the derivation ends, the kernel has `b` after `whnf_core`.
                     if end {
                         self.structural.premise(StructuralFact::Shape(b))?;
                     }
@@ -1410,7 +1388,6 @@ impl Replay<'_, '_> {
                 self.optional_eq(0, n("f"), n("g"), strict)?;
                 self.optional_eq(1, n("x"), n("y"), strict)?;
                 if rule == "defeq-app" {
-                    // `is_def_eq_app` runs after `whnf_core` left both sides unchanged.
                     self.structural.premise(StructuralFact::Shape(a))?;
                     self.structural.premise(StructuralFact::Shape(b))?;
                 } else {
@@ -1453,8 +1430,6 @@ impl Replay<'_, '_> {
                         levels: n("vs"),
                     },
                 )?;
-                // Lazy delta unfolds definitions and theorems before comparing universes;
-                // identical arguments are the structural `t == s` of `quick_is_def_eq`.
                 require(
                     n("us") == n("vs")
                         || !matches!(
@@ -1498,7 +1473,6 @@ impl Replay<'_, '_> {
                 )?;
                 self.inst(n("s"), args, n("s_prime"))?;
                 self.optional_eq(3, n("s_prime"), n("y"), strict)?;
-                // `try_eta_expansion` runs on the result of the full `whnf_core`.
                 self.premise(4, Fact::Normal(b, 2))?;
             }
             "defeq-irrel" => {
@@ -1522,7 +1496,6 @@ impl Replay<'_, '_> {
                 )?;
                 self.premise(3, Infer(b, n("Q")))?;
                 self.optional_eq(4, n("P"), n("Q"), strict)?;
-                // `is_def_eq_proof_irrel` runs after the first `whnf_core`.
                 self.premise(5, Fact::Normal(a, 1))?;
                 self.premise(6, Fact::Normal(b, 1))?;
             }

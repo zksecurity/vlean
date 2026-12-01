@@ -17,7 +17,6 @@ fn store<T>(nodes: Vec<T>) -> Store<T> {
     }
 }
 
-// Transport fixture, not a typing derivation. Covers every node and field variant.
 fn fixture() -> Certificate {
     let expressions = vec![
         ExprNode::Bvar { index: 0 },
@@ -229,7 +228,6 @@ fn encoding_contract() {
     let mut cert = fixture();
     cert.stores.expressions.rows[0].seq = 0x0102030405060708;
     let bytes = encode(&cert, Format::Bincode);
-    // Expression provider count u32; vector length u64; first seq u64.
     assert_eq!(
         &bytes[..20],
         &[1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
@@ -406,8 +404,6 @@ fn judgment_boundary_requires_complete_unambiguous_records() {
 
 #[test]
 fn judgment_boundary_prefix_requires_a_present_boundary() {
-    // Legacy encoding has the first five fields. Add the bincode Option::None
-    // byte explicitly since legacy writers elide this field.
     let mut bytes = b"VLCJ\xff\xff\xff\xff\xff\xff\xff\xff".to_vec();
     bytes.extend(encode(&fixture(), Format::Bincode));
     bytes.push(0);

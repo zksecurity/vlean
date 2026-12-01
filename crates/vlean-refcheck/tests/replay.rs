@@ -92,7 +92,6 @@ fn honest_batches_match_importer_commitments() {
                 })
                 .collect::<Vec<_>>(),
         );
-        // A certificate is a flat inventory. Replay must follow actual dependencies.
         cert.rules.reverse();
         let batch = check(&cert).unwrap();
         assert_eq!(batch.exports.len(), names.len());
@@ -167,14 +166,9 @@ fn nested_batches_match_every_importer_core() {
         assert!(members.iter().any(|(_, n)| n == &format!("{root}.rec")));
     }
     assert!(members.iter().any(|(_, n)| n == "TwoParameters.rec_1"));
-    // Iota through `Rose.rec` and the auxiliary `Rose.rec_1` (`Rose.leaf_isLeaf`, `Rose.node_nil_isBare`).
     assert!(members.iter().any(|(_, n)| n == "Rose.node_nil_isBare"));
     let names: Vec<_> = members.iter().map(|(_, name)| name.as_str()).collect();
     let (mut cert, _) = emit(NESTED, &names);
-    // Specializing the containers makes the kernel simplify `max` and `imax`, and so do the
-    // `Check` premises that type the restored members; every branch of `mk_max` and of `mk_imax`
-    // occurs. The `mk_imax` branches `zero-l`, `one-l`, `same` and `plain` cannot occur in a
-    // nested specialization that Lean accepts; they come from the typing premises.
     let cases: std::collections::BTreeSet<_> = cert
         .rules
         .iter()
@@ -224,8 +218,6 @@ fn nested_batches_match_every_importer_core() {
     actual.sort_unstable();
     assert_eq!(actual, expected);
 }
-
-// Mutations of the nested seal and its publication chains are in `tests/nested.rs`.
 
 #[test]
 fn rejects_wrong_type_and_missing_ranked_provider() {
@@ -335,8 +327,6 @@ fn rejects_exists_true_left_eta_freshness_mutation() {
     assert_eq!(body, n(eta, "y"));
     reject(&cert, "free-variable level is not fresh");
 
-    // Rebuild the carried variable and bounds at level 0. The substitution
-    // still uses the same ids and its result remains the eta application.
     let variable = &mut cert.stores.expressions.rows[z as usize].node;
     assert_eq!(
         variable.node,
@@ -380,7 +370,6 @@ fn rejects_eta_without_its_domain_equality() {
         .is_err());
     reject(&cert, "missing field premise_2_rank");
 
-    // Other consumers can still use the shared provider at its honest rank.
     let eta = row_mut(&mut cert, "defeq-eta");
     let unprovided = rank - 1;
     eta.fields
@@ -393,7 +382,6 @@ fn rejects_eta_without_its_domain_equality() {
         &format!("(defeq-eta): missing ranked premise 2 DefEq({a}, {b}, 1) at {unprovided}"),
     );
 
-    // Removing the shared provider itself must also leave an unsatisfied lookup.
     set(row_mut(&mut cert, "defeq-eta"), "premise_2_rank", rank);
     let len = cert.rules.len();
     cert.rules.retain(|row| {
@@ -421,7 +409,6 @@ fn rejects_import_opening_and_binding_mutations() {
     reject(&altered, "import info digest mismatch");
 
     let mut altered = cert.clone();
-    // Remove redundant digest rows so a dependent digest cannot fail first.
     altered.rules.retain(|row| row.rule != "digest");
     check(&altered).unwrap();
     altered.imports[index].address[0] ^= 1;
@@ -555,8 +542,6 @@ fn rejects_bad_store_attributes_and_open_shortcut_substitution() {
 fn interleaved_provider_ids_use_store_order_per_tag() {
     let (mut cert, _) = emit(PHASE, &["baseP"]);
     assert_eq!(cert.stores.levels.providers, 1);
-    // Append two independent rows without changing any of the existing ids.
-    // Retag that whole level table to preserve ids via seq * N + tag.
     let store = &mut cert.stores.levels;
     store.providers = 2;
     for row in &mut store.rows {
@@ -578,9 +563,6 @@ fn interleaved_provider_ids_use_store_order_per_tag() {
     reject(&cert, "sequence does not increase within provider");
 }
 
-/// Replace the K row's `family_slot` by another inductive and its `family_head` by a fresh
-/// `const` of that inductive at the same universes. Only the constructor-parent premise and
-/// the family spine then refer to the substituted inductive.
 fn k_row_with_other_inductive(cert: &mut Certificate) {
     let row = cert.rules.iter().find(|r| r.rule == "red-iota-k").unwrap();
     let (family, head) = (n(row, "family_slot"), n(row, "family_head"));
@@ -632,8 +614,6 @@ fn k_reduction_requires_the_recursors_inductive() {
     reject(&other, "missing structural premise CtorOf");
 }
 
-/// A row of `rule` at `rank` whose fields are all id 0 (or the zero digest), with every
-/// unconditional premise rank present. It passes the schema and the store-range checks.
 fn zero_row(rule: &str, rank: u64) -> RuleInstance {
     use vlean_cert::schema::{catalog, FieldType};
     let schema = catalog().rule(rule).unwrap();

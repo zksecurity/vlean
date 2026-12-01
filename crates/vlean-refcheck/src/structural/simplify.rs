@@ -1,11 +1,3 @@
-//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10).
-//!
-//! `LInstLS` mirrors the kernel's `instantiate` on levels with freshly allocated arguments: a
-//! `max` or `imax` node that mentions a parameter is rebuilt with `mk_max` or `mk_imax`, one
-//! without parameters is kept. `LMaxS` and `LIMaxS` are exactly `mk_max` and `mk_imax`: each rule
-//! is one branch, and the branches whose result could differ from an earlier branch carry the
-//! evidence (`LLt` facts, kinds and the `positive` flag) that no earlier branch applies.
-
 use vlean_cert::{ArrayNode, Id, LevelNode, RuleInstance};
 
 use super::{Fact, LevelShape, Structural};
@@ -18,7 +10,6 @@ pub(super) fn is_simplifying(rule: &str) -> bool {
 }
 
 impl Structural {
-    /// `p` and `q` differ structurally: `LLt(p, q)` if `d` is 0, `LLt(q, p)` if `d` is 1.
     pub(super) fn distinct(&self, p: Id, q: Id, d: u64) -> Result<()> {
         match d {
             0 => self.premise(Fact::LLt(p, q)),
@@ -216,10 +207,6 @@ impl Structural {
 
 #[cfg(test)]
 mod tests {
-    //! The executable form of the exactness principle of `docs/rules.md` section 3.10: over a
-    //! small universe of stored levels (with two identifiers for zero and for one parameter),
-    //! every row of every combination and offset rule that the reference checker accepts, given
-    //! premises that are true, concludes the level the kernel's constructor builds.
     use super::*;
     use rustc_hash::FxHashMap;
     use vlean_cert::{
@@ -323,9 +310,6 @@ mod tests {
         }
     }
 
-    /// The universe: zero twice, `u` twice, `v`, successors, and every `max` and `imax` of a
-    /// small pool. The first `small` levels are the arguments of rules that also range over
-    /// a result.
     fn universe() -> (Universe, Vec<Id>, Vec<Id>) {
         use LevelNode::*;
         let mut u = Universe { nodes: vec![] };
@@ -357,7 +341,6 @@ mod tests {
                 }
             }
         }
-        // A nested maximum, for absorption on both sides.
         let nested = u.add(Max {
             left: max_uv.unwrap(),
             right: p0,
@@ -368,8 +351,6 @@ mod tests {
         (u, small, all)
     }
 
-    /// The kernel's result of `mk_max` or `mk_imax` (`kernel/level.cpp`): one argument, or a
-    /// new node of the arguments.
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Built {
         Left,
@@ -416,7 +397,6 @@ mod tests {
             }
         }
 
-        /// `is_norm_lt`, parameters by index.
         fn norm_lt(&self, a: Id, b: Id) -> bool {
             let ((x, ka), (y, kb)) = (self.offset(a), self.offset(b));
             if self.same(x, y) {
@@ -521,16 +501,11 @@ mod tests {
         }
     }
 
-    /// Exactness of `docs/rules.md` section 3.10: over a small universe of stored levels (with
-    /// two identifiers for zero and for one parameter), every row of every combination and
-    /// offset rule that the reference checker accepts, given premises that are true, concludes
-    /// the level the kernel's `mk_max` or `mk_imax` builds (up to identifiers).
     #[test]
     fn accepted_combination_rows_are_the_kernels_constructors() {
         let (universe, small, all) = universe();
         let cert = universe.certificate();
         let stores = Stores::new(&cert, 1 << 28).unwrap();
-        // Premises: every true offset, order and maximum fact.
         let mut structural = Structural::default();
         let mut offsets: FxHashMap<Id, Vec<(Id, u64)>> = FxHashMap::default();
         for &l in &all {
@@ -640,7 +615,6 @@ mod tests {
                                     check(row("lmax-plain", &plain));
                                 }
                             }
-                            // The offset rules conclude one of their arguments (or nothing).
                             if ![a, b, 0].contains(&out) {
                                 continue;
                             }
@@ -656,7 +630,6 @@ mod tests {
                 }
             }
         }
-        // Every rule accepts some row, so no check above is vacuous.
         for rule in [
             "loffset-base",
             "loffset-succ",
@@ -682,8 +655,6 @@ mod tests {
         }
     }
 
-    /// `max 1 1 = 1`, `imax 1 u = u`, and `max (max u v) u = max u v` are derivable;
-    /// `max u v = u` and `succ u = u` are not.
     #[test]
     fn normaliser_cases_as_relation_facts() {
         use LevelNode::*;
@@ -722,12 +693,10 @@ mod tests {
             &[("a", max_uv), ("b", p), ("x", p), ("y", q)],
         ))
         .unwrap();
-        // `max u v = u`: no case applies to two parameters.
         for rule in ["lmax-zero-r", "lmax-absorb-l"] {
             assert!(ok(row(rule, &[("a", p), ("b", q), ("x", p), ("y", q)])).is_err());
         }
         assert!(ok(row("lmax-plain", &[("a", p), ("b", q), ("out", p)])).is_err());
-        // `succ u = u`: instantiation rebuilds the successor.
         let mut instantiation = Structural::default();
         instantiation.insert(Fact::LInstLS(p, 0, p));
         assert!(instantiation

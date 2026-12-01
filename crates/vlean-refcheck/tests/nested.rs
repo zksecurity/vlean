@@ -1,5 +1,3 @@
-//! Mutations of honest nested certificates (`docs/rules.md` section 9.3). Each test isolates one
-//! check of the nested specification fold or of the public seal and its publication chains.
 use std::io::Cursor;
 
 use vlean_cert::{AxiomSet, Certificate, ExprNode, Field, Id, RuleInstance};
@@ -73,7 +71,6 @@ fn rows(cert: &Certificate, rule: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The publication rows of one nested seal, which all carry the seal's context.
 fn seal_rows(cert: &Certificate) -> Vec<usize> {
     (0..cert.rules.len())
         .filter(|&i| {
@@ -115,7 +112,6 @@ fn a_wrong_block_root_is_rejected_at_the_seal() {
 #[test]
 fn publication_follows_the_specification_chain_of_the_root() {
     let honest = emit(MUTUAL);
-    // A type's constructor segment must be the specification's at the chain's offset.
     let mut cert = honest.clone();
     let row = rows(&cert, "nested-publish-type")[0];
     let Field::Digest(spec) = cert.rules[row].fields.get_mut("ctor_spec").unwrap() else {
@@ -123,7 +119,6 @@ fn publication_follows_the_specification_chain_of_the_root() {
     };
     spec[0] ^= 1;
     reject(&cert, "missing ranked premise 1 NestedCtorSpec");
-    // The completed publication chain must hash to the authenticated root.
     let mut cert = honest;
     let seal = rows(&cert, "adm-nested-block")[0];
     let Field::Digest(chain) = cert.rules[seal].fields.get_mut("chain").unwrap() else {
@@ -176,7 +171,6 @@ fn public_types_are_published_at_their_block_positions() {
 
 #[test]
 fn constructors_are_bound_to_their_rule_and_segment() {
-    // Out of order within the segment of `Rose`.
     let honest = emit(ROSE);
     let mut swapped = honest.clone();
     let ctors = rows(&swapped, "nested-publish-ctor");
@@ -184,7 +178,6 @@ fn constructors_are_bound_to_their_rule_and_segment() {
     set(&mut swapped.rules[ctors[1]], "j", 0);
     reject(&swapped, "missing ranked premise 0 NestedRecRule");
 
-    // `RightNested.node` assigned to the segment of `LeftNested`.
     let mut moved = emit(MUTUAL);
     let ctors = rows(&moved, "nested-publish-ctor");
     let right = ctors
@@ -196,7 +189,6 @@ fn constructors_are_bound_to_their_rule_and_segment() {
     set(&mut moved.rules[right], "j", 1);
     reject(&moved, "missing ranked premise 0 NestedRecRule");
 
-    // A constructor publication at another position of the public constructor array.
     let mut shifted = honest;
     let ctor = rows(&shifted, "nested-publish-ctor")[0];
     let offset = n(&shifted.rules[ctor], "offset");
@@ -260,8 +252,6 @@ fn publication_requires_scope_clearance_of_public_types() {
     let honest = emit(ROSE);
     let seal = &honest.rules[rows(&honest, "adm-nested-block")[0]];
     let hidden = n(seal, "hidden");
-    // The public type and constructor type (checked by the publication rows), the restored
-    // recursor type (`nested-recursor-type`), and a restored rule (`nested-recursor-rule`).
     let rhs = n(
         &honest.rules[rows(&honest, "nested-publish-rule")[0]],
         "rhs",
@@ -279,8 +269,6 @@ fn publication_requires_scope_clearance_of_public_types() {
         assert_eq!(cert.rules.len(), len - 1);
         reject(&cert, "missing structural premise ScopeClear");
     }
-    // A term that mentions a private slot cannot be cleared: claim it for the constant naming
-    // the private copy of `Rose`.
     let mut cert = honest.clone();
     let shadows = n(seal, "shadows");
     let entry = cert
@@ -322,8 +310,6 @@ fn the_block_axiom_set_is_the_specification_union() {
     reject(&cert, "nested block axiom set mismatch");
 }
 
-/// Recompute every expression's axiom-set attribute from its children and the slots' sets,
-/// adding opened sets to the store as needed.
 fn recompute_expression_axioms(cert: &mut Certificate) {
     let mut by_addresses: std::collections::HashMap<Vec<[u32; 8]>, Id> = cert
         .stores
@@ -392,10 +378,6 @@ fn recompute_expression_axioms(cert: &mut Certificate) {
 
 #[test]
 fn a_restored_term_may_not_add_an_axiom() {
-    // `Prod.mk` occurs in the restored recursor types of `NestedAxiom` (the minor premise of the
-    // auxiliary constructor) but in no original type or constructor. Give its import an axiom
-    // outside the block's set; the block's set, from the original types and constructors, is
-    // unchanged.
     let mut cert = emit(AXIOM);
     let prod_mk = slot(&cert, "Prod.mk");
     let fake = [7u32; 8];
@@ -433,11 +415,6 @@ fn seal_counts_and_flags_come_from_the_checked_maps() {
 #[test]
 fn the_seal_closes_its_own_admission_span() {
     let honest = emit(ROSE);
-    // Outside: the seal names an interval that was not reserved. Every original type's stage at
-    // the interval's first rank requires the same reserved interval and reads the seal's first
-    // rank before the seal is replayed, so it reports the mismatch (moving the stages to the
-    // claimed first rank fails their own span lookup). The circuit test isolates the seal's
-    // `AdmissionSpan` lookup.
     let mut outside = honest.clone();
     for i in seal_rows(&outside) {
         let first = n(&outside.rules[i], "first");
@@ -445,7 +422,6 @@ fn the_seal_closes_its_own_admission_span() {
     }
     reject(&outside, "unsealed or inconsistent inductive type stage");
 
-    // Overlapping: the public interval reaches back into the private family's interval.
     let mut overlapping = honest;
     let private = n(
         &overlapping.rules[rows(&overlapping, "adm-nested-block")[0]],
@@ -472,8 +448,6 @@ fn provisional_type_facts_need_the_nested_seal() {
 
 #[test]
 fn a_family_can_hash_the_type_of_an_earlier_nested_admission() {
-    // The suffix encodes the single-field family RoseBox (α : Type u),
-    // with constructor Rose α → RoseBox α, using the fixture's Rose.
     let input = [NESTED, include_str!("data/rose-box.ndjson")].concat();
     let cert = emit_from(&input, &["Rose", "RoseBox", "RoseBox.mk", "RoseBox.rec"]);
     assert_eq!(cert.exports.len(), 4);

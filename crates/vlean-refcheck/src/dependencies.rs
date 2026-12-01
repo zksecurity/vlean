@@ -1,5 +1,3 @@
-//! Optional observation of ordinary single-admission replay for the untrusted cutter.
-//! Observations never participate in a premise check.
 use crate::{ranked, structural, Certificate, Error, Result};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
@@ -8,7 +6,6 @@ use vlean_cert::{Judgment, JudgmentKind};
 #[derive(Clone, Copy, Debug)]
 pub struct Edge {
     pub provider: usize,
-    /// Ranked premise field to redirect when importing its provider.
     pub premise: Option<usize>,
 }
 
@@ -75,8 +72,6 @@ pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
 pub(crate) fn conclusion(f: ranked::Fact, rank: u64) {
     observe(|s| {
         s.ranked.entry((f, rank)).or_insert(s.row);
-        // A boundary export requires eager-safe equality. Both modes may consume an
-        // imported equality, so rank-zero uses still record their opening.
         if !matches!(f, ranked::Fact::DefEq(_, _, 0)) {
             s.rows[s.row].judgment = opening(f);
         }
@@ -102,8 +97,6 @@ fn opening(f: ranked::Fact) -> Option<Judgment> {
     })
 }
 
-/// Read the exact successful premise lookups, including conditional shortcuts.
-/// Family seals and local declaration interfaces are outside the cut domain.
 pub fn replay(c: &Certificate) -> Result<Vec<RowDependencies>> {
     crate::require(
         c.boundary.is_none() && c.exports.len() == 1,
@@ -132,9 +125,7 @@ pub fn replay(c: &Certificate) -> Result<Vec<RowDependencies>> {
     observe_piece(c)
 }
 
-/// Observe the premise positions that actually consume rank-zero judgments during piece replay.
 pub fn observe_piece(c: &Certificate) -> Result<Vec<RowDependencies>> {
-    // Restore thread-local state even if a caller catches an unwinding replay.
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {

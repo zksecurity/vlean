@@ -142,7 +142,6 @@ impl<'a> Stores<'a> {
         let mut ids = Vec::new();
         let mut previous = None;
         for (digest, id) in active {
-            // Prefer an available opening when equivalent axiom sets use multiple ids.
             if previous == Some(digest) {
                 if self.axioms.get(id)?.addresses.is_some() {
                     *ids.last_mut().expect("previous set") = id;
@@ -267,7 +266,6 @@ impl<'a> Stores<'a> {
                 }
             }
         }
-        // The union cache is disjoint from the expression table.
         let mut expressions: Vec<_> = self.expressions.iter().collect();
         expressions.sort_unstable_by_key(|&(id, _)| id);
         for (id, expression) in expressions {

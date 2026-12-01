@@ -1,8 +1,5 @@
 use super::*;
 
-/// The sorted, duplicate-free axiom-set identifiers whose union is an accumulated block axiom
-/// set. Each `NestedCtorSpec`, `NestedBlockSpec`, and `NestedRoot` fact carries one
-/// (`docs/rules.md` section 9.3); the reference checker keeps it next to the fact.
 pub(in crate::ranked) type AxiomList = Vec<Id>;
 
 fn merge(left: &[Id], right: &[Id]) -> AxiomList {
@@ -13,8 +10,6 @@ fn merge(left: &[Id], right: &[Id]) -> AxiomList {
 }
 
 impl Replay<'_, '_> {
-    /// The block-relative axiom collection of `ty`: the axiom sets of the external constants
-    /// it mentions (references to the block's own types contribute nothing).
     fn block_axioms(&self, block: Id, ty: Id) -> Result<AxiomList> {
         let own = super::publish::entries(self.stores, block)?
             .into_iter()

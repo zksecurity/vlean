@@ -1,12 +1,9 @@
-//! Certificate intake limits, before K repacks store identifiers.
 use crate::{
     schema::{catalog, FieldType, SchemaError},
     ArrayNode, Certificate, ExprNode, Field, LevelNode, Store,
 };
 
-/// Sparse input identifiers can exceed the range of a dense circuit index.
 pub const ID_LIMIT: u64 = 1 << 30;
-/// Ranks and numeric payloads retain their values in the 28-bit K profile.
 pub const INTEGER_LIMIT: u32 = 1 << 28;
 
 fn bounded(value: u64, limit: u64, reason: &str) -> Result<(), SchemaError> {
@@ -46,7 +43,6 @@ fn array(node: &ArrayNode) -> Result<(), SchemaError> {
 }
 
 impl Certificate {
-    /// Shared by the public replay and trace entry points, including for in-memory certificates.
     pub fn validate_widths(&self) -> Result<(), SchemaError> {
         let s = &self.stores;
         store(&s.expressions)?;
@@ -189,7 +185,6 @@ impl Certificate {
                 if n < INTEGER_LIMIT.into() {
                     continue;
                 }
-                // Only sparse references can exceed the narrower payload limit.
                 let kind = catalog().rule(&rule.rule).and_then(|s| s.fields.get(key));
                 if matches!(
                     kind,

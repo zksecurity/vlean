@@ -1,12 +1,3 @@
-//! The kernel's level order and normal form (`docs/rules.md` section 5).
-//!
-//! `LLt` is `is_norm_lt` of `kernel/level.cpp` with universe parameters ordered by position,
-//! `LNorm` is `normalize`. A prover's sorted order and normal form are checked here: an `LLt`
-//! fact is the only evidence that two levels differ, identifier equality the only evidence that
-//! they agree. Recursion is well founded: order facts by the identifier of their first argument,
-//! then for a `max` node `LDom` before `LNList` before `LNorm`, and for any other node `LNorm`
-//! before `LDom` (`crates/vlean-circuit/src/rule/order.rs` gives the argument).
-
 use vlean_cert::{ArrayNode, LevelNode, RuleInstance};
 
 use super::{Fact, LevelShape, Structural};
@@ -18,7 +9,6 @@ pub(super) fn is_order(rule: &str) -> bool {
         .any(|prefix| rule.starts_with(prefix))
 }
 
-/// The kernel's `level_kind` order: zero, succ, max, imax, param.
 fn kind_rank(node: &LevelNode) -> u8 {
     match node {
         LevelNode::Zero => 0,

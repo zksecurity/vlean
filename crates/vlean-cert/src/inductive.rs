@@ -1,5 +1,3 @@
-//! Index staged inductive rows by block, sealing rank, and member position.
-
 use std::collections::BTreeMap;
 
 use crate::{schema::SchemaError, Field, Id, RuleInstance};

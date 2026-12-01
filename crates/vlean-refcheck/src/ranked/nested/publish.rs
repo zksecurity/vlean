@@ -1,18 +1,5 @@
-//! The public seal of a nested block in rule form (`docs/rules.md` section 9.3).
-//!
-//! `adm-nested-block` checks the block once and starts the outer publication chain. Each
-//! `nested-publish-type` (original type and its recursor) or `nested-publish-aux` (auxiliary
-//! recursor) row is one outer step and starts the inner chain of its recursor's rules. Each
-//! `nested-publish-ctor` (rule of an original recursor, publishing the constructor) or
-//! `nested-publish-rule` (rule of an auxiliary recursor) row is one inner step. All of them have
-//! the seal's rank; their only same-rank premises are the chain links, which have fixed
-//! multiplicity: every provided link must be consumed exactly once and every consumed link
-//! provided exactly once (`Facts::finish_links`). So every row that publishes a fact lies on a
-//! chain that starts and ends at a valid seal of the same context.
 use super::*;
 
-/// The checked context of a nested seal: the `NestedMaps` message, the public interval's first
-/// rank, the block's axiom set, the block address, and the seal's rank.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Seal {
     block: [u64; 9],
@@ -24,15 +11,9 @@ pub(crate) struct Seal {
     rank: u64,
 }
 
-/// A same-rank chain link of the nested publication, consumed exactly once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Link {
-    /// `NestedOuter(C, i, offset, total, spec)`: recursors `0..i` are published, the
-    /// constructors of the published original types end at `offset`, their rules number
-    /// `total`, and `spec` is the specification chain of the published original types.
     Outer(Seal, [u64; 3], vlean_cert::Digest),
-    /// `NestedInner(C, i, j, offset, chain)`: rules `0..j` of recursor `i` are published and
-    /// `chain` is the recursor's type digest folded with their rule digests.
     Inner(Seal, [u64; 3], vlean_cert::Digest),
 }
 
@@ -42,20 +23,15 @@ pub(in crate::ranked) enum Interface {
     Recursor(u64, u64),
 }
 
-/// What one publication row concludes, applied by `Facts::finish_publication`.
 pub(in crate::ranked) struct Publication {
     pub block: Id,
     pub first: u64,
     pub ax: Id,
     pub given: Vec<Link>,
     pub needed: Vec<Link>,
-    /// Published members: slot, info digest, and the interface fact.
     pub members: Vec<(Id, hash::Digest, Interface)>,
-    /// Recursor rule items `(recursor, index, rule digest)`.
     pub items: Vec<(Id, u64, hash::Digest)>,
-    /// Published types and restored terms, whose axioms must lie within the block's set.
     pub within: Vec<Id>,
-    /// At the seal, the specification's accumulated axiom set.
     pub block_axioms: Option<AxiomList>,
 }
 
@@ -72,24 +48,13 @@ pub(in crate::ranked) fn entries(stores: &Stores<'_>, mut array: Id) -> Result<V
     Ok(slots)
 }
 
-/// What the pre-pass reads to seed the addresses of a nested block's members.
 #[derive(Default)]
 pub(crate) struct Seeds {
-    /// `nested-spec-root`: the block address of the original types and constructors.
     pub root: Option<hash::Digest>,
-    /// `nested-map-seal`: the public constructor and recursor arrays.
     pub arrays: Option<(Id, Id)>,
-    /// `nested-spec-member`: each original type's constructor segment `(i, offset, count)`.
     pub segments: Vec<(u64, u64, u64)>,
 }
 
-/// Seed the addresses of a nested block's members before replay: type `i` from the block array,
-/// recursor `i` from the public recursor array, and constructor `j` of type `i` from its
-/// segment. Every input is unverified here: replay checks each published slot's address against
-/// the root that the seal authenticates through `NestedRoot` and against the publication row's
-/// checked position. A member that is never published never reaches a constant fact or an
-/// export. The circuit's slot address column is likewise a claim checked by the publishing row
-/// (`docs/rules.md` section 9.3).
 pub(crate) fn seed(
     stores: &Stores<'_>,
     hashes: &mut Digests<'_>,
@@ -183,8 +148,6 @@ impl Facts {
         Ok(())
     }
 
-    /// Fixed multiplicity of the same-rank publication chains: every link that a row provides
-    /// is consumed by exactly one row, and every consumed link is provided exactly once.
     pub fn finish_links(&self) -> Result<()> {
         require(
             self.private_families.is_empty(),
@@ -264,7 +227,6 @@ impl Replay<'_, '_> {
         )
     }
 
-    /// The array entry at `index` is the constant `slot` with an empty universe array.
     fn nested_entry(&self, array: Id, index: u64, entry: Id, slot: Id) -> Result<()> {
         self.structural
             .premise(StructuralFact::Get(array, index, entry))?;
@@ -319,7 +281,6 @@ impl Replay<'_, '_> {
                 Error("nested block address without an accumulated axiom set".into())
             })?;
         let ctors = self.stores.expression_arrays.get(public_ctors)?.len;
-        // The publication chain folds the specification chain that the block address hashes.
         let chain = crate::digest_field(&self.row.fields, "chain")?;
         let types = self.stores.expression_arrays.get(block)?.len;
         let u = self.stores.level_arrays.get(levels)?.len;
@@ -416,7 +377,6 @@ impl Replay<'_, '_> {
                 let next_offset = if original { offset + nctors } else { offset };
                 let spec = crate::digest_field(&self.row.fields, "spec")?;
                 let next_spec = if original {
-                    // Type `i`'s constructors are the specification's at this offset.
                     let ctor_spec = crate::digest_field(&self.row.fields, "ctor_spec")?;
                     self.premise(
                         1,
@@ -589,6 +549,4 @@ impl Replay<'_, '_> {
     }
 }
 
-/// The largest auxiliary recursor index `k` of `I.rec_k` whose name the circuit spells: the
-/// suffix `rec_k` must fit the inline name header (`docs/hashing.md` section 8).
 pub(in crate::ranked) const MAX_AUXILIARY_RECURSOR: u64 = 99;

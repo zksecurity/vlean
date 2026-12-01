@@ -1,12 +1,9 @@
-//! The kernel's evaluation guards (`docs/rules.md` section 7.4).
 use super::*;
 use vlean_hash::reserved::{nat_primitive_class, NAT_SUCC_CLASS};
 
-/// The largest class of a binary primitive.
 const BINARY_CLASSES: u32 = 14;
 
 impl Replay<'_, '_> {
-    /// The class of a slot among the primitives `reduce_nat` evaluates, or 0.
     pub(super) fn primitive_class(&self, slot: Id, hashes: &mut Digests<'_>) -> Result<u32> {
         let class = nat_primitive_class(&hashes.address(self.stores, slot)?);
         require(
@@ -16,8 +13,6 @@ impl Replay<'_, '_> {
         Ok(class)
     }
 
-    /// `Stuck(w, n)`: the kernel's `whnf(w)` is `w` and not a literal or `Nat.zero`; `n = 1`
-    /// also excludes a constructor application.
     pub(super) fn stuck(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
         use StructuralFact::{Concat, Spine};
         let n = |field| self.n(field);
@@ -140,14 +135,11 @@ impl Replay<'_, '_> {
                     Fact::IndData(n("I"), [n("np"), n("ni"), n("nc"), n("recursive")]),
                 )?;
                 if form == "rec" {
-                    // Not exactly one constructor: neither the K rule nor structure eta applies.
                     require(
                         n("nc") != 1,
                         "stuck recursor needs other than one constructor",
                     )?;
                 } else {
-                    // One constructor with a field: not K-like. Structure eta needs no indices,
-                    // no recursion and a type outside `Prop`.
                     require(n("nc") == 1, "stuck-rec-one needs one constructor")?;
                     self.structural
                         .premise(StructuralFact::CtorOf(n("k"), n("I"), 0))?;
@@ -170,7 +162,6 @@ impl Replay<'_, '_> {
                     if structure {
                         self.optional_red(8, n("S"), n("sort_l"))?;
                         self.expr("sort_l", ExprNode::Sort { level: n("l") })?;
-                        // Literal zero suffices for the kernel's normalized `is_prop` test.
                         self.level("l", LevelNode::Zero)?;
                     } else {
                         require(n("S") == n("sort_l"), "unused sort fields differ")?;
@@ -178,9 +169,6 @@ impl Replay<'_, '_> {
                 }
             }
             "rec-opaque" => {
-                // A K-like recursor with a stuck major, or any recursor whose major K reduces
-                // to a theorem application. Not mirrored: the kernel's `to_cnstr_when_K`
-                // comparison and its unfolding of the theorem (docs/rules.md section 7.4).
                 let rec = n("r");
                 self.expr(
                     "head",
@@ -268,7 +256,6 @@ impl Replay<'_, '_> {
         Ok(Fact::Stuck(w, 1))
     }
 
-    /// `NatSafe(e, w)`: the kernel's `reduce_nat(e)` returns without refusing.
     pub(super) fn nat_safe(&self) -> Result<Fact> {
         let (e, w) = (self.n("e"), self.n("w"));
         for id in [e, w] {
@@ -292,7 +279,6 @@ impl Replay<'_, '_> {
         Ok(Fact::NatSafe(e, w))
     }
 
-    /// Unfold a binary primitive applied to two arguments where `reduce_nat` returns no result.
     pub(super) fn delta_nat(&self, hashes: &mut Digests<'_>) -> Result<Id> {
         let n = |field| self.n(field);
         self.expr(
@@ -358,7 +344,6 @@ impl Replay<'_, '_> {
         Ok(n("e_prime"))
     }
 
-    /// The empty level list of a constant expression.
     fn nil_levels(&self, op: Id) -> Result<Id> {
         let ExprNode::Const { levels, .. } = self.stores.expressions.get(op)?.node else {
             return Err(Error("expected a constant".into()));
@@ -370,8 +355,6 @@ impl Replay<'_, '_> {
         Ok(levels)
     }
 
-    /// Whether `e` is a primitive application: `Some(false)` for a binary primitive applied
-    /// to two arguments, `Some(true)` for `Nat.succ` applied to one.
     fn primitive(&self, e: Id, hashes: &mut Digests<'_>) -> Result<Option<bool>> {
         let ExprNode::App { function, .. } = self.stores.expressions.get(e)?.node else {
             return Ok(None);
@@ -394,8 +377,6 @@ impl Replay<'_, '_> {
         })
     }
 
-    /// Premise `NatSafe(subject, safe)` at `index`, present when `safe` differs from `subject`
-    /// and required when `need` holds.
     fn safe_premise(&self, index: usize, subject: Id, safe: Id, need: bool) -> Result<()> {
         require(
             !need || safe != subject,
@@ -407,7 +388,6 @@ impl Replay<'_, '_> {
         Ok(())
     }
 
-    /// A premise present exactly when `gate` holds, recorded in the Boolean field `flag`.
     fn flagged_premise(&self, index: usize, flag: &str, gate: bool, fact: Fact) -> Result<()> {
         require(
             self.n(flag) == u64::from(gate),
@@ -423,9 +403,6 @@ impl Replay<'_, '_> {
         Ok(self.stores.expressions.get(e)?.fvb == 0)
     }
 
-    /// `defeq-app-ev`: each subject is a primitive application or has `Normal(s, 2)`; a
-    /// primitive subject has `NatSafe` where `lazy_delta_reduction` evaluates it (no free
-    /// variable in the pair, or eager mode), unless both are `Nat.succ` applications.
     pub(super) fn congruence_sides(&self, a: Id, b: Id, hashes: &mut Digests<'_>) -> Result<()> {
         let (ka, kb) = (self.primitive(a, hashes)?, self.primitive(b, hashes)?);
         let offset = ka == Some(true) && kb == Some(true);
@@ -437,10 +414,6 @@ impl Replay<'_, '_> {
         self.flagged_premise(5, "b_normal", kb.is_none(), Fact::Normal(b, 2))
     }
 
-    /// The other side `b` of a comparison the kernel reaches by lazy delta: `Red(b, b_full)`
-    /// (omitted when equal) to the kernel's full `whnf_core(b)`, which `try_unfold_proj_app`
-    /// continues with, and `Normal(b_full, 2)` (premise `normal`) unless it is a primitive
-    /// application. Returns `b_full` and its primitive kind.
     fn other_side(
         &self,
         b: Id,
@@ -457,11 +430,6 @@ impl Replay<'_, '_> {
         Ok((full, kind))
     }
 
-    /// `defeq-red-ev`: where the derivation ends (`a' = b`), `other_side` applies to `b`. A
-    /// primitive `b_full` has `NatSafe` unless `is_def_eq_offset` decides or `b_full` has a
-    /// free variable outside eager mode. A free variable of `a` exempts nothing: lazy delta
-    /// can drop it before it reaches `b_full`, and then evaluates `b_full`. A proof needs
-    /// only its first `whnf_core`: `is_def_eq_proof_irrel` decides first.
     pub(super) fn reduction_sides(
         &self,
         a: Id,
@@ -488,7 +456,6 @@ impl Replay<'_, '_> {
             self.premise(6, Fact::Infer(ty, sort))?;
             self.optional_red(7, sort, sort_l)?;
             self.expr("sort_l", ExprNode::Sort { level: self.n("l") })?;
-            // Literal zero suffices for the kernel's normalized `is_prop` test.
             self.level("l", LevelNode::Zero)?;
         } else {
             require(sort == sort_l, "unused sort fields differ")?;
@@ -496,10 +463,6 @@ impl Replay<'_, '_> {
         Ok(())
     }
 
-    /// `defeq-delta-nat`: `a` is a pinned binary primitive applied to at most two arguments
-    /// and `a'` its unfolding; with two arguments the pair (`a`, `b_full`) has a free variable
-    /// outside eager mode. `other_side` applies to `b`, and a primitive `b_full` has `NatSafe`
-    /// where the kernel evaluates.
     pub(super) fn delta_open(&self, a: Id, b: Id, hashes: &mut Digests<'_>) -> Result<()> {
         let n = |field| self.n(field);
         let op = n("op");
@@ -542,7 +505,6 @@ impl Replay<'_, '_> {
         self.safe_premise(3, full, n("b_safe"), need)
     }
 
-    /// `check-app-open`: the argument is not `eagerReduce _ _`.
     pub(super) fn not_eager(&self, a: Id, hashes: &mut Digests<'_>) -> Result<()> {
         let node = |id| Ok::<_, Error>(self.stores.expressions.get(id)?.node.clone());
         let ExprNode::App { function, .. } = node(a)? else {
@@ -562,8 +524,6 @@ impl Replay<'_, '_> {
         )
     }
 
-    /// `Normal(e, l)`: the kernel's `whnf_core(e)` returns `e` without refusing, with
-    /// `cheap_proj = true` for `l = 1` and `false` for `l = 2`.
     pub(super) fn normal(&self, form: &str) -> Result<Fact> {
         use StructuralFact::Spine;
         let n = |field| self.n(field);
@@ -645,8 +605,6 @@ impl Replay<'_, '_> {
         Ok(Fact::Normal(e, l))
     }
 
-    /// `red-iota` takes a `Nat.succ` constructor only from a literal major, which the kernel
-    /// expands without evaluating. `red-iota-succ` requires it, with `NatSafe` evidence.
     pub(super) fn successor_major(&self, ctor: Id, hashes: &mut Digests<'_>) -> Result<()> {
         let succ = self.primitive_class(ctor, hashes)? == NAT_SUCC_CLASS;
         if self.row.rule == "red-iota-succ" {

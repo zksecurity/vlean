@@ -1,6 +1,3 @@
-//! Conditional replay in DESIGN §8.14.1. Only the assumed Infer is synthetic.
-//! The constructor type, addresses, universe substitution and imports come
-//! from a kernel-checked use of Nonempty.intro. There is no declaration export.
 use super::judgment_boundary::*;
 use super::*;
 
@@ -374,8 +371,6 @@ fn nonempty_conditional_and_honest_proof_mode() {
     let mut conditional = nonempty_projection(true);
     let result = check(&conditional).unwrap();
     assert_eq!(result.exports.len(), 1);
-    // Genuine interfaces give Prop. No derivation from E supplies the assumed
-    // Infer(F(u),Sort u); omission of that leaf leaves its consumer unproved.
     mixed(&mut conditional).imports.pop();
     reject(&conditional, "missing ranked premise 0 Infer");
     reject(

@@ -105,8 +105,6 @@ impl Replay<'_, '_> {
             "nested specialization has the wrong number of levels or arguments",
         )?;
         let reversed = n("reversed");
-        // Universe instantiation simplifies `max` and `imax` as Lean's kernel does; every
-        // simplification is a semantic identity (`docs/rules.md` section 3.10).
         for fact in [
             LInstS(ty, levels, shifted),
             PiTail(shifted, np, tail),

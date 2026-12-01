@@ -16,7 +16,6 @@ fn replacing_only_the_required_primitive_address_fails() {
 }
 
 fn complete_literal_rules(cert: &mut Certificate) {
-    // The two typing modes use the same imported constant premise.
     for ty in ["nat", "string"] {
         for mode in ["check", "infer"] {
             let rule = format!("{mode}-{ty}");
@@ -172,7 +171,6 @@ fn literal_typing_enforces_the_kernel_word_limit_in_both_modes() {
         "e".into(),
         Field::Integer(literal.id(store.providers).unwrap()),
     );
-    // This detached literal exercises typing without hashing a 128 MiB value into an export.
     let bits = u64::from(vlean_hash::NAT_MAX_WORDS) * 64;
     let mut digits = vec![0; bits.div_ceil(24) as usize];
     let top = 1 << ((bits - 1) % 24);

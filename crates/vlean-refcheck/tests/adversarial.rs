@@ -1,12 +1,3 @@
-//! Adversarial certificates for inductive admission (`DESIGN.md` section 11.10).
-//!
-//! Each case appends to an honest fixture an inductive block that the kernel rejects
-//! (`vlean_trace::lenient::cases`). The ordinary port must reject it with the intended check
-//! (the control). With that check skipped by a test-only lenient switch, the tracer attempts a
-//! certificate; the reference checker must reject every certificate it produces, unless the
-//! certificate certifies only declarations the kernel accepts. Forgeries then write the rows a
-//! malicious prover would write where the recorder refuses, so that the violated property is the
-//! only thing wrong, and the reference checker must reject them for that reason.
 use vlean_cert::Certificate;
 use vlean_hash as hash;
 use vlean_trace::lenient::{
@@ -14,15 +5,10 @@ use vlean_trace::lenient::{
     export,
 };
 
-/// What happens to a case's lenient attempt.
 enum Outcome {
-    /// A positive control: the kernel accepts it and the certificate certifies its members.
     Accepted,
-    /// Even the lenient port cannot carry on (substring of its error).
     NotGenerable(&'static str),
-    /// The recorder cannot write the rows (class N; substring of its error).
     NoCertificate(&'static str),
-    /// A certificate is produced and the reference checker rejects it (class C).
     Rejected(&'static str),
 }
 use Outcome::*;
@@ -41,7 +27,6 @@ const K_FLAG: Outcome = Rejected("(adm-family): incorrect K flag");
 const INTERFACE: Outcome =
     Rejected("inductive interface commitment does not match the published members");
 
-/// The reference outcome of every case, in catalogue order.
 const OUTCOMES: &[(&str, Outcome)] = &[
     ("negative_occurrence", NONPOSITIVE),
     ("negative_occurrence_two_arrows_deep", NONPOSITIVE),
@@ -102,8 +87,6 @@ const OUTCOMES: &[(&str, Outcome)] = &[
     ),
 ];
 
-/// The reference checker's error for every forgery, or the recorder's when even the forging
-/// switches cannot write a certificate.
 const FORGED: &[(&str, Result<&str, &str>)] = &[
     (
         "negative_field_with_open_domains",
@@ -230,7 +213,6 @@ fn certified_cores(cert: &Certificate) -> Vec<[u32; 8]> {
 fn run_case(case: &Case, outcome: &Outcome) {
     let name = case.name;
     let built = (case.build)(case.skip);
-    // (K) The ordinary port rejects the declaration with the intended check.
     let verdict = export::port_verdict(&built.text);
     match case.control {
         None => verdict.unwrap_or_else(|e| panic!("{name}: positive control rejected: {e}")),
@@ -314,8 +296,6 @@ fn forged_certificates_are_rejected_for_the_forged_property() {
     }
 }
 
-/// Without a lenient scope the tracer emits exactly what it emits inside an empty one, and the
-/// honest blocks the forgeries start from are certified as exported.
 #[test]
 fn lenient_switches_are_off_by_default() {
     for honest in ["honest_pair", "honest_tree"] {
