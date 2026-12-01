@@ -14,7 +14,7 @@ pub struct Materialized {
     pub imports: Vec<Occurrence>,
     pub exports: Vec<Occurrence>,
 }
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Occurrence {
     Declaration {

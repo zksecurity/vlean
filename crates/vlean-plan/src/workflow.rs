@@ -106,6 +106,7 @@ struct Recovery {
 struct PlanStamp {
     records: String,
     plan: String,
+    jobs: String,
     recovery: Recovery,
 }
 /// Prepare the export coverage or save the ordered plan in its memory scope.
@@ -269,6 +270,8 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "plan.sha256"
                         | "plan.previous"
                         | "manifest.json"
+                        | "jobs.json"
+                        | "jobs"
                         | "recovery.json"
                         | "final.proof"
                         | "certificates"
@@ -425,7 +428,10 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
     let stamp = read::<PlanStamp>(&stamp_path).ok();
     let valid = same
         && stamp.as_ref().is_some_and(|s| {
-            s.records == records_hash && checksum(&plan_file).ok().as_ref() == Some(&s.plan)
+            s.records == records_hash
+                && checksum(&plan_file).ok().as_ref() == Some(&s.plan)
+                && checksum(&work.join("jobs.json")).ok().as_ref() == Some(&s.jobs)
+                && pipeline::check_job_files(work).is_ok()
         });
     let save_state = |recovery: &Recovery| -> Result<()> {
         write(
@@ -433,6 +439,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
             &PlanStamp {
                 records: records_hash.clone(),
                 plan: checksum(&plan_file)?,
+                jobs: checksum(&work.join("jobs.json"))?,
                 recovery: recovery.clone(),
             },
         )
@@ -501,13 +508,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(Plan, bool)>
                 if indices.len() == 1 {
                     // A fresh retry of the isolated witness must fail in K too. Signals,
                     // cgroup failures and I/O never qualify as declaration failures.
-                    match scopes.launch(
-                        "kernel",
-                        i,
-                        budget.memory_mib,
-                        Some(p.batches[i].estimate_mib),
-                        None,
-                    ) {
+                    match scopes.retry_kernel(i, budget.memory_mib, p.batches[i].estimate_mib) {
                         Ok(()) => {
                             timings.add("kernel_retry", recovery_start);
                             stage_start = Instant::now();

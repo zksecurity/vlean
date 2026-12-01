@@ -271,7 +271,7 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         4,
         &["--strict", "--base", base.to_str().unwrap(), "--rows", "12"],
     )?;
-    let mut plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
+    let plan: vlean_plan::Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
     let base: vlean_plan::Manifest = serde_json::from_slice(&fs::read(base)?)?;
     assert_eq!(plan.manifest.before_root, base.after_root);
     assert!(!plan.pieces.is_empty());
@@ -307,31 +307,15 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         check_fresh_certificate(&fixture(), &run, *index, path, bytes)?;
     }
 
-    fs::create_dir(run.join("pieces"))?;
-    let mut pieces = Vec::new();
-    for (&i, piece) in &mut plan.pieces {
-        let path = run.join("pieces").join(format!("{i}.bin"));
-        let mut bytes = Vec::new();
-        piece
-            .certificate
-            .take()
-            .unwrap()
-            .write(&mut bytes, vlean_cert::Format::Bincode)?;
-        fs::write(&path, &bytes)?;
-        pieces.push((path, bytes));
-    }
-    serde_json::to_writer(fs::File::create(run.join("plan.json"))?, &plan)?;
-    assert_eq!(
-        artifact_worker(
-            &fixture(),
-            &run,
-            "piece-certificates",
-            *plan.pieces.keys().next().unwrap()
-        )?["created"],
-        false
-    );
-    for (path, bytes) in pieces {
-        assert_eq!(fs::read(path)?, bytes);
+    for &i in plan.pieces.keys() {
+        assert_eq!(
+            artifact_worker(&fixture(), &run, "certificate", i)?["created"],
+            true
+        );
+        assert_eq!(
+            artifact_worker(&fixture(), &run, "certificate", i)?["created"],
+            false
+        );
     }
     Ok(())
 }
@@ -1273,11 +1257,15 @@ fn run_artifact_worker() -> Result<()> {
     let run = PathBuf::from(args.next().unwrap());
     let stage = args.next().unwrap();
     let index = args.next().unwrap();
+    let index: usize = index.to_str().unwrap().parse()?;
+    let jobs: serde_json::Value = serde_json::from_reader(fs::File::open(run.join("jobs.json"))?)?;
     vlean_plan::pipeline::timed_worker(
         &input,
         &run,
         stage.to_str().unwrap(),
-        index.to_str().unwrap().parse()?,
+        index,
+        10240,
+        &[jobs["batches"][index].as_str().unwrap().to_owned()],
     )
 }
 

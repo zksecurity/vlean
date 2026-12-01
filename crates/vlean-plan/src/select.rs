@@ -402,6 +402,7 @@ impl Source {
         ensure!(actual.next().is_none(), "unexpected extra export");
         Ok(())
     }
+    #[cfg(test)]
     pub fn check_planned_exports(&self, plan: &Plan, i: usize) -> Result<()> {
         let batch = plan.batches.get(i).ok_or_eyre("missing batch")?;
         let entries = plan
@@ -415,13 +416,9 @@ impl Source {
             .collect::<Result<Vec<_>>>()?;
         self.check_exports(&batch.indices, exports)
     }
-    pub fn use_initial(&mut self, manifest: &Manifest) -> Result<()> {
-        let mut arena = Arena::default();
-        arena.before(manifest)?;
-        self.present = arena.entries.keys().map(h::to_u32s).collect();
-        Ok(())
+    pub(crate) fn set_initial(&mut self, cores: impl IntoIterator<Item = Words>) {
+        self.present = cores.into_iter().collect();
     }
-
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
         // Keep the recorder entry frame identical across planner callers.
         // Emission is serial: it must not borrow the caller's Rayon pool

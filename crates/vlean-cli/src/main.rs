@@ -159,6 +159,10 @@ enum Command {
     },
     #[command(hide = true)]
     Worker {
+        #[arg(long)]
+        memory_mib: Option<u64>,
+        #[arg(long)]
+        job: Vec<String>,
         input: PathBuf,
         run: PathBuf,
         stage: String,
@@ -460,13 +464,22 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             run,
             stage,
             index,
+            memory_mib,
+            job,
         } => {
             if matches!(stage.as_str(), "record" | "plan" | "recover-plan") {
                 // SAFETY: A parallel scoped planning worker runs on its main
                 // thread and has started no other threads.
                 unsafe { vlean_plan::workflow::prepare_worker(&input, &run, &stage, workers) }?;
             } else {
-                vlean_plan::pipeline::timed_worker(&input, &run, &stage, index)?;
+                vlean_plan::pipeline::timed_worker(
+                    &input,
+                    &run,
+                    &stage,
+                    index,
+                    memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
+                    &job,
+                )?;
             }
         }
         Command::Hash {

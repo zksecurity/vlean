@@ -1,0 +1,404 @@
+use super::{boundaries, certificates, publish, publish_file};
+use crate::{pieces, tree::Arena, Budget, Plan, Words};
+use eyre::{ensure, OptionExt, Result, WrapErr};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs::{self, File},
+    io::{self, BufReader, BufWriter, Read, Write},
+    path::{Path, PathBuf},
+};
+use vlean_cert::{Certificate, Format};
+use vlean_hash as h;
+use vlean_verify::wire::open_input;
+
+const LIMIT: u64 = 1 << 30;
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct Id(pub(super) String);
+
+impl Id {
+    fn path(&self, run: &Path) -> Result<PathBuf> {
+        ensure!(
+            self.0.len() == 64
+                && self
+                    .0
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "invalid job file checksum"
+        );
+        Ok(run.join("jobs").join(&self.0))
+    }
+
+    pub(super) fn read<T: DeserializeOwned>(&self, run: &Path) -> Result<T> {
+        self.decode(run, |input| Ok(serde_json::from_reader(input)?))
+    }
+
+    pub(super) fn certificate(&self, run: &Path) -> Result<Certificate> {
+        self.decode(run, |r| Ok(Certificate::read(r, Format::Bincode, LIMIT)?))
+    }
+
+    fn decode<T>(
+        &self,
+        run: &Path,
+        decode: impl FnOnce(&mut BufReader<HashReader>) -> Result<T>,
+    ) -> Result<T> {
+        let path = self.path(run)?;
+        let mut reader = BufReader::new(HashReader {
+            file: open_input(&path)?.take(LIMIT + 1),
+            hash: Sha256::new(),
+        });
+        let result = decode(&mut reader).wrap_err_with(|| format!("read job input {path:?}"))?;
+        ensure!(
+            io::copy(&mut reader, &mut io::sink())? == 0,
+            "trailing job bytes"
+        );
+        self.checksum(&reader.into_inner())?;
+        Ok(result)
+    }
+
+    pub(super) fn check(&self, run: &Path) -> Result<()> {
+        let mut reader = HashReader {
+            file: open_input(&self.path(run)?)?.take(LIMIT + 1),
+            hash: Sha256::new(),
+        };
+        io::copy(&mut reader, &mut io::sink())?;
+        self.checksum(&reader)
+    }
+
+    fn checksum(&self, reader: &HashReader) -> Result<()> {
+        ensure!(reader.file.limit() > 0, "job input exceeds file size limit");
+        ensure!(
+            format!("{:x}", reader.hash.clone().finalize()) == self.0,
+            "job input checksum differs"
+        );
+        Ok(())
+    }
+}
+
+struct HashReader {
+    file: io::Take<File>,
+    hash: Sha256,
+}
+
+impl Read for HashReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.file.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
+struct HashWriter(File, Sha256);
+
+impl Write for HashWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.0.write(buf)?;
+        self.1.update(&buf[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+fn save(run: &Path, write: impl FnOnce(&mut BufWriter<HashWriter>) -> Result<()>) -> Result<Id> {
+    let path = run.join("jobs/staged");
+    let id = publish_file(&path, |file| {
+        let mut w = BufWriter::new(HashWriter(file, Sha256::new()));
+        write(&mut w)?;
+        w.flush()?;
+        w.get_ref().0.sync_all()?;
+        Ok(Id(format!("{:x}", w.get_ref().1.clone().finalize())))
+    })?;
+    fs::rename(path, id.path(run)?)?;
+    Ok(id)
+}
+
+fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
+    save(run, |w| Ok(serde_json::to_writer(w, value)?))
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Index {
+    pub(super) batches: Vec<Id>,
+    pub(super) joins: BTreeMap<usize, Id>,
+    inputs: Vec<Id>,
+}
+
+impl Index {
+    pub(super) fn read(run: &Path) -> Result<Self> {
+        Ok(serde_json::from_reader(BufReader::new(open_input(
+            &run.join("jobs.json"),
+        )?))?)
+    }
+
+    pub(super) fn check(&self, run: &Path) -> Result<()> {
+        for id in self.ids() {
+            id.check(run)?;
+        }
+        Ok(())
+    }
+
+    fn ids(&self) -> impl Iterator<Item = &Id> {
+        self.batches
+            .iter()
+            .chain(self.joins.values())
+            .chain(&self.inputs)
+    }
+
+    pub(super) fn prune(&self, run: &Path) -> Result<()> {
+        let kept: HashSet<_> = self.ids().map(|id| id.0.as_str()).collect();
+        for entry in fs::read_dir(run.join("jobs"))? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if entry.file_type()?.is_file()
+                && name.to_str().is_some_and(|s| {
+                    (s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) && !kept.contains(s))
+                        || s == "staged"
+                        || s.starts_with("staged.partial-")
+                })
+            {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct BatchJob {
+    pub(super) index: usize,
+    pub(super) budget: Budget,
+    pub(super) key: String,
+    pub(super) indices: Vec<usize>,
+    pub(super) passed: Vec<Words>,
+    pub(super) source_exports: Vec<Words>,
+    pub(super) imports: Vec<Words>,
+    pub(super) export_payloads: Vec<[Words; 3]>,
+    pub(super) import_root: Words,
+    pub(super) export_root: Words,
+    pub(super) before: Words,
+    pub(super) after: Words,
+    pub(super) link: Id,
+    pub(super) piece: Option<PieceJob>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct PieceJob {
+    pub(super) source: Id,
+    pub(super) imports: Vec<pieces::Occurrence>,
+    pub(super) exports: Vec<pieces::Occurrence>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct LinkData<I, P> {
+    pub(super) imports: I,
+    pub(super) anchor: Words,
+    pub(super) anchor_path: P,
+    pub(super) append: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Child {
+    pub(super) index: usize,
+    pub(super) layer: u8,
+    pub(super) after: Words,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct JoinJob {
+    pub(super) index: usize,
+    pub(super) layer: u8,
+    pub(super) before: Words,
+    pub(super) after: Words,
+    pub(super) children: Vec<Child>,
+    pub(super) prune: Option<Id>,
+}
+
+fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
+    let logical = plan
+        .manifest
+        .batches
+        .iter()
+        .map(|batch| arena.batch(batch))
+        .collect::<Result<Vec<_>>>()?;
+    let append = |arena: &mut Arena, before: usize, added: usize| {
+        if arena.nodes[before].digest == h::empty() {
+            added
+        } else {
+            arena.node(before, added)
+        }
+    };
+    let mut previous = Vec::new();
+    let mut logical_count = 0;
+    let mut root = base;
+    let empty_axioms = h::to_u32s(&h::axiom_set(&[])?);
+    for (i, batch) in plan.batches.iter().enumerate() {
+        let count = plan.logical_index(i);
+        if count != logical_count {
+            logical_count = count;
+            previous.clear();
+            let tree = arena.canonical(&logical[..count]);
+            root = append(arena, base, tree);
+        }
+        let before = if previous.is_empty() {
+            root
+        } else {
+            let tree = arena.canonical(&previous);
+            append(arena, root, tree)
+        };
+        ensure!(
+            arena.words(before) == batch.before,
+            "reconstructed job before root"
+        );
+        if plan.pieces.contains_key(&i) && plan.logical_index(i + 1) == count {
+            ensure!(
+                batch.export_payloads.iter().all(|v| v[2] == empty_axioms),
+                "judgment axiom convention"
+            );
+            let leaves = batch
+                .export_payloads
+                .iter()
+                .map(|&[address, info, _]| {
+                    arena.leaf(&crate::Entry {
+                        name: String::new(),
+                        address,
+                        info,
+                        axioms: vec![],
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            previous.push(arena.canonical(&leaves));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<Index> {
+    let dir = run.join("jobs");
+    fs::create_dir_all(&dir)?;
+    ensure!(
+        !dir.symlink_metadata()?.is_symlink(),
+        "job directory is a symbolic link"
+    );
+    let mut index = Index {
+        batches: Vec::new(),
+        joins: BTreeMap::new(),
+        inputs: Vec::new(),
+    };
+    let mut arena = Arena::default();
+    let base = arena.before(&plan.manifest)?;
+    let mut passed: Vec<_> = arena.entries.keys().map(h::to_u32s).collect();
+    passed.sort_unstable();
+    prefix_roots(plan, &mut arena, base)?;
+    for (i, batch) in plan.batches.iter().enumerate() {
+        let logical = plan.logical_index(i);
+        let source_exports = plan.manifest.batches[logical]
+            .iter()
+            .map(|entry| Ok(h::to_u32s(&entry.core()?)))
+            .collect::<Result<_>>()?;
+        let piece = plan
+            .pieces
+            .get(&i)
+            .map(|piece| -> Result<_> {
+                let witness = piece
+                    .certificate
+                    .as_ref()
+                    .ok_or_eyre("missing cut witness")?;
+                let source = save(run, |w| Ok(witness.write(w, Format::Bincode)?))?;
+                index.inputs.push(source.clone());
+                Ok(PieceJob {
+                    source,
+                    imports: piece.imports.clone(),
+                    exports: piece.exports.clone(),
+                })
+            })
+            .transpose()?;
+        let (imports, exports) = boundaries(plan, i)?;
+        let link = json(
+            run,
+            &LinkData {
+                imports: &batch.imports,
+                anchor: batch.anchor,
+                anchor_path: &batch.anchor_path,
+                append: batch.append,
+            },
+        )?;
+        index.inputs.push(link.clone());
+        let job = BatchJob {
+            index: i,
+            budget: plan.budget,
+            key: certificates::key(&imports, &exports),
+            indices: batch.indices.clone(),
+            passed: passed.clone(),
+            source_exports,
+            imports: batch.imports.iter().map(|p| p.core).collect(),
+            export_payloads: batch.export_payloads.clone(),
+            import_root: h::to_u32s(&imports),
+            export_root: h::to_u32s(&exports),
+            before: batch.before,
+            after: batch.after,
+            link,
+            piece,
+        };
+        index.batches.push(json(run, &job)?);
+    }
+    for (i, n) in plan.nodes.iter().enumerate() {
+        if let Some(b) = n.batch {
+            ensure!(
+                n.before == plan.batches[b].before && n.after == plan.batches[b].after,
+                "link endpoints"
+            );
+            continue;
+        }
+        ensure!(n.children.iter().all(|&j| j < i), "invalid join order");
+        ensure!(
+            plan.nodes[*n.children.first().ok_or_eyre("join without a child")?].before == n.before,
+            "join before root"
+        );
+        let children = n
+            .children
+            .iter()
+            .map(|&j| {
+                let node = &plan.nodes[j];
+                Child {
+                    index: node.batch.unwrap_or(j),
+                    layer: node.layer,
+                    after: node.after,
+                }
+            })
+            .collect();
+        let prune = plan
+            .prunes
+            .get(&i)
+            .map(|prune| {
+                ensure!(n.children.len() == 1, "prune needs one child");
+                prune.check(plan.nodes[n.children[0]].after, n.after)?;
+                let id = json(run, prune)?;
+                index.inputs.push(id.clone());
+                Ok::<_, eyre::Report>(id)
+            })
+            .transpose()?;
+        let job = JoinJob {
+            index: i,
+            layer: n.layer,
+            before: n.before,
+            after: n.after,
+            children,
+            prune,
+        };
+        index.joins.insert(i, json(run, &job)?);
+    }
+    File::open(&dir)?.sync_all()?;
+    Ok(index)
+}
+
+pub(super) fn write_index(run: &Path, index: &Index) -> Result<()> {
+    publish(&run.join("jobs.json"), |w| {
+        Ok(serde_json::to_writer(w, index)?)
+    })
+}
