@@ -82,10 +82,16 @@ impl Id {
         self.checksum(&reader)
     }
 
-    fn install_certificate(&self, run: &Path) -> Result<()> {
+    pub(super) fn install_certificate(&self, run: &Path) -> Result<()> {
         let dest = certificate_path(run, &self.0);
-        certificates::cache_directory_exists(&run.join("certificates"))?;
+        let directory = run.join("certificates");
+        if !certificates::cache_directory_exists(&directory)? {
+            fs::create_dir_all(&directory)?;
+        }
         if self.check_file(&dest).is_err() {
+            if fs::hard_link(self.path(run)?, &dest).is_ok() {
+                return Ok(());
+            }
             publish(&dest, |w| {
                 self.decode(run, |r| {
                     io::copy(r, w)?;

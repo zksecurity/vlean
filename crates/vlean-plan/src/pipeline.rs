@@ -364,7 +364,6 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     timings.measure("native_check", || {
         src.check_exports(&job.indices, job.source_exports.iter().copied())
     })?;
-    let ordinary = job.piece.is_none();
     let cached = timings.measure("input_read", || {
         if let Some(piece) = &job.piece {
             piece.source.check_file(&dest).is_ok()
@@ -384,10 +383,10 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     };
     timings.measure("native_check", || check_cert(job, &cert))?;
     timings.measure("output_write", || {
-        if ordinary {
-            certificates::write(&dest, &cert, binding)
+        if let Some(piece) = &job.piece {
+            piece.source.install_certificate(run)
         } else {
-            publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))
+            certificates::write(&dest, &cert, binding)
         }
     })?;
     Ok(true)
