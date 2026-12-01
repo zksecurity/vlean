@@ -112,7 +112,6 @@ impl Recording {
                 ("value", value as u64),
             ]);
             let mut premises = vec![(0, rank)];
-            // `EtaFields` carries no mode: the comparison must hold in eager mode as well.
             if proj != value {
                 premises.push((1, self.strict_defeq(tc, proj, value)?));
             }
@@ -162,9 +161,6 @@ impl Recording {
             return Self::unsupported("structure major has no inductive type head");
         };
         let us = tc.env.store.llist(levels).to_vec();
-        // The native inference cache and the recording may choose different
-        // representatives of convertible parameters or levels. Build the
-        // constructor from the family that this certificate actually derives.
         let b = tc.expand_eta_struct(family, a)?;
         let s = self.structure_application(tc, b)?;
         let expected_ctor = tc.env.store.app_fn(candidate);

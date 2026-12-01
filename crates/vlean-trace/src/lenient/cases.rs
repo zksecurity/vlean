@@ -1,7 +1,3 @@
-//! Inductive declarations the kernel rejects, built on honest fixtures (`DESIGN.md` section 11.10).
-//! Each case names the port check that rejects it and the lenient switches that let the port
-//! carry on past that check.
-
 use super::{
     export::{Block, Export},
     Check::{self, *},
@@ -10,24 +6,15 @@ use crate::env::{ConstInfo, ConstKind, Env};
 
 pub const INDUCTIVES: &str = include_str!("../../../../tests/lean/InductiveAdmission.ndjson");
 
-/// A bad declaration and how the port rejects it.
 pub struct Case {
     pub name: &'static str,
-    /// The declaration, in Lean-like syntax, on one line.
     pub declaration: &'static str,
-    /// The kernel check it violates, with its C++ function in `kernel/inductive.cpp`.
     pub violates: &'static str,
-    /// A substring of the ordinary port's error, or `None` for a positive control that the
-    /// kernel accepts.
     pub control: Option<&'static str>,
-    /// The lenient switches under which the tracer attempts a certificate.
     pub skip: &'static [Check],
-    /// The export: an honest fixture with the bad block appended last.
     pub build: fn(&[Check]) -> Built,
 }
 
-/// An export with a block appended last, and whether the lenient port generated its recursors
-/// (otherwise the block has placeholder recursors, enough for the control).
 pub struct Built {
     pub text: String,
     pub generation: Result<(), String>,
@@ -81,7 +68,6 @@ fn with_defs(defs: &[(&str, &[&str], &str, &str)], block: Block, skip: &[Check])
     appended(defs, block, skip)
 }
 
-/// An honest block whose generated recursor is edited before export.
 fn edited(block: Block, edit: impl FnOnce(&mut Env, &mut Vec<ConstInfo>)) -> Built {
     let mut x = Export::new(INDUCTIVES);
     let generation = x.block(&block, &[], edit).map(drop);
@@ -106,7 +92,6 @@ fn rec_counts(recs: &mut [ConstInfo], f: impl Fn(&mut u32, &mut u32, &mut u32, &
     }
 }
 
-/// `inductive Tree | node : List Tree → Tree`, which the kernel accepts.
 fn honest_tree() -> Block<'static> {
     Block {
         universes: &[],
@@ -316,8 +301,6 @@ pub fn cases() -> Vec<Case> {
                 )
             },
         },
-        // `imax (u+1) v` and `imax u v` are ordered for every assignment, but the kernel's
-        // `is_geq` on normal forms does not derive it (Lean 4.36.0 rejects the block).
         Case {
             name: "field_universe_imax_parameter",
             declaration: "inductive I.{u,v} (α : Sort u) (β : Sort v) : Sort (imax (u+1) v) | mk : (α → β) → I α β",
@@ -337,7 +320,6 @@ pub fn cases() -> Vec<Case> {
                 )
             },
         },
-        // Control: the same field in `Sort (max 1 u v)`, which the kernel accepts.
         Case {
             name: "field_universe_imax_parameter_control",
             declaration: "inductive I2.{u,v} (α : Sort u) (β : Sort v) : Sort (max 1 u v) | mk : (α → β) → I2 α β",
@@ -592,10 +574,6 @@ pub fn cases() -> Vec<Case> {
             control: Some("nested inductive parameters cannot contain local variables"),
             skip: &[NestedLooseBound],
             build: |skip| {
-                // The control needs only a placeholder recursor: the port rejects the block before
-                // it reads the recursors. With the closedness check skipped the expansion does not
-                // terminate (every specialized `List.cons` field is a new site, because its loose
-                // variable is shifted), so the lenient port cannot generate the block.
                 let mut b = single(
                     &[],
                     0,
@@ -696,19 +674,13 @@ pub fn cases() -> Vec<Case> {
     ]
 }
 
-/// A proposition whose recursor eliminates into every universe.
 fn prop_large(ctors: Vec<(&'static str, &'static str)>, skip: &[Check]) -> Built {
     build(single(&[], 0, "Bad", "Prop", ctors), skip)
 }
 
-/// A certificate a malicious prover would write for a bad declaration: the lenient tracer
-/// with recorder switches, then an optional edit of rows, so that the violated property is the
-/// only thing wrong.
 pub struct Forgery {
     pub name: &'static str,
-    /// The case whose declaration is presented.
     pub case: &'static str,
-    /// What the forged rows claim.
     pub forged: &'static str,
     pub skip: &'static [Check],
     pub edit: Option<fn(&mut vlean_cert::Certificate)>,
@@ -728,8 +700,6 @@ fn integer(row: &vlean_cert::RuleInstance, field: &str) -> u64 {
     }
 }
 
-/// Set the bit of the `Occurs` row of every field that a `family-hyps-plain` row presents
-/// as plain although it mentions the block, so that the plain premise `Occurs = 0` exists.
 fn forge_occurs_bits(cert: &mut vlean_cert::Certificate) {
     let plain: Vec<(u64, u64)> = cert
         .rules
@@ -752,7 +722,6 @@ fn forge_occurs_bits(cert: &mut vlean_cert::Certificate) {
     assert!(forged > 0, "no occurrence bit to forge");
 }
 
-/// Present the first nested replacement site as a miss whose parameters are block-free.
 fn site_as_miss(cert: &mut vlean_cert::Certificate) {
     let row = cert
         .rules
@@ -762,7 +731,6 @@ fn site_as_miss(cert: &mut vlean_cert::Certificate) {
     row.rule = "nested-site-clear".into();
 }
 
-/// Drop the specialized copy of the container's last constructor.
 fn omit_constructor_copy(cert: &mut vlean_cert::Certificate) {
     let last = cert
         .rules
@@ -772,7 +740,6 @@ fn omit_constructor_copy(cert: &mut vlean_cert::Certificate) {
     cert.rules.remove(last);
 }
 
-/// Give the second constructor's slot the first constructor's name.
 fn duplicate_constructor_name(cert: &mut vlean_cert::Certificate) {
     let digest = |name: &str| {
         let parts: Vec<_> = name
@@ -991,8 +958,6 @@ pub fn forgeries() -> Vec<Forgery> {
     ]
 }
 
-/// An honest block a forgery starts from: `honest_pair` (`Good | base | next : Good → Good`)
-/// or `honest_tree` (`Tree | node : List Tree → Tree`).
 pub fn honest_export(name: &str) -> Built {
     match name {
         "honest_pair" => build(honest_pair(), &[]),
@@ -1001,7 +966,6 @@ pub fn honest_export(name: &str) -> Built {
     }
 }
 
-/// The switches a forgery runs under: its case's and its own.
 pub fn forgery_skip(f: &Forgery) -> Vec<Check> {
     let mut skip = if f.case.starts_with("honest_") {
         Vec::new()

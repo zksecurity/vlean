@@ -1,7 +1,6 @@
 use super::*;
 use vlean_hash as hash;
 
-/// A restored recursor and its rules, published after the seal (`docs/rules.md` section 9.3).
 struct Publication {
     i: usize,
     rec: N,
@@ -359,8 +358,6 @@ impl Nested<'_, '_> {
         Ok(())
     }
 
-    /// The outer chain over the public recursors and the inner chain over each recursor's
-    /// rules, at the seal's rank.
     fn publish(
         &mut self,
         types: &[ConstInfo],
@@ -664,7 +661,6 @@ impl Nested<'_, '_> {
             )
         };
         self.r.get_expr(&self.tc, array, i, entry)?;
-        // The recipes are stored in the original block's universe scope.
         let current = self.r.scope().to_vec();
         self.r.set_scope(self.outer_scope.clone());
         self.r.get_expr(&self.tc, recipes, i, recipe)?;

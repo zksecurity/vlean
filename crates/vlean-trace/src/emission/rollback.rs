@@ -1,5 +1,3 @@
-//! Nested witness transactions. Checkpoints copy only the parameter scope and
-//! buffer/journal lengths; undo work is proportional to mutations after the mark.
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,8 +54,6 @@ impl Recording {
     pub(crate) fn commit(&mut self, cp: Checkpoint) {
         assert_eq!(self.transaction_depth, cp.depth + 1, "transaction order");
         self.transaction_depth -= 1;
-        // A successful child must keep its undo records for a possible parent
-        // rollback. Only the outermost commit can release those records.
         if self.transaction_depth == 0 {
             #[cfg(feature = "recorder-metrics")]
             super::metrics::cleared();
@@ -152,8 +148,6 @@ impl Recording {
         }
     }
 
-    /// Register a constant-fact rank without losing rollback of admission metadata.
-    /// Imports need no entry: their rank defaults to zero.
     pub(super) fn set_constant_rank(&mut self, name: N, rank: u64) {
         let old = self.constant_ranks.insert(name, rank);
         if self.transaction_depth != 0 {
@@ -188,7 +182,6 @@ impl Recording {
         result
     }
 
-    /// Roll back a failed search branch, but never conceal operational errors.
     pub(super) fn alternative<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<Option<T>> {
         match self.attempt(f) {
             Ok(value) => Ok(Some(value)),
@@ -208,8 +201,6 @@ impl Recording {
         result
     }
 
-    /// Public low-level operations are atomic on error. Inside a transaction the
-    /// caller owns failure handling; speculative alternatives use `attempt`.
     pub(super) fn atomic<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
         if self.transaction_depth == 0 {
             self.attempt(f)

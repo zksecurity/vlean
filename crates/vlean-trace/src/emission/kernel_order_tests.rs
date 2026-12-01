@@ -20,8 +20,6 @@ fn regular(value: E) -> ConstKind {
     }
 }
 
-// A pair stores a regular identity function and a second, independent field.
-// The definition 'boxed' hides the constructor from cheap projection reduction.
 struct Fixture {
     env: Env,
     pair_name: N,
@@ -365,8 +363,6 @@ fn regular_head_with_unequal_arguments_unfolds() {
     assert!(!TypeChecker::new(&mut f.env, Default::default())
         .regular_args_equal(lhs, rhs)
         .unwrap());
-    // Trying to emit equality for the arguments reaches this cap before
-    // discovering they differ. The port gate lets the outer equality fit.
     let mut tc = TypeChecker::new(&mut f.env, Default::default());
     let mut failed_args = Recording::new();
     failed_args.set_row_limit(Some(40));

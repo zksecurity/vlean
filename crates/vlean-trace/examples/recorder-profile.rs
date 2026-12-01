@@ -1,4 +1,3 @@
-//! Reproducible synthetic recorder profile; see docs/reports/recorder-profile.md.
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     sync::atomic::{AtomicUsize, Ordering::Relaxed},
@@ -73,7 +72,6 @@ fn result(
     env: &Env,
     r: &Recording,
 ) -> serde_json::Value {
-    // Capture before JSON allocations. Requested heap bytes, not RSS/allocator overhead.
     let ns = t.elapsed().as_nanos();
     let peak = PEAK.load(Relaxed).saturating_sub(base);
     let retained = LIVE.load(Relaxed).saturating_sub(base);
@@ -112,7 +110,7 @@ fn binder_param(env: &mut Env, n: usize, param: u32) -> E {
     e
 }
 fn main() {
-    vlean_cert::schema::catalog(); // Exclude one-time schema parsing.
+    vlean_cert::schema::catalog();
     let repeats = std::env::args()
         .nth(1)
         .map(|s| s.parse::<usize>().unwrap())
@@ -211,7 +209,6 @@ fn main() {
             let type_ = env.store.sort(one);
             let mut ty = type_;
             let mut r = Recording::new();
-            // Each carried type reduces to Type, retaining the previous type-valued local.
             for level in 0..n {
                 let x = env.store.mk_fvar(ty, None);
                 r.register_fvar(&TypeChecker::new(&mut env, opts()), x, level as u64)

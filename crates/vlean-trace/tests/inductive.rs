@@ -342,9 +342,6 @@ fn checks_strict_positivity_of_higher_order_recursive_fields() {
     use vlean_cert::{ArrayNode, Field};
     use vlean_trace::certificate::{emit_selected, Boundary};
 
-    // `LeftTree.branch : (Nat → RightTree) → LeftTree`. Emission proves positivity with the
-    // `FamilyHyps` fold: the field opens to a member of the block, and the one argument
-    // domain of its telescope is block-free (`ArrayOccurs` zero).
     let text = std::str::from_utf8(FIXTURE).unwrap();
     let mut importer = vlean_import::Import::new();
     importer.read(Cursor::new(text)).unwrap();
@@ -379,7 +376,6 @@ fn checks_strict_positivity_of_higher_order_recursive_fields() {
         ArrayNode::Snoc { .. }
     ));
 
-    // The same field with the block in its argument domain is not strictly positive.
     let (mut env, decls) = load(FIXTURE).unwrap();
     let (types, mut ctors, recs) = block(&env, "LeftTree", decls);
     let left = env.store.cnst(types[0].name, &[]);

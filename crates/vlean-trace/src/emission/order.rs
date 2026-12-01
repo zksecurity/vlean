@@ -1,6 +1,3 @@
-//! The kernel's level order, normal form and `is_geq` as certificate rows (`docs/rules.md`
-//! section 5). Each emitter follows the port's own computation (`crate::level`) and records the
-//! branch it takes; universe parameters are ordered by their position in the recording scope.
 use super::*;
 
 impl Recording {
@@ -29,7 +26,6 @@ impl Recording {
         leaves
     }
 
-    /// `LLt(a, b)`: the kernel's `is_norm_lt(a, b)`; not applicable when it is false.
     pub(super) fn llt(&mut self, tc: &TypeChecker<'_>, a: L, b: L) -> R<()> {
         let key = self.key("llt", &[], vec![a as u64, b as u64]);
         if self.memo.contains_key(&key) {
@@ -95,7 +91,6 @@ impl Recording {
         Ok(())
     }
 
-    /// The bit that orders two different levels for an `LLt` witness of their difference.
     pub(super) fn distinct_bit(&mut self, tc: &TypeChecker<'_>, p: L, q: L) -> R<u64> {
         if tc.env.store.levels.is_norm_lt(p, q, &self.scope) {
             self.llt(tc, p, q)?;
@@ -106,7 +101,6 @@ impl Recording {
         }
     }
 
-    /// `LFlat(m, t)`: `t` is a leaf of the `max` tree of `m`.
     fn lflat(&mut self, tc: &TypeChecker<'_>, m: L, t: L) -> R<()> {
         let key = self.key("lflat", &[], vec![m as u64, t as u64]);
         if self.memo.contains_key(&key) {
@@ -134,7 +128,6 @@ impl Recording {
         Ok(())
     }
 
-    /// `LNorm(l) = n`: the kernel's `normalize(l)`.
     pub(super) fn lnorm(&mut self, tc: &mut TypeChecker<'_>, l: L) -> R<L> {
         let key = self.key("lnorm", &[], vec![l as u64]);
         if let Some(&n) = self.memo.get(&key) {
@@ -195,10 +188,7 @@ impl Recording {
         Ok(n)
     }
 
-    /// The `max` case of `normalize` for `succ^k r`: the kernel's `rargs`, their right fold, and
-    /// the rows `LNList` and `LDom` that pin both.
     fn normal_max(&mut self, tc: &mut TypeChecker<'_>, r: L, k: u64) -> R<(L, L, u64, u64)> {
-        // `args`: the leaves of the normal forms of the leaves of `r`, with a witness leaf.
         let mut args = Vec::new();
         let mut witness = HashMap::new();
         for t in Self::max_leaves(tc, r) {
@@ -219,7 +209,6 @@ impl Recording {
                 std::cmp::Ordering::Equal
             }
         });
-        // The kernel's deduplication, explicit universes first.
         let mut rargs: Vec<L> = Vec::new();
         let mut i = 0;
         if levels.is_explicit(args[0]) {
@@ -249,7 +238,6 @@ impl Recording {
                 rargs.push(a);
             }
         }
-        // The argument list in decreasing order, folded from its largest entry.
         let reversed: Vec<L> = rargs.iter().rev().copied().collect();
         let mut fold: Option<(L, L, u64)> = None;
         for (j, &x) in reversed.iter().enumerate() {
@@ -312,7 +300,6 @@ impl Recording {
         Ok((n, first, list, maxoff))
     }
 
-    /// `LDom(m, list)` over the leaves of `m`.
     fn ldom(&mut self, tc: &mut TypeChecker<'_>, m: L, list: &[L], id: u64) -> R<()> {
         let key = self.key("ldom", &[], vec![m as u64, id]);
         if self.memo.contains_key(&key) {
@@ -344,7 +331,6 @@ impl Recording {
         Ok(())
     }
 
-    /// `LDomN(m, list)` over the leaves of the normal form `m`.
     fn ldomn(&mut self, tc: &mut TypeChecker<'_>, m: L, list: &[L], id: u64) -> R<()> {
         let key = self.key("ldomn", &[], vec![m as u64, id]);
         if self.memo.contains_key(&key) {
@@ -396,7 +382,6 @@ impl Recording {
         Ok(())
     }
 
-    /// The kernel's `is_equivalent(a, b)`: the common normal form (or `a` when the ids agree).
     pub(crate) fn level_eq(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
         if a == b {
             return Ok(a);
@@ -408,8 +393,6 @@ impl Recording {
         Ok(n)
     }
 
-    /// `LvlLeq(u, 0, v, 0)`: the kernel's `is_geq(v, u)`. With the test-only switch
-    /// `ForgeLevelLeq` a false inequality cites rank 1, as a malicious prover would.
     pub fn level_leq(&mut self, tc: &mut TypeChecker<'_>, u: L, v: L) -> R<u64> {
         match self.attempt(|s| s.geq(tc, u, v)) {
             Err(error)
@@ -432,7 +415,6 @@ impl Recording {
         Ok(rank)
     }
 
-    /// `is_geq_core(normalize(v), normalize(u))`, branch by branch.
     fn geq_uncached(&mut self, tc: &mut TypeChecker<'_>, u: L, v: L) -> R<u64> {
         let n1 = self.lnorm(tc, v)?;
         let n2 = self.lnorm(tc, u)?;
@@ -447,8 +429,6 @@ impl Recording {
             return self.push(tc, "geq-zero", &fs, &[], true);
         }
         fs.extend([("n1", n1 as u64), ("n2", n2 as u64)]);
-        // A `max` right side returns its conjunction; an `imax` one does too, after a `max`
-        // left side failed below.
         match node2 {
             LevelNode::Max(a, b) | LevelNode::IMax(a, b)
                 if matches!(node2, LevelNode::Max(..)) || !matches!(node1, LevelNode::Max(..)) =>

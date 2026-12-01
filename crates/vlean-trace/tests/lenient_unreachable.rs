@@ -1,6 +1,3 @@
-//! The lenient switches of `vlean_trace::lenient` (`DESIGN.md` section 11.10, `PORT.md`) are
-//! test-only: the scope that sets them exists only with the cargo feature `lenient-admission`,
-//! only dev-dependencies enable that feature, and no non-test source enters a lenient scope.
 use std::{fs, path::Path};
 
 fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
@@ -31,7 +28,6 @@ fn lenient_scopes_are_entered_only_by_tests() {
             || relative.ends_with("/tests.rs")
             || relative.starts_with("vlean-trace/src/lenient/");
         if relative.ends_with("Cargo.toml") {
-            // Only `vlean-trace` declares the feature; others enable it as a dev-dependency.
             let mut section = "";
             for line in text.lines() {
                 if line.starts_with('[') {

@@ -1,16 +1,3 @@
-//! Re-hash saved certificates against a fresh Lean export, keeping their recorded derivations.
-//!
-//! The recorder's route through a proof changes over time, so recording a fixture's declarations
-//! again can lose rules that tests rely on. Each certificate keeps its rules and stores instead.
-//! Its slots are named by aligning their stored types and values with the export. Every import
-//! takes the entry that a current recording of that declaration produces. Slot names, axiom sets,
-//! `digest` rows and constructor parent roots are recomputed. The reference checker must accept
-//! the result, with the export cores of a fresh recording of the same declarations.
-//!
-//! The export must hold the declarations the certificates were recorded from. Alignment checks
-//! structure, kinds and universe counts, but a changed proof that names another constant of the
-//! same shape would be followed. Certificates with a mixed boundary or other digest-valued rule
-//! fields are refused.
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
@@ -150,7 +137,6 @@ impl Export {
         Ok(&self.source.decls[*i])
     }
 
-    /// Name the slots reachable from `work` by matching stored types and values with the export.
     fn align(&self, cert: &Certificate, names: &mut HashMap<Id, u32>, mut work: Vec<Id>) -> R<()> {
         let slots = index(&cert.slots);
         let expressions = index(&cert.stores.expressions);
@@ -217,8 +203,6 @@ impl Export {
         Ok(())
     }
 
-    /// Name every slot. Slots that no named slot mentions are matched by kind and stored type
-    /// digest with the imports of a fresh recording.
     fn names(&self, cert: &Certificate, fresh: &Certificate) -> R<HashMap<Id, u32>> {
         let mut names = HashMap::new();
         let mut work = vec![];
@@ -281,7 +265,6 @@ impl Export {
         Ok(names)
     }
 
-    /// Current import entries for `wanted`, from `fresh` or recordings of their smallest users.
     fn imports(&self, fresh: &Certificate, wanted: &[u32]) -> R<HashMap<u32, Import>> {
         let mut pool = HashMap::new();
         let absorb = |cert: &Certificate, pool: &mut HashMap<u32, Import>| {
@@ -302,7 +285,6 @@ impl Export {
             users.sort_by_key(|d| (d.size, d.name));
             users
         };
-        // Try the smallest user of every missing import in one recording first.
         let mut first: Vec<String> = wanted
             .iter()
             .filter(|n| !pool.contains_key(n))
@@ -379,7 +361,6 @@ impl Export {
             row.node.name = h::to_u32s(&self.source.name_digest(names[&id]));
             addresses.insert(id, self.declaration(names[&id])?.address);
         }
-        // Both recordings of the same declarations open the same sets in the same order.
         let sets = &fresh.stores.axiom_sets;
         if sets.len() != cert.stores.axiom_sets.len()
             || sets.iter().zip(&cert.stores.axiom_sets).any(|(a, b)| {
@@ -419,7 +400,6 @@ impl Export {
     }
 }
 
-/// Closed digests of stored expressions, with slot addresses from the export.
 struct Hasher<'a> {
     cert: &'a Certificate,
     expressions: HashMap<Id, usize>,

@@ -1,4 +1,3 @@
-//! Bus arguments supplied by ordinary recorder rows. Rank is supplied by the indexed provider.
 pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static str])> {
     Some(match rule {
         "get-last" | "get-prev" => ("Get", &["a", "i", "e"]),
@@ -134,7 +133,6 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         | "normal-partial-rec"
         | "normal-partial-quot"
         | "normal-proj" => ("Normal", &["e", "l"]),
-        // A strict row's fact holds in both modes; the projection keeps the row's own mode.
         "defeq-symm" | "defeq-red" | "defeq-red-ev" | "defeq-app" | "defeq-app-ev"
         | "defeq-delta-nat" | "defeq-lam" | "defeq-pi" | "defeq-sort" | "defeq-const"
         | "defeq-irrel" | "defeq-proj" | "defeq-struct" | "defeq-unit" | "defeq-string" => {

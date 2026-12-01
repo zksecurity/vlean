@@ -1,18 +1,9 @@
-//! Port of `kernel/expr.cpp`, `instantiate.cpp`, `abstract.cpp`, `replace_fn.cpp`, and the free
-//! variable part of `local_ctx.cpp`.
-//!
-//! Expressions are hash-consed into one arena. Binder names, binder info, and metadata are not
-//! represented: the kernel's equality (`expr_eq_fn` without binder-info comparison) ignores them.
-
 use num_bigint::BigUint;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 use crate::level::{Levels, L};
 
-/// Hash-consing index with an optional immutable input prefix. After fork,
-/// inserts resize only the worker's scratch table. Rollback across the split
-/// is supported for callers retaining a checkpoint older than the freeze.
 pub(crate) struct InternIndex<K, V> {
     scratch: FxHashMap<K, V>,
     input: FxHashMap<K, V>,
@@ -48,9 +39,7 @@ impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
 }
 
 pub type E = u32;
-/// Level-list identifier.
 pub type LL = u32;
-/// Name identifier (export name index).
 pub type N = u32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,13 +53,10 @@ pub enum ExprNode {
     Pi(E, E),
     Let(E, E, E),
     Proj(N, u32, E),
-    /// Index into `Store::nats`.
     NatLit(u32),
-    /// Index into `Store::strs`.
     StrLit(u32),
 }
 
-/// A free variable's local declaration (`local_decl`).
 #[derive(Clone, Copy, Debug)]
 pub struct LocalDecl {
     pub ty: E,
@@ -91,13 +77,11 @@ pub struct Store {
     nat_map: InternIndex<BigUint, u32>,
     pub strs: Vec<String>,
     str_map: InternIndex<String, u32>,
-    /// Local context: free variable id -> declaration (`local_ctx`). Ids are never reused.
     pub lctx: Vec<LocalDecl>,
     retention_token: Arc<()>,
     rollback_revision: u64,
 }
 
-/// Sizes of the arenas at a point in time (`Store::checkpoint`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checkpoint {
     levels: usize,
@@ -108,8 +92,6 @@ pub struct Checkpoint {
     lctx: usize,
 }
 
-/// A batch's live arena identity, sizes, and rollback revisions. Keeping identity
-/// tokens alive also prevents a replacement arena from reusing their addresses.
 #[derive(Clone, Debug)]
 pub(crate) struct ArenaRetention {
     store: Arc<()>,
@@ -165,7 +147,6 @@ impl Store {
         }
     }
 
-    /// Callers must not keep identifiers created after `cp`.
     pub fn rollback(&mut self, cp: Checkpoint) {
         if cp.nodes < self.nodes.len()
             || cp.llists < self.llists.len()
@@ -211,7 +192,6 @@ impl Store {
     pub fn node(&self, e: E) -> ExprNode {
         self.nodes[e as usize]
     }
-    /// `get_loose_bvar_range`
     pub fn lbr(&self, e: E) -> u32 {
         self.lbr[e as usize]
     }
@@ -221,7 +201,6 @@ impl Store {
     pub fn has_fvar(&self, e: E) -> bool {
         self.has_fvar[e as usize]
     }
-    /// `has_param_univ`
     pub fn has_lparam(&self, e: E) -> bool {
         self.has_lparam[e as usize]
     }
@@ -245,9 +224,6 @@ impl Store {
         i
     }
 
-    /// Keep the loaded export's expression index on shared, read-only pages when
-    /// coverage workers fork. Per-declaration hash insertions then touch a small
-    /// scratch table, even when the input index has millions of buckets.
     pub fn separate_input_index(&mut self) {
         self.map.freeze();
         self.llist_map.freeze();
@@ -356,7 +332,6 @@ impl Store {
         };
         self.mk(ExprNode::StrLit(i))
     }
-    /// `mk_app(f, args)`
     pub fn apps(&mut self, mut f: E, args: &[E]) -> E {
         for &a in args {
             f = self.app(f, a);
@@ -364,7 +339,6 @@ impl Store {
         f
     }
 
-    /// `mk_local_decl`: a fresh free variable with type `ty` (and a value for `let`).
     pub fn mk_fvar(&mut self, ty: E, value: Option<E>) -> E {
         let id = self.lctx.len() as u32;
         self.lctx.push(LocalDecl { ty, value });
@@ -377,14 +351,12 @@ impl Store {
         }
     }
 
-    /// `get_app_fn`
     pub fn app_fn(&self, mut e: E) -> E {
         while let ExprNode::App(f, _) = self.node(e) {
             e = f;
         }
         e
     }
-    /// `get_app_args`
     pub fn app_args(&self, mut e: E) -> Vec<E> {
         let mut args = vec![];
         while let ExprNode::App(f, a) = self.node(e) {
@@ -394,7 +366,6 @@ impl Store {
         args.reverse();
         args
     }
-    /// `get_app_num_args`
     pub fn app_num_args(&self, mut e: E) -> usize {
         let mut n = 0;
         while let ExprNode::App(f, _) = self.node(e) {
@@ -404,7 +375,6 @@ impl Store {
         n
     }
 
-    /// Visit the syntax tree, without reading the types of free variables.
     pub(crate) fn any_subterm(&self, root: E, mut predicate: impl FnMut(ExprNode) -> bool) -> bool {
         let mut seen = rustc_hash::FxHashSet::default();
         let mut pending = vec![root];
@@ -428,7 +398,6 @@ impl Store {
         false
     }
 
-    /// `replace_fn`, with an (expression, offset) cache.
     pub(crate) fn replace_subterms(
         &mut self,
         root: E,
@@ -501,7 +470,6 @@ impl Store {
         r
     }
 
-    /// `lift_loose_bvars(e, s, d)`
     pub fn lift_loose_bvars_from(&mut self, e: E, s: u32, d: u32) -> E {
         if d == 0 || s >= self.lbr(e) {
             return e;
@@ -529,7 +497,6 @@ impl Store {
         self.lift_loose_bvars_from(e, 0, d)
     }
 
-    /// `lower_loose_bvars(e, s, d)`
     pub fn lower_loose_bvars_from(&mut self, e: E, s: u32, d: u32) -> E {
         if d == 0 || s >= self.lbr(e) {
             return e;
@@ -577,8 +544,6 @@ impl Store {
         }
     }
 
-    /// `instantiate(a, s, n, subst)`: bound variable `s + j` becomes `subst[j]` for `j < n`, higher
-    /// indices are lowered by `n`.
     pub fn instantiate_from(&mut self, a: E, s: u32, subst: &[E]) -> E {
         let n = subst.len() as u32;
         if s >= self.lbr(a) || n == 0 {
@@ -608,16 +573,13 @@ impl Store {
             &mut cache,
         )
     }
-    /// `instantiate(e, n, s)`
     pub fn instantiate(&mut self, a: E, subst: &[E]) -> E {
         self.instantiate_from(a, 0, subst)
     }
-    /// `instantiate(e, s)` with one value
     pub fn instantiate1(&mut self, a: E, v: E) -> E {
         self.instantiate_from(a, 0, &[v])
     }
 
-    /// `instantiate_rev(a, n, subst)`: bound variable `j` becomes `subst[n - j - 1]`.
     pub fn instantiate_rev(&mut self, a: E, subst: &[E]) -> E {
         if !self.has_loose_bvars(a) || subst.is_empty() {
             return a;
@@ -647,7 +609,6 @@ impl Store {
         )
     }
 
-    /// `abstract(e, n, subst)`: free variable `subst[i]` becomes `bvar(offset + n - i - 1)`.
     pub fn abstract_fvars(&mut self, e: E, subst: &[E]) -> E {
         if !self.has_fvar(e) {
             return e;
@@ -736,8 +697,6 @@ impl Store {
         }
     }
 
-    /// `apply_beta(f, num_rev_args, rev_args, preserve_data = false, zeta = false)` with the
-    /// arguments in application order.
     pub fn apply_beta(&mut self, f: E, args: &[E]) -> E {
         let mut rev: Vec<E> = args.to_vec();
         rev.reverse();

@@ -1,5 +1,3 @@
-//! Positional identities for certificate objects. Closed arena nodes are already
-//! interned. For open nodes, intern the constructor and its translated children.
 use super::*;
 use crate::expr::Store;
 use indexmap::{IndexMap, IndexSet};

@@ -1,4 +1,3 @@
-//! Transport/schema audit of a completed coverage scan. Does not validate derivations.
 use std::{fs::File, io::BufReader, path::Path};
 use vlean_cert::{schema::catalog, Certificate, Format};
 fn number(row: &vlean_cert::RuleInstance, k: &str) -> u64 {

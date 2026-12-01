@@ -263,6 +263,6 @@ mod tests {
         assert!(r.rules.iter().all(|e| e.instance.rule.starts_with("lp-")));
         let rows = r.rules.len();
         assert!(r.sign(&tc, zeros, false).unwrap());
-        assert!(r.rules.len() > rows); // a discarded memo entry cannot hide its provider
+        assert!(r.rules.len() > rows);
     }
 }

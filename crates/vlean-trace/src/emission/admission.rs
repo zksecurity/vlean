@@ -1,5 +1,3 @@
-//! Sequential admission ranks for a recording batch. Events stay scoped arena handles; boundary
-//! hashes and axiom sets are bound by the materializer (`crate::certificate`).
 use super::*;
 use crate::env::{ConstInfo, ConstKind, Env};
 use crate::tc::Options;
@@ -13,7 +11,6 @@ pub struct AdmittedDeclaration {
     pub lparams: Vec<N>,
     pub ty: E,
     pub value: Option<E>,
-    /// Caller-owned axiom-set handle; materialization/checking must bind its contents.
     pub axioms: u64,
 }
 
@@ -39,10 +36,6 @@ impl Recording {
         Ok(())
     }
 
-    /// Check and admit one declaration, then add it to the environment on success.
-    /// A fresh checker resets search caches for each declaration while recording
-    /// ranks/memos persist. Keep the kernel arena alive until materialization;
-    /// later admissions reject arena rollback, shrinkage, or replacement.
     pub fn admit_declaration(
         &mut self,
         env: &mut Env,
@@ -100,7 +93,6 @@ impl Recording {
         Ok(())
     }
 
-    /// Refuse a closed term that names a private slot, as a constant or a projection owner.
     pub(super) fn require_private_free(&self, tc: &TypeChecker<'_>, e: E) -> R<()> {
         let mut pending = vec![e];
         let mut seen = std::collections::HashSet::new();
@@ -241,7 +233,6 @@ impl Recording {
             env.consts.remove(&ind.name);
             env.consts.remove(&rec.name);
         }
-        // Only our own block check could have rolled back after validation.
         self.arena_retention = Some(env.store.retention_stamp());
         result
     }
@@ -324,13 +315,11 @@ impl Recording {
             self.optional_eq(tc, vt, c.ty, 3, &mut ps)?;
             fields.extend([("v", v as u64), ("V", vt as u64)]);
         }
-        // `add_theorem` requires `is_prop(type)`: the level `normalizes_to_zero`.
         if kind == SlotKind::Theorem && !tc.normalizes_to_zero(l) {
             return Err(KernelError::operational(
                 "theorem type is not a proposition".into(),
             ));
         }
-        // Previous admission is an ordering bound, not a fabricated rule premise.
         let rank = self.push_with_floor(name, &fields, &ps, true, self.last_admission_rank)?;
         self.publish_admission(c, kind, value, axioms, rank, false);
         Ok(rank)

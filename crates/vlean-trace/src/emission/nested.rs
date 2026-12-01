@@ -32,8 +32,6 @@ struct Nested<'a, 'env> {
     cursor: usize,
     copied_lists: Vec<Option<(u64, u64, u64)>>,
     visits: Vec<(u64, usize, usize, usize)>,
-    /// Each original type's constructor specification chain and the rank of its fact, and the
-    /// block's specification chain.
     specs: Vec<(vlean_cert::Digest, u64)>,
     spec_chain: vlean_cert::Digest,
 }
@@ -48,8 +46,6 @@ impl Recording {
         opts: Options,
     ) -> R<NestedCompilation> {
         self.validate_retained_arena(env)?;
-        // Native nested checking discards only its own scratch suffix. Its rollback
-        // advances the arena generation even though every earlier recorder handle survives.
         let checkpoint = env.store.checkpoint();
         crate::inductive::add_inductive(env, opts, types.to_vec(), ctors.to_vec(), recs.to_vec())?;
         if env.store.checkpoint() != checkpoint {

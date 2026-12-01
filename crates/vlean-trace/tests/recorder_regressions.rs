@@ -1,4 +1,3 @@
-//! Regression witnesses for typing and reduction in exported declarations.
 use std::io::Cursor;
 mod support;
 use vlean_trace::{

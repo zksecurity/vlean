@@ -1,15 +1,7 @@
-//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10).
-//!
-//! Lean's `instantiate_lparams` rebuilds every `max` or `imax` node that mentions a parameter
-//! with `mk_max` or `mk_imax` when the arguments are fresh objects. The recorder re-runs the
-//! port's own decisions (`Levels::max_case`, `Levels::imax_case`) and records the branch the
-//! port takes, with the evidence that no earlier branch applies, so the certified result is the
-//! port's result; every emission checks this and fails otherwise.
 use super::*;
 use crate::level::{IMaxCase, MaxCase};
 
 impl Recording {
-    /// `LInstS(e, us) = e'`: the kernel's `instantiate_lparams(e, ps, ls)`.
     pub fn instantiate_lparams_simplifying(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -124,7 +116,6 @@ impl Recording {
         Ok(out)
     }
 
-    /// `LInstLS(l, us) = l'`: the kernel's level `instantiate(l, ps, ls)`.
     fn linstls(&mut self, tc: &mut TypeChecker<'_>, l: L, ps: &[N], ls: &[L]) -> R<L> {
         let args = std::iter::once(l as u64)
             .chain(ls.iter().map(|&l| l as u64))
@@ -172,7 +163,6 @@ impl Recording {
                         ("a_prime", ap as u64),
                         ("b_prime", bp as u64),
                     ]);
-                    // With fresh argument objects `update_max` rebuilds the node.
                     let out = if max {
                         self.lmaxs(tc, ap, bp)?
                     } else {
@@ -190,7 +180,6 @@ impl Recording {
         Ok(out)
     }
 
-    /// `LInstAS(vs, us) = vs'`, entry by entry.
     fn linstas(&mut self, tc: &mut TypeChecker<'_>, vs: &[L], ps: &[N], ls: &[L]) -> R<Vec<L>> {
         let vs_id = self.level_array(vs);
         let ls_id = self.level_array(ls);
@@ -232,7 +221,6 @@ impl Recording {
         Ok(out)
     }
 
-    /// `LOffset(l) = (base, k)`: `l` is `succ^k base` and `base` is not a successor.
     pub(super) fn loffset(&mut self, tc: &TypeChecker<'_>, l: L) -> R<(L, u64)> {
         let key = self.key("loffset", &[], vec![l as u64]);
         if let Some(&packed) = self.memo.get(&key) {
@@ -265,7 +253,6 @@ impl Recording {
         Ok((base, k))
     }
 
-    /// `LMaxS(a, b) = out` by the branch of `mk_max` that the port takes.
     pub(super) fn lmaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
         let case = tc.env.store.levels.max_case(a, b);
         let out = tc.env.store.levels.max(a, b);
@@ -312,7 +299,6 @@ impl Recording {
                     ("kb", kb),
                     ("d_base", self.distinct_bit(tc, base_a, base_b)?),
                 ];
-                // Neither argument is a child of the other when that one is a maximum.
                 for (outer, inner, names) in [(b, a, ["d_bl", "d_br"]), (a, b, ["d_al", "d_ar"])] {
                     let children = match tc.env.store.levels.node(outer) {
                         LevelNode::Max(x, y) => Some([x, y]),
@@ -338,7 +324,6 @@ impl Recording {
         Ok(out)
     }
 
-    /// `LIMaxS(a, b) = out` by the branch of `mk_imax` that the port takes.
     pub(super) fn limaxs(&mut self, tc: &mut TypeChecker<'_>, a: L, b: L) -> R<L> {
         let case = tc.env.store.levels.imax_case(a, b);
         let out = tc.env.store.levels.imax(a, b);

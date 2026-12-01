@@ -1,6 +1,3 @@
-//! Count a single simple admission. The search still uses the ordinary fact,
-//! rank and judgment indexes. Only field references needed for scope checks
-//! and materialization openings survive a successful row insertion.
 use super::*;
 use indexmap::IndexSet;
 use rustc_hash::FxBuildHasher;
@@ -10,7 +7,6 @@ type Set<T> = IndexSet<T, FxBuildHasher>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
-    // Two bytes per row suffice to undo counts at any enclosing checkpoint.
     kinds: Vec<u16>,
     totals: Vec<usize>,
     pub peak_live_rows: usize,

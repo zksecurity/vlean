@@ -1,11 +1,3 @@
-//! Catalogue-sized witness recording for the ported kernel.
-//!
-//! These are scoped events, accumulated for one or more declarations, not serialized certificates. Expression and level
-//! references are kernel arena handles, array references index the recorder's snoc tables,
-//! and slots are export name handles. `scope` gives parameter-name order; `source_scope`
-//! overrides the source of LInst/LInstL/LInstA and the declaration type/value in
-//! check-const/infer-const/red-delta. Materialization must translate handles
-//! (including parameter scopes) before using these rows in a `vlean-cert` certificate.
 use crate::{
     expr::{ExprNode, E, N},
     level::{LevelNode, L},
@@ -30,8 +22,6 @@ mod iota;
 #[cfg(test)]
 mod kernel_order_tests;
 pub use fvars::FreeVariable;
-/// The equality search first avoids delta on projection subjects, then allows
-/// it on subjects only. Full WHNF may also unfold the resulting head.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Reduction {
     Core { cheap_rec: bool, cheap_proj: bool },
@@ -95,7 +85,6 @@ pub struct RecordedRule {
     pub source_scope: Option<Vec<N>>,
 }
 impl RecordedRule {
-    /// Universe context for one schema field, shared with wire translation.
     pub(crate) fn field_scope(&self, name: &str) -> R<&[N]> {
         let source = match self.instance.rule.as_str() {
             "check-const" | "infer-const" => name == "t",
@@ -147,13 +136,11 @@ pub struct Recording {
     pub(crate) counts: Option<Box<count::Counts>>,
     row_limit: Option<usize>,
     row_limit_hit: bool,
-    /// Row zero is nil; each subsequent row is snoc(prefix, entry).
     expression_arrays: Vec<Option<(u64, E)>>,
     level_arrays: Vec<Option<(u64, L)>>,
     scope: Vec<N>,
     free_variables: HashMap<E, FreeVariable>,
     pub(crate) opening_witnesses: indexmap::IndexSet<E, rustc_hash::FxBuildHasher>,
-    /// Constant-fact ranks. Absent entries refer to imports at rank zero.
     constant_ranks: HashMap<N, u64>,
     admissions: HashMap<N, AdmittedDeclaration>,
     last_admission_rank: u64,
@@ -178,7 +165,6 @@ impl Recording {
             ..Self::default()
         }
     }
-    /// Read-only witness access keeps append-only buffers and rollback indexes coherent.
     pub fn rules(&self) -> &[RecordedRule] {
         &self.rules
     }
@@ -198,9 +184,6 @@ impl Recording {
         &self.constant_ranks
     }
 
-    /// Set the target parameter order for low-level operations. A failed
-    /// transaction restores its previous scope; a successful one keeps this scope.
-    /// TypeChecker resolves its own scope independently at every recording hook.
     pub fn set_scope(&mut self, scope: Vec<N>) {
         self.scope = scope;
     }
@@ -223,12 +206,10 @@ impl Recording {
     ) -> R<u64> {
         self.push_in_scope(name, fields, premises, ranked, 0, (Some(tc), None))
     }
-    /// Optional diagnostic resource cap; default recording remains unbounded.
     pub fn set_row_limit(&mut self, limit: Option<usize>) {
         self.row_limit = limit;
         self.row_limit_hit = false;
     }
-    /// Diagnostic state survives witness rollback; setting a new limit resets it.
     pub fn row_limit_hit(&self) -> bool {
         self.row_limit_hit
     }
@@ -363,8 +344,6 @@ impl Recording {
         self.push_in_scope(name, fields, &[], false, 0, (Some(tc), Some(source)))
             .map(|_| ())
     }
-    /// Each of these deterministic structural rows provides an ordinary lookup fact.
-    /// Include all fields and the universe scope in the transaction's memo key.
     fn structural_once(
         &mut self,
         tc: Option<&TypeChecker<'_>>,

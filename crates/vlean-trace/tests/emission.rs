@@ -30,8 +30,6 @@ fn n(row: &vlean_cert::RuleInstance, key: &str) -> u64 {
         _ => panic!("not an integer"),
     }
 }
-// Test-only interpreter for ranked message signatures. This checks actual premise
-// identity/order/ranks independently of the emitter's field-shape check.
 fn fact(text: &str, row: &vlean_cert::RuleInstance) -> (String, Vec<u64>) {
     let relation = text.split('(').next().unwrap().to_string();
     let rest = &text[relation.len()..];
@@ -84,7 +82,6 @@ fn check_premises(r: &Recording) {
                     assert!(q < rank);
                     let f = fact(&premise.fact, row);
                     if f.0.starts_with("Const") && q == 0 {
-                        // Rank zero is an import, a conditional input with no provider row.
                         assert!(
                             !r.admissions().contains_key(&(f.1[0] as u32)),
                             "admitted constant used at rank zero"
@@ -101,7 +98,6 @@ fn check_premises(r: &Recording) {
                 }
             }
             let conclusion = fact(&schema.conclusion, row);
-            // A strict `DefEq` row also provides its fact outside eager mode.
             if conclusion.0 == "DefEq" && conclusion.1[2] == 1 {
                 let (a, b) = (conclusion.1[0], conclusion.1[1]);
                 provided.insert((("DefEq".into(), vec![a, b, 0]), rank));
@@ -180,7 +176,6 @@ fn records_level_certificates_for_unresolved_imax_and_failed_comparisons() {
     let im = env.store.levels.mk(LevelNode::IMax(u, v));
     let mx = env.store.levels.mk(LevelNode::Max(u, v));
     let mut tc = TypeChecker::new_recording(&mut env, opts());
-    // Seed parameter order through a checked declaration-local term.
     let sort = tc.env.store.sort(mx);
     tc.check(sort, &[10, 20]).unwrap();
     assert!(tc.is_level_geq(mx, im).unwrap());
@@ -191,8 +186,6 @@ fn records_level_certificates_for_unresolved_imax_and_failed_comparisons() {
     let r = tc.recording().unwrap();
     check_premises(r);
     let ns = names(r);
-    // The kernel's `is_geq(max u v, imax u v)`: the right side is an `imax`, so after the
-    // failed left-`max` attempts both of its arguments are compared.
     for name in [
         "geq-imax-r",
         "geq-max-l",
@@ -222,7 +215,7 @@ fn unsupported_or_failed_calls_leave_no_rows() {
     tc.check(prop, &[]).unwrap();
     let rows = tc.recording().unwrap().rules().len();
     tc.check(prop, &[]).unwrap();
-    assert!(tc.recording().unwrap().rules().len() > rows); // no unrecorded kernel cache hits
+    assert!(tc.recording().unwrap().rules().len() > rows);
 }
 
 #[test]
@@ -374,8 +367,6 @@ fn equality_emits_all_base_congruences_and_reduction_orientation() {
     let c2 = env.store.cnst(1, &[zmax]);
     let a = env.store.app(c1, prop);
     let b = env.store.app(c2, equiv_prop);
-    // Congruence is conditional on well-typed subjects; the shape-level fixture
-    // uses these applications only to exercise the rule's two optional premises.
     let red = env.store.app(lam, prop);
     let mut tc = TypeChecker::new(&mut env, opts());
     let mut r = Recording::new();
@@ -432,8 +423,6 @@ fn each_hook_resolves_its_scope_without_leftover_recorder_state() {
     let count = tc.recording().unwrap().rules().len();
     assert!(tc.check(sv, &[10]).is_err());
     assert_eq!(tc.recording().unwrap().rules().len(), count);
-    // Fresh checkers exercise equality, level comparison and both whnf hooks
-    // without any preceding check that could happen to seed the right scope.
     let mut tc = TypeChecker::new_recording(tc.env, opts());
     assert!(tc.is_def_eq(suv, svu).unwrap());
     assert!(tc.is_level_equivalent(uv, vu).unwrap());
@@ -457,7 +446,6 @@ fn declaration_recording_preserves_declared_parameter_order_and_theorem_path() {
     let b0 = env.store.bvar(0);
     let body = env.store.lam(sort_u, b0);
     let ty = env.store.pi(sort_u, sort_u);
-    // The second parameter is unused; its position must still be preserved.
     let def = ConstInfo {
         name: 1,
         lparams: vec![20, 10],
@@ -476,7 +464,6 @@ fn declaration_recording_preserves_declared_parameter_order_and_theorem_path() {
         .iter()
         .all(|e| e.scope == vec![20, 10]));
     check_premises(tc.recording().unwrap());
-    // Calling check restores the previous declaration context after it exits.
     tc.check(sort_v, &[10]).unwrap();
     tc.infer(sort_u).unwrap();
     assert_eq!(
@@ -547,8 +534,6 @@ fn shared_dag_structural_recording_is_linear_and_scope_sensitive() {
     assert!(r.rules()[rows..].iter().all(|e| e.scope == vec![30, 40]));
 }
 
-// Replay the two binder structural functions with the original expression port,
-// and check freshness at the callers.
 fn check_openings(r: &Recording, env: &mut Env) {
     let tc = TypeChecker::new(env, opts());
     for event in r.rules() {
@@ -686,8 +671,6 @@ fn low_level_errors_truncate_partial_structural_and_reduction_witnesses() {
     assert_eq!(r, before);
     assert!(r.infer(&mut tc, bad_infer, false).is_err());
     assert_eq!(r, before);
-    // Retry the successful prefix from the failed LInst branch: its providers
-    // must be emitted again rather than hidden behind discarded cache entries.
     let rows = r.rules().len();
     r.instantiate_lparams(&mut tc, source, &[10], &[v]).unwrap();
     assert!(r.rules().len() > rows);
@@ -745,7 +728,6 @@ fn level_comparison_normalizes_both_sides() {
     let left = env.store.levels.mk(LevelNode::IMax(0, one));
     let right = env.store.levels.mk(LevelNode::Max(left, su));
     let mut tc = TypeChecker::new_recording(&mut env, opts());
-    // `max (imax 0 1) (u+1)` normalizes to `u+1`: the numeral is subsumed.
     assert!(tc.is_level_geq(right, su).unwrap());
     let r = tc.recording().unwrap();
     for name in [
@@ -797,14 +779,13 @@ fn failed_declarations_and_helpers_restore_preexisting_recording() {
     assert_eq!(tc.recording().unwrap(), &before);
     let b0 = tc.env.store.bvar(0);
     let f = tc.env.store.lam(domain, b0);
-    let e = tc.env.store.app(f, domain); // reductions succeed, but neither target is a sort/pi
+    let e = tc.env.store.app(f, domain);
     let non_sort = tc.env.store.mk(ExprNode::Let(sort1, f, b0));
     assert!(tc.ensure_sort(e).is_err());
     assert_eq!(tc.recording().unwrap(), &before);
     assert!(tc.ensure_pi(non_sort).is_err());
     assert_eq!(tc.recording().unwrap(), &before);
     let p = tc.env.store.mk_fvar(prop, None);
-    // A proof term has a proposition as type; it is not itself a type.
     let proof = tc.env.store.mk_fvar(p, None);
     tc.register_recording_fvar(p, 0).unwrap();
     tc.register_recording_fvar(proof, 1).unwrap();
@@ -884,7 +865,6 @@ fn unused_binders_may_share_a_level_while_preserving_variable_identity() {
     let mut r = tc.take_recording().unwrap();
     let pair = tc.env.store.app(xs[0], xs[1]);
     let out = r.abstract_vars(&mut tc, pair, &[xs[0]], 0, 0).unwrap();
-    // Abstracting one identifier cannot hide the other variable at that level.
     assert!(r.fvb(&tc, out).unwrap() > 0);
     check_typed_variables(&r, &tc);
 }
@@ -921,8 +901,6 @@ fn binding_and_eta_equality_take_the_bound_of_both_subjects() {
     }
     check_typed_variables(r, &tc);
     check_premises(r);
-    // Here the function alone sets the largest bound: the lambda returns a
-    // proof, and proof irrelevance justifies its body equality with f z.
     let p = tc.env.store.mk_fvar(prop, None);
     let proof = tc.env.store.mk_fvar(p, None);
     let ft = tc.env.store.pi(prop, p);
@@ -931,7 +909,6 @@ fn binding_and_eta_equality_take_the_bound_of_both_subjects() {
     tc.register_recording_fvar(p, 0).unwrap();
     tc.register_recording_fvar(proof, 1).unwrap();
     tc.register_recording_fvar(f, 12).unwrap();
-    // A second pair makes the lambda, rather than the function, set the bound.
     let high_proof = tc.env.store.mk_fvar(p, None);
     let low_f = tc.env.store.mk_fvar(ft, None);
     let high_eta = tc.env.store.lam(prop, high_proof);
@@ -948,9 +925,6 @@ fn binding_and_eta_equality_take_the_bound_of_both_subjects() {
             assert!(tc.is_def_eq(left, right).unwrap());
             let r = tc.recording().unwrap();
             let added = &r.rules()[start..];
-            // The kernel selects proof irrelevance before eta for these
-            // proposition-valued functions. Keep freshness checks on binding
-            // rows above; validate this branch's exact conclusion instead.
             let row = &added.last().unwrap().instance;
             assert_eq!(row.rule, "defeq-irrel");
             assert_eq!(n(row, "a"), left as u64);
@@ -1351,7 +1325,6 @@ fn failed_admissions_publish_nothing_and_retry_uses_the_retained_batch_prefix() 
         .unwrap();
     assert!(q > r.admissions()[&4].rank);
     check_premises(&r);
-    // A changed environment interface cannot borrow an earlier admission rank.
     let one = env.store.levels.one();
     let changed = env.store.sort(one);
     env.consts.get_mut(&4).unwrap().ty = changed;
@@ -1655,7 +1628,6 @@ fn inference_records_the_kernels_pi_universes() {
     let v = n(row, "v") as u32;
     let imax = n(row, "imax_uv") as u32;
     let ty = n(row, "T");
-    // `infer_pi` builds the sort with `mk_imax`, which simplifies `imax 2 2` to `2`.
     assert_ne!(tc.env.store.levels.node(imax), LevelNode::IMax(u, v));
     assert_eq!(
         tc.env.store.node(ty as u32),
@@ -1716,8 +1688,6 @@ fn lazy_equal_heads_preserve_arguments_and_oracle_counters() {
     let g = tc.env.store.cnst(2, &[zero_max]);
     let a = tc.env.store.app(f, prop);
     let b = tc.env.store.app(g, equivalent);
-    // The kernel compares the universes of two applications of one regular definition
-    // before unfolding; K has no such shortcut and unfolds both sides instead.
     assert!(tc.is_def_eq(a, b).unwrap());
     let r = tc.recording().unwrap();
     assert!(names(r).contains("red-delta"));

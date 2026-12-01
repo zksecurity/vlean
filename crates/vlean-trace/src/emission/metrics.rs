@@ -1,5 +1,3 @@
-//! Opt-in, thread-local profiling for one active Recording per thread.
-//! Reset only outside transactions. Counters are diagnostic, never witness state.
 use super::rollback::Undo;
 use serde::Serialize;
 use std::cell::RefCell;
@@ -30,9 +28,7 @@ pub struct Metrics {
     pub journal_entries_peak: usize,
     pub journal_reserved_bytes_peak: usize,
     pub journal_payload_bytes_peak: usize,
-    /// Element bytes copied by transactional memo-insert key.clone() only.
     pub cloned_memo_key_bytes: usize,
-    /// Nonempty vectors copied by those inserts; excludes lookup/row/checkpoint copies.
     pub cloned_memo_key_allocations: usize,
     #[serde(skip)]
     live_payload: usize,

@@ -1,8 +1,5 @@
 use super::*;
 impl Recording {
-    /// Identify universe occurrences with equal kernel normal forms, then let the port
-    /// compare the resulting expressions. This check is not part of the witness, even on
-    /// success.
     pub(crate) fn result_agrees(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -87,14 +84,10 @@ impl Recording {
         Ok(l)
     }
 
-    /// Returns zero without emitting a fact for identical ids; callers must omit
-    /// the optional premise in that case. Non-reflexive successes return a rank.
     pub fn defeq(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         Ok(self.defeq_mode(tc, a, b)?.0)
     }
 
-    /// `defeq` with the strictness of the fact: whether it holds in the kernel's
-    /// eager-reduction mode. In eager mode only strict facts are found or derived.
     pub(super) fn defeq_mode(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<(u64, bool)> {
         if a == b {
             return Ok((0, true));
@@ -128,8 +121,6 @@ impl Recording {
         Ok((rank, strict))
     }
 
-    /// A fact that holds in eager mode, as `red-iota-k`, `red-quot-*` and `eta-fields` need:
-    /// their facts carry no mode.
     pub(super) fn strict_defeq(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         let saved = tc.set_eager(true);
         let result = self.defeq_mode(tc, a, b);
@@ -137,7 +128,6 @@ impl Recording {
         Ok(result?.0)
     }
 
-    /// Whether the `DefEq(a, b)` fact at `rank` holds in eager mode.
     pub(super) fn strict_fact(&self, a: E, b: E, rank: u64) -> bool {
         a == b
             || self.memo.contains_key(&self.key(
@@ -152,9 +142,6 @@ impl Recording {
         self.memo_insert(key, 1);
     }
 
-    /// Push a `DefEq` rule row for `DefEq(a, b)`. `equalities` are its `DefEq` premises
-    /// `(index, left, right)`; the row is strict unless it uses a free-variable exemption or
-    /// one of them is not.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn push_defeq(
         &mut self,
@@ -204,7 +191,6 @@ impl Recording {
         Ok(rank)
     }
 
-    /// `defeq-symm`: `DefEq(a, b)` from `DefEq(b, a)` at `rank`.
     pub(super) fn push_symm(&mut self, tc: &TypeChecker<'_>, a: E, b: E, rank: u64) -> R<u64> {
         self.push_defeq(
             tc,
@@ -220,11 +206,8 @@ impl Recording {
         if tc.env.store.lbr(a) != 0 || tc.env.store.lbr(b) != 0 {
             return Err(KernelError::operational("open equality subject".into()));
         }
-        // The kernel's quick binding/sort cases precede lazy delta.
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Sort(u), ExprNode::Sort(v)) => {
-                // With `ForgeLevelLeq`, inequivalent levels get the left side's normal form, as a
-                // malicious prover would write it.
                 let n = match self.attempt(|r| r.level_eq(tc, u, v)) {
                     Err(error)
                         if error.is_not_applicable()
@@ -289,9 +272,6 @@ impl Recording {
             }
             _ => (),
         }
-        // Catalogue typing retains literal universe trees. The port's
-        // corresponding constants can already be identical after universe
-        // simplification; align them by level congruence before delta.
         if let (ExprNode::Const(c, _), ExprNode::Const(d, _)) =
             (tc.env.store.node(a), tc.env.store.node(b))
         {
@@ -301,8 +281,6 @@ impl Recording {
                 }
             }
         }
-        // The port tries reflection before entering lazy delta. A reversed
-        // reduction premise may put the literal on either side of our goal.
         for (term, truth) in [(a, b), (b, a)] {
             if tc.is_const_named(truth, tc.env.prims.bool_true)
                 && tc.may_evaluate_closed(term)
@@ -323,8 +301,6 @@ impl Recording {
                 }
             }
         }
-        // Cheap beta/zeta normalization on both sides precedes proof
-        // irrelevance and height-directed delta unfolding.
         let mut left = Refusal::Other;
         let mut right = Refusal::Other;
         let (an, ar) = self.reduce_explained(tc, a, false, &mut left)?;
@@ -332,8 +308,6 @@ impl Recording {
         if an != a || bn != b {
             return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
-        // Restore the port's syntactic quick check for expressions whose
-        // only differences are literal (unsimplified) universe trees.
         if let Some(rank) = self.alternative(|r| r.literal_congruence(tc, a, b))? {
             return Ok(rank);
         }
@@ -341,8 +315,6 @@ impl Recording {
         if tc.is_prop(ty)? {
             return self.proof_irrelevance(tc, a, b);
         }
-        // is_def_eq_offset compares predecessors before arithmetic. In
-        // particular, never re-compress a literal we just exposed as succ.
         if let (ExprNode::App(f, _), ExprNode::App(g, _)) =
             (tc.env.store.node(a), tc.env.store.node(b))
         {
@@ -372,8 +344,6 @@ impl Recording {
                 };
             }
         }
-        // defeq-string authenticates the literal and the String.ofList head.
-        // Retain that syntactic pair while the rule can still be applied.
         for (literal, other) in [(a, b), (b, a)] {
             if let (ExprNode::StrLit(_), ExprNode::App(head, _)) =
                 (tc.env.store.node(literal), tc.env.store.node(other))
@@ -415,8 +385,6 @@ impl Recording {
                 }
             }
         }
-        // In the one-sided delta cases Lean first tries try_unfold_proj_app
-        // on the opposite side. Its result may already have the desired head.
         if da.is_some() != db.is_some() {
             let (e, reason) = if da.is_some() {
                 (b, &mut right)
@@ -444,8 +412,6 @@ impl Recording {
             _ => 0,
         };
         if da.is_some() || db.is_some() {
-            // Lazy delta unfolds a primitive without evaluating it in an open comparison
-            // outside eager mode, and always below two arguments.
             if order <= 0 && da.is_some() {
                 if let Some(Some(rank)) = self.alternative(|r| r.open_unfold(tc, a, b))? {
                     return Ok(rank);
@@ -489,8 +455,6 @@ impl Recording {
                 return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
             }
         }
-        // Both projections remained stuck even with a WHNF subject. The
-        // remaining projection rule compares their subjects directly.
         if matches!((tc.env.store.node(a), tc.env.store.node(b)),
             (ExprNode::Proj(c, i, _), ExprNode::Proj(d, j, _)) if c == d && i == j)
         {
@@ -529,8 +493,6 @@ impl Recording {
         if let Some(error) = app_refusal {
             return Err(error);
         }
-        // Inspect the two stuck subjects at the final refusal. Speculative
-        // conversions elsewhere in the declaration cannot explain this error.
         let store = &tc.env.store;
         let mut cause = if left == Refusal::Other { right } else { left };
         for subject in [a, b] {
@@ -650,7 +612,6 @@ impl Recording {
         (an, ar): (E, Option<u64>),
         (bn, br): (E, Option<u64>),
     ) -> R<u64> {
-        // Nest the two reductions; no DefEq transitivity rule is assumed.
         let inner = if bn != b {
             let rest = if bn != an {
                 Some(self.defeq(tc, bn, an)?)
@@ -725,7 +686,6 @@ impl Recording {
         let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
             return Err(KernelError::not_applicable("equality failed"));
         };
-        // `is_prop`: the sort's level `normalizes_to_zero`.
         if !tc.normalizes_to_zero(l) {
             return Err(KernelError::not_applicable("equality failed"));
         }
@@ -778,8 +738,6 @@ impl Recording {
         }
     }
 
-    /// The lazy equal-head optimization checks universe arguments first,
-    /// then term arguments from the outside of the application spine inward.
     fn equal_head_arguments(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         let f = tc.env.store.app_fn(a);
         let g = tc.env.store.app_fn(b);
@@ -813,8 +771,6 @@ impl Recording {
         }
     }
 
-    /// Compare the heads once, then arguments in application order. Each
-    /// binary defeq-app row reuses the preceding prefix as its first premise.
     fn application_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         debug_assert_ne!(a, b, "reflexivity omits the entire equality premise");
         let (mut f, mut g) = (tc.env.store.app_fn(a), tc.env.store.app_fn(b));
@@ -863,8 +819,6 @@ impl Recording {
                 )
             }
             (ExprNode::Const(c, us), ExprNode::Const(d, vs)) if c == d => {
-                // The kernel unfolds a definition or theorem before it compares universes,
-                // unless the constants are identical.
                 if us != vs
                     && tc.env.get(c).is_some_and(|info| {
                         matches!(

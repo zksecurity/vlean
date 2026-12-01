@@ -1,18 +1,13 @@
-//! Typed free-variable mappings. Arena identity is preserved independently of
-//! fv-level: two variables may have the same descriptor and still be distinct.
 use super::*;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FreeVariable {
     pub level: u64,
-    /// Kernel expression handle, interpreted in the referring event's scope.
     pub ty: E,
 }
 
 impl Recording {
-    /// Resolve free-variable bounds through explicit mappings and carried types.
-    /// Unknown variables are errors, never interpreted as local-context indices.
     pub fn fvb(&self, tc: &TypeChecker<'_>, e: E) -> R<u64> {
         #[cfg(feature = "recorder-metrics")]
         super::metrics::update(|m| m.fvb_calls += 1);
@@ -80,8 +75,6 @@ impl Recording {
         result
     }
 
-    /// Explicitly register an ambient kernel variable, after registering any
-    /// variables in its type. Live mappings cannot be reassigned.
     pub fn register_fvar(&mut self, tc: &TypeChecker<'_>, e: E, level: u64) -> R<()> {
         let local =
             tc.env.store.local_decl(e).ok_or_else(|| {
@@ -120,16 +113,10 @@ impl Recording {
         }
     }
 
-    /// Open the supplied term(s) with one new typed variable at their exact
-    /// maximum fv-bound. The carried type must already fit below that bound.
     pub fn open_binder(&mut self, tc: &mut TypeChecker<'_>, ty: E, subjects: &[E]) -> R<(E, u64)> {
         self.open_subjects(tc, ty, subjects, false)
     }
 
-    /// Each subject, including the carried types of its locals, lies below d.
-    /// Thus a previously allocated witness at d is fresh for this opening.
-    /// Explicit ambient variables and independently allocated family locals
-    /// keep their kernel identities.
     pub(super) fn proof_binder(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -160,9 +147,6 @@ impl Recording {
                 return Ok((r.fresh(tc, ty, d)?, d));
             }
             r.validate_local_type(tc, ty, d)?;
-            // The kernel local carries this exact raw type, interpreted in the
-            // referring row's scope. Reuse the handle as well as the wire identity
-            // so optional premises comparing expressions in one scope agree.
             let key = MemoKey {
                 relation: "binder witness",
                 scope: Vec::new(),
@@ -185,8 +169,6 @@ impl Recording {
     }
 
     fn validate_local_type(&self, tc: &TypeChecker<'_>, ty: E, d: u64) -> R<()> {
-        // Validate before allocating a kernel local, and register before any
-        // substitution or recursive inference can observe the new variable.
         if tc.env.store.lbr(ty) != 0 {
             return Err(KernelError::operational(
                 "free-variable type has loose bound variables".into(),

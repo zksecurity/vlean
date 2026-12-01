@@ -45,9 +45,6 @@ impl Recording {
         let replace = candidate != major;
         let mut stuck = Refusal::Other;
         let (eta_target, red) = if replace {
-            // red-iota-k splits the recorded family arguments at num_params.
-            // Native inference can use convertible parameters with different
-            // expression ids. Use the parameters of the certified family.
             let (ty, _) = self.infer(tc, major, true)?;
             let (family, _) = self.reduce(tc, ty, true)?;
             let ctor = tc
@@ -165,7 +162,6 @@ impl Recording {
         } else if let Some(rank) = eta_rank {
             self.optional_red(major, eta_target, red, 1, &mut premises)?;
             premises.push((2, rank));
-            // Structure eta expands the major's `whnf`, which is not a constructor application.
             let (stuck, neutral) = self.stuck(tc, eta_target)?;
             if neutral != 1 {
                 return Self::unsupported("structure eta on a constructor application");
@@ -175,7 +171,6 @@ impl Recording {
             "red-iota-eta"
         } else {
             self.optional_red(major, reduced, red, 1, &mut premises)?;
-            // The kernel evaluates a successor major unless it expands a literal.
             if Some(ctor) == tc.env.prims.nat_succ
                 && !matches!(tc.env.store.node(major), ExprNode::NatLit(_))
             {
@@ -215,8 +210,6 @@ impl Recording {
         let Some(&major) = args.get(position) else {
             return Self::unsupported("quotient eliminator missing its major");
         };
-        // A stuck quotient application has no rule. Check its kernel
-        // weak-head form before spending the row budget on a derivation.
         let native = tc.whnf(major)?;
         let head = tc.env.store.app_fn(native);
         if !matches!(tc.env.store.node(head),ExprNode::Const(k,_) if Some(k)==tc.env.prims.quot_mk)
@@ -246,7 +239,6 @@ impl Recording {
         for i in 0..2 {
             self.get_expr(tc, prefix, i, args[i])?;
             self.get_expr(tc, ctor_args, i, elements[i])?;
-            // `Red` facts carry no mode: the comparison must hold in eager mode as well.
             if args[i] != elements[i] {
                 ps.push((3 + i, self.strict_defeq(tc, args[i], elements[i])?));
             }

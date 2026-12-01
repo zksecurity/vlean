@@ -1,19 +1,14 @@
-//! Port of `kernel/level.cpp`.
-
 use crate::expr::InternIndex;
 use std::sync::Arc;
 
 pub type L = u32;
 
-/// Constructor order matches Lean's `Level` (zero, succ, max, imax, param); `normalize` compares
-/// kinds in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum LevelNode {
     Zero,
     Succ(L),
     Max(L, L),
     IMax(L, L),
-    /// Universe parameter, by export name index.
     Param(u32),
 }
 
@@ -29,41 +24,25 @@ impl LevelNode {
     }
 }
 
-/// A branch of the kernel's `mk_max` (`kernel/level.cpp`), in the kernel's test order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MaxCase {
-    /// Both arguments are numerals `succ^k zero`: the deeper one.
     Explicit,
-    /// The arguments are the same level.
     Same,
-    /// The left argument is `zero`: the right one.
     ZeroLeft,
-    /// The right argument is `zero`: the left one.
     ZeroRight,
-    /// The right argument is `max x y` with the left one among `x`, `y`: the right one.
     AbsorbRight,
-    /// The left argument is `max x y` with the right one among `x`, `y`: the left one.
     AbsorbLeft,
-    /// Both are successors of one base: the one with more successors.
     Offset,
-    /// No simplification: the node `max l1 l2`.
     Plain,
 }
 
-/// A branch of the kernel's `mk_imax`, in the kernel's test order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IMaxCase {
-    /// The right argument `is_not_zero`: `mk_max` of the arguments.
     NotZero,
-    /// The right argument is `zero`: it.
     ZeroRight,
-    /// The left argument is `zero`: the right one.
     ZeroLeft,
-    /// The left argument is `succ zero`: the right one.
     OneLeft,
-    /// The arguments are the same level.
     Same,
-    /// No simplification: the node `imax l1 l2`.
     Plain,
 }
 
@@ -97,7 +76,6 @@ impl Levels {
         self.rollback_revision
     }
 
-    /// Number of levels; levels created after a checkpoint are removed by `rollback`.
     pub fn checkpoint(&self) -> usize {
         self.nodes.len()
     }
@@ -165,7 +143,6 @@ impl Levels {
         }
     }
 
-    /// `to_offset`: `succ^k l` to `(l, k)`.
     pub fn to_offset(&self, mut l: L) -> (L, u32) {
         let mut k = 0;
         while let LevelNode::Succ(a) = self.node(l) {
@@ -175,8 +152,6 @@ impl Levels {
         (l, k)
     }
 
-    /// The branch of `mk_max` that `max(l1, l2)` takes, in the kernel's order. The emission of
-    /// simplifying universe instantiation records exactly this branch (`docs/rules.md` 3.10).
     pub fn max_case(&self, l1: L, l2: L) -> MaxCase {
         if self.is_explicit(l1) && self.is_explicit(l2) {
             return MaxCase::Explicit;
@@ -206,7 +181,6 @@ impl Levels {
         MaxCase::Plain
     }
 
-    /// `mk_max`
     pub fn max(&mut self, l1: L, l2: L) -> L {
         match self.max_case(l1, l2) {
             MaxCase::Explicit => {
@@ -238,8 +212,6 @@ impl Levels {
         }
     }
 
-    /// The branch of `mk_imax` that `imax(l1, l2)` takes, in the kernel's order. Like `imax`, it
-    /// creates the level `1` when it reaches the kernel's `is_one` test.
     pub fn imax_case(&mut self, l1: L, l2: L) -> IMaxCase {
         if self.is_not_zero(l2) {
             return IMaxCase::NotZero;
@@ -260,7 +232,6 @@ impl Levels {
         IMaxCase::Plain
     }
 
-    /// `mk_imax`
     pub fn imax(&mut self, l1: L, l2: L) -> L {
         match self.imax_case(l1, l2) {
             IMaxCase::NotZero => self.max(l1, l2),
@@ -270,10 +241,6 @@ impl Levels {
         }
     }
 
-    /// `instantiate` with argument levels that share no object with `l`, as when a
-    /// declaration's own terms instantiate an environment constant: `update_max` then sees a
-    /// changed child under every `max` or `imax` node that mentions a parameter and rebuilds it
-    /// with `mk_max` or `mk_imax`; a node without parameters is returned unchanged.
     pub fn instantiate(&mut self, l: L, ps: &[u32], ls: &[L]) -> L {
         if !self.has_param(l) {
             return l;
@@ -300,7 +267,6 @@ impl Levels {
         }
     }
 
-    /// `get_undef_param`: a parameter of `l` not in `ps`.
     pub fn undef_param(&self, l: L, ps: &[u32]) -> Option<u32> {
         if !self.has_param(l) {
             return None;
@@ -322,9 +288,6 @@ impl Levels {
         l
     }
 
-    /// `is_norm_lt`. Parameters are ordered by their position in `order` (the declaration's
-    /// universe parameters), which the kernel's name order matches when the names are ordered
-    /// like the positions; a parameter outside `order` follows all of them, by name index.
     pub fn is_norm_lt(&self, a: L, b: L, order: &[u32]) -> bool {
         if a == b {
             return false;
@@ -371,7 +334,6 @@ impl Levels {
         }
     }
 
-    /// `mk_max(buffer)`
     fn max_list(&mut self, args: &[L]) -> L {
         let n = args.len();
         if n == 1 {
@@ -386,7 +348,6 @@ impl Levels {
         r
     }
 
-    /// `normalize`, with parameters ordered by `order` (see `is_norm_lt`).
     pub fn normalize(&mut self, l: L, order: &[u32]) -> L {
         let (r, k) = self.to_offset(l);
         match self.node(r) {

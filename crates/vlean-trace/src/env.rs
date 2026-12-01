@@ -1,6 +1,3 @@
-//! Port of the parts of `kernel/declaration.cpp` and `environment.cpp` that the type checker reads,
-//! and a loader from lean4export NDJSON (via `vlean-export`).
-
 use std::collections::HashMap;
 
 use num_bigint::BigUint;
@@ -14,7 +11,6 @@ use crate::{
 
 pub use vlean_export::Hints;
 
-/// `compare(reducibility_hints, reducibility_hints)`: negative means unfold the first.
 pub fn compare_hints(h1: Hints, h2: Hints) -> i32 {
     match (h1, h2) {
         (Hints::Regular(a), Hints::Regular(b)) => {
@@ -109,21 +105,18 @@ pub struct ConstInfo {
 }
 
 impl ConstInfo {
-    /// `get_hints`: definitions carry hints, everything else is opaque.
     pub fn hints(&self) -> Hints {
         match self.kind {
             ConstKind::Def { hints, .. } => hints,
             _ => Hints::Opaque,
         }
     }
-    /// `has_value()` as `is_delta` uses it: definitions and theorems.
     pub fn value(&self) -> Option<E> {
         match self.kind {
             ConstKind::Def { value, .. } | ConstKind::Thm { value } => Some(value),
             _ => None,
         }
     }
-    /// `recursor_val::get_major_idx`
     pub fn major_idx(&self) -> Option<u32> {
         match &self.kind {
             ConstKind::Rec {
@@ -138,10 +131,8 @@ impl ConstInfo {
     }
 }
 
-/// A declaration as it appears in the export, to be checked and added in order.
 #[derive(Clone, Debug)]
 pub enum Declaration {
-    /// Axioms, definitions, theorems, opaque constants, quotient constants.
     Simple(ConstInfo),
     Inductive {
         types: Vec<ConstInfo>,
@@ -150,13 +141,11 @@ pub enum Declaration {
     },
 }
 
-/// Names the kernel hardcodes.
 #[derive(Clone, Debug, Default)]
 pub struct Prims {
     pub nat: Option<N>,
     pub nat_zero: Option<N>,
     pub nat_succ: Option<N>,
-    /// add, sub, mul, pow, gcd, mod, div, beq, ble, land, lor, xor, shiftLeft, shiftRight
     pub nat_ops: HashMap<N, &'static str>,
     pub bool_true: Option<N>,
     pub bool_false: Option<N>,
@@ -172,7 +161,6 @@ pub struct Prims {
     pub quot_mk: Option<N>,
     pub quot_lift: Option<N>,
     pub quot_ind: Option<N>,
-    /// Type annotation gadgets removed by `consume_type_annotations`.
     pub opt_param: Option<N>,
     pub auto_param: Option<N>,
     pub out_param: Option<N>,
@@ -184,7 +172,6 @@ pub struct Env {
     pub consts: HashMap<N, ConstInfo>,
     pub names: Vec<NameNode>,
     pub prims: Prims,
-    /// Whether the four quotient constants are installed (`is_quot_initialized`).
     pub quot_initialized: bool,
 }
 
@@ -234,8 +221,6 @@ impl Env {
         }
     }
 
-    /// `add_quot` installs `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` together. Quotient
-    /// reduction is enabled only when all four are present as quotient constants of their kinds.
     pub fn quot_package_present(&self) -> bool {
         let p = &self.prims;
         [
@@ -260,12 +245,10 @@ impl Env {
     }
 }
 
-/// The returned environment has no constants added yet; the declarations are in export order.
 pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), String> {
     load_inner(reader, None)
 }
 
-/// Build the addressed import and the recording environment from the same parsed records.
 pub fn load_with_import(
     reader: impl std::io::BufRead,
 ) -> Result<(Env, Vec<Declaration>, Import), String> {
@@ -280,7 +263,6 @@ fn load_inner(
 ) -> Result<(Env, Vec<Declaration>), String> {
     let mut store = Store::new();
     let mut names: Vec<NameNode> = vec![NameNode::Anon];
-    // export index -> arena id
     let mut lv: Vec<L> = vec![crate::level::ZERO];
     let mut ex: Vec<E> = vec![];
     let mut validation = vlean_export::Validation::default();
@@ -343,7 +325,6 @@ fn load_inner(
             } else {
                 LevelNode::Param(l.param.unwrap())
             };
-            // Export levels are not simplified; hash-cons them as given.
             let id = store.levels.mk(node);
             set(&mut lv, i, id);
         } else if let Some(i) = l.ie {
@@ -533,7 +514,6 @@ fn inductive(d: InductiveDecl, ex: &[E]) -> Result<Declaration, String> {
 }
 
 fn prims(env: &Env) -> Prims {
-    // Look names up structurally: `«Quot.lift»` (one component) is not `Quot.lift`.
     let mut children: HashMap<(N, &str), N> = HashMap::new();
     for (i, n) in env.names.iter().enumerate() {
         if let NameNode::Str(p, s) = n {

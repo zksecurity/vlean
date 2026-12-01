@@ -1,4 +1,3 @@
-//! Untrusted materialization of scoped recorder events into certificate v1.
 use crate::{
     emission::{
         identity::{Identities, Inputs, Sort},
@@ -50,7 +49,6 @@ pub(crate) struct BlockOpening {
     pub params: u64,
     pub count: u64,
 }
-/// Frozen export interfaces. Later Env mutations cannot silently change an import.
 #[derive(Default)]
 pub struct Boundary {
     entries: BTreeMap<N, Addressed>,
@@ -264,7 +262,6 @@ impl Boundary {
         Ok(())
     }
 }
-/// Imports are the explicitly unselected dependencies.
 pub struct Batch {
     recording: Recording,
     boundary: Boundary,
@@ -307,7 +304,6 @@ impl Batch {
         if self.boundary.get(c.name)?.interface != c {
             return error("declaration differs from frozen interface");
         }
-        // Raw axiom-set handles are translated per slot at materialization.
         let rank = self.recording.admit_declaration(
             env,
             c.clone(),
@@ -336,7 +332,6 @@ impl Batch {
             recs,
         )
     }
-    /// Record an entire public admission unit in the current rank sequence.
     pub fn admit_unit(&mut self, env: &mut Env, decl: &Declaration) -> R<()> {
         match decl {
             Declaration::Simple(c) => {
@@ -354,7 +349,6 @@ impl Batch {
         Materializer::new(env, &self.recording, &self.boundary).finish(&self.exports)
     }
 }
-/// Rules that unfold the constant in their field `c`, so its import binds its value.
 pub(crate) fn unfolds(rule: &str) -> bool {
     rule.starts_with("red-delta") || rule == "defeq-delta-nat"
 }
@@ -372,13 +366,9 @@ pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
 
 pub struct CountedAdmission {
     pub rule_counts: BTreeMap<String, usize>,
-    /// High-water mark before materialization, including speculative witnesses.
     pub peak_live_emission_rows: usize,
 }
 
-/// Count the witnesses for one simple admission, including the materializer's
-/// unique constructor-parent and digest openings. The environment is consumed:
-/// search caches and the arena need only survive this one diagnostic.
 pub fn count_simple(mut env: Env, boundary: &Boundary, c: ConstInfo) -> R<CountedAdmission> {
     if boundary.get(c.name)?.interface != c {
         return error("declaration differs from frozen interface");
@@ -1308,8 +1298,6 @@ impl<'a> Materializer<'a> {
         roots.sort_unstable();
         roots.dedup();
         let wanted: HashSet<_> = roots.iter().copied().collect();
-        // Multiple kernel representatives can denote the same positional wire node.
-        // Pick a deterministic one for opening each requested digest.
         let mut root_keys = HashMap::new();
         for (key, &id) in &self.exprs {
             if wanted.contains(&id) {
@@ -1337,8 +1325,6 @@ impl<'a> Materializer<'a> {
     }
 }
 
-/// Check exactly the named declarations; all other addressed declarations are explicit imports.
-/// No fallback silently converts a requested export to an import.
 pub fn emit_selected(
     mut env: Env,
     decls: Vec<Declaration>,
@@ -1455,7 +1441,6 @@ fn record_inductive(
     r.admit_inductive_family(env, types, ctors, recs, opts, false)
 }
 
-// Check the syntax needed by the scan's target predicate independently of recording.
 fn base_nodes(env: &Env, roots: &[E], constants: &mut HashSet<N>) -> bool {
     let mut pending = roots.to_vec();
     let mut seen = HashSet::new();
@@ -1568,9 +1553,6 @@ pub struct ScanEntry {
     pub reason: Option<String>,
     pub row_budget: Option<usize>,
 }
-/// Stream an independent conditional certificate for each supported declaration
-/// or inductive member. Checking an inductive member admits its complete block
-/// within that certificate.
 pub fn emit_supported_each(
     env: Env,
     decls: Vec<Declaration>,
@@ -1669,7 +1651,6 @@ pub fn emit_supported_filtered(
                     entry.reason = evidence.failed_clause.clone();
                 }
                 entry.target_evidence = Some(evidence);
-                // The certificate owns only wire ids. Recorder and kernel scratch may now be discarded.
                 env.store.rollback(cp);
                 env.add(c);
                 report.push(entry);
@@ -1763,7 +1744,6 @@ pub(crate) fn recording_failure(
     (class, error.0.clone())
 }
 
-/// Attempt a fresh conditional batch, publishing every member of a selected block.
 pub fn emit_unit(
     env: &mut Env,
     boundary: &mut Boundary,
@@ -1773,9 +1753,6 @@ pub fn emit_unit(
     emit_batch(env, boundary, std::iter::once(d), max_rows)
 }
 
-/// Materialize the selected units in admission order. The caller supplies the
-/// external environment and owns the public constants. Private shadow members
-/// and scratch arena handles live until the last unit has been materialized.
 pub fn emit_batch<'a>(
     env: &mut Env,
     boundary: &mut Boundary,

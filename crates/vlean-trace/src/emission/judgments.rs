@@ -1,4 +1,3 @@
-//! Reuse positive providers within a single scope resolution and kernel environment.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -6,7 +5,6 @@ pub(super) enum Query {
     Type(E, bool),
     Reduce(E, Reduction),
     Delta(E),
-    /// `DefEq(a, b)`, with whether the remembered fact holds in eager mode.
     Equal(E, E, bool),
 }
 

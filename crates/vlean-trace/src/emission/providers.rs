@@ -7,8 +7,6 @@ use vlean_cert::schema::FieldType;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Fact(&'static str, Vec<u64>);
 
-/// Resolve each field into the caller's identifier space. Tests also use
-/// this projection with the certificate's already materialized identifiers.
 pub(crate) fn conclusion(
     row: &RuleInstance,
     mut id: impl FnMut(&str, Sort, u64) -> R<u64>,
@@ -108,8 +106,6 @@ impl Recording {
         )
     }
 
-    /// An earlier `DefEq(a, b)` provider and whether it holds in eager mode. A strict one is
-    /// preferred; `strict` asks for nothing else.
     pub(super) fn prior_equality(
         &mut self,
         tc: &TypeChecker<'_>,
@@ -161,8 +157,6 @@ impl Recording {
         if !self.providers.typed.contains(&(bus, subject)) {
             return Ok(None);
         }
-        // A temporary family environment or reduction option can change the raw
-        // answer. Ask the deciding port for its answer in this operation's context.
         let Ok(ty) = tc.oracle(|tc| tc.infer_type_core(e, infer_only)) else {
             return Ok(None);
         };
@@ -275,7 +269,6 @@ mod tests {
         let first = r.prior_typing(&mut tc, subject, false).unwrap().unwrap();
         assert_eq!(first.0, type_one);
 
-        // A new checker sees the replacement interface of the temporary family.
         let interface = env.store.pi(type_one, type_two);
         env.add(axiom(1, interface));
         let mut tc = TypeChecker::new(&mut env, opts);
@@ -308,7 +301,6 @@ mod tests {
         );
         let mut r = Recording::for_certificate();
         let parent = r.checkpoint();
-        // infer commits its own child transaction.
         let inferred = r.infer(&mut tc, e, false).unwrap();
         let original = r.rules.clone();
         r.set_row_limit(Some(original.len()));
@@ -366,8 +358,6 @@ mod tests {
     fn invalid_intervening_declaration_leaves_the_batch_usable() {
         use crate::env::Declaration;
 
-        // Empty.rec claims the type Sort 1. Empty admission records LevelParams([], 1)
-        // before the kernel compares the exported recursor with the generated one.
         let source = include_str!("../../../../tests/lean/InductiveAdmission.ndjson")
             .replace(r#""rules":[],"type":128}"#, r#""rules":[],"type":0}"#);
         let mut imported = vlean_import::Import::new();
@@ -393,8 +383,6 @@ mod tests {
                 .filter(|r| r.rule == "lparams-nil" && r.fields["start"] == Field::Integer(1))
                 .count()
         };
-        // One new row fits. The next push hits the cap before the native rejection,
-        // so this fixture also detects admission moving its native check ahead of recording.
         let (error, hit_cap) = crate::certificate::emit_unit(&mut env, &mut boundary, invalid, 1)
             .expect_err("the invalid block must reach a second row");
         assert!(hit_cap, "{error}");

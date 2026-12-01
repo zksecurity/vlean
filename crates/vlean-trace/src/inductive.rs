@@ -1,6 +1,3 @@
-//! Port of `kernel/inductive.cpp`. Check uniform occurrences, eliminate nested occurrences,
-//! and derive the member values. Require those values to agree with the export.
-
 pub(crate) mod nested;
 
 use std::collections::{HashMap, HashSet};
@@ -19,7 +16,6 @@ fn err<T>(m: impl Into<String>) -> R<T> {
     Err(KernelError::operational(m.into()))
 }
 
-/// The result of an acceptance check, unless a test-only lenient switch skips it.
 fn checked(check: Check, result: R<()>) -> R<()> {
     match result {
         Err(_) if lenient::skip(check) => Ok(()),
@@ -74,7 +70,6 @@ impl<'a> Admit<'a> {
         e
     }
 
-    /// `mk_local_decl_for`
     fn local_for(&mut self, pi: E) -> E {
         let ExprNode::Pi(d, _) = self.node(pi) else {
             unreachable!()
@@ -115,7 +110,6 @@ impl<'a> Admit<'a> {
         )
     }
 
-    /// `is_valid_ind_app(t, i)`
     fn is_valid_ind_app_i(&self, t: E, i: usize) -> bool {
         let st = &self.env.store;
         let args = st.app_args(t);
@@ -130,8 +124,6 @@ impl<'a> Admit<'a> {
     fn is_valid_ind_app(&self, t: E) -> Option<usize> {
         (0..self.names.len()).find(|&i| self.is_valid_ind_app_i(t, i))
     }
-    /// A lenient run's reading of an invalid application of a block member: the member at the
-    /// head, when the application has at least the parameters.
     fn lenient_ind_app(&self, t: E) -> Option<usize> {
         let lenient = [
             Check::ConstructorResult,
@@ -394,7 +386,6 @@ impl<'a> Admit<'a> {
         Ok(to_check.iter().any(|a| !result_args.contains(a)))
     }
 
-    /// `init_K_target`
     fn init_k_target(&mut self) {
         let rl = self.result_level;
         self.k_target = self.names.len() == 1
@@ -420,10 +411,8 @@ impl<'a> Admit<'a> {
         }
     }
 
-    /// `get_I_indices`
     fn get_i_indices(&self, t: E) -> R<(usize, Vec<E>)> {
         let args = self.env.store.app_args(t);
-        // A lenient run carries on with the member at the head, if there is one.
         let Some(i) = self.is_valid_ind_app(t).or_else(|| self.lenient_ind_app(t)) else {
             return err("invalid inductive application");
         };
@@ -549,7 +538,6 @@ impl<'a> Admit<'a> {
         v
     }
 
-    /// `declare_recursors` and `mk_rec_rules`; returns the generated recursors.
     fn mk_recursors(&mut self, rec_names: &[N]) -> R<Vec<ConstInfo>> {
         let cs: Vec<E> = self.rec_infos.iter().map(|r| r.motive).collect();
         let minors: Vec<E> = self
@@ -664,8 +652,6 @@ impl<'a> Admit<'a> {
     }
 }
 
-/// Check an exported block against the kernel's construction. A rejected block
-/// leaves the environment and expression store at their original state.
 pub fn add_inductive(
     env: &mut Env,
     opts: Options,
@@ -776,7 +762,6 @@ fn check_block(
     for (expected, actual) in types.iter().chain(ctors).chain(ordered_recs).zip(generated) {
         compare_member(&env.names, expected, &actual)?;
         if lenient::skip(Check::ExportedMembers) {
-            // A lenient run installs the exported member, as the kernel installs the checked one.
             env.add(expected.clone());
         }
     }
@@ -805,8 +790,6 @@ fn compare_member(names: &[NameNode], expected: &ConstInfo, actual: &ConstInfo) 
     Ok(())
 }
 
-/// Run add_inductive_fn on a validated partition of types and constructors.
-/// The shape supplies names and types. Counts, flags, and recursors are derived.
 fn derive_members(
     env: &mut Env,
     opts: Options,

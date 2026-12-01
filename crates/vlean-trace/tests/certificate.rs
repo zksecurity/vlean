@@ -84,7 +84,6 @@ fn check_stores(c: &Certificate) {
             assert!(entry < c.stores.levels.rows.len() as u64);
         }
     }
-    // Constant node arrays must match the exact arrays on typing rules, not just their contents.
     for row in &c.rules {
         if matches!(row.rule.as_str(), "check-const" | "infer-const") {
             let e = number(row, "e");

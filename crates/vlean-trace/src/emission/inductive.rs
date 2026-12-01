@@ -218,7 +218,6 @@ impl Recording {
             for member in members() {
                 env.consts.remove(&member.name);
             }
-            // Native admission is last so a witness failure never leaves members installed.
             crate::inductive::add_inductive(
                 env,
                 opts,
@@ -425,9 +424,6 @@ pub(super) struct OpenTelescope<'a> {
 }
 
 impl Recording {
-    /// Open a Pi prefix outside any block. A leading run of Some entries reuses
-    /// registered locals as shared parameters. None entries introduce a fresh
-    /// local of the binder domain.
     pub fn open_pi_telescope(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -569,9 +565,6 @@ impl Recording {
 }
 
 impl Recording {
-    /// Check the syntactic conclusion of an opened inductive telescope. Returns
-    /// the target member's position. The caller supplies the group's shared
-    /// parameters, universe instance and the target's index count.
     pub fn inductive_application(
         &mut self,
         tc: &TypeChecker<'_>,

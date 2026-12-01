@@ -85,8 +85,6 @@ struct Recursor {
 }
 
 impl Recording {
-    /// Admit an ordered, non-nested block. Only the type slots are available
-    /// while checking constructor formation.
     pub(crate) fn admit_inductive_family(
         &mut self,
         env: &mut Env,
@@ -181,7 +179,6 @@ impl Recording {
                     &mut serial,
                 )?;
                 let common = *result_level.get_or_insert(level);
-                // `check_inductive_types`: the same universe up to `is_equivalent`.
                 let normal = if level != common
                     && crate::lenient::skip(crate::lenient::Check::ForgeLevelLeq)
                 {
@@ -338,7 +335,6 @@ impl Recording {
                     r.get_expr(&tc, ctors_id, j, ctor.entry)?;
                     r.get_expr(&tc, minors_id, offset + j, ctor.minor)?;
                     r.get_expr(&tc, rhses_id, j, rhs)?;
-                    // The constructor already carries its local block terms.
                     ctor.row.extend(
                         common.iter().filter(|(key, _)| {
                             !matches!(*key, "block" | "params" | "shifted" | "l")

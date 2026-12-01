@@ -62,8 +62,6 @@ impl Recording {
         })
     }
 
-    /// Close registered locals in binder order. Each binder's carried type is
-    /// copied syntactically, and the body is abstracted once at that binder.
     pub fn close_telescope(
         &mut self,
         tc: &mut TypeChecker<'_>,

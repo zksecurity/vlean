@@ -1,8 +1,6 @@
 use super::*;
 
 impl Recording {
-    /// Record whether a constant in the supplied block occurs syntactically.
-    /// Block entries carry universe arguments, but membership compares names.
     pub fn occurs(&mut self, tc: &TypeChecker<'_>, e: E, members: &[E]) -> R<bool> {
         self.atomic(|r| {
             for &entry in members {

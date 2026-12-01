@@ -102,9 +102,6 @@ impl Recording {
                     ps.push((2, ar));
                     fs.push(("A_prime", at as u64));
                     if at != a_ty {
-                        // `infer_app` compares in eager mode for an `eagerReduce _ _`
-                        // argument. `check-app` takes a fact that holds in eager mode;
-                        // `check-app-open` one outside it, for any other argument.
                         let saved = tc.set_eager(tc.is_eager_reduce(a));
                         let result = if crate::lenient::skip(crate::lenient::Check::ForgeDefEq) {
                             Ok(self
@@ -169,7 +166,6 @@ impl Recording {
                     let ExprNode::Sort(v) = tc.env.store.node(sort_v) else {
                         return Err(KernelError::operational("type expected".into()));
                     };
-                    // `infer_pi`: `mk_imax` of the domain and body sorts.
                     let im = self.limaxs(tc, u.unwrap(), v)?;
                     let ty = tc.env.store.sort(im);
                     fs.extend([
@@ -412,8 +408,6 @@ impl Recording {
                 return Ok((e, None));
             }
             let result = r.reduce_recorded(tc, e, mode, stuck)?;
-            // A stuck application or projection has no Red provider to retain.
-            // Its refusal survives rollback of the speculative witness rows.
             if result == (e, None)
                 && matches!(tc.env.store.node(e), ExprNode::App(..) | ExprNode::Proj(..))
             {
@@ -421,7 +415,6 @@ impl Recording {
                     cache.insert((e, mode), *stuck);
                 }
             }
-            // Preserve any refusal explaining where normalization stopped.
             if let (Some(rank), Refusal::Other) = (result.1, *stuck) {
                 r.remember(query, result.0, rank);
             }
@@ -440,9 +433,6 @@ impl Recording {
             cheap_proj,
         } = mode
         else {
-            // whnf performs cheap reduction on the complete application before
-            // taking one head-delta step. Normalizing the partial function
-            // first can expose bodies the kernel never unfolds.
             let (mid, first) = self.reduce_mode(tc, e, Reduction::FULL_PROJ, stuck)?;
             if mid != e {
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
@@ -480,12 +470,7 @@ impl Recording {
                 (out, Some(r))
             }
             ExprNode::App(f, a) => {
-                // whnf_core tries iota with the entire argument spine. The
-                // rule carries all arguments following the major premise.
                 let head = tc.env.store.app_fn(f);
-                // Quotient witnesses use the saturated eliminator, then
-                // red-app for trailing arguments. This also exposes the
-                // constructor-element premise in the quotient mutation tests.
                 let constant_spine = match tc.env.store.node(head) {
                     ExprNode::Const(c, _) => !matches!(
                         tc.env.get(c).map(|info| &info.kind),
@@ -628,7 +613,6 @@ mod tests {
         );
         assert_eq!(reason, Refusal::TheoremUnfolding);
         r.rollback(cp);
-        // Recomputing the major's beta step would exceed this budget.
         r.set_row_limit(Some(0));
         reason = Refusal::Other;
         assert_eq!(

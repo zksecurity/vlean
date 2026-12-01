@@ -3,8 +3,6 @@ use std::collections::{BTreeSet, HashSet};
 use vlean_cert::schema::FieldType;
 
 impl Recording {
-    /// Resolve each operation's parameter order from its explicit declaration
-    /// context, or from its reachable parameters when the kernel has no context.
     pub(crate) fn operation_scope(
         tc: &TypeChecker<'_>,
         exprs: &[E],
@@ -39,7 +37,6 @@ impl Recording {
             seen_l: &mut HashSet<L>,
             ps: &mut BTreeSet<N>,
         ) {
-            // A local can carry parameters in its type even when the expression has none.
             if !tc.env.store.has_lparam(e) && !tc.env.store.has_fvar(e) {
                 return;
             }
@@ -105,8 +102,6 @@ impl Recording {
 
     pub(crate) fn scope_mark(&mut self) -> usize {
         if let Some(c) = &mut self.counts {
-            // The checker takes the recording out while a hook executes.
-            // Nested search transactions may still undo part of this set.
             debug_assert!(c.checking.is_none());
             c.checking = Some(Default::default());
         }
@@ -133,7 +128,6 @@ impl Recording {
     }
 
     pub(super) fn validate_events(&self, tc: &TypeChecker<'_>, events: &[RecordedRule]) -> R<()> {
-        // Mappings, arrays and the arena are immutable throughout this validation pass.
         let mut checked = HashSet::new();
         for event in events {
             let schema = vlean_cert::schema::catalog()

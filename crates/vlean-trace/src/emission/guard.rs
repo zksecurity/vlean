@@ -1,15 +1,8 @@
-//! Evidence for the kernel's evaluation guards and for the order in which it reduces before it
-//! compares (`docs/rules.md` section 7.4): where the pinned kernel's `reduce_nat` returns no
-//! result (`Stuck`, `red-delta-nat-*`), where `whnf_core` leaves a compared term unchanged
-//! (`Shape`, `Normal`), and the strict flag of a `DefEq` row.
 use super::*;
 use crate::env::{ConstKind, QuotKind};
 
-/// An application on which the kernel's `reduce_nat` acts.
 pub(super) enum Primitive {
-    /// A binary primitive applied to exactly two arguments.
     Binary { f: E, op: E, a: E, b: E, c: N },
-    /// `Nat.succ` applied to one argument.
     Succ { head: E, v: E },
 }
 
@@ -34,7 +27,6 @@ impl Recording {
         }
     }
 
-    /// A literal or `Nat.zero`: the kernel's `is_nat_lit_ext`.
     fn literal_ext(tc: &TypeChecker<'_>, e: E) -> bool {
         match tc.env.store.node(e) {
             ExprNode::NatLit(_) => true,
@@ -45,8 +37,6 @@ impl Recording {
         }
     }
 
-    /// Unfold a binary primitive applied to two arguments where the kernel's `reduce_nat`
-    /// returns no result. Where it would evaluate instead, record the evaluation.
     pub(super) fn delta_nat(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, u64)> {
         let Some(Primitive::Binary { f, op, a, b, c }) = Self::primitive_application(tc, e) else {
             return Self::unsupported("not a binary primitive application");
@@ -70,7 +60,6 @@ impl Recording {
             ("e_prime", out as u64),
         ];
         let mut premises = vec![(0, q), (1, q)];
-        // `reduce_nat` takes the first argument through `whnf` first.
         let left = tc.whnf(a)?;
         let rule = if !Self::literal_ext(tc, left) {
             let (left, reduction) = self.reduce_operand(tc, a, left)?;
@@ -105,7 +94,6 @@ impl Recording {
         Ok((out, rank))
     }
 
-    /// The definition of a pinned binary primitive, its value and its constant-fact rank.
     fn primitive_definition(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -129,8 +117,6 @@ impl Recording {
         Ok((info, value, q))
     }
 
-    /// `Stuck(w, n)`: the kernel's `whnf(w)` is `w`, not a literal or `Nat.zero`. Returns the
-    /// rank and `n` (1 when `w` is not a constructor application).
     pub(super) fn stuck(&mut self, tc: &mut TypeChecker<'_>, w: E) -> R<(u64, u64)> {
         let head = tc.env.store.app_fn(w);
         match tc.env.store.node(head) {
@@ -212,7 +198,6 @@ impl Recording {
         }
     }
 
-    /// The kernel's `whnf` of a major premise or projection subject, certified neutral.
     fn neutral_reduct(&mut self, tc: &mut TypeChecker<'_>, x: E) -> R<(E, u64, Option<u64>)> {
         let m = tc.whnf(x)?;
         let (m, reduction) = self.reduce_operand(tc, x, m)?;
@@ -223,8 +208,6 @@ impl Recording {
         Ok((m, rank, reduction))
     }
 
-    /// `Quot.lift` with its sixth argument, or `Quot.ind` with its fifth, whose `whnf` is not a
-    /// `Quot.mk` application.
     fn stuck_quotient(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -326,9 +309,6 @@ impl Recording {
         let rec_rank = self.constant_fact_rank(info)?;
         let mut premises = vec![(0, rec_rank), (2, stuck_rank), (3, ty_rank), (5, ind_rank)];
         let mut extra: Vec<(&'static str, u64)> = Vec::new();
-        // Not exactly one constructor: neither the K rule nor structure eta applies. One
-        // constructor with a field is not K-like; structure eta then needs an unindexed,
-        // nonrecursive inductive outside `Prop`.
         let rule = if ctors.len() == 1 {
             let ctor = ctors[0];
             self.require_public_slot(ctor)?;
@@ -351,7 +331,6 @@ impl Recording {
                 let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
                     return Self::unsupported("major type is not a type");
                 };
-                // Literal zero suffices for the kernel's normalized `is_prop` test.
                 if l != crate::level::ZERO {
                     return Self::unsupported("structure eta expands the major premise");
                 }
@@ -419,8 +398,6 @@ impl Recording {
         Ok((self.push(tc, rule, &fields, &premises, true)?, 1))
     }
 
-    /// `NatSafe(e, w)` for a primitive application `e`: an evaluation or unfolding of it, or a
-    /// stuck `Nat.succ` application with its argument as the witness.
     pub(super) fn nat_safe(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, u64)> {
         let (rule, w, head, premise) = match Self::primitive_application(tc, e) {
             Some(Primitive::Binary { .. }) => {
@@ -443,8 +420,6 @@ impl Recording {
         Ok((w, self.push(tc, rule, &fields, &[(0, premise)], true)?))
     }
 
-    /// Emit `Shape(e)` if `e`'s head leaves it unchanged under `whnf_core` and `e` is not a
-    /// primitive application. Returns whether it holds.
     pub(super) fn shape(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<bool> {
         let head = tc.env.store.app_fn(e);
         let nargs = tc.env.store.app_num_args(e);
@@ -481,7 +456,6 @@ impl Recording {
         Ok(true)
     }
 
-    /// `Normal(e, l)`: the kernel's `whnf_core(e)` with `cheap_proj = (l = 1)` returns `e`.
     pub(super) fn normal(&mut self, tc: &mut TypeChecker<'_>, e: E, l: u64) -> R<u64> {
         let key = self.key("normal", &[], vec![e as u64, l]);
         if let Some(&rank) = self.memo.get(&key) {
@@ -561,10 +535,6 @@ impl Recording {
         )
     }
 
-    /// `stuck-rec-opaque`: a recursor application whose major premise K reduces to a stuck
-    /// term, for a K-like recursor, or to a theorem application. The kernel's `whnf` leaves it
-    /// unchanged when its `to_cnstr_when_K` comparison fails and its `whnf` of the theorem
-    /// application is stuck, neither of which K mirrors.
     fn stuck_opaque(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -656,8 +626,6 @@ impl Recording {
         ))
     }
 
-    /// A projection whose projected term is normal and not a constructor application or a
-    /// string literal: `reduce_proj` with `cheap_proj = true` finds nothing.
     fn normal_projection(&mut self, tc: &mut TypeChecker<'_>, e: E, s: N, i: u32, x: E) -> R<u64> {
         let x_head = tc.env.store.app_fn(x);
         let constructor = match tc.env.store.node(x_head) {
@@ -694,9 +662,6 @@ impl Recording {
         )
     }
 
-    /// The kernel's full `whnf_core(b)` as K derives it: `b` when it is a primitive
-    /// application or has `Normal(b, 2)`, else K's reduction of it, whose result `try_unfold_proj_app`
-    /// continues with.
     fn full_side(&mut self, tc: &mut TypeChecker<'_>, b: E) -> R<(E, Option<u64>)> {
         if Self::primitive_application(tc, b).is_some()
             || self.alternative(|r| r.normal(tc, b, 2))?.is_some()
@@ -710,10 +675,6 @@ impl Recording {
         Ok((full, red))
     }
 
-    /// `defeq-app`, or `defeq-app-ev` with `Normal` evidence for each subject that is not a
-    /// primitive application and `NatSafe` for each one that is, where `lazy_delta_reduction`
-    /// evaluates it: no free variable in the pair or eager mode, unless both are `Nat.succ`
-    /// applications (`is_def_eq_offset`).
     pub(super) fn push_congruence(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -777,11 +738,6 @@ impl Recording {
         )
     }
 
-    /// `defeq-red` for `Red(a, a')` and `DefEq(a', b)` (omitted for `a' = b`). Where the
-    /// derivation ends, the kernel has `b` after `whnf_core`: `Shape(b)`, or `defeq-red-ev`
-    /// with `Normal(b, 2)`, or for a primitive application `b` with `NatSafe(b)` unless the
-    /// pair has a free variable outside eager mode (in `b`, or in `a` with `Normal(a, 1)`) or
-    /// `is_def_eq_offset` decides.
     pub(super) fn push_reduction(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -831,8 +787,6 @@ impl Recording {
                 match kind {
                     None => premises.push((3, self.normal(tc, full, 2)?)),
                     Some(Primitive::Succ { .. }) if positive => (),
-                    // Outside eager mode lazy delta skips `reduce_nat` while `b_full` has a
-                    // free variable. One of `a` exempts nothing: unfolding can drop it.
                     Some(_) if !tc.eager() && tc.env.store.has_fvar(full) => exempt = true,
                     Some(_) => {
                         let (w, rank) = self.nat_safe(tc, full)?;
@@ -842,14 +796,12 @@ impl Recording {
                 }
             }
             None => {
-                // A proof is decided by proof irrelevance before lazy delta.
                 let (ty, ty_rank) = self.infer(tc, b, true)?;
                 let (sort, sort_rank) = self.infer(tc, ty, true)?;
                 let (sort_l, red) = self.reduce(tc, sort, true)?;
                 let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
                     return Self::unsupported("compared term has no type");
                 };
-                // Literal zero suffices for the kernel's normalized `is_prop` test.
                 if l != crate::level::ZERO {
                     return Self::unsupported("compared term is not normal and not a proof");
                 }
@@ -865,7 +817,6 @@ impl Recording {
             }
         }
         let b_normal = kind.is_none() && proof[0].1 == 0;
-        // `NatSafe(b_full, b_safe)` is omitted exactly when the two are equal.
         let safe = if safe == b { full } else { safe };
         fields.extend([
             ("b_safe", safe as u64),
@@ -885,9 +836,6 @@ impl Recording {
         )
     }
 
-    /// `defeq-delta-nat`: unfold the binary primitive at the head of `a` where the kernel's
-    /// lazy delta unfolds it without evaluating: applied to two arguments in an open
-    /// comparison outside eager mode, or to fewer. Returns `None` where it does not apply.
     pub(super) fn open_unfold(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<Option<u64>> {
         let op = tc.env.store.app_fn(a);
         let ExprNode::Const(c, us) = tc.env.store.node(op) else {
@@ -900,7 +848,6 @@ impl Recording {
         {
             return Ok(None);
         }
-        // The kernel's pair is `a` and the full `whnf_core` of `b`.
         let port = tc.whnf_core(b, false, false)?;
         let closed = !(tc.env.store.has_fvar(a) || tc.env.store.has_fvar(port));
         if args.len() == 2 && (closed || tc.eager()) {
@@ -959,7 +906,6 @@ impl Recording {
         .map(Some)
     }
 
-    /// `check-app-open` takes an argument that is not `eagerReduce _ _`.
     pub(super) fn open_argument(&mut self, tc: &mut TypeChecker<'_>, a: E) -> R<()> {
         if tc.is_eager_reduce(a) {
             return Err(KernelError::operational(

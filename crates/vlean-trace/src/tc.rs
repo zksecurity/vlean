@@ -1,9 +1,3 @@
-//! Port of `kernel/type_checker.cpp`, with the reduction helpers of `inductive.h`,
-//! `inductive.cpp` (`mk_nullary_cnstr`, `expand_eta_struct`, `nat_lit_to_constructor`,
-//! `string_lit_to_constructor`, `is_non_rec_structure`), and `quot.h` (`quot_reduce_rec`), and
-//! the declaration checks of `environment.cpp` (`add_axiom`, `add_definition`, `add_theorem`,
-//! `add_opaque`). Function names in comments are the C++ originals.
-
 use std::collections::HashMap;
 
 use num_bigint::BigUint;
@@ -20,8 +14,6 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct KernelError(pub String, ErrorKind, Refusal);
 
-/// The certificate step an error refuses. Independent of `ErrorKind`: a tagged mismatch can
-/// still backtrack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     NatOperation(&'static str),
@@ -67,7 +59,6 @@ impl KernelError {
         self.2 = cause;
         self
     }
-    /// A reconstruction rule does not apply or cannot be represented; try an alternative.
     pub(crate) fn not_applicable(message: impl Into<String>) -> Self {
         Self(message.into(), ErrorKind::NotApplicable, Refusal::Other)
     }
@@ -88,17 +79,14 @@ fn err<T>(m: impl Into<String>) -> R<T> {
     Err(KernelError::operational(m.into()))
 }
 
-/// `LEAN_NAT_MAX_SIZE` default: 128 MB.
 const NAT_MAX_BYTES: u64 = vlean_hash::NAT_MAX_WORDS as u64 * 8;
 
 fn nat_size_in_bytes(n: &BigUint) -> u64 {
     8 * n.bits().div_ceil(64).max(1)
 }
 
-/// Options that deliberately deviate from the official kernel.
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
-    /// The official kernel unfolds theorems (`has_value`); vlean treats them as opaque.
     pub unfold_theorems: bool,
 }
 
@@ -139,8 +127,6 @@ pub struct TypeChecker<'a> {
     success: FxHashSet<(E, E)>,
     failure: FxHashSet<(E, E)>,
     eager_reduce: bool,
-    // Only the reconstruction oracle for one simple admission enables this map.
-    // Its declaration environment, parameter scope and arena handles are fixed.
     pub(crate) stuck_reductions: Option<FxHashMap<(E, crate::emission::Reduction), Refusal>>,
 }
 
@@ -196,7 +182,6 @@ impl<'a> TypeChecker<'a> {
         cache.get(&(subject, mode.into())).copied()
     }
 
-    /// A checker that also records catalogue rules; its decisions are those of `new`.
     pub fn new_recording(env: &'a mut Env, opts: Options) -> Self {
         Self::with_recording(env, opts, crate::emission::Recording::new())
     }
@@ -215,8 +200,6 @@ impl<'a> TypeChecker<'a> {
         self.recording.as_ref()
     }
 
-    /// Register a free variable created outside the recording path. Dependencies
-    /// in its carried type must be registered first; the level is never guessed.
     pub fn register_recording_fvar(&mut self, e: E, level: u64) -> R<()> {
         if self.recording.is_none() {
             return err("free-variable registration requires recording");
@@ -229,7 +212,6 @@ impl<'a> TypeChecker<'a> {
         })
     }
 
-    /// Move out declaration-local rows before the caller rolls back the kernel arena.
     pub fn take_recording(&mut self) -> Option<crate::emission::Recording> {
         self.recording.take()
     }
@@ -244,8 +226,6 @@ impl<'a> TypeChecker<'a> {
         result
     }
 
-    /// Run reconstruction sub-decisions without changing the deciding port's
-    /// caches, counters, parameter scope, or eager-reduction setting.
     pub(crate) fn oracle<T>(&mut self, f: impl FnOnce(&mut TypeChecker<'_>) -> R<T>) -> R<T> {
         let mut oracle = TypeChecker::new(self.env, self.opts);
         oracle.lparams = self.lparams.clone();
@@ -253,8 +233,6 @@ impl<'a> TypeChecker<'a> {
         f(&mut oracle)
     }
 
-    // Keep recording enabled while higher-level helpers execute their nested
-    // hooks. Kernel arenas/caches survive; only witness state is transactional.
     fn recording_transaction<T>(
         &mut self,
         f: impl FnOnce(&mut Self) -> R<T>,
@@ -306,8 +284,6 @@ impl<'a> TypeChecker<'a> {
         })
     }
 
-    /// The pinned kernel's comparison decides success; successful comparisons also record
-    /// the kernel's derivation of it (normal forms and `is_geq` branches).
     pub fn is_level_geq(&mut self, a: L, b: L) -> R<bool> {
         let order = self.lparams.clone().unwrap_or_default();
         let yes = self.env.store.levels.is_geq(a, b, &order);
@@ -342,7 +318,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `ensure_sort_core`
     pub fn ensure_sort(&mut self, e: E) -> R<E> {
         self.recording_transaction(|tc| tc.ensure_sort_recorded(e), |_| true)
     }
@@ -359,7 +334,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// `ensure_pi_core`
     pub fn ensure_pi(&mut self, e: E) -> R<E> {
         self.recording_transaction(|tc| tc.ensure_pi_recorded(e), |_| true)
     }
@@ -425,7 +399,6 @@ impl<'a> TypeChecker<'a> {
             .instantiate_lparams(info.ty, &info.lparams, ls)
     }
 
-    /// `local_ctx::mk_binding` (`mk_pi` with `remove_dead_let`)
     pub fn mk_pi(&mut self, fvars: &[E], b: E, remove_dead_let: bool) -> E {
         let mut r = self.st().abstract_fvars(b, fvars);
         let mut i = fvars.len();
@@ -448,7 +421,6 @@ impl<'a> TypeChecker<'a> {
         r
     }
 
-    /// `local_ctx::mk_lambda` (no let-variables)
     pub fn mk_lambda(&mut self, fvars: &[E], b: E) -> E {
         let mut r = self.st().abstract_fvars(b, fvars);
         let mut i = fvars.len();
@@ -520,12 +492,10 @@ impl<'a> TypeChecker<'a> {
         Ok(self.st().sort(r))
     }
 
-    /// Whether the checker compares in the kernel's eager-reduction mode.
     pub(crate) fn eager(&self) -> bool {
         self.eager_reduce
     }
 
-    /// Set the eager-reduction mode and return the previous one.
     pub(crate) fn set_eager(&mut self, eager: bool) -> bool {
         std::mem::replace(&mut self.eager_reduce, eager)
     }
@@ -702,8 +672,6 @@ impl<'a> TypeChecker<'a> {
     pub fn infer_type_core(&mut self, e: E, infer_only: bool) -> R<E> {
         if self.recording.is_some() {
             return self.record_scoped(&[e], &[], |r, tc| {
-                // The port's result is authoritative; the recorder reconstructs a derivation
-                // of it.
                 let expected = tc.infer_type_core(e, infer_only)?;
                 tc.oracle(|tc| {
                     let (actual, _) = r.infer(tc, e, infer_only)?;
@@ -745,7 +713,6 @@ impl<'a> TypeChecker<'a> {
         Ok(r)
     }
 
-    /// `infer_type`
     pub fn infer(&mut self, e: E) -> R<E> {
         self.infer_type_core(e, true)
     }
@@ -903,7 +870,6 @@ impl<'a> TypeChecker<'a> {
         Ok(self.st().app(mk_c, r))
     }
 
-    /// `recursor_val::get_major_induct`
     fn major_induct(&self, rec: &ConstInfo) -> Option<N> {
         let n = rec.major_idx()?;
         let mut t = rec.ty;
@@ -922,7 +888,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    // Named after the Lean kernel's `to_cnstr_when_K`; it converts its argument, not `self`.
     #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_cnstr_when_k(&mut self, rec: &ConstInfo, num_params: u32, e: E) -> R<E> {
         let t = self.infer(e)?;
@@ -941,7 +906,6 @@ impl<'a> TypeChecker<'a> {
         Ok(new)
     }
 
-    // Named after the Lean kernel's `to_cnstr_when_structure`; it converts its argument.
     #[allow(clippy::wrong_self_convention)]
     fn to_cnstr_when_structure(&mut self, induct: Option<N>, e: E) -> R<E> {
         let Some(induct) = induct else { return Ok(e) };
@@ -963,7 +927,6 @@ impl<'a> TypeChecker<'a> {
         self.to_cnstr_when_structure(self.major_induct(rec), major)
     }
 
-    /// `inductive_reduce_rec`. `cheap` selects `whnf_core(cheap_rec, cheap_proj)` for the major.
     fn inductive_reduce_rec(&mut self, e: E, cheap: Option<(bool, bool)>) -> R<Option<E>> {
         let rec_fn = self.env.store.app_fn(e);
         let ExprNode::Const(rn, rls) = self.node(rec_fn) else {
@@ -1011,7 +974,6 @@ impl<'a> TypeChecker<'a> {
                 major = self.to_cnstr_when_structure(ind, major)?;
             }
         }
-        // get_rec_rule_for
         let f = self.env.store.app_fn(major);
         let ExprNode::Const(fc, _) = self.node(f) else {
             return Ok(None);
@@ -1193,7 +1155,6 @@ impl<'a> TypeChecker<'a> {
                 let args = self.env.store.app_args(e);
                 let f = self.whnf_core(f0, cheap_rec, cheap_proj)?;
                 if let ExprNode::Lam(..) = self.node(f) {
-                    // beta for as many arguments as there are lambdas
                     let mut m = 1;
                     let mut fb = f;
                     while let ExprNode::Lam(_, b) = self.node(fb) {
@@ -1516,7 +1477,6 @@ impl<'a> TypeChecker<'a> {
                 let fv = self.st().mk_fvar(vs, None);
                 subst.push(fv);
             } else {
-                // `g_dont_care`: never substituted, since neither body uses the variable.
                 let dc = self.st().sort(ZERO);
                 subst.push(dc);
             }
@@ -1536,7 +1496,6 @@ impl<'a> TypeChecker<'a> {
         self.is_def_eq(a, b)
     }
 
-    /// `is_def_eq(levels, levels)`
     fn is_def_eq_levels(&mut self, a: &[L], b: &[L]) -> bool {
         let order = self.lparams.clone().unwrap_or_default();
         a.len() == b.len()
@@ -1694,8 +1653,6 @@ impl<'a> TypeChecker<'a> {
         Ok(None)
     }
 
-    /// Lazy delta's same-regular-head decision. The recorder consults the
-    /// same test before building a witness for the argument premises.
     pub(crate) fn regular_args_equal(&mut self, t: E, s: E) -> R<bool> {
         let key = Self::key(t, s);
         if self.failure.contains(&key) {
@@ -1838,10 +1795,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// Ask only whether lazy delta already settles the projection subjects.
-    /// The recorder can select fields with its checked projection rules after
-    /// an inconclusive step. Comparing the entire subjects again here can
-    /// enter unrelated fields of a partially exposed constructor.
     pub(crate) fn lazy_projection_subjects_equal(&mut self, mut a: E, mut b: E) -> R<bool> {
         loop {
             match self.lazy_delta_reduction_step(&mut a, &mut b)? {
@@ -1923,7 +1876,6 @@ impl<'a> TypeChecker<'a> {
 
     pub fn is_def_eq_core(&mut self, t: E, s: E) -> R<bool> {
         if self.recording.is_some() {
-            // Preserve the official port's decision; then record only its successful case.
             return self.record_scoped_bool(&[t, s], &[], |r, tc| {
                 if !tc.is_def_eq_core(t, s)? {
                     return Ok(false);
@@ -2042,9 +1994,6 @@ impl<'a> TypeChecker<'a> {
         Ok(())
     }
 
-    /// `add_axiom`, `add_definition` (safe), `add_theorem`, `add_opaque`, and the quotient
-    /// constants. The kernel builds the quotient types itself (`environment::add_quot`); here each
-    /// exported quotient constant must have exactly that name, universe parameters and type.
     pub fn check_simple(&mut self, c: &ConstInfo) -> R<()> {
         let saved = self.lparams.replace(c.lparams.clone());
         let result = self.recording_transaction(|tc| tc.check_simple_core(c), |_| true);
@@ -2056,9 +2005,6 @@ impl<'a> TypeChecker<'a> {
         let saved = self.lparams.replace(c.lparams.clone());
         let result = self.recording_transaction(
             |tc| {
-                // Admission reconstructs its own complete derivation. Running
-                // hook reconstructions here adds speculative rows and can fail
-                // on subjects that the admission never needs to carry.
                 let recorder = tc.recording.take();
                 let checked = tc.check_simple_core(c);
                 tc.recording = recorder;
@@ -2071,8 +2017,6 @@ impl<'a> TypeChecker<'a> {
                     _ => (),
                 }
                 tc.record_scoped(&subjects, &[], |r, tc| {
-                    // A separate oracle owns all reconstruction caches and
-                    // counters. It cannot affect the kernel's decision/report.
                     let mut oracle = TypeChecker::new(tc.env, tc.opts);
                     oracle.lparams = tc.lparams.clone();
                     oracle.stuck_reductions = Some(FxHashMap::default());
@@ -2115,9 +2059,6 @@ impl<'a> TypeChecker<'a> {
 }
 
 impl TypeChecker<'_> {
-    /// `check_eq_type`: `Eq` is an inductive type with one universe parameter and one
-    /// constructor, of the types `{α : Sort u} → α → α → Prop` and
-    /// `{α : Sort u} → (a : α) → @Eq.{u} α a a`.
     fn check_eq_type(&mut self) -> R<()> {
         let Some((eq, info)) = self
             .env
@@ -2175,9 +2116,6 @@ impl TypeChecker<'_> {
         Ok(())
     }
 
-    /// `environment::add_quot` for one exported quotient constant: `check_eq_type`, the fixed
-    /// name of its kind, and the type the kernel builds for it with universe parameters `u` (and
-    /// `v` for `Quot.lift`).
     fn check_quot(&mut self, c: &ConstInfo, k: QuotKind) -> R<()> {
         self.check_eq_type()?;
         let p = &self.env.prims;
@@ -2190,7 +2128,6 @@ impl TypeChecker<'_> {
         if name != Some(c.name) {
             return err("quotient constant has an unexpected name");
         }
-        // `check_name` of all four members happens before `add_quot` installs any of them.
         if k == QuotKind::Type
             && [p.quot_mk, p.quot_lift, p.quot_ind]
                 .into_iter()
@@ -2217,7 +2154,6 @@ impl TypeChecker<'_> {
         let sort_u = st.sort(u);
         let prop = st.sort(ZERO);
         let quot_u = st.cnst(quot, &[u]);
-        // `α → α → Prop` with `α` at index `i`.
         let rel = |st: &mut crate::expr::Store, i: u32| {
             let a = st.bvar(i);
             let a1 = st.bvar(i + 1);
@@ -2226,12 +2162,10 @@ impl TypeChecker<'_> {
         };
         let r0 = rel(st, 0);
         let expected = match k {
-            // {α : Sort u} → (r : α → α → Prop) → Sort u
             QuotKind::Type => {
                 let tail = st.pi(r0, sort_u);
                 st.pi(sort_u, tail)
             }
-            // {α : Sort u} → (r : α → α → Prop) → (a : α) → @Quot.{u} α r
             QuotKind::Ctor => {
                 let (b1, b2) = (b(st, 1), b(st, 2));
                 let quot_r = st.apps(quot_u, &[b2, b1]);
@@ -2239,8 +2173,6 @@ impl TypeChecker<'_> {
                 let r = st.pi(r0, a);
                 st.pi(sort_u, r)
             }
-            // {α : Sort u} → {r : α → α → Prop} → {β : Sort v} → (f : α → β) →
-            //   (∀ a b : α, r a b → f a = f b) → @Quot.{u} α r → β
             QuotKind::Lift => {
                 let v = st.levels.param(c.lparams[1]);
                 let sort_v = st.sort(v);
@@ -2262,8 +2194,6 @@ impl TypeChecker<'_> {
                 let r = st.pi(r0, beta);
                 st.pi(sort_u, r)
             }
-            // {α : Sort u} → {r : α → α → Prop} → {β : @Quot.{u} α r → Prop} →
-            //   (∀ a : α, β (@Quot.mk.{u} α r a)) → ∀ q : @Quot.{u} α r, β q
             QuotKind::Ind => {
                 let quot_mk_u = st.cnst(quot_mk, &[u]);
                 let (b0, b1, b2, b3) = (b(st, 0), b(st, 1), b(st, 2), b(st, 3));
@@ -2316,8 +2246,6 @@ mod string_tests {
         assert!(tc.try_string_lit_expansion_core(empty, malformed).unwrap() == LBool::Undef);
         assert!(tc.try_string_lit_expansion_core(empty, expanded).unwrap() == LBool::True);
 
-        // String.ofList is a definition. Only full whnf unfolds it to the
-        // constructor that String.rec requires for iota.
         let mut tc = TypeChecker::new(tc.env, Options::default());
         assert_eq!(
             tc.inductive_reduce_rec(rec, Some((true, false))).unwrap(),

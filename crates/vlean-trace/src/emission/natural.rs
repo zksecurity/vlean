@@ -1,7 +1,5 @@
 use super::*;
 
-/// An operand of a primitive: `argument` reduces to `reduced`, which is `literal` or
-/// the `Nat.zero` that `literal` reduces to.
 pub(super) struct Operand {
     pub(super) argument: E,
     pub(super) literal: E,
@@ -54,8 +52,6 @@ impl Recording {
         Ok((out, Some(self.push(tc, rule, &fields, &[(0, rank)], true)?)))
     }
 
-    /// The kernel's `reduce_nat` operand: `whnf(argument)` is a literal or `Nat.zero`.
-    /// The argument reduces to that term, and so does the literal of its value.
     pub(super) fn literal_operand(&mut self, tc: &mut TypeChecker<'_>, argument: E) -> R<Operand> {
         let reduced = tc.whnf(argument)?;
         let literal = match tc.env.store.node(reduced) {
@@ -93,8 +89,6 @@ impl Recording {
         })
     }
 
-    /// Premises `Red(argument, reduced)` at `index` and `Red(literal, reduced)` at
-    /// `literal_index`, and the operand's reduct field.
     pub(super) fn operand_premises(
         &mut self,
         operand: &Operand,
@@ -493,8 +487,6 @@ impl Recording {
         })
     }
 
-    /// Reduce `e` to the kernel's `whnf`, `reduced`. The recorded reduct can spell universe
-    /// levels differently from the kernel port's; it is returned with its derivation.
     pub(super) fn reduce_operand(
         &mut self,
         tc: &mut TypeChecker<'_>,

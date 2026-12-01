@@ -1,7 +1,3 @@
-//! Tracing kernel: a Rust port of Lean's official kernel, v4.36.0
-//! (`third_party/lean4-kernel`). See `PORT.md` for the correspondence and the deviations.
-//! Untrusted: a mistake costs completeness, never soundness.
-
 pub mod certificate;
 pub mod emission;
 pub mod env;
@@ -20,22 +16,16 @@ pub struct Report {
     pub checked: u64,
     pub failed: Vec<(String, String)>,
     pub checked_blocks: u64,
-    /// Always zero: nested blocks are admitted too.
     pub unchecked_blocks: u64,
-    /// Declarations that fail with opaque theorems and pass when theorems may be unfolded.
     pub needs_theorem_unfold: Vec<String>,
     pub stats: Stats,
     pub fragment: Option<fragment::FragmentReport>,
 }
 
-/// Checks every declaration in order and adds it to the environment, as `environment::add` does.
-/// A failing declaration is reported and still added, so that its dependents can be checked.
 pub fn check_all(env: &mut Env, decls: Vec<Declaration>, opts: Options) -> Report {
     check_all_impl(env, decls, opts, false)
 }
 
-/// `check_all` that also reports, per declaration, the excluded kernel operations it executed.
-/// The labels do not change the acceptance result.
 pub fn check_all_with_fragment_report(
     env: &mut Env,
     decls: Vec<Declaration>,
@@ -98,9 +88,6 @@ fn check_all_impl(
                         &res,
                     ));
                 }
-                // A failed declaration is added for its dependents, but never in place of a
-                // checked one, and never as a quotient constant: `add_quot` installs nothing
-                // when it fails, so quotient reduction stays disabled.
                 let add = res.is_ok()
                     || !matches!(c.kind, env::ConstKind::Quot(_)) && env.get(c.name).is_none();
                 match res {
@@ -156,7 +143,6 @@ fn check_all_impl(
                 }
             }
         }
-        // Terms built while checking are scratch: constants refer only to exported terms.
         env.store.rollback(cp);
     }
     rep

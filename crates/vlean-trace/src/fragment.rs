@@ -1,8 +1,3 @@
-//! Per-declaration observations of kernel operations outside the base catalogue.
-//! Counts are executions, including successful operations in speculative branches and
-//! excluding cache hits; they are not what a minimal witness needs, and a candidate is not a
-//! certificate. Excluded nodes can survive without executing a counted operation. Labels do
-//! not propagate through dependencies or establish that imports are representable.
 use crate::{
     env::ConstKind,
     tc::{KernelError, Stats},
@@ -69,13 +64,9 @@ impl Stats {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FragmentStatus {
-    /// Accepted by the kernel with no excluded operations observed. Node representability and
-    /// dependency closure are not checked.
     Candidate,
-    /// Accepted by the kernel, with excluded operations or admission kind.
     Unsupported,
     Rejected,
-    /// Never produced: nested blocks are admitted too.
     Unchecked,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,7 +104,6 @@ impl DeclarationFragment {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FragmentReport {
     pub version: u32,
-    /// Export order, with block members in type/constructor/recursor order.
     pub declarations: Vec<DeclarationFragment>,
 }
 impl FragmentReport {
@@ -125,8 +115,6 @@ impl FragmentReport {
     }
 }
 
-// A block creates several short-lived type checkers. Scope observations to the entire
-// native attempt, including those checkers, and never mix in recorder search.
 thread_local! {
     static GAPS: std::cell::RefCell<Option<std::collections::BTreeSet<&'static str>>> = const { std::cell::RefCell::new(None) };
 }
@@ -145,8 +133,6 @@ pub fn observed_gaps<T>(f: impl FnOnce() -> T) -> (T, std::collections::BTreeSet
     (result, GAPS.take().unwrap())
 }
 
-// Include covered kernel operations only for native surveys. Emission scans
-// retain the smaller section 13 observation vocabulary for comparison.
 thread_local! {
     static ALL_STEPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

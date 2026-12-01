@@ -147,8 +147,6 @@ fn candidates_can_have_excluded_nodes_and_unsupported_dependencies() {
         assert!(report.failed.is_empty(), "{:?}", report.failed);
         let ds = report.fragment.unwrap().declarations;
         assert_eq!(ds[0].status, Status::Unsupported);
-        // Delta followed by pointer equality does not execute a literal operation.
-        // Labels deliberately describe local execution, not node/dependency closure.
         assert_eq!(ds[1].status, Status::Candidate);
         assert!(ds[1].steps.is_empty());
     }
@@ -197,8 +195,6 @@ fn projection_typing_and_iota_reduction_are_observed_from_execution() {
     let (mut env, p, proof, major) = structure();
     let prop = env.store.sort(0);
     let projection = env.store.mk(ExprNode::Proj(3, 0, major));
-    // Imported recursor metadata drives the port's reduction; this fixture tests
-    // kernel execution instrumentation, not admission of the imported block.
     let b0 = env.store.bvar(0);
     let rhs = env.store.lam(prop, b0);
     let s = env.store.cnst(3, &[]);
@@ -263,9 +259,6 @@ fn quotient_reduction_and_quotient_admission_have_a_distinct_category() {
     }
 }
 
-/// `Quot.lift` without the hypothesis that `f` respects `r`, as declaration `i` of
-/// `QuotientCases` with `kind`: `{α : Sort u} → {r : α → α → Prop} → {β : Sort v} → (α → β) →
-/// @Quot.{u} α r → β`.
 fn lift_without_hypothesis(kind: Option<ConstKind>) -> (Env, Vec<Declaration>) {
     let (mut env, mut decls) = quotient_cases();
     let i = decls
@@ -300,8 +293,6 @@ fn lift_without_hypothesis(kind: Option<ConstKind>) -> (Env, Vec<Declaration>) {
     (env, decls)
 }
 
-/// `environment::add_quot` builds the quotient types itself. A well-typed `Quot.lift` without
-/// the hypothesis that `f` respects `r` is accepted as an axiom but not as `Quot.lift`.
 #[test]
 fn quotient_constants_must_have_the_kernel_types() {
     let (mut env, decls) = lift_without_hypothesis(Some(ConstKind::Axiom));
@@ -344,9 +335,6 @@ fn failures(report: &vlean_trace::Report) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// `Quot.lift` declared as an axiom never completes the quotient package, so quotient
-/// reduction stays disabled and the theorem that needs it fails (`quotIndMajor` holds by proof
-/// irrelevance alone).
 #[test]
 fn an_axiom_named_like_a_quotient_constant_does_not_enable_reduction() {
     let (mut env, decls) = lift_without_hypothesis(Some(ConstKind::Axiom));
@@ -367,8 +355,6 @@ fn an_axiom_named_like_a_quotient_constant_does_not_enable_reduction() {
     );
 }
 
-/// After the package, a declaration reusing a quotient name fails and does not replace the
-/// checked member; before it, a reused name makes `Quot` fail, as `check_name` does.
 #[test]
 fn quotient_names_are_reserved() {
     let (mut env, mut decls) = quotient_cases();
@@ -442,7 +428,6 @@ fn quotient_constants_need_their_names_and_universe_parameters() {
     );
 }
 
-/// `check_eq_type` runs first: without `Eq` the package is refused.
 #[test]
 fn quotient_constants_need_eq() {
     let (mut env, mut decls) = quotient_cases();
@@ -463,7 +448,6 @@ fn quotient_constants_need_eq() {
     );
 }
 
-/// The kernel's expression equality compares `mdata`, which the loader erases.
 #[test]
 fn a_quotient_type_with_mdata_is_not_the_kernel_type() {
     let text = quotient_text().replace(
@@ -485,8 +469,6 @@ fn successful_theorem_retry_supplies_the_counts_instead_of_the_failed_opaque_att
     let type_ = env.store.sort(one);
     ax(&mut env, 1, prop);
     let p = env.store.cnst(1, &[]);
-    // Synthetic imported theorem returning a type exercises the retry policy.
-    // Imports are not admitted here; this is not claimed as a valid Lean theorem.
     env.add(ConstInfo {
         name: 2,
         lparams: vec![],
@@ -520,7 +502,6 @@ fn successful_theorem_retry_supplies_the_counts_instead_of_the_failed_opaque_att
     assert_eq!(report.stats.counts, expected_stats.counts);
     assert_eq!(report.stats.theorem_unfolds, expected_stats.theorem_unfolds);
 
-    // Both attempts fail; retain exactly the opaque attempt's error and counters.
     let Declaration::Simple(bad) = def(11, t, prop) else {
         unreachable!()
     };
@@ -563,7 +544,6 @@ fn literal_expansion_and_nat_offset_comparison_counters_follow_execution() {
     let b0 = env.store.bvar(0);
     let rhs = env.store.lam(prop, b0);
     let rec_ty = env.store.pi(s, prop);
-    // As in the iota fixture, synthetic imported metadata isolates reduction.
     env.add(ConstInfo {
         name: 5,
         lparams: vec![],
@@ -637,7 +617,6 @@ fn report_preserves_kernel_rejection_and_declaration_order() {
 fn failed_inductive_block_members_retain_the_block_error() {
     let (mut env, _, _, _) = structure();
     let ds = vec![Declaration::Inductive {
-        // Existing names force the block's duplicate-declaration error.
         types: vec![env.get(3).unwrap().clone()],
         ctors: vec![env.get(4).unwrap().clone()],
         recs: vec![],

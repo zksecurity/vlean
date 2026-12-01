@@ -1,12 +1,8 @@
-//! Expansion and restoration of nested inductive declarations: `elim_nested_inductive_fn` and
-//! `elim_nested_inductive_result::restore_nested` of `kernel/inductive.cpp`.
-
 use super::*;
 
 use crate::expr::Store;
 
 struct Auxiliary {
-    /// The original container applied to its parameters, in the shared local context.
     nested: E,
     name: N,
     recipe: E,
@@ -40,7 +36,6 @@ pub(crate) struct NestedCompilation {
     pub ctors: Vec<ConstInfo>,
     pub recs: Vec<ConstInfo>,
     pub public_recs: Vec<ConstInfo>,
-    /// Unexpanded constructor types, in the private constructor array's order.
     pub raw_ctors: Vec<E>,
     pub recipes: Vec<(E, Vec<N>)>,
 }
@@ -78,7 +73,6 @@ pub(crate) fn compile_for_recording(
         .into_iter()
         .cloned()
         .collect();
-    // Use a namespace absent from the entire exported name table, including later declarations.
     let mut suffix = env.names.len();
     let root = loop {
         let len = env.names.len();
@@ -177,7 +171,6 @@ pub(super) fn check(
         }
     }
 
-    // Outside a nested specialization the ordinary kernel construction needs no rewriting.
     let has_candidate = ctors.iter().any(|c| {
         mentions(&env.store, c.ty, &originals)
             && env.store.any_subterm(c.ty, |node| {
@@ -193,9 +186,7 @@ pub(super) fn check(
     let name_count = env.names.len();
     let quot_initialized = env.quot_initialized;
     let expanded = expand_and_check(env, opts, types, ctors, recs, num_params);
-    // The transformation is private. Public constants always refer to the original export nodes.
     env.names.truncate(name_count);
-    // A test-only capture of the generated members keeps their scratch nodes alive.
     if !lenient::capturing() {
         env.store.rollback(checkpoint);
     }
@@ -219,7 +210,6 @@ fn check_nested_count(types: &[ConstInfo], count: usize) -> R<()> {
     Ok(())
 }
 
-/// Derive the temporary declaration. The caller owns the scratch store and names.
 fn expand(
     env: &mut Env,
     types: &[ConstInfo],
@@ -381,7 +371,6 @@ fn expand_and_check(
         super::compare_member(&env.names, expected, &actual)?;
     }
 
-    // Only the original environment is visible during the safety checks after restoration.
     for member in types.iter().chain(ctors).chain(recs) {
         env.add(member.clone());
     }

@@ -19,8 +19,6 @@ pub(super) struct Computation<'a> {
 }
 
 impl Recording {
-    /// Expose the exact member interfaces for typing below the seal. Publication must discharge
-    /// each staged slot. The rows have no constant values or recursor reduction metadata.
     pub(super) fn stage_members(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -80,9 +78,6 @@ impl Recording {
         )
     }
 
-    /// `check_recursors` (1): the generated recursor type checks against the staged members.
-    /// Under the lenient `ForgeRecursorChecks` switch, a type that does not check cites rank 1
-    /// at `Sort 0`, as a prover that cannot derive the premise would write it.
     pub(super) fn check_recursor_type(&mut self, tc: &mut TypeChecker<'_>, ty: E) -> R<(E, u64)> {
         match self.forgeable(|r| r.infer(tc, ty, false))? {
             Some(checked) => Ok(checked),
@@ -90,8 +85,6 @@ impl Recording {
         }
     }
 
-    /// Run a generated recursor check. Under the lenient `ForgeRecursorChecks` switch a check
-    /// that cannot be derived is rolled back and reported as `None`.
     pub(super) fn forgeable<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<Option<T>> {
         if crate::lenient::skip(crate::lenient::Check::ForgeRecursorChecks) {
             Ok(self.attempt(f).ok())
@@ -100,8 +93,6 @@ impl Recording {
         }
     }
 
-    /// Bind the kernel's two infer calls to the generated constructor application and to its
-    /// iota reduct. The instantiated RHS beta-reduces to an application headed by a minor local.
     pub(super) fn recursor_computation(
         &mut self,
         tc: &mut TypeChecker<'_>,
