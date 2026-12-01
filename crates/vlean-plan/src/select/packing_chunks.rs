@@ -8,6 +8,9 @@ use eyre::{ensure, eyre, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
+    fs::File,
+    io::{self, Write},
+    os::fd::AsFd,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -91,6 +94,7 @@ impl IndexedReply for Reply {
 type Boundaries = HashMap<Vec<usize>, (MeasuredBoundary, Option<PathBuf>)>;
 type BoundariesForUnits = HashMap<usize, MeasuredBoundary>;
 
+#[allow(clippy::too_many_arguments)]
 fn pack_chunk(
     units: &[Unit],
     chunk: &Chunk<'_>,
@@ -99,12 +103,14 @@ fn pack_chunk(
     singletons: &HashMap<usize, MeasuredBoundary>,
     staging: Option<(&Candidates, &Path)>,
     capture_diagnostics: bool,
+    progress_output: Option<&File>,
 ) -> Result<PackedChunk> {
     let mut phase = PhaseTimer::start();
     let mut measured: HashMap<Vec<usize>, (MeasuredBoundary, Option<u64>)> = HashMap::new();
     let mut diagnostics = Vec::new();
     let replayed = source.is_some();
-    let mut progress = staging.map(|_| crate::timing::Progress::new("packing_chunk"));
+    let mut progress =
+        progress_output.map(|out| (crate::timing::Progress::new("packing_chunk"), out));
     let mut measured_units = 0;
     let mut measured_rows = 0;
     let mut groups = if chunk.oversized {
@@ -162,8 +168,11 @@ fn pack_chunk(
             measured.insert(group.to_vec(), (boundary, padded));
             measured_units += group.len();
             measured_rows += work.rows;
-            if let Some(progress) = &mut progress {
-                progress.update(measured_units, chunk.units.len(), measured_rows);
+            if let Some((progress, out)) = &mut progress {
+                progress.update_with(measured_units, chunk.units.len(), measured_rows, |event| {
+                    let line = format!("{event}\n");
+                    let _ = out.write_all(line.as_bytes());
+                });
             }
             Ok(work)
         };
@@ -362,6 +371,11 @@ pub(super) fn pack_selected(
     candidates: Option<&Candidates>,
 ) -> Result<Packing> {
     let mut progress = crate::timing::Progress::new("packing");
+    // Forked workers suppress diagnostics. Keep a separate descriptor for progress lines.
+    let progress_output = candidates
+        .and_then(|_| io::stderr().as_fd().try_clone_to_owned().ok())
+        .map(File::from);
+    let progress_output = progress_output.as_ref();
     let total = chunks.iter().map(|c| c.units.len()).sum();
     if candidates.is_some() {
         progress.update(0, total, 0);
@@ -396,6 +410,7 @@ pub(super) fn pack_selected(
                     singletons,
                     candidates.zip(staging.as_deref()),
                     true,
+                    progress_output,
                 )
                 .map_err(|error| format!("{error:#}"));
                 Ok(Reply { index, result })
@@ -474,6 +489,7 @@ pub(super) fn pack_selected(
                     singletons,
                     candidates.zip(staging.as_deref()),
                     false,
+                    progress_output,
                 )
             })?,
             None => pack_chunk(
@@ -484,6 +500,7 @@ pub(super) fn pack_selected(
                 singletons,
                 candidates.zip(staging.as_deref()),
                 false,
+                progress_output,
             )?,
         };
         for diagnostic in packed.diagnostics {

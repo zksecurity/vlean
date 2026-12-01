@@ -150,19 +150,31 @@ impl Progress {
     }
 
     pub(crate) fn update(&mut self, done: usize, total: usize, rows: u64) {
-        let now = Instant::now();
-        if done == total || now >= self.next {
-            let event = serde_json::json!({
-                "event": "plan_progress", "stage": self.stage, "units_done": done,
-                "units_total": total, "rows": rows, "seconds": (now - self.start).as_secs_f64(),
-            });
-            if self.stage == "record" {
+        let stdout = self.stage == "record";
+        self.update_with(done, total, rows, |event| {
+            if stdout {
                 // The launcher streams the record worker's stdout to stderr and
                 // keeps its stderr separate for input error diagnostics.
                 println!("{event}");
             } else {
                 eprintln!("{event}");
             }
+        });
+    }
+
+    pub(crate) fn update_with(
+        &mut self,
+        done: usize,
+        total: usize,
+        rows: u64,
+        emit: impl FnOnce(serde_json::Value),
+    ) {
+        let now = Instant::now();
+        if done == total || now >= self.next {
+            emit(serde_json::json!({
+                "event": "plan_progress", "stage": self.stage, "units_done": done,
+                "units_total": total, "rows": rows, "seconds": (now - self.start).as_secs_f64(),
+            }));
             self.next = now + Duration::from_secs(10);
         }
     }
