@@ -885,7 +885,7 @@ mod tests {
         assert_eq!(selected.assumed.len(), imports.len());
         assert!(!selected.excluded.is_empty());
         let stats = estimate_plan(&selected)?;
-        assert_eq!(stats["covered"], 1);
+        assert_eq!(stats["estimates"]["covered"], 1);
         Ok(())
     }
     #[test]

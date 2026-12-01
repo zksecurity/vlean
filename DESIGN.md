@@ -2539,7 +2539,8 @@ The coordinator compares each reply's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
 strict batch has a stable physical index when accepted, including any pieces of a
 cut. The certificate and its checksum-addressed batch descriptor are available
-at that point. A `plan_batch` event identifies the descriptor. K uses the certificate
+at that point. A `plan_batch` event identifies the descriptor and reports whether
+the certificate is ready or requires repair. K uses the certificate
 and the import and export commitments. Link also uses the kernel proof, before and
 after roots, and openings against that prefix. The final join shape and its global
 node indices depend on the completed plan. The Rearrange endpoints of a cut are

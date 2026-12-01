@@ -217,7 +217,12 @@ def main():
     env.pop("VLEAN_PLAN_WORKERS", None)
     census = ROOT / "docs" / "reports" / "init-row-census" / "g7" / "units.ndjson.gz"
     with gzip.open(census, "rt") as stream:
-        rows_by_unit = {unit["name"]: unit["rule_rows"] for unit in map(json.loads, stream)}
+        rows_by_unit = {}
+        for unit in map(json.loads, stream):
+            name = unit["name"]
+            if name in rows_by_unit:
+                raise SystemExit(f"Duplicate unit in benchmark census: {name}")
+            rows_by_unit[name] = unit["rule_rows"]
     results = {}
     for label, export in exports.items():
         if args.workload not in ("both", label):
@@ -247,6 +252,9 @@ def main():
             if "singleton_rows" not in report:
                 # The timing path records batches. Use the independent census
                 # for a denominator comparable across batch layouts.
+                missing = set(result["covered"]) - rows_by_unit.keys()
+                if missing:
+                    raise SystemExit(f"Covered units missing from benchmark census: {sorted(missing)}")
                 singleton_rows = sum(rows_by_unit[name] for name in result["covered"])
                 report["singleton_rows"] = singleton_rows
                 report["singleton_rows_per_second"] = singleton_rows / report["seconds"]

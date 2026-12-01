@@ -637,7 +637,14 @@ impl Recorder<'_> {
 
     fn drain(&mut self) {
         let Some(pool) = &mut self.pool else { return };
-        while pool.workers.iter().any(|worker| worker.job.is_some()) {
+        let active = |pool: &ProcessPool<Reply>| {
+            pool.workers
+                .iter()
+                .filter(|worker| worker.job.is_some())
+                .count()
+        };
+        let mut remaining = active(pool);
+        while remaining != 0 {
             match Self::receive(pool) {
                 Ok(Some(reply)) => {
                     self.buffered.insert(reply.index, reply);
@@ -645,8 +652,12 @@ impl Recorder<'_> {
                 Ok(None) => {}
                 Err(error) => {
                     eprintln!("batch recorder transport failed while draining: {error:#}");
+                    if active(pool) == remaining {
+                        return;
+                    }
                 }
             }
+            remaining = active(pool);
         }
     }
 
@@ -692,7 +703,12 @@ struct StrictOutput<'a> {
 }
 
 impl StrictOutput<'_> {
-    fn push(&mut self, selected: Selected, cut: Option<Vec<pieces::CheckedPiece>>) -> Result<()> {
+    fn push(
+        &mut self,
+        selected: Selected,
+        cut: Option<Vec<pieces::CheckedPiece>>,
+        ordinary_ready: bool,
+    ) -> Result<()> {
         let logical = self.assembly.plan.manifest.batches.len();
         let physical = self.assembly.plan.batches.len();
         let batch = self.assembly.next(selected)?;
@@ -701,7 +717,7 @@ impl StrictOutput<'_> {
         if let Some((run, writer)) = &mut self.writer {
             let plan = &mut self.assembly.plan;
             for i in physical..plan.batches.len() {
-                let id = writer.push(
+                let (id, cut_ready) = writer.push(
                     run,
                     plan.budget,
                     i,
@@ -711,7 +727,10 @@ impl StrictOutput<'_> {
                 )?;
                 eprintln!(
                     "{}",
-                    serde_json::json!({"event": "plan_batch", "index": i, "job": id})
+                    serde_json::json!({
+                        "event": "plan_batch", "index": i, "job": id,
+                        "certificate_ready": cut_ready.unwrap_or(ordinary_ready),
+                    })
                 );
                 if let Some(piece) = plan.pieces.get_mut(&i) {
                     piece.certificate.take();
@@ -738,6 +757,7 @@ struct Consumer<'a> {
     mode: Mode,
     statuses: Vec<Option<UnitStatus>>,
     blocked: Vec<bool>,
+    missing_provider: Vec<bool>,
     dependents: Vec<Vec<usize>>,
     accepted: usize,
     singleton_estimate: u64,
@@ -777,6 +797,8 @@ impl<'a> Consumer<'a> {
                 !self.blocked[i]
                     && !self.selection.first.is_some_and(|n| self.accepted >= n)
                     && !self.selection.failed.contains_key(&i)
+                    && (self.mode == Mode::Assume || !self.missing_provider[i])
+                    && self.coverage_refusal(&self.units[i]).is_none()
                     && !self.units[i].cores.iter().all(|c| self.base.contains(c))
                     && (self.selection.names.is_empty()
                         || self.units[i]
@@ -785,6 +807,12 @@ impl<'a> Consumer<'a> {
                             .any(|e| self.selection.names.contains(&e.name)))
             })
             .collect()
+    }
+
+    fn coverage_refusal(&self, unit: &Unit) -> Option<String> {
+        unit.reason.clone().filter(|reason| {
+            !(cut_jobs::can_retry(reason, self.selection) && unit.entries.len() == 1)
+        })
     }
 
     fn eligible(&mut self, group: &[usize]) -> Vec<usize> {
@@ -804,12 +832,8 @@ impl<'a> Consumer<'a> {
                             .entries
                             .iter()
                             .any(|e| self.selection.names.contains(&e.name)));
-                let reason = unit
-                    .reason
-                    .clone()
-                    .filter(|r| {
-                        !(cut_jobs::can_retry(r, self.selection) && unit.entries.len() == 1)
-                    })
+                let reason = self
+                    .coverage_refusal(unit)
                     .or_else(|| {
                         self.selection.failed.get(&index).map(|reason| {
                             format!("reproducible singleton K proof failure: {reason}")
@@ -852,6 +876,7 @@ impl<'a> Consumer<'a> {
         rows: u64,
         estimate_mib: u64,
         pieces: Option<Vec<pieces::CheckedPiece>>,
+        ordinary_ready: bool,
     ) -> Result<()> {
         for &index in &indices {
             self.statuses[index] = Some(UnitStatus::Covered);
@@ -876,7 +901,7 @@ impl<'a> Consumer<'a> {
             estimate_mib,
         };
         if let Some(strict) = &mut self.strict {
-            strict.push(selected, pieces)?;
+            strict.push(selected, pieces, ordinary_ready)?;
         } else {
             if let Some(pieces) = pieces {
                 self.cuts.insert(selected.indices[0], pieces);
@@ -976,15 +1001,22 @@ impl<'a> Consumer<'a> {
                         }
                         self.missing(core)
                     } else {
-                        if let Some(cache) = recorder.cache {
-                            let key = pipeline::certificate_key(imports.iter().copied(), expected)?;
+                        let key = pipeline::certificate_key(imports.iter().copied(), expected)?;
+                        let ready = recorder.cache.is_some_and(|cache| {
                             cache.accept_recording(
                                 &group,
                                 recording_cap(&group, recorder.budget, recorder.selection),
                                 &key,
-                            );
-                        }
-                        self.accept(group, imports, rows, Budget::padded_mib(padded), None)?;
+                            )
+                        });
+                        self.accept(
+                            group,
+                            imports,
+                            rows,
+                            Budget::padded_mib(padded),
+                            None,
+                            ready,
+                        )?;
                         timings.consume += start.elapsed();
                         timings.consume_cpu.add(WorkerUsage::read().since(cpu));
                         timings.accepted += 1;
@@ -1030,6 +1062,7 @@ impl<'a> Consumer<'a> {
                             work.rows,
                             work.mib(),
                             Some(pieces.into_iter().map(Into::into).collect()),
+                            false,
                         )?;
                         timings.cuts += 1;
                         continue;
@@ -1107,6 +1140,7 @@ impl<'a> Consumer<'a> {
                             work.rows,
                             work.mib(),
                             Some(pieces.into_iter().map(Into::into).collect()),
+                            false,
                         )?;
                         timings.cuts += 1;
                         continue;
@@ -1232,6 +1266,14 @@ pub(super) fn plan(
             }
         }
     }
+    let missing_provider = units
+        .iter()
+        .map(|unit| {
+            unit.deps
+                .iter()
+                .any(|core| !base_cores.contains(core) && !provider_units.contains_key(core))
+        })
+        .collect();
     let mut consumer = Consumer {
         units: &units,
         provider_names,
@@ -1241,6 +1283,7 @@ pub(super) fn plan(
         mode,
         statuses: std::iter::repeat_with(|| None).take(units.len()).collect(),
         blocked: vec![false; units.len()],
+        missing_provider,
         dependents,
         accepted: 0,
         singleton_estimate: 0,

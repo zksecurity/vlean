@@ -712,10 +712,6 @@ fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     Ok(())
 }
 
-fn nat_fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NatArithmetic.ndjson")
-}
-
 fn nat_planner(run: &Path, workers: usize, rows: &str) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(std::env::current_exe().expect("planner test executable"));

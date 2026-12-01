@@ -149,7 +149,15 @@ impl Candidates {
                     remove_staging(&entry)?;
                 }
             }
-            cache_directory_exists(&current)?;
+            if cache_directory_exists(&current)? {
+                for candidate in fs::read_dir(&current)? {
+                    let candidate = candidate?;
+                    let path = candidate.path();
+                    if candidate.file_type()?.is_dir() && !path.join("result").try_exists()? {
+                        Self::discard(&path)?;
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -254,27 +262,38 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) {
+    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) -> bool {
         let dir = self.recording(indices, cap);
         self.accepted.lock().unwrap().insert(dir.clone());
-        let result = (|| {
+        let result = (|| -> Result<bool> {
             if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&dir)? {
-                return Ok(());
+                return Ok(false);
             }
+            let mut ready = true;
             for ext in ["bin", "check"] {
                 let name = format!("{key}.{ext}");
                 let source = dir.join(&name);
-                if source.try_exists()? {
-                    let dest = self.dir.join(name);
-                    let stage = dest.with_extension(format!("{ext}.recording"));
-                    remove_file(&stage)?;
-                    fs::hard_link(&source, &stage)?;
+                if !source.try_exists()? {
+                    ready = false;
+                    continue;
+                }
+                let dest = self.dir.join(name);
+                let stage = dest.with_extension(format!("{ext}.recording"));
+                remove_file(&stage)?;
+                if fs::hard_link(&source, &stage).is_ok() {
                     fs::rename(&stage, &dest)?;
+                } else {
+                    publish(&dest, |w| {
+                        io::copy(&mut wire::open_input(&source)?, w)?;
+                        Ok(())
+                    })?;
                 }
             }
-            Ok(())
+            Ok(ready)
         })();
-        self.note_failure(result);
+        let ready = matches!(result, Ok(true));
+        self.note_failure(result.map(drop));
+        ready
     }
 
     pub(crate) fn discard_recording(&self, indices: &[usize], cap: u64) {
@@ -316,7 +335,7 @@ impl Candidates {
     ) -> Result<()> {
         let next = writer.map(|w| &w.index);
         // The plan rename can succeed before the manifest publication fails.
-        let keep = match super::load(run) {
+        let mut keep = match super::load(run) {
             Ok(plan) => {
                 plan.jobs.prune_with(run, next)?;
                 retained_paths(&plan, run)?.0
@@ -331,10 +350,10 @@ impl Candidates {
             }
             Err(error) => return Err(error),
         };
-        if next.is_none() {
-            prune_directory(&self.dir, &keep)?;
+        if let Some(writer) = writer {
+            writer.retain_certificates(run, &mut keep);
         }
-        Ok(())
+        prune_directory(&self.dir, &keep)
     }
 }
 

@@ -355,6 +355,16 @@ impl BatchWriter {
         })
     }
 
+    pub(super) fn retain_certificates(&self, run: &Path, keep: &mut HashSet<PathBuf>) {
+        for (key, source) in &self.keys {
+            let path = certificate_path(run, source.as_ref().map_or(key, |source| &source.0));
+            if source.is_none() {
+                keep.insert(path.with_extension("check"));
+            }
+            keep.insert(path);
+        }
+    }
+
     pub(crate) fn push(
         &mut self,
         run: &Path,
@@ -363,7 +373,7 @@ impl BatchWriter {
         batch: &crate::Batch,
         entries: &[crate::Entry],
         piece: Option<&pieces::Materialized>,
-    ) -> Result<&str> {
+    ) -> Result<(&str, Option<bool>)> {
         ensure!(
             i == self.keys.len(),
             "batch jobs must be published in export order"
@@ -373,6 +383,7 @@ impl BatchWriter {
             .iter()
             .map(|entry| Ok(h::to_u32s(&entry.core()?)))
             .collect::<Result<_>>()?;
+        let mut cut_ready = None;
         let piece = piece
             .map(|piece| -> Result<_> {
                 let source = if let Some(archive) = &piece.archive {
@@ -384,8 +395,9 @@ impl BatchWriter {
                         .ok_or_eyre("missing cut witness")?;
                     Id(archive_cut(run, witness)?)
                 };
-                self.index.inputs.push(source.clone());
-                if let Err(error) = source.install_certificate(run) {
+                let installed = source.install_certificate(run);
+                cut_ready = Some(installed.is_ok());
+                if let Err(error) = installed {
                     eprintln!("cannot retain cut certificate {i}: {error:#}");
                 }
                 Ok(PieceJob {
@@ -409,7 +421,6 @@ impl BatchWriter {
                     },
                 )?)
         })?;
-        self.index.inputs.push(link.clone());
         let job = BatchJob {
             index: i,
             budget,
@@ -427,8 +438,11 @@ impl BatchWriter {
             piece,
         };
         self.index.batches.push(json(run, &job)?);
-        self.keys.push((job.key, job.piece.map(|p| p.source)));
-        Ok(&self.index.batches.last().unwrap().0)
+        self.index.inputs.push(job.link);
+        let source = job.piece.map(|piece| piece.source);
+        self.index.inputs.extend(source.iter().cloned());
+        self.keys.push((job.key, source));
+        Ok((&self.index.batches.last().unwrap().0, cut_ready))
     }
 }
 
