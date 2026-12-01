@@ -1,6 +1,3 @@
-//! Opt-in audit of the *concrete* rejected traces in the boundary suite.
-//! A port is reported if it participates in a nonzero signed message sum.
-//! This is evidence about a trace, not about removal of that port in isolation.
 use super::*;
 use p3_matrix::Matrix;
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,9 +85,6 @@ pub(super) fn report(
     }
 }
 
-/// Starting from a debugger-accepted trace, increment one cell at a time.
-/// Only the mutated row and its predecessor can change a global signed sum.
-/// Keep a concrete rejected witness for each previously unseen residual.
 pub(super) fn probe_cells(
     circuit: &KernelCircuit,
     vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
@@ -191,9 +185,6 @@ pub(super) fn probe_cells(
                 traces[i].as_mut().unwrap().matrix.values[offset] -= F::ONE;
             }
         }
-        // An inactive member or a zero multiplicity may hide an equation
-        // under every single-column mutation. Touch its own inputs together,
-        // then restore each field whose change is unnecessary for this residual.
         use openvm_stark_backend::air_builders::symbolic::{
             symbolic_variable::Entry, SymbolicExpressionNode as Node,
         };

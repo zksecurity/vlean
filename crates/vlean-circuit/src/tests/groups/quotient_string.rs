@@ -1,6 +1,3 @@
-//! Field-level oracle for the two groups. Read the member's serialized row in layout
-//! order. Even a malformed advice cell is read verbatim, so dependent columns need not
-//! have the values an honest witness generator would assign them.
 use super::*;
 use crate::store::{APP, CONST, CTOR, IND, NAT, PROJ, QUOT, REC, STR, ZERO};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -67,7 +64,6 @@ impl Member<'_> {
     }
     fn give(&mut self, bus: Bus, payload: impl IntoIterator<Item = F>, gate: F) {
         let mult = self.cell();
-        // Each provider has a dedicated column even when another member is selected.
         self.observed
             .residuals
             .insert((F::ONE - self.selector) * mult);
@@ -77,8 +73,6 @@ impl Member<'_> {
             .push((bus.index(), 0, payload.into_iter().collect(), -mult));
     }
     fn record<const N: usize>(&mut self, bus: Bus, id: F) -> [F; N] {
-        // This oracle evaluates fixed pseudo-random field rows. The serialized
-        // layout and full message sequence independently check which ids coincide.
         let store = matches!(
             bus,
             Bus::Expr | Bus::Level | Bus::ExprArray | Bus::LevelArray | Bus::Slot | Bus::AxiomSet
@@ -124,7 +118,6 @@ impl Member<'_> {
         let gate = self.and(F::ONE, F::ONE - same);
         self.premise(index, bus, [a, b], gate);
     }
-    /// A `DefEq` premise in `mode`, omitted for equal ids.
     fn optional_defeq(&mut self, index: usize, a: F, b: F, mode: F) {
         let same = self.zero(a - b);
         let gate = self.and(F::ONE, F::ONE - same);
@@ -550,10 +543,6 @@ fn expected(group: &Group, row: &[F]) -> Observed {
     out
 }
 
-/// Keygen interns equal polynomials. Compare the nonzero residual set and
-/// the signed balance of each (bus, weight, payload) on a malformed field
-/// row. The node values stay valid across deletions because only the list
-/// of roots changes. Every deletion is restored before the next probe.
 #[test]
 fn quotient_and_string_single_deletions_change_the_rule_equations_or_messages() {
     let circuit = KernelCircuit::new();

@@ -365,9 +365,6 @@ fn emit_with_importer(source: &str, names: &[&str]) -> (Certificate, vlean_impor
     (cert, importer)
 }
 
-/// The simplifying instantiation (`docs/rules.md` section 3.10) that mirrors every pure universe
-/// instantiation row of `cert` with its plain combination cases. Hand-built nested specializations
-/// use it to obtain `LInstS` facts from the `LInst` facts an emitted certificate already has.
 fn simplifying_mirror(cert: &Certificate) -> Vec<RuleInstance> {
     let mut rows = Vec::new();
     for row in &cert.rules {
@@ -380,7 +377,6 @@ fn simplifying_mirror(cert: &Certificate) -> Vec<RuleInstance> {
             "linsta" => "linstas",
             _ => continue,
         };
-        // `linstl-zero` is an instance of the skip shortcut: zero has no parameters.
         let form = if form == "zero" { "skip" } else { form };
         let mut mirrored = row.clone();
         mirrored.rule = format!("{family}-{form}");
@@ -476,8 +472,6 @@ fn emitted_certificates_match_replay_commitments() {
 
 #[test]
 fn every_provable_catalog_row_has_its_own_air() {
-    // Each provable rule is implemented by exactly one standalone AIR or exactly one member of
-    // one selector group; AIR names are unique and no group is named after a rule.
     let circuit = KernelCircuit::new();
     let catalog = vlean_cert::schema::catalog();
     for rule in &catalog.rules {
@@ -525,8 +519,6 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
         .unwrap_or_default()
 }
 
-/// The AIR implementing `rule` and the rows of `rule` in it: every row of a standalone AIR with
-/// `valid = 1`, or every row of a selector group whose selector for `rule` is set.
 fn rule_rows(circuit: &KernelCircuit, traces: &Traces, rule: &str) -> (usize, Vec<usize>) {
     let (air, member) = circuit.locate(rule).unwrap();
     let matrix = &traces[air].as_ref().unwrap().matrix;
@@ -646,8 +638,6 @@ fn boundary_air_checks_lazy_import_bindings() {
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
 
-    // Keep the baseP axiom import, and give it a local type expression whose
-    // digest differs from the one in the opening. The batch uses neither type.
     let mut cert = emit(PHASE, &["baseProof"]);
     assert_eq!(cert.imports.len(), 1);
     let slot = cert.imports[0].slot;
@@ -679,8 +669,6 @@ fn boundary_air_checks_lazy_import_bindings() {
     reject_trace(&engine, &circuit, &traces, "extra live import in the count");
     traces[IMPORTS_AIR].as_mut().unwrap().matrix.values[remaining] -= F::ONE;
 
-    // A wire certificate cannot set this flag for a non-definition. Change
-    // the opening trace directly to exercise the AIR's independent guard.
     let (opening, spec) = circuit
         .tables
         .iter()
@@ -774,8 +762,6 @@ fn check_lambda_rejects_a_local_variable_left_by_abs_keep() {
         unreachable!()
     };
 
-    // Abs permits keeping the local variable. Witness the identity on both
-    // children of the body type, and then on the whole pi.
     for k in [0, 1] {
         cert.rules.push(RuleInstance {
             rule: "abs-keep".into(),
@@ -1014,8 +1000,6 @@ fn constructor_free_admission_checks_member_metadata() {
     let ExprNode::App { function, argument } = *expr(motive_app) else {
         panic!("expected motive application");
     };
-    // Recompute the recursor's digest from the changed store through the
-    // admission AIR. A stale explicit digest assertion would also reject.
     let omit_rec_digest = |cert: &mut Certificate| {
         cert.rules
             .retain(|r| r.rule != "digest" || number(r, "e") != rec_type);
@@ -1097,7 +1081,6 @@ fn direct_admission_checks_constructor_names_and_rule_order() {
 
     let mut duplicate = cert.clone();
     duplicate.slots.rows[*succ as usize].node.name = duplicate.slots.rows[*zero as usize].node.name;
-    // Allow the altered name to flow into all block and member commitments.
     duplicate.rules.retain(|r| r.rule != "digest");
 
     let mut swapped = cert.clone();
@@ -1172,7 +1155,6 @@ fn recursor_and_level_prefixes_require_their_complete_headers() {
                 && matrix.values[r * matrix.width + total] != F::ZERO
         })
         .expect("a nonempty list uses the empty prefix");
-    // Keep the state for the original length while advertising a different length.
     matrix.values[row * matrix.width + total] += F::ONE;
     reject_trace(
         &engine,
@@ -1262,8 +1244,6 @@ fn external_constructor_domains_use_earlier_ranks_and_shifted_universes() {
 
 #[test]
 fn telescope_opening_binds_the_prefix_and_substituted_result() {
-    // A spare copy of an honest `open-tele-snoc` row provides a fact nothing consumes, so a
-    // mutated copy is rejected by the row's own checks alone.
     let honest = emit(INDUCTIVES, &["Acc.rec"]);
     let step = honest
         .rules
@@ -1597,9 +1577,6 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
 
 #[test]
 fn higher_order_recursive_fields_need_block_free_domains_and_an_inductive_target() {
-    // `LeftTree.branch : (Nat → RightTree) → LeftTree`. `FamilyHyps` is the only check of
-    // strict positivity: the opened field ends in `IndApp` of a block member, and the domains
-    // of its argument telescope have no block occurrence.
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
@@ -1645,7 +1622,6 @@ fn higher_order_recursive_fields_need_block_free_domains_and_an_inductive_target
 #[test]
 fn admission_intervals_cannot_interleave() {
     let mut cert = emit(INDUCTIVES, &["Empty.rec", "Nat.rec", "NatBox.rec"]);
-    // The last row is the `NatBox` admission, which closes the batch's last interval.
     let last_rank = cert.rules.iter().filter_map(|row| row.rank).max().unwrap();
     assert!(cert
         .rules
@@ -1973,7 +1949,6 @@ fn k_reduction_requires_the_recursors_inductive() {
     };
     assert!(honest.rules.iter().any(parent));
 
-    // Without the constructor's parent row, nothing provides the K row's `CtorOf` lookup.
     let mut missing = honest.clone();
     missing.rules.retain(|r| !parent(r));
     assert!(vlean_refcheck::check(&missing).is_err());
@@ -1985,7 +1960,6 @@ fn k_reduction_requires_the_recursors_inductive() {
         "K reduction without its parent row",
     );
 
-    // Name another inductive, with a matching `const` head, as the major type's inductive.
     let mut other = honest;
     let slots = other.slots.providers;
     let substitute = other
@@ -2725,8 +2699,6 @@ fn nested_site_discovers_and_reuses_its_container_template() {
         .unwrap()
         .bind_type = false;
     assert!(vlean_refcheck::check(&unbound).is_err());
-    // The group itself does not read the target's type: a sealed nested admission only uses
-    // private targets, whose types the private family's admission checks.
     let (traces, _) = crate::witness::build(&circuit, &unbound, &vk).unwrap();
     reject_trace(
         &engine,
@@ -3119,7 +3091,6 @@ fn natural_literal_indices_bind_all_their_digits() {
     let mut cert = emit(LITERALS, &["LiteralIndex.rec"]);
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
-    // Preserve the chunk data while supplying a different absorbed header.
     let (air, rows) = rule_rows(&circuit, &traces, "literal-chunk");
     let start = witness_column(&circuit, "literal-chunk", "start");
     let header = witness_column(&circuit, "literal-chunk", "initial.2");
@@ -3165,7 +3136,6 @@ fn literal_successor_certificate() -> Certificate {
         .find(|r| r.rule == "red-nat-succ-lit")
         .unwrap()
         .clone();
-    // Opening the computed literal back to its constructor reuses the same carry chain.
     let mut reverse = forward.clone();
     reverse.rule = "red-nat-succ".into();
     for field in ["a", "a_whnf", "premise_1_rank", "premise_2_rank"] {
@@ -3225,7 +3195,6 @@ fn natural_literal_successor_binds_both_reduction_directions() {
         .iter()
         .find(|r| r.rule == "red-nat-succ")
         .unwrap();
-    // Mutate an unused copy so downstream equality premises cannot cause rejection.
     for (row, field, replacement) in [
         (zero, "e", number(succ, "e")),
         (succ, "one", number(zero, "e")),
@@ -3468,7 +3437,6 @@ fn euclidean_division_matches_big_integers() {
 }
 
 fn arithmetic_fixture(terms: &[(u64, &num_bigint::BigUint)]) -> String {
-    // Replace original export tokens once. A generated number may itself equal a placeholder.
     NAT_ARITHMETIC
         .lines()
         .map(|line| {
@@ -3491,7 +3459,6 @@ fn bezout_certificates_determine_the_gcd() {
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
     let cases = natural_operands();
-    // Include (0,0), (nonzero,0) and (0,nonzero) explicitly.
     for (i, a) in cases.iter().chain([&cases[0]]).enumerate() {
         let b = if i == cases.len() {
             cases[3].clone()
@@ -3676,7 +3643,6 @@ fn shifts_match_big_integer_bit_offsets() {
 #[test]
 fn power_of_two_reuses_certified_doublings() {
     let cert = emit(LITERALS, &["literalPower"]);
-    // A row bound catches re-expansion of the same addend at each doubling.
     assert!(cert.rules.len() < 50_000);
     vlean_refcheck::check(&cert).unwrap();
 }
@@ -3721,8 +3687,6 @@ fn equal_literals_require_the_true_comparison_result() {
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
 
-    // Both copies carry the valid addition A + 0 = A. The first claims the
-    // wrong Bool constructor, and the second claims a strict difference of zero.
     for rule in ["red-nat-ble-true", "red-nat-ble-false"] {
         let mut extra = equal.clone();
         extra.rule = rule.into();
@@ -3830,8 +3794,6 @@ fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
         reject_trace(&engine, &circuit, &traces, field);
     }
 
-    // Duplicate a valid member row and rebalance all ordinary lookups.
-    // The duplicate has no matching predecessor or successor on the group chain.
     let mut traces = circuit.traces(&honest, &vk).unwrap();
     let (air, rows) = rule_rows(&circuit, &traces, "adm-family");
     let matrix = &mut traces[air].as_mut().unwrap().matrix;
@@ -3862,7 +3824,6 @@ fn mutual_universe_equivalence_needs_equal_normal_forms() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
-    // `Type (max u v)` and `Type (max v u)` have one normal form; their spellings differ.
     let mut cert = emit(INDUCTIVES, &["MaxRight.rec"]);
     let member = cert
         .rules
@@ -4049,8 +4010,6 @@ fn certificate_identifier_widths_agree_before_repacking() {
         change(&mut bad);
         reject(&bad, reason);
     }
-    // Only references to the axiom set move. Other fields with the same numeric value keep
-    // their IDs.
     let with_set_id = |id| {
         let mut sparse = emit(INDUCTIVES, &["Eq"]);
         assert_eq!(sparse.stores.axiom_sets.len(), 1);
@@ -4145,7 +4104,6 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
             public_values: vec![],
         });
     }
-    // Both rows encode LInstLS(0, 0) = 0, but only the second is active.
     let count = F::from_u32(9);
     let mut requests = [((crate::air::Bus::LInstLS.index(), vec![F::ZERO; 3]), count)]
         .into_iter()
@@ -4187,7 +4145,6 @@ fn only_the_terminal_level_list_row_receives_the_hash_count() {
             ("valid".into(), F::ONE),
             ("total".into(), F::from_u32(total)),
         ]);
-        // With a zero-length array, only total=0 enables LevelsHash.
         rows.extend(spec.witness(&input, &Inputs::default(), &Records::default(), &[], false));
     }
     let width = spec.width();
@@ -4235,8 +4192,6 @@ fn judgment_boundary_kernel_intake() {
 
 #[test]
 fn application_congruence_cannot_compare_past_the_power_evaluation_guard() {
-    // `Nat.pow 2 4294967296 = Nat.pow 2 (Nat.succ 4294967295) := rfl`: Lean v4.36.0 evaluates
-    // the closed power before it compares the arguments, and refuses the 2^32 exponent.
     let source = include_str!("../../../tests/lean/PowGuard.ndjson");
     let export = source.replace("\"str\":\"powX\"", "\"str\":\"pow\"");
     let mut genuine = vlean_import::Import::new();
@@ -4249,8 +4204,6 @@ fn application_congruence_cannot_compare_past_the_power_evaluation_guard() {
     assert_eq!(genuine.decls[pow].address, hash::nat_pow_address());
     let cert = nat_guards::genuine(source, &["pow"], &[]);
     assert!(cert.rules.iter().any(|r| r.rule == "defeq-app"));
-    // Plain congruence relates only `Shape` terms, and the shape row of the power fails: it
-    // is a primitive application, which `reduce_nat` evaluates.
     let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
     assert!(
         error.contains("shape head is not normal under whnf_core or is a primitive application"),

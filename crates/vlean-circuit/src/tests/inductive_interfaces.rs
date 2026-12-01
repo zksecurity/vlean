@@ -62,8 +62,6 @@ fn fixed_address_rejects_alternate_recursor_interfaces() {
         let alternate = hash::inductive::interface_root(&items).unwrap();
         assert_ne!(Some(alternate), group.commitment, "{kind}");
         let mut mismatched = cert.clone();
-        // Rebuild the member addresses for this alternate commitment while
-        // retaining the admission evidence and ordinary interface of the original.
         mismatched.rules.retain(|row| row.rule != "digest");
         let claim = mismatched
             .rules

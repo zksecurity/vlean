@@ -1,5 +1,3 @@
-//! The inductive interface AIRs: a sweep of their trace cells, agreement of K's published cores
-//! with the importer, and interface folds altered by a prover.
 use super::{emit, nested::Mutations, nested::NESTED, F, INDUCTIVES};
 use p3_field::{PrimeCharacteristicRing, PrimeField64};
 use std::collections::{BTreeMap, HashMap};
@@ -24,7 +22,6 @@ const INTERFACE_AIRS: &[&str] = &[
     "interface-expression-10",
 ];
 
-/// Cells of row `r` whose replacement keeps every local constraint and every bus message.
 fn undetected(m: &Mutations, traces: &Traces, air: usize, r: usize) -> Vec<(usize, u32)> {
     let trace = traces[air].as_ref().unwrap();
     let width = trace.matrix.width;
@@ -142,14 +139,11 @@ fn fixtures() -> Vec<(String, vlean_cert::Certificate)> {
     ]
 }
 
-/// Every cell of the first live rows and of one padding row of each interface AIR is changed in
-/// turn; a change that keeps every local constraint and every bus message is reported.
 #[test]
 fn interface_cells_are_bound_by_constraints_and_buses() {
     sweep_report(fixtures());
 }
 
-/// `VLEAN_INTERFACE_EXPORT=<ndjson> VLEAN_INTERFACE_ROOTS=A,B` sweeps the blocks of another export.
 #[test]
 fn external_interface_cells_are_bound_by_constraints_and_buses() {
     let (Ok(path), Ok(roots)) = (
@@ -221,7 +215,6 @@ fn sweep_report(certs: Vec<(String, vlean_cert::Certificate)>) {
     }
 }
 
-/// Names of every member of the block that contains `root`, in importer order.
 fn block_members(importer: &vlean_import::Import, root: &str) -> Vec<String> {
     let decl = importer
         .decls
@@ -239,8 +232,6 @@ fn block_members(importer: &vlean_import::Import, root: &str) -> Vec<String> {
         .collect()
 }
 
-/// For each root type: admit its whole block honestly (everything else imported), check every
-/// constraint and bus, and compare each exported core with the importer's core for that name.
 fn agreement(source: &str, roots: &[&str]) {
     use super::{expected_exports, EXPORTS_AIR};
     let m = Mutations::new();
@@ -307,7 +298,6 @@ fn published_cores_equal_the_importer_cores() {
     agreement(NESTED, super::nested::NESTED_ROOTS);
 }
 
-/// `VLEAN_INTERFACE_EXPORT=<ndjson> VLEAN_INTERFACE_ROOTS=A,B` checks blocks of another export.
 #[test]
 fn external_published_cores_equal_the_importer_cores() {
     let (Ok(path), Ok(roots)) = (
@@ -349,8 +339,6 @@ fn bus_name(index: u16) -> String {
     format!("bus{index}")
 }
 
-/// Rebuild the whole fold for the member list `keep`, with every member address re-derived
-/// from that fold. Returns the unbalanced buses and the failing AIRs.
 fn forged_fold(
     m: &Mutations,
     label: &str,
@@ -365,7 +353,6 @@ fn forged_fold(
     use vlean_cert::Field;
     let cert = emit(INDUCTIVES, &["True", "True.intro", "True.rec"]);
     let cert = crate::repack_stores(cert).unwrap();
-    // The honest relative interface of each member, in fold order.
     let mut steps = Vec::new();
     crate::witness::build_with(&m.circuit, &cert, &m.vk, |rows, _, _| {
         steps = rows["interface-step"].clone();
@@ -412,7 +399,6 @@ fn forged_fold(
         .unwrap()
         .fields
         .insert("interfaces".into(), Field::Digest(hash::to_u32s(&chain)));
-    // The member addresses now follow the forged commitment.
     let hashes = Hashes::build(&mismatched).unwrap();
     assert_eq!(
         hashes.interfaces.values().next().unwrap().commitment,
@@ -429,7 +415,6 @@ fn forged_fold(
         for (key, value) in ["role", "i", "j"].into_iter().zip(old) {
             claim.insert(key.into(), value);
         }
-        // Drop the member and rule rows of every member left out of the fold.
         for role in 0..3u32 {
             let name = format!("interface-member-{role}");
             if dropped.iter().any(|c| c[0] == F::from_u32(role)) {
@@ -452,37 +437,27 @@ fn forged_fold(
     (buses, airs)
 }
 
-/// A prover who rebuilds the interface fold over another member list, with every member address
-/// following the altered commitment, is stopped only by the buses that bind the fold to the
-/// members.
 #[test]
 fn altered_interface_folds_are_rejected_by_the_member_binding() {
     let m = Mutations::new();
-    // Control: the honest witness satisfies every constraint and bus.
     let traces = m.honest(&emit(INDUCTIVES, &["True", "True.intro", "True.rec"]));
     let (buses, airs) = (m.unbalanced_buses(&traces), m.failing_airs(&traces));
     assert!(buses.is_empty() && airs.is_empty());
-    // The recursor is left out of the fold: its type and rules would be free.
     let (buses, airs) = forged_fold(&m, "recursor skipped", &[0, 1]);
     assert!(airs.is_empty(), "{airs:?}");
     assert_eq!(
         buses.into_iter().collect::<Vec<_>>(),
         ["InterfaceFields", "InterfaceRule"]
     );
-    // The constructor is left out.
     let (buses, airs) = forged_fold(&m, "constructor skipped", &[0, 2]);
     assert!(airs.is_empty(), "{airs:?}");
     assert_eq!(buses.into_iter().collect::<Vec<_>>(), ["InterfaceFields"]);
-    // Members folded out of coordinate order.
     let (buses, airs) = forged_fold(&m, "reordered", &[1, 0, 2]);
     println!("reordered: {buses:?} {airs:?}");
-    // One member folded twice.
     let (buses, airs) = forged_fold(&m, "repeated", &[0, 1, 1, 2]);
     println!("repeated: {buses:?} {airs:?}");
 }
 
-/// A recursor typed for another inductive fails a lookup in the proving test; the admission
-/// constraint of the group AIR fails as well.
 #[test]
 fn wrong_recursor_type_violates_the_admission_constraint() {
     let m = Mutations::new();

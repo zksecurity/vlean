@@ -1,5 +1,3 @@
-//! Kernel universe comparisons and instantiation, including generated recursor admission,
-//! normal forms, and single-field AIR mutations.
 mod guard_privacy;
 
 use super::nested::Mutations;
@@ -10,7 +8,6 @@ use vlean_trace::lenient::{
     Check,
 };
 
-/// Accepted by the reference checker and by every AIR constraint and bus.
 fn verdict(m: &Mutations, cert: &Certificate) -> Result<(), String> {
     let reference = vlean_refcheck::check(cert).map_err(|e| format!("refcheck: {e}"));
     let traces = match crate::witness::build(&m.circuit, cert, &m.vk) {
@@ -29,7 +26,6 @@ fn verdict(m: &Mutations, cert: &Certificate) -> Result<(), String> {
     }
 }
 
-/// Full acceptance: also the STARK debugger, and the exported cores are the importer's.
 fn accept(m: &Mutations, cert: &Certificate, text: &str, names: &[String]) {
     verdict(m, cert).unwrap();
     let traces = m.honest(cert);
@@ -51,16 +47,6 @@ fn accept(m: &Mutations, cert: &Certificate, text: &str, names: &[String]) {
     );
 }
 
-/// A block that Lean 4.36.0 rejects in `check_recursors` (`kernel/inductive.cpp`) when `@` is
-/// `imax u 1`, and accepts when `@` is `max u 1`: `(name, admission row, params, nested,
-/// [(type, [(constructor, type)])], head)`, over `axiom B.{w} : Sort w` and `axiom b.{w} :
-/// B.{w}` (the direct block uses the axiom-free `PEmpty.{w} : Sort w` instead, as direct blocks
-/// have empty axiom sets). The recursor type applies a member it instantiates, so `mk_imax`
-/// rebuilt `imax u 1` to `max u 1`, to a local whose type is copied from the declaration.
-/// `normalize (imax u 1)` is `max u 1` and `normalize (max u 1)` is `max 1 u`, so the two are
-/// not equivalent. The constructor types alone are accepted. Lean reports `application type
-/// mismatch` at the application of `head`; every verdict was obtained with `addDeclCore` on
-/// fresh universe objects.
 type Variant = (
     &'static str,
     &'static str,
@@ -195,8 +181,6 @@ fn variant_export(variant: &Variant, level: &str, skip: &[Check]) -> String {
     export.text()
 }
 
-/// The slot of a constant with one universe, and that universe rendered with parameters by
-/// position. (`B` is imported, so its slot has no opened name.)
 fn b_universe(cert: &Certificate, e: u64) -> (u64, String) {
     let ExprNode::Const { slot, levels } = cert.stores.expressions.rows[e as usize].node.node
     else {
@@ -213,8 +197,6 @@ fn b_universe(cert: &Certificate, e: u64) -> (u64, String) {
     )
 }
 
-/// The head of an application spine: a constant's name and whether its slot is private (the
-/// auxiliary block of a nested translation), or `None` for a local (a motive).
 fn head_name(cert: &Certificate, mut e: u64) -> Option<(String, bool)> {
     loop {
         match cert.stores.expressions.rows[e as usize].node.node {
@@ -231,14 +213,6 @@ fn head_name(cert: &Certificate, mut e: u64) -> Option<(String, bool)> {
     }
 }
 
-/// K rejects every variant for the reason Lean gives: the recursor type checks only with a
-/// `DefEq` between `B.{imax u 1}` and `B.{max u 1}` that no rule derives. With the generated
-/// recursor checks skipped, the lenient tracer writes the rows of that derivation and cites
-/// rank 1 for each underivable `DefEq`. Every forged citation is the argument comparison of a
-/// `check-app` whose function is the instantiated member and whose argument is a recursor-type
-/// local; no AIR constraint fails, the `DefEq` bus is the only unbalanced one, and the
-/// reference checker names the same premise. The controls are admitted, with the exported
-/// cores the importer computes.
 #[test]
 fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
     let m = Mutations::new();
@@ -277,8 +251,6 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
             if cited.is_empty() {
                 continue;
             }
-            // The argument comparison of an application, directly or as the domains of two
-            // function types (a reflexive field).
             forged.insert(format!(
                 "({}): missing ranked premise {} DefEq(",
                 row.rule, cited[0]
@@ -302,9 +274,6 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
                 }
                 other => panic!("{name}: unexpected forged equality {other:?}"),
             };
-            // The two sides are `B.{imax p 1}` and `B.{max p 1}` for one parameter `p`, in the
-            // order of the application: the member's instantiated domain against a local's
-            // copied type, or a motive's copied domain against an instantiated index.
             let ((b, left), (c, right)) = (b_universe(&cert, sides.0), b_universe(&cert, sides.1));
             assert_eq!(b, c, "{name}");
             let mut universes = [left, right];
@@ -318,7 +287,6 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
             );
             let argument = &cert.stores.expressions.rows[number(application, "a") as usize];
             match head_name(&cert, number(application, "f")) {
-                // The private copy of the constructor, in the auxiliary block's recursor.
                 Some((_, true)) => {
                     assert_eq!(admission, "adm-nested-block", "{name}");
                     auxiliary = true;
@@ -330,17 +298,14 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
                     );
                     reported = true;
                 }
-                // A restored recursor applied to a minor local in a restored rule.
                 Some((found, false)) => {
                     assert_eq!(admission, "adm-nested-block", "{name}: {found}");
                     assert!(found.starts_with("T.rec"), "{name}: {found}");
                 }
-                // A motive applied to a constructor's index.
                 None => assert_eq!(admission, "adm-family", "{name}"),
             }
         }
         assert!(reported, "{name}: no forged comparison at {head}");
-        // A nested block fails both the auxiliary block's check and the restored check.
         assert_eq!(auxiliary, admission == "adm-nested-block", "{name}");
         let traces = crate::witness::build(&m.circuit, &cert, &m.vk).unwrap().0;
         assert!(m.failing_airs(&traces).is_empty(), "{name}");
@@ -367,7 +332,6 @@ fn generated_recursor_type_rejects_inequivalent_instantiated_universes() {
     }
 }
 
-/// The admission row and recursor-type premise index of every recursor type check.
 fn recursor_type_checks(cert: &Certificate) -> Vec<(u64, u64)> {
     cert.rules
         .iter()
@@ -383,11 +347,6 @@ fn recursor_type_checks(cert: &Certificate) -> Vec<(u64, u64)> {
         .collect()
 }
 
-/// An honest certificate without the new evidence: every generated recursor type check, every
-/// `recursor-rule`, or every `recursor-direct-rule`. Each omission leaves exactly the bus of
-/// the omitted fact unbalanced and the reference checker reports it. The cases cover the
-/// constructor-free, direct, family (mutual) and nested admissions; the nested block also
-/// carries the checks of its private family.
 #[test]
 fn inductive_publication_requires_recursor_typing_and_computation_checks() {
     let m = Mutations::new();
@@ -511,12 +470,6 @@ fn honest_block(types: Members) -> (Certificate, String, Vec<String>) {
     (cert, text, names)
 }
 
-/// The provisional member types that the recursor checks consume exist only inside the block's
-/// interval and only after the constructor checks. Moving `ready` below the constructor and
-/// telescope premises (consistently, so every other lookup still balances) violates the rank
-/// bound of `family-ctor`. Offering a staged constructor type from `first` instead of `ready`
-/// has no authorizing publication. A direct block whose interval starts at the rank of its
-/// field check violates the bound of the constructor step.
 #[test]
 fn staged_member_types_are_visible_only_to_the_recursor_checks() {
     let m = Mutations::new();
@@ -553,7 +506,6 @@ fn staged_member_types_are_visible_only_to_the_recursor_checks() {
             set(row, "ready", first);
         }
     }
-    // A rank bound is a range check of the difference: the negative one fails the high limb.
     let traces = crate::witness::build(&m.circuit, &early, &m.vk).unwrap().0;
     assert!(m.failing_airs(&traces).is_empty());
     assert_eq!(m.unbalanced_buses(&traces), [Bus::Range12 as u16].into());
@@ -627,7 +579,6 @@ fn staged_member_types_are_visible_only_to_the_recursor_checks() {
     );
 }
 
-/// Parameter order: K orders by position, the kernel by name.
 #[test]
 fn normalization_orders_universe_parameters_by_position() {
     let m = Mutations::new();
@@ -653,7 +604,6 @@ fn normalization_orders_universe_parameters_by_position() {
     }
 }
 
-/// Sharing: K instantiates with fresh arguments.
 #[test]
 fn instantiation_uses_fresh_universe_arguments() {
     let m = Mutations::new();
@@ -677,14 +627,6 @@ fn instantiation_uses_fresh_universe_arguments() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Single-field mutants of the level rules through the real AIR constraints.
-//
-// Every honest row of a level rule is copied with one field replaced and appended to the
-// certificate. An appended copy has no consumer, so nothing but its own constraints and its own
-// lookups can reject it. A copy that survives has locally valid constraints and provided premises.
-// ---------------------------------------------------------------------------------------------
-
 use p3_field::PrimeField32;
 use std::collections::{BTreeMap, BTreeSet};
 use vlean_cert::schema::{catalog, FieldType};
@@ -698,12 +640,9 @@ fn is_level_rule(rule: &str) -> bool {
     LEVEL_RULES.iter().any(|p| rule.starts_with(p)) || rule == "defeq-sort"
 }
 
-/// The honest certificate the sweep mutates: definitions and inductive blocks whose checks use
-/// every level rule.
 fn sweep_export() -> (String, Vec<String>) {
     let mut x = export::Export::new(INDUCTIVES);
     let mut names = Vec::new();
-    // Pairs the kernel accepts as equal (from the exhaustive run), chosen for variety.
     let equal: &[(&str, &str)] = &[
         ("max u v", "max v u"),
         ("max u (max v u)", "max v u"),
@@ -739,8 +678,6 @@ fn sweep_export() -> (String, Vec<String>) {
         );
         names.push(name);
     }
-    // Instantiation through every `mk_max` branch, argument arrays, and universe congruence
-    // of an axiom: `P.{a,b} : Sort (max a b)`, `Q.{a,b} : Sort (imax a b)`, `W.{w} : Sort w`.
     x.axiom("SwP", &["a", "b"], "Sort (max a b)");
     x.axiom("SwQ", &["a", "b"], "Sort (imax a b)");
     x.axiom("SwW", &["w"], "Sort w");
@@ -780,7 +717,6 @@ fn sweep_export() -> (String, Vec<String>) {
 }
 
 fn sweep_blocks() -> Vec<(String, Vec<String>)> {
-    // (result universe, field universe) with `is_geq` true, one per branch of `is_geq_core`.
     let geq: &[(&str, &str)] = &[
         ("max 1 (max u v)", "imax u v"),
         ("max (u+1) (v+1)", "max u v"),
@@ -835,8 +771,6 @@ struct Sweep {
     by_rule: BTreeMap<String, (usize, usize)>,
 }
 
-/// Append `mutants` to `cert`, build the traces and return the indices of the mutants whose row
-/// satisfies every constraint and whose lookups are all provided.
 fn surviving(
     m: &Mutations,
     cert: &Certificate,
@@ -847,8 +781,6 @@ fn surviving(
 
 type RowKey = (String, Vec<(String, u64)>);
 
-/// The surviving mutants, and every rule row of the extended certificate that is not in the
-/// greatest consistent set (a constraint fails or a lookup has no surviving provider).
 fn fixpoint(
     m: &Mutations,
     cert: &Certificate,
@@ -862,7 +794,6 @@ fn fixpoint(
     .map_err(|p| format!("panic: {}", panic_message(&*p)))?
     .map_err(|e| format!("{e:#}"))?
     .0;
-    // Per row: constraint failure, lookups (positive count) and provisions (negative count).
     type Key = (u16, Vec<F>);
     let half = F::ORDER_U32 / 2;
     let mut per_air: Vec<Vec<usize>> = Vec::new();
@@ -913,8 +844,6 @@ fn fixpoint(
         }
         per_air.push(ids);
     }
-    // Greatest set of rows that satisfy their constraints and whose lookups are provided by
-    // rows of the set (provider multiplicities are free).
     let mut alive: Vec<bool> = fails_of.iter().map(|f| !f).collect();
     loop {
         let mut changed = false;
@@ -934,7 +863,6 @@ fn fixpoint(
             break;
         }
     }
-    // Locate each mutant's row by its input columns.
     let mut index: HashMap<RowKey, Vec<usize>> = HashMap::new();
     for (i, row) in mutants.iter().enumerate() {
         index.entry(key_of(row)).or_default().push(i);
@@ -1074,7 +1002,6 @@ fn sweep_certificate(m: &Mutations, cert: &Certificate, sweep: &mut Sweep, label
                 println!(
                     "{label}: chunk {chunk_index} failed to build ({e}); retrying smaller chunks"
                 );
-                // Fall back to smaller chunks.
                 let mut all = Vec::new();
                 for (j, small) in chunk.chunks(100).enumerate() {
                     match surviving(m, cert, small) {
@@ -1103,8 +1030,6 @@ fn sweep_certificate(m: &Mutations, cert: &Certificate, sweep: &mut Sweep, label
     }
 }
 
-/// Every honest certificate of the sweep is accepted, and its single-field level mutants are run
-/// through the constraints and lookups.
 #[test]
 fn honest_level_rows_and_their_unconsumed_mutants() {
     let m = Mutations::new();
@@ -1152,7 +1077,6 @@ fn honest_level_rows_and_their_unconsumed_mutants() {
     assert!(sweep.tried > sweep.accepted);
 }
 
-/// All single-field mutants of the level rows of `cert` (as in the sweep).
 fn level_mutants(cert: &Certificate) -> Vec<RuleInstance> {
     let honest: BTreeSet<_> = cert
         .rules
@@ -1189,9 +1113,6 @@ fn level_mutants(cert: &Certificate) -> Vec<RuleInstance> {
     mutants
 }
 
-/// Two derivations that need a false level fact: the certificate a prover writes by asserting it
-/// (recorded with lenient switches), and whether any single-field variant of its level rows,
-/// together with the others, repairs it.
 #[test]
 fn forged_level_rows_cannot_repair_rejected_derivations() {
     use vlean_trace::lenient::cases::{forgeries, forgery_export, forgery_skip};
@@ -1274,8 +1195,6 @@ type Shape = (
     &'static [(&'static str, bool)],
 );
 
-/// Shapes beyond `VARIANTS`, with the verdict of the Lean 4.36.0 C++ kernel for each spelling
-/// of `@` (`tests/lean/RecursorShapesKernel.lean`, `addDeclCore` on fresh universe objects).
 const KERNEL_SHAPES: &[Shape] = &[
     (
         "field",
@@ -1335,9 +1254,6 @@ const KERNEL_SPELLINGS: &[(&str, bool)] = &[
     ("u", true),
 ];
 
-/// K's verdict equals the kernel's on every shape and spelling: an accepted block certifies and
-/// passes every AIR and bus; a rejected one does not certify, and its lenient certificate with a
-/// forged equality leaves exactly the `DefEq` bus unbalanced.
 #[test]
 fn additional_recursor_shapes_match_kernel_universe_verdicts() {
     let m = Mutations::new();
@@ -1389,8 +1305,6 @@ fn additional_recursor_shapes_match_kernel_universe_verdicts() {
     assert!(kernel.is_empty(), "unused kernel verdicts: {kernel:?}");
 }
 
-/// Perturb numeric cells and ranks in generated recursor evidence and staging premises.
-/// The only survivors are two changes to an unused staging row in a constructor-free block.
 #[test]
 fn recursor_evidence_field_mutations_preserve_only_unused_staging_facts() {
     let m = Mutations::new();
@@ -1515,10 +1429,6 @@ fn recursor_evidence_field_mutations_preserve_only_unused_staging_facts() {
     for label in &lenient_reference {
         eprintln!("REFCHECK-ONLY ACCEPTS {label}");
     }
-    // The constructor-free block never reads the staged type of its recursor (the recursor
-    // type mentions only the inductive type), so its `nested-stage` row is unused evidence:
-    // re-pointing it at the other staged slot, or moving it inside the interval, is still a
-    // valid derivation. Nothing else survives.
     assert_eq!(
         survivors,
         [
@@ -1529,8 +1439,6 @@ fn recursor_evidence_field_mutations_preserve_only_unused_staging_facts() {
     assert!(lenient_reference.is_empty());
 }
 
-/// `Normal(rec, 2)` by `normal-partial-rec` for the bare recursor constant of the family
-/// admitted by `admission`, with the `RecData` premise that the admission provides.
 fn partial_recursor_fact(cert: &Certificate, admission: &RuleInstance) -> Certificate {
     let len = |key: &str| {
         cert.stores.expression_arrays.rows[number(admission, key) as usize]
@@ -1593,10 +1501,6 @@ fn partial_recursor_fact(cert: &Certificate, admission: &RuleInstance) -> Certif
     forged
 }
 
-/// The merged Nat guard rules read recursor data of public members only. A partial
-/// application of a public recursor is `Normal`; the same row about the recursor of a private
-/// auxiliary family of a nested block is refused by the `SlotPrivate` lookup alone and by
-/// the reference checker.
 #[test]
 fn partial_recursor_guard_rejects_private_recursors() {
     let m = Mutations::new();

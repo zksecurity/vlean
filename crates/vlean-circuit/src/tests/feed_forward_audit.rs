@@ -1,10 +1,3 @@
-//! Every compression lookup of the production K key, read from the keygen constraint programs.
-//!
-//! The stock Poseidon2 table provides `(left, right, left8(P(left || right)))`. A lookup binds a
-//! digest to `compress(left, right)` only if its message is `(left, right, digest - left)` with
-//! the digest in eight trace cells of its own. The first test establishes that shape for every
-//! lookup port of every AIR, without a trace. The second evaluates real rows and overwrites the
-//! digest cells with the raw permutation half and with the feed-forward of the wrong operand.
 use super::*;
 use crate::air::Bus;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
@@ -49,8 +42,6 @@ fn message(dag: &Dag, values: &[F], port: usize) -> Vec<F> {
         .collect()
 }
 
-/// The eight trace cells holding the digest of each compression lookup of one AIR: the cells
-/// `d` with `message[16 + i] + message[i] == d[i]` identically.
 fn digest_cells(dag: &Dag, width: usize, pvs: usize, rng: &mut Rng) -> BTreeMap<usize, [usize; 8]> {
     let ports = compress_ports(dag);
     let nodes = &dag.constraints.nodes;
@@ -92,7 +83,6 @@ fn digest_cells(dag: &Dag, width: usize, pvs: usize, rng: &mut Rng) -> BTreeMap<
             )
         })
         .collect();
-    // The identity holds at fresh points, including other next rows and public values.
     for _ in 0..4 {
         let (local, next, public) = (rng.row(width), rng.row(width), rng.row(pvs));
         let values = eval_all(nodes, &local, &next, &public, false, false);
@@ -104,7 +94,6 @@ fn digest_cells(dag: &Dag, width: usize, pvs: usize, rng: &mut Rng) -> BTreeMap<
                 moved[c] += F::ONE;
             }
             let shifted = eval_all(nodes, &moved, &next, &public, false, false);
-            // The digest cells do not feed the inputs of their own lookup.
             assert_eq!(message(dag, &shifted, port)[..16], m[..16]);
         }
     }
@@ -128,7 +117,6 @@ fn folded_headers() -> BTreeMap<[u32; 8], String> {
             }
         }
     }
-    // The recursor name suffix: a NAME_STR header holding the three code points of "rec".
     let suffix = hash::header(hash::tag::NAME_STR, &[3, 114, 101, 99]).unwrap();
     known.insert(
         hash::to_u32s(&hash::compress(&hash::ZERO, &suffix)),
@@ -150,7 +138,6 @@ fn every_kernel_compression_lookup_sends_the_digest_minus_its_left_input() {
     for (air, key) in vk.inner.per_air.iter().enumerate() {
         let name = circuit.air_name(air).unwrap().to_owned();
         let dag = &key.symbolic_constraints;
-        // Bus 1 is the stock permutation bus. Only the Poseidon2 table may touch it.
         let permute = dag.interactions.iter().filter(|p| p.bus_index == 1).count();
         let ports = compress_ports(dag);
         if name == "poseidon2" {
@@ -166,9 +153,6 @@ fn every_kernel_compression_lookup_sends_the_digest_minus_its_left_input() {
         let pvs = key.params.num_public_values;
         let cells = digest_cells(dag, width, pvs, &mut rng);
         assert_eq!(cells.len(), ports.len());
-        // Every port, on a row of its own: the raw permutation half in the digest cells is
-        // supplied only when the left input is ZERO, and the feed-forward of the right operand
-        // only when both operands are equal.
         for (&port, columns) in &cells {
             let (local, next, public) = (rng.row(width), rng.row(width), rng.row(pvs));
             let evaluate =
@@ -213,7 +197,6 @@ fn every_kernel_compression_lookup_sends_the_digest_minus_its_left_input() {
             let constant = left(0) == left(1) && left(1) == left(2);
             if constant && left(0).iter().all(|x| *x == F::ZERO) {
                 starts += 1;
-                // The first limb of an absorbed header is its tag.
                 let tags: Vec<u32> = messages.iter().map(|m| m[8].as_canonical_u32()).collect();
                 if tags[0] != tags[1] || tags[1] != tags[2] {
                     free_tags.push(format!("{name} port {port}"));
@@ -328,8 +311,6 @@ fn kernel_rows_reject_the_raw_output_and_the_wrong_feed_forward_operand() {
                         let changed = message(dag, &evaluate(&row), port);
                         assert_eq!(changed[..16], m[..16]);
                         let supplied = changed[16..] == raw(&changed);
-                        // The raw half is the digest exactly when the left input is ZERO, and
-                        // the two operands give one feed-forward exactly when they are equal.
                         let same = if kind == 0 {
                             left.iter().all(|x| *x == F::ZERO)
                         } else {
@@ -340,9 +321,6 @@ fn kernel_rows_reject_the_raw_output_and_the_wrong_feed_forward_operand() {
                 }
             }
         }
-        // A header absorption whose state another compression continues is a lookup the
-        // header-first encoding did not have. One that ends an object replaces its old
-        // `compress(header, ZERO)`.
         let continued: HashSet<_> = start_rows
             .iter()
             .filter(|(_, digest)| lefts.contains(digest))

@@ -1,6 +1,3 @@
-//! Concrete rows evaluated against the polynomial and interaction programs from
-//! production keygen. Local probes check a specified equation or lookup.
-//! The unsealed-stage case additionally submits a full trace to the debugger.
 use super::*;
 use crate::air::{Bus, Inputs, Records, Spec};
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
@@ -45,8 +42,6 @@ fn failed_lookups(dag: &Dag, values: &[F], bus: Bus, accepts: impl Fn(&[F]) -> b
         .collect()
 }
 
-// Select the mutation from an honest independent probe, before examining
-// the negative row. A different failed port must not satisfy the negative.
 fn lookup_port(dag: &Dag, values: &[F], bus: Bus, matches: impl Fn(&[F]) -> bool) -> usize {
     let found = failed_lookups(dag, values, bus, |m| !matches(m));
     assert_eq!(found.len(), 1, "expected one reference packet on {bus:?}");
@@ -113,8 +108,6 @@ fn judgment_boundary_opening_hash_steps_reject_invalid_outputs() {
             let evaluate = |r: &[F]| eval_all(&dag.constraints.nodes, r, r, &[], true, true);
             assert!(failed_lookups(dag, &evaluate(&original), Bus::Compress, accepts).is_empty());
             for digest in [fact1, fact, address, core1, core2, core] {
-                // Join two individually consistent hash chains at this output.
-                // The suffix still satisfies every subsequent compression.
                 let col = original.windows(8).position(|w| w == digest).unwrap();
                 let mut invalid = original.clone();
                 invalid[col..].copy_from_slice(&alternate[col..]);

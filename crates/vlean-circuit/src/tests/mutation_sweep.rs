@@ -1,6 +1,3 @@
-//! Sweep the two PhaseA fixtures and InitSelected: eight expression-2 rows, two live rows each
-//! of inst-app, red-app and red-beta, one inst-app padding row, and six positions per range table.
-//! Try the original value plus one, zero, and 2^30 + 7 in each cell, skipping unchanged values.
 use super::{emit, nested::Mutations, rule_rows, BATCHES, F};
 use crate::store::{APP, CONST, FVAR, LAM, PI};
 use p3_field::PrimeCharacteristicRing;
@@ -13,20 +10,15 @@ fn maximum_tied(row: &[F], col: usize) -> bool {
     row[128 + limb] == rhs
 }
 
-// Four active-path exceptions. The fixture fixes the exact row and column layout.
 fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool {
     match (label, col) {
-        // The selected kind has difference zero, so its inverse is arbitrary.
         ("FVAR", 24)
         | ("CONST", 61)
         | ("APP", 112)
         | ("LAM-closed" | "LAM-open", 115)
         | ("PI-closed" | "PI-open", 118) => true,
-        // APP disables both binder zero-test equations.
         ("APP", 140 | 141) => true,
-        // A closed body's zero bound leaves the binder inverse arbitrary.
         ("LAM-closed" | "PI-closed", 141) => true,
-        // Either boolean selector proves the same maximum exactly at a tie.
         ("APP" | "LAM-open" | "LAM-closed" | "PI-open" | "PI-closed", 143 | 147 | 151) => {
             maximum_tied(row, col) && (replacement == F::ZERO || replacement == F::ONE)
         }
@@ -34,9 +26,6 @@ fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool 
     }
 }
 
-// These inactive paths have zero lookup counts, and the cell contributes nothing to active equations.
-// Some are operands of an ungated product with a zero cofactor on this row,
-// e.g. choose in choose*(a-b) at an inactive tie. Other product cells stay fixed.
 fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {
     if matches!(label, "CONST" | "FVAR" | "PAD")
         && matches!(col, 143 | 147 | 151)
@@ -54,7 +43,6 @@ fn inactive_exception(label: &str, col: usize, row: &[F]) -> bool {
         "FVAR" => {
             matches!(col, 63..=110 | 120..=127 | 130..=135 | 138..=141 | 143 | 145..=147 | 149..=150 | 153..=154 | 159 | 161..=162)
         }
-        // Padding disables kind and lookup gates; only unconditional products and flags still bind cells.
         "PAD" => {
             matches!(col, 1 | 3..=24 | 26..=61 | 63..=112 | 114..=115 | 117..=118 | 120..=127 | 131..=135 | 139..=141 | 143 | 145..=147 | 149..=151 | 153..=154 | 156..=157 | 159 | 161..=162)
         }

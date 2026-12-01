@@ -1,4 +1,3 @@
-//! Single-cell mutations on the actual expression store in a verified-by-debugger trace.
 use super::{
     emit,
     nested::{Expect, Mutations},
@@ -57,8 +56,6 @@ fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {
     let a = column(children[0].message[1]);
     let b = column(children[1].message[1]);
     assert_eq!(b, a + 8);
-    // The shared column block comprises two lt splits, the two records, the
-    // binder zero test and decrement, then three four-column bounded maxima.
     let zero = b + 8;
     let decrement = zero + 2;
     let width = spec.width();
@@ -96,8 +93,6 @@ fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {
             [row[column_of("ax")], row[a + 7], row[b + 7], F::ZERO]
         );
 
-        // G is affine in three selector columns. Activate a second kind while
-        // preserving the honest row's first selector.
         let selectors: Vec<_> = (0..width)
             .filter(|&i| {
                 let mut probe = row.clone();
@@ -118,7 +113,6 @@ fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {
         }
 
         for i in (a - 4..=decrement + 12).chain(["lbr", "fvb", "lpb"].map(column_of)) {
-            // x*z=0 and x*inv=1-z leave inv free at x=0. APP disables both equations.
             if (i == zero && !binder) || (i == zero + 1 && (!binder || body_bound == 0)) {
                 continue;
             }
@@ -150,8 +144,6 @@ fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {
                 Expect::Air("expression-2"),
                 "child has the row's own id",
             );
-            // Also rebuild the difference split for -1. The range provider must
-            // reject even though the child-order split equation is now satisfied.
             let base = r * width + lo;
             let wrapped = (-F::ONE).as_canonical_u32();
             traces[air].as_mut().unwrap().matrix.values[base] = F::from_u32(wrapped & 65535);

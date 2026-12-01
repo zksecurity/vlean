@@ -1,5 +1,3 @@
-//! Run the actual symbolic gadget on one row, with the fixed range table's
-//! exact membership predicate. Mutations never ask the witness to repair a cell.
 use crate::air::{Bus, Inputs, Records, Spec};
 use openvm_stark_backend::{
     air_builders::symbolic::{get_symbolic_builder, SymbolicConstraintsDag},
@@ -104,7 +102,6 @@ fn bounded_maximum_rejects_wrong_selection_product_and_limbs() {
             );
             for index in cells {
                 let mut bad = row.clone();
-                // An ordinary maximum permits either selector at equality.
                 bad[index] = if index == choose {
                     F::TWO
                 } else {
@@ -116,8 +113,6 @@ fn bounded_maximum_rejects_wrong_selection_product_and_limbs() {
                 );
             }
 
-            // Recompute every dependent cell for the opposite branch. Only
-            // range membership can distinguish this row from the honest one.
             let q = F::from_bool(!left);
             let diff = F::from_u32(ka) - F::from_u32(kb);
             let p = q * diff;

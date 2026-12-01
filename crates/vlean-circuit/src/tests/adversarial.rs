@@ -1,9 +1,3 @@
-//! Adversarial certificates for inductive admission (`DESIGN.md` section 11.10): the lenient
-//! tracer's certificates for declarations the kernel rejects (class C) and the forgeries of
-//! `vlean_trace::lenient::cases`, replayed in the AIR debugger. Traces come from the witness
-//! generator in its permissive mode, which keeps lookups without a provider, so that the
-//! rejection is the AIRs' and not the honest witness generator's. The reference checker's view of
-//! the same certificates is `crates/vlean-refcheck/tests/adversarial.rs`.
 use super::nested::{Expect, Mutations};
 use super::*;
 use crate::air::Bus;
@@ -13,10 +7,7 @@ use vlean_trace::lenient::{
 };
 
 enum Circuit {
-    /// The debugger accepts, and the export root is the reference checker's (whose test shows
-    /// that it certifies only members the kernel accepts).
     Accepted,
-    /// The debugger rejects, with these unbalanced buses or failing AIRs among the reasons.
     Rejected(&'static [Expect]),
 }
 use Circuit::*;
@@ -25,7 +16,6 @@ const ELIMINATION: Circuit = Rejected(&[Expect::Air("group-admission")]);
 const K_FLAG: Circuit = Rejected(&[Expect::Air("group-family-member")]);
 const INTERFACE: Circuit = Rejected(&[Expect::Bus(Bus::InterfaceFold)]);
 
-/// The circuit outcome of every case for which the lenient tracer produces a certificate.
 const CASES: &[(&str, Circuit)] = &[
     ("positive_occurrence_under_definition", Accepted),
     ("field_universe_imax_parameter_control", Accepted),
@@ -46,7 +36,6 @@ const IND_ARGS: Circuit = Rejected(&[Expect::Bus(Bus::IndArgs)]);
 const DEFEQ: Circuit = Rejected(&[Expect::Bus(Bus::DefEq)]);
 const LEQ: Circuit = Rejected(&[Expect::Bus(Bus::Leq)]);
 
-/// The circuit outcome of every forgery that yields a certificate.
 const FORGED: &[(&str, Circuit)] = &[
     ("negative_field_with_open_domains", ARRAY_OCCURS),
     ("negative_field_as_plain", OCCURS),

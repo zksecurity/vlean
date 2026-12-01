@@ -1,12 +1,3 @@
-//! Universe levels are compared by the kernel's normal forms (`docs/rules.md` section 5).
-//!
-//! `def f.{u,v} : Sort (max u (imax u v)) → Sort (max u v) := fun a => a` is valid for every
-//! assignment of `u` and `v`, but Lean 4.36.0 rejects it ("declaration type mismatch"):
-//! `is_equivalent` compares `normalize(max u (imax u v)) = max (imax u v) u` with
-//! `normalize(max u v) = max u v`. The inductive counterpart is the lenient case
-//! `field_universe_imax_parameter` (`tests/adversarial.rs`). The controls are definitions
-//! Lean accepts. The last test is the universe congruence of a definition, which the kernel
-//! never compares before unfolding it.
 use super::nested::{Expect, Mutations};
 use super::*;
 use crate::air::Bus;
@@ -14,7 +5,6 @@ use vlean_trace::lenient::{export, Check};
 
 const LEFT: &str = "max u (imax u v)";
 
-/// `def <name>.{u,v} : Sort (<domain>) → Sort (<codomain>) := fun a => a` appended to PhaseA.
 fn export_text(name: &str, domain: &str, codomain: &str) -> String {
     let mut x = export::Export::new(PHASE);
     x.def(
@@ -26,7 +16,6 @@ fn export_text(name: &str, domain: &str, codomain: &str) -> String {
     x.text()
 }
 
-/// Accepted by the reference checker and the AIR debugger, exporting the importer's core.
 fn accept(cert: &Certificate, text: &str, name: &str) {
     let expected = export::importer_cores(text, &[name.to_owned()])[0].1;
     let batch = vlean_refcheck::check(cert).unwrap();
@@ -51,7 +40,6 @@ fn level_id(cert: &Certificate, node: &LevelNode) -> u64 {
 
 #[test]
 fn kernel_accepted_universe_equalities_are_certified() {
-    // Syntactically equal sorts, and `max u v` against `max v u` (one normal form).
     for (name, domain, codomain) in [("g", LEFT, LEFT), ("h", "max u v", "max v u")] {
         let text = export_text(name, domain, codomain);
         let cert = export::certify_default(&text, &[name.to_owned()]).unwrap();
@@ -71,8 +59,6 @@ fn kernel_rejected_universe_equality_is_refused_by_the_recorder() {
         .expect_err("the kernel port refuses the definition");
 }
 
-/// The certificate a prover writes for `f` when it asserts that both sorts have the normal form
-/// of the left one (the port's sort comparison is switched off to let the recorder try).
 fn forged() -> (Certificate, RuleInstance) {
     let text = export_text("f", LEFT, "max u v");
     let cert = export::certify(
@@ -98,7 +84,6 @@ fn forged_universe_equality_fails_the_normal_form_lookup() {
     let [pu, pv] = [0, 1].map(|index| level_id(&cert, &LevelNode::Param { index }));
     assert_eq!(v, level_id(&cert, &max(pu, pv)));
     assert_ne!(n, v, "the normal form of `max u v` is itself");
-    // The only missing fact is `LNorm(max u v) = normalize(max u (imax u v))`.
     let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
     assert!(
         error.contains(&format!("missing structural premise LNorm({v}, {n})")),
@@ -115,9 +100,6 @@ fn forged_universe_equality_fails_the_normal_form_lookup() {
     assert_ne!(u, v);
 }
 
-/// A prover that also writes `LNorm(max u v) = normalize(max u (imax u v))`, by the rows of the
-/// left side's normal form with the subject replaced, cannot show that `imax u v` is an argument
-/// of `max u v`, nor that `v` is below the claimed arguments.
 #[test]
 fn forged_normal_form_fails_the_argument_and_domination_checks() {
     let (mut cert, sort) = forged();
@@ -155,7 +137,6 @@ fn forged_normal_form_fails_the_argument_and_domination_checks() {
             .collect(),
         rank: None,
     };
-    // `u` is an argument of `max u v`; the subject's leaves are `u` and `v`.
     forged.extend([
         structural("lflat-l", &[("m", right), ("a", pu), ("b", pv), ("t", pu)]),
         structural(
@@ -199,11 +180,6 @@ fn ranked(rule: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
     }
 }
 
-/// `F.{t} : Sort (t+2) := Sort (t+1)` and a use of `F.{max u (v+1)}`. Lean 4.36.0 rejects
-/// `F.{max u (v+1)} → F.{imax u (v+1)}` against its identity although the two universes are
-/// `is_equivalent`: lazy delta unfolds both sides, and `u < v` normalizes `max (u+1) (v+2)`
-/// and `succ (max u (v+1))` differently. K compares the universes of a definition only when
-/// they are identical, the kernel's structural `t == s`.
 #[test]
 fn defeq_const_compares_a_definitions_universes_only_when_identical() {
     let mut x = export::Export::new(PHASE);
@@ -244,7 +220,6 @@ fn defeq_const_compares_a_definitions_universes_only_when_identical() {
         panic!("the universe argument is `max u (v+1)`")
     };
 
-    // `F.{imax u (v+1)}`, and `F.{max u (v+1)}` stored a second time.
     let mut cert = honest.clone();
     let a = push(
         &mut cert.stores.levels,
@@ -305,14 +280,11 @@ fn defeq_const_compares_a_definitions_universes_only_when_identical() {
         )
     };
 
-    // Identical universes: accepted, as the kernel's `quick_is_def_eq` accepts them.
     let mut same = cert.clone();
     same.rules.extend(equal(us, us, b, b, top + 1));
     same.rules.push(congruence(again, us, top + 2));
     accept_all(&same);
 
-    // Different universes of a definition: the row's own constraint fails, whatever proves
-    // their equivalence.
     let mut different = cert;
     different.rules.push(congruence(other, vs, top + 2));
     let error = vlean_refcheck::check(&different).unwrap_err().to_string();

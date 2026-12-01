@@ -230,8 +230,6 @@ fn judgment_piece_proof() {
         ("mixed", mixed),
         ("open", open),
     ] {
-        // Linux resets this process's VmHWM on 5, permitting a per-piece
-        // observation even when the allocator retains pages across proofs.
         let measured = std::fs::write("/proc/self/clear_refs", "5").is_ok();
         let reference = vlean_refcheck::check(&cert).unwrap();
         let traces = circuit.traces(&cert, &vk).unwrap();
@@ -339,8 +337,6 @@ fn judgment_boundary_rebuilt_openings() {
                         rows.insert("judgment-import-2".into(), import);
                     }
                     "expression offset" | "open digest" | "closed digest" => {
-                        // Commit the altered core all the way through the public import fold.
-                        // Leave one inner lookup without the claimed preimage.
                         let opening = &rows["judgment-import-1"][0];
                         let id = opening["left"];
                         let right = records[&(Bus::OpenExprHash, opening["right"])][1..]
@@ -360,8 +356,6 @@ fn judgment_boundary_rebuilt_openings() {
                             }
                             (left, 0)
                         };
-                        // Construct the header directly: the public hash API also refuses
-                        // an expression judgment with a nonzero offset.
                         let fact =
                             hash::hash_tagged(hash::tag::FACT, &[1, offset, 0], &[left, right])
                                 .unwrap();
@@ -409,8 +403,6 @@ fn judgment_boundary_rebuilt_openings() {
     }
 }
 
-// The ordinary debugger reports one generic LogUp panic. Check the actual
-// nonzero signed multiplicity for the named bus in the completed matrices.
 fn reject_trace(
     circuit: &KernelCircuit,
     vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
@@ -611,9 +603,6 @@ fn judgment_boundary_loose_check_import() {
     );
 }
 
-/// Probe every emitted polynomial and signed interaction of the affected AIRs on
-/// first, interior and last windows. Removing a root leaves the DAG's other values
-/// unchanged. Each individual deletion must change the recorded field sum.
 #[test]
 fn judgment_boundary_inventory_fingerprint() {
     use p3_field::PrimeField32;
@@ -718,7 +707,6 @@ fn judgment_boundary_inventory_fingerprint() {
             let reduced = residuals(roots);
             if matches!(dag.constraints.nodes[old], openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode::Constant(x) if x == F::ZERO)
             {
-                // An identically zero equation is observable only in the inventory.
                 assert_ne!(reduced, all_equations, "{name} zero equation {i}");
             } else {
                 assert_ne!(reduced.1, equations, "{name} scalar equation {i}");
@@ -759,8 +747,6 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
     let circuit = KernelCircuit::new();
     let e = engine();
     let (_, vk) = circuit.keygen(&e);
-    // Each entry describes the actual number of closed lookup ports in that
-    // member, including both type and value and both matched template operands.
     for (rule, bus, count) in [
         ("import-opening-1", Bus::ExprHash, 2),
         ("adm-def", Bus::ExprHash, 2),
@@ -816,9 +802,6 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
                 expected.extend(digest);
                 let mut claim =
                     Inputs::from_iter([("valid".into(), F::ONE), ("rank".into(), F::ONE)]);
-                // Supply the actual open digest to every field the consumer uses.
-                // Assert the missing exact tuple in addition to running the debugger:
-                // an unrelated constraint failure cannot satisfy this test.
                 if matches!(operand, "type" | "value") {
                     let mut slot = vec![F::ZERO; 23];
                     slot[if operand == "type" { 2 } else { 3 }] = id;
@@ -953,7 +936,6 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
             "repeated declaration slot",
         );
     }
-    // Change only the slot selector. Keep the actual export tree intact.
     for has_leaf in [true, false] {
         let mut c = cert.clone();
         if !has_leaf {

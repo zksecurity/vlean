@@ -1,4 +1,3 @@
-//! Exercise the privacy lookups with completed public and nested private families.
 use super::*;
 use vlean_cert::{ArrayNode, Expression, ExpressionArray};
 
@@ -154,8 +153,6 @@ fn app_spine(cert: &mut Certificate, head: u64, array: u64, major: u64, nil: u64
     (f, args)
 }
 
-// The guard reads RecData and the major's family data separately. Swap one at a time so an
-// unrelated private lookup cannot account for the rejection.
 fn stuck_fact(
     base: &Certificate,
     rec: &RuleInstance,
@@ -182,7 +179,6 @@ fn stuck_fact(
             .iter()
             .find(|r| r.node.kind == SlotKind::Theorem)
             .unwrap();
-        // This form requires a theorem head for the major, with no inference premise.
         let levels = cert
             .stores
             .level_arrays
@@ -411,8 +407,6 @@ fn one_constructor_guard_requires_public_family_and_constructor() {
     verdict(&m, &stuck_fact(&cert, public, public, "stuck-rec-one")).unwrap();
     let forged = stuck_fact(&cert, public, private, "stuck-rec-one");
     let ctor = number(forged.rules.last().unwrap(), "k");
-    // CtorOf requires matching visibility, so both the family and its constructor are private.
-    // Check both messages even though replay stops at the family check first.
     rejects_private(
         &m,
         &forged,

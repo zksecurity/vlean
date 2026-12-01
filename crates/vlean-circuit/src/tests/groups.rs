@@ -1,8 +1,3 @@
-//! A mutation is checked three ways: by the concrete evaluator `Group::failures`, which mirrors
-//! `eval`; by evaluating the constraints of the verifying key (the production constraint set) on
-//! the mutated row, which names the failing constraints through `Group::labels`; and by the
-//! debugger on the whole trace, which must reject the mutated row.
-
 use std::{
     collections::HashMap,
     panic::{catch_unwind, AssertUnwindSafe},
@@ -31,7 +26,6 @@ use crate::{
     KernelCircuit, Table,
 };
 
-/// The recursion verifier's limit on the AIRs of a child key (`VerifierSubCircuit`).
 const RECURSION_AIR_LIMIT: usize = 256;
 
 fn groups(circuit: &KernelCircuit) -> impl Iterator<Item = (usize, &Arc<Group>)> {
@@ -45,13 +39,10 @@ fn groups(circuit: &KernelCircuit) -> impl Iterator<Item = (usize, &Arc<Group>)>
         })
 }
 
-/// Every group AIR is named `Group`; the tests mutate one group only, so the row pins the
-/// mutation.
 fn group_constraint_at(r: usize) -> String {
     format!("constraints had nonzero value on air Group,row {r}\n")
 }
 
-/// Deterministic pseudo-random field elements (SplitMix64).
 fn random_row(width: usize, seed: u64) -> Vec<F> {
     let mut state = seed;
     (0..width)
@@ -65,12 +56,6 @@ fn random_row(width: usize, seed: u64) -> Vec<F> {
         .collect()
 }
 
-/// The key node of every constraint of group AIR `air`, in the order of `Group::labels`.
-///
-/// Keygen deduplicates constraints, so the key alone does not say which constraint is which.
-/// The group's constraints are re-derived symbolically in assertion order and interned the way
-/// keygen interns them; the resulting nodes must be the key's own nodes, and their set must be
-/// exactly the key's constraint set.
 fn label_nodes(vk: &MultiStarkVerifyingKey<SC>, air: usize, group: &Group) -> Vec<usize> {
     let width = TraceWidth {
         preprocessed: None,
@@ -137,12 +122,6 @@ fn key_interactions(
         .collect()
 }
 
-/// The multiplicity filler maps the k-th interaction of a group's verifying key to the member
-/// that owns it (`Group::interaction_member`), which relies on the key keeping the builder's
-/// evaluation order. Each key interaction is evaluated on random rows and compared with the
-/// builder's interaction of the same index, so that two interactions on one bus cannot trade
-/// places unnoticed. A mistake here costs completeness only: the filler is untrusted, and a
-/// count put on the wrong row is refused by the group's constraints.
 #[test]
 fn the_key_keeps_the_interaction_order_of_every_group() {
     let circuit = KernelCircuit::new();
@@ -160,8 +139,6 @@ fn the_key_keeps_the_interaction_order_of_every_group() {
                 assert_ne!(count, F::ZERO, "{context}: a degenerate probe");
                 assert_eq!(key_bus, bus, "{context}");
                 assert_eq!(key_message, message, "{context}");
-                // Lookups send `count` with weight 1; providers (weight 0) and fixed providers
-                // (weight 1) receive, so the key holds `-count`.
                 let expected = match kind {
                     "lookup" => (1, count),
                     "provider" => (0, -count),
@@ -191,7 +168,6 @@ fn kernel_key_is_accepted_by_the_recursion_verifier() {
         public_widths,
         [(crate::IMPORTS_AIR, 8), (crate::EXPORTS_AIR, 8)]
     );
-    // Panics on a key the recursion circuit cannot verify.
     vlean_spike::agg::SubCircuit::new(Arc::new(vk));
 }
 
@@ -223,8 +199,6 @@ fn trivial_member(name: &str) -> Spec {
 
 #[test]
 fn groups_refuse_a_dropped_constraint_that_is_not_a_multiplicity_guard() {
-    // `(1 - valid) * x = 0` vanishes at valid = 1 like a multiplicity guard, but constrains an
-    // ordinary column: it would only be enforced on standalone padding rows.
     let mut spec = trivial_member("guard");
     let x = spec.input("x");
     spec.eq(c(1) - spec.valid.clone(), x, c(0));
@@ -254,8 +228,6 @@ fn groups_refuse_a_member_whose_padding_row_counts() {
 
 #[test]
 fn groups_refuse_a_member_whose_padding_row_fails() {
-    // `1 * (valid * 1 - 1) = 0` is identically zero once valid = 1, but forces every row of
-    // the standalone AIR to be valid: a group could not reproduce that.
     let mut spec = trivial_member("forced");
     spec.eq(c(1), spec.valid.clone(), c(1));
     let message = refusal(vec![spec]);
@@ -265,7 +237,6 @@ fn groups_refuse_a_member_whose_padding_row_fails() {
     );
 }
 
-/// An active group: its AIR index, the group, and each member row as (row, member).
 type ActiveGroup<'a> = (usize, &'a Arc<Group>, Vec<(usize, usize)>);
 
 struct Fixture {
@@ -276,7 +247,6 @@ struct Fixture {
     nodes: HashMap<usize, Vec<usize>>,
 }
 
-/// A product use with a non-zero gate on an honest row.
 #[derive(Clone)]
 struct ProductUse {
     air: usize,
@@ -340,7 +310,6 @@ impl Fixture {
             .collect()
     }
 
-    /// A group with rows of two different members: (air, group, row of a, a, b).
     fn two_members(&self) -> (usize, Arc<Group>, usize, usize, usize) {
         for (air, group, rows) in self.member_rows() {
             let (r, a) = rows[0];
@@ -351,7 +320,6 @@ impl Fixture {
         panic!("no group of the fixture has rows of two members")
     }
 
-    /// A member row providing a fact that is consumed: (air, group, row, member, column).
     fn consumed_provider(&self) -> (usize, Arc<Group>, usize, usize, usize) {
         for (air, group, rows) in self.member_rows() {
             let values = self.rows(air);
@@ -425,11 +393,6 @@ impl Fixture {
     }
 }
 
-/// An independent check of the rewriting: every honest member row satisfies the member's
-/// original standalone constraints (read out of the group row through the layout, with
-/// `valid = 1`), and corrupting one member column breaks the standalone constraints exactly when
-/// it breaks the group's constraints. The auxiliary products are recomputed after corruption,
-/// as an honest prover would.
 #[test]
 fn group_rows_agree_with_the_standalone_member_constraints() {
     check_standalone(&Fixture::new());
@@ -471,7 +434,6 @@ fn check_standalone(fixture: &Fixture) {
     assert!(rows > 0 && agree_fail > 0 && agree_hold > 0);
 }
 
-/// A synthetic group built into a one-AIR circuit, for rows that no kernel group can have.
 struct Synthetic {
     group: Arc<Group>,
     engine: Engine,
@@ -480,7 +442,6 @@ struct Synthetic {
 }
 
 impl Synthetic {
-    /// Group `members`; `honest` must be an accepted row.
     fn new(members: Vec<Spec>, honest: &[F]) -> Self {
         let group = Arc::new(Group::new("synthetic", members));
         let engine = engine();
@@ -499,8 +460,6 @@ impl Synthetic {
         synthetic
     }
 
-    /// Two trivial members `a` and `b`. Layout: `sel_a`, `sel_b`, then pool column 0, which is
-    /// `x` of both members, so `[1, 0, 5]` and `[0, 1, 5]` are honest rows.
     fn trivial() -> Self {
         let synthetic = Self::new(
             vec![trivial_member("a"), trivial_member("b")],
@@ -536,7 +495,6 @@ impl Synthetic {
 
 #[test]
 fn two_selected_members_are_rejected_by_the_selector_sum_alone() {
-    // Both members' constraints hold on this row, so only the selector sum can reject it.
     let synthetic = Synthetic::trivial();
     let row = [F::ONE, F::ONE, F::from_u32(5)];
     assert_eq!(synthetic.reject(&row), vec![Label::SelectorSum]);
@@ -544,7 +502,6 @@ fn two_selected_members_are_rejected_by_the_selector_sum_alone() {
 
 #[test]
 fn non_boolean_selectors_are_rejected_by_selector_booleanity() {
-    // Selectors (2, -1) sum to one, and both members' constraints hold.
     let synthetic = Synthetic::trivial();
     let row = [F::TWO, F::NEG_ONE, F::from_u32(5)];
     assert_eq!(
@@ -552,8 +509,6 @@ fn non_boolean_selectors_are_rejected_by_selector_booleanity() {
         vec![Label::Selector(0), Label::Selector(1)]
     );
 
-    // On a real group row the members' scaled constraints may fail too, but the sum holds and
-    // the first constraint to fail, the one the debugger reports, is a selector's booleanity.
     let mut fixture = Fixture::new();
     let (air, group, r, a, b) = fixture.two_members();
     let mut row = fixture.rows(air)[r].clone();
@@ -568,18 +523,8 @@ fn non_boolean_selectors_are_rejected_by_selector_booleanity() {
     fixture.rejects_at(r);
 }
 
-/// A fixture with product uses under non-zero gates: the binder annotations of
-/// `AnnotatedField` are stripped by `annotation-step`, whose address comparison (`digest_equal`)
-/// gates each limb's `is_zero` by the equality of the previous limbs. `RightIndex` adds rows of
-/// `annotation-const`, which shares its product slots in `group-occurs`.
 const PRODUCTS: &[&str] = &["AnnotatedField.rec", "RightIndex.rec"];
 
-/// Corrupt one column of a member row that has a product use under a non-zero gate,
-/// recompute every product slot from the corrupted row as an honest prover would, and then set
-/// the used slot either to the use's target (`forge`: the use holds and the slot's product
-/// differs from it) or leave it at its product (the slot is defined, and the target differs
-/// from it). Returns the first corruption whose only failure in the key is the slot's definition
-/// (`forge`) or the use itself.
 fn mutate_product(fixture: &Fixture, case: &ProductUse, forge: bool) -> Option<Vec<F>> {
     let group = &case.group;
     let honest = &fixture.rows(case.air)[case.row];
@@ -626,8 +571,6 @@ fn reject_product_mutation(fixture: &mut Fixture, cases: &[ProductUse], forge: b
 
 #[test]
 fn a_shared_product_slot_is_checked_under_each_members_selector() {
-    // In `group-occurs`, `annotation-step` and `annotation-const` share their product slots.
-    // Both mutations on a row of `annotation-step` fail only that member's equations.
     let mut fixture = Fixture::with(PRODUCTS);
     let cases = fixture.product_uses();
     let case = cases
@@ -656,10 +599,6 @@ fn a_shared_product_slot_is_checked_under_each_members_selector() {
     for forge in [true, false] {
         reject_product_mutation(&mut fixture, &same_slot, forge);
     }
-    // On a row of `annotation-const` the same slot holds that member's product, defined under
-    // its own selector: forging it fails `annotation-const`'s definition and nothing of
-    // `annotation-step`. (This fixture has no live use of the slot in that member, so the complement
-    // mutation uses the synthetic group below.)
     let (air, r) = fixture
         .member_rows()
         .into_iter()
@@ -693,8 +632,6 @@ fn product_member(name: &str) -> Spec {
 
 #[test]
 fn a_shared_product_slot_is_checked_for_each_member_of_a_synthetic_group() {
-    // Two members whose only product shares slot 0 (column 6). Layout: `sel_a`, `sel_b`, the
-    // pool `x, y, z, w`, and `q`.
     let row = |sel: [u32; 2], w: u32, q: u32| {
         sel.into_iter()
             .chain([1, 2, 3, w, q])
@@ -710,12 +647,10 @@ fn a_shared_product_slot_is_checked_for_each_member_of_a_synthetic_group() {
     for member in 0..2 {
         let mut sel = [0, 0];
         sel[member] = 1;
-        // target 7 != 2 * 3, forged q = 7: only the definition fails.
         assert_eq!(
             synthetic.reject(&row(sel, 7, 7)),
             vec![Label::ProductDefinition { member, slot: 0 }]
         );
-        // q = 2 * 3, target 7: only the use fails.
         assert_eq!(
             synthetic.reject(&row(sel, 7, 6)),
             vec![Label::ProductUse {
@@ -732,8 +667,6 @@ fn a_multiplicity_needs_its_member_selector() {
     let mut fixture = Fixture::new();
     let (air, group, r, i, m) = fixture.consumed_provider();
     let honest = fixture.rows(air)[r].clone();
-    // Move the provider's multiplicity to a copy of its row whose selector is clear. The
-    // message and the count are unchanged, so only `(1 - sel) * mult = 0` rejects this.
     let mut moved = honest.clone();
     moved[i] = F::ZERO;
     let mut kept = honest.clone();
@@ -779,14 +712,12 @@ fn a_row_of_one_member_cannot_send_another_members_messages() {
             .count()
     };
     assert!(sent(&honest) > 0);
-    // Member b's complete witness, claimed by member a, with b's multiplicities cleared.
     let mut row = honest.clone();
     row[b] = F::ZERO;
     row[a] = F::ONE;
     for column in group.multiplicity_columns(b) {
         row[column] = F::ZERO;
     }
-    // (ii) Interaction scoping: none of b's interactions counts on this row, in the key.
     for (k, (_, _, _, count)) in key_interactions(&fixture.vk, air, &row)
         .into_iter()
         .enumerate()
@@ -796,7 +727,6 @@ fn a_row_of_one_member_cannot_send_another_members_messages() {
         }
     }
     assert_eq!(sent(&row), 0);
-    // (i) Member a's constraints, and only constraints of a, reject b's data.
     let failures = fixture.failures(air, &group, &row);
     assert!(!failures.is_empty());
     assert!(
@@ -804,16 +734,12 @@ fn a_row_of_one_member_cannot_send_another_members_messages() {
         "{failures:?}"
     );
     fixture.set(air, r, &row);
-    // Refill multiplicities as an honest prover would; b's providers are not eligible here.
     let traces = &mut fixture.traces;
     let mut counts = vlean_spike::interactions::collect_lookups(&fixture.vk, traces);
     crate::witness::assign_multiplicities(&fixture.circuit, &fixture.vk, traces, &mut counts);
     fixture.rejects_at(r);
 }
 
-/// Interaction scoping, independently of every member constraint: on any row with `sel_b = 0`,
-/// a multiplicity of member b is refused by its guard unless it is zero, and once it is zero
-/// every interaction of b counts zero in the key, whatever the other columns hold.
 #[test]
 fn an_unselected_member_counts_nothing() {
     let circuit = KernelCircuit::new();
@@ -840,10 +766,6 @@ fn an_unselected_member_counts_nothing() {
     }
 }
 
-/// Groups whose members serve standalone rules outside inductive admission (reduction, typing,
-/// equality), and so may be active in a batch that admits no inductive (DESIGN.md section 8.13,
-/// "Which rules are grouped"). They must stay narrow.
-/// The level groups serve universe instantiation, sort comparison and `Pi` types.
 const HOT_PATH_GROUPS: &[&str] = &[
     "group-nat-add",
     "group-reduction-helpers",
@@ -854,9 +776,6 @@ const HOT_PATH_GROUPS: &[&str] = &[
     "group-normal",
 ];
 
-/// A bus that a standalone AIR looks up and that only group members provide activates that group
-/// in every batch using the standalone AIR. Every such bus must be provided by a narrow hot-path
-/// group, so that a reduction does not pay for a wide admission group.
 #[test]
 fn standalone_consumers_activate_only_hot_path_groups() {
     use std::collections::BTreeSet;
@@ -883,7 +802,7 @@ fn standalone_consumers_activate_only_hot_path_groups() {
     let mut activated = BTreeSet::new();
     for (bus, users) in &consumers {
         let Some(sources) = providers.get(bus) else {
-            continue; // the range table and Poseidon2 are not specs
+            continue;
         };
         if sources.iter().any(|p| !owner.contains_key(p))
             || users.iter().all(|u| {
@@ -912,7 +831,6 @@ fn arithmetic_group_rows_enforce_selectors_and_provider_guards() {
         super::NAT_ARITHMETIC,
         &["literalDiv", "literalLand", "literalSub", "pinDivZero"],
     );
-    // The constructor expansion rules live in the comparison group.
     let mut constructor = Fixture::from_source(super::LITERALS, &["literalSuccessorIndex"]);
     for (fixture, names) in [
         (
@@ -1010,8 +928,6 @@ fn quotient_members_select_the_standalone_rule_on_real_rows() {
     assert_eq!(seen.len(), 10, "{seen:?}");
 }
 
-// Count individual entries per member before keygen deduplicates identical
-// polynomials. This also detects deletion of an implied or duplicate assertion.
 #[test]
 fn quotient_member_constraint_and_interaction_inventory() {
     let circuit = KernelCircuit::new();
