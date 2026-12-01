@@ -1,0 +1,226 @@
+# Performance plan
+
+Goal: shrink the end-to-end time of `vlean prove` on one large machine, from reading the export to
+the verified publication. Every stage counts: planning, kernel proofs, links and joins.
+
+Headline metric: **singleton rule rows proved per second, end to end.** Singleton rows are a
+property of the input, so the figure is comparable across batch sizes, schedulers and machines.
+Packed rows per second hides the gain from larger batches and is only a prover-efficiency figure.
+
+## Decisions
+
+- **One large machine.** Speed must grow with both cores and RAM. Distributing batches across
+  machines is out of scope.
+- **Batch size is an explicit flag.** `--rows` and `--memory-mib` fix the batches. The machine
+  decides only how many jobs run at once. The plan and its roots stay a function of the binary,
+  the export and the flags, on any machine.
+- **Batch cuts need not be precise.** Under-filled batches and small leftover batches are
+  acceptable. The planner does not measure fit.
+- **No alias rule for now.** Admitting identical helper declarations by name alone would save at
+  most about 5.5% of kernel-proof rows on Init and needs a new K key.
+
+## Baseline
+
+All figures are from commit `a4ccb6f0`.
+
+### Full Init, development box
+
+16 cores (Zen 2, AVX2), 30 GiB, `--rows 1000000 --memory-mib 28000 --partial`. The result
+verifies. It covers 55,053 units in 304 batches: 390.0M singleton rows, 209.5M packed rows.
+3,550 units are excluded: seven exceed the recording limit of 1,048,576 live rows and the rest
+depend on them. The run took 23 h 39 min, 4,581 singleton rows per second.
+
+| Stage | Wall | Real work | Cores busy (of 16) |
+|---|---:|---:|---:|
+| Record pass | 1.68 h | 1.68 h | 1.2 |
+| Plan: per-unit recording | 2.50 h | 2.50 h | 1.4 |
+| Plan: packing | 2.78 h | 2.78 h | 1.4 |
+| Certificate checks | 5.21 h | about 0 | 1.2 |
+| Kernel proofs | 6.07 h | 2.59 h | 3.3 |
+| Link proofs | 2.64 h | 0.90 h | 5.0 |
+| Join proofs | 2.60 h | 0.68 h | 3.9 |
+
+"Real work" excludes parsing the 2 GB plan, which every job did once or twice at about 20 s per
+parse. Per job, net of that: kernel 30.7 s (6 s of it trace generation), link 10.6 s, join 7.5 s.
+Kernel proofs peaked at 18–20 GiB. A job that only loads the plan and the export peaked at
+6.2 GiB, so part of the kernel peak may be the worker's copy of the plan.
+
+### Init prefix, AWS `m7a.4xlarge`
+
+16 cores (Zen 4, AVX-512), 61 GiB. The first 3,450 declarations, 8.30M singleton rows, one
+prover at a time.
+
+| | 250,000 rows | 750,000 rows | 3,000,000 rows |
+|---|---:|---:|---:|
+| Batches | 24 | 8 | 3 |
+| Packed rows | 5.29M | 4.33M | 3.76M |
+| Planning | 232 s | 312 s | 267 s |
+| Proving | 539 s | 294 s | 186 s |
+| End to end | 785 s | 615 s | 461 s |
+| Kernel peak memory | 4.3 GiB | 15.1 GiB | 30.8 GiB |
+| Singleton rows/s, end to end | 10,575 | 13,501 | 18,024 |
+
+Whole pipelines side by side at 250,000 rows, first 1,350 declarations:
+
+| Provers × threads | Packed rows/s, whole machine | Against one prover | Cores busy |
+|---|---:|---:|---:|
+| 1 × 16 | 8,100 | 1.00× | 8.8 |
+| 2 × 8 | 11,560 | 1.43× | 11.4 |
+| 4 × 4 | 14,020 | 1.73× | 13.5 |
+| 8 × 2 | 15,670 | 1.93× | not recorded |
+
+Two provers at 750,000 rows gave 1.50× over one. The development box is about 1.3× slower than
+this machine at planning and 1.6× slower at proving.
+
+### What the baseline shows
+
+- **Most of the time is not proving.** Plan parsing took about 10 h, planning 7 h, and real
+  proving 4.2 h.
+- **Planning is serial and repeats itself.** Each unit is recorded at least four times on one
+  core: the record pass, the per-unit pass, a packing trial and a refill.
+- **Proving leaves cores idle.** One job runs at a time. A kernel job keeps 4–7 cores busy, a
+  link or join 10–13.
+- **Throughput follows busy cores.** It stayed at 920–1,040 packed rows per busy core-second from
+  one prover to four.
+- **Larger batches are cheaper.** Links and joins cost about 12 s per batch on AWS whatever the
+  batch size, and larger certificates share more derived facts (packed to singleton ratio 0.64,
+  0.52, 0.45 at the three budgets). Memory is the price.
+
+## Plan
+
+Steps are ordered by time recovered. Only the first figure in the table is measured; the others
+are estimates for full Init on the development box.
+
+| After step | End to end | Basis |
+|---|---:|---|
+| Today | 23.5 h | measured |
+| 1. Pipeline waste removed | about 11.7 h | measured stage times minus the waste |
+| 2. One-pass planner | about 5 h | recorder rate of the record pass |
+| 3. Machine-sized scheduler | about 3 h | AWS speed-up with provers side by side |
+| 4–5. Prover and structure | unknown | needs the profile from step 0 |
+
+### 0. Instrumentation and benchmark
+
+- **Phase timings in every job.** Report key generation, input read, native replay, trace
+  generation, proving and self-verification as separate fields of the job's JSON line. Today only
+  kernel trace time is split out, and about 25 s of each kernel job is unattributed.
+- **Planner progress.** The planner prints nothing between start and the saved plan.
+- **Regression workload.** The 3,450-declaration Init prefix, plus a bucket from Init's heavy
+  tail: 34% of Init's rows are in units above 100,000 rows, and the prefix has none above 207,000.
+- **Procedure.** Three runs on a quiet machine, median and range. The development box repeats
+  within 5% when idle and is enough for comparing versions.
+
+### 1. Remove pipeline waste
+
+- **Per-batch job descriptors.** `timed_worker` parses the whole plan to read the memory budget,
+  then `worker` parses it again. Write one small file per batch and per join node at plan time,
+  holding only what that job reads, and pass the memory budget on the command line.
+- **Keep bulk data out of the plan.** Of the 2.07 GB plan, 1.22 GB is the `pieces` section for
+  five cut units and 0.82 GB is per-batch data, mostly import openings. With both in separate
+  files the launcher no longer holds 11.6 GiB and a worker no longer loads about 6 GiB.
+- **Skip the certificate stage.** When the plan has any cut piece, `Scopes::execute` launches one
+  worker per batch to confirm a certificate the planner already wrote. Compare the saved checksum
+  in the launcher and start a worker only for a missing or mismatched file.
+
+### 2. One-pass planner
+
+Replace the record pass, the per-unit pass and the packer with one recording of each batch.
+
+1. Import the export once and estimate each unit's size from its expression nodes. Init averages
+   33.7 singleton rows per node, 28.3–38.7 across tenths of the library.
+2. Cut export order into contiguous batches at a fixed fraction of `--rows` and `--memory-mib`.
+   The boundaries depend only on the export and the flags.
+3. Record every batch once, in context, in parallel workers. Each worker writes its certificate
+   and returns the batch's imports, exports and measured size.
+4. Consume results in export order and check each batch's imports against the earlier batches.
+5. A batch that exceeds the budget is split in half and only its halves are recorded again.
+   Under-filled batches are kept.
+6. A refused unit is excluded with its dependents, and only the batches that held those
+   dependents are recorded again.
+7. A unit too large for one batch goes through the existing judgment cuts.
+
+Notes:
+
+- **Cost.** The record pass ran at about 68,000 singleton rows per second on one core, so one
+  recording of Init is about 1.6 core-hours, and less if reuse inside a batch makes recording
+  cheaper. The target is under 30 minutes on the development box, where recorder memory limits
+  the worker count.
+- **Price.** Batches will be less full. About 15% more batches would add about 15 minutes of
+  link and join work on the development box.
+- **Memory.** The coordinator keeps only batch metadata. Today its growth to 15–26 GiB retired
+  all 16 helpers.
+- **Streaming.** A kernel proof needs only its certificate, so proving can start while later
+  batches are still being recorded. What a link needs from the finished tree is to be checked.
+- **Contract.** Packing chunks and `--chunk-rows` disappear, and roots differ from those of the
+  current packer. DESIGN.md section 10.10 changes with the implementation.
+
+### 3. Machine-sized scheduler
+
+Replace the fixed pairs of `paired_jobs` with one job queue.
+
+- **One dependency graph.** A link is ready when its kernel proof exists, and a join when its
+  children exist. No stage barriers, so links and joins fill cores that kernel jobs leave idle.
+- **Admission by memory.** Start a job when its expected peak fits the memory still free. Today's
+  estimate is loose: measured kernel peaks were 44–64% of the planner's reservation, so the
+  memory model needs refitting (DESIGN.md section 13, question 19). A job killed at its cgroup
+  limit is retried alone.
+- **Threads per job.** Start from many jobs with few threads each, since 8 × 2 was the best
+  configuration on 16 cores. Sweep jobs × threads per stage.
+- **Planner workers** are sized by the same rule.
+
+### 4. Prover internals
+
+To investigate in this order, once step 0 gives the split.
+
+- **Key generation per process.** Every kernel and link job regenerates the K key, a link job
+  also builds the link key, and every join job generates both join keys. If this is seconds per
+  job, use long-lived prover workers or keys cached on disk.
+- **Redundant checks.** The kernel worker replays the whole certificate natively on one core
+  before building traces (`checked_certificate`), and `ensure_proof` verifies every proof after
+  producing it. K rejects a bad witness and each parent proof verifies its children, so both can
+  be dropped or made optional.
+- **Threading inside a kernel job.** The parallel part of a kernel job keeps 7.4 of 16 cores
+  busy, and fewer as batches grow. Profile trace generation and the loops over the 231 AIRs.
+- **Allocation.** The huge-page hint is off for kernel batches above 8,704 MiB because it was
+  measured slower there. The run logged 4.1 billion minor page faults, but about 1,850 plan
+  parses of 6 GiB each explain most of them. Measure faults and system time per job after step 1
+  before trying another allocator or buffer reuse.
+- **Kernel memory.** K needs about 18 GiB per million rows on AWS. Less memory per row means
+  larger batches or more concurrent jobs on the same machine.
+
+### 5. Structural levers
+
+- **Default batch size.** Sweep `--rows` × concurrent jobs at fixed RAM on the scheduler of step 3
+  and choose the default `--rows`. `vlean` prints a suggested value for the machine it runs on;
+  it never chooses one itself.
+- **Order for sharing.** Identical helper declarations are 5.5% of Init's singleton rows and sit
+  a median 17,568 units apart. First test whether order matters at all: pack the same units in
+  export order and shuffled, and compare the packing ratio.
+- **Oversized units.** Seven units over the recording limit exclude 6% of Init's units through
+  their dependents. Raise the limit on a larger machine or cut them.
+- **GPU engine.** The backend ships a CUDA engine; vlean is fixed to the CPU engine.
+
+## How it should scale
+
+```
+time ≈ planning + (packed rows × kernel cost per row + batches × link and join cost) / busy cores
+```
+
+- **Cores** set how many jobs run at once.
+- **RAM per core** sets the batch size that still fills the cores. Filling 16 cores takes about
+  four kernel proofs, so 250,000-row batches need about 1.1 GiB per core and 750,000-row batches
+  about 3.8 GiB per core.
+- **Example.** A 128 GiB, 64-core machine has 2 GiB per core. By the same rule it would run
+  about sixteen kernel proofs at about 8 GiB each, so batches near 400,000 rows. Links and joins
+  use more cores per job and less memory, so the real mix allows somewhat larger batches. Expect
+  roughly 4× the proving speed
+  of a 64 GiB, 16-core machine if throughput keeps following busy cores. That has been measured
+  only up to 16 cores.
+
+## Not planned
+
+- **Rule and recursion changes.** The alias rule is deferred by decision. `inst-skip` fusion,
+  multi-binder instantiation and join arity are open questions in DESIGN.md section 13 and belong
+  there until the profile shows whether rows, cells or fixed costs dominate.
+- **Parallel recording inside one batch.** Not needed while batches are cut up front and recorded
+  side by side. It returns only for multi-million-row batches.
