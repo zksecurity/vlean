@@ -1,5 +1,6 @@
 use super::*;
 use vlean_hash as h;
+use vlean_plan::Plan;
 
 fn exported_address(dir: &Path, export: &Path, name: &str) -> Result<String> {
     Ok(invoke(
