@@ -474,6 +474,72 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
 }
 
 #[test]
+fn rejected_recording_excludes_its_dependents() -> Result<()> {
+    support::in_scratch(|dir| {
+        let fixture = include_str!("../../../../tests/lean/PhaseA.ndjson");
+        let input = dir.join("bad-proof.ndjson");
+        let mut export = fixture.replace(
+            r#""name":10,"type":9,"value":18"#,
+            r#""name":10,"type":9,"value":1"#,
+        );
+        assert_ne!(export, fixture);
+        export.push_str(concat!(
+            r#"{"in":16,"str":{"pre":0,"str":"badChild"}}"#,
+            "\n",
+            r#"{"const":{"name":10,"us":[]},"ie":23}"#,
+            "\n",
+            r#"{"thm":{"all":[16],"levelParams":[],"name":16,"type":9,"value":23}}"#,
+            "\n",
+        ));
+        fs::write(&input, export)?;
+        let command = |action: &str, extra: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_vlean"))
+                .current_dir(&dir)
+                .env("VLEAN_PLAN_WORKERS", "4")
+                .arg(action)
+                .arg(&input)
+                .args([
+                    "--rows",
+                    "380",
+                    "--memory-mib",
+                    "4096",
+                    "--work-dir",
+                    "work",
+                    "--json",
+                ])
+                .args(extra)
+                .output()
+        };
+        let output = command("plan", &[])?;
+        ensure!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: Value = serde_json::from_slice(&output.stdout)?;
+        assert!(report["covered"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("useAxiom")));
+        let excluded = report["excluded"].as_array().unwrap();
+        assert!(excluded.iter().any(|entry| {
+            entry["unit"] == "idProof"
+                && entry["reason"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("kernel-reject: native-rejection")
+        }));
+        assert!(excluded.iter().any(|entry| {
+            entry["unit"] == "badChild" && entry["reason"] == "dependency: idProof"
+        }));
+        let output = command("prove", &["-o", "strict.vlean"])?;
+        assert_eq!(output.status.code(), Some(1));
+        assert!(!dir.join("strict.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
     support::in_scratch(check_kernel_failure)
 }

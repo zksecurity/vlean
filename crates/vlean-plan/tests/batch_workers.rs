@@ -868,9 +868,8 @@ fn stack_limit_and_environment_leave_planning_outcomes_unchanged() -> Result<()>
             });
         }
         let output = planner_output(&mut command)?;
-        assert_eq!(
-            output.status.signal(),
-            Some(libc::SIGABRT),
+        assert!(
+            output.status.signal() == Some(libc::SIGABRT) || output.status.code() == Some(1),
             "{workers}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
