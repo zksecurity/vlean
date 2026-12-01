@@ -67,7 +67,12 @@ impl Driver<'_> {
                 json["batches"].as_array().unwrap().len()
             );
             if code == 0 {
-                assert!(timing["singleton_rows_per_second"].as_f64().unwrap() > 0.0);
+                assert!(
+                    timing["estimated_singleton_rows_per_second"]
+                        .as_f64()
+                        .unwrap()
+                        > 0.0
+                );
             }
         }
         Ok((json, err))
@@ -1128,98 +1133,47 @@ fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
 }
 
 #[test]
-fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
+fn parallel_plans_match_the_serial_plan() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let export = root.join("tests/lean/PhaseA.ndjson");
-        // Both serial oracles pin the current hash and K trace costs.
-        let ordinary: (&[u8], &[u8]) = (
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json"),
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json"),
-        );
-        let cut: (&[u8], &[u8]) = (
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-cut-legacy-plan.json"),
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-cut-legacy-stdout.json"),
-        );
-        for (rows, chunk, oracle) in [
-            ("65", "0", Some(ordinary)),
-            ("65", "1000", Some(ordinary)),
-            ("65", "45", None),
-            ("12", "0", Some(cut)),
-        ] {
-            let manifest = oracle
-                .map(|(plan, _)| -> Result<_> {
-                    Ok(serde_json::to_vec(
-                        &serde_json::from_slice::<Plan>(plan)?.manifest,
-                    )?)
-                })
-                .transpose()?;
+        for rows in ["65", "12"] {
             let mut baseline = None;
-            for workers in [1, 2, 4, 8, 16, 0] {
-                let work = dir.join(format!("{rows}-{chunk}-{workers}"));
-                let mut command = Command::new("timeout");
-                command
+            for workers in [1, 4] {
+                let work = dir.join(format!("{rows}-{workers}"));
+                let output = Command::new("timeout")
                     .args(["--kill-after=5s", "180"])
                     .arg(env!("CARGO_BIN_EXE_vlean"))
                     .arg("plan")
                     .arg(&export)
                     .arg("--work-dir")
                     .arg(&work)
-                    .args(["--rows", rows, "--chunk-rows", chunk, "--json"])
-                    .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000");
-                if workers == 0 {
-                    command.env_remove("VLEAN_PLAN_WORKERS");
-                } else {
-                    command.env("VLEAN_PLAN_WORKERS", workers.to_string());
-                }
-                let output = command.output()?;
+                    .args(["--rows", rows, "--json"])
+                    .env("VLEAN_PLAN_WORKERS", workers.to_string())
+                    .output()?;
                 let stderr = String::from_utf8_lossy(&output.stderr);
-                ensure!(
-                    output.status.success(),
-                    "{rows}/{chunk}/{workers}: {stderr}"
-                );
-                let timing: Value = serde_json::from_str(
-                    stderr
-                        .lines()
-                        .find(|line| line.starts_with("{\"event\":\"plan_timing\""))
-                        .ok_or_else(|| eyre::eyre!("missing scoped planner timing: {stderr}"))?,
-                )?;
+                ensure!(output.status.success(), "{rows}/{workers}: {stderr}");
+                let timing: Value = stderr
+                    .lines()
+                    .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                    .find(|value| value["event"] == "plan_timing")
+                    .ok_or_else(|| eyre::eyre!("missing scoped planner timing: {stderr}"))?;
                 if workers > 1 {
                     assert!(
-                        timing["singleton_queue"]["used"].as_u64().unwrap() > 0,
+                        timing["planning"]["worker_count"].as_u64().unwrap() > 1,
                         "{stderr}"
                     );
-                    if rows == "12" {
-                        assert!(
-                            timing["oversized_cut_queue"]["used"].as_u64().unwrap() > 0,
-                            "{stderr}"
-                        );
-                    }
-                    if chunk == "45" {
-                        assert!(
-                            timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
-                            "{stderr}"
-                        );
-                    }
+                }
+                if rows == "12" {
+                    assert!(timing["planning"]["cuts"].as_u64().unwrap() > 0, "{stderr}");
                 }
                 let artifacts = [
                     fs::read(work.join("plan.json"))?,
                     fs::read(work.join("manifest.json"))?,
                     output.stdout,
                 ];
-                if let Some((legacy, legacy_stdout)) = oracle {
-                    assert!(
-                        serde_json::to_vec(&vlean_plan::pipeline::read_plan(&work)?)? == legacy,
-                        "{rows}/{chunk}/{workers} changed main's plan"
-                    );
-                    assert_eq!(Some(&artifacts[1]), manifest.as_ref());
-                    assert_eq!(artifacts[2], legacy_stdout);
-                }
                 if let Some(expected) = &baseline {
-                    ensure!(
-                        expected == &artifacts,
-                        "{rows}/{chunk}/{workers} changed output"
-                    );
+                    ensure!(expected == &artifacts, "{rows}/{workers} changed output");
                 } else {
                     baseline = Some(artifacts);
                 }

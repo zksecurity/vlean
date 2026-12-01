@@ -52,7 +52,6 @@ pub fn run() -> Result<()> {
                     "--first" => selection.first = Some(text()?.parse()?),
                     "--record-rows" => selection.record_rows = Some(text()?.parse()?),
                     "--prune-rows" => selection.prune_rows = Some(text()?.parse()?),
-                    "--chunk-rows" => selection.chunk_rows = Some(text()?.parse()?),
                     _ => eyre::bail!("unknown fixture option {flag}"),
                 }
             }

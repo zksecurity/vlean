@@ -3,6 +3,7 @@
 
 import argparse
 from array import array
+import gzip
 import hashlib
 import json
 import os
@@ -214,6 +215,9 @@ def main():
     # Jobs create separate swap-free scopes. No worker slice means sequential proof jobs.
     env.pop("VLEAN_WORKER_SLICE", None)
     env.pop("VLEAN_PLAN_WORKERS", None)
+    census = ROOT / "docs" / "reports" / "init-row-census" / "g7" / "units.ndjson.gz"
+    with gzip.open(census, "rt") as stream:
+        rows_by_unit = {unit["name"]: unit["rule_rows"] for unit in map(json.loads, stream)}
     results = {}
     for label, export in exports.items():
         if args.workload not in ("both", label):
@@ -240,6 +244,12 @@ def main():
             if label == "heavy" and (missing := set(HEAVY.values()) - set(result["covered"])):
                 raise SystemExit(f"Heavy proof omitted target units: {sorted(missing)}")
             report = result["timing"]
+            if "singleton_rows" not in report:
+                # The timing path records batches. Use the independent census
+                # for a denominator comparable across batch layouts.
+                singleton_rows = sum(rows_by_unit[name] for name in result["covered"])
+                report["singleton_rows"] = singleton_rows
+                report["singleton_rows_per_second"] = singleton_rows / report["seconds"]
             reports.append(report)
             claim = run / "proof.vclaim"
             subprocess.run([binary, "open", publication, "Subtype", "-o", claim],

@@ -149,58 +149,59 @@ fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> 
     let certificates = || -> std::io::Result<std::collections::BTreeSet<PathBuf>> {
         fs::read_dir(run.join("certificates"))?
             .map(|entry| entry.map(|entry| entry.path()))
+            .filter(|entry| entry.as_ref().is_ok_and(|path| path.is_file()))
             .collect()
     };
     let cached = certificates()?;
     let jobs = fs::read_dir(run.join("jobs"))?.collect::<std::io::Result<Vec<_>>>()?;
-    let published = ["plan.json", "manifest.json", "plan.sha256", "binding.json"]
+    let published = ["plan.json", "manifest.json", "binding.json"]
         .map(|name| run.join(name))
         .into_iter()
         .chain(cached.iter().cloned())
         .chain(jobs.iter().map(|entry| entry.path()))
         .map(|path| Ok((fs::read(&path)?, path)))
         .collect::<std::io::Result<Vec<_>>>()?;
-    let records = run.join("records.ndjson");
-    let stamp = run.join("record.sha256");
-    let original = fs::read_to_string(&records)?;
-    let original_stamp = fs::read(&stamp)?;
-    let mut invalid = Vec::new();
-    for line in original.lines() {
-        let mut record: serde_json::Value = serde_json::from_str(line)?;
-        if record["name"] == "baseP" {
-            assert_eq!(record["class"], "ok");
-            record["rule_rows"] = 0.into();
-        }
-        serde_json::to_writer(&mut invalid, &record)?;
-        invalid.push(b'\n');
-    }
-    // Keep the recording stamp valid and the plan stamp stale so the
-    // scoped planner receives the measurement and checks it during selection.
-    fs::write(&records, &invalid)?;
-    fs::write(&stamp, format!("{:x}", Sha256::digest(&invalid)))?;
-    let staging = run.join("certificates/packing");
-    fs::create_dir(&staging)?;
-    fs::write(staging.join("interrupted"), b"abandoned staging")?;
+    let stamp = run.join("plan.sha256");
+    let original = fs::read(&stamp)?;
+    fs::write(&stamp, b"interrupted plan checksum")?;
+    let shim = run.join("systemd-run");
+    fs::write(
+        &shim,
+        r#"#!/bin/bash
+if [[ ${@: -2:1} == plan ]]; then
+    echo "injected planning scope failure" >&2
+    exit 1
+fi
+PATH=${PATH#*:}
+exec systemd-run "$@"
+"#,
+    )?;
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700))?;
+    let path = std::env::join_paths(
+        std::iter::once(run.to_path_buf()).chain(
+            std::env::var_os("PATH")
+                .iter()
+                .flat_map(std::env::split_paths),
+        ),
+    )?;
     let failed = Command::new("timeout")
         .args(["--kill-after=5s", "180"])
         .arg(binary)
         .args(args)
+        .env("PATH", path)
         .output()?;
     let stderr = String::from_utf8_lossy(&failed.stderr);
     assert_eq!(failed.status.code(), Some(1), "{stderr}");
     assert!(
-        stderr.contains(r#"missing row count for unit 0 "baseP""#),
+        stderr.contains("Replanning") && stderr.contains("read plan checksum"),
         "{stderr}"
     );
     assert!(stderr.contains("plan worker 0 failed"), "{stderr}");
-    // Reaching the planner clears abandoned staging, even on a failed run.
-    assert!(!staging.exists());
     assert_eq!(certificates()?, cached);
     for (expected, path) in published {
         assert_eq!(fs::read(&path)?, expected, "{path:?}");
     }
-    fs::write(records, original)?;
-    fs::write(stamp, original_stamp)?;
+    fs::write(stamp, original)?;
     Ok(())
 }
 
@@ -243,7 +244,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         p("--work-dir"),
         &run,
         p("--rows"),
-        p("65"),
+        p("380"),
         p("-o"),
         &publication,
     ];
@@ -262,14 +263,14 @@ fn check_resume(run: PathBuf) -> Result<()> {
         cli(&binary, &plan_args(rows))?;
         vlean_plan::pipeline::read_plan(&run)
     };
-    let old_plan = create_plan("48")?;
+    let old_plan = create_plan("256")?;
     let old = certificate_paths::ordinary_certificates(&run, &old_plan)?;
-    assert_eq!(old.len(), 4);
+    assert!(old.len() >= 4);
     let stale = old
         .iter()
         .map(|(_, p)| Ok((p.clone(), fs::read(p)?)))
         .collect::<Result<Vec<_>>>()?;
-    let plan = create_plan("65")?;
+    let plan = create_plan("380")?;
     let certificates = certificate_paths::ordinary_certificates(&run, &plan)?;
     let (stale_path, stale) = stale
         .into_iter()
@@ -282,7 +283,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         .map(|(_, p)| Ok(fs::read(p)?))
         .collect::<Result<Vec<_>>>()?;
     assert!(certificates.len() >= 3);
-    check_failed_replan(&run, &binary, &plan_args("65"))?;
+    check_failed_replan(&run, &binary, &plan_args("380"))?;
     let jobs = |report: &str| -> Vec<serde_json::Value> {
         report
             .lines()

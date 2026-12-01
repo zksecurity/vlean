@@ -34,5 +34,5 @@ libtest-mimic = "0.8"
 zstd = "0.14"
 
 [[test]]
-name = "singleton_workers"
+name = "batch_workers"
 harness = false
