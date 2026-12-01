@@ -761,15 +761,15 @@ its conclusion speaks only about the exported leaves. The planner checks the pub
 member sequence against the input after omitting cores already in the base so that readiness and strict exclusion apply to the same
 indivisible unit. A nested block's private shadow members stay inside K.
 
-**Packing.** Each selected unit is replayed to discover its implicit imports. A unit is ready
-once all its required cores are in the base, an earlier batch or the current batch; ready units
-are packed under the budget. Each packed sequence is replayed again to obtain K's exact import
-order and check its public exports; a failing sequence is bisected in admission order, each
-half checked against its actual before tree. Strict mode removes failed, missing and oversized
-units and their dependents. Assume mode keeps the distinct externally imported cores missing
-from both the planned exports and the base as a tree A of new assumptions, and starts from A on
-an empty base or node(M, A) on a nonempty supplied base M. Excluded entries keep their reasons
-in the plan. The CLI selects strict mode exclusively.
+**Batch selection.** The planner proposes contiguous ranges in export order using the
+expression-node counts of admission units. It records each proposed batch in export
+context and replays its certificate to obtain the exact ordered imports and public
+exports. It accepts a batch only if all external import cores occur in the initial tree
+or in earlier accepted batches. An over-budget batch is bisected and its halves are
+recorded in order for acceptance. Strict mode excludes a refused singleton together
+with dependents that require its missing cores. Assume mode collects the missing
+externally imported cores in a tree A of new assumptions. Its initial root is A on
+an empty base or node(M, A) on a nonempty supplied base M. The CLI uses strict mode.
 
 **Split batches.** A plan can split one logical declaration batch B → A into several physical K
 batches: each producer, then the admitting piece, is planned as consecutive ordinary Links
@@ -791,9 +791,8 @@ lifted once when combined with J.
 
 **Reuse and resume.** The launcher checks each saved certificate checksum before
 admitting a recording job. A scheduled certificate worker checks the source
-selection and regenerates a missing or mismatched certificate. With no sidecar it can replay an existing
-ordinary certificate and refresh the checksum. Missing ordinary certificates can
-share one worker. If it fails, unmatched batches get individual scopes. K reuses a
+selection and regenerates an ordinary certificate whose bytes or run binding lack a
+matching checksum sidecar. Missing ordinary certificates can share one worker. If it fails, unmatched batches get individual scopes. K reuses a
 proof only after native verification under the current key against the planned
 statement. Before proving, K replays the certificate and checks its boundary. If
 that check rejects an ordinary certificate, the pipeline removes it, records it
@@ -1664,8 +1663,8 @@ cutter a local provider to identify (an identity implication would itself be
 sound). The admitting piece retains the whole declaration, all axiom attributes
 and every admission premise (local or imported). Cost accounts for duplicated
 store nodes, complete boundary witnesses, hashing on both sides, padded AIR
-cells and memory reserve as well as row count. Replay and recost each packed
-piece, split or repack on excess, and report an indivisible unit if no feasible
+cells and memory reserve as well as row count. Measure each recorded
+batch, split it on excess, and report an indivisible unit if no feasible
 cut is found; a failed greedy search is not a lower bound. A huge single
 substitution, a huge term that must be resident, recording memory limits,
 indivisible inductive admissions, missing rules and fixed field or path widths
@@ -2527,92 +2526,55 @@ threads when both scopes fit. If both kernels reject their witnesses, partial
 recovery isolates the lower batch index first. An operational failure aborts the
 pair. If a shared certificate worker fails, each batch gets its own scope.
 
-The scoped planning worker for `vlean plan` and `vlean prove` shares one
-loaded export across singleton recording, oversized cuts and chunk packing. If the selection pool does not start or a required
-singleton worker fails, the serial fallback reloads the export.
-Only the planning and recovery workers read `VLEAN_PLAN_WORKERS`. The default is the available CPU
-parallelism. Set it to 1 for serial planning or a higher value to cap the
-pools. A main-thread stack limit below 1 MiB selects serial planning. Host
-and cgroup memory headroom limit both explicit and default
-worker counts. Planning uses the serial path if no selection pool starts,
-including when admission leaves at most one worker. Cuts share a memory
-reservation with singleton recordings.
-A cut runs at the serial Rayon width on the serial path or when no worker
-jobs are reserved. If the cut cannot share memory with active
-jobs, the coordinator drains those jobs before running it alone. Ordinary selection and
-worker jobs use one Rayon thread on fixed stacks. A stopped or unresponsive
-speculative worker can be retired during the drain. Healthy drained workers
-remain in the pool. Supported systemd versions use `OOMPolicy=continue` for
-planning scopes so the supervisor can retry a worker killed by the memory limit.
+The planning scope loads the export once and shares it with forked recorders using
+copy-on-write pages. Available cores and swap-free host and cgroup memory set the
+worker count. The planner reserves for the recorder and trace builder from the
+expected live rows. `VLEAN_PLAN_WORKERS` caps the count. The fixed recorder stack
+and ordered acceptance keep the plan independent of worker count and completion
+order. A signal, cgroup kill or transport error permits a retry alone in the scope.
+Classification of an emitted failure uses the native checker on that singleton.
+A recorder defect, importer commitment mismatch or internal panic fails planning.
 
-Selection workers take candidates ahead of the coordinator within a lookahead
-of four times the pool size. With no `--first` limit, a spare slot can also probe
-and cut one coverage-identified oversized unit beyond that window. It can
-use up to a quarter of available memory. A failed budget check on a simple
-declaration can queue a cut in the same pool. The cut worker sends the whole declaration's
-imports before searching for pieces. The coordinator checks those imports
-against the available prefix and consumes outcomes in export order. Unused
-work can be discarded without waiting. A transport fault on a required
-singleton starts a serial plan. A failed cut or packing chunk is retried once
-in the coordinator.
+The coordinator compares each reply's whole-unit exports with the importer and
+uses the replayed import order to construct authenticated prefix paths. Each
+strict batch has a stable physical index when accepted, including any pieces of a
+cut. The certificate and its checksum-addressed batch descriptor are available
+at that point. A `plan_batch` event identifies the descriptor. K uses the certificate
+and the import and export commitments. Link also uses the kernel proof, before and
+after roots, and openings against that prefix. The final join shape and its global
+node indices depend on the completed plan. The Rearrange endpoints of a cut are
+known at acceptance.
 
-On successful runs, worker count, host, memory headroom and scheduling leave
-the plan, certificates and roots unchanged. A tight memory limit can kill serial
-planning at its peak. The fixed recorder entry is the same at every worker count
-and can move the stack-overflow boundary by a few frames near the recursion limit.
+The run lock protects the binding, recording checkpoints and published index.
+A recording checkpoint identifies the exact unit request and row cap under the
+binding. A resumed planner checks its certificate checksum and applies the same
+ordered acceptance rules. Each ordinary certificate is
+`certificates/<statement-key>.bin` with a `.check` sidecar binding the bytes and
+row count to the run configuration. Cut certificates are addressed by their
+witness SHA-256 in `jobs/`. The certificate cache hard-links those witnesses on
+the same filesystem, with a copy fallback. Repair uses the archived witness.
 
-The coordinator checks worker replies for structure, budget and consistency
-with its own results. Within those checks it trusts worker measurements,
-batch membership and order, and the completeness and multiplicity of imports.
-Downstream stages treat the plan, job inputs and retained certificates as untrusted.
-
-Planning clears interrupted staging under the run lock and keeps the published
-plan's certificates until replacement. Each packing writer keeps at most one
-unsettled certificate, discards superseded prefixes and moves accepted
-certificates under their statement keys during ordered replay. Singleton
-lookahead retains only measurements. A separate pool records final ordinary
-singletons. The coordinator records them on the fixed planner stack when
-planning serially, when admission declines or when the pool cannot start.
-Execution records missing ordinary certificates and restores missing cut certificates from their archived witnesses.
-
-The locked work directory stores the manifest and scheduling metadata in
-`plan.json`. Its index names content-addressed files under `jobs/` by SHA-256.
-Each physical batch has a certificate statement and a reference to its separate
-binary link openings. Each Join descriptor holds its endpoints, children and
-optional Rearrange input reference. Planning checks paths and reconstructs the
-before roots before committing the index. A proof worker loads the descriptor
-named on its command line and uses the accompanying memory limit. Join
-self-verification authenticates the planned endpoints under the locally generated
-keys. Publication independently authenticates the full manifest.
+The scheduling index and publication manifest live in `plan.json`. Batch
+descriptors reference separate binary link openings. Each Join descriptor holds
+its endpoints, children and any Rearrange input reference. Planning checks
+paths and reconstructs before roots before committing the index. Proof workers
+load the descriptor named on their command line and use their scope's memory
+limit within the plan's cap. Join self-verification authenticates the planned
+endpoints under locally generated keys. Publication authenticates the full
+manifest independently.
 
 Planning syncs the job files before publishing the index by rename. It retains
-the active index's job files until the replacement commits, including across a
-storage-exhaustion retry. `manifest.json` is a copy of the authoritative manifest
-in the plan. A pinned proof requires the index and its referenced files to
-match their checksums.
+the active index's referenced job files through replacement and storage retries.
+`manifest.json` copies the authoritative manifest from the index. A pinned proof
+requires the index and its referenced files to match their checksums. Cache
+write failures can leave ordinary certificates for repair. The planner refuses
+a symlinked cache directory.
 
-An ordinary certificate is `certificates/<statement-key>.bin` with a SHA-256
-sidecar `certificates/<statement-key>.check`. A cut certificate is
-`certificates/<witness-sha256>.bin`. Its job references an independent archive
-under `jobs/`, which supplies the exact witness for repair. Planning stages
-ordinary candidates under `certificates/packing/` and publishes files by rename.
-It refuses a symlinked cache directory. The first ordinary cache write failure
-stops further ordinary cache writes and produces a warning. Pruning keeps the
-active index's job files and the certificates referenced by the plan on disk.
-Prune failures are warnings. If plan publication runs out of storage, the
-coordinator prunes the certificate cache and job files against the active plan
-and retries.
-
-The `plan_timing` event on stderr reports phase wall times, summed worker CPU
-and elapsed time, per-cut and per-chunk time, queue occupancy, discarded work,
-serial retries and coordinator packing retries. It reports singleton certificate
-recording times and the count, bytes and write time of retained ordinary
-certificates. Cut timings identify export indices and whether the final reply
-was used. Chunk batch counts precede ordered replay. Cut wall time measures
-coordinator work and waits. The `plan_progress` event reports units and rows
-completed, or measured within a packing chunk. Each scoped job reports phase
-wall times, process CPU and faults, and process RSS and cgroup memory peaks.
-Proof job phases also report the CPU consumed during the phase.
+The `plan_timing` event includes export import, recording, native replay, trace
+measurement, certificate writes, consumption and cuts. It reports process CPU
+for the measured phases, as well as splits, filtered batches and cache hits.
+`plan_progress` counts committed export units and estimates singleton rows.
+Scoped jobs report phase wall times, CPU time, faults and memory peaks.
 
 #### Command line
 
@@ -2756,9 +2718,9 @@ initial layout (default E). Skip a unit only when all its public cores occur the
 addresses with different interfaces or axiom bounds do not qualify. For a partially present block, admit the
 whole unit and export its missing members. An existing core supplies a prerequisite.
 
-Both commands automatically inventory, record and measure units, replay certificates, discover implicit imports
-and pack and replay budgeted batches as in section 7.8. Recording and coverage run in-process or through a hidden worker of the same
-executable. The commands have no script runtime dependency. Users supply neither coverage records nor certificates. Only strict selection is reachable. Report every
+Both commands inventory the export and record proposed batches through a scoped
+worker of the same executable as in section 7.8. Native replay supplies the exact
+external imports for each accepted batch. Report every
 excluded unit, its members and reason, including exclusions propagated to dependents with missing prerequisites.
 No exclusion ever creates a premise. With exclusions `prove` fails before publishing unless `--partial` is
 given. In partial mode, isolate reproducible unit failures, exclude them and their dependents, replan from the
@@ -2766,10 +2728,9 @@ original base and prove the remainder. Successful partial publication exits 0 an
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
-limit, default 10240), `--chunk-rows N` (cumulative singleton rule rows per packing chunk, default eleven times
-`--rows`, zero to disable chunking), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
+limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
-content, base tree, budgets, chunk target and software/key versions. Rerunning resumes by validating boundaries, certificates,
+content, base tree, budgets and executable. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
 internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded
 after layout to `DIR/after.vlist`. A changed planning configuration moves the old pin to `previous-after.vlist` and reports its replacement, even when exclusions prevent a new pin. In a work directory holding such a plan, `prove` produces exactly that
@@ -2779,7 +2740,8 @@ with the proof from E of the initial layer.
 Both commands report before/after roots, covered, skipped and excluded units, and the ordered physical batches
 with their members, rule rows and estimated MiB. In JSON use `{before,after,covered,skipped,excluded,batches}`,
 where a block’s unit name is its first inductive type’s name in export order. Covered and skipped are arrays of unit names, excluded entries are `{unit,members,reason}` and batches are
-`{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with total and per-stage wall seconds, selected units, physical batches, singleton and packed rule rows, and singleton rows per second. A split unit contributes its original recording's rows once to the singleton count. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
+`{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with total and per-stage wall seconds, selected units, physical batches, measured packed rule rows and an estimated
+singleton row count and rate. A split unit contributes its expression-based estimate once. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
 zero-batch refusal `prove` prints this report and exits 1.
 
 #### Layers and openings
@@ -3033,46 +2995,20 @@ replay seeds these claims before hashing the families and checks them at the
 publication rows, as K does.
 
 **Budget.** The default requests 250,000 catalogue rule rows and 10,240 MiB per K.
-For R rule rows and X expression-store rows, estimate padded cells as
-1,000,000 + 160R + 256X and reserve 1,700 + ceil(112 × cells / 2²⁰) MiB. The
-expression term accounts for the wide expression store. The exact preflight includes the
-relative interface hash tables for public inductive admissions. An old record without X
-uses ceil(R/2). Accumulate both counts before testing a ready unit, and recheck the
-actual counts after replay. If the projection consumes at least half the memory
-available above the fixed reserve, construct the K traces with one reusable local
-verifying key and check the reserve against their actual padded cells; bisect a
-group that fails this check. K workers check actual cells before proving every fresh
-certificate. The 10,240 MiB default admits up to
-79,953,920 actual padded cells. These reserves are empirical: unit 3949 proves
-inside that limit when run directly, although its 88,126,700 padded cells
-exceed the planner's cutoff (section 13, question 19).
+The planner prices an admission unit at 34 singleton rule rows per distinct
+expression node. For an inductive block it uses the block's node count once. The
+initial cut prices a batch at 55% of estimated singleton work to account for reuse
+and aims at 88% of the row and variable memory budgets. For R rule rows and X
+estimated expression rows, the variable memory model uses 1,000,000 + 160R + 256X
+padded cells with X estimated at half the rule count. The total estimate includes
+a fixed 1,700 MiB reserve and ceil(112 × cells / 2²⁰) MiB for the variable part.
 
-**Packing.** The planner partitions selected units in export order by
-cumulative singleton rule rows. `--chunk-rows N` starts a new chunk before
-adding a unit that would exceed N rows. An indivisible unit may exceed the
-target. The count restarts at oversized cuts and isolated recovery units.
-The default target is eleven times `--rows`. Use `--chunk-rows 0` for the
-unchunked layout between those boundaries. The workflow binds the requested
-target to the work directory, and the plan records it when it adds a boundary.
-
-Workers pack chunks independently. The coordinator concatenates them in
-chunk order and checks imports against the earlier batches. Each chunk can
-end with a partially filled batch. Both default and explicit worker counts
-reserve memory for worker traces and private export prefix pages. Ready units
-are placed in dependency order, and groups are recorded in export order.
-Because
-certificate-wide reuse (section 10.16) makes packed work much smaller than the sum of
-singleton work, an estimated charge only proposes a batch. The planner replays it,
-then refills once against the measured packed work. The returned rule and expression
-counts, the memory reserve and the padded-cell check decide whether the batch fits;
-the exact export sequence and availability of external imports are checked before
-placing it. Speculative probes stage certificates and publish only accepted boundaries.
-A rejected trial reports its cause, a failed first group is split immediately, and a
-repriced tail must pass replay
-before acceptance. Ordered replay bisects eligible refusals and preserves successful
-subgroups. Internal emitter and replay errors abort the run.
-On the matched 3,450-unit strict prefix, refilling gives 12 batches against 17
-([matched batch measurements](docs/reports/certificate-reuse/matched-plans.json)).
+The worker checks the recorded rule count and constructs the padded K traces to
+check the actual memory reserve. The 10,240 MiB default admits up to 79,953,920
+actual padded cells. Accepted batches retain their boundaries even when they
+leave spare capacity. K workers check the same padded-cell reserve against their
+actual scope before proving. The reserve is empirical. Unit 3949 proves inside
+10,240 MiB when run directly with 88,126,700 padded cells (section 13, question 19).
 
 **Witness gates.** The AIR requires a zero multiplicity on a disabled provider row, and
 a padding row's zero-valued message can match a live request. The CPU witness filler
@@ -3173,11 +3109,10 @@ rule, remaining rows, padded cells and budget. The implementation needs the comp
 certificate in memory, and failure of this greedy search does not establish an optimal lower
 bound.
 
-An executable plan measures the actual padded singleton and packed traces before
-accepting them, because a small rule or store count can hide large auxiliary relations.
-Assume mode can treat an over-budget declaration with a missing prerequisite as an
-assumption. It attempts the cut only when the recording's imports are available. Strict
-mode excludes the dependent unit and introduces zero assumptions.
+The planner measures the padded traces of accepted batches and cut pieces,
+including auxiliary relations. A cut is accepted only when the unsplit recording's
+imports occur in the accepted prefix. Assume mode can treat a refused declaration
+as an assumption. Strict mode excludes the dependent unit.
 
 **Partitioning a saved recording.** The planner partitions a saved ordinary
 certificate along the premise providers of its admitting row. Small judgments and structural
