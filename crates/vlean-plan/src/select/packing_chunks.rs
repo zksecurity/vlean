@@ -138,8 +138,6 @@ fn pack_chunk(
             if let Some((candidates, staging)) = staging {
                 let dir = staging.join(group[0].to_string());
                 candidates.note_failure((|| {
-                    // A successful refill supersedes its prefix before a new
-                    // temporary file can occupy the same candidate slot.
                     if let Some(previous) = previous {
                         Candidates::discard(&staging.join(previous.to_string()))?;
                     }
@@ -187,7 +185,6 @@ fn pack_chunk(
             group.sort_unstable();
         }
     }
-    // Only final groups can contribute a boundary to ordered replay.
     let final_groups: HashSet<_> = groups.iter().collect();
     measured.retain(|group, _| {
         let keep = final_groups.contains(group);
@@ -273,9 +270,6 @@ fn validate_chunk(
     Ok(())
 }
 
-// Check the worker's measured boundaries in replay order before allowing
-// ordinary replay to bisect locally recorded groups. A successful group
-// publishes all of its unit cores, including after local bisection.
 fn verify_worker_imports(
     packed: &PackedChunk,
     units: &[Unit],
@@ -354,7 +348,6 @@ pub(super) fn pack_selected(
     let jobs = chunks.iter().filter(|c| !c.oversized).count();
     let mut workers = 0;
     if let (Some(limit), Some(src)) = (limit.filter(|_| jobs > 1), source.as_deref_mut()) {
-        // Allow for trace scratch and private export pages when a worker rewinds.
         let reserve = (256 + budget.recording_limit().div_ceil(128)).max(512);
         let (mut count, mut reason) = limit.bounded_count(
             jobs,
@@ -555,7 +548,6 @@ mod tests {
         };
         let singletons = HashMap::new();
         validate_chunk(&chunk, &packed, &units, &singletons, budget)?;
-        // A nonmonotone group can still obey dependency order.
         packed.groups[0].reverse();
         packed.measured[0].0.reverse();
         validate_chunk(&chunk, &packed, &units, &singletons, budget)?;
@@ -578,8 +570,6 @@ mod tests {
 
     fn certificate_run_dir(label: &str) -> Result<PathBuf> {
         use std::fs;
-        // Cargo exposes CARGO_TARGET_TMPDIR to integration tests. Use
-        // the same directory for this unit test.
         let exe = std::env::current_exe()?;
         let target = exe
             .ancestors()
@@ -658,7 +648,6 @@ mod tests {
         let input = root.join("../../tests/lean/PhaseA.ndjson");
         let coverage = records(&[root.join("tests/data/phase-a.ndjson")])?;
         let run = certificate_run_dir("certificate-bound")?;
-        // At 50 rows, the merged PhaseA trace exercises the refill of the first packed prefix.
         let budget = Budget {
             rows: 50,
             memory_mib: 10240,
@@ -689,8 +678,6 @@ mod tests {
         assert_eq!(certs.kept, 5);
         assert_eq!(certs.missing, 0);
         assert_eq!(fs::read_dir(run.join("certificates"))?.count(), 10);
-        // The refill removes its prefix before writing, and the injected
-        // budget refusal removes the staged certificate before bisection.
         assert_eq!(counts, [1, 1, 2, 2, 3, 4, 5]);
         fs::remove_dir_all(run)?;
         Ok(())

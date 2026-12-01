@@ -20,7 +20,6 @@ pub struct WorkerUsage {
 
 impl WorkerUsage {
     pub(super) fn read() -> Self {
-        // RUSAGE_SELF includes the recorder thread spawned by this process.
         let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
         if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
             return Self::default();
@@ -89,12 +88,10 @@ fn serve<R: IndexedReply>(
     socket: UnixStream,
     run: &mut (impl FnMut(usize, &UnixStream) -> Result<R> + Send),
 ) -> Result<()> {
-    // Linux clears the parent-death signal on fork. Check for a racing exit.
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
         return Err(io::Error::last_os_error().into());
     }
     ensure!(unsafe { libc::getppid() } == parent, "planner exited");
-    // Prefer losing an isolated recording if the kernel has to reclaim memory.
     let _ = fs::write("/proc/self/oom_score_adj", "1000");
     let no_core = libc::rlimit {
         rlim_cur: 0,
@@ -102,7 +99,6 @@ fn serve<R: IndexedReply>(
     };
     unsafe { libc::setrlimit(libc::RLIMIT_CORE, &no_core) };
     super::on_planner_stack(|| {
-        // The child's Rayon work runs on this thread and its fixed stack.
         rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .use_current_thread()
@@ -227,8 +223,6 @@ impl Worker {
         if !self.kernel_stopped() {
             return false;
         }
-        // A foregrounded process group may resume the coordinator before
-        // SIGCONT reaches its workers.
         thread::sleep(Duration::from_millis(25));
         self.kernel_stopped()
     }
@@ -249,7 +243,6 @@ impl Worker {
         if let Some(pid) = self.pid {
             unsafe { libc::kill(pid, libc::SIGKILL) };
         }
-        // Wake the bridge independently of child exit and of any partial reply.
         let _ = self.socket.shutdown(Shutdown::Both);
         self.dispatch.take();
     }
@@ -291,7 +284,6 @@ impl<R: IndexedReply> ProcessPool<R> {
         mut run: impl FnMut(usize, &UnixStream) -> Result<R> + Send,
     ) -> Result<Self> {
         ensure!(single_threaded(), "cannot verify a single-threaded loader");
-        // Retain wait statuses even when the launcher ignored SIGCHLD.
         if unsafe { libc::signal(libc::SIGCHLD, libc::SIG_DFL) } == libc::SIG_ERR {
             return Err(io::Error::last_os_error()).wrap_err("enable worker reaping");
         }
@@ -304,13 +296,10 @@ impl<R: IndexedReply> ProcessPool<R> {
         let parent = unsafe { libc::getpid() };
         for _ in 0..count {
             let (local, child) = UnixStream::pair().wrap_err("open worker sockets")?;
-            // The scoped planning worker owns the still single-threaded process.
             let pid = unsafe { libc::fork() };
             if pid == 0 {
                 drop(local);
                 pool.workers.clear();
-                // Diagnostics from another process must not interleave with
-                // the planner. Required job errors are reported over the socket.
                 if let Ok(sink) = fs::OpenOptions::new().write(true).open("/dev/null") {
                     use std::os::fd::AsRawFd;
                     unsafe { libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO) };
@@ -329,7 +318,6 @@ impl<R: IndexedReply> ProcessPool<R> {
             drop(child);
             pool.workers.push(Worker::new(pid, local));
         }
-        // In particular, no bridge thread exists during any fork.
         for (slot, worker) in pool.workers.iter_mut().enumerate() {
             worker
                 .bridge(label, slot, complete.clone())
@@ -338,8 +326,6 @@ impl<R: IndexedReply> ProcessPool<R> {
         Ok(pool)
     }
 
-    /// Dispatch one terminal reply per job. Retire and reap a failed writer
-    /// before letting the caller discard its staging directory.
     pub(super) fn run_jobs(
         mut self,
         mut jobs: impl Iterator<Item = usize>,
@@ -396,7 +382,6 @@ impl<R: IndexedReply> ProcessPool<R> {
                 }
             };
             let worker = &mut self.workers[event.slot];
-            // A stopped worker may have had a terminal frame in flight.
             if worker.job.is_none() && worker.dispatch.is_none() {
                 continue;
             }
@@ -434,8 +419,6 @@ impl<R> ProcessPool<R> {
         }
     }
 
-    // Jobs may be compute-bound for minutes. Check kernel stop state when
-    // the event stream is quiet without imposing a computation deadline.
     pub(super) fn wait(&self, relevant: impl Fn(usize) -> bool) -> Result<PoolEvent<R>> {
         match self.complete.recv_timeout(Duration::from_secs(2)) {
             Ok(event) => Ok(PoolEvent::Reply(event)),
@@ -479,8 +462,6 @@ pub(super) fn single_threaded() -> bool {
 }
 
 pub(super) fn wait_for_coordinator_threads() -> bool {
-    // Joined threads can briefly remain visible in /proc/self/task while
-    // the kernel removes them. Never fork until they have disappeared.
     let start = Instant::now();
     loop {
         if single_threaded() {
@@ -507,7 +488,6 @@ pub(super) fn private_memory_mib() -> Result<u64> {
 }
 
 pub(super) fn memory_headroom_mib() -> Result<u64> {
-    // Fixed admission budget for small integration fixtures.
     #[cfg(debug_assertions)]
     if let Ok(mib) = std::env::var("VLEAN_PLAN_TEST_HEADROOM_MIB") {
         return Ok(mib.parse()?);
@@ -520,7 +500,6 @@ pub(super) fn memory_headroom_mib() -> Result<u64> {
         .ok_or_else(|| eyre!("missing host MemAvailable"))?
         .parse::<u64>()?;
     let mut available_mib = available / 1024;
-    // A systemd scope can impose a smaller limit than the host's memory.
     if let Ok(cgroups) = fs::read_to_string("/proc/self/cgroup") {
         if let Some(group) = cgroups.lines().find_map(|line| line.strip_prefix("0::/")) {
             let group = Path::new("/sys/fs/cgroup").join(group);
@@ -536,8 +515,6 @@ pub(super) fn memory_headroom_mib() -> Result<u64> {
                         .ok()
                 };
                 if let (Some(max), Some(current)) = (read("memory.max"), read("memory.current")) {
-                    // The cgroup includes cached file pages it can reclaim as
-                    // workers fault in anonymous pages.
                     let inactive_file = fs::read_to_string(ancestor.join("memory.stat"))
                         .ok()
                         .and_then(|stats| {

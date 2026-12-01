@@ -18,8 +18,6 @@ fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = vlean_circuit::KernelCircuit::new();
     let (pk, vk) = circuit.keygen(&engine);
-    // Each case produces a distinct proof. NestedVector is the container of
-    // RankedRose. Reversing that order must fail even on a reused Source.
     let container = index(&src, "NestedVector");
     let user = index(&src, "RankedRose");
     for names in [
@@ -65,7 +63,6 @@ fn partial_public_block_is_rejected_at_the_plan_boundary() -> Result<()> {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/NestedAdmission.ndjson");
     let src = Source::new(&fixture)?;
     let mut records = Coverage::default();
-    // Selection uses the full inventory, even when replaying only List.
     for (index, decl) in src.decls.iter().enumerate() {
         let names: Vec<_> = members(decl)
             .iter()

@@ -78,8 +78,6 @@ impl Candidates {
     }
 
     pub(crate) fn writes_enabled(&self) -> bool {
-        // Each fork inherits these sockets. Leave the first failure queued
-        // until all writers have stopped so every process sees the latch.
         let mut fd = libc::pollfd {
             fd: self.report.as_raw_fd(),
             events: libc::POLLIN,
@@ -180,7 +178,6 @@ impl Candidates {
     }
 
     pub(crate) fn discard_unpublished(&self, run: &Path) -> Result<()> {
-        // The plan rename can succeed before the manifest publication fails.
         let keep = match super::load(run) {
             Ok(plan) => retained_paths(&plan, run)?.0,
             Err(error)

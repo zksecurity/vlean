@@ -1,4 +1,3 @@
-//! Locked, content-bound planning and publication from a Lean export.
 use crate::{
     pipeline, publication, tree::Arena, Budget, Entry, Manifest, Plan, Token, WorkerLimit,
 };
@@ -144,7 +143,6 @@ pub unsafe fn prepare_worker(
                 failed: recovery.failed,
                 ..Default::default()
             };
-            // The workflow supervisor holds the run lock through the scoped worker.
             let (_, timings) = unsafe {
                 crate::select::plan_selected_locked(
                     input,
@@ -203,8 +201,6 @@ pub struct Request<'a> {
     pub output: Option<&'a Path>,
     pub partial: bool,
 }
-// A publication may live alongside the work files, but cannot itself be an
-// intermediate that is replaced before the requested proof succeeds.
 fn check_output(work: &Path, out: &Path) -> Result<()> {
     let directory = out
         .parent()
@@ -251,7 +247,6 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
     }
     Ok(())
 }
-/// Return the completed plan and whether the requested operation succeeded.
 pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     let Request {
         input,
@@ -275,7 +270,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         file: wire::open_input(input)?,
         hash: Sha256::new(),
     };
-    // Release the parsed tables before the memory-limited recording and planning workers run.
     Export::read(BufReader::new(&mut source))
         .wrap_err_with(|| format!("read {}", input.display()))?;
     let export_hash = format!("{:x}", source.hash.finalize());
@@ -324,7 +318,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             fs::rename(&after, work.join("previous-after.vlist"))?;
             eprintln!("Replaced pinned plan {after:?}; previous layout is in previous-after.vlist");
         }
-        // Invalidating both stamps before installing the new binding survives interruption.
         for stage in ["record", "plan"] {
             let stamp = work.join(format!("{stage}.sha256"));
             if stamp.try_exists()? {
@@ -340,7 +333,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     {
         base.save(&work.join("initial.vlist"))?;
     }
-    // Every worker sees the same export, even if the caller replaces the original file mid-run.
     let snapshot = work.join("export.ndjson");
     if checksum(&snapshot).ok().as_ref() != Some(&binding.export) {
         pipeline::publish(&snapshot, |w| {
@@ -402,7 +394,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             base.after,
             Hex::from(h::from_u32s(p.manifest.before_root))
         );
-        // The durable plan is authoritative if a run stopped before writing the manifest.
         let mut manifest_hash = Sha256::new();
         serde_json::to_writer(&mut manifest_hash, &p.manifest)?;
         let manifest_path = work.join("manifest.json");
@@ -441,8 +432,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                 }
                 let indices = &p.batches[i].indices;
                 if indices.len() == 1 {
-                    // A fresh retry of the isolated witness must fail in K too. Signals,
-                    // cgroup failures and I/O never qualify as declaration failures.
                     match scopes.launch(
                         "kernel",
                         i,
@@ -470,7 +459,6 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                 save_state(&recovery)?;
                 continue;
             }
-            // Publish last: an error must preserve an existing -o file.
             if !pinned {
                 if let Some(list) = list {
                     list.save(&after)?;

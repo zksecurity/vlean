@@ -87,8 +87,6 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
     plan(&base, 1, &["--strict", "--first", "2", "--rows", "65"])?;
     let base = base.join("manifest.json");
     let base = base.to_str().unwrap();
-    // Send idProof to a worker even though it exceeds the recording budget.
-    // The coordinator must retry the worker's ordinary error on the cut path.
     let optimistic = tmp.0.join("optimistic.ndjson");
     fs::write(
         &optimistic,
@@ -182,8 +180,6 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
             assert_eq!(parallel, &certificates[0], "{name}");
         }
         for (parallel, workers) in outputs[1..].iter().zip([2, 4]) {
-            // Use a per-file comparison to identify the first change without
-            // printing the raw certificate bytes in a failed assertion.
             for ((actual, expected), file) in parallel.iter().zip(serial).zip([
                 "plan.json",
                 "manifest.json",
@@ -444,8 +440,6 @@ fn stopped_or_killed_singleton_worker_retries_serially() -> Result<()> {
 fn deep_fixture(input: &Path, coverage: &Path, depth: usize) -> Result<()> {
     fs::copy(fixture(), input)?;
     let mut export = BufWriter::new(fs::OpenOptions::new().append(true).open(input)?);
-    // Append deep : baseP := idProof baseP (... baseProof) using the
-    // existing PhaseA name and expression IDs.
     writeln!(export, r#"{{"in":16,"str":{{"pre":0,"str":"deep"}}}}"#)?;
     writeln!(export, r#"{{"const":{{"name":10,"us":[]}},"ie":23}}"#)?;
     writeln!(export, r#"{{"app":{{"arg":1,"fn":23}},"ie":24}}"#)?;
@@ -503,7 +497,6 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
                 );
                 if workers == 16 {
                     let queue = &timing["singleton_queue"];
-                    // Every candidate fits in the initial pool, including deep.
                     let dispatched = candidates as u64;
                     assert_eq!(queue["dispatched"].as_u64(), Some(dispatched), "{timing}");
                     assert_eq!(
@@ -1079,10 +1072,6 @@ fn cuts_match_serial_planner() -> Result<()> {
                 "{label}, {count}"
             );
             if count > 1 {
-                // NatArithmetic can exceed a small cgroup when all eligible
-                // speculative cuts run together. Keep its real memory limit
-                // and require parallel recording. PhaseA exercises worker
-                // cuts even when NatArithmetic has to run its cuts inline.
                 let queue = if label == "nat" {
                     "singleton_queue"
                 } else {

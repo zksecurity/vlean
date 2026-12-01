@@ -28,9 +28,6 @@ pub(super) fn cut_mib(work: Work, limit: u64, budget: Budget) -> u64 {
     } else {
         work.rows.min(limit)
     };
-    // The archived 6.66M-row recording used 16.53 GiB including its
-    // loader. Reserve about 2.85 KiB per live row plus stack and probe
-    // scratch. Prover estimates include more than the trace builder needs.
     256 + rows.div_ceil(360)
         + budget
             .memory_mib
@@ -163,7 +160,6 @@ pub(super) fn checked_pieces(
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CutTiming {
-    /// Index in the export.
     pub unit: usize,
     pub elapsed: Duration,
     pub worker: bool,

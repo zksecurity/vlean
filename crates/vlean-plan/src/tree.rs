@@ -1,4 +1,3 @@
-//! Publication format and the accumulator tree used while placing batches.
 use eyre::{ensure, OptionExt, Result};
 use p3_field::PrimeField32;
 use serde::{Deserialize, Serialize};
@@ -68,7 +67,6 @@ pub struct Manifest {
     pub before: Vec<Token>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<Vec<AfterItem>>,
-    /// The base present in the after tree when a prior transition was composed at publication.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_base: Option<Vec<Token>>,
     pub subtrees: Vec<Subtree>,
@@ -260,7 +258,6 @@ impl Arena {
     pub fn read(&mut self, m: &Manifest) -> Result<usize> {
         Ok(self.layout(m)?.0)
     }
-    // Node indices for the publication root and the base retained under it.
     fn layout(&mut self, m: &Manifest) -> Result<(usize, usize)> {
         if m.after.is_some() {
             Arena::default().before(m)?;
@@ -298,7 +295,6 @@ impl Arena {
     }
 }
 impl Manifest {
-    /// Open a specified occurrence, including when other leaves carry the same core.
     pub fn batch_opening(&self, batch: usize, index: usize) -> Result<Vec<Step>> {
         let xs = self.batches.get(batch).ok_or_eyre("missing batch")?;
         ensure!(index < xs.len(), "entry position");
@@ -333,7 +329,6 @@ impl Manifest {
         };
         a.path(descend(&a, b, index, xs.len()), r)
     }
-    /// Open the index-th base entry in left-to-right leaf order under the after root.
     pub fn base_opening(&self, index: usize) -> Result<Vec<Step>> {
         Ok(self.base_entry_opening(index)?.1)
     }
@@ -344,7 +339,6 @@ impl Manifest {
         );
         self.positional_opening(index, true)
     }
-    /// Open a leaf by left-to-right position in the complete after tree.
     pub fn leaf_opening(&self, index: usize) -> Result<(Entry, Vec<Step>)> {
         self.positional_opening(index, false)
     }
@@ -366,7 +360,6 @@ impl Manifest {
         }
         eyre::bail!("entry position")
     }
-    /// Open any occurrence of the core. Use a positional opening to distinguish duplicates.
     pub fn opening(&self, core: Words) -> Result<Vec<Step>> {
         let mut a = Arena::default();
         let r = a.read(self)?;

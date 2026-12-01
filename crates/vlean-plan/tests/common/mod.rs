@@ -33,8 +33,6 @@ fn finish_planner(mut child: Child, deadline: Duration) -> Result<Output> {
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => {
-                    // Descendants must not keep capture pipes open if the
-                    // planner has exited unexpectedly.
                     unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
                     break Ok(status);
                 }

@@ -1,4 +1,3 @@
-//! Native verification of one kernel-level theorem against a locally pinned join proof.
 mod publication;
 pub use publication::Publication;
 mod export;
@@ -14,7 +13,6 @@ use vlean_join::{prehashed::Assumption, Before, JoinKey};
 use vlean_spike::SC;
 
 pub type Words = [u32; 8];
-/// Hierarchical name components from anonymous outwards. Numeric components use decimal strings.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Component {
@@ -42,14 +40,12 @@ pub enum AcceptedNode {
     },
     Branch,
 }
-/// The consumer selects the publication root, theorem and trust policy. Names resolve in the consumer’s own export.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UserPolicy {
     pub root: Words,
     pub theorem: Name,
     pub allowed_axioms: Vec<Name>,
-    /// Complete postorder assumption tree. Leave empty to select E or provide a closed prior proof.
     pub before: Vec<AcceptedNode>,
 }
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -58,7 +54,6 @@ pub struct Step {
     pub sibling: Words,
     pub current_on_right: bool,
 }
-/// Untrusted opening. The redundant claims give specific errors before folding.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Opening {
@@ -125,7 +120,6 @@ pub struct InterpretedTriple {
     pub info: Words,
     pub axiom_set: Words,
 }
-/// A successful theorem check records all the premises on which it rests.
 #[derive(Serialize)]
 pub struct Verification<'a> {
     pub root: Words,
@@ -133,9 +127,7 @@ pub struct Verification<'a> {
     pub conditional: bool,
     pub before_basis: &'static str,
     pub prior_proof_sha256: Option<String>,
-    /// Position among the assumed triples when the very theorem being opened is a premise.
     pub theorem_assumption_index: Option<usize>,
-    /// Explicit axiom premises whose asserted bound even omits their own address.
     pub assumed_axioms_missing_self: Vec<&'a Name>,
     pub theorem: &'a Name,
     pub assumptions: &'a [AcceptedNode],
@@ -223,7 +215,6 @@ impl Verifier {
         result.require_unconditional()?;
         Ok(result)
     }
-    /// Opt in to results resting on the consumer's interpreted assumption tree.
     pub fn verify_allow_assumptions<'a>(
         &self,
         export: &Export,

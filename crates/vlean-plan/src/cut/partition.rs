@@ -1,5 +1,3 @@
-//! Place expensive judgment providers in dependency order. Small providers and
-//! structural operations are copied into the pieces that need them.
 use super::*;
 
 struct Group {
@@ -8,9 +6,6 @@ struct Group {
     exports: BTreeSet<usize>,
 }
 
-/// DFS postorder keeps adjacent subderivations together. A capped sum of child
-/// weights identifies cheap cones worth duplicating. Overcounting shared rows
-/// here can introduce an extra boundary but cannot change a checked premise.
 fn order(d: &Derivation<'_>) -> (Vec<usize>, Vec<bool>) {
     let n = d.graph.len();
     let mut stack = vec![(d.admitted, false)];
@@ -116,8 +111,6 @@ fn pack(
     Ok(groups)
 }
 
-/// Select boundaries once from exact successful lookups. Measure and deliver
-/// witnesses serially. A failed cost preflight reports the bin to subdivide.
 pub fn partition(
     source: &Certificate,
     budget: Budget,
@@ -178,9 +171,6 @@ pub fn partition(
             checked.imports.len(),
             exports.len()
         );
-        // A preferred target can expose a cheaper complete plan even if one
-        // indivisible group misses that target. Every leaf still has to meet
-        // the original hard budget before it is accepted.
         if Budget::padded_mib(cost.padded_cells) > target_mib && g.roots.len() > 1 {
             drop(certificate);
             drop(checked);

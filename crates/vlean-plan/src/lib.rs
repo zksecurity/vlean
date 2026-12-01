@@ -1,4 +1,3 @@
-//! Untrusted planning, from admission-unit measurements to checked proof boundaries.
 pub mod cut;
 pub mod pieces;
 pub mod pipeline;
@@ -342,7 +341,6 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // Independent recursive oracle storing the complete expanded tree at each step.
     #[derive(Clone)]
     enum Tree {
         Tip(h::Digest),

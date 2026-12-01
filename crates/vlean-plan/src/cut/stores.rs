@@ -1,4 +1,3 @@
-//! Downward store closure of one piece, starting at local rules and boundary operands.
 use std::collections::{HashMap, HashSet};
 use vlean_cert::{
     schema::{catalog, FieldType},

@@ -99,8 +99,6 @@ pub(super) fn record(
             budget.recording_limit(),
         ))
     });
-    // Still admit against memory for a single job. It can use an isolated
-    // worker even when only one slot fits.
     let (count, reason) = limit.bounded_count(
         jobs.len().max(2),
         export_private_mib.map(|export| reserve.saturating_add(export)),

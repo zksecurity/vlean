@@ -1,4 +1,3 @@
-//! The strict publication claim authenticates an entire declaration-only tree from E.
 use super::*;
 use std::collections::{HashMap, HashSet};
 
@@ -78,7 +77,6 @@ fn fold(
 }
 
 impl Publication {
-    /// Recompute all typed leaves. The caller also authenticates E -> expected under the pinned keys.
     pub fn check_layout(&self, export: &Export, expected: Words) -> Result<()> {
         ensure!(
             self.before_root == h::to_u32s(&h::empty()),

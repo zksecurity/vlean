@@ -1,6 +1,3 @@
-//! Refine a logical declaration insertion B -> A to a sequence of piece links
-//! followed by a Rearrange with the same endpoints. Other logical insertions
-//! therefore keep their original declaration paths.
 use super::*;
 use crate::cut::{Cost, Piece};
 use std::collections::BTreeMap;
@@ -61,7 +58,6 @@ pub struct Prune {
     pub padded_item_and_path_cells: usize,
 }
 
-/// Resolve a logical right-spine append against B's expanded tree.
 fn retained(a: &Arena, root: usize, path: &[Step], append: bool) -> Result<Vec<usize>> {
     let mut i = root;
     let mut keep = vec![];
@@ -84,8 +80,6 @@ fn retained(a: &Arena, root: usize, path: &[Step], append: bool) -> Result<Vec<u
 
 impl Prune {
     fn new(items: Vec<Item>) -> Self {
-        // Stock Join main widths (ItemRow and PathRow). Neither table pads
-        // a singleton to height two. proving_ctx checks the complete trace.
         let path_rows = items
             .iter()
             .map(|item| match item {
@@ -109,9 +103,6 @@ fn node_words(l: Words, r: Words) -> Result<Words> {
     Ok(h::to_u32s(&h::node(&tree::digest(l)?, &tree::digest(r)?)))
 }
 
-/// Extract the declaration and rebuild the logical append bottom-up. In a
-/// staged job the left child keeps the original base, so a later stage can
-/// still authenticate every remaining left sibling.
 fn pruning_jobs(
     base: Words,
     mixed: Words,
@@ -280,8 +271,6 @@ pub(super) fn refine_checked(
                     .zip(&c.exports)
                     .map(|(o, c)| match o {
                         CheckedOpening::Declaration { .. } => p.manifest.batches[index][0].clone(),
-                        // Used only by the transient tree builder. Typed records and the certified
-                        // preimages below are the durable representation of judgment occurrences.
                         CheckedOpening::Judgment { .. } => Entry {
                             name: String::new(),
                             address: c.address,
@@ -408,7 +397,6 @@ fn fold(mut value: h::Digest, path: &[Step]) -> Result<h::Digest> {
 }
 
 impl Batch {
-    /// Authenticate the stored paths even when a resumed Link needs no new proof.
     pub fn check_paths(&self) -> Result<()> {
         let before = tree::digest(self.before)?;
         for i in &self.imports {

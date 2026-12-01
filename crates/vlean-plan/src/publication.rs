@@ -1,4 +1,3 @@
-//! Apply a join to publications, carrying the expanded entry tree to the result.
 use crate::{
     pipeline::{levels, proof, publish},
     tree::{AfterItem, Arena},
@@ -38,7 +37,6 @@ fn load(dir: &Path, vk: &vlean_join::Vk, arena: &mut Arena) -> Result<Input> {
     })
 }
 
-// A selector is a root-down string of L and R. The empty string selects the root.
 fn locate(a: &Arena, mut i: usize, path: &str) -> Result<usize> {
     for ch in path.bytes() {
         let kids = a.nodes[i].children.ok_or_eyre("path crosses a leaf")?;
@@ -98,7 +96,6 @@ fn manifest(
     }
 }
 
-// A library built on the whole edited base can retain its original batch positions.
 fn mixed_extension(
     a: &Arena,
     left: &Input,
@@ -223,7 +220,6 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
                         let i = locate(&a, left.root, path)?;
                         opened.push(a.nodes[i].digest);
                         paths.push(levels(&a.path(i, left.root)?)?);
-                        // Duplicate occurrences need independent parent pointers.
                         let copy = a.decode(&a.tokens(i), &[])?;
                         stack.push(copy);
                     }
@@ -292,7 +288,6 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
     Ok(fs::rename(staged, out)?)
 }
 
-/// Serialize a finished run, retaining its nonempty before tree by reference.
 pub fn write_publication(
     manifest: &Manifest,
     proof: &[u8],
@@ -307,7 +302,6 @@ pub fn write_publication(
     doc.save(out)
 }
 
-/// Encode planned leaves with their public preimages before proof generation.
 pub fn after_list(
     manifest: &Manifest,
     export: &vlean_verify::Export,
@@ -409,7 +403,6 @@ fn layout_records(
     Ok(records)
 }
 
-/// Compose adjacent wire publications and protect the layouts retained by the result.
 pub fn aggregate(
     first: &Path,
     second: &Path,
@@ -429,8 +422,6 @@ pub fn aggregate(
         );
         Ok(doc)
     };
-    // Refuse a busy directory immediately. A fresh run resolves all protected
-    // inputs before creating its work directory or lock file.
     let lock = if work.join("run.lock").try_exists()? {
         Some(crate::pipeline::lock_run(work)?)
     } else {

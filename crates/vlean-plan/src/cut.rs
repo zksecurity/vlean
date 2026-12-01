@@ -1,4 +1,3 @@
-//! Post-hoc partitioning of a checked ordinary admission. All returned pieces are replayed.
 mod glue;
 mod partition;
 pub use partition::partition;
@@ -21,21 +20,17 @@ use vlean_refcheck::{
 pub struct Cost {
     pub rows: u64,
     pub padded_cells: u64,
-    /// Allocation in tables with padded height at most 16 (includes live rows).
     #[serde(default)]
     pub small_table_cells: u64,
-    /// Cells on inactive rows of small standalone specs and selector groups.
     #[serde(default)]
     pub small_padding_cells: u64,
     pub openings: u64,
     pub open_hashes: u64,
     #[serde(default)]
     pub open_nodes: u64,
-    /// Closed leaf digest lookups from distinct open-expression rows.
     #[serde(default)]
     pub closed_bridges: u64,
     pub closed_hashes: u64,
-    /// Declaration axiom accounting, including ordinary store attributes.
     pub axiom_tables: u64,
     pub poseidon: u64,
 }
@@ -73,8 +68,6 @@ impl KernelCosts {
             if t.matrix.values.len() / t.matrix.width <= 16 {
                 cost.small_table_cells += cells;
                 if !matches!(name, "range16" | "range12" | "poseidon2") {
-                    // Every standalone Spec puts valid in column 0. Groups
-                    // put each member's valid in the leading selector columns.
                     let selectors = self.circuit.group_members(i).map_or(1, |m| m.len());
                     let padding = t
                         .matrix
@@ -120,7 +113,6 @@ pub struct Piece {
     pub checked: CheckedBatch,
     pub cost: Cost,
 }
-/// Cross-piece declaration binding is stronger than per-piece replay.
 pub fn check_import_agreement<'a>(certs: impl IntoIterator<Item = &'a Certificate>) -> Result<()> {
     let mut prior = HashMap::new();
     for c in certs {
@@ -136,7 +128,6 @@ pub fn check_import_agreement<'a>(certs: impl IntoIterator<Item = &'a Certificat
     Ok(())
 }
 
-/// A mergeable cardinality sketch used only to choose candidates for exact measurement.
 #[derive(Copy, Clone, Default)]
 struct Sketch([u8; 32]);
 
@@ -181,8 +172,6 @@ impl Derivation<'_> {
         }
         region
     }
-    /// Count rows that must disappear with a provider because they have a
-    /// single surviving consumer. Shared subgraphs are charged conservatively.
     fn exclusive_sizes(&self, region: &BTreeSet<usize>) -> Vec<usize> {
         let n = self.graph.len();
         let mut parent = vec![None; n];
@@ -220,9 +209,6 @@ impl Derivation<'_> {
         }
         sizes
     }
-    /// Approximate inclusive cone cardinalities with a unionable 32-register
-    /// HyperLogLog sketch. Only the shortlist uses these estimates. Each
-    /// selected cone is still materialized, replayed and charged at actual cost.
     fn cone_sizes(&self) -> Vec<usize> {
         let mut stack = vec![(self.admitted, false)];
         let mut seen = vec![false; self.graph.len()];
@@ -389,8 +375,6 @@ fn split_measured(
                 break;
             }
         }
-        // Sample across the surviving topological order, then consider all other candidates
-        // if the sample yields no feasible producer. Exact padded cells charge duplicate work.
         let candidates: Vec<_> = remaining
             .iter()
             .copied()
@@ -401,10 +385,6 @@ fn split_measured(
         let mut smallest: Option<(usize, BTreeSet<usize>)> = None;
         let mut shortlist = Vec::new();
         let mut runners_up = Vec::new();
-        // Large trees may have thousands of tiny equality providers between
-        // successive substantial cuts. Compare the highest-ranked candidate
-        // at each scale first. Adjacent providers often have nearly equal
-        // cones and each exact measurement can rebuild the whole consumer.
         if candidates.len() > 4096 && source.rules.len() as u64 > budget.rows {
             let exclusive = d.exclusive_sizes(&remaining);
             let inclusive = d.cone_sizes();
@@ -592,8 +572,6 @@ mod corpus {
             vlean_cert::Format::Bincode,
             1 << 24,
         )?;
-        // The recorded derivation of `ByteArray.extract_append`, large enough for the budgets
-        // below and for the partition test.
         assert_eq!(c.rules.len(), 3186, "saved derivation of the fixture");
         let expected = vlean_refcheck::check(&c)?.exports;
         let graph = dependencies::replay(&c)?;
@@ -607,7 +585,6 @@ mod corpus {
         let rows = d.region(admitted);
         let costs = KernelCosts::new();
         let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
-        // `LvlLeq` is consumed only inside inductive admissions, which exclude boundaries.
         for kind in [Check, Infer, Red, DefEq] {
             let id = *rows
                 .iter()

@@ -1,4 +1,3 @@
-//! Consumer-side interpretation of a named declaration, including its proof dependencies.
 use super::*;
 
 #[derive(Clone, Debug)]
@@ -56,11 +55,9 @@ impl std::str::FromStr for ExportName {
 }
 
 impl ExportName {
-    /// Name as supplied by the caller, for diagnostics.
     pub fn input(&self) -> &str {
         &self.input
     }
-    /// Lean name literal for the bundled exporter's command line.
     pub fn spelling(&self) -> &str {
         &self.spelling
     }
@@ -75,8 +72,6 @@ pub struct DeclarationHash {
     pub core: Option<Hex>,
 }
 
-// Only absent proof data can produce a partial result. Malformed terms, cycles,
-// unsafe declarations and address/interface failures remain errors.
 #[derive(Debug)]
 pub(super) struct Missing(pub &'static str);
 impl std::fmt::Display for Missing {
@@ -392,7 +387,6 @@ mod tests {
             .unwrap()
             .chain()
             .any(|error| error.to_string().contains("cyclic")));
-        // Intake requires every child expression to precede its parent.
         let e = Export::read(cyclic(r#"{"ie":1,"app":{"fn":1,"arg":0}}"#).as_bytes());
         assert_eq!(e.err().unwrap().to_string(), "line 3: expression order");
         Ok(())
@@ -492,7 +486,6 @@ mod tests {
         let fixture = include_str!("../../../../tests/lean/PhaseA.ndjson");
         let data = fixture
             .replace(r#","value":19"#, "")
-            // Intake accepts this proof; its universe is bound only by the declaration.
             .replace(r#""type":9,"value":18"#, r#""type":9,"value":2"#)
             + r#"{"in":16,"str":{"pre":0,"str":"test"}}
 {"ie":23,"const":{"name":10,"us":[]}}

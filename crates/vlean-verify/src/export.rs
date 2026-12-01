@@ -1,5 +1,3 @@
-//! Consumer-side interpretation of kernel exports. Statement addresses are independent
-//! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
 use crate::wire::{interface, Declaration, Hex, Preimage};
 use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
@@ -13,7 +11,6 @@ use std::{
 use vlean_hash::inductive::{bind_block, interface_root, Member};
 use vlean_hash::{self as h, Digest};
 
-// Keep the large term DAG in export form. Parse only nodes reached by a statement.
 type Table = HashMap<u64, Box<str>>;
 fn num(v: &Value) -> Result<u64> {
     v.as_u64().ok_or_eyre("expected unsigned integer")
@@ -67,9 +64,6 @@ impl Export {
                     );
                     header = true;
                 }
-                // A statement-only export can omit the existential theorem witness. Intake
-                // checks the record with its type in that position; the resolver keeps the
-                // witness absent, so the theorem's axioms stay unknown.
                 let parsed: vlean_export::Line = if key == "thm" && row[key].get("value").is_none()
                 {
                     let mut checked = row.clone();
@@ -157,8 +151,6 @@ impl Export {
             })()
             .map_err(|e| {
                 if let Some(json) = e.downcast_ref::<serde_json::Error>() {
-                    // Nested export objects are decoded from their own text, so a cause
-                    // can carry an inner position; the column is the one in this line.
                     let detail = json.to_string();
                     let cause = detail
                         .split_once(" at line ")
@@ -244,8 +236,6 @@ impl<'a> Resolver<'a> {
         if let Some(&addr) = self.addresses.get(&name) {
             return Ok(addr);
         }
-        // While discovering dependencies the term digest is provisional. Recompute it
-        // after the dependencies have their final addresses, before caching the result.
         if let Some(deps) = &mut self.pending {
             deps.push(name);
             return Ok(h::name_anon());
@@ -472,8 +462,6 @@ impl<'a, 'e> Terms<'a, 'e> {
         }
         if let Some(deps) = &mut self.dependencies {
             deps.insert(name);
-            // Dependency collection discards the term digest. Continue checking siblings
-            // when this constant's address is unavailable.
             match self.resolver.address(name) {
                 Err(e) if e.is::<Missing>() => {
                     self.incomplete = true;
@@ -690,8 +678,6 @@ impl Resolver<'_> {
             return Ok(true);
         }
         if let Some(coordinates) = coordinates {
-            // The member address commits to the relative interface. Check it
-            // independently when the ordinary info claims an unknown name.
             for (&candidate, &decl) in &self.export.by_name {
                 let Decl::Member(_, role, i, j) = decl else {
                     continue;
@@ -844,7 +830,6 @@ fn as_info(decl: &Declaration) -> Result<h::AddrInfo> {
     })
 }
 
-/// Resolves display hints against both digests, sharing dependency hashes across a publication.
 pub struct DeclarationIndex<'a>(Resolver<'a>);
 impl<'a> DeclarationIndex<'a> {
     pub fn new(export: &'a Export) -> Self {

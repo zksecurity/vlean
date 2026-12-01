@@ -1,4 +1,3 @@
-//! The scalar and record encodings shared by all three file kinds.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::{fmt, str::FromStr};
@@ -102,7 +101,6 @@ pub(crate) fn interface([a, i]: &Declaration) -> Result<(Hex, Hex)> {
     Ok((a.hash()?, i.hash()?))
 }
 
-/// Recover the name committed by a validated declaration preimage.
 pub(super) fn declaration_name([address, info]: &Declaration) -> h::Digest {
     match address.0 {
         h::tag::ADDR_MEMBER => info.2[0].digest(),

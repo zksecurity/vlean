@@ -1,8 +1,3 @@
-//! The verifier-side export reader and the importer agree on the address and info of every
-//! declaration the reader hashes, block members in particular.
-//!
-//! The test reads the inductive fixtures of `tests/lean`, or the comma-separated exports named by
-//! `VLEAN_READER_EXPORTS` instead.
 use std::{fs::File, io::BufReader};
 use vlean_verify::{DeclarationIndex, Export};
 

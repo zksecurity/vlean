@@ -1,6 +1,3 @@
-//! Single-store replay oracle. The only inputs are serialized piece contents.
-//! Identify nodes only where a shared declaration interface or a judgment
-//! junction forces equality. Unrelated binder witnesses keep separate ids.
 use eyre::{ensure, OptionExt, Result};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use vlean_cert::{

@@ -1,8 +1,3 @@
-//! Padded K trace sizes for many recorded certificates with one key.
-//!
-//! `census_cost LIST` reads certificate paths, one per line, and prints one JSON
-//! line per certificate. `padded_cells` is computed exactly as
-//! `vlean_plan::cut::KernelCosts::measure` does. No proof is produced.
 use eyre::{ensure, Result};
 use openvm_stark_backend::{prover::stacked_pcs::StackedLayout, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;

@@ -4,7 +4,6 @@ use std::io::Cursor;
 
 const SOURCE: &str = include_str!("../../../tests/lean/MetadataPositions.ndjson");
 
-// Decorate one occurrence, leaving other uses of a shared export expression alone.
 fn decorate(name: &str, path: &str, domain: bool) -> String {
     let mut rows = Vec::new();
     let mut names = std::collections::HashMap::new();

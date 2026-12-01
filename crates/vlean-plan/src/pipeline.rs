@@ -1,4 +1,3 @@
-//! Bounded proof workers. Only a job that passes native validation reaches its artifact path.
 use crate::{
     select::{core, Source},
     tree::{digest, Arena},
@@ -487,9 +486,6 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let plan = load(run)?;
     let p = &plan;
     if stage == "piece-certificates" {
-        // The importer metadata and the plan are identical across spooled
-        // pieces. Validate every occurrence sequence and statement in one
-        // bounded process, dropping each witness before reading the next.
         let mut src = Source::new(input)?;
         src.use_initial(&p.manifest)?;
         for (&j, piece) in &p.pieces {
@@ -534,15 +530,12 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     let cert =
                         checked_certificate(&plan, i, &certificate_path).inspect_err(|_| {
                             if ordinary {
-                                // Removing a rejected file requests a separate recording scope.
                                 let _ = fs::remove_file(&certificate_path);
                                 let _ = fs::remove_file(certificate_path.with_extension("check"));
                             }
                         })?;
                     let budget = plan.budget;
 
-                    // A large split plan embeds all other piece stores. Once
-                    // this statement is checked, K only needs its own traces.
                     drop(plan);
                     let ts = kernel_traces(&k, &vk, cert, budget, i)?;
                     vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts)
@@ -729,8 +722,6 @@ fn validate_plan(plan: &Plan) -> Result<()> {
     }
     Ok(())
 }
-// A shared worker can publish a prefix before failing. Per-batch scopes
-// can reuse that prefix and record any missing or rejected certificates.
 fn ordinary_certificates(
     count: usize,
     mut job: impl FnMut(&str, usize) -> Result<()>,
@@ -746,8 +737,6 @@ fn ordinary_certificates(
     }
     Ok(())
 }
-// systemd enforces this aggregate limit on every child scope, even across
-// concurrent runs or a launcher restart. Individuals still have their own caps.
 fn worker_slice() -> Result<Option<(String, u64)>> {
     let Some(name) = std::env::var_os("VLEAN_WORKER_SLICE") else {
         return Ok(None);
@@ -770,7 +759,6 @@ fn worker_slice() -> Result<Option<(String, u64)>> {
     Ok(Some((name, bytes >> 20)))
 }
 
-/// First-layer joins with only link children can all start after the link barrier.
 fn ready_first_layer(plan: &Plan, index: usize) -> bool {
     let node = &plan.nodes[index];
     node.layer == 1
@@ -780,7 +768,6 @@ fn ready_first_layer(plan: &Plan, index: usize) -> bool {
             .all(|&child| plan.nodes[child].layer == 0)
 }
 
-/// Drain both scopes before releasing the run lock, including on either error.
 fn paired_jobs(
     items: &[usize],
     pair_threads: Option<usize>,
@@ -823,7 +810,6 @@ fn paired_jobs(
     Ok(())
 }
 
-// Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
 const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
 
 fn request_huge_pages(
@@ -839,7 +825,6 @@ fn request_huge_pages(
         }
 }
 
-/// Only trace construction, proving and native K proof verification can raise this.
 #[derive(Debug)]
 pub struct KernelFailure(pub usize);
 impl std::fmt::Display for KernelFailure {
@@ -859,7 +844,6 @@ impl std::fmt::Display for WorkerStartup {
 }
 impl std::error::Error for WorkerStartup {}
 
-/// Scope mode execs the worker in the parent process's direct child.
 pub fn attach_worker() -> Result<()> {
     let parent: libc::pid_t = std::env::var("VLEAN_WORKER_PARENT")
         .wrap_err("internal worker must be started by vlean")?
@@ -878,7 +862,6 @@ pub fn attach_worker() -> Result<()> {
     Ok(())
 }
 
-// Relay live diagnostics and retain only their tail for a durable unit refusal.
 fn relay_diagnostics(reader: impl std::io::Read, mut output: impl Write) -> Result<String> {
     use std::io::BufRead;
     let mut reader = BufReader::new(reader);
@@ -935,7 +918,6 @@ impl<'a> Scopes<'a> {
     ) -> Result<()> {
         let mut cmd = Command::new("systemd-run");
         if matches!(kind, "plan" | "recover-plan") && scope_oom_policy_available() {
-            // A child killed by the cgroup must leave its supervisor alive to retry.
             cmd.args(["-p", "OOMPolicy=continue"]);
         }
         if request_huge_pages(
@@ -952,7 +934,6 @@ impl<'a> Scopes<'a> {
             );
             cmd.arg(format!("--slice={name}"));
         }
-        // Keep a resumed run out until an interrupted launcher's last worker exits.
         cmd.stdin(std::process::Stdio::from(self.lock.try_clone()?));
         if let Some(threads) = threads {
             cmd.env("RAYON_NUM_THREADS", threads.to_string());
@@ -980,7 +961,6 @@ impl<'a> Scopes<'a> {
                 .wrap_err(WorkerStartup)?;
             let stderr = child.stderr.take().unwrap();
             let log = if kind == "record" {
-                // The caller adds the original export path to the worker's error.
                 relay_diagnostics(stderr, std::io::sink())
             } else {
                 relay_diagnostics(stderr, std::io::stderr())
@@ -1145,7 +1125,6 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
 fn scope_oom_policy_available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
-        // Earlier systemd versions did not apply an OOM policy to scopes.
         Command::new("systemd-run")
             .arg("--version")
             .output()

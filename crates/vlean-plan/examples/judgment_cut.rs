@@ -1,4 +1,3 @@
-//! Focused cost and debugger run for one recorded plain admission.
 use eyre::{ensure, Result};
 use openvm_stark_backend::{codec::Encode, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;

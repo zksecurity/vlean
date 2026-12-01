@@ -33,8 +33,6 @@ impl std::fmt::Display for BudgetLimit {
 impl std::error::Error for BudgetLimit {}
 
 fn declaration_refusal(error: &eyre::Report) -> bool {
-    // Recording already checked this declaration. Only identified unsupported
-    // rules may fail again during emission; an emitter invariant aborts the run.
     error.is::<BudgetLimit>()
         || error.is::<UncoveredDeclaration>()
         || error
@@ -42,8 +40,6 @@ fn declaration_refusal(error: &eyre::Report) -> bool {
             .is_some_and(|e| e.refusal().uncovered())
 }
 
-// Preserve the serial distinction between expected refusals and internal errors
-// across the worker wire. Other failures use the transport's serial retry path.
 #[derive(Deserialize, Serialize)]
 enum WorkerRefusal {
     Budget(String),
@@ -90,7 +86,6 @@ impl Budget {
     pub(crate) fn mib(self, rows: u64, expressions: u64) -> u64 {
         Work::new(rows, expressions).mib()
     }
-    /// Working-set reserve for K, including its padded traces and prover scratch.
     pub(crate) fn padded_mib(cells: u64) -> u64 {
         1700u64.saturating_add(cells.saturating_mul(112).div_ceil(1 << 20))
     }
@@ -127,7 +122,6 @@ impl Budget {
         );
         Ok(())
     }
-    /// Cap the live recorder even when the requested rows exceed the memory fit.
     pub(crate) fn recording_limit(self) -> u64 {
         let mut low = 0;
         let mut high = self.rows.min(1 << 24);
@@ -168,8 +162,6 @@ impl Work {
         )
     }
 
-    // The first proposal reserves the largest singleton in full and assumes that packing
-    // shares a quarter of the remaining singleton work.
     fn proposed(self, reserve: Self) -> Self {
         Self::new(
             self.rows - (self.rows - reserve.rows) / 4,
@@ -178,7 +170,6 @@ impl Work {
     }
 
     fn mib(self) -> u64 {
-        // Calibrated against the mixed Init traces in DESIGN.md section 10.15.
         let cells = 1_000_000u64
             .saturating_add(self.rows.saturating_mul(160))
             .saturating_add(self.expressions.saturating_mul(256));
@@ -210,14 +201,11 @@ pub struct Record {
 pub struct StoreRows {
     pub expressions: u64,
 }
-/// Indexed scan records distinguish hierarchical names with the same display spelling.
-/// Handwritten unindexed measurements apply to a uniquely named admission unit.
 #[derive(Default)]
 pub struct Coverage {
     units: HashMap<String, HashMap<Option<usize>, Record>>,
 }
 impl Coverage {
-    /// Incorporate one scan observation. A capped retry preserves an existing success.
     pub fn insert(&mut self, record: Record) {
         let records = self.units.entry(record.name.clone()).or_default();
         if record.class == "resource-limit"
@@ -283,8 +271,6 @@ fn try_on_planner_stack<T: Send>(run: impl FnOnce() -> T + Send) -> io::Result<T
     })
 }
 
-// Keep coordinator trace workers scoped so another process pool can fork
-// after packing and ordered replay.
 fn on_planner_pool<T: Send>(run: impl FnOnce() -> Result<T> + Send) -> Result<T> {
     rayon::ThreadPoolBuilder::new()
         .stack_size(PLANNER_STACK)
@@ -345,7 +331,6 @@ impl Source {
             prefix_time: Duration::ZERO,
         })
     }
-    // A small rule/store count can still generate a large structural trace.
     fn costs(&mut self, phase: &mut PhaseTimer) -> &crate::cut::KernelCosts {
         self.costs.get_or_insert_with(|| {
             phase.exclude(|| {
@@ -371,8 +356,6 @@ impl Source {
         self.next = index;
         self.prefix_time += start.elapsed();
     }
-    /// K permits a subset of its admissions as exports. A planned unit
-    /// always publishes all its public members, including auxiliary recursors.
     pub fn check_exports(
         &self,
         indices: &[usize],
@@ -423,9 +406,6 @@ impl Source {
     }
 
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
-        // Keep the recorder entry frame identical across planner callers.
-        // Emission is serial: it must not borrow the caller's Rayon pool
-        // while the caller is joining this thread.
         on_planner_stack(|| self.emit_on_stack(indices, max_rows))
     }
 
@@ -441,8 +421,6 @@ impl Source {
             indices.iter().collect::<HashSet<_>>().len() == indices.len(),
             "duplicate unit index"
         );
-        // Install the external interfaces once. Withhold every selected unit,
-        // including those earlier in export order, until its admission succeeds.
         self.prefix(last + 1);
         let units: Vec<_> = indices.iter().map(|&i| &self.decls[i]).collect();
         for d in &units {
@@ -490,8 +468,6 @@ impl Source {
     }
 }
 
-// Coverage indices count all declaration records except unsafe/partial definitions,
-// as in the scan loader. No term arena or certificate boundary is needed for estimates.
 fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec<Unit>> {
     let mut meta = Import::new();
     let mut groups = Vec::new();
@@ -537,8 +513,6 @@ fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec
 }
 
 fn unresolved_cycles(meta: &Import) -> HashMap<u32, u32> {
-    // The importer records the first unresolved edge for each skipped unit.
-    // Follow those edges, including references to individual block members.
     let mut edges = HashMap::new();
     let unresolved: HashMap<_, _> = meta.skipped.unresolved.iter().copied().collect();
     for (members, _) in &meta.skipped.units {
@@ -670,8 +644,6 @@ pub(crate) fn core(c: &vlean_refcheck::Core) -> Words {
     ))
 }
 
-// Unit indices follow export order. A newly ready unit can have an in-batch
-// dependency even when the last provider to become available lies elsewhere.
 type GroupProbe<'a> = dyn FnMut(&[usize], usize) -> Result<Work> + 'a;
 
 fn pack(
@@ -745,7 +717,6 @@ fn pack(
                 };
                 match probe(&batch, confirmed) {
                     Ok(actual) if !ready.is_empty() && confirmed == 0 => {
-                        // Use actual packed work for the base of one measured refill.
                         base = actual;
                         additions = Work::default();
                         largest = Work::default();
@@ -756,8 +727,6 @@ fn pack(
                         if batch.len() == 1 || !declaration_refusal(&error) {
                             return Err(error);
                         }
-                        // Try one shorter prefix before giving up the available space.
-                        // Any unchecked half still passes through the final replay.
                         let mut split = if confirmed == 0 {
                             batch.len() / 2
                         } else {
@@ -824,9 +793,6 @@ fn pack(
     Ok(batches)
 }
 
-// Visit accepted groups in dependency order. On failure, retry each half
-// before visiting the next group; a successful prefix becomes available to
-// the remaining work immediately.
 fn replay_groups(
     mut groups: Vec<Vec<usize>>,
     mut visit: impl FnMut(&[usize]) -> Result<()>,
@@ -944,9 +910,7 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
-    /// Cumulative singleton rows per chunk. Zero keeps each range between oversized units intact.
     pub chunk_rows: Option<u64>,
-    /// Maximum padded height of either optional Rearrange table.
     pub prune_rows: Option<usize>,
     pub isolated: HashSet<usize>,
     pub failed: HashMap<usize, String>,
@@ -966,21 +930,14 @@ pub fn plan_selected(
     Ok(plan_selected_timed(input, records, budget, mode, base, selection)?.0)
 }
 
-/// Wall-clock phase timings and summed worker time for planning.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct PlanTimings {
-    /// Loading the export and building unit metadata.
     pub export_load: Duration,
-    /// Wall time spent recording singletons, including dispatch and collection.
     pub singleton_recording: Duration,
-    /// Sum of child recording durations, including speculative attempts.
     pub singleton_worker_recording: Duration,
     pub singleton_queue: SingletonQueueStats,
-    /// Preparing the export for copy-on-write and starting worker processes.
     pub singleton_worker_startup: Duration,
-    /// Initializing the kernel trace cost model.
     pub cost_model_setup: Duration,
-    /// Greedy packing, including speculative probes and ordered batch replay.
     pub packing: Duration,
     pub ordered_replay: Duration,
     pub replay_rerecordings: usize,
@@ -996,14 +953,11 @@ pub struct PlanTimings {
     pub singleton_certificate_wall: Duration,
     pub packing_chunks: Vec<PackingChunkTiming>,
     pub packing_workers: usize,
-    /// Chunks completed by the coordinator after falling back from the packing pool.
     #[serde(default)]
     pub packing_coordinator_retries: usize,
-    /// Coordinator wall time checking, waiting for, or running cuts.
     pub oversized_cuts: Duration,
     #[serde(default)]
     pub cut_queue: CutQueueStats,
-    /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
     #[serde(default)]
     pub certificates: Option<pipeline::CertificateTimings>,
@@ -1171,7 +1125,6 @@ pub unsafe fn plan_selected_in(
     unsafe { plan_selected_locked(input, run, records, budget, mode, base, selection, workers) }
 }
 
-// The caller holds the run lock and satisfies the fork preconditions of plan_selected_in.
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe fn plan_selected_locked(
     input: &Path,
@@ -1303,7 +1256,6 @@ pub struct WorkerLimit {
 }
 
 impl WorkerLimit {
-    /// Read the scoped planning worker's requested parallelism.
     pub fn from_env() -> Result<Self> {
         let requested = match std::env::var("VLEAN_PLAN_WORKERS") {
             Ok(value) => value
@@ -1318,7 +1270,6 @@ impl WorkerLimit {
         Ok(Self { requested })
     }
 
-    /// The fork supervisor itself needs room for stack frames outside recording.
     pub fn supervisor_stack_is_usable(self) -> bool {
         let mut limit = libc::rlimit {
             rlim_cur: 0,
@@ -1376,7 +1327,6 @@ enum Planning {
     Fork(WorkerLimit),
 }
 
-/// Only statistics leave estimate mode. No certificate or executable plan is published.
 pub fn estimate(
     input: &Path,
     records: &Coverage,
@@ -1402,7 +1352,6 @@ pub fn estimate(
 
 pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     let mut stats = plan.statistics()?;
-    // Sequential eight-thread Init worker measurements.
     let rows = plan.batches.iter().map(|b| b.rows as f64).sum::<f64>();
     let planning = 16.8 + 0.000055 * rows;
     let certificates = 15.7 * plan.batches.len() as f64 + 0.000017 * rows;
@@ -1410,7 +1359,6 @@ pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     let mut links = 0.0;
     for b in &plan.batches {
         let variable_mib = b.estimate_mib.saturating_sub(Budget::padded_mib(0));
-        // One 2^24-cell common stack column at the 112-byte working-set rate.
         let columns = variable_mib.div_ceil(1792);
         let path_rows: usize = b.imports.iter().map(|o| o.path.len() + 1).sum();
         kernels += 34.5 + 0.0030 * variable_mib as f64;
@@ -1616,8 +1564,6 @@ fn select(
         None
     };
     let mut select_units = || -> Result<()> {
-        // Select on the original export prefix. Its dependencies are earlier Lean
-        // declarations; single-unit replay exposes the additional kernel imports.
         for i in 0..units.len() {
             if let Some(workers) = &mut workers {
                 let speculate = selection.first.is_none_or(|first| selected.len() < first);
@@ -1709,7 +1655,6 @@ fn select(
                                 Ok(prepared.boundary)
                             });
                             if exclusive {
-                                // A sole cut gets the same Rayon width as a serial plan.
                                 rayon::ThreadPoolBuilder::new()
                                     .stack_size(PLANNER_STACK)
                                     .build_scoped(|thread| thread.run(), |pool| pool.install(&mut run))
@@ -1776,8 +1721,6 @@ fn select(
         Ok(())
     };
     if let Planning::Fork(limit) = planning {
-        // Native trace measurement and cuts may use Rayon. Keep its threads
-        // scoped to selection so the main thread can safely fork packing jobs.
         let result = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .stack_size(128 << 20)
@@ -2060,9 +2003,6 @@ mod tests {
     }
     #[test]
     fn greedy_uses_ready_dependencies_and_fills_remaining_space() -> Result<()> {
-        // 0 depends on 3. Of 1 and 2, both ready, 1 is earlier. Once 1
-        // is packed its user 4 takes priority over independent unit 2.
-        // 2 cannot fit the remaining space, but 3 can, releasing 0.
         let specs: &[(u64, &[usize])] = &[(2, &[3]), (3, &[]), (8, &[]), (2, &[]), (4, &[1])];
         let word = |i: usize| [i as u32; 8];
         let mut units: Vec<_> = specs
@@ -2170,8 +2110,6 @@ mod tests {
         let mut accepted = Vec::new();
         let mut available = HashSet::new();
         replay_groups(vec![vec![4, 0, 3, 1], vec![2, 5, 6]], |group| {
-            // Units 4 and 0 fit individually but fail together. The second
-            // half imports 0, and the neighbouring group imports 1.
             if group.contains(&4) && group.contains(&0) {
                 return Err(BudgetLimit("packed replay over budget".into()).into());
             }

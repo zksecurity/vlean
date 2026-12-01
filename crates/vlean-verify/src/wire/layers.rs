@@ -4,7 +4,6 @@ use openvm_stark_backend::proof::Proof;
 use serde::{Deserialize, Serialize};
 use std::{io::Seek, path::PathBuf};
 
-/// Only inspect a candidate's header until its kind and root match.
 fn resolve(
     from: &Path,
     wanted: Hex,
@@ -111,7 +110,6 @@ impl<'a> LayerChain<'a> {
         self.layers.push(resolved);
         Ok(true)
     }
-    /// Visit every occurrence from the deepest base up to the newest layer.
     fn visit_leaves(
         mut self,
         mut visit: impl FnMut(&str, Hex, Hex, &Declaration, &[Hex]) -> Result<()>,
@@ -136,7 +134,6 @@ impl<'a> LayerChain<'a> {
         Ok(())
     }
 }
-/// Resolve the retained layouts before a publication replaces an existing file.
 pub fn protect_bases(
     path: &Path,
     doc: Document,
@@ -149,7 +146,6 @@ pub fn protect_bases(
     while chain.extend()? {}
     Ok(chain.layers.swap_remove(0).1)
 }
-/// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
 pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
     expanded_list_for_output(path, bases, None)
 }

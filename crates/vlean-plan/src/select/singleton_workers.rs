@@ -14,7 +14,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-// A required singleton transport fault causes a fresh serial plan.
 #[derive(Debug)]
 pub(super) struct WorkerFailure(pub eyre::Report, pub SingletonQueueStats, pub CutQueueStats);
 
@@ -73,8 +72,6 @@ impl super::fork_workers::IndexedReply for Reply {
     }
 }
 
-// The shared transport correlates numeric IDs. The low bit distinguishes a
-// unit's bounded singleton probe from its optional whole recording and cut.
 #[derive(Clone, Copy)]
 enum SelectionJob {
     Record(usize),
@@ -106,7 +103,6 @@ impl SelectionJob {
 struct ReplyState {
     prepared: Option<MeasuredBoundary>,
     terminal: Option<Result<ReplyResult>>,
-    // Parsed pieces already count against measured memory headroom.
     has_pieces: bool,
 }
 
@@ -217,7 +213,6 @@ impl SingletonWorkers {
             return None;
         }
 
-        // The pinned kernel keygen is serial. Share its model before any fork.
         let mut phase = PhaseTimer::start();
         if !wait_for_coordinator_threads() {
             limit.report(1, "cannot verify a single-threaded loader");
@@ -318,7 +313,6 @@ impl SingletonWorkers {
         Some(this)
     }
 
-    // The coordinator may skip a unit without waiting for either stage.
     pub(super) fn advance(&mut self, index: usize, units: &[Unit], speculate: bool) {
         self.cursor = index;
         self.next = self
@@ -365,8 +359,6 @@ impl SingletonWorkers {
                 .iter()
                 .any(|w| w.job.as_ref().is_some_and(|job| job.index == id))
         {
-            // Real recordings can legitimately take many minutes. Detect a
-            // kernel-stopped process without setting a deadline on computation.
             let frontier = self.candidates.partition_point(|&i| i < self.cursor);
             let horizon = (frontier + self.processes.workers.len() * LOOKAHEAD_PER_WORKER)
                 .min(self.candidates.len());
@@ -445,8 +437,6 @@ impl SingletonWorkers {
         })?;
         if let Some(boundary) = self.replies.get_mut(&id).and_then(|s| s.prepared.take()) {
             if boundary.0.iter().any(|core| !available.contains(core)) {
-                // Leave the worker running under its reservation. A late fault,
-                // partial reply or slow split has no bearing on this unit.
                 if let Some(state) = self.replies.remove(&id) {
                     self.discard_fault(id, &state);
                 }
@@ -504,7 +494,7 @@ impl SingletonWorkers {
     fn completed(&mut self, event: Completion<Reply>) {
         let worker = &mut self.processes.workers[event.slot];
         let Some(job) = worker.job.as_ref() else {
-            return; // The coordinator reclaimed this worker after the bridge sent the event.
+            return;
         };
         debug_assert_eq!(job.index, event.index);
         let id = event.index;
@@ -556,7 +546,6 @@ impl SingletonWorkers {
             Ok(reply.result)
         });
         if let Err(error) = &result {
-            // A speculative fault retires the slot. Shutdown reaps it.
             worker.terminate();
             self.report_retirement(&format!("lost worker on job {id}: {error:#}"));
         }
@@ -662,7 +651,6 @@ impl SingletonWorkers {
                 };
                 let distant = index >= near;
                 if index < self.last_unit[slot] {
-                    // Rewinding the native prefix may copy the export's pages.
                     mib = mib.saturating_add(self.export_private_mib);
                 }
                 let headroom =
@@ -686,8 +674,6 @@ impl SingletonWorkers {
             let id = job.id();
             let start = Instant::now();
             if dispatch.send(id).is_err() {
-                // The request never reached this worker. The coordinator
-                // can do it inline if ordered selection asks for it.
                 worker.terminate();
                 live -= 1;
                 self.limit
@@ -720,8 +706,6 @@ impl SingletonWorkers {
             .fold(0, u64::saturating_add)
     }
 
-    // While ordered selection runs a cut here, it cannot dispatch more jobs.
-    // Wait for healthy workers to release their scratch and keep the slots.
     pub(super) fn reserve_for_coordinator(&mut self, reserve: u64, cut: bool) -> bool {
         self.collect();
         let headroom = (self.memory_available)().unwrap_or(0);
@@ -730,12 +714,8 @@ impl SingletonWorkers {
         }
 
         if cut {
-            // A completed skipped reply releases its reservation just like
-            // any other completion. Give healthy workers a chance to finish
-            // before retiring a slot, even when its result will be discarded.
             self.drain_for_cut();
         } else {
-            // Reclaim only as much speculative work as the recorder requires.
             while self.reserved().saturating_add(reserve) > (self.memory_available)().unwrap_or(0) {
                 let Some(slot) = self
                     .processes
@@ -760,8 +740,6 @@ impl SingletonWorkers {
             }
         }
 
-        // Kept results have no running reservation. Recheck actual available
-        // memory after dropping each payload, starting with the furthest unit.
         while reserve > (self.memory_available)().unwrap_or(0) {
             let Some((&id, _)) = self
                 .replies
@@ -791,7 +769,6 @@ impl SingletonWorkers {
                 Err(_) => break,
             }
             if Instant::now() >= deadline {
-                // A stuck speculative probe must not hold an ordered cut forever.
                 self.retire_jobs(|worker| worker.job.is_some());
             }
         }
@@ -849,7 +826,6 @@ impl SingletonWorkers {
         self.stats.wall = self.start.elapsed();
         self.stats.discarded = self.stats.dispatched - self.stats.used;
         self.cuts.discarded = self.cuts.dispatched - self.cuts.used;
-        // Drop calls stop again, so reset both sides of the counters together.
         (
             std::mem::take(&mut self.stats),
             std::mem::take(&mut self.cuts),
@@ -957,8 +933,6 @@ mod tests {
                     let (mut pool, mut sockets, units) = socket_pool(count)?;
                     pool.advance(0, &units, true);
                     assert_eq!(receive::<usize>(&mut sockets[0])?, Some(0));
-                    // The skipped worker sends a header, then never sends a
-                    // payload or closes the socket. The bridge blocks in read.
                     sockets[0].get_ref().write_all(&100u64.to_le_bytes())?;
                     if count == 2 {
                         assert_eq!(
@@ -1027,7 +1001,7 @@ mod tests {
         pool.can_cut = vec![true; far + 1];
         pool.export_indices = (0..=far).collect();
         pool.distant_candidates = vec![far];
-        pool.next = near; // The ordinary two-worker lookahead is already assigned.
+        pool.next = near;
         pool.fill(&units);
         assert!(pool.processes.workers[0].job.is_none());
         let far_record = SelectionJob::Record(far).id();
@@ -1080,7 +1054,6 @@ mod tests {
             Some(SelectionJob::Cut(0).id())
         );
         assert!(pool.processes.workers[1].job.is_none());
-        // A singleton would also exceed the same limit while cut zero runs.
         pool.pending_cuts.clear();
         pool.next = 1;
         pool.fill(&units);
@@ -1245,8 +1218,6 @@ mod tests {
                 ReplyResult::Prepared((vec![[1; 8]], Work::default())),
             )?;
             send(sockets[0].get_ref(), &serde_json::json!({"unexpected": 0}))?;
-            // Collect both bridge events so the malformed reply is present even
-            // when the coordinator asks only for the imports.
             for _ in 0..2 {
                 let event = pool
                     .processes

@@ -1,4 +1,3 @@
-//! Version 1 JSON Lines publications, claims and assumption lists.
 mod types;
 pub use types::*;
 mod layers;
@@ -17,7 +16,6 @@ use std::{
     path::Path,
 };
 use vlean_hash as h;
-/// Open a regular input, checking its type before opening a possible pipe.
 pub fn open_input(path: &Path) -> Result<fs::File> {
     let meta = path
         .metadata()
@@ -175,14 +173,11 @@ impl Document {
     pub fn read(mut input: impl BufRead) -> Result<Self> {
         Self::parse(&mut input)
     }
-    /// Read the layout, checking proof framing without materializing backend proof bytes.
     fn read_initial(mut input: impl BufRead + Seek) -> Result<Self> {
         const PREFIX: &[u8] = br#"{"k":"proof","codec":"openvm-stark-v1","data":""#;
         let mut records = Vec::new();
         let mut line = String::new();
         loop {
-            // The writer puts the base64 field last. Stream this common case with
-            // bounded memory; ordinary JSON parsing also accepts reordered fields.
             if input.fill_buf()?.starts_with(PREFIX) {
                 let pos = input.stream_position()?;
                 input.consume(PREFIX.len());
@@ -205,7 +200,6 @@ impl Document {
                     ensure!(input.fill_buf()?.is_empty(), "data after proof");
                     break;
                 }
-                // Reordered fields, escapes and whitespace use the ordinary wire grammar.
                 input.seek(SeekFrom::Start(pos))?;
             }
             line.clear();
