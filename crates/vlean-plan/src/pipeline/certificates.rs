@@ -170,9 +170,10 @@ impl Candidates {
         }
         let accepted = self.accepted.lock().unwrap();
         for candidate in fs::read_dir(root)? {
-            let path = candidate?.path();
+            let candidate = candidate?;
+            let path = candidate.path();
             if !accepted.contains(&path)
-                && path.is_dir()
+                && candidate.file_type()?.is_dir()
                 && fs::read_dir(&path)?.any(|file| {
                     file.is_ok_and(|f| f.path().extension().is_some_and(|ext| ext == "bin"))
                 })
@@ -496,7 +497,10 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
             && key
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            && (matches!(suffix, "bin" | "check") || suffix.starts_with("partial-"))
+            && (matches!(
+                suffix,
+                "bin" | "check" | "bin.recording" | "check.recording"
+            ) || suffix.starts_with("partial-"))
             && !keep.contains(&entry.path())
             && !entry.file_type()?.is_dir()
         {

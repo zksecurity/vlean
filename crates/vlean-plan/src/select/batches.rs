@@ -411,31 +411,26 @@ impl Recorder<'_> {
         let units = self.units;
         let threads = std::thread::available_parallelism().map_or(1, usize::from);
         let threads = (threads / count).clamp(1, 2);
-        self.pool = Some(ProcessPool::start(
-            "batch",
-            count,
-            threads,
-            move |request| {
-                let reply = record(
-                    src,
-                    request.index,
-                    &request.units,
-                    budget,
-                    selection,
-                    cache,
-                    run,
-                    units,
-                )
-                .unwrap_or_else(|error| Reply {
-                    index: request.index,
-                    indices: request.units,
-                    cached: false,
-                    outcome: Outcome::Fatal(format!("{error:#}")),
-                    timings: RecordingTimings::default(),
-                });
-                Ok(reply)
-            },
-        )?);
+        self.pool = Some(ProcessPool::start(label, count, threads, move |request| {
+            let reply = record(
+                src,
+                request.index,
+                &request.units,
+                budget,
+                selection,
+                cache,
+                run,
+                units,
+            )
+            .unwrap_or_else(|error| Reply {
+                index: request.index,
+                indices: request.units,
+                cached: false,
+                outcome: Outcome::Fatal(format!("{error:#}")),
+                timings: RecordingTimings::default(),
+            });
+            Ok(reply)
+        })?);
         Ok(())
     }
 
