@@ -1090,6 +1090,43 @@ fn invalid_worker_counts_fail_before_creating_a_work_directory() -> Result<()> {
 }
 
 #[test]
+fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
+    support::in_scratch(|dir| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let d = Driver {
+            binary: Path::new(env!("CARGO_BIN_EXE_vlean")),
+            root: &root,
+            dir: &dir,
+        };
+        let work = dir.join("repair-jobs");
+        let (expected, _) = d.command("plan", "PhaseA", "repair-jobs", 65, &[], 0)?;
+        let index = fs::read(work.join("plan.json"))?;
+        let plan: Value = serde_json::from_slice(&index)?;
+        let job = work
+            .join("jobs")
+            .join(plan["jobs"]["batches"][0].as_str().unwrap());
+        let original = fs::read(&job)?;
+        fs::write(&job, b"damaged")?;
+        let (_, diagnostics) = d.command(
+            "prove",
+            "PhaseA",
+            "repair-jobs",
+            65,
+            &["-o", "damaged.vlean"],
+            1,
+        )?;
+        assert!(diagnostics.contains("checksums differ"), "{diagnostics}");
+        assert!(!dir.join("damaged.vlean").exists());
+
+        let (replanned, _) = d.command("plan", "PhaseA", "repair-jobs", 65, &[], 0)?;
+        assert_eq!(replanned, expected);
+        assert_eq!(fs::read(work.join("plan.json"))?, index);
+        assert_eq!(fs::read(job)?, original);
+        Ok(())
+    })
+}
+
+#[test]
 fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

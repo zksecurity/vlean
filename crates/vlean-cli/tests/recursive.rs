@@ -152,10 +152,12 @@ fn check_failed_replan(run: &Path, binary: &Path, args: &[&Path]) -> Result<()> 
             .collect()
     };
     let cached = certificates()?;
+    let jobs = fs::read_dir(run.join("jobs"))?.collect::<std::io::Result<Vec<_>>>()?;
     let published = ["plan.json", "manifest.json", "plan.sha256", "binding.json"]
         .map(|name| run.join(name))
         .into_iter()
         .chain(cached.iter().cloned())
+        .chain(jobs.iter().map(|entry| entry.path()))
         .map(|path| Ok((fs::read(&path)?, path)))
         .collect::<std::io::Result<Vec<_>>>()?;
     let records = run.join("records.ndjson");
