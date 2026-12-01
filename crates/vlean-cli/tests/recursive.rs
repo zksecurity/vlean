@@ -474,7 +474,8 @@ fn check_resume(run: PathBuf) -> Result<()> {
     assert_eq!(msg, "final proof does not use the join frame");
     let other = other_key(&run, &plan)?;
     assert!(reject(&policy, &w, &other).contains("root STARK"));
-    fs::rename(&left_path, run.join("withheld-join.proof"))?;
+    // A cached proof can survive a layout change at the same file index.
+    fs::write(&left_path, &right_proof)?;
     fs::write(&stale_path, &stale)?;
     let partial = certificates[0].1.with_extension("partial-123-0");
     fs::write(&partial, &contents[0][..16])?;
@@ -527,6 +528,13 @@ exec systemd-run "$@"
     );
     assert!(!stale_path.exists());
     assert!(!partial.exists());
+    assert!(
+        report.contains(&format!(
+            "rebuilding {} after before or after root",
+            left_path.display()
+        )),
+        "{report}"
+    );
     let reported = jobs(&report);
     assert!(reported
         .iter()
