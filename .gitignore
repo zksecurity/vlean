@@ -2,3 +2,4 @@
 
 /tests/lean/*.olean
 /tests/lean/ComparatorFixture/.lake/
+__pycache__/

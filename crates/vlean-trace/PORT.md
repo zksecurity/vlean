@@ -1,7 +1,7 @@
 # Port of the Lean v4.36.0 kernel to Rust
 
 Source: `third_party/lean4-kernel/kernel` (Lean `611c117`, tag `v4.36.0`). The port follows the C++
-function by function; each Rust function names its C++ original in a comment. Deviations are
+function by function; `docs/adr/0028-port-function-correspondence.md` maps renamed functions to their C++ originals. Deviations are
 listed below.
 
 | C++ file | Rust module |
