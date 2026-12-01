@@ -873,6 +873,48 @@ fn publication_storage_failure_preserves_certificates_for_plan_on_disk() -> Resu
     Ok(())
 }
 
+fn cut_witnesses_survive_a_plan_publication_retry() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let Some(shim) = certificate_io_fixture(&tmp.0)? else {
+        return Ok(());
+    };
+    let run = tmp.0.join("run");
+    plan(&run, 1, &["--strict", "--rows", "65"])?;
+    let markers = tmp.0.join("markers");
+    fs::create_dir(&markers)?;
+    let output = planner_output(
+        planner(&run, 1)
+            .args(["--strict", "--rows", "12"])
+            .env("LD_PRELOAD", &shim)
+            .env("VLEAN_CERTIFICATE_IO_FAULT", "publication-once")
+            .env("VLEAN_CERTIFICATE_IO_MARKERS", &markers),
+    )?;
+    let stderr = std::str::from_utf8(&output.stderr)?;
+    ensure!(
+        output.status.success() && stderr.contains("plan publication ran out of storage"),
+        "{stderr}"
+    );
+    let plan = vlean_plan::pipeline::read_plan(&run)?;
+    ensure!(
+        !plan.pieces.is_empty(),
+        "expected cut witnesses in the replacement plan"
+    );
+    let saved: serde_json::Value = serde_json::from_reader(fs::File::open(run.join("plan.json"))?)?;
+    for (i, piece) in plan.pieces {
+        let hash = saved["batches"][i]["piece"]["source"].as_str().unwrap();
+        let mut witness = Vec::new();
+        piece
+            .certificate
+            .unwrap()
+            .write(&mut witness, vlean_cert::Format::Bincode)?;
+        assert_eq!(
+            fs::read(run.join("certificates").join(format!("{hash}.bin")))?,
+            witness
+        );
+    }
+    Ok(())
+}
+
 fn planner_leaves_a_symlinked_certificate_cache_untouched() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("run");
@@ -1392,6 +1434,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(publication_storage_failure_preserves_certificates_for_plan_on_disk),
             publication_storage_failure_preserves_certificates_for_plan_on_disk,
+            false,
+        ),
+        (
+            stringify!(cut_witnesses_survive_a_plan_publication_retry),
+            cut_witnesses_survive_a_plan_publication_retry,
             false,
         ),
         (
