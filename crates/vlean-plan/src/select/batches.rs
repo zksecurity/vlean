@@ -402,7 +402,7 @@ struct Recorder<'a> {
 }
 
 impl Recorder<'_> {
-    fn start(&mut self, count: usize) -> Result<()> {
+    fn start(&mut self, count: usize, label: &'static str) -> Result<()> {
         let budget = self.budget;
         let selection = self.selection;
         let cache = self.cache;
@@ -448,7 +448,7 @@ impl Recorder<'_> {
         if self.pool.is_none() && self.count > 1 {
             self.next = index;
             if !super::fork_workers::wait_for_coordinator_threads()
-                || self.start(self.count).is_err()
+                || self.start(self.count, "batch").is_err()
             {
                 self.count = 0;
             }
@@ -551,7 +551,7 @@ impl Recorder<'_> {
         if !super::fork_workers::wait_for_coordinator_threads() {
             return self.local(index, &units);
         }
-        self.start(1)?;
+        self.start(1, "batch-retry")?;
         let mut pool = self.pool.take().unwrap();
         let worker = &mut pool.workers[0];
         worker
@@ -1220,7 +1220,7 @@ pub(super) fn plan(
         let reserve = reserve_mib(budget.recording_limit().saturating_mul(65) / 100);
         let (count, reason) = workers.bounded_count(groups.len(), Some(reserve), "batch ranges");
         if count > 1 && super::fork_workers::wait_for_coordinator_threads() {
-            match recorder.start(count) {
+            match recorder.start(count, "batch") {
                 Ok(()) => {
                     recorder.count = count;
                     timings.worker_count = count;
