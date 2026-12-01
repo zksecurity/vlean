@@ -26,7 +26,11 @@ fn members(d: &Declaration) -> Vec<&ConstInfo> {
     }
 }
 
-fn native(env: &mut Env, d: &Declaration, unfold_theorems: bool) -> vlean_trace::tc::R<()> {
+pub fn check_native(
+    env: &mut Env,
+    d: &Declaration,
+    unfold_theorems: bool,
+) -> vlean_trace::tc::R<()> {
     let cp = env.store.checkpoint();
     let opts = Options { unfold_theorems };
     let result = match d {
@@ -194,7 +198,7 @@ impl Scan {
             writeln!(sock, "{}", json!({"phase":"native"}))?;
             #[cfg(feature = "recorder-metrics")]
             vlean_trace::emission::metrics::reset();
-            let check = || native(&mut self.env, d, false);
+            let check = || check_native(&mut self.env, d, false);
             let (accepted, steps) = if native_only {
                 observed_kernel_steps(check)
             } else {
@@ -211,7 +215,7 @@ impl Scan {
             };
             writeln!(sock, "{checked}")?;
             let result = if let Err(e) = accepted {
-                if native(&mut self.env, d, true).is_ok() {
+                if check_native(&mut self.env, d, true).is_ok() {
                     failure("uncovered", "theorem-unfolding", e)
                 } else {
                     failure("kernel-reject", "native-rejection", e)

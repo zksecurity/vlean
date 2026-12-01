@@ -103,10 +103,6 @@ impl Job {
         phase.usage.add(delta);
     }
 
-    pub(crate) fn account(&self, name: &'static str, duration: Duration) {
-        self.add(name, duration.as_secs_f64(), Usage::default());
-    }
-
     pub(crate) fn report(self, stage: &str, index: usize, created: Option<bool>, scope: &Path) {
         let seconds = self.start.elapsed().as_secs_f64();
         let (end, rss_kib) = usage(libc::RUSAGE_SELF);
@@ -184,11 +180,11 @@ impl Progress {
 pub struct RunTimings {
     pub seconds: f64,
     pub stage_seconds: BTreeMap<&'static str, f64>,
-    pub singleton_rows: u64,
+    pub estimated_singleton_rows: u64,
     pub packed_rows: u64,
     pub units: usize,
     pub batches: usize,
-    pub singleton_rows_per_second: f64,
+    pub estimated_singleton_rows_per_second: f64,
 }
 
 impl RunTimings {

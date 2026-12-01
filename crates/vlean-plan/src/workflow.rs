@@ -3,8 +3,7 @@ pub use crate::timing::RunTimings;
 use crate::{
     pipeline::{self, StoredPlan},
     publication,
-    timing::{Job, Progress},
-    tree::Arena,
+    timing::Job,
     Budget, Entry, Manifest, Token, WorkerLimit,
 };
 use eyre::{ensure, Result, WrapErr};
@@ -13,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::time::Instant;
 use std::{
     fs,
-    io::{self, BufRead, BufReader},
+    io::{self, BufReader},
     path::{Path, PathBuf},
 };
 use vlean_hash as h;
@@ -29,8 +28,6 @@ struct Binding {
     initial: Hex,
     rows: u64,
     memory_mib: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    chunk_rows: Option<u64>,
 }
 struct ExportInput {
     file: fs::File,
@@ -49,9 +46,6 @@ fn checksum(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
     io::copy(&mut wire::open_input(path)?, &mut hash).wrap_err_with(|| format!("read {path:?}"))?;
     Ok(format!("{:x}", hash.finalize()))
-}
-fn stamp(path: &Path) -> Result<String> {
-    io::read_to_string(wire::open_input(path)?).wrap_err_with(|| format!("read {path:?}"))
 }
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(BufReader::new(wire::open_input(
@@ -105,11 +99,10 @@ struct Recovery {
 }
 #[derive(Deserialize, Serialize)]
 struct PlanStamp {
-    records: String,
     plan: String,
     recovery: Recovery,
 }
-/// Prepare the export coverage or save the ordered plan in its memory scope.
+/// Save the ordered plan in its memory scope.
 ///
 /// # Safety
 ///
@@ -132,65 +125,30 @@ pub unsafe fn prepare_worker(
         };
         let doc = timings.measure("input_read", || Document::load(&run.join("initial.vlist")))?;
         let base = base_manifest(&doc)?;
-        let records = run.join("records.ndjson");
-        match stage {
-            "record" => {
-                let mut a = Arena::default();
-                a.read(&base)?;
-                let cores = a.entries.keys().map(h::to_u32s).collect();
-                let mut progress = Progress::new("record");
-                let measured = vlean_coverage::record(
-                    input,
-                    &run.join("units.ndjson"),
-                    &records,
-                    1 << 20,
-                    &cores,
-                    |done, total, rows| progress.update(done, total, rows),
-                )?;
-                timings.account("input_read", measured.input_read);
-                timings.account("native_check", measured.native_check);
-                timings.account("output_write", measured.output_write);
-            }
-            "plan" | "recover-plan" => {
-                let recovery: Recovery = if stage == "recover-plan" {
-                    read(&run.join("recovery.json"))?
-                } else {
-                    Recovery::default()
-                };
-                let records = timings.measure("input_read", || crate::records(&[records]))?;
-                let selection = crate::Selection {
-                    chunk_rows: config.chunk_rows,
-                    isolated: recovery.isolated,
-                    failed: recovery.failed,
-                    ..Default::default()
-                };
-                // The workflow supervisor holds the run lock through the scoped worker.
-                let start = Instant::now();
-                let (_, measured) = unsafe {
-                    crate::select::plan_selected_locked(
-                        input,
-                        run,
-                        &records,
-                        budget,
-                        crate::Mode::Strict,
-                        Some(&base),
-                        &selection,
-                        workers,
-                    )
-                }?;
-                timings.account("input_read", measured.export_load);
-                timings.account("keygen", measured.cost_model_setup);
-                timings.account("output_write", measured.output_write);
-                timings.account(
-                    "native_check",
-                    start.elapsed().saturating_sub(
-                        measured.export_load + measured.cost_model_setup + measured.output_write,
-                    ),
-                );
-                measured.report_to_stderr();
-            }
+        let recovery: Recovery = match stage {
+            "recover-plan" => read(&run.join("recovery.json"))?,
+            "plan" => Recovery::default(),
             _ => eyre::bail!("unknown preparation worker"),
-        }
+        };
+        let selection = crate::Selection {
+            isolated: recovery.isolated,
+            failed: recovery.failed,
+            ..Default::default()
+        };
+        // The workflow supervisor holds the run lock through the scoped worker.
+        let (_, measured) = timings.measure("planning", || unsafe {
+            crate::select::plan_selected_locked(
+                input,
+                run,
+                &crate::Coverage::default(),
+                budget,
+                crate::Mode::Strict,
+                Some(&base),
+                &selection,
+                workers,
+            )
+        })?;
+        measured.report_to_stderr();
         Ok(())
     })();
     timings.report(stage, 0, result.as_ref().ok().map(|_| true), &scope);
@@ -253,7 +211,6 @@ pub struct Request<'a> {
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
     pub budget: Budget,
-    pub chunk_rows: Option<u64>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,
     pub partial: bool,
@@ -320,7 +277,8 @@ pub fn run_timed(req: Request<'_>) -> Result<(StoredPlan, bool, RunTimings)> {
     timings.packed_rows = plan.batches.iter().map(|b| b.rows).sum();
     timings.units = plan.inventory.covered.len();
     timings.batches = plan.batches.len();
-    timings.singleton_rows_per_second = timings.singleton_rows as f64 / timings.seconds;
+    timings.estimated_singleton_rows_per_second =
+        timings.estimated_singleton_rows as f64 / timings.seconds;
     Ok((plan, accepted, timings))
 }
 
@@ -331,7 +289,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial,
         bases,
         budget,
-        chunk_rows,
         work,
         output,
         partial,
@@ -348,8 +305,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         file: wire::open_input(input)?,
         hash: Sha256::new(),
     };
-    // Release the parsed tables before the memory-limited recording and planning workers run.
-    Export::read(BufReader::new(&mut source))
+    let export = Export::read(BufReader::new(&mut source))
         .wrap_err_with(|| format!("read {}", input.display()))?;
     let export_hash = format!("{:x}", source.hash.finalize());
     fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
@@ -364,7 +320,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
-        chunk_rows: Some(chunk_rows.unwrap_or_else(|| budget.rows.saturating_mul(11))),
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -381,10 +336,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             (binding.initial != previous.initial, "initial tree"),
             (binding.rows != previous.rows, "row budget"),
             (binding.memory_mib != previous.memory_mib, "memory budget"),
-            (
-                binding.chunk_rows != previous.chunk_rows,
-                "packing chunk row limit",
-            ),
         ]
         .into_iter()
         .filter_map(|(diff, name)| diff.then_some(name))
@@ -397,12 +348,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             fs::rename(&after, work.join("previous-after.vlist"))?;
             eprintln!("Replaced pinned plan {after:?}; previous layout is in previous-after.vlist");
         }
-        // Invalidating both stamps before installing the new binding survives interruption.
-        for stage in ["record", "plan"] {
-            let stamp = work.join(format!("{stage}.sha256"));
-            if stamp.try_exists()? {
-                fs::rename(&stamp, stamp.with_extension("previous"))?;
-            }
+        let stamp = work.join("plan.sha256");
+        if stamp.try_exists()? {
+            fs::rename(&stamp, stamp.with_extension("previous"))?;
         }
         write(&binding_path, &binding)?;
     }
@@ -425,31 +373,15 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             "export changed during snapshot"
         );
     }
-    let original_input = input;
     let input = snapshot.as_path();
     let scopes = pipeline::Scopes::new(&exe, input, work, &lock)?;
-    let records = work.join("records.ndjson");
-    let record_stamp = work.join("record.sha256");
     timings.add("startup", start);
-    let stage_start = Instant::now();
-    let recorded = checksum(&records).ok();
-    if !same || recorded.is_none() || recorded != stamp(&record_stamp).ok() {
-        scopes
-            .launch("record", 0, budget.memory_mib, None, None)
-            .wrap_err_with(|| format!("record export {original_input:?}"))?;
-        pipeline::publish(&record_stamp, |w| {
-            Ok(io::Write::write_all(w, checksum(&records)?.as_bytes())?)
-        })?;
-    }
-    let records_hash = checksum(&records)?;
-    timings.add("record", stage_start);
     let stage_start = Instant::now();
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
     let cached = same.then(|| -> Result<PlanStamp> {
         let stamp = read::<PlanStamp>(&stamp_path)
             .wrap_err_with(|| format!("read plan checksum {stamp_path:?}"))?;
-        ensure!(stamp.records == records_hash, "coverage checksum differs");
         ensure!(
             checksum(&plan_file)? == stamp.plan,
             "plan index checksum differs"
@@ -461,7 +393,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         write(
             &stamp_path,
             &PlanStamp {
-                records: records_hash.clone(),
                 plan: checksum(&plan_file)?,
                 recovery: recovery.clone(),
             },
@@ -481,8 +412,6 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     }
     timings.add("plan", stage_start);
     let mut stage_start = Instant::now();
-    let export = Export::read(BufReader::new(wire::open_input(input)?))
-        .wrap_err_with(|| format!("read {}", original_input.display()))?;
     loop {
         let p = pipeline::load(work)?;
         ensure!(
@@ -511,7 +440,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         }
         if let Some(out) = output {
             if p.batches.is_empty() || (!clean && !partial) {
-                timings.singleton_rows = singleton_rows(&p, &records)?;
+                timings.estimated_singleton_rows = p.estimated_singleton_rows;
                 return Ok((p, false));
             }
             timings.add("publication_setup", stage_start);
@@ -579,29 +508,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         } else if let Some(list) = list {
             list.save(&after)?;
         }
-        timings.singleton_rows = singleton_rows(&p, &records)?;
+        timings.estimated_singleton_rows = p.estimated_singleton_rows;
         return Ok((p, true));
     }
-}
-
-fn singleton_rows(plan: &StoredPlan, records: &Path) -> Result<u64> {
-    #[derive(Deserialize)]
-    struct RowCount {
-        index: usize,
-        rule_rows: Option<u64>,
-    }
-
-    // A cut unit can appear in several batches. Count its original recording once.
-    let indices: std::collections::HashSet<_> = plan
-        .batches
-        .iter()
-        .flat_map(|batch| batch.indices.iter().copied())
-        .collect();
-    BufReader::new(wire::open_input(records)?)
-        .lines()
-        .try_fold(0, |sum, line| {
-            let count: RowCount = serde_json::from_str(&line?)?;
-            Ok(sum
-                + count.rule_rows.unwrap_or_default() * u64::from(indices.contains(&count.index)))
-        })
 }

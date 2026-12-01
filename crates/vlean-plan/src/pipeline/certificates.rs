@@ -73,6 +73,7 @@ pub(super) fn matches_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]
 pub(crate) struct Candidates {
     dir: PathBuf,
     binding: Option<[u8; 32]>,
+    accepted: std::sync::Mutex<HashSet<PathBuf>>,
     failure: UnixDatagram,
     report: UnixDatagram,
 }
@@ -85,6 +86,7 @@ impl Candidates {
         Ok(Self {
             dir: run.join("certificates"),
             binding: binding(run)?,
+            accepted: Default::default(),
             failure,
             report,
         })
@@ -126,19 +128,144 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn chunk(&self, index: usize) -> PathBuf {
-        self.dir.join("packing").join(index.to_string())
+    fn checkpoint_dir(&self) -> PathBuf {
+        let version: String = self.binding.map_or_else(
+            || "unbound".into(),
+            |digest| digest.iter().map(|b| format!("{b:02x}")).collect(),
+        );
+        self.dir.join("recordings").join(version)
     }
 
-    pub(crate) fn singleton(&self, index: usize) -> PathBuf {
-        self.dir
-            .join("packing")
-            .join("singletons")
-            .join(index.to_string())
+    pub(crate) fn begin_recording(&self) -> Result<()> {
+        if !cache_directory_exists(&self.dir)? {
+            return Ok(());
+        }
+        let root = self.dir.join("recordings");
+        if cache_directory_exists(&root)? {
+            let current = self.checkpoint_dir();
+            for entry in fs::read_dir(root)? {
+                let entry = entry?.path();
+                if self.binding.is_none() || entry != current {
+                    remove_staging(&entry)?;
+                }
+            }
+            cache_directory_exists(&current)?;
+        }
+        Ok(())
     }
 
-    pub(crate) fn write(&self, key: &str, cert: &Certificate) {
-        self.write_at(&self.dir, key, cert);
+    pub(crate) fn recording(&self, indices: &[usize], cap: u64) -> PathBuf {
+        let mut hash = Sha256::new();
+        hash.update(cap.to_le_bytes());
+        for &index in indices {
+            hash.update((index as u64).to_le_bytes());
+        }
+        self.checkpoint_dir().join(format!("{:x}", hash.finalize()))
+    }
+
+    pub(crate) fn prune_recordings(&self) -> Result<()> {
+        let root = self.checkpoint_dir();
+        if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&root)? {
+            return Ok(());
+        }
+        let accepted = self.accepted.lock().unwrap();
+        for candidate in fs::read_dir(root)? {
+            let path = candidate?.path();
+            if !accepted.contains(&path)
+                && path.is_dir()
+                && fs::read_dir(&path)?.any(|file| {
+                    file.is_ok_and(|f| f.path().extension().is_some_and(|ext| ext == "bin"))
+                })
+            {
+                Self::discard(&path)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn read_recording<T: serde::de::DeserializeOwned>(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        budget_rows: u64,
+    ) -> Result<Option<T>> {
+        if !self.writes_enabled() {
+            return Ok(None);
+        }
+        let dir = self.recording(indices, cap);
+        let result = (|| -> Result<Option<T>> {
+            let path = dir.join("result.json");
+            if !path.try_exists()? {
+                return Ok(None);
+            }
+            let (key, result): (Option<String>, T) =
+                serde_json::from_reader(wire::open_input(&path)?)?;
+            if let Some(key) = key {
+                ensure!(
+                    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "invalid candidate certificate key"
+                );
+                if !matches_check(&dir.join(format!("{key}.bin")), budget_rows, self.binding) {
+                    return Ok(None);
+                }
+            }
+            Ok(Some(result))
+        })();
+        if let Err(error) = &result {
+            eprintln!("ignoring a damaged recording checkpoint: {error:#}");
+            return Ok(None);
+        }
+        result
+    }
+
+    pub(crate) fn remember_recording<T: Serialize>(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        key: Option<&str>,
+        outcome: &T,
+    ) {
+        if self.writes_enabled() {
+            let dir = self.recording(indices, cap);
+            let result = (|| {
+                if key.is_none() {
+                    Self::discard(&dir)?;
+                }
+                publish(&dir.join("result.json"), |w| {
+                    Ok(serde_json::to_writer(w, &(key, outcome))?)
+                })
+            })();
+            self.note_failure(result);
+        }
+    }
+
+    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) {
+        let dir = self.recording(indices, cap);
+        self.accepted.lock().unwrap().insert(dir.clone());
+        let result = (|| {
+            if !cache_directory_exists(&self.dir)? {
+                return Ok(());
+            }
+            for ext in ["bin", "check"] {
+                let name = format!("{key}.{ext}");
+                let source = dir.join(&name);
+                if source.try_exists()? {
+                    let dest = self.dir.join(name);
+                    let stage = dest.with_extension(format!("{ext}.recording"));
+                    remove_file(&stage)?;
+                    fs::hard_link(&source, &stage)?;
+                    fs::rename(&stage, &dest)?;
+                }
+            }
+            Ok(())
+        })();
+        self.note_failure(result);
+    }
+
+    pub(crate) fn discard_recording(&self, indices: &[usize], cap: u64) {
+        if self.writes_enabled() {
+            self.note_failure(Self::discard(&self.recording(indices, cap)));
+        }
     }
 
     pub(crate) fn write_at(&self, dir: &Path, key: &str, cert: &Certificate) {
@@ -150,25 +277,6 @@ impl Candidates {
             })();
             self.note_failure(result.wrap_err_with(|| format!("save {}", dest.display())));
         }
-    }
-
-    pub(crate) fn publish(&self, group: &Path, key: &str) -> Result<()> {
-        let name = format!("{key}.bin");
-        let src = group.join(&name);
-        let dest = self.dir.join(name);
-        let result = (|| {
-            if src.try_exists()? {
-                fs::rename(&src, &dest)?;
-                remove_file(&dest.with_extension("check"))?;
-                let check = src.with_extension("check");
-                if check.try_exists()? {
-                    fs::rename(check, dest.with_extension("check"))?;
-                }
-            }
-            Ok(())
-        })();
-        let cleanup = Self::discard(group);
-        result.and(cleanup)
     }
 
     pub(crate) fn discard(dir: &Path) -> Result<()> {
@@ -185,18 +293,16 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn discard_packing(&self) -> Result<()> {
-        if cache_directory_exists(&self.dir)? {
-            remove_staging(&self.dir.join("packing"))?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn discard_unpublished(&self, run: &Path) -> Result<()> {
+    pub(crate) fn discard_unpublished(
+        &self,
+        run: &Path,
+        writer: Option<&super::BatchWriter>,
+    ) -> Result<()> {
+        let next = writer.map(|w| &w.index);
         // The plan rename can succeed before the manifest publication fails.
         let keep = match super::load(run) {
             Ok(plan) => {
-                plan.jobs.prune(run)?;
+                plan.jobs.prune_with(run, next)?;
                 retained_paths(&plan, run)?.0
             }
             Err(error)
@@ -204,12 +310,15 @@ impl Candidates {
                     .downcast_ref::<io::Error>()
                     .is_some_and(|error| error.kind() == io::ErrorKind::NotFound) =>
             {
-                super::jobs::Index::default().prune(run)?;
+                super::jobs::Index::default().prune_with(run, next)?;
                 HashSet::new()
             }
             Err(error) => return Err(error),
         };
-        prune_directory(&self.dir, &keep)
+        if next.is_none() {
+            prune_directory(&self.dir, &keep)?;
+        }
+        Ok(())
     }
 }
 

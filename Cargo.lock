@@ -2643,6 +2643,7 @@ version = "0.0.0"
 dependencies = [
  "p3-field",
  "rustc-hash",
+ "serde",
  "vlean-cert",
  "vlean-hash",
  "vlean-import",

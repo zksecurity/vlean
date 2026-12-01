@@ -30,6 +30,7 @@ mod jobs;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
+pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub use stored::{read_plan, StoredPlan};
 
@@ -38,8 +39,7 @@ pub(crate) fn load(run: &Path) -> Result<StoredPlan> {
     serde_json::from_reader(BufReader::new(vlean_verify::wire::open_input(&path)?))
         .wrap_err_with(|| format!("read {path:?}"))
 }
-fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
-    let b = &plan.batches[i];
+fn boundaries(b: &crate::Batch) -> Result<(h::Digest, h::Digest)> {
     let cores = b
         .imports
         .iter()
@@ -122,10 +122,7 @@ fn publish_file<T>(dest: &Path, write: impl FnOnce(File) -> Result<T>) -> Result
     publish_file_to(dest, |file| Ok((dest.to_path_buf(), write(file)?)))
 }
 
-fn publish_file_to<T>(
-    hint: &Path,
-    write: impl FnOnce(File) -> Result<(PathBuf, T)>,
-) -> Result<T> {
+fn publish_file_to<T>(hint: &Path, write: impl FnOnce(File) -> Result<(PathBuf, T)>) -> Result<T> {
     fs::create_dir_all(hint.parent().unwrap())
         .wrap_err_with(|| format!("create parent of {hint:?}"))?;
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -153,7 +150,7 @@ fn publish_file_to<T>(
     }
     result
 }
-fn read_cert(path: &Path) -> Result<Certificate> {
+pub(crate) fn read_cert(path: &Path) -> Result<Certificate> {
     Ok(Certificate::read(
         BufReader::new(vlean_verify::wire::open_input(path)?),
         Format::Bincode,
@@ -378,7 +375,10 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         timings.measure("input_read", || piece.source.certificate(run))?
     } else {
         timings.measure("native_check", || {
-            src.emit(&job.indices, job.budget.recording_limit())
+            src.emit(
+                &job.indices,
+                job.budget.batch_recording_limit(job.indices.len()),
+            )
         })?
     };
     timings.measure("native_check", || check_cert(job, &cert))?;
@@ -633,7 +633,15 @@ pub(crate) fn storage_exhausted(error: &eyre::Report) -> bool {
 }
 
 pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<StoredPlan> {
-    let (index, keys) = jobs::save_all(run, plan)?;
+    save_with_batches(run, plan, None)
+}
+
+pub(crate) fn save_with_batches(
+    run: &Path,
+    plan: &Plan,
+    batches: Option<BatchWriter>,
+) -> Result<StoredPlan> {
+    let (index, keys) = jobs::save_all(run, plan, batches)?;
     let stored = StoredPlan::from_plan(plan, index, keys);
     File::open(run)?.sync_all()?;
     publish(&run.join("plan.json"), |w| {
@@ -651,10 +659,6 @@ pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<StoredPlan> {
 #[cfg(test)]
 fn validate_plan(plan: &Plan) -> Result<()> {
     plan.budget.validate()?;
-    ensure!(
-        plan.chunk_rows != Some(0),
-        "invalid packing chunk row limit"
-    );
     let final_node = plan
         .nodes
         .last()
@@ -929,29 +933,18 @@ impl<'a> Scopes<'a> {
             .arg(kind)
             .arg(i.to_string())
             .stdout(std::process::Stdio::from(std::io::stderr()));
-        let (status, diagnostic) = if matches!(kind, "kernel" | "record") {
+        let (status, diagnostic) = if kind == "kernel" {
             let mut child = cmd
                 .stderr(std::process::Stdio::piped())
                 .spawn()
                 .wrap_err(WorkerStartup)?;
             let stderr = child.stderr.take().unwrap();
-            let log = if kind == "record" {
-                // The caller adds the original export path to the worker's error.
-                relay_diagnostics(stderr, std::io::sink())
-            } else {
-                relay_diagnostics(stderr, std::io::stderr())
-            };
+            let log = relay_diagnostics(stderr, std::io::stderr());
             (child.wait()?, log?)
         } else {
             (cmd.status().wrap_err(WorkerStartup)?, String::new())
         };
 
-        if kind == "record" && !diagnostic.is_empty() {
-            if !status.success() {
-                return Err(eyre!(diagnostic));
-            }
-            eprintln!("{diagnostic}");
-        }
         if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
             return Err(eyre!("{kind} worker {i}: {status} {diagnostic}"))
                 .wrap_err(KernelFailure(i));
@@ -968,7 +961,12 @@ impl<'a> Scopes<'a> {
             certificates::remove_file(&dest)?;
             certificates::remove_file(&dest.with_extension("check"))?;
             self.launch_jobs(
-                "certificate", i, plan.budget.memory_mib, None, None, plan.batch_job(i),
+                "certificate",
+                i,
+                plan.budget.memory_mib,
+                None,
+                None,
+                plan.batch_job(i),
             )?;
         }
         self.launch_jobs(

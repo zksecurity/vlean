@@ -1,0 +1,1288 @@
+use super::{
+    core, cut_jobs, on_planner_stack, pipeline, units, unresolved_cycles, Budget, BudgetLimit,
+    Coverage, Mode, Selection, Source, Unit, Work, WorkerLimit,
+};
+use crate::{
+    assemble, cut, h, pieces, Arena, Assembly, Entry, Exclusion, Inventory, Manifest, Plan,
+    Refusal, Selected, Words,
+};
+use eyre::{ensure, eyre, Result, WrapErr};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    path::Path,
+    time::{Duration, Instant},
+};
+
+use super::fork_workers::{IndexedReply, Job, PoolEvent, ProcessPool, Request, WorkerUsage};
+
+#[derive(Default, Debug, Serialize)]
+pub struct PlanTimings {
+    pub export_load: Duration,
+    export_cpu: WorkerUsage,
+    pub output_write: Duration,
+    partition: Duration,
+    consume: Duration,
+    consume_cpu: WorkerUsage,
+    wait: Duration,
+    cut: Duration,
+    cut_cpu: WorkerUsage,
+    assembly: Duration,
+    worker_count: usize,
+    proposed: usize,
+    splits: usize,
+    filtered: usize,
+    cuts: usize,
+    retries: usize,
+    out_of_order: usize,
+    cache_hits: usize,
+    attempts: usize,
+    accepted: usize,
+    worker: RecordingTimings,
+    pub certificates: Option<pipeline::CertificateTimings>,
+}
+
+impl PlanTimings {
+    pub fn report_to_stderr(&self) {
+        let event = serde_json::json!({"event": "plan_timing", "planning": self});
+        eprintln!("{event}");
+    }
+}
+
+#[derive(Default, Debug, Serialize, Deserialize)]
+struct RecordingTimings {
+    record: Duration,
+    replay: Duration,
+    measure: Duration,
+    write: Duration,
+    record_cpu: WorkerUsage,
+    replay_cpu: WorkerUsage,
+    measure_cpu: WorkerUsage,
+    write_cpu: WorkerUsage,
+    cut: Duration,
+    cut_cpu: WorkerUsage,
+    peak_rss_mib: u64,
+}
+
+impl RecordingTimings {
+    fn add(&mut self, other: Self) {
+        self.record += other.record;
+        self.replay += other.replay;
+        self.measure += other.measure;
+        self.write += other.write;
+        self.record_cpu.add(other.record_cpu);
+        self.replay_cpu.add(other.replay_cpu);
+        self.measure_cpu.add(other.measure_cpu);
+        self.write_cpu.add(other.write_cpu);
+        self.cut += other.cut;
+        self.cut_cpu.add(other.cut_cpu);
+        self.peak_rss_mib = self.peak_rss_mib.max(other.peak_rss_mib);
+    }
+}
+
+fn measure<T>(elapsed: &mut Duration, cpu: &mut WorkerUsage, work: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let before = WorkerUsage::read();
+    let value = work();
+    *elapsed += start.elapsed();
+    cpu.add(WorkerUsage::read().since(before));
+    value
+}
+
+#[derive(Deserialize, Serialize)]
+struct ArchivedPiece {
+    source: String,
+    checked: vlean_refcheck::CheckedBatch,
+    cost: cut::Cost,
+}
+
+impl From<ArchivedPiece> for pieces::CheckedPiece {
+    fn from(piece: ArchivedPiece) -> Self {
+        Self {
+            certificate: None,
+            archive: Some(piece.source),
+            checked: piece.checked,
+            cost: piece.cost,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+enum Outcome {
+    Empty,
+    Recorded {
+        imports: Vec<Words>,
+        exports: Vec<Words>,
+        rows: u64,
+        padded: u64,
+    },
+    Cut {
+        imports: Vec<Words>,
+        work: Work,
+        pieces: Vec<ArchivedPiece>,
+    },
+    Budget(String),
+    Refused(String),
+    Retry(String),
+    Fatal(String),
+}
+
+#[derive(Deserialize, Serialize)]
+struct Reply {
+    index: usize,
+    indices: Vec<usize>,
+    cached: bool,
+    outcome: Outcome,
+    timings: RecordingTimings,
+}
+
+impl IndexedReply for Reply {
+    fn index(&self) -> usize {
+        self.index
+    }
+}
+
+fn reserve_mib(rows: u64) -> u64 {
+    // Recorder and trace arrays are live in different phases. A 724k-row
+    // batch peaks at 2.1 GiB recording and 3.9 GiB constructing traces.
+    192 + rows.saturating_mul(6).div_ceil(1024)
+}
+
+fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
+    // Price estimated singleton work at 55% after certificate-wide reuse,
+    // with an initial fill target of 88%. The recorder makes the actual fit check.
+    let target = Budget {
+        rows: budget.rows.saturating_mul(88) / 100,
+        memory_mib: 1700 + budget.memory_mib.saturating_sub(1700).saturating_mul(88) / 100,
+    };
+    let price = |work: Work| {
+        Work::new(
+            work.rows.saturating_mul(55).div_ceil(100),
+            work.expressions.saturating_mul(55).div_ceil(100),
+        )
+    };
+    let mut groups = Vec::new();
+    let mut group = Vec::new();
+    let mut work = Work::default();
+    for unit in units {
+        let isolated = selection.isolated.contains(&unit.index);
+        if !group.is_empty() && (isolated || !price(work.plus(unit.work)).fits(target)) {
+            groups.push(std::mem::take(&mut group));
+            work = Work::default();
+        }
+        if isolated {
+            groups.push(vec![unit.index]);
+        } else {
+            group.push(unit.index);
+            work = work.plus(unit.work);
+        }
+    }
+    if !group.is_empty() {
+        groups.push(group);
+    }
+    groups
+}
+
+fn recording_cap(indices: &[usize], budget: Budget, selection: &Selection) -> u64 {
+    let limit = budget.batch_recording_limit(indices.len());
+    if indices.len() == 1 {
+        limit.min(selection.record_rows.unwrap_or(u64::MAX).min(1 << 24))
+    } else {
+        limit
+    }
+}
+
+fn archive_cut(
+    src: &mut Source,
+    unit: &Unit,
+    prepared: Result<cut_jobs::PreparedCut>,
+    budget: Budget,
+    run: &Path,
+    timings: &mut RecordingTimings,
+) -> Result<Outcome> {
+    let prepared = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) if error.is::<BudgetLimit>() => {
+            return Ok(Outcome::Refused(format!("certificate: {error:#}")));
+        }
+        Err(error) => return Err(error),
+    };
+    let pieces = measure(&mut timings.cut, &mut timings.cut_cpu, || {
+        prepared.split(src, unit, budget)
+    });
+    let pieces = match pieces {
+        Ok(pieces) => pieces,
+        Err(error) if error.is::<BudgetLimit>() => {
+            return Ok(Outcome::Refused(format!("certificate: {error:#}")));
+        }
+        Err(error) => return Err(error),
+    };
+    let pieces = measure(&mut timings.write, &mut timings.write_cpu, || {
+        pieces
+            .into_iter()
+            .map(|piece| {
+                Ok(ArchivedPiece {
+                    source: pipeline::archive_cut(run, &piece.certificate)?,
+                    checked: piece.checked,
+                    cost: piece.cost,
+                })
+            })
+            .collect::<Result<Vec<_>>>()
+    })?;
+    let (imports, work) = prepared.boundary;
+    Ok(Outcome::Cut {
+        imports,
+        work,
+        pieces,
+    })
+}
+
+fn record(
+    src: &mut Source,
+    index: usize,
+    indices: &[usize],
+    budget: Budget,
+    selection: &Selection,
+    cache: Option<&pipeline::Candidates>,
+    run_dir: Option<&Path>,
+    units: &[Unit],
+) -> Result<Reply> {
+    if indices.is_empty() {
+        return Ok(Reply {
+            index,
+            indices: Vec::new(),
+            cached: true,
+            outcome: Outcome::Empty,
+            timings: RecordingTimings::default(),
+        });
+    }
+    let cap = recording_cap(indices, budget, selection);
+    if let Some(cache) = cache {
+        if let Some(outcome) = cache.read_recording(indices, cap, budget.rows)? {
+            let valid = match &outcome {
+                Outcome::Cut { pieces, .. } => run_dir.is_some_and(|run| {
+                    pieces
+                        .iter()
+                        .all(|piece| pipeline::check_cut_archive(run, &piece.source).is_ok())
+                }),
+                _ => true,
+            };
+            if valid {
+                return Ok(Reply {
+                    index,
+                    indices: indices.to_vec(),
+                    cached: true,
+                    outcome,
+                    timings: RecordingTimings::default(),
+                });
+            }
+        }
+    }
+    let cut_job = match (indices, run_dir) {
+        ([i], Some(run)) if cut_jobs::may_split(&units[*i], src) => Some((&units[*i], run)),
+        _ => None,
+    };
+    let mut timings = RecordingTimings::default();
+    let mut certificate_key = None;
+    let mut run = || -> Result<Outcome> {
+        let emitted = measure(&mut timings.record, &mut timings.record_cpu, || {
+            src.emit(indices, cap)
+        });
+        let cert = match emitted {
+            Ok(cert) => cert,
+            Err(error) if error.is::<BudgetLimit>() => {
+                if indices.len() == 1 && cap >= cut_jobs::row_limit(selection) {
+                    return Ok(Outcome::Refused(format!(
+                        "certificate: whole derivation of {} exceeded the recording limit of {cap} rule rows before cutting",
+                        units[indices[0]].entries[0].name
+                    )));
+                }
+                return Ok(Outcome::Budget(format!("{error:#}")));
+            }
+            Err(error) if indices.len() > 1 => return Ok(Outcome::Retry(format!("{error:#}"))),
+            Err(error) => {
+                return Ok(Outcome::Refused(src.classify_emission(indices[0], error)?));
+            }
+        };
+        let checked = measure(&mut timings.replay, &mut timings.replay_cpu, || {
+            vlean_refcheck::check(&cert)
+        });
+        let checked = match checked {
+            Ok(checked) => checked,
+            Err(error) if indices.len() > 1 => return Ok(Outcome::Retry(format!("{error:#}"))),
+            Err(error) => {
+                return Ok(Outcome::Refused(format!(
+                    "replay-reject: reference-check: {error:#}"
+                )))
+            }
+        };
+        let imports: Vec<_> = checked.imports.iter().map(core).collect();
+        let exports: Vec<_> = checked.exports.iter().map(core).collect();
+        src.check_exports(indices, exports.iter().copied())?;
+        let rows = cert.rules.len() as u64;
+        if rows > budget.rows {
+            if let Some((unit, run)) = cut_job {
+                let prepared = cut_jobs::PreparedCut::from_certificate(src, unit, cert);
+                return archive_cut(src, unit, prepared, budget, run, &mut timings);
+            }
+            return Ok(Outcome::Budget(format!(
+                "certificate needs {rows} rows within a {}-row budget",
+                budget.rows
+            )));
+        }
+        drop(checked);
+
+        // Write before measuring so the trace builder can take the certificate
+        // by value and avoid a full witness clone.
+        let key = pipeline::certificate_key(imports.iter().copied(), exports.iter().copied())?;
+        measure(&mut timings.write, &mut timings.write_cpu, || {
+            if let Some(cache) = cache {
+                cache.write_at(&cache.recording(indices, cap), &key, &cert);
+            }
+        });
+        let padded = measure(&mut timings.measure, &mut timings.measure_cpu, || {
+            src.costs().padded_owned(cert)
+        })?;
+        if let Err(error) = budget.check_padded(padded) {
+            if let Some((unit, run)) = cut_job {
+                let staged =
+                    cache.map(|cache| cache.recording(indices, cap).join(format!("{key}.bin")));
+                let prepared = if let Some(cert) = staged
+                    .as_deref()
+                    .and_then(|path| pipeline::read_cert(path).ok())
+                {
+                    cut_jobs::PreparedCut::from_certificate(src, unit, cert)
+                } else {
+                    cut_jobs::PreparedCut::record(src, unit, cap)
+                };
+                return archive_cut(src, unit, prepared, budget, run, &mut timings);
+            }
+            return Ok(Outcome::Budget(format!("{error:#}")));
+        }
+        certificate_key = Some(key);
+        Ok(Outcome::Recorded {
+            imports,
+            exports,
+            rows,
+            padded,
+        })
+    };
+    let outcome = run()?;
+    if let Some(cache) = cache {
+        cache.remember_recording(indices, cap, certificate_key.as_deref(), &outcome);
+    }
+    timings.peak_rss_mib = super::fork_workers::peak_rss_mib();
+    Ok(Reply {
+        index,
+        indices: indices.to_vec(),
+        cached: false,
+        outcome,
+        timings,
+    })
+}
+
+struct Recorder<'a> {
+    src: Source,
+    cache: Option<&'a pipeline::Candidates>,
+    run_dir: Option<&'a Path>,
+    units: &'a [Unit],
+    budget: Budget,
+    selection: &'a Selection,
+    groups: &'a [Vec<usize>],
+    pool: Option<ProcessPool<Reply>>,
+    count: usize,
+    buffered: BTreeMap<usize, Reply>,
+    next: usize,
+    next_retry: usize,
+    pending: VecDeque<Request>,
+}
+
+impl Recorder<'_> {
+    fn start(&mut self, count: usize) -> Result<()> {
+        let budget = self.budget;
+        let selection = self.selection;
+        let cache = self.cache;
+        let src = &mut self.src;
+        let run = self.run_dir;
+        let units = self.units;
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        let threads = (threads / count).clamp(1, 2);
+        self.pool = Some(ProcessPool::start(
+            "batch",
+            count,
+            threads,
+            move |request| {
+                let reply = record(
+                    src,
+                    request.index,
+                    &request.units,
+                    budget,
+                    selection,
+                    cache,
+                    run,
+                    units,
+                )
+                .unwrap_or_else(|error| Reply {
+                    index: request.index,
+                    indices: request.units,
+                    cached: false,
+                    outcome: Outcome::Fatal(format!("{error:#}")),
+                    timings: RecordingTimings::default(),
+                });
+                Ok(reply)
+            },
+        )?);
+        Ok(())
+    }
+
+    fn get(
+        &mut self,
+        index: usize,
+        consumer: &Consumer<'_>,
+        timings: &mut PlanTimings,
+    ) -> Result<Reply> {
+        if self.pool.is_none() && self.count > 1 {
+            self.next = index;
+            if !super::fork_workers::wait_for_coordinator_threads()
+                || self.start(self.count).is_err()
+            {
+                self.count = 0;
+            }
+        }
+        let units = consumer.speculate(&self.groups[index]);
+        self.wait_for(index, units, index, consumer, timings)
+    }
+
+    fn schedule(&mut self, units: Vec<usize>) -> usize {
+        let index = self.next_retry;
+        self.next_retry += 1;
+        if self.pool.is_some() {
+            self.pending.push_back(Request { index, units });
+        }
+        index
+    }
+
+    fn wait_for(
+        &mut self,
+        index: usize,
+        units: Vec<usize>,
+        group: usize,
+        consumer: &Consumer<'_>,
+        timings: &mut PlanTimings,
+    ) -> Result<Reply> {
+        let Some(pool) = &mut self.pool else {
+            return match self.buffered.remove(&index) {
+                Some(reply) => Ok(reply),
+                None => self.local(index, &units),
+            };
+        };
+        let limit = group
+            .saturating_add(pool.workers.len() * 2)
+            .min(self.groups.len());
+        let start = Instant::now();
+        let reply = loop {
+            let mut failed = None;
+            for worker in &mut pool.workers {
+                if worker.job.is_some() {
+                    continue;
+                }
+                let request = if let Some(retry) = self.pending.pop_front() {
+                    retry
+                } else {
+                    while self.next < limit && self.buffered.contains_key(&self.next) {
+                        self.next += 1;
+                    }
+                    if self.next >= limit {
+                        break;
+                    }
+                    let id = self.next;
+                    self.next += 1;
+                    Request {
+                        index: id,
+                        units: consumer.speculate(&self.groups[id]),
+                    }
+                };
+                worker.job = Some(Job {
+                    index: request.index,
+                });
+                if let Err(error) = worker.dispatch.as_ref().unwrap().send(request) {
+                    failed = Some(eyre!("could not dispatch batch job: {error}"));
+                    break;
+                }
+            }
+            if let Some(error) = failed {
+                break Err(error);
+            }
+            if let Some(reply) = self.buffered.remove(&index) {
+                break Ok(reply);
+            }
+            match Self::receive(pool) {
+                Ok(Some(reply)) => {
+                    timings.out_of_order += usize::from(reply.index != index);
+                    self.buffered.insert(reply.index, reply);
+                }
+                Ok(None) => {}
+                Err(error) => break Err(error),
+            }
+        };
+        timings.wait += start.elapsed();
+        match reply {
+            Ok(reply) => Ok(reply),
+            Err(error) => {
+                eprintln!(
+                    "batch recorder transport failed: {error:#}; retrying in the coordinator"
+                );
+                self.pool.take();
+                self.pending.clear();
+                self.count = self.count.saturating_sub(1);
+                timings.retries += 1;
+                // Resource and transport faults can change the number of attempts.
+                // Retry the same required request alone before interpreting it.
+                self.exclusive(index, units)
+            }
+        }
+    }
+
+    fn exclusive(&mut self, index: usize, units: Vec<usize>) -> Result<Reply> {
+        if !super::fork_workers::wait_for_coordinator_threads() {
+            return self.local(index, &units);
+        }
+        self.start(1)?;
+        let mut pool = self.pool.take().unwrap();
+        let worker = &mut pool.workers[0];
+        worker
+            .dispatch
+            .as_ref()
+            .unwrap()
+            .send(Request { index, units })?;
+        worker.job = Some(Job { index });
+        loop {
+            if let Some(reply) = Self::receive(&mut pool)? {
+                return Ok(reply);
+            }
+        }
+    }
+
+    fn receive(pool: &mut ProcessPool<Reply>) -> Result<Option<Reply>> {
+        let event = match pool.wait(|_| true)? {
+            PoolEvent::Reply(event) => event,
+            PoolEvent::Stopped { slot, index } => pool.stopped(slot, index),
+            PoolEvent::Idle => return Ok(None),
+        };
+        let worker = &mut pool.workers[event.slot];
+        ensure!(
+            worker
+                .job
+                .take()
+                .is_some_and(|job| job.index == event.index),
+            "unexpected batch recorder response"
+        );
+        event.reply.map(Some)
+    }
+
+    fn drain(&mut self) {
+        let Some(pool) = &mut self.pool else { return };
+        while pool.workers.iter().any(|worker| worker.job.is_some()) {
+            match Self::receive(pool) {
+                Ok(Some(reply)) => {
+                    self.buffered.insert(reply.index, reply);
+                }
+                Ok(None) => {}
+                Err(_) => {
+                    self.pool.take();
+                    self.pending.clear();
+                    return;
+                }
+            }
+        }
+    }
+
+    fn local(&mut self, index: usize, indices: &[usize]) -> Result<Reply> {
+        // A fixed width keeps an in-process retry from competing with the
+        // background recorders for the trace builder's working set.
+        let result = on_planner_stack(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(1)
+                .use_current_thread()
+                .build_scoped(
+                    |thread| thread.run(),
+                    |pool| {
+                        pool.install(|| {
+                            record(
+                                &mut self.src,
+                                index,
+                                indices,
+                                self.budget,
+                                self.selection,
+                                self.cache,
+                                self.run_dir,
+                                self.units,
+                            )
+                        })
+                    },
+                )?
+        });
+        result
+    }
+}
+
+enum UnitStatus {
+    Covered,
+    Skipped,
+    Refused(String),
+}
+
+struct StrictOutput<'a> {
+    assembly: Assembly,
+    refinement: pieces::Refinement,
+    writer: Option<(&'a Path, pipeline::BatchWriter)>,
+}
+
+impl StrictOutput<'_> {
+    fn push(&mut self, selected: Selected, cut: Option<Vec<pieces::CheckedPiece>>) -> Result<()> {
+        let logical = self.assembly.plan.manifest.batches.len();
+        let physical = self.assembly.plan.batches.len();
+        let batch = self.assembly.next(selected)?;
+        self.refinement
+            .push(&mut self.assembly.plan, logical, batch, cut)?;
+        if let Some((run, writer)) = &mut self.writer {
+            let plan = &mut self.assembly.plan;
+            for i in physical..plan.batches.len() {
+                let id = writer.push(
+                    run,
+                    plan.budget,
+                    i,
+                    &plan.batches[i],
+                    &plan.manifest.batches[logical],
+                    plan.pieces.get(&i),
+                )?;
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"event": "plan_batch", "index": i, "job": id})
+                );
+                if let Some(piece) = plan.pieces.get_mut(&i) {
+                    piece.certificate.take();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(mut self, excluded: Vec<Refusal>) -> (Plan, Option<pipeline::BatchWriter>) {
+        let plan = &mut self.assembly.plan;
+        plan.excluded = excluded;
+        self.refinement.finish(plan);
+        (self.assembly.plan, self.writer.map(|(_, writer)| writer))
+    }
+}
+
+struct Consumer<'a> {
+    units: &'a [Unit],
+    provider_names: HashMap<Words, &'a str>,
+    base: HashSet<Words>,
+    available: HashSet<Words>,
+    selection: &'a Selection,
+    mode: Mode,
+    statuses: Vec<Option<UnitStatus>>,
+    blocked: Vec<bool>,
+    dependents: Vec<Vec<usize>>,
+    accepted: usize,
+    singleton_estimate: u64,
+    chosen: Vec<Selected>,
+    cuts: BTreeMap<usize, Vec<pieces::CheckedPiece>>,
+    strict: Option<StrictOutput<'a>>,
+}
+
+impl<'a> Consumer<'a> {
+    fn missing(&self, core: &Words) -> String {
+        if let Some(name) = self.provider_names.get(core) {
+            format!("dependency: {name}")
+        } else {
+            format!("dependency: {core:?}")
+        }
+    }
+
+    fn reject(&mut self, index: usize, reason: String) {
+        if self.mode == Mode::Assume {
+            self.available.extend(&self.units[index].cores);
+        } else {
+            let mut pending = vec![index];
+            while let Some(i) = pending.pop() {
+                if !std::mem::replace(&mut self.blocked[i], true) {
+                    pending.extend(&self.dependents[i]);
+                }
+            }
+        }
+        self.statuses[index] = Some(UnitStatus::Refused(reason));
+    }
+
+    fn speculate(&self, group: &[usize]) -> Vec<usize> {
+        group
+            .iter()
+            .copied()
+            .filter(|&i| {
+                !self.blocked[i]
+                    && !self.selection.first.is_some_and(|n| self.accepted >= n)
+                    && !self.selection.failed.contains_key(&i)
+                    && !self.units[i].cores.iter().all(|c| self.base.contains(c))
+                    && (self.selection.names.is_empty()
+                        || self.units[i]
+                            .entries
+                            .iter()
+                            .any(|e| self.selection.names.contains(&e.name)))
+            })
+            .collect()
+    }
+
+    fn eligible(&mut self, group: &[usize]) -> Vec<usize> {
+        let mut local = HashSet::new();
+        group
+            .iter()
+            .copied()
+            .filter(|&index| {
+                let unit = &self.units[index];
+                if unit.cores.iter().all(|c| self.base.contains(c)) {
+                    self.statuses[index] = Some(UnitStatus::Skipped);
+                    return false;
+                }
+                let outside = self.selection.first.is_some_and(|n| self.accepted >= n)
+                    || (!self.selection.names.is_empty()
+                        && !unit
+                            .entries
+                            .iter()
+                            .any(|e| self.selection.names.contains(&e.name)));
+                let reason = unit
+                    .reason
+                    .clone()
+                    .filter(|r| {
+                        !(cut_jobs::can_retry(r, self.selection) && unit.entries.len() == 1)
+                    })
+                    .or_else(|| {
+                        self.selection.failed.get(&index).map(|reason| {
+                            format!("reproducible singleton K proof failure: {reason}")
+                        })
+                    })
+                    .or_else(|| outside.then(|| "outside selection".into()))
+                    .or_else(|| {
+                        if self.mode == Mode::Strict {
+                            unit.deps
+                                .iter()
+                                .find(|c| !local.contains(*c) && !self.available.contains(*c))
+                                .map(|c| self.missing(c))
+                        } else {
+                            None
+                        }
+                    });
+                if let Some(reason) = reason {
+                    self.reject(index, reason);
+                    false
+                } else {
+                    local.extend(unit.cores.iter().copied());
+                    true
+                }
+            })
+            .collect()
+    }
+
+    fn outputs(&self, indices: &[usize]) -> Vec<Words> {
+        indices
+            .iter()
+            .flat_map(|&i| self.units[i].cores.iter().copied())
+            .filter(|core| !self.base.contains(core))
+            .collect()
+    }
+
+    fn accept(
+        &mut self,
+        indices: Vec<usize>,
+        imports: Vec<Words>,
+        rows: u64,
+        estimate_mib: u64,
+        pieces: Option<Vec<pieces::CheckedPiece>>,
+    ) -> Result<()> {
+        for &index in &indices {
+            self.statuses[index] = Some(UnitStatus::Covered);
+            self.available.extend(&self.units[index].cores);
+            self.singleton_estimate += self.units[index].work.rows;
+        }
+        self.accepted += indices.len();
+        let selected = Selected {
+            units: indices
+                .iter()
+                .map(|&i| self.units[i].entries[0].name.clone())
+                .collect(),
+            entries: indices
+                .iter()
+                .flat_map(|&i| self.units[i].entries.iter().zip(&self.units[i].cores))
+                .filter(|(_, c)| !self.base.contains(*c))
+                .map(|(e, _)| e.clone())
+                .collect(),
+            indices,
+            imports,
+            rows,
+            estimate_mib,
+        };
+        if let Some(strict) = &mut self.strict {
+            strict.push(selected, pieces)?;
+        } else {
+            if let Some(pieces) = pieces {
+                self.cuts.insert(selected.indices[0], pieces);
+            }
+            self.chosen.push(selected);
+        }
+        Ok(())
+    }
+
+    fn resolve(
+        &mut self,
+        recorder: &mut Recorder<'_>,
+        index: usize,
+        group: Vec<usize>,
+        recorded: Reply,
+        timings: &mut PlanTimings,
+    ) -> Result<()> {
+        let mut pending = VecDeque::from([(group, Some(recorded), None)]);
+        while let Some((original, mut reply, job)) = pending.pop_front() {
+            if let Some(job) = job {
+                reply = Some(recorder.wait_for(job, original.clone(), index, self, timings)?);
+            }
+            if let Some(reply) = &mut reply {
+                if !reply.indices.is_empty() {
+                    if reply.cached {
+                        timings.cache_hits += 1;
+                    } else {
+                        timings.attempts += 1;
+                    }
+                }
+                timings.worker.add(std::mem::take(&mut reply.timings));
+            }
+            let mut group = measure(&mut timings.consume, &mut timings.consume_cpu, || {
+                self.eligible(&original)
+            });
+            if reply.as_ref().is_some_and(|reply| reply.indices != group) {
+                let obsolete = reply.take().unwrap();
+                timings.filtered += 1;
+                if let Some(cache) = recorder.cache {
+                    let cap = recording_cap(&obsolete.indices, recorder.budget, recorder.selection);
+                    cache.discard_recording(&obsolete.indices, cap);
+                }
+            }
+            if group.is_empty() {
+                continue;
+            }
+            if let Some(remaining) = self.selection.first.map(|n| n - self.accepted) {
+                if group.len() > remaining {
+                    let tail = group.split_off(remaining);
+                    pending.push_front((tail, None, None));
+                    pending.push_front((group, None, None));
+                    continue;
+                }
+            }
+            let outcome = if let Some(reply) = reply {
+                reply.outcome
+            } else {
+                let job = recorder.schedule(group.clone());
+                let reply = recorder.wait_for(job, group.clone(), index, self, timings)?;
+                if reply.cached {
+                    timings.cache_hits += 1;
+                } else {
+                    timings.attempts += 1;
+                }
+                timings.worker.add(reply.timings);
+                reply.outcome
+            };
+            let mut budget_error = false;
+            let refusal = match outcome {
+                Outcome::Empty => eyre::bail!("missing recording result"),
+                Outcome::Fatal(reason) => {
+                    eyre::bail!("recording batch starting at {}: {reason}", group[0])
+                }
+                Outcome::Recorded {
+                    imports,
+                    exports,
+                    rows,
+                    padded,
+                } => {
+                    let start = Instant::now();
+                    let cpu = WorkerUsage::read();
+                    let expected = self.outputs(&group);
+                    ensure!(exports == expected, "batch recorder returned wrong exports");
+                    ensure!(
+                        rows <= recorder.budget.rows,
+                        "batch recorder exceeded row budget"
+                    );
+                    recorder.budget.check_padded(padded)?;
+                    if let Some(core) = imports.iter().find(|c| !self.available.contains(*c)) {
+                        if let Some(cache) = recorder.cache {
+                            cache.discard_recording(
+                                &group,
+                                recording_cap(&group, recorder.budget, recorder.selection),
+                            );
+                        }
+                        self.missing(core)
+                    } else {
+                        if let Some(cache) = recorder.cache {
+                            let key = pipeline::certificate_key(imports.iter().copied(), expected)?;
+                            cache.accept_recording(
+                                &group,
+                                recording_cap(&group, recorder.budget, recorder.selection),
+                                &key,
+                            );
+                        }
+                        self.accept(group, imports, rows, Budget::padded_mib(padded), None)?;
+                        timings.consume += start.elapsed();
+                        timings.consume_cpu.add(WorkerUsage::read().since(cpu));
+                        timings.accepted += 1;
+                        continue;
+                    }
+                }
+                Outcome::Cut {
+                    imports,
+                    work,
+                    pieces,
+                } => {
+                    ensure!(group.len() == 1 && !pieces.is_empty(), "invalid cut reply");
+                    ensure!(
+                        pieces.iter().all(|piece| {
+                            piece.cost.rows <= recorder.budget.rows
+                                && Budget::padded_mib(piece.cost.padded_cells)
+                                    <= recorder.budget.memory_mib
+                        }),
+                        "cut piece exceeds budget"
+                    );
+                    let last = &pieces.last().unwrap().checked;
+                    let declarations = last
+                        .exports
+                        .iter()
+                        .zip(&last.export_openings)
+                        .filter(|(_, occurrence)| {
+                            matches!(
+                                occurrence,
+                                vlean_refcheck::CheckedOpening::Declaration { .. }
+                            )
+                        })
+                        .map(|(export, _)| core(export));
+                    ensure!(
+                        declarations.eq(self.outputs(&group)),
+                        "cut reply changed the unit exports"
+                    );
+                    if let Some(core) = imports.iter().find(|c| !self.available.contains(*c)) {
+                        self.missing(core)
+                    } else {
+                        self.accept(
+                            group,
+                            imports,
+                            work.rows,
+                            work.mib(),
+                            Some(pieces.into_iter().map(Into::into).collect()),
+                        )?;
+                        timings.cuts += 1;
+                        continue;
+                    }
+                }
+                Outcome::Budget(reason) => {
+                    budget_error = true;
+                    reason
+                }
+                Outcome::Refused(reason) | Outcome::Retry(reason) => reason,
+            };
+            if group.len() > 1 {
+                timings.splits += 1;
+                let tail = group.split_off(group.len() / 2);
+                let left = recorder.schedule(group.clone());
+                let right = recorder.schedule(tail.clone());
+                pending.push_front((tail, None, Some(right)));
+                pending.push_front((group, None, Some(left)));
+                continue;
+            }
+            let index = group[0];
+            let unit = &self.units[index];
+            let refusal = if budget_error && cut_jobs::may_split(unit, &recorder.src) {
+                let start = Instant::now();
+                let cpu = WorkerUsage::read();
+                // Cuts hold the original recording while measuring candidate
+                // pieces. Release concurrent recorder heaps before cutting.
+                recorder.drain();
+                recorder.pool.take();
+                recorder.pending.clear();
+                let result = on_planner_stack(|| {
+                    rayon::ThreadPoolBuilder::new()
+                        .stack_size(super::PLANNER_STACK)
+                        .build_scoped(
+                            |thread| thread.run(),
+                            |pool| {
+                                pool.install(|| {
+                                    let result = cut_jobs::PreparedCut::record(
+                                        &mut recorder.src,
+                                        unit,
+                                        cut_jobs::row_limit(self.selection),
+                                    );
+                                    match result {
+                                        Ok(prepared) => {
+                                            if let Some(core) = prepared
+                                                .boundary
+                                                .0
+                                                .iter()
+                                                .find(|c| !self.available.contains(*c))
+                                            {
+                                                Err(super::UncoveredDeclaration(self.missing(core))
+                                                    .into())
+                                            } else {
+                                                let pieces = prepared.split(
+                                                    &mut recorder.src,
+                                                    unit,
+                                                    recorder.budget,
+                                                );
+                                                pieces.map(|pieces| (prepared.boundary, pieces))
+                                            }
+                                        }
+                                        Err(error) => Err(error),
+                                    }
+                                })
+                            },
+                        )?
+                });
+                timings.cut += start.elapsed();
+                timings.cut_cpu.add(WorkerUsage::read().since(cpu));
+                match result {
+                    Ok(((imports, work), pieces)) => {
+                        self.accept(
+                            group,
+                            imports,
+                            work.rows,
+                            work.mib(),
+                            Some(pieces.into_iter().map(Into::into).collect()),
+                        )?;
+                        timings.cuts += 1;
+                        continue;
+                    }
+                    Err(error)
+                        if error.is::<BudgetLimit>()
+                            || error.is::<super::UncoveredDeclaration>() =>
+                    {
+                        format!("certificate: {error:#}")
+                    }
+                    Err(error) => {
+                        return Err(error).wrap_err_with(|| format!("cut {}", unit.entries[0].name))
+                    }
+                }
+            } else {
+                refusal
+            };
+            self.reject(index, refusal);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn plan(
+    input: &Path,
+    coverage: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    workers: Option<WorkerLimit>,
+    storage: Option<(&Path, &pipeline::Candidates)>,
+) -> Result<(Plan, PlanTimings, Option<pipeline::BatchWriter>)> {
+    budget.validate()?;
+    let cache = storage.map(|(_, cache)| cache);
+    let mut timings = PlanTimings::default();
+    let mut src = measure(&mut timings.export_load, &mut timings.export_cpu, || {
+        on_planner_stack(|| Source::new(input))
+    })?;
+    let start = Instant::now();
+    let units = units(&src, coverage)?;
+    let mut base_tree = Arena::default();
+    if let Some(base) = base {
+        base_tree.read(base)?;
+    }
+    let base_cores: HashSet<_> = base_tree.entries.keys().map(h::to_u32s).collect();
+    drop(base_tree);
+    src.set_initial(base_cores.iter().copied());
+    let mut inventory = Inventory::default();
+    let cycles = unresolved_cycles(&src.meta);
+    for (names, reason) in &src.meta.skipped.units {
+        let members: Vec<_> = names.iter().map(|n| src.meta.name_string(*n)).collect();
+        inventory.excluded.push(Exclusion {
+            unit: members[0].clone(),
+            members,
+            reason: cycles.get(&names[0]).map_or_else(
+                || reason.clone(),
+                |member| {
+                    format!(
+                        "cyclic declaration address at {:?}",
+                        src.meta.name_string(*member)
+                    )
+                },
+            ),
+        });
+    }
+    let names: HashSet<_> = units
+        .iter()
+        .flat_map(|u| u.entries.iter().map(|e| &e.name))
+        .collect();
+    ensure!(
+        selection.names.iter().all(|n| names.contains(n)),
+        "unknown selected name"
+    );
+    ensure!(
+        selection.first.is_none() || selection.names.is_empty(),
+        "select names or first units"
+    );
+    let groups = ranges(&units, budget, selection);
+    timings.partition = start.elapsed();
+    timings.proposed = groups.len();
+    let provider_names = units
+        .iter()
+        .flat_map(|u| {
+            u.cores
+                .iter()
+                .copied()
+                .zip(u.entries.iter().map(|e| e.name.as_str()))
+        })
+        .collect();
+    let prune_rows = selection.prune_rows.unwrap_or(1 << 19);
+    let strict = if mode == Mode::Strict {
+        let assembly = Assembly::new(budget, base, Vec::new())?;
+        let refinement = pieces::Refinement::new(&assembly.plan.manifest, prune_rows)?;
+        let writer = storage
+            .map(|(run, _)| {
+                Ok::<_, eyre::Report>((
+                    run,
+                    pipeline::BatchWriter::new(run, &assembly.plan.manifest)?,
+                ))
+            })
+            .transpose()?;
+        Some(StrictOutput {
+            assembly,
+            refinement,
+            writer,
+        })
+    } else {
+        None
+    };
+    let mut dependents = vec![Vec::new(); units.len()];
+    let provider_units: HashMap<_, _> = units
+        .iter()
+        .flat_map(|u| u.cores.iter().map(move |core| (*core, u.index)))
+        .collect();
+    for unit in &units {
+        for core in &unit.deps {
+            if let Some(&provider) = provider_units
+                .get(core)
+                .filter(|_| !base_cores.contains(core))
+            {
+                dependents[provider].push(unit.index);
+            }
+        }
+    }
+    let mut consumer = Consumer {
+        units: &units,
+        provider_names,
+        available: base_cores.clone(),
+        base: base_cores,
+        selection,
+        mode,
+        statuses: std::iter::repeat_with(|| None).take(units.len()).collect(),
+        blocked: vec![false; units.len()],
+        dependents,
+        accepted: 0,
+        singleton_estimate: 0,
+        chosen: Vec::new(),
+        cuts: BTreeMap::new(),
+        strict,
+    };
+    let mut recorder = Recorder {
+        src,
+        cache,
+        run_dir: storage.filter(|_| mode == Mode::Strict).map(|(run, _)| run),
+        units: &units,
+        budget,
+        selection,
+        groups: &groups,
+        pool: None,
+        count: 0,
+        buffered: BTreeMap::new(),
+        next: 0,
+        next_retry: groups.len(),
+        pending: VecDeque::new(),
+    };
+    if let Some(workers) = workers.filter(|w| w.requested > 1) {
+        // The fixed cut targets typically yield 60–70% of the maximum
+        // live rows. Scope pressure can retire a worker and retry its job.
+        let reserve = reserve_mib(budget.recording_limit().saturating_mul(65) / 100);
+        let (count, reason) = workers.bounded_count(groups.len(), Some(reserve), "batch ranges");
+        if count > 1 && super::fork_workers::wait_for_coordinator_threads() {
+            match recorder.start(count) {
+                Ok(()) => {
+                    recorder.count = count;
+                    timings.worker_count = count;
+                    workers.report_for("batch recording", count, &reason);
+                }
+                Err(error) => workers.report_for("batch recording", 1, &format!("{error:#}")),
+            }
+        } else {
+            workers.report_for("batch recording", 1, &reason);
+        }
+    }
+    let mut progress = crate::timing::Progress::new("batch_recording");
+    for (index, group) in groups.iter().enumerate() {
+        let reply = recorder.get(index, &consumer, &mut timings)?;
+        consumer.resolve(&mut recorder, index, group.clone(), reply, &mut timings)?;
+        progress.update(
+            group.last().unwrap() + 1,
+            units.len(),
+            consumer.singleton_estimate,
+        );
+    }
+    drop(recorder.pool.take());
+    let start = Instant::now();
+    let used: HashSet<_> = consumer
+        .chosen
+        .iter()
+        .flat_map(|b| b.imports.iter().copied())
+        .collect();
+    let mut assumptions: Vec<(Entry, String)> = Vec::new();
+    let mut excluded = Vec::new();
+    for (unit, status) in units.iter().zip(consumer.statuses) {
+        match status.ok_or_else(|| eyre!("unresolved unit {}", unit.index))? {
+            UnitStatus::Covered => inventory.covered.push(unit.entries[0].name.clone()),
+            UnitStatus::Skipped => inventory.skipped.push(unit.entries[0].name.clone()),
+            UnitStatus::Refused(reason) => {
+                inventory.excluded.push(Exclusion {
+                    unit: unit.entries[0].name.clone(),
+                    members: unit.entries.iter().map(|e| e.name.clone()).collect(),
+                    reason: reason.clone(),
+                });
+                for (entry, core) in unit.entries.iter().zip(&unit.cores) {
+                    if consumer.base.contains(core) {
+                        continue;
+                    }
+                    if mode == Mode::Assume && used.contains(core) {
+                        assumptions.push((entry.clone(), reason.clone()));
+                    } else {
+                        excluded.push(Refusal {
+                            name: entry.name.clone(),
+                            address: Some(entry.address),
+                            reason: reason.clone(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    let (mut plan, writer) = if let Some(strict) = consumer.strict {
+        strict.finish(excluded)
+    } else {
+        let logical = assemble(budget, base, assumptions, excluded, consumer.chosen, vec![])?;
+        (
+            pieces::refine_checked(logical, consumer.cuts, prune_rows)?,
+            None,
+        )
+    };
+    plan.inventory = inventory;
+    plan.estimated_singleton_rows = consumer.singleton_estimate;
+    timings.assembly = start.elapsed();
+    Ok((plan, timings, writer))
+}

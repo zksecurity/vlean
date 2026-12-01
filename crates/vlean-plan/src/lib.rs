@@ -9,10 +9,8 @@ pub mod tree;
 pub mod workflow;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
-    estimate, estimate_plan, plan, plan_selected, plan_selected_forked, plan_selected_in,
-    plan_selected_timed, records, Budget, Coverage, CutQueueStats, CutTiming, Mode,
-    PackingChunkTiming, PlanTimings, Record, Selection, SingletonQueueStats, StoreRows,
-    WorkerLimit,
+    estimate_plan, plan, plan_selected, plan_selected_in, plan_selected_timed, records, Budget,
+    Coverage, Mode, PlanTimings, Record, Selection, StoreRows, WorkerLimit,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};
@@ -25,12 +23,12 @@ pub struct Refusal {
     pub address: Option<Words>,
     pub reason: String,
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ImportPath {
     pub core: Words,
     pub path: Vec<Step>,
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Batch {
     pub units: Vec<String>,
     pub indices: Vec<usize>,
@@ -57,8 +55,8 @@ pub struct ProofNode {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
     pub budget: Budget,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chunk_rows: Option<u64>,
+    #[serde(default)]
+    pub estimated_singleton_rows: u64,
     pub manifest: Manifest,
     pub batches: Vec<Batch>,
     pub nodes: Vec<ProofNode>,
@@ -128,60 +126,115 @@ fn assemble(
     selected: Vec<Selected>,
     cycle_splits: Vec<Vec<String>>,
 ) -> Result<Plan> {
-    let mut a = Arena::default();
-    let mut before = vec![];
-    let mut subtrees = vec![];
-    if let Some(base) = base {
-        let i = a.read(base)?;
-        if a.nodes[i].digest != h::empty() {
+    let mut assembly = Assembly::new(budget, base, assumptions)?;
+    for selected in selected {
+        assembly.push(selected)?;
+    }
+    Ok(assembly.finish(excluded, cycle_splits))
+}
+
+struct Assembly {
+    arena: Arena,
+    initial: usize,
+    root: usize,
+    plan: Plan,
+}
+
+impl Assembly {
+    fn new(
+        budget: Budget,
+        base: Option<&Manifest>,
+        assumptions: Vec<(Entry, String)>,
+    ) -> Result<Self> {
+        let mut a = Arena::default();
+        let mut before = vec![];
+        let mut subtrees = vec![];
+        if let Some(base) = base {
+            let i = a.read(base)?;
+            if a.nodes[i].digest != h::empty() {
+                subtrees.push(Subtree {
+                    root: a.words(i),
+                    role: "base".into(),
+                    tree: a.tokens(i),
+                });
+                before.push(Token::Subtree(a.words(i)))
+            }
+        }
+        let mut assumed = vec![];
+        if !assumptions.is_empty() {
+            let mut ids = vec![];
+            for (e, reason) in assumptions {
+                assumed.push(Refusal {
+                    name: e.name.clone(),
+                    address: Some(e.address),
+                    reason,
+                });
+                ids.push(a.leaf(&e)?);
+            }
+            let i = a.canonical(&ids);
             subtrees.push(Subtree {
                 root: a.words(i),
-                role: "base".into(),
+                role: "assumptions".into(),
                 tree: a.tokens(i),
             });
-            before.push(Token::Subtree(a.words(i)))
+            before.push(Token::Subtree(a.words(i)));
         }
+        if before.len() == 2 {
+            before.push(Token::Branch)
+        } else if before.is_empty() {
+            before.push(Token::Empty)
+        }
+        let mut manifest = Manifest {
+            before,
+            after: None,
+            library_base: None,
+            subtrees,
+            before_root: [0; 8],
+            after_root: [0; 8],
+            batches: vec![],
+        };
+        let mut a = Arena::default();
+        let initial = a.decode(&manifest.before, &manifest.subtrees)?;
+        manifest.before_root = a.words(initial);
+        manifest.after_root = manifest.before_root;
+        Ok(Self {
+            arena: a,
+            initial,
+            root: initial,
+            plan: Plan {
+                budget,
+                estimated_singleton_rows: 0,
+                manifest,
+                batches: Vec::new(),
+                nodes: Vec::new(),
+                inventory: Inventory::default(),
+                assumed,
+                excluded: Vec::new(),
+                pieces: Default::default(),
+                prunes: Default::default(),
+                cycle_splits: Vec::new(),
+            },
+        })
     }
-    let mut assumed = vec![];
-    if !assumptions.is_empty() {
-        let mut ids = vec![];
-        for (e, reason) in assumptions {
-            assumed.push(Refusal {
-                name: e.name.clone(),
-                address: Some(e.address),
-                reason,
-            });
-            ids.push(a.leaf(&e)?);
-        }
-        let i = a.canonical(&ids);
-        subtrees.push(Subtree {
-            root: a.words(i),
-            role: "assumptions".into(),
-            tree: a.tokens(i),
+
+    fn push(&mut self, selected: Selected) -> Result<()> {
+        let batch = self.next(selected)?;
+        self.plan.nodes.push(ProofNode {
+            before: batch.before,
+            after: batch.after,
+            batch: Some(self.plan.batches.len()),
+            children: Vec::new(),
+            layer: 0,
         });
-        before.push(Token::Subtree(a.words(i)));
+        self.plan.batches.push(batch);
+        Ok(())
     }
-    if before.len() == 2 {
-        before.push(Token::Branch)
-    } else if before.is_empty() {
-        before.push(Token::Empty)
-    }
-    let mut manifest = Manifest {
-        before,
-        after: None,
-        library_base: None,
-        subtrees,
-        before_root: [0; 8],
-        after_root: [0; 8],
-        batches: vec![],
-    };
-    let mut a = Arena::default();
-    let initial = a.decode(&manifest.before, &manifest.subtrees)?;
-    manifest.before_root = a.words(initial);
-    let mut root = initial;
-    let mut batches = vec![];
-    let mut nodes = vec![];
-    for (i, b) in selected.into_iter().enumerate() {
+
+    fn next(&mut self, b: Selected) -> Result<Batch> {
+        let a = &mut self.arena;
+        let initial = self.initial;
+        let mut root = self.root;
+        let i = self.plan.manifest.batches.len();
         let imports = b
             .imports
             .into_iter()
@@ -231,7 +284,7 @@ fn assemble(
             root = a.node(left, root)
         }
         let after = a.words(root);
-        batches.push(Batch {
+        let batch = Batch {
             units: b.units,
             indices: b.indices,
             rows: b.rows,
@@ -249,36 +302,25 @@ fn assemble(
             anchor_path: path,
             append,
             imports,
-        });
-        manifest.batches.push(b.entries);
-        nodes.push(ProofNode {
-            before,
-            after,
-            batch: Some(i),
-            children: vec![],
-            layer: 0,
-        });
+        };
+        self.plan.manifest.batches.push(b.entries);
+        self.root = root;
+        self.plan.manifest.after_root = after;
+        Ok(batch)
     }
-    manifest.after_root = a.words(root);
-    let links = (0..nodes.len()).collect::<Vec<_>>();
-    if links.len() == 1 {
-        join(&mut nodes, links);
-    } else if !links.is_empty() {
-        compose(&mut nodes, &links);
+
+    fn finish(mut self, excluded: Vec<Refusal>, cycle_splits: Vec<Vec<String>>) -> Plan {
+        self.plan.excluded = excluded;
+        self.plan.cycle_splits = cycle_splits;
+        let nodes = &mut self.plan.nodes;
+        let links = (0..nodes.len()).collect::<Vec<_>>();
+        if links.len() == 1 {
+            join(nodes, links);
+        } else if !links.is_empty() {
+            compose(nodes, &links);
+        }
+        self.plan
     }
-    Ok(Plan {
-        budget,
-        chunk_rows: None,
-        manifest,
-        batches,
-        nodes,
-        inventory: Inventory::default(),
-        assumed,
-        excluded,
-        pieces: Default::default(),
-        prunes: Default::default(),
-        cycle_splits,
-    })
 }
 
 impl Plan {
@@ -329,9 +371,6 @@ impl Plan {
             "max_anchor_path":self.batches.iter().map(|b|b.anchor_path.len()).max(),"links":self.batches.len(),
             "joins":self.nodes.iter().filter(|n|n.children.len()==2).count(),"lifts":self.nodes.iter().enumerate().filter(|(i,n)|n.children.len()==1 && !self.prunes.contains_key(i)).count(),
             "before_root":self.manifest.before_root,"after_root":self.manifest.after_root});
-        if let Some(chunk_rows) = self.chunk_rows {
-            stats["chunk_rows"] = json!(chunk_rows);
-        }
         if !self.prunes.is_empty() {
             stats["prunes"] = json!(self.prunes.len());
             stats["pieces"] = json!(self.pieces.len());

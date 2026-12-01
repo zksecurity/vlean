@@ -16,8 +16,8 @@ use vlean_hash as h;
 #[serde(deny_unknown_fields)]
 pub struct StoredPlan {
     pub(crate) budget: Budget,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) chunk_rows: Option<u64>,
+    #[serde(default)]
+    pub(crate) estimated_singleton_rows: u64,
     pub manifest: Manifest,
     pub batches: Vec<BatchInfo>,
     pub(crate) nodes: Vec<ProofNode>,
@@ -74,7 +74,7 @@ impl StoredPlan {
             .collect();
         Self {
             budget: plan.budget,
-            chunk_rows: plan.chunk_rows,
+            estimated_singleton_rows: plan.estimated_singleton_rows,
             manifest: plan.manifest.clone(),
             batches,
             nodes: plan.nodes.clone(),
@@ -88,10 +88,6 @@ impl StoredPlan {
 
     pub(super) fn validate(&self) -> Result<()> {
         self.budget.validate()?;
-        ensure!(
-            self.chunk_rows != Some(0),
-            "invalid packing chunk row limit"
-        );
         let final_node = self
             .nodes
             .last()
@@ -129,7 +125,7 @@ impl StoredPlan {
 pub fn read_plan(run: &Path) -> Result<Plan> {
     let StoredPlan {
         budget,
-        chunk_rows,
+        estimated_singleton_rows,
         manifest,
         batches,
         nodes,
@@ -163,6 +159,7 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
                 pieces.insert(
                     i,
                     pieces::Materialized {
+                        archive: None,
                         certificate: Some(piece.source.certificate(run)?),
                         cost: info.cost,
                         logical_batch: info.logical_batch,
@@ -202,7 +199,7 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
         .collect::<Result<_>>()?;
     Ok(Plan {
         budget,
-        chunk_rows,
+        estimated_singleton_rows,
         manifest,
         batches,
         nodes,

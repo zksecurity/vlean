@@ -151,11 +151,19 @@ fn save(run: &Path, write: impl FnOnce(&mut BufWriter<HashWriter>) -> Result<()>
     })
 }
 
+pub(crate) fn archive_cut(run: &Path, certificate: &Certificate) -> Result<String> {
+    Ok(save(run, |w| Ok(certificate.write(w, Format::Bincode)?))?.0)
+}
+
+pub(crate) fn check_cut_archive(run: &Path, archive: &str) -> Result<()> {
+    Id(archive.to_owned()).check(run)
+}
+
 fn json(run: &Path, value: &impl Serialize) -> Result<Id> {
     save(run, |w| Ok(serde_json::to_writer(w, value)?))
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Index {
     pub(super) batches: Vec<Id>,
     pub(super) joins: BTreeMap<usize, Id>,
@@ -178,7 +186,15 @@ impl Index {
     }
 
     pub(super) fn prune(&self, run: &Path) -> Result<()> {
-        let kept: HashSet<_> = self.ids().map(|id| id.0.as_str()).collect();
+        self.prune_with(run, None)
+    }
+
+    pub(super) fn prune_with(&self, run: &Path, other: Option<&Self>) -> Result<()> {
+        let kept: HashSet<_> = self
+            .ids()
+            .chain(other.into_iter().flat_map(Self::ids))
+            .map(|id| id.0.as_str())
+            .collect();
         let dir = run.join("jobs");
         match dir.symlink_metadata() {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -310,44 +326,65 @@ fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<(String, Option<Id>)>)> {
-    let dir = run.join("jobs");
-    fs::create_dir_all(&dir)?;
-    ensure!(
-        !dir.symlink_metadata()?.is_symlink(),
-        "job directory is a symbolic link"
-    );
-    let mut index = Index::default();
-    let mut arena = Arena::default();
-    let base = arena.before(&plan.manifest)?;
-    let mut passed: Vec<_> = arena.entries.keys().map(h::to_u32s).collect();
-    passed.sort_unstable();
-    let initial = json(run, &passed)?;
-    index.inputs.push(initial.clone());
-    let mut keys = Vec::new();
-    ensure!(
-        plan.logical_index(plan.batches.len()) == plan.manifest.batches.len(),
-        "manifest batch count"
-    );
-    Arena::default().read(&plan.manifest)?;
-    prefix_roots(plan, &mut arena, base)?;
-    for (i, batch) in plan.batches.iter().enumerate() {
+#[derive(Clone)]
+pub(crate) struct BatchWriter {
+    initial: Id,
+    pub(super) index: Index,
+    keys: Vec<(String, Option<Id>)>,
+}
+
+impl BatchWriter {
+    pub(crate) fn new(run: &Path, manifest: &crate::Manifest) -> Result<Self> {
+        let dir = run.join("jobs");
+        fs::create_dir_all(&dir)?;
+        ensure!(
+            !dir.symlink_metadata()?.is_symlink(),
+            "job directory is a symbolic link"
+        );
+        let mut index = Index::default();
+        let mut arena = Arena::default();
+        arena.before(manifest)?;
+        let mut passed: Vec<_> = arena.entries.keys().map(h::to_u32s).collect();
+        passed.sort_unstable();
+        let initial = json(run, &passed)?;
+        index.inputs.push(initial.clone());
+        Ok(Self {
+            initial,
+            index,
+            keys: Vec::new(),
+        })
+    }
+
+    pub(crate) fn push(
+        &mut self,
+        run: &Path,
+        budget: Budget,
+        i: usize,
+        batch: &crate::Batch,
+        entries: &[crate::Entry],
+        piece: Option<&pieces::Materialized>,
+    ) -> Result<&str> {
+        ensure!(
+            i == self.keys.len(),
+            "batch jobs must be published in export order"
+        );
         batch.check_paths()?;
-        let logical = plan.logical_index(i);
-        let source_exports = plan.manifest.batches[logical]
+        let source_exports = entries
             .iter()
             .map(|entry| Ok(h::to_u32s(&entry.core()?)))
             .collect::<Result<_>>()?;
-        let piece = plan
-            .pieces
-            .get(&i)
+        let piece = piece
             .map(|piece| -> Result<_> {
-                let witness = piece
-                    .certificate
-                    .as_ref()
-                    .ok_or_eyre("missing cut witness")?;
-                let source = save(run, |w| Ok(witness.write(w, Format::Bincode)?))?;
-                index.inputs.push(source.clone());
+                let source = if let Some(archive) = &piece.archive {
+                    Id(archive.clone())
+                } else {
+                    let witness = piece
+                        .certificate
+                        .as_ref()
+                        .ok_or_eyre("missing cut witness")?;
+                    Id(archive_cut(run, witness)?)
+                };
+                self.index.inputs.push(source.clone());
                 if let Err(error) = source.install_certificate(run) {
                     eprintln!("cannot retain cut certificate {i}: {error:#}");
                 }
@@ -358,7 +395,7 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<(String, O
                 })
             })
             .transpose()?;
-        let (imports, exports) = boundaries(plan, i)?;
+        let (imports, exports) = boundaries(batch)?;
         let link = save(run, |w| {
             Ok(bincode::DefaultOptions::new()
                 .with_fixint_encoding()
@@ -372,13 +409,13 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<(String, O
                     },
                 )?)
         })?;
-        index.inputs.push(link.clone());
+        self.index.inputs.push(link.clone());
         let job = BatchJob {
             index: i,
-            budget: plan.budget,
+            budget,
             key: certificates::key(&imports, &exports),
             indices: batch.indices.clone(),
-            initial: initial.clone(),
+            initial: self.initial.clone(),
             source_exports,
             imports: batch.imports.iter().map(|p| p.core).collect(),
             export_payloads: batch.export_payloads.clone(),
@@ -389,9 +426,47 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<(String, O
             link,
             piece,
         };
-        index.batches.push(json(run, &job)?);
-        keys.push((job.key, job.piece.map(|p| p.source)));
+        self.index.batches.push(json(run, &job)?);
+        self.keys.push((job.key, job.piece.map(|p| p.source)));
+        Ok(&self.index.batches.last().unwrap().0)
     }
+}
+
+pub(super) fn save_all(
+    run: &Path,
+    plan: &Plan,
+    batches: Option<BatchWriter>,
+) -> Result<(Index, Vec<(String, Option<Id>)>)> {
+    let mut arena = Arena::default();
+    let base = arena.before(&plan.manifest)?;
+    ensure!(
+        plan.logical_index(plan.batches.len()) == plan.manifest.batches.len(),
+        "manifest batch count"
+    );
+    Arena::default().read(&plan.manifest)?;
+    prefix_roots(plan, &mut arena, base)?;
+    let mut writer = if let Some(writer) = batches {
+        ensure!(
+            writer.keys.len() == plan.batches.len(),
+            "missing accepted batch descriptor"
+        );
+        writer
+    } else {
+        BatchWriter::new(run, &plan.manifest)?
+    };
+    for i in writer.keys.len()..plan.batches.len() {
+        writer.push(
+            run,
+            plan.budget,
+            i,
+            &plan.batches[i],
+            &plan.manifest.batches[plan.logical_index(i)],
+            plan.pieces.get(&i),
+        )?;
+    }
+    let BatchWriter {
+        mut index, keys, ..
+    } = writer;
     for (i, n) in plan.nodes.iter().enumerate() {
         if let Some(b) = n.batch {
             ensure!(
@@ -438,6 +513,6 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<(String, O
         };
         index.joins.insert(i, json(run, &job)?);
     }
-    File::open(&dir)?.sync_all()?;
+    File::open(run.join("jobs"))?.sync_all()?;
     Ok((index, keys))
 }

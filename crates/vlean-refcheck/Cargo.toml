@@ -10,6 +10,7 @@ vlean-cert = { path = "../vlean-cert" }
 vlean-hash = { path = "../vlean-hash" }
 p3-field.workspace = true
 rustc-hash.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 vlean-import = { path = "../vlean-import" }

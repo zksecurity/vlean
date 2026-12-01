@@ -59,6 +59,16 @@ impl KernelCosts {
         ));
         Self { circuit, vk }
     }
+    pub(crate) fn padded_owned(&self, certificate: Certificate) -> Result<u64> {
+        Ok(self
+            .circuit
+            .traces_owned(certificate, &self.vk)?
+            .iter()
+            .flatten()
+            .map(|t| t.matrix.values.len() as u64)
+            .sum())
+    }
+
     pub fn measure(&self, c: &Certificate) -> Result<Cost> {
         let traces = self.circuit.traces(c, &self.vk)?;
         let mut cost = Cost {
