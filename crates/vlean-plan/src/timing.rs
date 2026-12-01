@@ -117,7 +117,7 @@ impl Job {
         let scope_peak = std::fs::read_to_string(scope.join("memory.peak"))
             .ok()
             .and_then(|s| s.trim().parse::<u64>().ok());
-        eprintln!(
+        println!(
             "{}",
             serde_json::json!({
                 "event": "job", "stage": stage, "index": index,
@@ -152,13 +152,17 @@ impl Progress {
     pub(crate) fn update(&mut self, done: usize, total: usize, rows: u64) {
         let now = Instant::now();
         if done == total || now >= self.next {
-            println!(
-                "{}",
-                serde_json::json!({
-                    "event": "plan_progress", "stage": self.stage, "units_done": done,
-                    "units_total": total, "rows": rows, "seconds": (now - self.start).as_secs_f64(),
-                })
-            );
+            let event = serde_json::json!({
+                "event": "plan_progress", "stage": self.stage, "units_done": done,
+                "units_total": total, "rows": rows, "seconds": (now - self.start).as_secs_f64(),
+            });
+            if self.stage == "record" {
+                // The launcher streams the record worker's stdout to stderr and
+                // keeps its stderr separate for input error diagnostics.
+                println!("{event}");
+            } else {
+                eprintln!("{event}");
+            }
             self.next = now + Duration::from_secs(10);
         }
     }

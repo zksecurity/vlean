@@ -68,7 +68,7 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
         binary: bin,
     };
     let (plan, _) = driver.command("plan", "PhaseA", "empty.work", 65, &[], 0)?;
-    let (proved, _) = driver.command(
+    let (mut proved, _) = driver.command(
         "prove",
         "PhaseA",
         "empty.work",
@@ -76,6 +76,12 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
         &["-o", "full.vlean"],
         0,
     )?;
+    let timing = proved.as_object_mut().unwrap().remove("timing").unwrap();
+    assert!(timing["singleton_rows_per_second"].as_f64().unwrap() > 0.0);
+    assert_eq!(
+        timing["batches"].as_u64().unwrap() as usize,
+        plan["batches"].as_array().unwrap().len()
+    );
     assert_eq!(plan, proved);
     let human = Command::new(bin)
         .current_dir(dir)
