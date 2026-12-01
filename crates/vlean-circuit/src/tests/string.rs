@@ -121,7 +121,6 @@ fn string_equality_accepts_a_separately_stored_right_head() {
     eq.fields.remove("premise_1_rank");
     eq.rank = Some(eq.rank.unwrap().max(4));
     cert.rules.push(eq);
-    // Congruence relates terms the kernel's `whnf_core` leaves unchanged.
     shape(&mut cert, expanded);
     shape(&mut cert, b);
     vlean_refcheck::check(&cert).unwrap();
@@ -194,7 +193,6 @@ fn string_primitives_require_their_own_imported_addresses() {
     ] {
         let mut c = cert.clone();
         let mut r = c.rules.iter().find(|r| r.rule == rule).unwrap().clone();
-        // Preserve the target occurrence's empty or singleton-zero universe list.
         let mut id = number(&r, field);
         for side in path {
             let ExprNode::App { function, argument } =
@@ -241,8 +239,6 @@ fn string_primitives_require_their_own_imported_addresses() {
 fn string_suffix_binds_length_and_each_scalar_to_its_position() {
     let m = Mutations::new();
     let cert = emit(SOURCE, &["stringScalarsEq"]);
-    // Include both sides of the literal header/chunk boundary. All list
-    // and Char.ofNat applications agree with the replacement digit.
     for i in [0, 1, 5, 6, 7] {
         let mut c = cert.clone();
         let mut r = c
@@ -286,7 +282,6 @@ fn string_suffix_binds_length_and_each_scalar_to_its_position() {
             Expect::Bus(Bus::StringScalar),
         );
     }
-    // Correct scalar, canonical nonzero Nat with the right length, wrong digit.
     let mut c = cert.clone();
     let mut r = c
         .rules
@@ -387,8 +382,6 @@ fn string_expansion_is_scoped_to_its_consumers() {
         Expect::Air("group-string"),
     );
 
-    // The immediate function of a two-argument String.ofList application
-    // is itself an application. It cannot match the kernel's bare constant.
     let mut c = cert.clone();
     let mut r = eq.clone();
     let expanded = number(&r, "expanded");
@@ -512,9 +505,6 @@ fn string_lists_cross_the_inline_and_chunk_boundaries() {
             "incorrect overflow at the inline boundary",
         );
     }
-    // Every one of the scalar-providing header and overflow slots is used.
-    // Delete it from the symbolic key. Honest consumers lose their matching
-    // messages, including the first position of a second overflow chunk.
     for (name, count) in [("literal-hash", hash::INLINE), ("literal-chunk", 8)] {
         let (air, _) = m.circuit.locate(name).unwrap();
         let indices: Vec<_> = m.vk.inner.per_air[air]
@@ -745,12 +735,9 @@ fn string_equality_requires_the_pinned_right_head_even_on_a_convertible_alias() 
         r.rank = Some(rank + offset);
         cert.rules.push(r);
     }
-    // The reduction of the alias ends at the expansion, which `whnf_core` leaves unchanged.
     shape(&mut cert, expanded);
     vlean_refcheck::check(&cert).unwrap();
     m.honest(&cert);
-    // The other function takes the same list and reduces to this very expansion.
-    // Its premise-3 ConstType is genuine. Only its address differs.
     set(&mut eq, "b", alias);
     set(&mut eq, "normalized", expanded);
     eq.fields.remove("premise_1_rank");
@@ -836,9 +823,6 @@ fn literal_hash_checks_unicode_scalar_boundaries() {
                 ("digit0".into(), F::from_u32(digit)),
                 ("high0".into(), F::from_bool(high)),
             ]);
-            // Recompute every dependent witness column, including comparison limbs.
-            // Supply the full short-string commitment even for an invalid scalar.
-            // The range checks below independently decide scalar validity.
             let chain = hash::hash_tagged(hash::tag::EXPR_STR, &[1, digit.into()], &[]).unwrap();
             inputs.extend(
                 chain
@@ -853,9 +837,6 @@ fn literal_hash_checks_unicode_scalar_boundaries() {
                 .constraint_idx
                 .iter()
                 .all(|&i| values[i] == F::ZERO));
-            // The low limbs are canonical low 16 bits in the honest split.
-            // Give the prover an alternative witness with legal 12-bit high
-            // limbs. A wrapped difference must then fail the local equation.
             let ranges: Vec<_> = dag
                 .interactions
                 .iter()

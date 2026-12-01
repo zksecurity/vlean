@@ -1,10 +1,7 @@
-//! Nested inductive admission on honest certificates of `tests/lean/NestedAdmission.lean`, and
-//! mutations of them (`docs/rules.md` section 9.3).
 use super::*;
 
 pub(super) const NESTED: &str = include_str!("../../../../tests/lean/NestedAdmission.ndjson");
 
-/// Every nested block of the fixture, by its first type.
 pub(super) const NESTED_ROOTS: &[&str] = &[
     "Rose",
     "ArrayRose",
@@ -29,8 +26,6 @@ pub(super) const NESTED_ROOTS: &[&str] = &[
     "SpecialRose",
 ];
 
-/// The names of every member (types, constructors, original and auxiliary recursors) of the
-/// nested blocks rooted at `roots`, in importer order.
 pub(super) fn nested_members(importer: &vlean_import::Import, roots: &[&str]) -> Vec<String> {
     importer
         .decls
@@ -65,7 +60,6 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
     }
     assert!(names.contains(&"TwoParameters.rec_1") && names.contains(&"Layers.rec_2"));
     let (cert, mut importer) = emit_with_importer(NESTED, &names);
-    // `Rose.leaf_isLeaf` reduces with `Rose.rec` and `Rose.node_nil_isBare` with `Rose.rec_1`.
     for recursor in ["Rose.rec", "Rose.rec_1"] {
         let slot = slot_named(&cert, recursor) as u64;
         assert!(
@@ -91,7 +85,6 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
     let (_, vk) = circuit.keygen(&engine);
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
-    // The circuit's export tree is the importer's tree over the same cores.
     let root = hash::export_tree(&expected.iter().map(|(_, core)| *core).collect::<Vec<_>>());
     assert_eq!(traces[EXPORTS_AIR].as_ref().unwrap().public_values, root);
     assert_eq!(
@@ -99,7 +92,6 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
         hash::from_u32s(reference.export_root)
     );
 
-    // Every nested rule that a fixture reaches has honest rows that passed the debugger.
     let mut unreached = Vec::new();
     for rule in vlean_cert::schema::catalog()
         .rules
@@ -121,15 +113,6 @@ fn nested_batches_pass_the_air_debugger_with_every_importer_core() {
     assert_eq!(unreached, UNREACHED_NESTED_RULES);
 }
 
-/// Nested rules that no fixture block reaches, and why (reported in `DESIGN.md` section 11.9).
-///
-/// - `linsts-proj`, `nested-expand-proj`, `nested-restore-proj`: elaborated constructor types
-///   never contain a primitive projection (`Expr.proj`), and the kernel's generated recursor
-///   types and rules contain none either.
-///
-/// Specializing a container whose universe Lean accepts never produces the `mk_imax` branches
-/// `limax-zero-l`, `limax-one-l`, `limax-same` and `limax-plain`; the fixtures reach them through
-/// the `Check` premises that type the restored members.
 const UNREACHED_NESTED_RULES: &[&str] =
     &["linsts-proj", "nested-expand-proj", "nested-restore-proj"];
 
@@ -158,11 +141,8 @@ const AXIOM: &[&str] = &[
     "NestedAxiom.rec_1",
 ];
 
-/// What makes the AIR debugger reject a mutated trace.
 pub(super) enum Expect {
-    /// A LogUp imbalance on this bus.
     Bus(crate::air::Bus),
-    /// A failing constraint of the AIR with this name.
     Air(&'static str),
 }
 
@@ -184,7 +164,6 @@ impl Mutations {
         }
     }
 
-    /// Traces of a certificate, even when some lookup has no provider.
     pub(super) fn traces(&self, cert: &Certificate) -> Traces {
         crate::witness::build(&self.circuit, cert, &self.vk)
             .unwrap()
@@ -277,7 +256,6 @@ impl Mutations {
         }
     }
 
-    /// Zero the `k`-th row of `rule` (a selector group row: the row leaves the group).
     fn remove_row(&self, traces: &mut Traces, rule: &str, k: usize) {
         let (air, rows) = rule_rows(&self.circuit, traces, rule);
         let matrix = &mut traces[air].as_mut().unwrap().matrix;
@@ -503,8 +481,6 @@ fn nested_site_must_follow_its_admitted_container() {
         err.contains("nested-site-replace") && err.contains("strictly smaller"),
         "{err}"
     );
-    // Build even with missing lookups. The rank difference minus one wraps
-    // in the field and its high limb has no 12-bit range provider.
     m.reject(
         &m.traces(&cert),
         Expect::Bus(crate::air::Bus::Range12),
@@ -530,7 +506,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         "inconsistent nested constructor count",
     );
 
-    // A wrong block root in the seal's context: the specification's `NestedRoot` differs.
     let mut cert = rose.clone();
     for i in seal_rows(&cert) {
         let Field::Digest(root) = cert.rules[i].fields.get_mut("root").unwrap() else {
@@ -540,7 +515,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
     }
     m.reject(&m.traces(&cert), Expect::Bus(Bus::NestedRoot), "wrong root");
 
-    // Omitted publication rows break the fixed-multiplicity chains.
     for (rule, bus) in [
         ("nested-publish-type", Bus::NestedOuter),
         ("nested-publish-aux", Bus::NestedOuter),
@@ -552,7 +526,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         m.reject(&mutated, Expect::Bus(bus), rule);
     }
 
-    // Constructors out of order, or at another position of the public constructor array.
     let mut cert = rose.clone();
     let ctors = indices(&cert, "nested-publish-ctor");
     set_field(&mut cert.rules[ctors[0]], "j", 1);
@@ -571,7 +544,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         "constructor shifted",
     );
 
-    // Rules must be the checked restored rules.
     let rules = indices(&rose, "nested-publish-rule");
     let other = |key| number(&rose.rules[rules[1]], key);
     for (field, value) in [
@@ -585,7 +557,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         m.reject(&m.traces(&cert), Expect::Bus(Bus::NestedRecRule), field);
     }
 
-    // Recursor names are derived from the first type.
     for recursor in ["Rose.rec", "Rose.rec_1"] {
         let mut cert = rose.clone();
         let id = slot_named(&cert, recursor);
@@ -597,7 +568,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         m.reject(&m.traces(&cert), Expect::Air("group-nested-seal"), recursor);
     }
 
-    // A rule row off the chain cannot provide a rule item.
     let mut cert = rose.clone();
     cert.rules.push(rose.rules[rules[0]].clone());
     m.reject(
@@ -606,7 +576,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         "duplicated rule",
     );
 
-    // Seal counts and flags come from the checked maps.
     for field in ["is_rec", "large", "u", "count", "nminors"] {
         let mut cert = rose.clone();
         for i in seal_rows(&cert) {
@@ -616,7 +585,6 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         m.reject(&m.traces(&cert), Expect::Bus(Bus::NestedMaps), field);
     }
 
-    // The seal looks up its own admission span.
     let mut cert = rose.clone();
     for i in seal_rows(&cert) {
         let first = number(&cert.rules[i], "first");
@@ -635,23 +603,18 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
         .find(|&i| number(&cert.rules[i], "owner") == block)
         .unwrap();
     set_field(&mut cert.rules[span], "first", private);
-    // The span table orders the intervals with a range check of the gap to the next one.
     m.reject(
         &m.traces(&cert),
         Expect::Bus(Bus::Range12),
         "overlapping span",
     );
 
-    // Without the seal, nothing provides the first outer link or the completion that the
-    // provisional type facts need.
     for bus in [Bus::NestedOuter, Bus::BlockDone] {
         let mut mutated = traces.clone();
         m.remove_row(&mut mutated, "adm-nested-block", 0);
         m.reject(&mutated, Expect::Bus(bus), "no seal");
     }
 
-    // The completion carries the kind of seal: a type stage of the nested block that claims a
-    // family seal, or one of the private family that claims a nested seal, finds no completion.
     let stages = indices(&rose, "adm-family-type");
     let nested = stages
         .iter()
@@ -673,7 +636,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
     use crate::air::Bus;
     let m = Mutations::new();
 
-    // Public types at their block positions (the mutual block).
     let mut cert = emit(NESTED, MUTUAL);
     let types = indices(&cert, "nested-publish-type");
     let [left, right] = [types[0], types[1]].map(|i| number(&cert.rules[i], "i"));
@@ -681,7 +643,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
     set_field(&mut cert.rules[types[1]], "i", left);
     m.reject(&m.traces(&cert), Expect::Bus(Bus::Get), "types swapped");
 
-    // A constructor assigned to another type's segment.
     let mut cert = emit(NESTED, MUTUAL);
     let right = indices(&cert, "nested-publish-ctor")
         .into_iter()
@@ -695,8 +656,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
         "constructor moved",
     );
 
-    // A type's constructor segment must be the specification's at the chain's offset, and the
-    // completed publication chain must hash to the authenticated root.
     let mut cert = emit(NESTED, MUTUAL);
     let row = indices(&cert, "nested-publish-type")[0];
     let Field::Digest(spec) = cert.rules[row].fields.get_mut("ctor_spec").unwrap() else {
@@ -720,7 +679,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
         "specification chain",
     );
 
-    // Auxiliary recursors in order.
     let mut cert = emit(NESTED, LAYERS);
     let aux = indices(&cert, "nested-publish-aux");
     set_field(&mut cert.rules[aux[0]], "i", 2);
@@ -731,13 +689,9 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
         "auxiliary recursors swapped",
     );
 
-    // Publication needs `ScopeClear` of each public type and constructor type, and a term that
-    // mentions a private slot cannot be cleared.
     let rose = emit(NESTED, ROSE);
     let seal = &rose.rules[indices(&rose, "adm-nested-block")[0]];
     let (hidden, shadows) = (number(seal, "hidden"), number(seal, "shadows"));
-    // The public type and constructor type (the publication rows), the restored recursor type
-    // (`nested-recursor-type`), and a restored rule (`nested-recursor-rule`).
     let rhs = number(&rose.rules[indices(&rose, "nested-publish-rule")[0]], "rhs");
     let terms = ["Rose", "Rose.node", "Rose.rec_1"]
         .map(|member| rose.slots.rows[slot_named(&rose, member)].node.ty)
@@ -778,7 +732,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
         "private slot cleared",
     );
 
-    // The block's axiom set is the union that the specification fold accumulates.
     let mut cert = emit(NESTED, AXIOM);
     let empty = cert
         .stores
@@ -796,9 +749,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
         "wrong axiom set",
     );
 
-    // A restored recursor type may not add an axiom: give `Prod.mk`, which occurs in the
-    // restored recursor types of `NestedAxiom` but in no original type or constructor, an
-    // imported axiom outside the block's set.
     let mut cert = emit(NESTED, AXIOM);
     let prod_mk = slot_named(&cert, "Prod.mk") as u64;
     let fake = [7u32; 8];
@@ -821,8 +771,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
         error.contains("restoration introduced an undeclared axiom"),
         "{error}"
     );
-    // The publication's `AxiomUnion(ax, ax, ax(type(r)), 0)` needs the restored type's set to be
-    // included in the block's: no subset opening of the axiom outside it exists.
     m.reject(
         &m.traces(&cert),
         Expect::Air("axiom-subset"),
@@ -830,8 +778,6 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
     );
 }
 
-/// Recompute every expression's axiom-set attribute from its children and the slots' sets,
-/// adding opened sets to the store as needed.
 fn recompute_expression_axioms(cert: &mut Certificate) {
     let mut by_addresses: HashMap<Vec<[u32; 8]>, u64> = cert
         .stores
@@ -902,8 +848,6 @@ fn recompute_expression_axioms(cert: &mut Certificate) {
 
 #[test]
 fn nested_member_names_are_unique_in_the_name_table() {
-    // The strictly sorted name table cannot hold two entries for one name in one block, and
-    // every published member looks up its own entry.
     let m = Mutations::new();
     let rose = emit(NESTED, ROSE);
     let mut traces = m.honest(&rose);
@@ -960,7 +904,6 @@ fn rose_box_uses_a_sealed_nested_address() {
         hash::from_u32s(reference.import_chain)
     );
 
-    // Leave the address-seeding rows in place but remove the seal they require.
     let seals = indices(&cert, "adm-nested-block");
     assert_eq!(seals.len(), 1);
     cert.rules.remove(seals[0]);
@@ -1038,7 +981,6 @@ fn nested_rules_range_check_the_selected_members_rank() {
             assert_ne!(original, F::ZERO);
             let (air, member) = m.circuit.locate(rule).unwrap();
             let dag = &m.vk.inner.per_air[air].symbolic_constraints;
-            // Use the same member identity, type, and name in both cases. Only its import status changes.
             let mut probes = Vec::new();
             for supplied in [
                 original,
@@ -1074,7 +1016,6 @@ fn nested_rules_range_check_the_selected_members_rank() {
                 );
                 probes.push(values);
             }
-            // Identify the high-limb range port from two valid ranks before testing zero.
             let ports = |probe: usize, accepts: &dyn Fn(u32) -> bool| {
                 dag.interactions
                     .iter()

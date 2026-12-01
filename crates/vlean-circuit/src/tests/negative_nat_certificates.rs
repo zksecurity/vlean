@@ -16,7 +16,6 @@ fn digits_of(v: u64) -> Vec<u32> {
     d
 }
 
-/// The new row gets a fresh id even if the value already exists.
 pub(super) fn add_nat(cert: &mut Certificate, digits: Vec<u32>) -> u64 {
     let store = &mut cert.stores.expressions;
     let mut row = store
@@ -49,7 +48,6 @@ fn row(rule: &str, fields: &[(&str, u64)]) -> RuleInstance {
     }
 }
 
-/// Open every digit, including the claimed result, using carries computed from the addends.
 fn add_chain(rows: &mut Vec<RuleInstance>, ids: [u64; 3], vals: [u64; 3]) {
     let [a, b, s] = ids;
     let d = vals.map(digits_of);
@@ -78,7 +76,6 @@ fn add_chain(rows: &mut Vec<RuleInstance>, ids: [u64; 3], vals: [u64; 3]) {
     }
 }
 
-/// One-row product of single-digit literals with an honest limb split.
 fn small_product(ids: [u64; 3], da: u64, db: u64) -> RuleInstance {
     let h = 4096;
     let (al, ah, bl, bh) = (da % h, da / h, db % h, db / h);
@@ -190,7 +187,6 @@ fn odd_power_prefix_requires_a_positive_exponent() {
     odd.fields.insert("sq".into(), Field::Integer(z));
     bad.rules.push(small_product([z, a, z], 0, 2));
     bad.rules.push(odd);
-    // The odd parity equation also excludes zero independently of the positive-prefix guard.
     rejected(
         &m,
         &bad,
@@ -311,8 +307,6 @@ fn a_common_divisor_needs_a_bezout_identity() {
         .clone();
     let (a, b) = (number(&gcd, "A"), number(&gcd, "B"));
     let mut bad = cert.clone();
-    // 2 divides 12 and 8, but 12*1 - 8*1 = 4. Open every
-    // product honestly, including both sides of the false sum 8+2=12.
     let ids: Vec<u64> = [2, 6, 4, 1, 1, 12, 8]
         .into_iter()
         .map(|x| add_nat(&mut bad, digits_of(x)))
@@ -360,8 +354,6 @@ fn a_product_must_hold_over_the_integers() {
     ]);
     let cert = emit(&fixture, &["literalDiv"]);
     let mut bad = cert.clone();
-    // The false digit is the residue of the square. These cross terms
-    // satisfy the limb equations in BabyBear but exceed the integer bounds.
     let d = 16_776_788u64;
     assert_eq!(d * d % 2_013_265_921, 43_381);
     let x = add_nat(&mut bad, digits_of(d));
@@ -379,8 +371,6 @@ fn a_product_must_hold_over_the_integers() {
     rejected(&m, &bad, "certificate natural exceeds 28 bits", None, true);
 }
 
-// Use base one so the complete square-and-multiply chain at either boundary
-// fits in a unit test. Both exponents go through the general power rule.
 #[test]
 fn power_word_budget_includes_the_endpoint() {
     let m = Mutations::new();
@@ -479,7 +469,7 @@ fn subtraction_and_product_check_the_arithmetic_of_opened_digits() {
                 product.fields.insert("dv".into(), Field::Integer(wrong));
                 cert.rules.push(product);
             }
-            _ => {} // The honest proof of a positive gap remains valid.
+            _ => {}
         }
         root.fields.insert("e_prime".into(), Field::Integer(result));
         cert.rules.push(root);

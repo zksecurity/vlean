@@ -1,4 +1,3 @@
-//! The kernel's `Nat` evaluation guards (`docs/rules.md` section 7.4).
 use super::*;
 use crate::air::Bus;
 use nested::Mutations;
@@ -10,7 +9,6 @@ fn rules(cert: &Certificate) -> BTreeSet<&str> {
     cert.rules.iter().map(|r| r.rule.as_str()).collect()
 }
 
-/// Declarations the kernel accepts, with the rules their certificates must use.
 const CONTROLS: &[(&str, &[&str])] = &[
     (
         "addOne",
@@ -87,9 +85,6 @@ fn successor_iota_instantiates_a_polymorphic_motive() {
 
 const COPIES: &str = include_str!("../../../../tests/lean/NatGuardCopies.ndjson");
 
-/// Admit the declarations of `source` other than `exclude`, then rename each copy
-/// `Nat.<op>X` to `Nat.<op>`. The renamed slots have the genuine addresses, so K classifies
-/// them as the primitives.
 pub(super) fn genuine(source: &str, copies: &[&str], exclude: &[&str]) -> Certificate {
     let export = copies.iter().fold(source.to_string(), |text, copy| {
         text.replace(
@@ -172,16 +167,11 @@ fn renamed_copies_have_the_pinned_primitive_addresses() {
 const OPS: &[&str] = &["add", "mul", "pow"];
 const GUARDED: [&str; 3] = ["natGuard", "natGuardValue", "myPowGuard"];
 
-/// The certificate of one guard declaration of `COPIES` with the genuine primitives.
 fn guard_certificate(name: &str) -> Certificate {
     let others: Vec<_> = GUARDED.into_iter().filter(|&n| n != name).collect();
     genuine(COPIES, OPS, &others)
 }
 
-/// `Nat.add (Nat.pow 2 5000000000) 0 = Nat.pow 2 5000000000`, as a theorem and as a
-/// definition's value. Lean refuses to evaluate the power. The honest certificate of the copy
-/// unfolds the addition by `red-delta`, which the genuine `Nat.add` does not allow, and ends
-/// its derivation at the power as a term that `reduce_nat` does not evaluate (`Shape`).
 #[test]
 fn unfolding_a_pinned_primitive_past_a_guard_is_rejected() {
     let m = Mutations::new();
@@ -206,16 +196,11 @@ fn unfolding_a_pinned_primitive_past_a_guard_is_rejected() {
             "{name}: {error}"
         );
         let traces = m.traces(&cert);
-        // The unfolding finds no class-0 slot, and the power is not a shape-normal term.
         m.reject(&traces, nested::Expect::Bus(Bus::NatOp), name);
         m.reject(&traces, nested::Expect::Air("group-shape"), name);
     }
 }
 
-/// `Nat.pow 2 5000000000 = myPow 2 5000000000` with `myPow := Nat.pow`. The kernel's lazy delta
-/// evaluates the closed power before it unfolds `myPow`. The certificate unfolds `myPow` and
-/// ends at the power, which `defeq-red` allows only for a term that `reduce_nat` does not
-/// evaluate (`Shape`); `defeq-red-ev` would need `NatSafe` of it.
 #[test]
 fn reducing_beside_a_guarded_application_is_rejected() {
     let m = Mutations::new();
@@ -238,9 +223,6 @@ fn honest(name: &str) -> Certificate {
     cert
 }
 
-/// `Nat.rec 0 (fun _ _ => 1) (Nat.succ guardAxiom) = 1`: the kernel's `whnf` of the major
-/// evaluates the successor, so iota needs `NatSafe` of it. Plain `red-iota` takes a successor
-/// constructor only from a literal major.
 #[test]
 fn iota_on_a_successor_major_needs_evaluation_evidence() {
     let m = Mutations::new();
@@ -260,9 +242,6 @@ fn iota_on_a_successor_major_needs_evaluation_evidence() {
     m.reject(&traces, nested::Expect::Air("red-iota"), "iotaSucc");
 }
 
-/// Congruence beside `Nat.pow 2 (Nat.succ n)`. The comparison is open, so outside eager mode
-/// the kernel does not evaluate the primitive subject and the row has no evidence; it is then
-/// not strict. As a strict row, or as plain `defeq-app`, it is rejected.
 #[test]
 fn congruence_on_a_primitive_application_needs_evaluation_evidence() {
     let m = Mutations::new();
@@ -277,13 +256,10 @@ fn congruence_on_a_primitive_application_needs_evaluation_evidence() {
         })
         .unwrap();
     assert_eq!(number(&cert.rules[index], "strict"), 0);
-    // In eager mode the kernel evaluates it, so a strict row needs `NatSafe`.
     let mut strict = cert.clone();
     strict.rules[index]
         .fields
         .insert("strict".into(), Field::Integer(1));
-    // The reference checker first finds a premise outside eager mode, the circuit also the
-    // missing evidence.
     refused(&strict, "missing ranked premise 0 DefEq");
     let traces = m.traces(&strict);
     m.reject(
@@ -291,7 +267,6 @@ fn congruence_on_a_primitive_application_needs_evaluation_evidence() {
         nested::Expect::Air("group-evaluation-guards"),
         "strict defeq-app-ev",
     );
-    // Plain congruence relates only terms with `Shape`, which excludes a primitive application.
     let mut plain = cert.clone();
     let target = &mut plain.rules[index];
     target.rule = "defeq-app".into();
@@ -312,7 +287,6 @@ fn congruence_on_a_primitive_application_needs_evaluation_evidence() {
     m.reject(&traces, nested::Expect::Bus(Bus::Shape), "defeq-app");
 }
 
-/// The count guard: an exponent below 2^32 passes for base one, 2^32 does not.
 #[test]
 fn power_exponent_at_the_count_guard_is_rejected() {
     let m = Mutations::new();
@@ -360,7 +334,6 @@ fn power_exponent_at_the_count_guard_is_rejected() {
     }
     bad.rules.push(invalid);
     refused(&bad, "pow exponent out of range");
-    // The high exponent digit must be below 256: its range check has no provider.
     let traces = m.traces(&bad);
     assert!(m.failing_airs(&traces).is_empty());
     assert_eq!(
@@ -368,14 +341,11 @@ fn power_exponent_at_the_count_guard_is_rejected() {
         BTreeSet::from([Bus::Range12.index()])
     );
     reject_trace(&m.engine, &m.circuit, &traces, "exponent 2^32");
-    // A zero shifted by any count is zero.
     let shift = honest("shiftZeroHuge");
     m.honest(&shift);
     assert!(rules(&shift).contains("red-nat-shift-left-zero"));
 }
 
-/// `Nat.div 3 Nat.zero = 0`: the operand `Nat.zero` reduces to itself, which the literal 0
-/// reduces to. An equality `DefEq(Nat.zero, 0)` no longer stands in for that reduction.
 #[test]
 fn operands_reach_their_literal_by_reduction_not_equality() {
     let m = Mutations::new();
@@ -403,7 +373,6 @@ fn operands_reach_their_literal_by_reduction_not_equality() {
             .map(|&(k, v)| (k.to_string(), Field::Integer(v)))
             .collect()
     };
-    // The derivation ends at `Nat.zero`, a constructor: `Shape` from its spine.
     let ExprNode::Const { slot, levels } = cert
         .stores
         .expressions

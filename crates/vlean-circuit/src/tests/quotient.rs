@@ -73,7 +73,6 @@ fn real_quotient_exports_and_axioms() {
     }
 }
 
-/// A rule row with integer fields. A `DefEq` rule row is strict unless `fields` says otherwise.
 pub(super) fn rule(name: &str, fields: &[(&str, u64)]) -> RuleInstance {
     let mut fields = fields
         .iter()
@@ -91,8 +90,6 @@ pub(super) fn rule(name: &str, fields: &[(&str, u64)]) -> RuleInstance {
     }
 }
 
-/// The spine and shape rows of `e`: `Shape(e)` for a term whose head leaves it unchanged under
-/// `whnf_core` and which is not a primitive application.
 pub(super) fn shape(c: &mut Certificate, e: u64) {
     let mut args = vec![];
     let mut head = e;
@@ -252,8 +249,6 @@ fn quotient_reduction_checks_the_whole_spine() {
     let n = |k| number(original, k);
     let ctor = entries(&cert, n("ctor_args"));
     let prefix = entries(&cert, n("prefix"));
-    // Keep each alternative spine and its position lookups authentic. Only
-    // the enforced arity distinguishes the under/oversaturated application.
     for extra_ctor_arg in [false, true] {
         let mut c = cert.clone();
         let mut r = original.clone();
@@ -292,8 +287,6 @@ fn quotient_reduction_checks_the_whole_spine() {
     }
     let mut c = cert.clone();
     let mut r = original.clone();
-    // The function really is present and the claimed major follows it,
-    // but this prefix has one extra argument.
     let mut long = prefix.clone();
     long.push(prefix[3]);
     let (_, p) = spine(&mut c, n("head"), &long);
@@ -320,7 +313,6 @@ fn quotient_reduction_checks_the_whole_spine() {
         Expect::Air("group-quotient"),
     );
 
-    // An actual saturated input, whose claimed weak-head step has no proof.
     let mut c = cert.clone();
     let mut r = original.clone();
     let mut args = prefix.clone();
@@ -369,11 +361,8 @@ fn quotient_admission_requires_eq_and_its_member_template() {
         [Bus::Address.index()].into_iter().collect()
     );
 
-    // A genuine import with Eq's type and constructor shape under another
-    // name. Only the required Eq address distinguishes it at this admission.
     let renamed = IND.replace(r#""str":"Eq""#, r#""str":"OtherEq""#);
     assert_ne!(renamed, IND);
-    // Import only the prefix through OtherEq, before the quotient extension.
     let prefix: String = renamed
         .lines()
         .take_while(|l| !l.contains(r#""quot""#))
@@ -394,8 +383,6 @@ fn quotient_admission_requires_eq_and_its_member_template() {
     opening.info = hash::to_u32s(&other.info);
     rejected(&m, &c, "canonical Eq inductive", Expect::Bus(Bus::Address));
 
-    // Both types have a real Check at the same rank. Their only difference is
-    // the universe of the codomain, Sort u versus Prop.
     let mut c = cert;
     let wrong = c
         .rules
@@ -431,7 +418,6 @@ fn quotient_reduction_requires_the_eliminator_constructor_and_function() {
     let n = |k| number(original, k);
     let args = entries(&cert, n("args"));
     let ctor_args = entries(&cert, n("ctor_args"));
-    // Eq has exactly the right universe count and an imported ConstType.
     let other = cert
         .imports
         .iter()
@@ -486,8 +472,6 @@ fn quotient_reduction_requires_the_eliminator_constructor_and_function() {
             .chunks_exact(matrix.width)
             .flat_map(|values| group.failures(values))
             .collect();
-        // These are the two slot.kind equations in red-quot-ind, in
-        // standalone assertion order. The Address lookup also rejects Eq.
         assert_eq!(
             failures,
             [crate::air::Label::Member {
@@ -521,7 +505,6 @@ fn quotient_reduction_requires_the_eliminator_constructor_and_function() {
         .find(|i| i.slot == n("c"))
         .unwrap()
         .bind_type = false;
-    // The disabled binding cannot provide the eliminator's ranked type.
     rejected(
         &m,
         &c,
@@ -555,7 +538,7 @@ fn quotient_lift_requires_its_sixth_argument() {
         .clone();
     let n = |k| number(&r, k);
     let mut xs = entries(&c, n("prefix"));
-    xs.pop(); // Delete the respectfulness proof. Keep the function at entry 3.
+    xs.pop();
     let p = xs.iter().fold(0, |p, &x| snoc(&mut c, p, x));
     let tail = entries(&c, n("tail"));
     let h = n("head");
@@ -613,9 +596,6 @@ fn quotient_imports_pin_the_core_and_the_slot() {
         (PACKAGE, &["funext"][..], 2),
         (IND, &["quotIndMajor"][..], 3),
     ] {
-        // Add a genuine unused quotient import to an ordinary one-axiom
-        // certificate. Its stub type is closed, and no expression mentions
-        // the new slot. The import opening is the only consumer of its data.
         let donor = emit(source, names);
         let mut entry = donor
             .imports
@@ -753,8 +733,6 @@ fn quotient_parameters_require_certified_conversion() {
 
 #[test]
 fn quotient_lift_reduces_its_major_and_reapplies_the_tail_in_order() {
-    // The emitter proves this theorem by reducing the saturated head inside
-    // two applications. Certify the same step with the full kernel spine.
     let mut c = emit(IND, &["quotLiftTail"]);
     let mut row = c
         .rules
@@ -856,9 +834,6 @@ fn quotient_admission_requires_empty_member_and_template_axiom_sets() {
     for change_type in [false, true] {
         let mut c = base.clone();
         if change_type {
-            // Open the same imported Eq type, with a conservative nonempty
-            // axiom set. Recompute all expression annotations bottom-up. The
-            // template digest, member axiom set, and typing proof still agree.
             c.slots.rows[eq as usize].node.ax = ax.id;
             c.imports.iter_mut().find(|i| i.slot == eq).unwrap().axioms = ax.digest;
             let rows = &mut c.stores.expressions.rows;

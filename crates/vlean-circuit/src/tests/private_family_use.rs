@@ -1,5 +1,3 @@
-//! The `PrivateFamilyUse` accounting between a private family seal and the nested seal that
-//! consumes it (`docs/rules.md` sections 9.2 and 9.3).
 use super::*;
 use nested::{Expect, Mutations};
 use std::collections::BTreeSet;
@@ -18,7 +16,6 @@ fn only_private_family_use(m: &Mutations, traces: &Traces) -> bool {
         && m.unbalanced_buses(traces) == BTreeSet::from([crate::Bus::PrivateFamilyUse.index()])
 }
 
-/// Two AIRs touch the bus, each with one interaction of weight one.
 #[test]
 fn private_family_use_has_one_provider_and_one_consumer() {
     let circuit = KernelCircuit::new();
@@ -42,9 +39,6 @@ fn private_family_use_has_one_provider_and_one_consumer() {
     }
 }
 
-/// Several nested blocks in one batch: two of the same shape, one whose container is not a
-/// nested occurrence, and one nesting through a nested type of the same batch. Each nested
-/// seal consumes a private family of its own.
 #[test]
 fn nested_blocks_of_one_batch_use_separate_private_families() {
     let mut importer = vlean_import::Import::new();
@@ -75,8 +69,6 @@ fn nested_blocks_of_one_batch_use_separate_private_families() {
     assert_eq!(provided, consumed);
 }
 
-/// The message leaves the family seal exactly when the seal row is private, and the seal's
-/// flag is the one its member rows read from the slot store.
 #[test]
 fn private_family_message_follows_the_seal_flag() {
     let m = Mutations::new();
@@ -91,7 +83,6 @@ fn private_family_message_follows_the_seal_flag() {
         .unwrap()
         .0
     };
-    // A private family whose seal row claims to be public sends nothing.
     let silent = flag(&rose, F::ZERO);
     assert!(m.failing_airs(&silent).is_empty());
     for bus in [
@@ -101,7 +92,6 @@ fn private_family_message_follows_the_seal_flag() {
     ] {
         m.reject(&silent, Expect::Bus(bus), "private seal marked public");
     }
-    // A public family whose seal row claims to be private sends a message nobody consumes.
     let public = emit(
         INDUCTIVES,
         &["BranchPair", "BranchPair.node", "BranchPair.rec"],
@@ -114,8 +104,6 @@ fn private_family_message_follows_the_seal_flag() {
     }
 }
 
-/// Without its nested seal the private family is left over, and a second copy of the seal
-/// row is one message too many.
 #[test]
 fn private_family_seal_and_nested_seal_are_paired() {
     let m = Mutations::new();
@@ -163,8 +151,6 @@ fn private_family_seal_and_nested_seal_are_paired() {
         Expect::Bus(crate::Bus::PrivateFamilyUse),
         "second private seal",
     );
-    // With the member rows repeated as well, every constraint holds and every other bus
-    // balances: this bus alone refuses a private family sealed twice for one nested seal.
     let family = duplicate(true);
     assert!(only_private_family_use(&m, &family));
     m.reject(
@@ -172,7 +158,6 @@ fn private_family_seal_and_nested_seal_are_paired() {
         Expect::Bus(crate::Bus::PrivateFamilyUse),
         "private family sealed twice",
     );
-    // The reference checker refuses the repeated seal row on its own.
     let mut repeated = rose.clone();
     let seal = rows_of(&rose, "adm-family-block")[0];
     repeated.rules.push(rose.rules[seal].clone());
@@ -180,7 +165,6 @@ fn private_family_seal_and_nested_seal_are_paired() {
     assert!(error.contains("duplicate inductive completion"), "{error}");
 }
 
-/// The nested seal's key is the one its `NestedMaps` premise authenticates.
 #[test]
 fn nested_seal_cannot_name_another_private_family() {
     let m = Mutations::new();

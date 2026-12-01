@@ -126,8 +126,6 @@ fn native_proofs_match_importer_commitments() {
         if label == "PhaseA" {
             let mut altered = proof;
             altered.public_values[EXPORTS_AIR][0] += F::ONE;
-            // The root changes the transcript before the batch checks. The
-            // first failed check can vary with the prover's grinding witness.
             let error = engine
                 .verify(&vk, &altered)
                 .expect_err("changed proof export root");
@@ -176,7 +174,6 @@ fn reject_proving(
         }
         Ok(Err(error)) => panic!("{label}: unexpected proving error: {error:?}"),
         Err(payload) => {
-            // Debug builds also check the zerocheck sum in the CPU prover.
             if !cfg!(debug_assertions)
                 || !panic_message(&*payload).contains("Zerocheck sum is not zero for air_id: ")
             {
@@ -196,8 +193,6 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let engine = engine();
     let (pk, vk) = circuit.keygen(&engine);
     let reject = |label: &str, cert: &Certificate, expected: Rejection| {
-        // Build even when some messages have no provider, so the engine itself
-        // exercises the violated constraint or interaction.
         let (traces, _) = crate::witness::build(&circuit, cert, &vk)
             .unwrap_or_else(|e| panic!("{label} failed before AIR debug: {e:?}"));
         reject_trace(&engine, &circuit, &traces, label);
@@ -226,7 +221,6 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut wrong_rec_name = empty.clone();
     let rec = empty.exports[0] as usize;
     let slot = &mut wrong_rec_name.slots.rows[rec].node;
-    // Change the name while keeping its opening valid.
     let other_name = "otherRecursor";
     slot.name_components = vec![vlean_cert::NameComponent::Str(other_name.into())];
     slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), other_name).unwrap());
@@ -238,7 +232,6 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         "{error}"
     );
     let (traces, missing) = crate::witness::build(&circuit, &wrong_rec_name, &vk).unwrap();
-    // Check the name-derivation constraints directly, independently of the lookup failure.
     let (air, rows) = rule_rows(&circuit, &traces, "adm-empty");
     let trace = traces[air].as_ref().unwrap();
     let dag = &vk.inner.per_air[air].symbolic_constraints.constraints;
@@ -272,8 +265,6 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         .collect();
     assert!(!name_difference.is_empty());
     assert_eq!(residuals, name_difference);
-    // The admitted recursor name also commits to the relative member info. The
-    // fold cannot connect that member to the original interface claim.
     assert_eq!(missing.len(), 2, "{missing:?}");
     let rank = empty.slots.rows[rec].node.role.admission_rank().unwrap();
     let recursor_fold = [rank, 2, 2, hash::role::RECURSOR, 0, 0].map(F::from_u64);
@@ -518,8 +509,6 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut bad_address = imported.clone();
     bad_address.rules.retain(|row| row.rule != "digest");
     bad_address.imports[index].address[0] ^= 1;
-    // Keep the value provider enabled to isolate the address equation.
-    // Disabling it would also leave delta reduction without a provider.
     assert!(bad_address.imports[index].bind_value);
     assert!(vlean_refcheck::check(&bad_address).is_err());
     reject(
@@ -685,7 +674,6 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     );
     assert_ne!(a, b);
     assert!(rank > 1);
-    // Isolate eta's domain lookup while other rows use the shared equality.
     let unprovided = rank - 1;
     eta.fields
         .insert("premise_2_rank".into(), Field::Integer(unprovided));

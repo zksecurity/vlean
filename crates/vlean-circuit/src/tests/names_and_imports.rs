@@ -10,8 +10,6 @@ fn imported(cert: &Certificate, kind: SlotKind) -> (&Slot, &Import) {
         .unwrap_or_else(|| panic!("missing {kind:?} import"))
 }
 
-// Keep the leaf and its opening, but use a closed placeholder type: these
-// imports are never used by a typing rule.
 fn imports_only(entries: &[(&Slot, &Import)]) -> Certificate {
     let mut cert = emit(PHASE, &["baseP"]);
     let ty = cert.slots.rows[0].node.ty;
@@ -172,7 +170,6 @@ fn restored_auxiliary_recursor_names_are_public() {
 
 #[test]
 fn a_definition_cannot_use_two_different_declarations_of_one_name() {
-    // useBoth takes two definition addresses in its value.
     let source = format!(
         "{PHASE}\n{}",
         r#"{"in":16,"str":{"pre":0,"str":"useBoth"}}
@@ -202,8 +199,6 @@ fn a_definition_cannot_use_two_different_declarations_of_one_name() {
     let second = &mut cert.slots.rows[second].node;
     second.name = first.name;
     second.name_components = first.name_components;
-    // These optional digest assertions describe the original expression
-    // addresses. The typing rules still authenticate the mutated value.
     cert.rules.retain(|row| row.rule != "digest");
     replay_rejects(&cert, "duplicate public slot name");
     let traces = m.traces(&cert);

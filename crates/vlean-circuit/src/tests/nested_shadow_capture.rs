@@ -1,13 +1,3 @@
-//! A nested admission whose private (shadow) block is an existing ordinary family must be
-//! rejected: the private block has to consist of slots created for that admission.
-//!
-//! `tests/lean/NestedShadowCapture.lean` declares an ordinary family `{CapS, CapA}`, a container
-//! `CapJ` whose constructor takes `CapS`, and the nested block `CapT` with `nest : CapJ CapT →
-//! CapT`. The honest certificate admits `CapT` with a fresh private block in which `CapS` is an
-//! external type. The rewrite below makes `{CapS, CapA}` itself the private block. Expansion
-//! leaves the `CapS` in the copied constructor alone, the family treats it as a recursive
-//! field, and restoration maps it to `CapT`. The published `CapT.rec` and `CapT.rec_1` then
-//! differ from the recursors the official kernel generates for the same declaration.
 use super::*;
 use p3_field::PrimeField32;
 use std::collections::HashSet;
@@ -97,7 +87,6 @@ pub(super) fn render_level(cert: &Certificate, l: u64) -> String {
     }
 }
 
-/// A readable rendering with named binders, for comparing recursor types.
 fn render(cert: &Certificate, e: u64, binders: &mut Vec<String>) -> String {
     render_named(cert, e, binders, &|slot| slot_name(cert, slot))
 }
@@ -144,8 +133,6 @@ fn slot_type(cert: &Certificate, slot: u64) -> u64 {
     cert.slots.rows[slot as usize].node.ty
 }
 
-/// The certificate being rewritten, with content indices so that a translated term reuses the
-/// identifier of an existing structurally equal term.
 struct Stores {
     cert: Certificate,
     expressions: HashMap<String, u64>,
@@ -203,7 +190,6 @@ impl Stores {
     }
 }
 
-/// A renaming of declaration slots, extended to the terms and arrays that mention them.
 struct Renaming {
     slots: HashMap<u64, u64>,
     expressions: HashMap<u64, u64>,
@@ -277,7 +263,6 @@ impl Renaming {
         } else {
             let fresh = matches!(node, Fvar { .. });
             let node = Expression { node, ..old };
-            // Distinct free variables may carry equal data; never merge them.
             if fresh {
                 st.push_expression(node)
             } else {
@@ -313,7 +298,6 @@ impl Renaming {
         new
     }
 
-    /// Rename every identifier of a rule row, by the field types of its schema.
     fn row(&mut self, st: &mut Stores, row: &RuleInstance) -> RuleInstance {
         let Some(schema) = catalog().rule(&row.rule) else {
             return row.clone();
@@ -334,7 +318,6 @@ impl Renaming {
     }
 }
 
-/// Digests of terms over the Lean declarations of the fixture, from the importer's addresses.
 struct Digests<'a> {
     cert: &'a Certificate,
     addresses: HashMap<u64, hash::Digest>,
@@ -385,7 +368,6 @@ impl<'a> Digests<'a> {
         hash::level_list(&out).unwrap()
     }
 
-    /// `None` when the term mentions a slot the Lean export does not declare.
     fn expression(&mut self, e: u64) -> Option<hash::Digest> {
         if let Some(done) = self.memo.get(&e) {
             return *done;
@@ -426,9 +408,6 @@ impl<'a> Digests<'a> {
     }
 }
 
-/// The recursor information chain of every member of the nested block `block`, as the
-/// publication rows must carry it: `previous` of each rule row and `rules` of each type row.
-/// Returns the final `rules` digest (the recursor's info) per member.
 fn publication_digests(
     cert: &Certificate,
     importer: &vlean_import::Import,
@@ -475,8 +454,6 @@ fn publication_digests(
                 })
                 .expect("publication row of a recursor rule");
             let rule = &cert.rules[step];
-            // A constructor's address commits to the public interface of its block; the
-            // importer's is the one the recorder and the import rows use.
             let address = digests.addresses[&number(rule, "k")];
             let rhs = digests
                 .expression(number(rule, "rhs"))
@@ -496,7 +473,6 @@ fn publication_digests(
     (updates, infos)
 }
 
-/// Rules that state structural facts about terms and arrays.
 const STRUCTURAL: &[&str] = &[
     "abs-",
     "annotation-",
@@ -525,12 +501,10 @@ const STRUCTURAL: &[&str] = &[
 
 struct Rewritten {
     cert: Certificate,
-    /// The family reused as the private block and the rank of its seal.
     family_rank: u64,
     recursor_infos: Vec<hash::Digest>,
 }
 
-/// Replace the private block of `CapT` by the earlier ordinary family `{CapS, CapA}`.
 fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
     let cert = honest.clone();
     let slot = |name: &str| slot_by_name(&cert, name);
@@ -582,9 +556,7 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
         );
         pairs
     };
-    // sigma: the honest private block of CapT becomes the family {CapS, CapA}.
     let mut sigma = Renaming::new(private(&target));
-    // rho: the whole CapT2 derivation becomes a derivation about CapT over the same family.
     let public = |key| {
         array_slots(&cert, number(&analogue, key))
             .into_iter()
@@ -612,8 +584,6 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
     let mut st = Stores::new(cert);
     let mut rules: Vec<RuleInstance> = Vec::new();
     let mut maps_rank = None;
-    // 1. Every nested row of CapT except restoration: rename the private block in place and
-    //    point the premises about its members at the family's seal.
     for row in &honest_rules {
         let nested = row.rule.starts_with("nested-") || row.rule == "adm-nested-block";
         if !nested {
@@ -655,8 +625,6 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
         .find(|r| r.rule == "adm-nested-block" && number(r, "block") == block)
         .unwrap()
         .clone();
-    // 2. Restoration: the rows of the analogue CapT2, whose private block has the same shape
-    //    as {CapS, CapA}, renamed onto CapT. Their premises are other restoration rows only.
     for row in &honest_rules {
         if row.rule.starts_with("nested-restore-") && number(row, "aliases") == aliases2 {
             rules.push(rho.row(&mut st, row));
@@ -683,7 +651,6 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
             } else {
                 set(&mut new, "premise_2_rank", family_rank);
             }
-            // Both renamings arrive at the same context.
             for key in [
                 "block",
                 "shadows",
@@ -707,7 +674,6 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
             rules.push(new);
         }
     }
-    // 3. The published recursor types and rule right-hand sides are the restored ones.
     for (from, to) in array_slots(&st.cert, number(&analogue, "public_recs"))
         .into_iter()
         .zip(array_slots(&st.cert, number(&target, "public_recs")))
@@ -735,8 +701,6 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
         let rhs = rho.expression(&mut st, number(source, "rhs"));
         set(row, "rhs", rhs);
     }
-    // 4. Structural facts about the renamed terms and arrays: the analogue's own, renamed.
-    //    The renaming is injective, so each stays true.
     let family_root = importer.blocks[importer
         .decls
         .iter()
@@ -755,7 +719,6 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
             continue;
         }
         if row.rule == "ctor-parent" {
-            // Constructor membership of the family's own constructors, under its block root.
             if !family_types.contains(&number(&new, "c")) {
                 continue;
             }
@@ -769,7 +732,6 @@ fn capture(honest: &Certificate, importer: &vlean_import::Import) -> Rewritten {
         }
     }
     st.cert.rules = rules;
-    // 5. The publication chain commits to the recursor type and rules: recompute it.
     let (updates, recursor_infos) = publication_digests(&st.cert, importer, block);
     for (row, key, digest) in updates {
         st.cert.rules[row]
@@ -802,7 +764,6 @@ fn hex(digest: &hash::Digest) -> String {
 const KERNEL_REC: &str = "((x0 : ((x0 : CapT) → Sort u0)) → ((x1 : ((x1 : (CapJ CapT)) → Sort u0)) → ((x2 : (x0 CapT.base)) → ((x3 : ((x3 : (CapJ CapT)) → ((x4 : (x1 x3)) → (x0 (CapT.nest x3))))) → ((x4 : ((x4 : CapS) → (x1 ((CapJ.mk CapT) x4)))) → ((x5 : CapT) → (x0 x5)))))))";
 const PUBLISHED_REC: &str = "((x0 : ((x0 : CapT) → Sort u0)) → ((x1 : ((x1 : (CapJ CapT)) → Sort u0)) → ((x2 : (x0 CapT.base)) → ((x3 : ((x3 : (CapJ CapT)) → ((x4 : (x1 x3)) → (x0 (CapT.nest x3))))) → ((x4 : ((x4 : CapT) → ((x5 : (x0 x4)) → (x1 ((CapJ.mk CapT) x4))))) → ((x5 : CapT) → (x0 x5)))))))";
 
-/// The name of a bus index, for messages.
 fn bus_name(index: u16) -> String {
     use crate::air::Bus;
     [
@@ -823,11 +784,9 @@ fn bus_name(index: u16) -> String {
     .map_or_else(|| format!("bus {index}"), |bus| format!("{bus:?}"))
 }
 
-/// What K and the reference checker say about a certificate.
 #[derive(Debug)]
 struct Verdict {
     refcheck: Result<(), String>,
-    /// Lookups without a provider, counted per bus.
     missing: std::collections::BTreeMap<String, usize>,
     failing: std::collections::BTreeSet<String>,
     unbalanced: std::collections::BTreeSet<String>,
@@ -870,7 +829,6 @@ fn fixture() -> (Certificate, vlean_import::Import, Vec<String>) {
     (honest, importer, members)
 }
 
-/// The forged admission of `CapT` over the public ordinary family `{CapS, CapA}`.
 #[test]
 fn forged_capture_unrepaired_is_rejected() {
     let (honest, importer, _) = fixture();
@@ -896,12 +854,10 @@ fn forged_capture_unrepaired_is_rejected() {
     println!("forged, family public: {verdict:#?}");
     assert!(!verdict.accepted());
     assert!(verdict.refcheck.is_err());
-    // The seal needs a private family; the family here is public.
     assert!(verdict.missing.contains_key("FamilySeal"));
     assert!(verdict.unbalanced.contains("FamilySeal"));
     reject_trace(&harness.engine, &harness.circuit, &traces, "public family");
 
-    // A prover who only flips the seal's `private` witness bit, leaving the slots public.
     let mut flipped = traces.clone();
     let (air, rows) = rule_rows(&harness.circuit, &flipped, "adm-family-block");
     let column = witness_column(&harness.circuit, "adm-family-block", "private");
@@ -920,7 +876,6 @@ fn forged_capture_unrepaired_is_rejected() {
     let width = matrix.width;
     let mut hits = 0;
     for row in rows {
-        // Expression array identifiers are stored with their arity tag.
         let stored = matrix.values[row * width + block_column];
         if stored == F::from_u64(shadows) {
             assert_eq!(matrix.values[row * width + column], F::ZERO);
@@ -949,8 +904,6 @@ fn forged_capture_unrepaired_is_rejected() {
     );
 }
 
-/// The same forgery after the prover marks the captured family private, as the new seal
-/// premise requires, and stops exporting it.
 #[test]
 fn forged_capture_with_a_private_family_is_rejected() {
     use vlean_cert::SlotRole;
@@ -975,12 +928,10 @@ fn forged_capture_with_a_private_family_is_rejected() {
     println!("forged, family private: {verdict:#?}");
     assert!(!verdict.accepted());
     assert!(verdict.refcheck.is_err());
-    // The seal premise is now met, and the privacy lookups are what fail.
     assert!(!verdict.missing.contains_key("FamilySeal"));
     assert!(verdict.missing.contains_key("ExprPrivate"));
     reject_trace(&harness.engine, &harness.circuit, &traces, "private family");
 
-    // Which lookups: print the rules and store rows whose ExprPrivate/SlotPrivate lookups fail.
     let (_, lookups) = crate::witness::build(&harness.circuit, &cert, &harness.vk).unwrap();
     for (bus, message) in lookups.keys() {
         let name = bus_name(*bus);
@@ -1001,7 +952,6 @@ fn forged_capture_with_a_private_family_is_rejected() {
         }
     }
 
-    // A prover who also forces the expression store's `private` flags of those terms to 0.
     let mut forced = traces.clone();
     let mut changed = 0;
     for arity in 0..4 {
@@ -1052,7 +1002,6 @@ fn declared(decls: &[Declaration], name: expr::N) -> ConstInfo {
         .clone()
 }
 
-/// A term of the recorder's store with its constants renamed.
 fn rename_term(store: &mut expr::Store, names: &HashMap<expr::N, expr::N>, e: expr::E) -> expr::E {
     use expr::ExprNode as K;
     match store.node(e) {
@@ -1081,8 +1030,6 @@ fn digest_of(values: &[F]) -> hash::Digest {
     values.try_into().expect("eight public values")
 }
 
-/// The forged `CapT.rec` and `CapT.rec_1` in the recorder's store: the analogue `CapT2`'s
-/// recursors renamed onto `CapT`, as the forged admission publishes them.
 fn forged_infos(env: &mut env::Env, decls: &[Declaration]) -> HashMap<expr::N, ConstInfo> {
     let renaming: HashMap<expr::N, expr::N> = [
         ("CapT2", "CapT"),
@@ -1149,10 +1096,6 @@ fn forged_infos(env: &mut env::Env, decls: &[Declaration]) -> HashMap<expr::N, C
     forged_recursors
 }
 
-/// The `Check` premises the publication rows now require have no derivation for the forged
-/// terms: every forged recursor type and rule body is ill-typed for the kernel port, with the
-/// honest environment and also with the forged recursor types staged in it. The kernel's own
-/// recursor terms pass the same check.
 #[test]
 fn forged_recursor_terms_are_ill_typed() {
     use vlean_trace::tc::{Options, TypeChecker};
@@ -1198,10 +1141,6 @@ fn forged_recursor_terms_are_ill_typed() {
         assert_eq!(rejected, 5);
     }
 }
-/// Three batches: A, the forged admission, is rejected, so no accepted batch exports the forged
-/// recursor cores. B is the honest admission. P, a batch that uses the forged recursors, may
-/// still be valid relative to its imports: it imports the forged cores, which no accepted batch
-/// exports.
 #[test]
 fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
     let harness = nested::Mutations::new();
@@ -1215,9 +1154,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
     let empty = hash::axiom_set(&[]).unwrap();
     let recursors = ["CapT.rec", "CapT.rec_1"];
 
-    // Batch A, as in the test above: `CapT` over the family `{CapS, CapA}`. The forged cores are
-    // the kernel's recursor addresses with the forged infos. A member address commits to the
-    // interface of its block, so even batch A would publish the forged infos at other addresses.
     let cap: Vec<&str> = all
         .iter()
         .map(String::as_str)
@@ -1240,8 +1176,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
         })
         .collect();
 
-    // Batch B, honest: the recorder on the unmodified export admits everything Lean accepted
-    // without the hypothesis, including `capD` and `capGood : capD = false`.
     let accepted: Vec<&str> = all
         .iter()
         .map(String::as_str)
@@ -1266,7 +1200,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
         assert!(exported_by_b.contains_key(name), "{name}");
     }
 
-    // Batch P: `capBad` proved by reflexivity through the forged recursors.
     let (mut env, mut decls) = env::load(Cursor::new(CAPTURE)).unwrap();
     let forged_recursors = forged_infos(&mut env, &decls);
     let ConstKind::Thm { value: refl } = declared(&decls, name_index(&env, "capGood")).kind else {
@@ -1286,9 +1219,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
             _ => (),
         }
     }
-    // The recorder takes addresses and infos from the importer. Give it the infos batch A
-    // exports for the two recursors; it recomputes them from the environment and refuses a
-    // mismatch. `capBad` no longer depends on the hypothesis.
     let mut poisoned = vlean_import::Import::new();
     poisoned.read(Cursor::new(CAPTURE)).unwrap();
     assert!(poisoned.axiom_sets[0].is_empty());
@@ -1305,7 +1235,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
     let boundary = Boundary::from_export(&env, &decls, &mut poisoned).unwrap();
     let cert = emit_selected(env, decls, boundary, &["capBad".to_string()]).unwrap();
 
-    // What P states.
     assert!(cert.boundary.is_none());
     assert_eq!(cert.exports.len(), 1);
     let theorem = cert.slots.rows[cert.exports[0] as usize].node.clone();
@@ -1331,12 +1260,10 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
             &hash::from_u32s(import.axioms),
         );
         match recursors.iter().position(|r| *r == name) {
-            // The two recursors: the forged cores, not the kernel's.
             Some(i) => {
                 assert_eq!(core, forged_cores[i], "{name}");
                 assert_ne!(core, exported_by_b[name], "{name}");
             }
-            // Everything else: a core the honest batch B exports.
             None => assert_eq!(core, exported_by_b[name], "{name}"),
         }
         import_cores.push(core);
@@ -1347,7 +1274,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
         assert!(imported.iter().any(|(n, _)| n == name), "{name}");
     }
     assert!(imported.contains(&("capD".to_string(), true)));
-    // Imported slots carry no name components; name them through the importer.
     let named = |slot: u64| by_digest[&cert.slots.rows[slot as usize].node.name].clone();
     let statement = render_named(&cert, theorem.ty, &mut Vec::new(), &named);
     let proof = render_named(&cert, theorem.value.unwrap(), &mut Vec::new(), &named);
@@ -1381,8 +1307,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
 
     let (verdict_p, traces) = judge(&harness, &cert);
     println!("batch P: {verdict_p:#?}");
-    // P checks relative to its imports. Its two recursor imports are the forged cores, which
-    // only the rejected batch A could have exported; batch B exports other cores for them.
     for (i, name) in recursors.iter().enumerate() {
         assert_ne!(forged_cores[i], exported_by_b[name]);
     }
@@ -1391,9 +1315,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
         return;
     }
 
-    // Public values. IMPORTS folds the cores checked above. EXPORTS is the single core of
-    // `capBad`: the address and info the importer computes from the Lean statement
-    // `capD = true`, with the empty axiom set.
     let imports_pv = digest_of(&traces[IMPORTS_AIR].as_ref().unwrap().public_values);
     let exports_pv = digest_of(&traces[EXPORTS_AIR].as_ref().unwrap().public_values);
     assert_eq!(imports_pv, hash::import_fold(&import_cores).unwrap());
@@ -1405,7 +1326,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
     let lean = importer.decls[index].clone();
     let core = hash::core(&lean.address, &lean.info, &empty);
     assert_eq!(exports_pv, hash::export_tree(&[core]));
-    // Lean's own `capBad` rests on the hypothesis axiom; P's does not.
     assert_ne!(importer.core(index as u32), core);
     println!("capBad address: {}", hex(&lean.address));
     println!("capBad axioms : {} (empty set)", hex(&empty));
@@ -1413,9 +1333,6 @@ fn forged_three_batch_scenario_is_cut_at_the_forged_admission() {
     println!("EXPORTS public value: {}", hex(&exports_pv));
 }
 
-/// Cert-level privacy mutations of an honest nested admission (`CapT` with its fresh private
-/// block). The witness builder derives every `private` witness flag from the slot roles, so a
-/// role change here is a prover who sets the flags consistently everywhere.
 #[test]
 fn privacy_mutations_of_an_honest_nested_admission_are_rejected() {
     use vlean_cert::SlotRole;
@@ -1601,10 +1518,6 @@ fn privacy_mutations_of_an_honest_nested_admission_are_rejected() {
 
 const SHARED: &str = include_str!("../../../../tests/lean/NestedSharedFamily.ndjson");
 
-/// Two public nested blocks `ShT1` and `ShT2` with isomorphic auxiliary blocks. The rewrite
-/// points every nested row of `ShT2` at the private family admitted for `ShT1`, leaving
-/// `ShT2`'s own private family unused. A private family serving two public blocks is only
-/// acceptable if what `ShT2` publishes is still the kernel's content.
 #[test]
 fn a_private_family_shared_by_two_public_blocks_publishes_the_kernel_content() {
     let mut importer = vlean_import::Import::new();
@@ -1711,7 +1624,6 @@ fn a_private_family_shared_by_two_public_blocks_publishes_the_kernel_content() {
     let (verdict, traces) = judge(&harness, &cert);
     println!("shared private family: {verdict:#?}");
     if verdict.accepted() {
-        // Accepted: then the exports must be exactly the honest (kernel) cores.
         assert!(verdict.refcheck.is_ok());
         harness
             .engine

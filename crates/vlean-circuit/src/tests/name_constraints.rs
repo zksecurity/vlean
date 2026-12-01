@@ -1,4 +1,3 @@
-//! Name freshness, reserved pins and private families.
 use super::*;
 use nested::{Expect, Mutations};
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,7 +17,6 @@ fn class(slot: &vlean_cert::Slot) -> SlotClass {
     (format!("{:?}", slot.kind), role)
 }
 
-/// Give slot `b` the name of slot `a`, as a prover reusing a taken name would.
 fn rename(cert: &Certificate, a: usize, b: usize) -> Certificate {
     let mut cert = cert.clone();
     let source = cert.slots.rows[a].node.clone();
@@ -39,7 +37,6 @@ fn names_reject(m: &Mutations, cert: &Certificate) -> Option<bool> {
     Some(m.failing_airs(&traces).contains("public-slot-names"))
 }
 
-/// The name AIR fails for public slot kind and role pairs in the fixtures.
 #[test]
 fn public_slot_kind_pairs_meet_the_name_order() {
     let m = Mutations::new();
@@ -142,7 +139,6 @@ fn names_rows(
     .0
 }
 
-/// The prover's freedom in the name AIR and the slot store's private flag.
 #[test]
 fn name_rows_cannot_be_dropped_reordered_or_forged() {
     let m = Mutations::new();
@@ -185,17 +181,14 @@ fn name_rows_cannot_be_dropped_reordered_or_forged() {
         range(),
         "first and last swapped",
     );
-    // A row repeated: strictness fails and the bus is over-consumed.
     let repeated = names_rows(&m, &cert, |n, _| n.insert(1, n[1].clone()));
     m.reject(&repeated, air(), "a name consumed twice");
     m.reject(&repeated, bus(), "a name consumed twice");
-    // A hole in the prefix: an invalid row followed by valid rows.
     let hole = names_rows(&m, &cert, |n, _| {
         n[1].insert("valid".into(), F::ZERO);
     });
     m.reject(&hole, air(), "valid row after an invalid row");
     m.reject(&hole, bus(), "valid row after an invalid row");
-    // A digest other than the slot's, keeping the order.
     m.reject(
         &names_rows(&m, &cert, |n, _| {
             let last = n.len() - 1;
@@ -216,7 +209,6 @@ fn name_rows_cannot_be_dropped_reordered_or_forged() {
         "names attached to other slots",
     );
 
-    // The private flag on slots that are not admitted block members.
     for (i, row) in cert.slots.rows.iter().enumerate() {
         let traces = names_rows(&m, &cert, |n, s| {
             s[i].insert("private".into(), F::ONE);
@@ -244,11 +236,9 @@ fn name_rows_cannot_be_dropped_reordered_or_forged() {
     }
 }
 
-/// A clash the prover hides by sorting honestly: equal adjacent names.
 #[test]
 fn admitted_declaration_cannot_reuse_an_imported_dependency_name() {
     let m = Mutations::new();
-    // deltaId's value refers to polyId: the second X := (first) X of the report.
     let cert = emit(PHASE, &["deltaId"]);
     m.honest(&cert);
     let find = |kind: SlotKind, imported: bool| {
@@ -280,7 +270,6 @@ fn admitted_declaration_cannot_reuse_an_imported_dependency_name() {
     m.reject(&traces, Expect::Air("public-slot-names"), "X := X");
 }
 
-/// What a whole family marked private buys the prover.
 #[test]
 fn standalone_private_family_requires_nested_admission() {
     let m = Mutations::new();
@@ -345,13 +334,11 @@ fn standalone_private_family_requires_nested_admission() {
     }
 }
 
-/// Names K gives the private auxiliary family of a nested block.
 #[test]
 fn private_auxiliary_names_can_overlap_public_names() {
     let m = Mutations::new();
     let cert = emit(NESTED, &["Rose", "Rose.rec_1", "Rose.isBare"]);
     m.honest(&cert);
-    // A public definition takes the name of a private auxiliary slot.
     let private = cert
         .slots
         .rows
@@ -371,7 +358,6 @@ fn private_auxiliary_names_can_overlap_public_names() {
     m.honest(&mutated);
 }
 
-/// A public declaration cannot refer to a block the prover marked private.
 #[test]
 fn public_declaration_cannot_use_a_private_block() {
     let m = Mutations::new();
@@ -414,7 +400,6 @@ fn public_declaration_cannot_use_a_private_block() {
     );
 }
 
-/// Size of the new AIR and of the AIRs the name payload widened.
 #[test]
 fn name_air_cost_and_bus_inventory() {
     let circuit = KernelCircuit::new();
@@ -459,7 +444,6 @@ fn name_air_cost_and_bus_inventory() {
         })
         .collect();
     eprintln!("buses: {}", buses.len());
-    // Who touches the new bus, and with which sign.
     for (i, air) in vk.inner.per_air.iter().enumerate() {
         for x in &air.symbolic_constraints.interactions {
             if x.bus_index == crate::Bus::PublicSlotName.index() {
@@ -474,9 +458,6 @@ fn name_air_cost_and_bus_inventory() {
     }
 }
 
-/// The stated residual: a batch imports only Y (deltaId, whose value refers to
-/// polyId) and admits another declaration named polyId whose value uses Y.
-/// No slot of the batch carries the first polyId, so the name order is satisfied.
 #[test]
 fn indirect_dependency_can_hide_a_reused_name() {
     let source = format!(
@@ -497,7 +478,6 @@ fn indirect_dependency_can_hide_a_reused_name() {
     m.honest(&cert);
     let poly = hash::to_u32s(&hash::name_str(&hash::name_anon(), "polyId").unwrap());
     let delta = hash::to_u32s(&hash::name_str(&hash::name_anon(), "deltaId").unwrap());
-    // deltaId is imported, the polyId it refers to is not a slot of this batch.
     assert!(cert
         .slots
         .rows
@@ -527,7 +507,6 @@ fn indirect_dependency_can_hide_a_reused_name() {
     );
 }
 
-/// The reserved pin is a slot-store constraint for every kind, imported or admitted.
 #[test]
 fn reserved_pin_applies_to_every_exercised_slot_class() {
     let m = Mutations::new();

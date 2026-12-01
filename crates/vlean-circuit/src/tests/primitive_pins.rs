@@ -1,5 +1,3 @@
-//! Retain each arithmetic witness and rebuild the application with the other
-//! primitive's real head, slot, type, and lower-rank constant premise.
 use super::*;
 use nested::Mutations;
 use std::collections::BTreeSet;
@@ -44,7 +42,6 @@ fn redirect(
         .map(|e| e.seq)
         .max()
         .unwrap();
-    // Each new argument is a literal with the empty axiom set.
     copy.node.ax = store
         .rows
         .iter()
@@ -64,7 +61,6 @@ fn redirect(
 }
 
 fn binary_cases(mut check: impl FnMut(&Certificate, &str, &str)) {
-    // Theorem literals below make each listed pair agree on the target operands.
     let terms = [
         (880007, 3),
         (919991, 3),
@@ -95,8 +91,8 @@ fn binary_cases(mut check: impl FnMut(&Certificate, &str, &str)) {
     for (target, form, donor, other) in [
         ("literalLand", "land", "literalLor", "lor"),
         ("literalLor", "lor", "literalLand", "land"),
-        ("literalXor", "xor", "literalSub", "sub"), // 3 xor 3 = 3 - 3
-        ("literalSub", "sub", "pinDiv", "div"),     // 3 - 2 = 3 / 2
+        ("literalXor", "xor", "literalSub", "sub"),
+        ("literalSub", "sub", "pinDiv", "div"),
         ("literalDiv", "div", "literalMod", "mod"),
         ("literalMod", "mod", "literalDiv", "div"),
         (
@@ -111,16 +107,15 @@ fn binary_cases(mut check: impl FnMut(&Certificate, &str, &str)) {
             "literalShiftL",
             "shift-left",
         ),
-        ("pinGcdLeft", "gcd-left", "literalShiftL", "shift-left"), // gcd(3,0) = 3 << 0
-        ("literalPow", "pow", "literalMul", "mul"),                // 3^1 = 3*1
-        ("literalMul", "mul", "literalPow", "pow"),                // 2 * 2 = 2 ^ 2
+        ("pinGcdLeft", "gcd-left", "literalShiftL", "shift-left"),
+        ("literalPow", "pow", "literalMul", "mul"),
+        ("literalMul", "mul", "literalPow", "pow"),
         ("literalXor", "add", "literalLor", "lor"),
         ("pinBeqGreater", "ble-false", "literalBeqTrue", "beq-true"),
         ("literalBeqTrue", "beq-true", "pinBeqGreater", "ble-false"),
     ] {
         let mut source = source.clone();
         if form == "mul" {
-            // 2 * 2 = 2 ^ 2.
             source = arithmetic_fixture(&[
                 (900003, &2u32.into()),
                 (900001, &2u32.into()),
@@ -128,8 +123,6 @@ fn binary_cases(mut check: impl FnMut(&Certificate, &str, &str)) {
             ]);
         }
         if form == "add" {
-            // Use the exported Nat.add constant in the XOR theorem's application.
-            // Disjoint operands make the same result literal valid for addition and OR.
             source = arithmetic_fixture(&[
                 (880007, &1u32.into()),
                 (919991, &2u32.into()),
@@ -139,7 +132,6 @@ fn binary_cases(mut check: impl FnMut(&Certificate, &str, &str)) {
             .replace(r#""fn":12227},"ie":12228"#, r#""fn":569},"ie":12228"#);
         }
         if form.starts_with("ble") || other.starts_with("ble") {
-            // Both predicates are false on (3,2) and true on equal operands.
             source = source.replace(r#""fn":396},"ie":12467"#, r#""fn":1166},"ie":12467"#);
         }
         let mut cert = emit(&source, &[target, donor]);
@@ -483,7 +475,6 @@ fn macro_scoped_inductives_require_a_sort_as_the_declared_type() {
     let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
     let original = emit(source, &["Box", "Box.mk", "Box.rec"]);
     let m = Mutations::new();
-    // A scoped type can itself be declared by nesting through an unscoped container.
     let nested = source.replace(r#""pre":0,"str":"T""#, r#""pre":0,"str":"_hyg""#);
     let declared = emit(&nested, &["_hyg", "_hyg.node", "_hyg.rec", "_hyg.rec_1"]);
     vlean_refcheck::check(&declared).unwrap();

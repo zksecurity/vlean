@@ -1,7 +1,3 @@
-//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10):
-//! the honest rows of the nested fixtures, and every combination case with its side condition,
-//! in both the reference checker and the AIR debugger.
-
 use vlean_cert::{Certificate, Field, Level, LevelNode, Row, RuleInstance};
 use vlean_spike::kernel::circuit::proving_ctx;
 
@@ -12,7 +8,6 @@ use vlean_spike::{Engine, SC};
 
 const NESTED: &str = include_str!("../../../../tests/lean/NestedAdmission.ndjson");
 
-/// Rule families of the simplifying instantiation and the array lookups and level order it uses.
 const FAMILIES: &[&str] = &[
     "linsts", "linstls", "linstas", "loffset", "lmax", "limax", "lget", "llt",
 ];
@@ -65,10 +60,6 @@ fn base() -> Certificate {
     emit(super::PHASE, &["baseP"])
 }
 
-/// Copy the level and level-array stores of `source` into `target` after its own entries, and
-/// the rows of the level-side simplification relations of `source` with their identifiers
-/// moved accordingly. The expression-side rows (`linsts-*`) are left out because they refer to
-/// slots, which are only meaningful with their admissions.
 fn transplant_levels(target: &mut Certificate, source: &Certificate) {
     use vlean_cert::{schema::FieldType, ArrayNode};
     let (levels, arrays) = (
@@ -191,13 +182,10 @@ fn honest_nested_specializations_simplify_universes_in_the_airs() {
         .map(|row| row.rule.as_str())
         .filter(|rule| rule.starts_with("lmax-") || rule.starts_with("limax-"))
         .collect();
-    // Every branch of `mk_max` and `mk_imax`: the typing premises of the restored members reach
-    // the `mk_imax` branches that specialization does not.
     assert_eq!(cases.len(), 14, "{cases:?}");
     let checker = Checker::new();
     checker.accept(&cert);
 
-    // Each honest simplification, with its conclusion changed to the other argument.
     for case in [
         "lmax-absorb-l",
         "lmax-absorb-r",
@@ -319,10 +307,8 @@ fn every_combination_case_checks_its_side_condition() {
     let pair = |rule: &str, a, b| row(rule, &[("a", a), ("b", b)]);
     let absorb = |rule: &str, a, b, x, y| row(rule, &[("a", a), ("b", b), ("x", x), ("y", y)]);
     let triple = |rule: &str, a, b, out| row(rule, &[("a", a), ("b", b), ("out", out)]);
-    // `limax-plain` names the order of its arguments, which shows that they differ.
     let imax_plain =
         |a, b, out, d| row("limax-plain", &[("a", a), ("b", b), ("out", out), ("d", d)]);
-    // `lmax-plain` with the bases, offsets and order bits of `docs/rules.md` section 3.10.
     let max_plain = |a, b, out, (base_a, ka): (u64, u64), (base_b, kb): (u64, u64), d_base| {
         row(
             "lmax-plain",
@@ -342,7 +328,6 @@ fn every_combination_case_checks_its_side_condition() {
             ],
         )
     };
-    // The kernel's parameter order: `u < v`.
     let order = row(
         "llt-param",
         &[
@@ -356,8 +341,6 @@ fn every_combination_case_checks_its_side_condition() {
             ("j", 1),
         ],
     );
-    // Every case, with side conditions that hold. `max 1 1'` with two identifiers for zero is a
-    // numeral comparison; the other cases compare identifiers.
     let accepted = [
         explicit(two, one2, two, zero, zero2, 2, 1),
         explicit(one, one2, one, zero, zero2, 1, 1),
@@ -378,7 +361,6 @@ fn every_combination_case_checks_its_side_condition() {
         row("limax-same", &[("a", imax_uv)]),
         imax_plain(u, v, imax_uv, 0),
     ];
-    // `limax-pos` uses the `LMaxS` facts of `lmax-plain` (v, su) and `lmax-same` (one).
     cert.rules.extend(offsets);
     cert.rules.push(order);
     cert.rules.push(row("lmax-same", &[("a", one)]));
@@ -391,7 +373,6 @@ fn every_combination_case_checks_its_side_condition() {
         cert.rules.push(bad);
         checker.reject(&cert, reason);
     };
-    // Numerals: a base that is not zero, and the smaller numeral as the result.
     reject(
         explicit(su, one, su, u, zero, 1, 1),
         "explicit maximum requires two numerals",
@@ -400,16 +381,13 @@ fn every_combination_case_checks_its_side_condition() {
         explicit(two, one2, one2, zero, zero2, 2, 1),
         "maximum of offsets must be the larger offset",
     );
-    // Offsets: different bases (no `LOffset(su) = (v, 1)`), and the smaller offset.
     reject(offset(su, sv, sv, v, 1, 1), "missing structural premise");
     reject(
         offset(su, ssu, su, u, 1, 2),
         "maximum of offsets must be the larger offset",
     );
-    // max a b = a or b only when the other argument is zero.
     reject(pair("lmax-zero-l", one, su), "left argument is not zero");
     reject(pair("lmax-zero-r", su, u), "right argument is not zero");
-    // Absorption needs the absorbed argument to be a child of the other maximum.
     reject(
         absorb("lmax-absorb-r", su, max_uv, u, v),
         "absorbed argument is not a child of the other maximum",
@@ -422,7 +400,6 @@ fn every_combination_case_checks_its_side_condition() {
         absorb("lmax-absorb-l", max_two_one, v, u, v),
         "absorbed argument is not a child of the other maximum",
     );
-    // A plain result must be the maximum node itself, of arguments with distinct bases.
     reject(
         max_plain(u, v, imax_uv, (u, 0), (v, 0), 0),
         "maximum result is not the maximum node",
@@ -435,7 +412,6 @@ fn every_combination_case_checks_its_side_condition() {
         max_plain(v, su, max_v_su, (v, 0), (u, 1), 0),
         "missing structural premise LLt",
     );
-    // `max a b = b` with a different `a`: no rule provides it, so a consumer fails.
     reject(
         triple("limax-pos", v, one, one),
         "missing structural premise",
@@ -444,7 +420,6 @@ fn every_combination_case_checks_its_side_condition() {
         triple("limax-pos", v, su, max_sv_u),
         "missing structural premise",
     );
-    // imax a b = max a b needs b nonzero: a parameter, and a maximum of parameters, can be zero.
     reject(
         triple("limax-pos", u, v, max_uv),
         "imax right argument is not syntactically nonzero",
@@ -457,7 +432,6 @@ fn every_combination_case_checks_its_side_condition() {
         triple("limax-pos", u, imax_one_u, imax_one_u),
         "imax right argument is not syntactically nonzero",
     );
-    // imax a 0 = 0, imax 0 b = b, imax 1 b = b need the stated zero and one.
     reject(pair("limax-zero-r", u, one), "right argument is not zero");
     reject(pair("limax-zero-l", one, u), "left argument is not zero");
     reject(
@@ -472,8 +446,6 @@ fn every_combination_case_checks_its_side_condition() {
         imax_plain(u, v, max_uv, 0),
         "imax result is not the imax node",
     );
-    // `mk_imax` simplifies `imax 1 u` to `u` and `imax v (u+1)` to `max v (u+1)`, and a
-    // positive right argument makes `imax 1 b` the maximum `max 1 b`.
     reject(imax_plain(one, u, imax_one_u, 0), "imax simplifies");
     reject(imax_plain(v, su, imax_vsu, 1), "imax simplifies");
     reject(
@@ -484,7 +456,6 @@ fn every_combination_case_checks_its_side_condition() {
         row("limax-one-l", &[("a", one), ("b", su), ("z", zero)]),
         "left argument is not one, or the right one is positive",
     );
-    // Offsets are a function: a successor is not a base, and a step adds exactly one.
     reject(
         row("loffset-base", &[("l", su)]),
         "level offset base is a successor",

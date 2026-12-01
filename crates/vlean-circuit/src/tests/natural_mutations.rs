@@ -77,8 +77,6 @@ fn primitive_rows_reject_other_slots_results_and_malformed_digits() {
             assert!(last < hash::INLINE);
             digits[last] = bad_digit;
             assert!(vlean_refcheck::check(&bad).is_err(), "{rule}");
-            // Honest trace generation refuses noncanonical literals before hashing.
-            // Apply the identical digit substitution directly to that literal's AIR row.
             let mut traces = circuit.traces(&cert, &vk).unwrap();
             let matrix = &mut traces[air].as_mut().unwrap().matrix;
             let row = matrix
@@ -126,7 +124,6 @@ fn product_chains_require_exact_endpoints_and_range_checked_witnesses() {
         let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, rule);
     }
-    // Re-use the low digit of a genuine two-limb product as a single-limb proof.
     let cert = emit(NAT_ARITHMETIC, &["literalMul", "pinDiv"]);
     let root = cert.rules.iter().find(|r| r.rule == "red-nat-mul").unwrap();
     let mut fake = cert
@@ -199,9 +196,6 @@ fn binary_literal_certificate() -> Certificate {
     )
 }
 
-/// Exercise the producer with an actual rule lookup. Only the header is needed
-/// here: the length and top digit determine the word count without materializing
-/// the 128 MiB tail. All header constraints and active range lookups are checked.
 #[test]
 fn literal_typing_and_reductions_at_the_word_boundary() {
     use crate::air::{Bus, Inputs, Records};
@@ -238,7 +232,6 @@ fn literal_typing_and_reductions_at_the_word_boundary() {
             .clone();
         row.rule = mode.into();
         let (consumer, _) = m.circuit.locate(mode).unwrap();
-        // Keep one consumer in this grouped AIR, so another row cannot supply its demand.
         cert.rules.retain(|r| {
             m.circuit
                 .locate(&r.rule)
@@ -366,8 +359,6 @@ fn replay_at_word_boundary(mut cert: Certificate, rules: &[&str], limit_error: &
         };
         row.fields.insert(field.into(), Field::Integer(id));
         cert.rules.push(row);
-        // At the limit the row reaches its arithmetic premises. One bit above,
-        // it must fail specifically at the result-size check.
         for (digit, exceeds) in [(top, false), (top * 2, true)] {
             let ExprNode::Nat { digits } =
                 &mut cert.stores.expressions.rows.last_mut().unwrap().node.node

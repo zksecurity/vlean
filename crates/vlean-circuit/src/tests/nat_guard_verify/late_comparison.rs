@@ -117,8 +117,6 @@ impl Comparison {
         self.rule("normal-shape", &[("e", e), ("l", mode)], true)
     }
 
-    // Import Infer facts explicitly so the rule is tested under the same premises as in a
-    // cut proof. In the pi test the assumptions deliberately ascribe a proof type to a pi.
     fn finish(mut self, inferred: &[(u64, u64)], a: u64, b: u64, rank: u64) -> Certificate {
         let mut boundary = MixedBoundary {
             imports: std::mem::take(&mut self.cert.imports)
@@ -178,7 +176,6 @@ impl Comparison {
         let ExprNode::Pi { domain, body } = *expression(&self.cert, pi) else {
             panic!("expected function type")
         };
-        // The left side is fun x => f x, so instantiating its body produces f z syntactically.
         let fvb = self.cert.stores.expressions.rows[f as usize].node.fvb;
         let s = self.expr(
             ExprNode::App {
@@ -391,8 +388,6 @@ fn proof_irrelevance_cannot_skip_comparison_of_two_pi_types() {
     );
 }
 
-// The control is a constant of the same type whose slot is not unfoldable, so the two
-// certificates differ only in the kind of the head's slot.
 #[test]
 fn eta_expansion_rejects_a_theorem_head() {
     let m = Mutations::new();
@@ -411,8 +406,6 @@ fn eta_expansion_rejects_a_theorem_head() {
                 .map(|r| (r.seq, r.node.ty))
                 .unwrap()
         };
-        // ProofPackage.identity imports the theorem ProofPackage.witness, whose type is the
-        // function type of the comparison, and the structure ProofPackage.
         let (witness, pi) = imported(&[SlotKind::Theorem]);
         let (slot, _) = if theorem {
             (witness, pi)

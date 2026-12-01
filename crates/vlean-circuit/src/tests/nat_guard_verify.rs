@@ -1,14 +1,3 @@
-//! Independent verification of the evaluation-guard follow-up (`docs/rules.md` section 7.4).
-//!
-//! `tests/lean/NatGuardVerify.lean` states declarations with opaque stand-ins: `P` for
-//! `Nat.pow`, `Uq` and `Fq` for the definitions `Ug` and `Fg`. The honest recorder records a
-//! derivation that never evaluates the power; `genuine` then replaces each stand-in's import
-//! by the genuine leaf. Nothing else changes, so the result is a certificate a prover could
-//! submit for the genuine declaration. `tests/lean/NatGuardVerifyKernel.lean` gives the verdict
-//! of Lean 4.36.0 on each genuine declaration: refused for every choice of hints.
-//!
-//! The tests pin the surviving differences and check that the restricted rules reject
-//! late eta on reducible heads and proof irrelevance on two lambdas.
 mod late_comparison;
 
 use super::*;
@@ -25,8 +14,6 @@ fn histogram(cert: &Certificate) -> BTreeMap<&str, usize> {
     rules
 }
 
-/// Replace the import of the opaque stand-in `stand_in` in `cert` by the leaf of the genuine
-/// definition `genuine`, which `donor` imports.
 fn swap(
     cert: &mut Certificate,
     importer: &mut vlean_import::Import,
@@ -71,7 +58,6 @@ fn swap(
         .iter_mut()
         .find(|i| i.slot == index as u64)
         .unwrap_or_else(|| panic!("{stand_in} is not imported"));
-    // Same type expression and axioms, so every typing row stays as recorded.
     assert_eq!(entry.info_fields["type"], leaf.info_fields["type"]);
     assert_eq!(entry.axioms, leaf.axioms);
     entry.address = leaf.address;
@@ -89,8 +75,6 @@ fn swap(
     cert.rules.retain(|r| r.rule != "digest");
 }
 
-/// The certificate of `names` with every stand-in of `swaps` (stand-in, genuine, donor
-/// declaration) replaced by its genuine leaf.
 fn genuine(names: &[&str], swaps: &[Swap]) -> Certificate {
     let (mut cert, mut importer) = emit_with_importer(VERIFY, names);
     for &(stand_in, genuine, donor) in swaps {
@@ -127,9 +111,7 @@ fn verdict(m: &Mutations, cert: &Certificate) -> Verdict {
     }
 }
 
-/// A stand-in, the genuine definition, and a declaration of the corpus that uses the latter.
 type Swap = (&'static str, &'static str, &'static str);
-/// A target, the declarations of its certificate, its stand-ins, and a rule it uses.
 type Target = (
     &'static str,
     &'static [&'static str],
@@ -138,16 +120,9 @@ type Target = (
 );
 const POW: Swap = ("P", "Nat.pow", "verPowDecl");
 
-/// Declarations that Lean 4.36.0 refuses for every choice of hints and K admits. Each entry:
-/// the target, the declarations of its certificate, the stand-ins to replace, and a rule its
-/// derivation uses.
 const ADMITTED_AND_REFUSED: &[Target] = &[
-    // `is_def_eq_app` evaluates the arguments before the unit-like test.
     ("verUnitApp", &["verUnitApp"], &[POW], "defeq-unit"),
-    // `to_cnstr_when_K` succeeds with the genuine power and the kernel reduces what
-    // `stuck-rec-opaque` calls stuck.
     ("verKReduces", &["verKReduces"], &[POW], "stuck-rec-opaque"),
-    // The kernel compares a let variable with a copy of its value through `whnf_core`.
     ("verLet", &["verLet"], &[POW], "check-let"),
 ];
 
@@ -184,21 +159,18 @@ fn open_gap_unit_argument_comparison_k_recursor_and_let_remain_admitted() {
 fn late_equality_rules_reject_unfoldable_heads() {
     let m = Mutations::new();
     let cases: &[Target] = &[
-        // Lazy delta unfolds `Ug` before structure eta.
         (
             "verUnitDelta",
             &["verUnitDelta"],
             &[POW, ("Uq", "Ug", "verUgDecl")],
             "defeq-struct",
         ),
-        // With neither side a constructor, the comparison uses the unit-like test.
         (
             "verUnitDeltaOpaque",
             &["verUnitDeltaOpaque"],
             &[POW, ("Uq", "Ug", "verUgDecl")],
             "defeq-unit",
         ),
-        // Lazy delta unfolds `Fg` before eta expansion.
         (
             "verEtaDelta",
             &["verEtaDelta"],
@@ -239,14 +211,6 @@ fn is_lambda(cert: &Certificate, id: u64) -> bool {
     matches!(expression(cert, id), ExprNode::Lam { .. })
 }
 
-/// Two lambda proofs, `fun h => Nat.rec trivial s big` and `fun h => trivial`. Lean 4.36.0
-/// refuses `verLam` with the genuine power for every choice of hints: `quick_is_def_eq` compares
-/// two lambdas binder by binder and takes the bodies through `whnf_core`, which evaluates the
-/// major premise, before proof irrelevance. The recorded derivation follows that order
-/// (`defeq-lam`, then `defeq-irrel` on the bodies with `Normal` of the recursor application),
-/// so it fails with the genuine power. `defeq-irrel` on the two lambdas themselves needs only
-/// `Normal(lambda, 1)`, which `shape-other` gives, and the types of the lambdas. The two control
-/// declarations, which Lean accepts, provide every premise. K rejects the rule on matching binders.
 #[test]
 fn proof_irrelevance_cannot_skip_the_kernels_lambda_comparison() {
     let m = Mutations::new();
@@ -260,7 +224,6 @@ fn proof_irrelevance_cannot_skip_the_kernels_lambda_comparison() {
         .unwrap_err()
         .contains("stuck constant must be an axiom or opaque"));
 
-    // The comparison of the two lambdas, as recorded.
     let target = base
         .rules
         .iter()
@@ -276,7 +239,6 @@ fn proof_irrelevance_cannot_skip_the_kernels_lambda_comparison() {
         number(&base.rules[target], "b"),
         base.rules[target].rank.unwrap(),
     );
-    // The controls: each lambda against the opaque `cT` by proof irrelevance.
     let control = |lambda: u64| {
         base.rules
             .iter()
@@ -319,7 +281,6 @@ fn proof_irrelevance_cannot_skip_the_kernels_lambda_comparison() {
     ] {
         assert!(number(&cert.rules[target], key) < rank, "{key}");
     }
-    // Drop the recorded comparison of the bodies and its evidence about the power.
     let body = number(&base.rules[target], "s_prime");
     let power: Vec<u64> = base
         .rules
@@ -346,7 +307,6 @@ fn proof_irrelevance_cannot_skip_the_kernels_lambda_comparison() {
 const RESIDUAL: &str = include_str!("../../../../tests/lean/NatGuardResidual.ndjson");
 const ORDER: &str = include_str!("../../../../tests/lean/NatGuardOrder.ndjson");
 
-/// `names` of `source` with its stand-in `P` replaced by the genuine `Nat.pow` leaf.
 fn genuine_pow(source: &str, donor: &str, names: &[&str]) -> Certificate {
     let (mut cert, mut importer) = emit_with_importer(source, names);
     let donor = emit(source, &[donor]);
@@ -354,9 +314,6 @@ fn genuine_pow(source: &str, donor: &str, names: &[&str]) -> Certificate {
     cert
 }
 
-/// Turn row `i` into a row of `rule`. A field of the new schema takes its value from
-/// `values`, else from the old row, else 0. A premise rank is present as the schema says,
-/// with the old rank or one below the row's.
 fn retarget(cert: &mut Certificate, i: usize, rule: &str, values: &[(&str, u64)]) {
     let schema = vlean_cert::schema::catalog().rule(rule).unwrap();
     let old = cert.rules[i].clone();
@@ -395,8 +352,6 @@ fn retarget(cert: &mut Certificate, i: usize, rule: &str, values: &[(&str, u64)]
     }
 }
 
-/// Whether both checkers reject, with the reference checker's reason. A certificate the
-/// witness builder cannot lay out counts as rejected by the circuit path.
 fn rejected(m: &Mutations, label: &str, cert: &Certificate) -> String {
     let reference = vlean_refcheck::check(cert)
         .map(|_| ())
@@ -423,10 +378,6 @@ fn rejected(m: &Mutations, label: &str, cert: &Certificate) -> String {
     reason
 }
 
-/// Attempts to repair `revIIa` (`Nat.rec 0 s big = Nat.rec (0 + 0) s big`, refused by Lean for
-/// every choice of hints) with the genuine power. The recorded certificate fails at
-/// `stuck-const` for the power. Each attempt replaces the evidence that the recursor
-/// application is unchanged under `whnf_core` by another rule's.
 #[test]
 fn the_recursor_major_cannot_be_called_normal_another_way() {
     let m = Mutations::new();
@@ -460,7 +411,6 @@ fn the_recursor_major_cannot_be_called_normal_another_way() {
         });
     };
 
-    // The power's head is a theorem: `stuck-rec-opaque` for a theorem-headed major.
     let mut cert = base.clone();
     retarget(
         &mut cert,
@@ -477,7 +427,6 @@ fn the_recursor_major_cannot_be_called_normal_another_way() {
     without(&mut cert, &["stuck-const"]);
     rejected(&m, "theorem-headed major", &cert);
 
-    // `Nat.rec` is K-like.
     let mut cert = base.clone();
     retarget(
         &mut cert,
@@ -493,7 +442,6 @@ fn the_recursor_major_cannot_be_called_normal_another_way() {
     );
     rejected(&m, "K-like Nat.rec", &cert);
 
-    // The power is a free-variable, projection, quotient or successor head.
     for rule in [
         "stuck-fvar",
         "stuck-proj",
@@ -511,8 +459,6 @@ fn the_recursor_major_cannot_be_called_normal_another_way() {
         rejected(&m, rule, &cert);
     }
 
-    // The application stops before its major premise. Both sides' rows are replaced, so the
-    // only claims left are the forged ones.
     let recursors: Vec<usize> = base
         .rules
         .iter()
@@ -559,7 +505,6 @@ fn the_recursor_major_cannot_be_called_normal_another_way() {
         number(&base.rules[recursor], "args"),
     );
 
-    // The application has a shape.
     for rule in ["shape-const", "shape-other"] {
         let mut cert = base.clone();
         retarget(&mut cert, normal, "normal-shape", &[]);
@@ -579,7 +524,6 @@ fn the_recursor_major_cannot_be_called_normal_another_way() {
         rejected(&m, rule, &cert);
     }
 
-    // The application is a primitive application and needs no `Normal`.
     let mut cert = base.clone();
     let congruence = base
         .rules
@@ -598,9 +542,6 @@ fn the_recursor_major_cannot_be_called_normal_another_way() {
     rejected(&m, "no Normal", &cert);
 }
 
-/// The free-variable exemption cannot serve a strict consumer whatever the rows claim:
-/// with every row of `ordOpenArg` marked strict and its consumer `check-app`, the
-/// `defeq-delta-nat` row that unfolds the power beside a free variable fails.
 #[test]
 fn an_exempt_comparison_cannot_be_marked_strict() {
     let m = Mutations::new();
@@ -637,18 +578,12 @@ fn an_exempt_comparison_cannot_be_marked_strict() {
     assert!(reason.contains("lazy delta evaluates"), "{reason}");
 }
 
-/// What a single-cell change does to an honest row.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Effect {
-    /// A constraint of the row (or of the previous row) fails.
     Constraint,
-    /// Constraints hold and some lookup of the row changes: it needs another provider.
     Lookup,
-    /// Constraints hold and only a provider multiplicity changes.
     Multiplicity,
-    /// Nothing observable changes.
     Free,
-    /// Constraints hold, no lookup changes, and a provided message changes.
     ProvidedMessage(Vec<u16>),
 }
 
@@ -711,7 +646,6 @@ fn cell_effects(
                     if same && cb == ca {
                         continue;
                     }
-                    // Lookups count 0 or 1. Providers count minus their multiplicity.
                     if [cb, ca].iter().all(|&c| c == F::ZERO || c == F::ONE) {
                         lookup = true;
                     } else if same {
@@ -739,9 +673,6 @@ fn cell_effects(
     out
 }
 
-/// Single-cell changes to honest rows of the rules the follow-up adds or widens and that the
-/// existing sweep does not cover. No change may leave every constraint and lookup of the row
-/// intact while the row provides a different fact.
 #[test]
 fn further_guard_rule_cells_cannot_change_a_provided_fact() {
     const RULES: &[&str] = &[
@@ -805,7 +736,6 @@ fn further_guard_rule_cells_cannot_change_a_provided_fact() {
     assert!(missing.is_empty(), "not swept: {missing:?}");
 }
 
-/// The slot of the declaration `name`.
 fn slot_of(cert: &Certificate, importer: &mut vlean_import::Import, name: &str) -> u64 {
     let id = importer
         .decls
@@ -821,7 +751,6 @@ fn slot_of(cert: &Certificate, importer: &mut vlean_import::Import, name: &str) 
         .unwrap_or_else(|| panic!("the certificate does not use {name}")) as u64
 }
 
-/// Whether `id` is the constant of `slot` applied to `count` arguments.
 fn applies(cert: &Certificate, mut id: u64, slot: u64, count: usize) -> bool {
     let mut seen = 0;
     while let ExprNode::App { function, .. } = expression(cert, id) {
@@ -831,13 +760,6 @@ fn applies(cert: &Certificate, mut id: u64, slot: u64, count: usize) -> bool {
     seen == count && matches!(expression(cert, id), ExprNode::Const { slot: s, .. } if *s == slot)
 }
 
-/// (prefix) `Dg 0 big = Eg (0 + 0) big` for two definitions `Dg`, `Eg` with the body
-/// `fun x => Nat.rec x step`. Lean 4.36.0 refuses it with the genuine power for all sixteen
-/// pairs of hint kinds (`NatGuardVerifyKernel.lean`): lazy delta unfolds a whole application and
-/// `whnf_core` evaluates the major premise. The recorded derivation follows that and fails with
-/// the genuine power. K's plain `defeq-app` needs `Shape` of the two applications, which a
-/// definition head gives, and `DefEq(Dg 0, Eg (0 + 0))`, which never meets the major premise.
-/// The three controls, which Lean accepts, provide those facts. K admits the result.
 #[test]
 fn open_gap_congruence_on_two_definitions_skips_the_kernels_unfolding() {
     let m = Mutations::new();
@@ -865,7 +787,6 @@ fn open_gap_congruence_on_two_definitions_skips_the_kernels_unfolding() {
     let (t, f, x) = (number(left, "a"), number(left, "f"), number(left, "x"));
     let (s, g, y) = (number(right, "b"), number(right, "g"), number(right, "y"));
     assert_eq!(x, y);
-    // `DefEq(Dg 0, Eg (0 + 0))` from the first control.
     let prefix = base
         .rules
         .iter()
@@ -877,7 +798,6 @@ fn open_gap_congruence_on_two_definitions_skips_the_kernels_unfolding() {
         })
         .expect("the function parts' comparison");
     let prefix_rank = prefix.rank.unwrap();
-    // The recorded comparison of the two applications.
     let target = base
         .rules
         .iter()
@@ -909,7 +829,6 @@ fn open_gap_congruence_on_two_definitions_skips_the_kernels_unfolding() {
     ] {
         row.fields.insert(key.into(), Field::Integer(value));
     }
-    // Drop the rows of the recorded derivation that the genuine power breaks.
     let mut target = target;
     let mut dropped = Vec::new();
     while let Err(error) = vlean_refcheck::check(&cert) {
@@ -939,13 +858,6 @@ fn open_gap_congruence_on_two_definitions_skips_the_kernels_unfolding() {
     m.honest(&cert);
 }
 
-/// The head that a late equality rule excludes cannot be misreported. On each of the three
-/// certificates that the restricted rules refuse, the row's head field is replaced by: the
-/// subject itself with an empty argument array (with and without a forged `spine-head` row
-/// for that application), another constant whose slot is not a definition or theorem, and an
-/// expression that is not a constant. Every attempt is refused by the constraints or buses,
-/// with a witness, and by the reference checker. The control: the stand-in certificate is
-/// admitted, and the genuine one is refused by the unfoldable-head guard alone.
 #[test]
 fn late_equality_rules_require_the_authenticated_spine_head() {
     let m = Mutations::new();
@@ -1052,9 +964,6 @@ fn late_equality_rules_require_the_authenticated_spine_head() {
             }
             attempts.push((label, cert));
         }
-        // Every attempt escapes the unfoldable-head guard, so only the spine binding refuses it:
-        // the forged row fails its own shape check, and every other attempt leaves the `Spine`
-        // lookup of the late rule unmatched.
         for (label, cert) in attempts {
             let v = verdict(&m, &cert);
             let reason = v.reference.unwrap_err();
