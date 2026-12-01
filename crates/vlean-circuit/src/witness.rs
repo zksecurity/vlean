@@ -668,7 +668,6 @@ impl Witness {
                 }
                 "adm-axiom" => {
                     let slot = read_id(rule, "c");
-                    // A wrong slot kind still reaches the admission AIR.
                     field(
                         &mut row,
                         "singleton",
@@ -840,7 +839,6 @@ impl Witness {
         Ok(())
     }
 
-    /// The accumulated axiom-set columns of the nested specification fold and its seal.
     fn nested_spec_witness(
         &self,
         cert: &Certificate,
@@ -856,7 +854,6 @@ impl Witness {
                 .ok_or_else(|| eyre!("missing block-relative axioms of a nested member"))
         };
         let Some(nested) = self.nested_axioms.get(&block) else {
-            // A malformed fold: the AIRs reject whatever the columns hold.
             return Ok(());
         };
         let acc = |i: u64, j: u64| nested.ctors.get(&(i, j)).copied().unwrap_or(0);
@@ -1201,7 +1198,6 @@ impl Witness {
                     break;
                 };
                 if prefix >= id {
-                    // Keep the witness finite for a malformed cyclic store.
                     break;
                 }
                 id = prefix;
@@ -1305,8 +1301,6 @@ impl Witness {
         })
     }
 
-    /// A group's rows are its members' rows in selector order, each built by the member's own
-    /// witness and placed into the shared layout; padding rows are zero. No rows, no trace.
     fn group_trace(&self, group: &Group) -> Option<Trace> {
         let total: usize = group
             .members()
@@ -1430,8 +1424,6 @@ pub(crate) fn build_with_owned(
     };
     let mut refresh =
         |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
-            // Generated tables start absent. The test edit hook can seed one, in which
-            // case replace its old contribution by recounting the current matrices.
             let mut replaced = false;
             for (i, table) in circuit.tables.iter().enumerate() {
                 if names.contains(&table.name()) {
@@ -1462,8 +1454,6 @@ pub(crate) fn build_with_owned(
     Ok((traces, counts))
 }
 
-/// Assign counts to enabled providers. Inactive rows may encode the same
-/// message as a live provider elsewhere in the trace.
 pub(crate) fn assign_multiplicities(
     circuit: &KernelCircuit,
     vk: &MultiStarkVerifyingKey<SC>,

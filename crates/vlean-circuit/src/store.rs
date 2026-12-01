@@ -156,7 +156,6 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
         let g = s.and(valid.clone(), eq);
         recognized = recognized + g.clone();
         for field in &expr.fields[arity..] {
-            // A bound variable carries its index in the first payload field.
             if kind != BVAR {
                 s.eq(g.clone(), field.clone(), c(0));
             }
@@ -232,8 +231,6 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
         valid.clone(),
     );
 
-    // A private reference propagates through every expression child, including a
-    // free variable's type and a projection's owner slot.
     let private = s.flag(&valid, "private");
     let mut expected = c(0);
     for (kind, gate) in kinds_and_gates {
@@ -268,7 +265,6 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     s
 }
 
-/// A binary constructor carries the LAM + PI selector. LET has a third child.
 fn composite(s: &mut Spec, g: &E, expr: &Expr, id: E, binary_binder: Option<E>) {
     let [x, y, z] = &expr.fields;
     s.lt(g, x.clone(), id.clone());
@@ -313,12 +309,6 @@ fn attributes(s: &mut Spec, g: &E, expr: &Expr, [lbr, fvb, lpb, ax]: [E; 4]) {
     );
 }
 
-/// `NatOp(slot, class, elim)`: the class of a slot's authenticated address among the primitives
-/// the pinned kernel's `reduce_nat` evaluates (`vlean_hash::reserved::nat_primitive_addresses`),
-/// or 0. The first limbs of the pinned addresses are distinct, so at most one is selected, and
-/// the full digest comparison decides it. Each slot has exactly one class, and every slot
-/// with a nonzero class is public. `elim` is 1 for a recursor, `Quot.lift` or `Quot.ind`, the
-/// constants whose applications `whnf_core` reduces through `reduce_recursor`.
 fn nat_primitive_class(s: &mut Spec, v: &E, id: E, address: &D, kind: &E, private: E) {
     let mut candidate: D = std::array::from_fn(|_| c(0));
     let mut found = c(0);
@@ -504,8 +494,6 @@ pub(crate) fn slot_air() -> Spec {
         [depth, scoped].into_iter().chain(slot.name.clone()),
         adm.clone() - anon,
     );
-    // The first limbs of the fixed names are distinct. Select at most one candidate,
-    // then compare its entire name so a first-limb collision imposes no restriction.
     let mut candidate_name: D = std::array::from_fn(|_| c(0));
     let mut candidate_address: D = std::array::from_fn(|_| c(0));
     let mut found = c(0);
@@ -555,7 +543,6 @@ pub(crate) fn slot_air() -> Spec {
     s
 }
 
-/// Consume exactly one occurrence from each public slot, in strict name order.
 pub(crate) fn public_slot_names() -> Spec {
     let mut s = Spec::new("public-slot-names", 0);
     let id = s.input("slot");

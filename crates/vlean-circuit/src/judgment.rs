@@ -1,5 +1,3 @@
-//! Judgment occurrences share the local rule buses. The digest record includes a
-//! rank bound for every declaration slot reached anywhere below this node.
 use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 use vlean_hash::{self as hash, tag};
@@ -25,8 +23,6 @@ pub(crate) fn open_hash(kind: u32) -> Spec {
             s.record(Bus::ExprHash, id.clone(), &g)
         }
         CONST | PROJ => {
-            // Rank-zero slots are public. A private admitted slot forces declaration
-            // batch mode in slot_air, which excludes judgment boundaries.
             let owner = slot(&mut s, &g, x.clone());
             s.le(&g, owner.rank, bound.clone());
             let address = s.record(Bus::Address, x, &g);
@@ -102,8 +98,6 @@ pub(crate) fn opening(import: bool, kind: u32) -> Spec {
         let bus = [Bus::Check, Bus::Infer, Bus::Red, Bus::DefEq][kind as usize - 1];
         let l = operand(&mut s, &g, left.clone(), bound.clone());
         let r = operand(&mut s, &g, right.clone(), bound);
-        // A `DefEq` judgment crosses a boundary as a strict fact: the export needs one that
-        // holds in eager-reduction mode, and the import provides it in both modes.
         if import && bus == Bus::DefEq {
             s.provide(
                 Bus::DefEq,

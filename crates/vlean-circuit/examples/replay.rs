@@ -1,7 +1,3 @@
-//! Debug certificate traces and print the two batch commitments.
-//! With `--scan`, also emit each import core for a provider audit.
-//! With `--index`, list the cores of the declarations in a Lean export.
-
 use std::{
     fs::File,
     io::BufReader,

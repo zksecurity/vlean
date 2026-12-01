@@ -1,5 +1,3 @@
-//! The AIRs check all Poseidon2 computations and bindings independently of these witnesses.
-
 use eyre::{ensure, eyre, Result};
 use rustc_hash::{FxHashMap, FxHashSet};
 use vlean_cert::{
@@ -61,7 +59,6 @@ fn rule_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
     }
 }
 
-/// A published nested member: slot, block root, role, `i`, `j`, and its publication row.
 type NestedMember<'a> = (Id, Digest, u64, u64, u64, &'a vlean_cert::RuleInstance);
 
 fn rule_id_or(row: &vlean_cert::RuleInstance, key: &str) -> Id {
@@ -209,9 +206,6 @@ impl<'a> Hashes<'a> {
                 );
             }
         }
-        // A nested member's address is a claim of its publication row, checked by the AIR against
-        // the root that the seal authenticates (`docs/rules.md` section 9.3). Seed them before any
-        // digest that may mention them.
         hashes.seed_nested()?;
         for row in &cert.rules {
             match row.rule.as_str() {
@@ -219,8 +213,6 @@ impl<'a> Hashes<'a> {
                     let member = &cert.slots.rows[rule_id(row, "member") as usize].node;
                     roots.push(Node::BlockExpr(rule_id(row, "block"), member.ty));
                 }
-                // Nested template comparisons look up the digests of these terms, which need
-                // not be subterms of any other hashed expression.
                 "nested-expand-reuse" | "nested-expand-new" => {
                     roots
                         .extend(["abstracted", "matched"].map(|key| Node::Expr(rule_id(row, key))));
@@ -361,7 +353,6 @@ impl<'a> Hashes<'a> {
         Ok(())
     }
 
-    /// Member infos for the export rows; the publication AIRs recompute them.
     fn nested_infos(&mut self) -> Result<()> {
         let rules: Vec<Id> = self
             .cert
@@ -620,7 +611,6 @@ impl<'a> Hashes<'a> {
         &self.cert.stores.level_arrays.rows[id as usize].node
     }
 
-    /// Collect the snoc path to the list's nil row, retaining store ids for lookup rows.
     fn level_path(&self, mut id: Id) -> Result<(Id, Vec<(Id, Id)>)> {
         let mut path = Vec::new();
         let mut seen = FxHashSet::default();

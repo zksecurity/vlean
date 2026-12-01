@@ -235,7 +235,6 @@ pub(crate) fn recursor_chain() -> Spec {
         [id.clone(), index.clone() - c(1)].into_iter().chain(item),
         more,
     );
-    // Every item must occur on a complete chain consumed by an import opening.
     s.provide_once(
         Bus::RecChain,
         [id, index].into_iter().chain(seed).chain(out),

@@ -90,8 +90,6 @@ pub(crate) fn level_hash(kind: u32) -> Spec {
     s
 }
 
-/// A prefix is meaningful only under its original block header. A decreasing
-/// range-checked index grounds the terminal lookup at that header.
 pub(crate) fn block_spec_prefix() -> Spec {
     let mut s = Spec::new("block-spec-prefix", 0);
     let g = s.valid.clone();
@@ -156,7 +154,6 @@ pub(crate) fn level_list() -> Spec {
     s
 }
 
-/// Copies a requested digest from the per-node providers, including unused wire claims.
 pub(crate) fn digest_claim(name: &str, bus: Bus) -> Spec {
     let mut s = Spec::new(name, 0);
     let g = s.valid.clone();
@@ -305,7 +302,6 @@ fn block_expression(kind: u32, member: bool) -> Spec {
         }
         _ => unreachable!(),
     };
-    // The context is supplied even for a leaf.
     s.record::<6>(Bus::ExprArray, block.clone(), &g);
     s.provide(Bus::BlockAxioms, [block.clone(), id.clone(), ax], g.clone());
     s.provide(Bus::BlockHash, [block, id].into_iter().chain(hash), g);

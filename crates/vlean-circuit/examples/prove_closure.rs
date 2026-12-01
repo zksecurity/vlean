@@ -1,5 +1,3 @@
-//! Prove a theorem from a lean4export file containing its dependency closure.
-//! Run with EXPORT.ndjson THEOREM OUTPUT.proof.
 use std::{fs::File, io::Cursor};
 
 use eyre::{ensure, ContextCompat, Result};
@@ -13,7 +11,6 @@ use vlean_trace::{
 };
 
 fn main() -> Result<()> {
-    // Match the recorder CLI's stack for deeply nested exported expressions.
     std::thread::Builder::new()
         .stack_size(1 << 30)
         .spawn(run)?
@@ -43,7 +40,6 @@ fn run() -> Result<()> {
     let boundary = Boundary::from_export(&env, &decls, &mut source)?;
     let mut cert = emit_selected(env, decls, boundary, &names)?;
     ensure!(cert.imports.is_empty(), "incomplete dependency closure");
-    // Publish just the theorem. All underlying admission rows remain in the batch.
     let name = vlean_hash::to_u32s(&source.name_digest(source.decls[index].name));
     let slot = cert
         .slots

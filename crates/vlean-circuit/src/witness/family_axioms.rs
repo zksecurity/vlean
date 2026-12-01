@@ -5,12 +5,9 @@ pub(super) struct FamilyAxioms {
     pub members: Vec<Vec<Id>>,
 }
 
-/// The accumulated block axiom sets of a nested specification fold (`docs/rules.md` 9.3).
 #[derive(Default)]
 pub(super) struct NestedAxioms {
-    /// `(i, j)`: type `i` and its first `j` constructors.
     pub ctors: FxHashMap<(u64, u64), Id>,
-    /// `group[i]`: the types before `i` and all their constructors.
     pub group: Vec<Id>,
 }
 
@@ -114,7 +111,6 @@ impl Witness {
                 .insert((block, rank), FamilyAxioms { group, members });
         }
 
-        // Per nested block: its public constructor array and each type's constructor segment.
         type Segments = (Id, BTreeMap<u64, (u64, u64)>);
         let mut segments: FxHashMap<Id, Segments> = FxHashMap::default();
         for row in cert.rules.iter().filter(|r| r.rule == "nested-spec-member") {

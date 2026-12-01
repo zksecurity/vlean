@@ -9,7 +9,6 @@ impl Rule<'_> {
         self.ex(id, NAT, &[]).fields[0].clone()
     }
 
-    // Both index and length are bounded on enabled rows.
     pub(super) fn product_digit(&mut self, gate: E, id: E, len: E, index: E, digit: E) {
         let present = self.s.less_than(&gate, index.clone(), len);
         let read = self.s.and(gate.clone(), present);

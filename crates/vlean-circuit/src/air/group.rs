@@ -1,35 +1,7 @@
-//! Selector groups: several row-local rule AIRs compiled into one AIR (DESIGN.md section 8.13).
-//!
-//! Every row of a group belongs to at most one member, named by a boolean selector column. The
-//! member's `valid` column *is* its selector. The member's other columns share one column pool,
-//! except provider multiplicity columns, which stay dedicated to their member.
-//!
-//! Every surviving member constraint `gate * (left * right - target)` becomes
-//! `sel_i * gate' * (left' * right' - target')`, where `'` replaces `valid` by one and moves
-//! columns to the group layout. When that has degree 4 (a non-constant gate over a genuine
-//! product), the product is moved into an auxiliary column `q`: `sel_i * (left' * right' - q) = 0`
-//! and `sel_i * gate' * (q - target') = 0`, both of degree 3. Product slots are shared between
-//! members, because every constraint that reads a slot is scoped by the selector of the member
-//! using it.
-//!
-//! A constraint that vanishes at `valid = 1` is dropped only if it is the multiplicity guard
-//! `(1 - valid) * mult = 0` of one of the member's providers, which `(1 - sel_i) * mult = 0`
-//! replaces; a constraint whose operands are all constant is dropped if it is identically zero.
-//! Every member must have a silent padding row (`check_padding`), so that a standalone trace may
-//! hold silent rows as freely as a group does.
-//!
-//! Invariant (the soundness argument of the construction): on a row with `sel_i = 1` the member's
-//! complete constraint set holds over that row with `valid = 1`, exactly as in the standalone AIR,
-//! and the member's interactions carry the same messages and counts as on a standalone row; on
-//! every other row every constraint of the member is multiplied by `sel_i = 0` and every one of
-//! its interaction counts is zero. Rows of a member are therefore exactly valid rows of the
-//! standalone AIR, which suffices for row-local AIRs because their constraints read one row only.
-
 use std::collections::BTreeMap;
 
 use super::*;
 
-/// One rewritten member constraint: `sel_member * gate * (left * right - target) = 0`.
 #[derive(Clone, Debug)]
 struct Scoped {
     member: usize,
@@ -44,15 +16,11 @@ struct Scoped {
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(not(test), allow(dead_code))]
 enum Origin {
-    /// Member constraint `index`, rewritten in place.
     Member(usize),
-    /// Member constraint `index`, consuming auxiliary product slot `slot`: `gate * (q - target)`.
     ProductUse(usize, usize),
-    /// The definition of auxiliary product slot `slot`: `left * right - q`.
     ProductDefinition(usize),
 }
 
-/// One member interaction with its count `[sel *] count`.
 #[derive(Clone, Debug)]
 struct GroupInteraction {
     member: usize,
@@ -64,7 +32,6 @@ struct GroupInteraction {
     kind: InteractionKind,
 }
 
-/// Where each member column lives in the group, and the member's auxiliary products in slot order.
 #[derive(Clone, Debug)]
 struct Layout {
     columns: Vec<usize>,
@@ -79,17 +46,12 @@ pub(crate) struct Group {
     aux: usize,
     width: usize,
     constraints: Vec<Scoped>,
-    /// Multiplicity columns with the selector that must be one when they are non-zero.
     multiplicities: Vec<(usize, usize)>,
     interactions: Vec<GroupInteraction>,
 }
 
-/// The member's validity flag is the first column of every `Spec` (`Spec::new`).
 const VALID: usize = 0;
 
-/// A member-local expression rewritten for a member row: `valid` is replaced by the constant one
-/// and every other column is moved to its group column. Like terms are merged and zero
-/// coefficients dropped, so that a constant result has no terms.
 fn on_member(e: &E, columns: &[usize]) -> E {
     let mut offset = e.offset;
     let mut terms: BTreeMap<usize, F> = BTreeMap::new();
@@ -117,8 +79,6 @@ fn is_constant(e: &E) -> bool {
     e.terms.is_empty()
 }
 
-/// A canonical key of a rewritten expression, used to share one auxiliary product column between
-/// equal products of one member.
 fn key(e: &E) -> (u32, Vec<(usize, u32)>) {
     (
         e.offset.as_canonical_u32(),
@@ -211,12 +171,6 @@ fn canonical(e: &E) -> (F, BTreeMap<usize, F>) {
     (e.offset, terms)
 }
 
-/// Panic unless constraint `index` of `spec`, whose gate vanishes at `valid = 1`, is the guard
-/// `k * (1 - valid) * mult = 0` (k non-zero) of the bare multiplicity column `mult` of one of
-/// the member's own provider interactions (`Spec::provide`). Such a constraint only keeps the
-/// member's padding rows silent, and the group's `(1 - sel_i) * mult = 0` does that instead.
-/// Any other constraint that vanishes at `valid = 1` would constrain only invalid rows, which a
-/// group cannot reproduce, so it is refused.
 fn check_multiplicity_guard(group: &str, spec: &Spec, index: usize) {
     let constraint = &spec.constraints[index];
     let (offset, gate) = canonical(&constraint.gate);
@@ -253,12 +207,6 @@ fn check_multiplicity_guard(group: &str, spec: &Spec, index: usize) {
     );
 }
 
-/// The padding row is the witness of an empty input, what a standalone trace of the member is
-/// padded with. Its silence is the precondition under which a group is exactly as sound as its standalone members:
-/// a standalone trace may then contain any number of silent rows besides its valid rows, so its
-/// bus contributions are those of a set of valid rows, exactly as for a group (DESIGN.md section
-/// 8.13). It also makes every constraint dropped at `valid = 1` irrelevant: whatever it says
-/// about invalid rows, the padding row satisfies it.
 fn check_padding(group: &str, spec: &Spec) {
     let empty = Inputs::default();
     let row = spec.witness(&empty, &empty, &Records::default(), &[], false);
@@ -311,7 +259,6 @@ impl Group {
                 .count()
         };
         let pool = members.iter().map(shared).max().unwrap();
-        // Layout: selectors, shared pool, dedicated multiplicities, auxiliary product slots.
         let mut next_mult = n + pool;
         let mut layouts = Vec::with_capacity(n);
         for (i, member) in members.iter().enumerate() {
@@ -359,21 +306,15 @@ impl Group {
                 let right = on_member(&constraint.right, &columns);
                 let target = on_member(&constraint.target, &columns);
                 if is_constant(&gate) && gate.offset == F::ZERO {
-                    // Vacuous on every row with valid = 1. Only the multiplicity guard
-                    // `(1 - valid) * mult = 0` of one of the member's own providers may be
-                    // dropped: the group's `(1 - sel_i) * mult = 0` replaces it.
                     check_multiplicity_guard(&name, member, index);
                     continue;
                 }
                 if [&gate, &left, &right, &target].into_iter().all(is_constant)
                     && gate.offset * (left.offset * right.offset - target.offset) == F::ZERO
                 {
-                    // Identically zero once valid = 1, e.g. `valid * (valid - 1) = 0`. It holds
-                    // on the member's padding row too (`check_padding`).
                     continue;
                 }
                 if is_constant(&gate) || is_constant(&left) || is_constant(&right) {
-                    // sel * const * (quadratic) or sel * linear * (linear): degree at most 3.
                     constraints.push(Scoped {
                         member: i,
                         kind: Origin::Member(index),
@@ -384,9 +325,6 @@ impl Group {
                     });
                     continue;
                 }
-                // A genuine product under a non-constant gate: route the product through an
-                // auxiliary column q, defined on member rows only. `place` computes q before the
-                // multiplicity filler runs, so q must not read a multiplicity column.
                 let mults = &multiplicity_columns;
                 assert!(
                     [&left, &right].into_iter().all(|e| e
@@ -431,8 +369,6 @@ impl Group {
                     .collect();
                 let (scope, count) = match interaction.kind {
                     InteractionKind::Provider => {
-                        // The count stays a bare multiplicity column, so that the multiplicity
-                        // filler recognises it; `(1 - sel) * mult = 0` scopes it.
                         let [(Cell::Local(m), coefficient)] = interaction.count.terms[..] else {
                             panic!("{}: provider count is not a column", member.name)
                         };
@@ -447,8 +383,6 @@ impl Group {
                         (None, E::cell(Cell::Local(columns[m])))
                     }
                     InteractionKind::Lookup | InteractionKind::FixedProvider => {
-                        // `sel * count`: zero off-member, the member's count on member rows.
-                        // The member's boolean constraint on the count is among its constraints.
                         let count = on_member(&interaction.count, &columns);
                         if is_constant(&count) {
                             (None, selector(i).scale_by(count.offset))
@@ -530,7 +464,6 @@ impl Group {
     }
 }
 
-/// A constraint of a group, in the order in which `eval` asserts them.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Label {
@@ -567,7 +500,6 @@ impl Label {
     }
 }
 
-/// Concrete evaluation of a group on one row, for tests. Mirrors `eval` term by term.
 #[cfg(test)]
 impl Group {
     fn get(row: &[F], e: &E) -> F {
@@ -605,7 +537,6 @@ impl Group {
             .collect()
     }
 
-    /// The value of every constraint on `row`, in the order of `labels`.
     pub fn values(&self, row: &[F]) -> Vec<F> {
         let n = self.members.len();
         let sum: F = row[..n].iter().copied().sum();
@@ -632,7 +563,6 @@ impl Group {
             .collect()
     }
 
-    /// `k` must label a member constraint or a product use.
     pub fn gate_and_target(&self, k: usize, row: &[F]) -> (F, F) {
         let n = self.members.len();
         let c = &self.constraints[k - n - 1 - self.multiplicities.len()];
@@ -746,7 +676,6 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder> Air<AB> for Group {
         let sel = |i: usize| -> AB::Expr { local[i].into() };
         let n = self.members.len();
 
-        // Each selector is boolean and at most one is set.
         let mut sum = AB::Expr::ZERO;
         for i in 0..n {
             builder.assert_zero(sel(i) * (sel(i) - AB::Expr::ONE));

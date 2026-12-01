@@ -23,7 +23,6 @@ pub(crate) use group::Label;
 #[repr(u16)]
 pub(crate) enum Bus {
     Range,
-    // Bus 1 is the spike Poseidon2 AIR's unused permutation bus.
     Compress = 2,
     Expr,
     Level,
@@ -37,7 +36,6 @@ pub(crate) enum Bus {
     LInst,
     LInstL,
     LInstA,
-    /// Unused since the level case split was removed; kept so later bus indices stay put.
     #[allow(dead_code)]
     LSubst,
     Spine,
@@ -290,7 +288,6 @@ impl E {
         })
     }
 
-    // Variable-multiplicity provider gates in K read only the current row.
     fn enabled_on(&self, row: &[F]) -> bool {
         self.eval(|cell| match cell {
             Cell::Local(i) => row[i],
@@ -386,7 +383,6 @@ struct Interaction {
     bus: Bus,
     message: Vec<E>,
     count: E,
-    // CPU witness metadata. AIR evaluation uses the existing multiplicity constraint.
     witness_gate: Option<E>,
     kind: InteractionKind,
 }
@@ -398,7 +394,6 @@ enum InteractionKind {
     FixedProvider,
 }
 
-/// One instance per AIR. Each interaction always occupies its own slot.
 #[derive(Clone, Debug)]
 pub(crate) struct Spec {
     pub name: String,
@@ -407,7 +402,6 @@ pub(crate) struct Spec {
     constraints: Vec<Constraint>,
     interactions: Vec<Interaction>,
     pub valid: E,
-    // Construction only. The value is the first column of this contiguous payload.
     record_cache: Option<FxHashMap<(Bus, E, E, usize), usize>>,
 }
 
@@ -553,7 +547,6 @@ impl Spec {
         });
     }
 
-    /// Pair each enabled row with exactly one consuming row on a permutation bus.
     pub fn provide_once(&mut self, bus: Bus, message: impl IntoIterator<Item = E>, active: E) {
         self.boolean(c(1), active.clone());
         self.interactions.push(Interaction {
@@ -567,8 +560,6 @@ impl Spec {
 
     pub fn record<const N: usize>(&mut self, bus: Bus, id: E, gate: &E) -> [E; N] {
         if let Some(cache) = &mut self.record_cache {
-            // Projection uses store-id uniqueness. Extension adds each restored
-            // lookup to the free multiplicity of its existing provider.
             if matches!(
                 bus,
                 Bus::Expr
@@ -615,7 +606,6 @@ impl Spec {
         bits
     }
 
-    // The two authenticated limbs reconstruct exactly the integers below 2^28.
     pub fn range(&mut self, gate: &E, value: E) {
         let (lo, hi) = self.split(gate, value);
         self.lookup(Bus::Range, [lo], gate.clone());
@@ -655,7 +645,6 @@ impl Spec {
         self.eq(gate.clone(), out, largest);
     }
 
-    /// For bounded keys select a on ties. The strict branch checks kb - ka - 1.
     pub fn max_by(&mut self, gate: &E, ka: E, kb: E, a: E, b: E, out: E) {
         let choose_a = self.push(Column::Smaller(kb.clone(), ka.clone() + c(1)));
         self.boolean(gate.clone(), choose_a.clone());
@@ -665,7 +654,6 @@ impl Spec {
         self.polynomial(Row::Every, gate.clone(), choose_a, a - b.clone(), out - b);
     }
 
-    /// Integer maximum of two 28-bit operands. Consume the result only under this gate.
     pub fn maximum(&mut self, gate: &E, a: E, b: E) -> E {
         let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
         self.boolean(gate.clone(), choose_a.clone());
@@ -675,7 +663,6 @@ impl Spec {
         b + product
     }
 
-    /// Keep the two-branch encoding for product-step, whose nu + 1 may reach 2^28.
     pub fn product_step_maximum(&mut self, gate: &E, a: E, b: E) -> E {
         let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
         self.boolean(gate.clone(), choose_a.clone());
@@ -691,7 +678,6 @@ impl Spec {
         value - (c(1) - zero)
     }
 
-    /// Check ordering of bounded identifiers and restrict valid rows to a prefix.
     pub fn sequence(&mut self, seq: E) {
         let valid = self.valid.clone();
         let has_next = self.next_valid();
@@ -774,7 +760,6 @@ impl Spec {
         })
     }
 
-    /// Canonical 31-bit decomposition of a field element for lexicographic digest order.
     fn canonical_split(&mut self, gate: &E, x: E) -> (E, E) {
         let (lo, hi) = self.split(gate, x);
         self.lookup(Bus::Range, [lo.clone()], gate.clone());
@@ -808,8 +793,6 @@ impl Spec {
         self.columns.len()
     }
 
-    /// The buses this AIR provides on (`true`) or looks up on (`false`), one entry per
-    /// interaction. Fixed providers count as providers.
     #[cfg(test)]
     pub(crate) fn bus_roles(&self) -> impl Iterator<Item = (Bus, bool)> + '_ {
         self.interactions
@@ -891,7 +874,6 @@ impl Spec {
 
 #[cfg(test)]
 impl Spec {
-    /// A short label for every column, for test reports.
     pub(crate) fn column_labels(&self) -> Vec<String> {
         self.columns
             .iter()

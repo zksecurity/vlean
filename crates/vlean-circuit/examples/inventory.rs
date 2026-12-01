@@ -1,8 +1,3 @@
-//! Print the kernel AIR inventory: per AIR its main width, interactions and constraints, and the
-//! members of every selector group (DESIGN.md sections 8.12 and 8.13).
-//!
-//! `cargo run --release -p vlean-circuit --example inventory`
-
 use openvm_stark_backend::{soundness::SoundnessCalculator, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use vlean_circuit::KernelCircuit;

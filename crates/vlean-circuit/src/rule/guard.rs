@@ -1,22 +1,9 @@
-//! The kernel's evaluation guards and the order in which it reduces before it compares
-//! (`docs/rules.md` section 7.4). The pinned kernel's `reduce_nat` evaluates a two-argument
-//! application of one of fourteen binary primitives, or `Nat.succ` applied to one argument, and
-//! refuses the declaration when a guard fires. `is_def_eq_core` takes both sides through
-//! `whnf_core` before it compares them, and `whnf_core` puts the major premise of a recursor
-//! application through `whnf`. These rules let a derivation step past such a term only where the
-//! kernel's computation there returns without refusing.
 use super::*;
 use vlean_hash::reserved::NAT_SUCC_CLASS;
 
-/// The largest class of a binary primitive.
 const BINARY_CLASSES: u32 = 14;
 
 impl Rule<'_> {
-    /// `Shape(e)`: `e` is a spine whose head leaves it unchanged under `whnf_core` in both of
-    /// the kernel's projection modes, and `e` is not a primitive application, so `reduce_nat(e)`
-    /// returns no result without looking at an argument. `shape-const` takes a constant head that
-    /// is not a recursor or quotient eliminator; `shape-other` a free variable, sort, pi, literal
-    /// or string literal head, or a lambda with no arguments.
     pub(super) fn shape(&mut self, form: &str) {
         let [e, head, args] = ["e", "head", "args"].map(|k| self.n(k));
         self.need(Bus::Spine, [e.clone(), head.clone(), args.clone()]);
@@ -47,9 +34,6 @@ impl Rule<'_> {
         self.give(Bus::Shape, [e]);
     }
 
-    /// `Normal(e, l)`: the kernel's `whnf_core(e)` returns `e` without refusing, with
-    /// `cheap_proj = true` for `l = 1` and `cheap_proj = false` for `l = 2`. The two differ only
-    /// at a projection head.
     pub(super) fn normal(&mut self, form: &str) {
         let [e, l] = ["e", "l"].map(|k| self.n(k));
         let cheap = form == "proj";
@@ -67,14 +51,11 @@ impl Rule<'_> {
         match form {
             "shape" => self.need(Bus::Shape, [e.clone()]),
             "stuck" => {
-                // `whnf(e) = e` includes both `whnf_core` modes.
                 let n = self.n("n");
                 self.s.boolean(self.g.clone(), n.clone());
                 self.premise(0, Bus::Stuck, [e.clone(), n]);
             }
             "partial-rec" | "partial-quot" => {
-                // `inductive_reduce_rec` and `quot_reduce_rec` return at once without the
-                // major premise.
                 let [head, args, id] = ["head", "args", "c"].map(|k| self.n(k));
                 self.need(Bus::Spine, [e.clone(), head.clone(), args.clone()]);
                 self.ex(head, CONST, &[id.clone(), self.n("us")]);
@@ -94,9 +75,6 @@ impl Rule<'_> {
                 }
             }
             "proj" => {
-                // With `cheap_proj = true`, `reduce_proj` takes the projected term through
-                // `whnf_core` and projects only from a constructor application or a string
-                // literal.
                 let [head, args, x, xh, xargs] =
                     ["head", "args", "x", "x_head", "x_args"].map(|k| self.n(k));
                 self.need(Bus::Spine, [e.clone(), head.clone(), args]);
@@ -118,8 +96,6 @@ impl Rule<'_> {
         self.conclusion(Bus::Normal, [e, l]);
     }
 
-    /// `Stuck(w, n)`: the kernel's `whnf(w)` is `w`, which is neither a literal nor `Nat.zero`.
-    /// `n = 1` says moreover that `w` is not a constructor application.
     pub(super) fn stuck(&mut self, form: &str) {
         let w = self.n("w");
         let lbr = expression(&mut self.s, &self.g, w.clone()).lbr;
@@ -159,9 +135,6 @@ impl Rule<'_> {
                 "rec" | "rec-one" => self.stuck_recursor(head, args, form == "rec-one"),
                 "rec-opaque" => self.stuck_opaque(head, args),
                 "quot" => {
-                    // `quot_reduce_rec` puts the argument at `mk_pos` (5 for `Quot.lift`, 4 for
-                    // `Quot.ind`) in `whnf` and reduces only a `Quot.mk` application, which no
-                    // `Stuck` rule has as its head.
                     let [id, prefix, through, tail, major, m, n] =
                         ["c", "prefix", "through_major", "tail", "major", "m", "n"]
                             .map(|k| self.n(k));
@@ -185,10 +158,6 @@ impl Rule<'_> {
         self.conclusion(Bus::Stuck, [w, neutral]);
     }
 
-    /// `stuck-rec-opaque`: a recursor application whose major premise K reduces to a stuck
-    /// term, for a K-like recursor, or to a theorem application, for any recursor. The kernel
-    /// decides it with steps K does not take: a failed `is_def_eq` in `to_cnstr_when_K`, and the
-    /// unfolding of the theorem in `whnf` (`docs/rules.md` section 7.4).
     fn stuck_opaque(&mut self, head: E, args: E) {
         let rec = self.n("r");
         self.ex(head, CONST, &[rec.clone(), self.n("us")]);
@@ -234,12 +203,6 @@ impl Rule<'_> {
         self.s.eq(theorem, kind, c(THM));
     }
 
-    /// A recursor application whose major premise is in `whnf` and not a constructor
-    /// application. `inductive_reduce_rec` then finds no rule, unless the K rule or structure
-    /// eta replaces the major premise; both need an inductive with exactly one constructor.
-    /// `stuck-rec` excludes one constructor. `stuck-rec-one` allows it when the constructor has
-    /// a field (so the recursor is not K-like) and the inductive has indices, is recursive, or
-    /// is a proposition (so `to_cnstr_when_structure` does not expand the major).
     fn stuck_recursor(&mut self, head: E, args: E, one: bool) {
         let rec = self.n("r");
         self.ex(head, CONST, &[rec.clone(), self.n("us")]);
@@ -306,7 +269,6 @@ impl Rule<'_> {
         self.need(Bus::SlotPrivate, [ctor.clone(), c(0)]);
         self.premise(6, Bus::CtorData, [ctor, np, fields.clone()]);
         self.lt(c(0), fields);
-        // A structure-like inductive must be a proposition: `is_prop` of the major's type.
         let unindexed = self.s.is_zero(&self.g, ni);
         let structure = self.s.and(unindexed, c(1) - recursive);
         let structure = self.s.and(self.g.clone(), structure);
@@ -318,7 +280,6 @@ impl Rule<'_> {
             "structure",
             structure.clone(),
         );
-        // Without the structure test the sort fields are unused and equal.
         self.s.eq(
             self.g.clone() - structure.clone(),
             sort.clone(),
@@ -329,15 +290,10 @@ impl Rule<'_> {
         self.s.eq(structure.clone(), node.kind, c(SORT));
         self.s
             .eq(structure.clone(), node.fields[0].clone(), l.clone());
-        // Literal zero suffices for the kernel's normalized `is_prop` test.
         let kind = level(&mut self.s, &structure, l).kind;
         self.s.eq(structure, kind, c(ZERO));
     }
 
-    /// `NatSafe(e, w)`: the kernel's `reduce_nat(e)` returns without refusing. A reduction of a
-    /// primitive application starts with an evaluation or with `red-delta-nat-*`, which
-    /// certifies that `reduce_nat` returns no result. A stuck `Nat.succ` application is the
-    /// other case; its argument is the witness.
     pub(super) fn nat_safe(&mut self, stuck: bool) {
         let [e, w] = ["e", "w"].map(|k| self.n(k));
         if stuck {
@@ -353,8 +309,6 @@ impl Rule<'_> {
         self.conclusion(Bus::NatSafe, [e, w]);
     }
 
-    /// The pinned binary primitive `op = const(c, lnil)` with `ConstValue(c) = v` and its
-    /// unfolding: the definition value needs no universe instantiation.
     fn primitive_value(&mut self, op: E, value_index: usize) -> E {
         let [id, ty, v] = ["c", "t", "v"].map(|k| self.n(k));
         let [_, us, _] = self.ex(op, CONST, std::slice::from_ref(&id)).fields;
@@ -366,14 +320,10 @@ impl Rule<'_> {
         let value = self.premise(value_index, Bus::ConstValue, [id.clone(), v.clone()]);
         let ty = self.premise(value_index + 1, Bus::ConstType, [id, c(0), ty]);
         self.eq(value, ty);
-        // Simplifying instantiation is the identity for an arity-zero definition.
         self.need(Bus::LInstS, [v.clone(), us, v.clone()]);
         v
     }
 
-    /// Unfold a binary primitive applied to two arguments, where the kernel's `reduce_nat`
-    /// returns no result: `whnf` of the first argument is stuck (left), or it is a literal
-    /// and `whnf` of the second argument is stuck (right).
     pub(super) fn delta_nat(&mut self, right: bool) -> E {
         let [e, f, op, a, b, fp, out, w, neutral] =
             ["e", "f", "op", "a", "b", "f_prime", "e_prime", "w", "n"].map(|k| self.n(k));
@@ -397,9 +347,6 @@ impl Rule<'_> {
         out
     }
 
-    /// Classify `e = app f x` under `gate`: whether it is a binary primitive applied to two
-    /// arguments, and whether it is `Nat.succ` applied to one. Deterministic: every field
-    /// read is recorded, and the slot's class is the slot store's.
     pub(super) fn primitive(&mut self, gate: &E, f: E) -> (E, E) {
         let function = expression(&mut self.s, gate, f);
         let applied = self.s.is_zero(gate, function.kind.clone() - c(APP));
@@ -426,7 +373,6 @@ impl Rule<'_> {
         (binary, unary)
     }
 
-    /// Classify a subject `e` as `primitive` does, for any expression kind.
     fn subject_primitive(&mut self, e: E) -> (E, E) {
         let g = self.g.clone();
         let node = expression(&mut self.s, &g, e);
@@ -435,19 +381,15 @@ impl Rule<'_> {
         self.primitive(&applied, node.fields[0].clone())
     }
 
-    /// Whether the expression has no free variable, from the store's bound.
     fn closed(&mut self, e: E) -> E {
         let fvb = expression(&mut self.s, &self.g, e).fvb;
         self.s.is_zero(&self.g, fvb)
     }
 
-    /// `x ∨ y` for Booleans.
     fn either(&mut self, x: E, y: E) -> E {
         x.clone() + y.clone() - self.s.and(x, y)
     }
 
-    /// A ranked premise present exactly when `gate` holds, which the Boolean field `flag`
-    /// records (the schema's `present_if`). `gate` vanishes off valid rows.
     fn flagged_premise(
         &mut self,
         index: usize,
@@ -461,8 +403,6 @@ impl Rule<'_> {
         self.premise_when(index, bus, message, gate);
     }
 
-    /// Premise `NatSafe(subject, safe)` at `index`, present exactly when `safe` differs from
-    /// `subject`, and required when `need` holds.
     pub(super) fn safe_premise(&mut self, index: usize, subject: E, safe: E, need: E) {
         let same = self.s.is_zero(&self.g, subject.clone() - safe.clone());
         let present = self.s.and(self.g.clone(), c(1) - same);
@@ -470,12 +410,6 @@ impl Rule<'_> {
         self.premise_when(index, Bus::NatSafe, [subject, safe], present);
     }
 
-    /// `defeq-app-ev`: both subjects are what the kernel compares after `whnf_core` with
-    /// `cheap_proj = false`. A primitive application is so by its constant head; any other
-    /// subject has `Normal(s, 2)`. `lazy_delta_reduction` calls `reduce_nat` on both before it
-    /// gets there when neither has a free variable, or in eager mode (`strict`), unless
-    /// `is_def_eq_offset` decides two `Nat.succ` applications; each primitive subject then has
-    /// `NatSafe` evidence.
     pub(super) fn congruence_sides(&mut self, a: E, b: E, strict: E) {
         let g = self.g.clone();
         let (a_binary, a_succ) = self.primitive(&g, self.n("f"));
@@ -503,15 +437,6 @@ impl Rule<'_> {
         self.flagged_premise(5, Bus::Normal, [b, c(2)], "b_normal", g - primitive_b);
     }
 
-    /// The other side `b` of a comparison the kernel reaches by lazy delta. K certifies the
-    /// kernel's full `whnf_core(b)`: `Red(b, b_full)` (omitted when equal) to a term `b_full`
-    /// that is a primitive application, normal by its head, or has `Normal(b_full, 2)`. A
-    /// one-sided delta step first tries `try_unfold_proj_app`, which takes a projection-headed
-    /// `b` to `b_full`, so the pair the kernel continues with is `b_full`. Where `b_full` is a
-    /// primitive application `lazy_delta_reduction` calls `reduce_nat` on it unless
-    /// `is_def_eq_offset` decides or `open` holds outside eager mode; it then has `NatSafe`.
-    /// Returns `b_full`, whether it is a primitive application and a `Nat.succ` one, and the
-    /// gate of `Normal(b_full, 2)`.
     fn other_side(&mut self, b: E, gate: Option<E>, red: usize) -> (E, E, E, E) {
         let full = self.n("b_full");
         let gate = match gate {
@@ -529,13 +454,6 @@ impl Rule<'_> {
         (full, primitive, succ, rest)
     }
 
-    /// `defeq-red-ev`: the kernel compares the unreduced side `b` of a `defeq-red` derivation
-    /// only where the derivation ends with `a' = b`; before that, the derivation of
-    /// `DefEq(a', b)` relates `b` itself. There `other_side` applies, with `open` meaning that
-    /// `b_full` has a free variable. A free variable of `a` exempts nothing: lazy delta can
-    /// drop it before it reaches `b_full`, and then evaluates `b_full`. A proof is compared by
-    /// `is_def_eq_proof_irrel` before lazy delta, so the kernel only needs its first
-    /// `whnf_core`: `Normal(b, 1)` and `b` a proof.
     pub(super) fn reduction_sides(&mut self, a: E, b: E, strict: E, present: E) {
         let g = self.g.clone();
         let end = g.clone() - present;
@@ -564,16 +482,10 @@ impl Rule<'_> {
         let node = expression(&mut self.s, &proof, sort_l);
         self.s.eq(proof.clone(), node.kind, c(SORT));
         self.s.eq(proof.clone(), node.fields[0].clone(), l.clone());
-        // Literal zero suffices for the kernel's normalized `is_prop` test.
         let kind = level(&mut self.s, &proof, l).kind;
         self.s.eq(proof, kind, c(ZERO));
     }
 
-    /// `defeq-delta-nat`: unfold a binary primitive at the head of `a`, applied to at most two
-    /// arguments, where `lazy_delta_reduction` unfolds it without evaluating: with two arguments
-    /// only when the compared pair (`a` and `b_full`) has a free variable outside eager mode,
-    /// with fewer always (`reduce_nat(a)` then has nothing to evaluate). `a` is the kernel's
-    /// term by its head and `b` is treated by `other_side`.
     pub(super) fn delta_open(&mut self, a: E, b: E, strict: E) -> E {
         let g = self.g.clone();
         let [op, args, ap] = ["op", "args", "a_prime"].map(|k| self.n(k));
@@ -596,9 +508,6 @@ impl Rule<'_> {
         a
     }
 
-    /// `check-app-open`: the argument is not `eagerReduce _ _`, the kernel's test for its
-    /// eager-reduction mode (`is_eager_reduce`): it is not an application of an application of
-    /// the constant with the pinned `eagerReduce` address.
     pub(super) fn not_eager(&mut self, a: E) {
         let g = self.g.clone();
         let outer = expression(&mut self.s, &g, a);
@@ -621,10 +530,6 @@ impl Rule<'_> {
         self.eq(eager, c(0));
     }
 
-    /// Iota on a `Nat.succ` major: the kernel's `whnf` of the major evaluates that successor
-    /// unless the major is a literal, which it expands to a constructor without evaluation.
-    /// `red-iota` allows a `Nat.succ` constructor only for a literal major; `red-iota-succ`
-    /// requires the constructor and `NatSafe` of the reduced major.
     pub(super) fn successor_major(&mut self, evidence: bool, ctor: E, major: E, reduced: E) {
         let g = self.g.clone();
         let [class, _] = self.s.record::<2>(Bus::NatOp, ctor, &g);
@@ -640,7 +545,6 @@ impl Rule<'_> {
     }
 }
 
-/// The kernel name `eagerReduce`.
 fn eager_reduce_name() -> vlean_hash::Digest {
     vlean_hash::name_str(&vlean_hash::name_anon(), "eagerReduce").unwrap()
 }

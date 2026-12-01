@@ -1,12 +1,3 @@
-//! The kernel's universe instantiation and level constructors (`docs/rules.md` section 3.10).
-//!
-//! `LInstLS` is the kernel's level `instantiate` with freshly allocated arguments: every `max` or
-//! `imax` node that mentions a parameter is rebuilt through `LMaxS` or `LIMaxS`, and a node
-//! without parameters is kept. `LMaxS(a, b) = out` and `LIMaxS(a, b) = out` are exactly the
-//! kernel's `mk_max` and `mk_imax`: each rule is one branch, and a branch whose result could
-//! differ from an earlier branch's carries the evidence that the earlier branches do not apply.
-//! Sameness is identifier equality; difference is an `LLt` fact (`rule/order.rs`).
-
 use super::*;
 use crate::air::Row;
 
@@ -78,7 +69,6 @@ impl Rule<'_> {
                     if max { MAX } else { IMAX },
                     &[a.clone(), b.clone()],
                 );
-                // `instantiate` keeps a node without parameters.
                 self.lt(c(0), node.lpb);
                 self.need(Bus::LInstLS, [a, us.clone(), a_prime.clone()]);
                 self.need(Bus::LInstLS, [b, us.clone(), b_prime.clone()]);
@@ -99,19 +89,15 @@ impl Rule<'_> {
     fn simplifying_max(&mut self, form: &str) {
         let a = self.n("a");
         let (b, out) = match form {
-            // max a a = a
             "same" => (a.clone(), a.clone()),
-            // max 0 b = b
             "zero-l" => {
                 self.lev(a.clone(), ZERO, &[]);
                 (self.n("b"), self.n("b"))
             }
-            // max a 0 = a
             "zero-r" => {
                 self.lev(self.n("b"), ZERO, &[]);
                 (self.n("b"), a.clone())
             }
-            // max a (max x y) = max x y when a is x or y; symmetrically on the left.
             "absorb-r" | "absorb-l" => {
                 let (b, x, y) = (self.n("b"), self.n("x"), self.n("y"));
                 let right = form == "absorb-r";
@@ -124,8 +110,6 @@ impl Rule<'_> {
                 self.one_of(inner, x, y);
                 (b, outer)
             }
-            // max (succ^ka base) (succ^kb base) is the one with the larger offset; numerals
-            // succ^k 0 compare the same way even with distinct identifiers for zero.
             "explicit" | "offset" => {
                 let [b, out, ka, kb] = ["b", "out", "ka", "kb"].map(|key| self.n(key));
                 let (base_a, base_b) = if form == "explicit" {
@@ -142,9 +126,6 @@ impl Rule<'_> {
                     .max_by(&self.g, ka, kb, a.clone(), b.clone(), out.clone());
                 (b, out)
             }
-            // No earlier branch applies: neither argument is `zero`, the bases differ (so the
-            // arguments are neither equal nor both numerals), and neither argument is a child
-            // of the other when that one is a `max`.
             "plain" => {
                 let (b, out) = (self.n("b"), self.n("out"));
                 self.lev(out.clone(), MAX, &[a.clone(), b.clone()]);
@@ -181,9 +162,7 @@ impl Rule<'_> {
     fn simplifying_imax(&mut self, form: &str) {
         let a = self.n("a");
         let (b, out) = match form {
-            // imax a a = a
             "same" => (a.clone(), a.clone()),
-            // imax a b = max a b when b is never zero
             "pos" => {
                 let (b, out) = (self.n("b"), self.n("out"));
                 let positive = level(&mut self.s, &self.g, b.clone()).positive;
@@ -191,18 +170,15 @@ impl Rule<'_> {
                 self.need(Bus::LMaxS, [a.clone(), b.clone(), out.clone()]);
                 (b, out)
             }
-            // imax a 0 = 0
             "zero-r" => {
                 let b = self.n("b");
                 self.lev(b.clone(), ZERO, &[]);
                 (b.clone(), b)
             }
-            // imax 0 b = b
             "zero-l" => {
                 self.lev(a.clone(), ZERO, &[]);
                 (self.n("b"), self.n("b"))
             }
-            // imax 1 b = b, after the `pos` branch: for a positive `b` that is `max 1 b`.
             "one-l" => {
                 let z = self.n("z");
                 self.lev(a.clone(), SUCC, std::slice::from_ref(&z));
@@ -212,8 +188,6 @@ impl Rule<'_> {
                 self.eq(positive, c(0));
                 (b.clone(), b)
             }
-            // No earlier branch applies: `b` is not positive and not `zero`, `a` is neither
-            // `zero` nor `succ zero`, and `a` and `b` differ.
             "plain" => {
                 let (b, out) = (self.n("b"), self.n("out"));
                 self.lev(out.clone(), IMAX, &[a.clone(), b.clone()]);

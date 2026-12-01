@@ -145,7 +145,6 @@ impl Rule<'_> {
         );
     }
 
-    // Checks the declarations and the first (motive) binder.
     fn inductive_header(&mut self, id: &E, rec_id: &E, large: E) -> (Slot, Slot, E, E) {
         let ind = slot(&mut self.s, &self.g, id.clone());
         let rec = slot(&mut self.s, &self.g, rec_id.clone());
@@ -761,7 +760,6 @@ fn internal(
         .into_iter()
         .map(|name| (name, s.input(name)))
         .collect();
-    // As in `rule::build`, a ranked row checks its own rank (DESIGN section 12, item 6).
     let rank = if ranked {
         let rank = s.input("rank");
         s.range(&g, rank.clone());

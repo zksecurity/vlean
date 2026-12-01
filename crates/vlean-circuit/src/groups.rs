@@ -1,10 +1,3 @@
-//! Which rule AIRs share a selector group (DESIGN.md section 8.13).
-//!
-//! Every row of a group pays the LogUp cost of all its members' interactions, so only cold-path
-//! rules are grouped: inductive admission, nested inductives, and their structural helpers. The
-//! hot base calculus stays one AIR per rule. Members must be row-local and have a silent padding
-//! row (`Group::new` checks both).
-
 use std::sync::Arc;
 
 use crate::{
@@ -12,7 +5,6 @@ use crate::{
     Table,
 };
 
-/// Group name and member rule AIRs, in selector order.
 pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     (
         "group-quotient",
@@ -29,7 +21,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "import-opening-10",
         ],
     ),
-    // The two widest admission AIRs: inductive family members and their constructors.
     ("group-family-member", &["adm-family", "family-ctor"]),
     (
         "group-admission",
@@ -175,7 +166,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "red-nat-mod-zero",
         ],
     ),
-    // Carry rows also serve standalone addition and literal expansion.
     ("group-nat-add", &["nat-add-nil", "nat-add-snoc"]),
     (
         "group-nat-logic-shift",
@@ -187,9 +177,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "nat-shift-right",
         ],
     ),
-    // `red-iota*`, the projection rules, and structure and unit eta consume `Bus::Concat`,
-    // `Bus::Apps`, and `Bus::CtorOf` on the reduction path, in batches that may admit no
-    // inductive at all; in their own small group they do not pay for the admission helpers.
     (
         "group-reduction-helpers",
         &[
@@ -200,8 +187,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "ctor-parent",
         ],
     ),
-    // Positional renaming of universe parameters into a recursor's scope (`docs/rules.md`
-    // sections 3.2 and 3.3): used only by inductive admission, so cold-path.
     (
         "group-level-shift",
         &[
@@ -223,7 +208,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "linst-let",
         ],
     ),
-    // The kernel's `mk_max` and `mk_imax` (`docs/rules.md` section 3.10).
     (
         "group-level-combine",
         &[
@@ -243,7 +227,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "limax-plain",
         ],
     ),
-    // The kernel's level order and normal form (`docs/rules.md` section 5).
     (
         "group-level-normal",
         &[
@@ -269,8 +252,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "ldomn-leaf",
         ],
     ),
-    // The kernel's `is_geq` (`docs/rules.md` section 5): only inductive admission compares
-    // universes by `is_geq`, so cold-path.
     (
         "group-level-geq",
         &[
@@ -397,7 +378,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "nested-map-seal",
         ],
     ),
-    // The original block's specification, address, and axiom set (`docs/rules.md` section 9.3).
     (
         "group-nested-spec",
         &[
@@ -408,7 +388,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "nested-spec-root",
         ],
     ),
-    // The public stages, seal and publication chains.
     (
         "group-nested-seal",
         &[
@@ -433,7 +412,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "red-iota-string",
         ],
     ),
-    // Evidence that the kernel's `reduce_nat` returns no result (`docs/rules.md` section 7.4).
     (
         "group-evaluation-guards",
         &[
@@ -450,15 +428,10 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "defeq-red-ev",
             "defeq-app-ev",
             "defeq-delta-nat",
-            // Structure eta in iota consumes `Stuck`; grouped so that it does not activate
-            // this group from a standalone AIR.
             "red-iota-eta",
         ],
     ),
-    // `NatSafe` evidence: consumed by the standalone `red-iota-succ`, so kept narrow.
     ("group-nat-safe", &["nat-safe-red", "nat-safe-stuck"]),
-    // `whnf_core` normality: `Shape` for the plain `defeq-app` and `defeq-red`, `Normal` for
-    // the evidence variants and the rarer comparisons (`docs/rules.md` section 7.4).
     ("group-shape", &["shape-const", "shape-other"]),
     (
         "group-normal",
@@ -472,7 +445,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.
 pub(crate) fn tables(specs: Vec<Spec>, groups: &[(&str, &[&str])]) -> Vec<Table> {
     let table = groups;
     let mut specs: Vec<Option<Spec>> = specs.into_iter().map(Some).collect();

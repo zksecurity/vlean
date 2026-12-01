@@ -28,8 +28,6 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), self.rank.clone(), last.clone()],
         );
-        // Either seal completes the interval: `adm-family-block` (kind 0) or `adm-nested-block`
-        // (kind 1). Only a family seal provides the `FamilyGroup` that `adm-family` needs.
         let seal_kind = self.s.flag(&self.g, "seal-kind");
         self.need(
             Bus::BlockDone,
@@ -509,7 +507,6 @@ impl Rule<'_> {
             SORT,
             std::slice::from_ref(&result_level),
         );
-        // `check_inductive_types`: every member's universe `is_equivalent` to the block's.
         let equal = self.s.is_zero(&self.g, result_level.clone() - l.clone());
         let different = self.s.and(self.g.clone(), c(1) - equal);
         let n = self.n("n");
@@ -1021,8 +1018,6 @@ impl Rule<'_> {
         self.publish_family_member(ctor_id, ctor, 1, j, &root, info);
     }
 
-    // Constructor formation and telescope checks see inductive types, before staging constructors
-    // and recursors for the generated recursor checks.
     fn before_recursor_checks(&mut self, indices: std::ops::Range<usize>) {
         for index in indices {
             let premise = self.s.input(&format!("premise_{index}_rank"));

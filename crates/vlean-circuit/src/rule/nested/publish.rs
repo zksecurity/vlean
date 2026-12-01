@@ -1,8 +1,5 @@
-//! The nested block specification fold and the public seal in rule form (`docs/rules.md`
-//! section 9.3).
 use super::*;
 
-/// Characters of `rec` and `rec_`, as Lean names spell the generated recursors.
 const REC: [u32; 3] = ['r' as u32, 'e' as u32, 'c' as u32];
 const DIGIT: u32 = '0' as u32;
 
@@ -11,8 +8,6 @@ impl Rule<'_> {
         self.nested_maps_context()
     }
 
-    /// The checked seal context `C`: the `NestedMaps` context, the interval's first rank, the
-    /// block's axiom set, the block address, and the seal's rank.
     fn nested_seal_context(&mut self) -> (Vec<E>, D) {
         let root = self.s.digest("root");
         let context = self
@@ -221,7 +216,6 @@ impl Rule<'_> {
         let (_, _, claimed) = crate::axiom::set(&mut self.s, claimed_set, &self.g);
         self.s.digest_eq(&self.g, &accumulated, &claimed);
         let [_, _, _, ctors, ..] = self.ea(public_ctors);
-        // The publication chain folds the specification chain that the block address hashes.
         let chain = self.s.digest("chain");
         let [_, _, _, types, ..] = self.ea(block.clone());
         let [_, _, _, universes, _] = self.la(self.n("levels"));
@@ -240,7 +234,6 @@ impl Rule<'_> {
         self.give(Bus::BlockDone, [block, first, self.rank.clone(), c(1)]);
     }
 
-    /// The entry of `array` at `index` is the constant `slot` at the empty universe array.
     fn nested_entry(&mut self, array: E, index: E, entry: E, slot: E) {
         self.need(Bus::Get, [array, index, entry.clone()]);
         let [_, levels, _] = self.ex(entry, CONST, &[slot]).fields;
@@ -302,7 +295,6 @@ impl Rule<'_> {
                     ),
                 );
                 let (next_offset, next_spec) = if original {
-                    // Type `i`'s constructors are the specification's at this offset.
                     let ctor_spec = self.s.digest("ctor_spec");
                     let ctor_ax = self.s.input("ctor-axioms");
                     self.premise(
@@ -519,9 +511,6 @@ impl Rule<'_> {
         }
     }
 
-    /// `NAME_STR [5 or 6; r, e, c, _, digits]; prefix`: the name `prefix.rec_k` of the k-th
-    /// auxiliary recursor for `1 <= k <= 99` (`docs/hashing.md` section 8). The decimal digits
-    /// are witness columns, each range-checked to `0..=9`, without a leading zero.
     fn auxiliary_recursor_name(&mut self, k: E, prefix: &D) -> D {
         let two = self.s.flag(&self.g, "rec-two-digits");
         let [tens, ones] = ["rec-tens", "rec-ones"].map(|key| self.s.input(key));
@@ -530,7 +519,6 @@ impl Rule<'_> {
             self.s
                 .lookup(Bus::Range, [digit + c((1 << 16) - 10)], self.g.clone());
         }
-        // One digit: `tens = 0`. Two digits: `tens >= 1`, so the spelling has no leading zero.
         self.s.eq(self.g.clone() - two.clone(), tens.clone(), c(0));
         let leading = self.s.and(two.clone(), tens.clone() - c(1));
         self.s.lookup(Bus::Range, [leading], self.g.clone());

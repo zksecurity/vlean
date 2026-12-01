@@ -19,7 +19,6 @@ impl Rule<'_> {
             );
             let gate = self.s.and(self.g.clone(), exact.clone());
             self.s.eq(gate, proj.clone(), val.clone());
-            // `EtaFields` carries no mode: the comparison must hold in eager mode as well.
             self.defeq_optional(1, proj, val, c(1));
         }
         self.conclusion(Bus::EtaFields, [ind, a, fields, exact]);

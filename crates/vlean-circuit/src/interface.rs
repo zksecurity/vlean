@@ -1,4 +1,3 @@
-//! Block-relative interface commitments for public inductive members.
 use crate::{
     air::{c, Bus, Spec, D, E},
     store::{expression, slot, APP, BVAR, CONST, LAM, LET, NAT, PI, PROJ, SORT, STR},
@@ -35,8 +34,6 @@ fn fold(root: bool) -> Spec {
     let position = if root { c(0) } else { s.input("position") };
     s.range(&g, total.clone());
     if root {
-        // Point admission spans can be shared. Give each public inductive
-        // admission rank exactly one interface root of its own.
         s.sequence(rank.clone());
         s.lookup(Bus::InterfaceAdmission, [rank.clone()], g.clone());
         let first = s.tagged(

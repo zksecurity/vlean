@@ -1,5 +1,3 @@
-//! The kernel circuit. A proof states that the exported cores are valid conditional on the
-//! imported cores.
 mod air;
 mod axiom;
 mod boundary;
@@ -39,11 +37,9 @@ use air::{Bus, Group, Spec};
 pub const RANGE16_AIR: usize = 0;
 pub const RANGE12_AIR: usize = 1;
 
-/// Index of each required public-value AIR in the verifying key.
 pub const IMPORTS_AIR: usize = 2;
 pub const EXPORTS_AIR: usize = 3;
 
-/// Exclusive bound on IDs, ranks and the natural fields of the native circuit.
 pub use vlean_cert::width::INTEGER_LIMIT;
 
 #[derive(Clone)]
@@ -177,7 +173,6 @@ impl KernelCircuit {
         }
     }
 
-    /// The AIR index implementing `name`, with the selector index when `name` is a group member.
     pub fn locate(&self, name: &str) -> Option<(usize, Option<usize>)> {
         self.tables
             .iter()
@@ -192,7 +187,6 @@ impl KernelCircuit {
             })
     }
 
-    /// Building traces does not validate the certificate: the AIR constraints do.
     pub fn traces(
         &self,
         certificate: &vlean_cert::Certificate,
@@ -215,7 +209,6 @@ impl KernelCircuit {
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
         certificate.validate_widths()?;
-        // A rule the schema marks `reference_only` has no AIR.
         if let Some(row) = certificate.rules.iter().find(|row| {
             vlean_cert::schema::catalog()
                 .rule(&row.rule)
@@ -255,7 +248,6 @@ impl KernelCircuit {
     }
 }
 
-/// Repack a restricted certificate into dense local stores, updating every occurrence.
 pub fn repack_stores(
     certificate: vlean_cert::Certificate,
 ) -> eyre::Result<vlean_cert::Certificate> {

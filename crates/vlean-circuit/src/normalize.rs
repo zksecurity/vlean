@@ -1,5 +1,3 @@
-//! Repack certificate stores into the fixed provider counts used by K.
-
 use eyre::{ensure, eyre, Result};
 use p3_field::PrimeField32;
 use rustc_hash::FxHashMap;
@@ -124,7 +122,7 @@ pub(crate) fn certificate(mut cert: Certificate) -> Result<Certificate> {
     let mut ax = IdMap::default();
     cert.stores.axiom_sets.sort_unstable_by_key(|s| s.id);
     for (index, set) in cert.stores.axiom_sets.iter_mut().enumerate() {
-        let new = (index + 1) as u64; // The circuit reserves its own empty set at 0.
+        let new = (index + 1) as u64;
         ensure!(ax.insert(set.id, new).is_none(), "duplicate axiom-set id");
         set.id = new;
     }

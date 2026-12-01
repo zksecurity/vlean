@@ -3,7 +3,6 @@ use super::*;
 const BASE: u32 = 1 << 24;
 
 impl Rule<'_> {
-    // 24q+s in two base-2^24 digits. The largest low product is below 2^29.
     fn shift_count(&mut self, q: E, s: E) -> [E; 2] {
         let bits = self.s.bits::<28>(&self.g, q);
         let pack = |b: &[E]| {

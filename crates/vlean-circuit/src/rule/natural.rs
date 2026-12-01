@@ -113,7 +113,6 @@ impl Rule<'_> {
             self.ex(one.clone(), NAT, &[c(1)]);
             self.need(Bus::NatDigit, [one.clone(), c(0), c(1)]);
             let length = self.s.maximum(&self.g, pred_count, count);
-            // A nonempty result covers the unit addend, even when pred is zero.
             let nonzero = self.s.less_than(&self.g, c(0), length.clone());
             self.eq(nonzero, c(1));
             self.need(Bus::NatAdd, [pred, one, literal, length, c(0)]);
@@ -167,8 +166,6 @@ impl Rule<'_> {
             std::iter::once(id.clone()).chain(address.map(E::constant)),
         );
         self.premise(2, Bus::ConstType, [id, c(0), ty]);
-        // The kernel's `reduce_nat` takes each operand through `whnf` and requires a literal
-        // or `Nat.zero`. Each operand reduces to a term that its literal also reduces to.
         let boolean = form.starts_with("nat-beq-") || form.starts_with("nat-ble-");
         let first = if boolean { 4 } else { 3 };
         for (i, (arg, lit, reduct)) in [(a, &left, "a_whnf"), (b, &right, "b_whnf")]

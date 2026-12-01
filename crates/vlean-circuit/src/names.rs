@@ -1,4 +1,3 @@
-//! Open one name component from its prefix, followed by any packed tail blocks.
 use crate::air::{c, Bus, Spec, D};
 use vlean_hash::{tag, INLINE, NAT_BASE_BITS};
 
@@ -119,7 +118,6 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
         .try_into()
         .unwrap();
         if !suffix {
-            // Lean's Name.hasMacroScopes looks past numeral components to the last string.
             let marker = [tag::NAME_STR, 4, 95, 104, 121, 103, 0, 0].map(c);
             let hygienic = s.digest_equal(&string, &header, &marker);
             s.eq(string.clone(), scoped.clone(), hygienic);
@@ -150,8 +148,6 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
     s
 }
 
-/// A counted hash fold opening one selected item. Both the index and the
-/// selected digest travel through every link, including the terminal lookup.
 pub(crate) fn selected_prefix(member: bool) -> Spec {
     let mut s = Spec::new(
         if member {
