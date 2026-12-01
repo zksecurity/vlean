@@ -21,7 +21,7 @@ Packed rows per second hides the gain from larger batches and is only a prover-e
 
 ## Baseline
 
-All figures are from commit `a4ccb6f0`.
+The full-Init run and the AWS measurements use commit `a4ccb6f0`.
 
 ### Full Init, development box
 
@@ -71,6 +71,36 @@ Whole pipelines side by side at 250,000 rows, first 1,350 declarations:
 
 Two provers at 750,000 rows gave 1.50× over one. The development box is about 1.3× slower than
 this machine at planning and 1.6× slower at proving.
+
+### Regression workloads, development box
+
+`scripts/benchmark-init.py` derives two exports from `VLEAN_INIT_EXPORT` (default
+`/root/vlean-ext/exports/init.ndjson`). It copies the executable once and measures
+three fresh work directories per export, using 750,000 rows, 24,576 MiB and 16
+Rayon threads. It checks load before each run and strictly verifies each
+publication outside the measured interval.
+
+The prefix stops after the same 3,450 declaration records as the AWS benchmark.
+The heavy export includes the three earliest successful census units in the
+225,000–280,000 row band, their dependencies, the literal bootstrap and all four
+quotient declarations. It keeps the original export order and intern table
+indices. On the baseline build it covers 1,494 units and three batches with
+2,994,124 singleton and 1,866,464 packed rows.
+
+Baseline at `d60ce117`, median [min, max] of three runs.
+
+| Metric | Heavy |
+|---|---:|
+| End to end, seconds | 299.37 [298.82, 304.22] |
+| Record | 42.46 [42.24, 44.25] |
+| Plan | 91.19 [89.91, 91.25] |
+| Certificate checks | 3.35 [3.19, 3.37] |
+| Kernel | 100.55 [99.67, 101.84] |
+| Link | 31.15 [30.85, 31.24] |
+| Join | 21.57 [21.20, 21.87] |
+| Final | 1.37 [1.36, 1.47] |
+| Publication | 2.36 [2.35, 2.38] |
+| Singleton rows/s, end to end | 10,001 [9,842, 10,020] |
 
 ### What the baseline shows
 
