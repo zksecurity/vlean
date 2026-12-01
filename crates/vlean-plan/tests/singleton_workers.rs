@@ -310,15 +310,16 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
         check_fresh_certificate(&fixture(), &run, *index, path, bytes)?;
     }
 
+    let saved: serde_json::Value = serde_json::from_reader(fs::File::open(run.join("plan.json"))?)?;
     for &i in plan.pieces.keys() {
-        assert_eq!(
-            artifact_worker(&fixture(), &run, "certificate", i)?["created"],
-            true
-        );
+        let key = saved["batches"][i]["piece"]["source"].as_str().unwrap();
+        let path = run.join("certificates").join(format!("{key}.bin"));
+        let bytes = fs::read(&path)?;
         assert_eq!(
             artifact_worker(&fixture(), &run, "certificate", i)?["created"],
             false
         );
+        check_fresh_certificate(&fixture(), &run, i, &path, &bytes)?;
     }
     Ok(())
 }

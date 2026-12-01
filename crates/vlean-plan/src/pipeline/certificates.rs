@@ -281,7 +281,7 @@ fn retained_paths(plan: &StoredPlan, run: &Path) -> Result<(HashSet<PathBuf>, Ha
     let mut keep = HashSet::new();
     let mut ordinary = HashSet::new();
     for batch in &plan.batches {
-        let dest = certificate_path(run, &batch.key);
+        let dest = certificate_path(run, batch.certificate_key());
         if batch.piece.is_none() {
             ordinary.insert(dest.clone());
             keep.insert(dest.with_extension("check"));
@@ -310,7 +310,7 @@ pub(crate) fn prune(plan: &StoredPlan, run: &Path) -> Result<CertificateTimings>
     Ok(timing)
 }
 
-fn cache_directory_exists(dir: &Path) -> Result<bool> {
+pub(super) fn cache_directory_exists(dir: &Path) -> Result<bool> {
     let metadata = match dir.symlink_metadata() {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),

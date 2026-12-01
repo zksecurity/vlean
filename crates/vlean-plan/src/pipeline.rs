@@ -343,7 +343,7 @@ fn kernel_traces(
 
 impl BatchJob {
     fn certificate_path(&self, run: &Path) -> PathBuf {
-        certificate_path(run, &self.key)
+        certificate_path(run, self.piece.as_ref().map_or(&self.key, |p| &p.source.0))
     }
     fn kernel_path(&self, run: &Path) -> PathBuf {
         run.join("kernel").join(format!("{}.proof", self.key))
@@ -357,19 +357,19 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     })?;
     let ordinary = job.piece.is_none();
     let cached = timings.measure("input_read", || {
-        ordinary
-            .then(|| certificates::matches_check(&dest, job.budget.rows))
-            .flatten()
+        if let Some(piece) = &job.piece {
+            Some(piece.source.check_file(&dest).is_ok())
+        } else {
+            certificates::matches_check(&dest, job.budget.rows)
+        }
     });
     match cached {
         Some(true) => return Ok(false),
         None => {
             if let Ok(cert) = measured_certificate(job, &dest, timings) {
-                if ordinary {
-                    timings.measure("output_write", || {
-                        note_certificate_check(certificates::remember(&dest, &cert))
-                    });
-                }
+                timings.measure("output_write", || {
+                    note_certificate_check(certificates::remember(&dest, &cert))
+                });
                 return Ok(false);
             }
         }
@@ -676,23 +676,6 @@ fn validate_plan(plan: &Plan) -> Result<()> {
             ensure!(node.children.len() == 1, "prune needs one child");
             prune.check(plan.nodes[node.children[0]].after, node.after)?;
         }
-    }
-    Ok(())
-}
-// A shared worker can publish a prefix before failing. Per-batch scopes
-// can reuse that prefix and record any missing or rejected certificates.
-fn ordinary_certificates(
-    count: usize,
-    mut job: impl FnMut(&str, usize) -> Result<()>,
-) -> Result<()> {
-    if count > 1 {
-        match job("certificates", 0) {
-            Ok(()) => return Ok(()),
-            Err(error) => eprintln!("retrying certificates in per-batch scopes after {error:#}"),
-        }
-    }
-    for i in 0..count {
-        job("certificate", i)?;
     }
     Ok(())
 }
@@ -1009,7 +992,6 @@ impl<'a> Scopes<'a> {
         };
         let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
             let ids = match kind {
-                "certificates" => plan.jobs.batches.as_slice(),
                 "join" | "final" => std::slice::from_ref(&plan.jobs.joins[&i]),
                 _ => plan.batch_job(i),
             };
@@ -1024,12 +1006,38 @@ impl<'a> Scopes<'a> {
         };
         let job = |kind: &str, i| launch(kind, i, None);
         let start = Instant::now();
-        if plan.batches.iter().all(|b| b.piece.is_none()) {
-            ordinary_certificates(plan.batches.len(), job)?;
-        } else {
-            for i in 0..plan.batches.len() {
-                job("certificate", i)?;
+        let current = |i: usize| {
+            let batch = &plan.batches[i];
+            let path = certificate_path(self.run, batch.certificate_key());
+            if let Some(piece) = &batch.piece {
+                piece.source.check_file(&path).is_ok()
+            } else {
+                certificates::matches_check(&path, plan.budget.rows) == Some(true)
             }
+        };
+        let mut missing: Vec<_> = (0..plan.batches.len()).filter(|&i| !current(i)).collect();
+        if missing.len() > 1 && missing.iter().all(|&i| plan.batches[i].piece.is_none()) {
+            let ids: Vec<_> = missing
+                .iter()
+                .map(|&i| plan.jobs.batches[i].clone())
+                .collect();
+            match self.launch_jobs(
+                "certificates",
+                0,
+                scope_mib("certificates"),
+                None,
+                None,
+                &ids,
+            ) {
+                Ok(()) => missing.clear(),
+                Err(error) => {
+                    eprintln!("retrying certificates in per-batch scopes after {error:#}");
+                    missing.retain(|&i| !current(i));
+                }
+            }
+        }
+        for i in missing {
+            job("certificate", i)?;
         }
         timings.add("certificate", start);
         let batches: Vec<_> = (0..plan.batches.len()).collect();
@@ -1221,29 +1229,6 @@ mod cut_plan {
         let message = error.to_string();
         assert!(message.contains("kernel batch 2"));
         assert!(message.contains("kernel batch 3"));
-    }
-
-    #[test]
-    fn shared_worker_failure_retries_batches_in_order_and_propagates_the_batch_error() {
-        let mut attempts = Vec::new();
-        let error = ordinary_certificates(3, |kind, i| {
-            attempts.push((kind.to_owned(), i));
-            ensure!(kind != "certificates", "scope exhausted");
-            ensure!(i != 2, "certificate batch 2 recovery hint");
-            Ok(())
-        })
-        .unwrap_err();
-        assert_eq!(
-            attempts,
-            [
-                ("certificates", 0),
-                ("certificate", 0),
-                ("certificate", 1),
-                ("certificate", 2)
-            ]
-            .map(|(s, i)| (s.to_owned(), i))
-        );
-        assert_eq!(error.to_string(), "certificate batch 2 recovery hint");
     }
 
     #[test]

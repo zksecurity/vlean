@@ -1,4 +1,4 @@
-use super::{boundaries, certificates, publish_file};
+use super::{boundaries, certificate_path, certificates, publish, publish_file};
 use crate::{pieces, tree::Arena, Budget, Plan, Words};
 use bincode::Options;
 use eyre::{ensure, OptionExt, Result, WrapErr};
@@ -70,12 +70,30 @@ impl Id {
     }
 
     pub(super) fn check(&self, run: &Path) -> Result<()> {
+        self.check_file(&self.path(run)?)
+    }
+
+    pub(super) fn check_file(&self, path: &Path) -> Result<()> {
         let mut reader = HashReader {
-            file: open_input(&self.path(run)?)?.take(LIMIT + 1),
+            file: open_input(path)?.take(LIMIT + 1),
             hash: Sha256::new(),
         };
         io::copy(&mut reader, &mut io::sink())?;
         self.checksum(&reader)
+    }
+
+    fn install_certificate(&self, run: &Path) -> Result<()> {
+        let dest = certificate_path(run, &self.0);
+        certificates::cache_directory_exists(&run.join("certificates"))?;
+        if self.check_file(&dest).is_err() {
+            publish(&dest, |w| {
+                self.decode(run, |r| {
+                    io::copy(r, w)?;
+                    Ok(())
+                })
+            })?;
+        }
+        Ok(())
     }
 
     fn checksum(&self, reader: &HashReader) -> Result<()> {
@@ -282,7 +300,7 @@ fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<String>)> {
+pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<(String, Option<Id>)>)> {
     let dir = run.join("jobs");
     fs::create_dir_all(&dir)?;
     ensure!(
@@ -324,6 +342,9 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<String>)> 
                     .ok_or_eyre("missing cut witness")?;
                 let source = save(run, |w| Ok(witness.write(w, Format::Bincode)?))?;
                 index.inputs.push(source.clone());
+                if let Err(error) = source.install_certificate(run) {
+                    eprintln!("cannot retain cut certificate {i}: {error:#}");
+                }
                 Ok(PieceJob {
                     source,
                     imports: piece.imports.clone(),
@@ -363,7 +384,7 @@ pub(super) fn save_all(run: &Path, plan: &Plan) -> Result<(Index, Vec<String>)> 
             piece,
         };
         index.batches.push(json(run, &job)?);
-        keys.push(job.key);
+        keys.push((job.key, job.piece.map(|p| p.source)));
     }
     for (i, n) in plan.nodes.iter().enumerate() {
         if let Some(b) = n.batch {

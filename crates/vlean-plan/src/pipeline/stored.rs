@@ -43,16 +43,23 @@ pub struct BatchInfo {
 pub(super) struct PieceInfo {
     logical_batch: usize,
     cost: crate::cut::Cost,
+    pub(super) source: Id,
+}
+
+impl BatchInfo {
+    pub(super) fn certificate_key(&self) -> &str {
+        self.piece.as_ref().map_or(&self.key, |p| &p.source.0)
+    }
 }
 
 impl StoredPlan {
-    pub(super) fn from_plan(plan: &Plan, jobs: Index, keys: Vec<String>) -> Self {
+    pub(super) fn from_plan(plan: &Plan, jobs: Index, keys: Vec<(String, Option<Id>)>) -> Self {
         let batches = plan
             .batches
             .iter()
             .zip(keys)
             .enumerate()
-            .map(|(i, (batch, key))| BatchInfo {
+            .map(|(i, (batch, (key, source)))| BatchInfo {
                 units: batch.units.clone(),
                 indices: batch.indices.clone(),
                 rows: batch.rows,
@@ -61,6 +68,7 @@ impl StoredPlan {
                 piece: plan.pieces.get(&i).map(|p| PieceInfo {
                     logical_batch: p.logical_batch,
                     cost: p.cost.clone(),
+                    source: source.expect("saved cut job"),
                 }),
             })
             .collect();

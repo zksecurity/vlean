@@ -288,11 +288,9 @@ fn check_resume(run: PathBuf) -> Result<()> {
             .collect()
     };
     let certificate_events = jobs(&prove()?);
-    let kept = certificate_events
+    assert!(!certificate_events
         .iter()
-        .filter(|job| job["stage"] == "certificate");
-    assert_eq!(kept.clone().count(), certificates.len());
-    assert!(kept.into_iter().all(|job| job["created"] == false));
+        .any(|job| matches!(job["stage"].as_str(), Some("certificate" | "certificates"))));
 
     fs::remove_file(&certificates[0].1)?;
     fs::write(&certificates[1].1, &contents[1][..contents[1].len() / 2])?;
@@ -301,14 +299,10 @@ fn check_resume(run: PathBuf) -> Result<()> {
     let report = prove()?;
     assert_eq!(
         jobs(&report)
-            .into_iter()
-            .filter(|job| job["stage"] == "certificate" && job["created"] == true)
-            .map(|job| job["index"].as_u64().unwrap() as usize)
-            .collect::<Vec<_>>(),
-        certificates[..3]
             .iter()
-            .map(|(i, _)| *i)
-            .collect::<Vec<_>>()
+            .filter(|job| job["stage"] == "certificates" && job["created"] == true)
+            .count(),
+        1
     );
     for ((_, path), bytes) in certificates.iter().zip(&contents) {
         assert_eq!(fs::read(path)?, *bytes);
@@ -505,11 +499,13 @@ fn check_resume(run: PathBuf) -> Result<()> {
         r#"#!/bin/bash
 PATH=${PATH#*:}
 args=("$@")
-if [[ ${args[-2]} == certificate && ${args[-1]} == 0 ]]; then
+if [[ ${args[-2]} == certificate ]]; then
     run=${args[-3]}
     filename=$(< "$run/fallback-filename")
-    rmdir -- "$run/certificates/$filename" || exit "$?"
-    mv -- "$run/fallback-certificate" "$run/certificates/$filename" || exit "$?"
+    if [[ -d "$run/certificates/$filename" ]]; then
+        rmdir -- "$run/certificates/$filename" || exit "$?"
+        mv -- "$run/fallback-certificate" "$run/certificates/$filename" || exit "$?"
+    fi
 fi
 exec systemd-run "$@"
 "#,
@@ -530,21 +526,20 @@ exec systemd-run "$@"
     assert!(!stale_path.exists());
     assert!(!partial.exists());
     let reported = jobs(&report);
-    let prefix = reported
+    assert!(reported
         .iter()
-        .filter(|job| job["stage"] == "certificate" && job["index"] == certificates[0].0)
-        .map(|job| job["created"].as_bool().unwrap())
-        .collect::<Vec<_>>();
-    assert_eq!(prefix, [true, false]);
+        .any(|job| job["stage"] == "certificates" && job["success"] == false));
+    assert!(!reported
+        .iter()
+        .any(|job| job["stage"] == "certificate" && job["index"] == certificates[0].0));
+    assert_eq!(fs::read(&certificates[0].1)?, contents[0]);
     let created = reported
         .iter()
         .filter(|v| v["created"] == true)
         .collect::<Vec<_>>();
-    assert_eq!(created.len(), 2);
-    assert_eq!(created[0]["stage"], "certificate");
-    assert_eq!(created[0]["index"], certificates[0].0);
-    assert_eq!(created[1]["stage"], "join");
-    assert_eq!(created[1]["index"], left);
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0]["stage"], "join");
+    assert_eq!(created[0]["index"], left);
     assert!(reported
         .iter()
         .filter(|v| v["stage"] == "kernel")
@@ -596,9 +591,9 @@ fn check_split(run: PathBuf) -> Result<()> {
         p("-o"),
         &publication,
     ];
-    // Interrupt the production pipeline immediately after certificate zero.
+    // Interrupt the production pipeline at its first proof worker.
     let wrapper = run.join("systemd-run");
-    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = certificate:1 ]; then exit 75; fi\nexec \"$SYSTEMD_RUN\" \"$@\"\n")?;
+    fs::write(&wrapper, "#!/bin/sh\nfor arg do stage=$last; last=$arg; done\nif [ \"$stage:$last\" = kernel:0 ]; then exit 75; fi\nexec \"$SYSTEMD_RUN\" \"$@\"\n")?;
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
     let path = std::env::var_os("PATH").unwrap();
     let real = std::env::split_paths(&path)
@@ -614,7 +609,7 @@ fn check_split(run: PathBuf) -> Result<()> {
         .output()?;
     ensure!(
         !interrupted.status.success()
-            && String::from_utf8_lossy(&interrupted.stderr).contains("certificate worker 1"),
+            && String::from_utf8_lossy(&interrupted.stderr).contains("kernel worker 0"),
         "unexpected interruption: {}",
         String::from_utf8_lossy(&interrupted.stderr)
     );
@@ -634,12 +629,8 @@ fn check_split(run: PathBuf) -> Result<()> {
             .as_ref()
             .expect("IdProof embeds its pieces"),
     )?;
-    let key = h::to_u32s(&h::compress(
-        &h::from_u32s(expected.import_chain),
-        &h::from_u32s(expected.export_root),
-    ))
-    .map(|x| format!("{x:08x}"))
-    .concat();
+    let saved: serde_json::Value = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
+    let key = saved["batches"][1]["piece"]["source"].as_str().unwrap();
     let stale = run.join(format!("certificates/{key}.bin"));
     plan.pieces[&0]
         .certificate
@@ -652,8 +643,8 @@ fn check_split(run: PathBuf) -> Result<()> {
         output
             .lines()
             .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-            .any(|x| x["stage"] == "certificate" && x["index"] == 0 && x["created"] == false),
-        "first job was not resumed"
+            .any(|x| x["stage"] == "certificate" && x["index"] == 1 && x["created"] == true),
+        "damaged piece was not repaired"
     );
     let replaced = vlean_cert::Certificate::read(
         BufReader::new(File::open(stale)?),
