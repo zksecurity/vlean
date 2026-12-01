@@ -400,14 +400,17 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     Ok(true)
 }
 
-fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
+fn kernel(run: &Path, job: BatchJob, memory_mib: u64, timings: &Job) -> Result<bool> {
     let i = job.index;
     let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
     let k = vlean_circuit::KernelCircuit::new();
     let e = Engine::new(app_params_with_100_bits_security(24));
     let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
     let (a, b) = (digest(job.import_root)?, digest(job.export_root)?);
-    let budget = job.budget;
+    let budget = crate::Budget {
+        rows: job.budget.rows,
+        memory_mib,
+    };
     ensure_proof(
         &dest,
         &vk,
@@ -538,8 +541,8 @@ fn worker(
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
         ensure!(
-            !uses_plan_memory(stage) || job.budget.memory_mib == mib,
-            "job memory limit differs from scope budget"
+            !uses_plan_memory(stage) || (1..=job.budget.memory_mib).contains(&mib),
+            "scope memory limit exceeds the plan budget or is zero"
         );
         ensure!(
             job.key == certificates::key(&digest(job.import_root)?, &digest(job.export_root)?),
@@ -575,7 +578,7 @@ fn worker(
             let job = load_batch(&ids[0])?;
             ensure!(job.index == i, "batch job index");
             if stage == "kernel" {
-                kernel(run, job, timings)
+                kernel(run, job, mib, timings)
             } else {
                 link(run, &job, timings)
             }
