@@ -81,6 +81,7 @@ Rayon threads. It checks load before each run and strictly verifies each
 publication outside the measured interval.
 
 The prefix stops after the same 3,450 declaration records as the AWS benchmark.
+It covers eight batches with 8,633,513 singleton and 4,550,620 packed rows.
 The heavy export includes the three earliest successful census units in the
 225,000–280,000 row band, their dependencies, the literal bootstrap and all four
 quotient declarations. It keeps the original export order and intern table
@@ -89,18 +90,18 @@ indices. On the baseline build it covers 1,494 units and three batches with
 
 Baseline at `d60ce117`, median [min, max] of three runs.
 
-| Metric | Heavy |
-|---|---:|
-| End to end, seconds | 299.37 [298.82, 304.22] |
-| Record | 42.46 [42.24, 44.25] |
-| Plan | 91.19 [89.91, 91.25] |
-| Certificate checks | 3.35 [3.19, 3.37] |
-| Kernel | 100.55 [99.67, 101.84] |
-| Link | 31.15 [30.85, 31.24] |
-| Join | 21.57 [21.20, 21.87] |
-| Final | 1.37 [1.36, 1.47] |
-| Publication | 2.36 [2.35, 2.38] |
-| Singleton rows/s, end to end | 10,001 [9,842, 10,020] |
+| Metric | Prefix | Heavy |
+|---|---:|---:|
+| End to end, seconds | 797.15 [793.20, 801.94] | 299.37 [298.82, 304.22] |
+| Record | 111.06 [110.98, 113.34] | 42.46 [42.24, 44.25] |
+| Plan | 295.87 [295.79, 298.16] | 91.19 [89.91, 91.25] |
+| Certificate checks | 2.08 [2.07, 2.13] | 3.35 [3.19, 3.37] |
+| Kernel | 239.82 [239.42, 240.74] | 100.55 [99.67, 101.84] |
+| Link | 84.44 [83.36, 84.68] | 31.15 [30.85, 31.24] |
+| Join | 55.32 [53.78, 55.88] | 21.57 [21.20, 21.87] |
+| Final | 1.46 [1.42, 1.49] | 1.37 [1.36, 1.47] |
+| Publication | 3.11 [3.09, 3.24] | 2.36 [2.35, 2.38] |
+| Singleton rows/s, end to end | 10,830 [10,766, 10,884] | 10,001 [9,842, 10,020] |
 
 ### What the baseline shows
 
