@@ -1705,6 +1705,16 @@ impl Queue<'_> {
                 let job = self.pending.swap_remove(i);
                 let (layer, before, after) = job.preview.unwrap();
                 super::adopt_preview(self.scopes.run, job.key.1, layer, before, after)?;
+                let preview = job
+                    .depends
+                    .iter()
+                    .find_map(|&(kind, index)| (kind == "early-join").then_some(index));
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"event": "join_adopted",
+                        "index": job.key.1, "preview": preview, "seconds": self.start.elapsed().as_secs_f64()
+                    })
+                );
                 self.done.insert(job.key);
                 continue;
             }
