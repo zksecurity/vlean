@@ -281,14 +281,14 @@ impl PlannerScope {
     }
 
     fn apply(&mut self, running: &mut Running, target: u64) -> Result<()> {
-        let unit = running.child.unit.as_ref().unwrap();
+        let unit = running.child.unit.clone().unwrap();
         let directory = self.directory.as_ref().unwrap();
         let old = running.spec.mib;
         let output = Command::new("systemctl")
             .args([
                 "set-property",
                 "--runtime",
-                unit,
+                &unit,
                 &format!("MemoryMax={target}M"),
             ])
             .output();
