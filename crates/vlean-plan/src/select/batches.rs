@@ -816,6 +816,16 @@ impl Recorder<'_> {
                 None => self.local(index, &units),
             };
         };
+        let scope = self
+            .memory
+            .as_ref()
+            .and_then(|_| pipeline::scope_directory().ok());
+        let kills = || {
+            scope
+                .as_deref()
+                .and_then(|dir| pipeline::scope_oom_kills(dir).ok())
+        };
+        let before = kills();
         // A pool can be lost with several unresolved siblings. Recover any
         // required retry whose request was discarded or interrupted, including
         // when an earlier sibling has already restarted the pool.
@@ -1006,7 +1016,15 @@ impl Recorder<'_> {
                 // Retry the same required request alone before interpreting it.
                 match self.buffered.remove(&index) {
                     Some(reply) => Ok(reply),
-                    None => self.exclusive(index, units),
+                    None => {
+                        // A transport failure can mean this scope already
+                        // killed a recorder. Do not spend a second recording
+                        // proving that the same lease is too small.
+                        if before.zip(kills()).is_some_and(|(a, b)| b > a) {
+                            self.grow_after_recorder_kill()?;
+                        }
+                        self.exclusive(index, units)
+                    }
                 }
             }
         }
@@ -1028,21 +1046,25 @@ impl Recorder<'_> {
             if result.is_ok() || !before.zip(kills()).is_some_and(|(a, b)| b > a) {
                 return result;
             }
-            let Some(memory) = &mut self.memory else {
-                return result;
-            };
-            memory.update(0)?;
-            let current = memory.lease.mib;
-            if memory.lease.state == pipeline::LeaseState::Fixed || current >= memory.max_mib {
-                return result;
-            }
-            let target = current
-                .saturating_add((current / 2).max(4096))
-                .min(memory.max_mib);
-            if !memory.wait_for_grant(target, 0)? {
+            if !self.grow_after_recorder_kill()? {
                 return result;
             }
         }
+    }
+
+    fn grow_after_recorder_kill(&mut self) -> Result<bool> {
+        let Some(memory) = &mut self.memory else {
+            return Ok(false);
+        };
+        memory.update(0)?;
+        let current = memory.lease.mib;
+        if memory.lease.state == pipeline::LeaseState::Fixed || current >= memory.max_mib {
+            return Ok(false);
+        }
+        let target = current
+            .saturating_add((current / 2).max(4096))
+            .min(memory.max_mib);
+        memory.wait_for_grant(target, 0)
     }
 
     fn record_exclusive(
