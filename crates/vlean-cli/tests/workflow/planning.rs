@@ -140,8 +140,11 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         &["-o", "base.vlean"],
         0,
     )?;
+    // Keep the extension at J0 so both aggregation associations exercise
+    // the lift of a single-batch child.
+    let ext_rows = 4096;
     let ext = ["--initial", "base.vlean", "-o", "ext.vlean"];
-    let (x, _) = d.command("prove", "PhaseA", "ext.work", 256, &ext, 0)?;
+    let (x, _) = d.command("prove", "PhaseA", "ext.work", ext_rows, &ext, 0)?;
     assert_eq!(x["before"], base["after"]);
     assert_eq!(x["skipped"], json!(["baseP", "baseProof"]));
     let publication = rows(&dir.join("ext.vlean"))?;
@@ -155,7 +158,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         "prove",
         "PhaseA",
         "ext.work",
-        257,
+        ext_rows + 1,
         &[
             "--partial",
             "--initial",
@@ -211,7 +214,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         "prove",
         "PhaseA",
         "ext.work",
-        256,
+        ext_rows,
         &["--initial", "base.work/after.vlist", "-o", "list.vlean"],
         0,
     )?;
@@ -237,12 +240,12 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .find(|path| path.extension().is_some_and(|e| e == "bin"))
         .unwrap();
     fs::rename(&cert, cert.with_extension("interrupted"))?;
-    let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", 256, &ext, 0)?;
+    let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", ext_rows, &ext, 0)?;
     assert_eq!(repaired, x);
     assert!(trace.contains("\"created\":true") && cert.is_file());
     for (rows, extra) in [
-        (257, ext.as_slice()),
-        (256, ["-o", "unexpected.vlean"].as_slice()),
+        (ext_rows + 1, ext.as_slice()),
+        (ext_rows, ["-o", "unexpected.vlean"].as_slice()),
     ] {
         let (value, err) = d.command("prove", "PhaseA", "ext.work", rows, extra, 1)?;
         assert!(value.is_null() && err.contains("different"));
