@@ -368,12 +368,13 @@ candidate for a full run is `--rows 600000 --memory-mib 28000` with 20 slots
 and six-thread preferences. It is not a full-library optimum. The full proof
 run remains gated on the regression targets.
 
-The scoped release workspace suite passes 711 tests with 8 ignored in 35 min.
+The scoped release workspace suite passes 712 tests with 8 ignored in 36 min 15 s.
 The debug recorder test exercises stopped and killed workers. A separate
 scope-limit probe confirms that an OOM retries exclusively without excluding
-an input. One-job and streamed schedules strictly verify the same publication
-and claim statements, with byte-identical plan and manifest files and different
-proof bytes.
+an input. Eight SIGINT and SIGTERM probes at scope startup leave no worker
+unit and release the run lock. One-job and streamed schedules strictly verify
+the same publication and claim statements, with byte-identical plan and
+manifest files and different proof bytes.
 
 ### 4. Prover internals
 
