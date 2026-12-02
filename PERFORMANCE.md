@@ -403,6 +403,28 @@ recorder tests recover a killed recording and preserve refill plan bytes.
 A forced 128 MiB scope kill on K 0 under `--partial` is retried at 4096 MiB.
 The publication passes strict verification with no exclusions.
 
+On the first 4,500 Init declarations, `--rows 600000 --memory-mib 28000`
+with default thread settings produces 61 batches and 17.85 million K rows.
+Planning takes 544 s alone and 1,023 s while proving. The first K starts
+11.71 s after invocation. The planner starts with six active recorders, then
+spends 803 s with one. Neither the planner coordinator nor any K worker is
+killed. One recorder needs a serial retry and a larger lease. All 61 K proofs
+and 61 links finish within the 1,500 s probe, which stops with early joins
+still running. This is not a completed end-to-end timing.
+
+For the 275 s with at least three ready K jobs (including both small and
+large batches) and a pending link, the probe averages 19.91 of 20 admitted
+thread slots, 12.12 of 16 busy cores, and 25,564 MiB reserved against
+9,989 MiB sampled in the worker scopes. Scope usage peaks at 21,699 MiB
+against 28,416 MiB maximum committed, with no swap. Keeping slots admitted
+does not yet keep every physical core busy.
+
+The matched 597,841-row K job spends 1.699 s on native replay in the
+baseline log and zero in this binary. Reading and authenticating the
+certificate takes 0.785 s versus 0.847 s. Trace generation takes 6.859 s
+versus 6.531 s and proving takes 29.544 s versus 30.749 s. These are
+matched job shapes from separate live schedules, not isolated A/B timings.
+
 ### 4. Prover internals
 
 To investigate in this order, once step 0 gives the split.
@@ -410,10 +432,9 @@ To investigate in this order, once step 0 gives the split.
 - **Key generation per process.** Every kernel and link job regenerates the K key, a link job
   also builds the link key, and every join job generates both join keys. If this is seconds per
   job, use long-lived prover workers or keys cached on disk.
-- **Redundant checks.** The kernel worker replays the whole certificate natively on one core
-  before building traces (`checked_certificate`), and `ensure_proof` verifies every proof after
-  producing it. K rejects a bad witness and each parent proof verifies its children, so both can
-  be dropped or made optional.
+- **Local proof checks.** The kernel worker authenticates the certificate before generating
+  traces and does not replay it natively. `ensure_proof` still verifies the proof locally
+  before publication. Its cost is measured separately from proving.
 - **Threading inside a kernel job.** The parallel part of a kernel job keeps 7.4 of 16 cores
   busy, and fewer as batches grow. Profile trace generation and the loops over the 231 AIRs.
 - **Allocation.** The huge-page hint is off for kernel batches above 8,704 MiB because it was
