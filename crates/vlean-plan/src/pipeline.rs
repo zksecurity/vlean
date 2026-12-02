@@ -27,11 +27,13 @@ use vlean_spike::{Engine, F, SC};
 
 mod certificates;
 mod jobs;
+mod planning_memory;
 mod scheduler;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
+pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub use stored::{read_plan, StoredPlan};
 
@@ -865,8 +867,22 @@ fn die_with_parent(parent: libc::pid_t) -> std::io::Result<()> {
     Ok(())
 }
 
+pub(crate) fn scope_oom_kills(cgroup: &Path) -> Result<u64> {
+    fs::read_to_string(cgroup.join("memory.events.local"))?
+        .lines()
+        .find_map(|line| line.strip_prefix("oom_kill "))
+        .ok_or_eyre("missing scope OOM counter")?
+        .parse()
+        .wrap_err("parse scope OOM counter")
+}
+
+fn process_oom(status: ExitStatus, before: u64, after: u64) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal() == Some(libc::SIGKILL) && after > before
+}
+
 /// Keep the scope populated until the worker is reaped and its OOM counters
-/// are read. Only a failed command with an observed kill gets the retry code.
+/// are read. A recorder kill followed by a planner error is not a planner OOM.
 pub fn supervise_worker() -> Result<Option<u8>> {
     use std::os::unix::process::CommandExt;
     if std::env::var_os("VLEAN_SUPERVISE_WORKER").is_none() {
@@ -874,15 +890,7 @@ pub fn supervise_worker() -> Result<Option<u8>> {
     }
     let cgroup = scope_directory()?;
     let start = Instant::now();
-    let oom_kills = || -> Result<u64> {
-        fs::read_to_string(cgroup.join("memory.events.local"))?
-            .lines()
-            .find_map(|line| line.strip_prefix("oom_kill "))
-            .ok_or_eyre("missing scope OOM counter")?
-            .parse()
-            .wrap_err("parse scope OOM counter")
-    };
-    let before = oom_kills()?;
+    let before = scope_oom_kills(&cgroup)?;
     let parent = std::process::id();
     let mut command = Command::new("/proc/self/exe");
     command
@@ -909,7 +917,7 @@ pub fn supervise_worker() -> Result<Option<u8>> {
             })
         );
     }
-    if !status.success() && oom_kills()? > before {
+    if status.code().is_none() && process_oom(status, before, scope_oom_kills(&cgroup)?) {
         eprintln!("worker scope {} recorded an OOM kill", cgroup.display());
         return Ok(Some(SCOPE_OOM_EXIT));
     }
@@ -1306,6 +1314,15 @@ fn scope_oom_policy_available() -> bool {
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn a_recorder_kill_does_not_turn_a_planner_error_into_oom() {
+        use std::os::unix::process::ExitStatusExt;
+        assert!(!process_oom(ExitStatus::from_raw(1 << 8), 0, 1));
+        assert!(!process_oom(ExitStatus::from_raw(libc::SIGTERM), 0, 1));
+        assert!(!process_oom(ExitStatus::from_raw(libc::SIGKILL), 1, 1));
+        assert!(process_oom(ExitStatus::from_raw(libc::SIGKILL), 0, 1));
+    }
 
     #[test]
     fn opening_encoder_errors_retain_storage_failure_classification() {

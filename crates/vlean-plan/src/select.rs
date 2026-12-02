@@ -14,6 +14,7 @@ use vlean_trace::{
 };
 
 mod batches;
+pub(crate) use batches::streaming_planner_floor;
 mod cut_jobs;
 mod fork_workers;
 

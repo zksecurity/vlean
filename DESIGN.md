@@ -2536,8 +2536,13 @@ independent of the hint.
 The supervisor admits ready jobs from one dependency graph. A certificate repair
 precedes its K proof, a K proof precedes its Link, and a Join waits only for its
 children. Final verification waits for the root Join. A job commits its scope
-limit and thread allotment until exit. The planning scope commits a share of the
-machine budget while it streams batches, then releases that share to proofs.
+limit and thread allotment until exit. The planner starts with idle admission
+memory up to 25 GiB, the measured neighborhood of six recorders, and the plan's
+cap. When a ready proof needs that memory, the planner parks new recording and
+acknowledges that its current recordings have drained. The scheduler releases
+memory to proofs only after checking the planner's working set and reading back
+the lower hard scope limit. It can return idle memory to the planner between
+proofs, but never offers it to recorders before raising the hard limit.
 On a finite `VLEAN_WORKER_SLICE`, all scopes share the slice's aggregate limit.
 Machine memory and available cores determine admission, not plan boundaries.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
@@ -2567,13 +2572,18 @@ when its launcher dies during registration. Failed scopes are collected.
 
 The planning scope loads the export once and shares it with forked recorders using
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the
-worker count. The planner reserves for the recorder and trace builder from the
+worker count. The streamed planner uses up to three recorders per eight cores,
+subject to its current memory allowance. It keeps a floor for the coordinator
+and one ordinary recorder when lending scope memory. The planner reserves for the recorder and trace builder from the
 expected live rows. `VLEAN_PLAN_WORKERS` caps the count. The planner uses free
 storage to set its lookahead above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
 The fixed recorder stack and ordered acceptance keep the plan independent of
 worker count and completion order. A signal, cgroup kill or transport error
-permits a retry alone in the scope.
+permits a retry alone in the scope. If an isolated recorder is killed by the
+scope limit, the planner can wait for a larger allowance and retry that
+recording, up to its full cap. Only a killed planner process with a corresponding
+scope kill count can trigger a planner restart.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 

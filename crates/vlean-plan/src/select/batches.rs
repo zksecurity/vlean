@@ -156,6 +156,12 @@ fn reserve_mib(rows: u64) -> u64 {
     256 + rows.saturating_mul(6).div_ceil(1024)
 }
 
+pub(crate) fn streaming_planner_floor(budget: Budget) -> u64 {
+    // Reserve the coordinator's working set and one ordinary recorder with
+    // room to build a trace for a full ordinary range.
+    pipeline::COORDINATOR_MIB + reserve_mib(budget.recording_limit())
+}
+
 fn recording_reservation(ordinary: u64, budget: Budget, singleton_rows: u64, can_cut: bool) -> u64 {
     if can_cut || singleton_rows > budget.rows / 2 {
         ordinary.max(reserve_mib(budget.batch_recording_limit(1)).saturating_add(2048))
@@ -564,6 +570,8 @@ struct Recorder<'a> {
     count: usize,
     require_fork: bool,
     available_mib: u64,
+    memory: Option<pipeline::RecorderMemory>,
+    active_width: usize,
     ordinary_mib: u64,
     buffered: BTreeMap<usize, Reply>,
     next: usize,
@@ -575,6 +583,13 @@ struct Recorder<'a> {
 }
 
 impl Recorder<'_> {
+    fn refresh_memory(&mut self, in_flight: usize) -> Result<bool> {
+        let Some(memory) = &mut self.memory else { return Ok(true); };
+        memory.update(in_flight)?;
+        self.available_mib = memory.lease.mib.saturating_sub(pipeline::COORDINATOR_MIB);
+        Ok(memory.lease.state != pipeline::LeaseState::Shrinking)
+    }
+
     fn start(&mut self, count: usize, label: &'static str) -> Result<()> {
         let budget = self.budget;
         let selection = self.selection;
@@ -761,6 +776,9 @@ impl Recorder<'_> {
         let limit = group.saturating_add(lookahead).min(self.groups.len());
         let start = Instant::now();
         let reply = loop {
+            let in_flight = self.pool.as_ref().unwrap().workers.iter()
+                .filter(|worker| worker.job.is_some()).count();
+            let may_dispatch = self.refresh_memory(in_flight)?;
             // Resolve a possible refill before letting new speculative ranges
             // take the memory its combined recording may need.
             if consumer.held.is_some() {
@@ -772,6 +790,7 @@ impl Recorder<'_> {
             let mut failed = None;
             let mut memory_gated = false;
             let mut lookahead_gated = false;
+            let mut active_width = in_flight;
             let mut reserved: u64 = pool
                 .workers
                 .iter()
@@ -779,6 +798,10 @@ impl Recorder<'_> {
                 .map(|job| job.reserved_mib)
                 .sum();
             for worker in &mut pool.workers {
+                if !may_dispatch {
+                    memory_gated = true;
+                    break;
+                }
                 if worker.job.is_some() {
                     continue;
                 }
@@ -836,6 +859,14 @@ impl Recorder<'_> {
                     failed = Some(eyre!("could not dispatch batch job: {error}"));
                     break;
                 }
+                active_width += 1;
+            }
+            if self.memory.is_some() && self.active_width != active_width {
+                self.active_width = active_width;
+                eprintln!("{}", serde_json::json!({"event": "plan_recorders",
+                    "active": active_width, "pool": workers, "reserved_mib": reserved,
+                    "available_mib": self.available_mib,
+                }));
             }
             if let Some(error) = failed {
                 break Err(error);
@@ -844,6 +875,12 @@ impl Recorder<'_> {
                 break Ok(reply);
             }
             if !pool.workers.iter().any(|worker| worker.job.is_some()) {
+                if !may_dispatch {
+                    let wait = Instant::now();
+                    std::thread::sleep(Duration::from_millis(100));
+                    timings.memory_wait += wait.elapsed();
+                    continue;
+                }
                 break Err(eyre!("required batch job {index} was not dispatched"));
             }
             let wait = Instant::now();
@@ -879,7 +916,9 @@ impl Recorder<'_> {
                 eprintln!("batch recorder transport failed: {error:#}; retrying alone");
                 self.drain();
                 self.pending.clear();
-                self.count = self.count.saturating_sub(1).max(1);
+                if self.memory.is_none() {
+                    self.count = self.count.saturating_sub(1).max(1);
+                }
                 timings.retries += 1;
                 // Resource and transport faults can change the number of attempts.
                 // Retry the same required request alone before interpreting it.
@@ -892,8 +931,40 @@ impl Recorder<'_> {
     }
 
     fn exclusive(&mut self, index: usize, units: Vec<usize>) -> Result<Reply> {
-        let scope_mib = pipeline::scope_directory()
-            .ok()
+        let scope = pipeline::scope_directory().ok();
+        loop {
+            while !self.refresh_memory(0)? {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let kills = || scope.as_deref().and_then(|dir| pipeline::scope_oom_kills(dir).ok());
+            let before = kills();
+            let result = self.record_exclusive(index, units.clone(), scope.as_deref());
+            if result.is_ok() || !before.zip(kills()).is_some_and(|(a, b)| b > a) {
+                return result;
+            }
+            let Some(memory) = &mut self.memory else { return result; };
+            memory.update(0)?;
+            let current = memory.lease.mib;
+            if memory.lease.state == pipeline::LeaseState::Fixed || current >= memory.max_mib {
+                return result;
+            }
+            let target = current.saturating_add((current / 2).max(4096)).min(memory.max_mib);
+            memory.request(target);
+            loop {
+                std::thread::sleep(Duration::from_millis(100));
+                memory.update(0)?;
+                match memory.lease.state {
+                    pipeline::LeaseState::Fixed if memory.lease.mib < target => return result,
+                    pipeline::LeaseState::Shrinking => {}
+                    _ if memory.lease.mib >= target => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn record_exclusive(&mut self, index: usize, units: Vec<usize>, scope: Option<&Path>) -> Result<Reply> {
+        let scope_mib = scope
             .and_then(|path| std::fs::read_to_string(path.join("memory.max")).ok())
             .and_then(|bytes| bytes.trim().parse::<u64>().ok())
             .map(|bytes| bytes >> 20);
@@ -1854,6 +1925,8 @@ pub(super) fn plan(
         count: 0,
         require_fork: workers.is_some(),
         available_mib: 0,
+        memory: pipeline::RecorderMemory::open()?,
+        active_width: 0,
         ordinary_mib: 0,
         buffered: BTreeMap::new(),
         next: 0,
@@ -1870,7 +1943,12 @@ pub(super) fn plan(
         let reserve = reserve_mib(budget.recording_limit().saturating_mul(65) / 100);
         recorder.ordinary_mib = reserve;
         recorder.available_mib = super::fork_workers::memory_headroom_mib().unwrap_or(0);
-        let (count, reason) = workers.bounded_count(groups.len(), Some(reserve), "batch ranges");
+        let (count, reason) = if recorder.memory.is_some() {
+            recorder.refresh_memory(0)?;
+            (workers.requested.min(groups.len()), "elastic planning scope".into())
+        } else {
+            workers.bounded_count(groups.len(), Some(reserve), "batch ranges")
+        };
         let count = count.max(1);
         ensure!(
             super::fork_workers::wait_for_coordinator_threads(),

@@ -1,5 +1,6 @@
 //! One owner for dependency state, worker lifetimes and machine reservations.
 use super::jobs::JoinReady;
+use super::planning_memory::{group_memory, Lease, LeaseState, LEASE_ENV, MAX_ENV};
 use super::{
     certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
     KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
@@ -12,7 +13,8 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     io::{BufRead, BufReader, Read, Write},
-    process::{ExitStatus, Stdio},
+    path::{Path, PathBuf},
+    process::{Command, ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -27,6 +29,12 @@ const RECURSION_CAP: u64 = 10_240;
 
 fn retry_fits(mib: u64, threads: usize, proof: bool, free: (u64, usize, usize)) -> bool {
     mib <= free.0 && threads <= free.1 && (!proof || free.2 != 0)
+}
+
+fn planner_target(current: u64, free: u64, floor: u64, ready: impl Iterator<Item = u64>) -> Option<u64> {
+    let total = current + free;
+    ready.filter(|&mib| mib > free && mib <= total.saturating_sub(floor))
+        .max().map(|mib| total - mib)
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -63,6 +71,9 @@ struct ScopeUsage {
 enum Event {
     Batch(BatchReady),
     Join(JoinReady),
+    PlannerScope(PathBuf),
+    PlannerIdle(u64),
+    PlannerNeed(u64),
     Wake,
 }
 
@@ -124,6 +135,18 @@ fn relay(
                             break;
                         }
                     }
+                    Some("plan_scope") => {
+                        let directory = serde_json::from_value(json["directory"].clone())?;
+                        let _ = send.send(Event::PlannerScope(directory));
+                    }
+                    Some("plan_lease_idle") => {
+                        let generation = serde_json::from_value(json["generation"].clone())?;
+                        let _ = send.send(Event::PlannerIdle(generation));
+                    }
+                    Some("plan_lease_need") => {
+                        let mib = serde_json::from_value(json["mib"].clone())?;
+                        let _ = send.send(Event::PlannerNeed(mib));
+                    }
                     _ => {}
                 }
             }
@@ -178,6 +201,78 @@ struct Running {
     started: Instant,
     stdout: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
     stderr: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
+}
+
+struct PlannerScope {
+    file: PathBuf,
+    lease: Lease,
+    directory: Option<PathBuf>,
+    idle: bool,
+    need: u64,
+    floor: u64,
+    changed: Instant,
+}
+
+impl PlannerScope {
+    fn new(run: &Path, unit: &str, mib: u64, budget: Budget) -> Result<Self> {
+        let file = run.join(format!("{unit}.lease"));
+        let lease = Lease { generation: 0, mib, state: LeaseState::Granted };
+        lease.write(&file)?;
+        Ok(Self {
+            file, lease, directory: None, idle: false, need: 0,
+            floor: crate::select::streaming_planner_floor(budget).min(mib),
+            changed: Instant::now(),
+        })
+    }
+
+    fn publish(&mut self, mib: u64, state: LeaseState) -> Result<()> {
+        let lease = Lease { generation: self.lease.generation + 1, mib, state };
+        lease.write(&self.file)?;
+        self.lease = lease;
+        self.idle = false;
+        self.changed = Instant::now();
+        Ok(())
+    }
+
+    fn apply(&mut self, running: &mut Running, target: u64) -> Result<()> {
+        let unit = running.child.unit.as_ref().unwrap();
+        let directory = self.directory.as_ref().unwrap();
+        let old = running.spec.mib;
+        let output = Command::new("systemctl")
+            .args(["set-property", "--runtime", unit, &format!("MemoryMax={target}M")])
+            .output();
+        // The worker can finish while systemd is processing the change.
+        // Keep charging its old cap until it is reaped.
+        if running.child.try_wait()?.is_some() {
+            return Ok(());
+        }
+        let (actual, used) = match group_memory(directory) {
+            Ok(memory) => memory,
+            Err(error) if error.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        ensure!(actual <= old.max(target), "unexpected planner scope limit of {actual} MiB");
+        running.spec.mib = actual;
+        if actual == target {
+            eprintln!("{}", serde_json::json!({"event": "plan_lease", "previous_mib": old, "memory_mib": target, "working_set_mib": used}));
+            self.publish(actual, LeaseState::Granted)?;
+            return Ok(());
+        }
+        match output {
+            Ok(result) => eprintln!("cannot resize planner scope {unit}: {}", String::from_utf8_lossy(&result.stderr).trim()),
+            Err(error) => eprintln!("cannot resize planner scope {unit}: {error}"),
+        }
+        // If live resizing is unavailable, the old (or smaller) hard cap
+        // still protects the machine. Unpark the planner at that limit.
+        self.publish(actual, LeaseState::Fixed)
+    }
+}
+
+impl Drop for PlannerScope {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.file);
+    }
 }
 
 impl Running {
@@ -304,7 +399,7 @@ impl Machine {
             .unwrap_or(default_slots)
             .min(cores.saturating_add(cores / 4));
         let jobs = override_value::<usize>("VLEAN_JOBS")?.unwrap_or(threads);
-        let planning_threads = WorkerLimit::from_env()?.requested.min((threads / 4).max(1));
+        let planning_threads = WorkerLimit::from_env()?.requested.min((cores * 3 / 8).max(1));
         Ok(Self {
             mib,
             threads,
@@ -319,9 +414,8 @@ impl Machine {
     }
 
     fn planning_mib(&self, budget: Budget) -> u64 {
-        ((self.mib / 3).max(4096))
-            .min(budget.memory_mib)
-            .min(self.mib)
+        // Six full-library recorders peak at about 24 GiB, including cache.
+        25_600.min(budget.memory_mib).min(self.mib)
     }
 
     fn want(&self, kind: &str) -> usize {
@@ -486,6 +580,13 @@ mod tests {
         assert!(!super::retry_fits(10_240, 4, true, (20_000, 12, 0)));
         assert!(super::retry_fits(10_240, 4, false, (20_000, 12, 0)));
     }
+
+    #[test]
+    fn planner_lends_only_enough_memory_to_feed_a_ready_proof() {
+        assert_eq!(super::planner_target(25_600, 2400, 6000, [1800, 9600, 24_000].into_iter()), Some(18_400));
+        assert_eq!(super::planner_target(6000, 3000, 6000, [4096].into_iter()), None);
+        assert_eq!(super::planner_target(12_000, 3000, 6000, [2048].into_iter()), None);
+    }
 }
 
 struct Queue<'a> {
@@ -501,6 +602,7 @@ struct Queue<'a> {
     depth: BTreeMap<Key, usize>,
     failed: BTreeMap<usize, eyre::Report>,
     planner: Option<Key>,
+    planner_scope: Option<PlannerScope>,
     retry_wait: Option<(Key, BTreeSet<Key>)>,
     partial: bool,
     out: mpsc::Sender<Event>,
@@ -726,8 +828,12 @@ impl Queue<'_> {
             .stderr(Stdio::piped())
             .env("VLEAN_SUPERVISE_WORKER", "1");
         if self.planner == Some(spec.key) {
+            let control = PlannerScope::new(self.scopes.run, &unit, spec.mib, self.budget)?;
             cmd.env("VLEAN_STREAM_PLAN", "1")
-                .env("VLEAN_PLAN_WORKERS", threads.to_string());
+                .env("VLEAN_PLAN_WORKERS", threads.to_string())
+                .env(LEASE_ENV, &control.file)
+                .env(MAX_ENV, spec.full_mib.to_string());
+            self.planner_scope = Some(control);
         }
         check_interrupted()?;
         let started = Instant::now();
@@ -806,6 +912,29 @@ impl Queue<'_> {
                     depends,
                 ));
             }
+            Event::PlannerScope(path) => {
+                if let Some(control) = &mut self.planner_scope {
+                    let unit = self.active.iter().find(|job| self.planner == Some(job.spec.key))
+                        .and_then(|job| job.child.unit.as_deref());
+                    // A finishing planner may be removed before its last
+                    // stdout events are relayed.
+                    if let Some(unit) = unit {
+                        ensure!(path.starts_with("/sys/fs/cgroup") && path.file_name().is_some_and(|n| n == unit),
+                            "planner reported a different memory scope");
+                        control.directory = Some(path);
+                    }
+                }
+            }
+            Event::PlannerIdle(generation) => {
+                if let Some(control) = &mut self.planner_scope {
+                    control.idle |= generation == control.lease.generation;
+                }
+            }
+            Event::PlannerNeed(mib) => {
+                if let Some(control) = &mut self.planner_scope {
+                    control.need = control.need.max(mib);
+                }
+            }
             Event::Wake => {}
         }
         Ok(())
@@ -825,6 +954,7 @@ impl Queue<'_> {
             while let Ok(event) = self.events.try_recv() {
                 self.receive(event)?;
             }
+            self.planner_scope.take();
         }
         let summary = timings
             .jobs
@@ -937,8 +1067,90 @@ impl Queue<'_> {
         used
     }
 
+    /// Returns true while an ordered recorder waits for a larger hard cap.
+    fn adjust_planner_memory(&mut self) -> Result<bool> {
+        let Some(i) = self.active.iter().position(|job| self.planner == Some(job.spec.key)) else {
+            return Ok(false);
+        };
+        let (used_mib, used_threads, used_jobs) = self.resources();
+        let free = self.machine.mib - used_mib;
+        let free_threads = self.machine.threads - used_threads;
+        let Some(control) = &mut self.planner_scope else { return Ok(false); };
+        if control.lease.state == LeaseState::Fixed || control.directory.is_none() {
+            return Ok(false);
+        }
+        let plan = &mut self.active[i];
+        let current = plan.spec.mib;
+        let need = control.need.min(plan.spec.full_mib);
+        if need != 0 {
+            if need > current + free {
+                return Ok(true);
+            }
+            if need > current {
+                control.apply(plan, need)?;
+                self.retry_wait = None;
+            } else if control.lease.state == LeaseState::Shrinking {
+                control.publish(current, LeaseState::Granted)?;
+            }
+            control.need = 0;
+            return Ok(false);
+        }
+        if control.lease.state == LeaseState::Shrinking {
+            if control.idle {
+                let directory = control.directory.as_ref().unwrap();
+                let (_, used) = match group_memory(directory) {
+                    Ok(memory) => memory,
+                    Err(error) if error.downcast_ref::<std::io::Error>()
+                        .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) => return Ok(false),
+                    Err(error) => return Err(error),
+                };
+                let target = control.lease.mib;
+                if used + 512 <= target {
+                    control.apply(plan, target)?;
+                    self.retry_wait = None;
+                } else {
+                    // No recorder is active. The remainder is the importer,
+                    // buffered data or cache, so choose a safe higher floor.
+                    control.floor = control.floor.max((used + 512).min(current));
+                    control.publish(current, LeaseState::Granted)?;
+                }
+            }
+            return Ok(false);
+        }
+        let failure = self.failed.first_key_value().map_or(usize::MAX, |(&i, _)| i);
+        let ready = |w: &&Work| {
+            w.preview.is_none()
+                && (failure == usize::MAX
+                    || matches!(w.key.0, "kernel" | "certificate" | "link") && w.key.1 < failure)
+                && w.depends.iter().all(|k| self.done.contains(k))
+        };
+        let mut waiting = self.pending.iter().filter(ready).peekable();
+        if used_jobs < self.machine.jobs {
+            let ready_mib = waiting.clone()
+                .filter(|w| self.machine.minimum(w) <= free_threads)
+                .map(|w| w.mib);
+            if let Some(target) = planner_target(current, free, control.floor, ready_mib) {
+                control.publish(target, LeaseState::Shrinking)?;
+                return Ok(false);
+            }
+        }
+        // No available work to feed. Lend another recorder's worth of
+        // memory to planning without immediately reversing a recent shrink.
+        let target = (current + free).min(self.machine.planning_mib(self.budget));
+        if waiting.peek().is_none() && target >= current + 2048
+            && control.changed.elapsed() >= Duration::from_secs(5)
+        {
+            control.apply(plan, target)?;
+            self.retry_wait = None;
+        }
+        Ok(false)
+    }
+
     fn admit(&mut self) -> Result<&'static str> {
         loop {
+            if self.adjust_planner_memory()? {
+                return Ok("planner_growth");
+            }
             let used = self.resources();
             let failure = self
                 .failed
@@ -1215,6 +1427,7 @@ impl Scopes<'_> {
             depth: BTreeMap::new(),
             failed: BTreeMap::new(),
             planner: prepare.map(|kind| (kind, 0)),
+            planner_scope: None,
             retry_wait: None,
             partial,
             out,
