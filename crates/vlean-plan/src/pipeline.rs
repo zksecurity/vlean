@@ -13,12 +13,12 @@ use std::{
     fs::{self, File},
     io::{BufReader, BufWriter, Write},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, Command, ExitStatus},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
-    time::Instant,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
@@ -937,6 +937,85 @@ pub(crate) struct Scopes<'a> {
     slice: Option<(String, u64)>,
 }
 
+struct ScopedChild {
+    process: Child,
+    unit: Option<String>,
+    stopping: bool,
+}
+
+impl ScopedChild {
+    fn spawn(command: &mut Command, unit: String) -> Result<Self> {
+        Ok(Self {
+            process: command.spawn().wrap_err(WorkerStartup)?,
+            unit: Some(unit),
+            stopping: false,
+        })
+    }
+
+    fn cancel(&mut self) {
+        self.stopping = true;
+        let _ = self.process.kill();
+    }
+
+    fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
+        self.process.try_wait()
+    }
+
+    fn reap_if_cancelled(&mut self) -> Option<String> {
+        use std::os::unix::process::ExitStatusExt;
+        if !self.stopping
+            && self
+                .try_wait()
+                .ok()
+                .flatten()
+                .is_some_and(|s| s.signal().is_none())
+        {
+            return None;
+        }
+        let unit = self.unit.take()?;
+        self.cancel();
+        let _ = self.process.wait();
+        Some(unit)
+    }
+
+    fn stop_if_cancelled(&mut self) {
+        if let Some(unit) = self.reap_if_cancelled() {
+            stop_worker_units(&[unit]);
+        }
+    }
+}
+
+impl Drop for ScopedChild {
+    fn drop(&mut self) {
+        self.stop_if_cancelled();
+    }
+}
+
+fn stop_worker_units(units: &[String]) {
+    use std::os::unix::process::CommandExt;
+    if units.is_empty() {
+        return;
+    }
+    // A killed systemd-run can leave a registered scope that its task
+    // never entered. Reaping the process is not enough in this window.
+    match Command::new("systemctl")
+        .process_group(0)
+        .args(["stop", "--no-ask-password", "--"])
+        .args(units)
+        .output()
+    {
+        Ok(result) if !result.status.success() && result.status.code() != Some(5) => {
+            eprintln!(
+                "could not stop {}: {}",
+                units.join(", "),
+                String::from_utf8_lossy(&result.stderr).trim()
+            );
+        }
+        Err(error) => eprintln!("could not stop {}: {error}", units.join(", ")),
+        _ => {}
+    }
+}
+
 impl<'a> Scopes<'a> {
     pub(crate) fn new(
         bin: &'a Path,
@@ -974,22 +1053,50 @@ impl<'a> Scopes<'a> {
         jobs: &[Id],
     ) -> Result<()> {
         use std::os::unix::process::CommandExt;
-        let mut cmd = self.command(kind, i, mib, batch_mib, threads, jobs)?;
+        let _signals = scheduler::Signals::install()?;
+        let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, threads, jobs)?;
         let parent = std::process::id() as libc::pid_t;
         // SAFETY: this hook only performs async-signal-safe syscalls.
         unsafe { cmd.pre_exec(move || die_with_parent(parent)) };
-        cmd.stdout(std::process::Stdio::from(std::io::stderr()));
-        let (status, diagnostic) = if kind == "kernel" {
-            let mut child = cmd
-                .stderr(std::process::Stdio::piped())
-                .spawn()
-                .wrap_err(WorkerStartup)?;
-            let stderr = child.stderr.take().unwrap();
-            let log = relay_diagnostics(stderr, std::io::stderr());
-            (child.wait()?, log?)
-        } else {
-            (cmd.status().wrap_err(WorkerStartup)?, String::new())
+        cmd.process_group(0)
+            .stdout(std::process::Stdio::from(std::io::stderr()));
+        if kind == "kernel" {
+            cmd.stderr(std::process::Stdio::piped());
+        }
+        scheduler::check_interrupted()?;
+        let mut child = ScopedChild::spawn(&mut cmd, unit)?;
+        let diagnostic = child
+            .process
+            .stderr
+            .take()
+            .map(|stderr| {
+                std::thread::Builder::new()
+                    .spawn(move || relay_diagnostics(stderr, std::io::stderr()))
+            })
+            .transpose()?;
+        let status = loop {
+            if let Err(error) = scheduler::check_interrupted() {
+                child.cancel();
+                child.stop_if_cancelled();
+                if let Some(diagnostic) = diagnostic {
+                    let _ = diagnostic.join();
+                }
+                return Err(error);
+            }
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            std::thread::sleep(Duration::from_millis(50));
         };
+        child.stop_if_cancelled();
+        let diagnostic = if let Some(diagnostic) = diagnostic {
+            diagnostic
+                .join()
+                .map_err(|_| eyre!("worker diagnostics relay panicked"))??
+        } else {
+            String::new()
+        };
+        scheduler::check_interrupted()?;
         check_worker_status(kind, i, status, &diagnostic)
     }
 
@@ -1001,7 +1108,15 @@ impl<'a> Scopes<'a> {
         batch_mib: Option<u64>,
         threads: Option<usize>,
         jobs: &[Id],
-    ) -> Result<Command> {
+    ) -> Result<(Command, String)> {
+        static NEXT_SCOPE: AtomicU64 = AtomicU64::new(0);
+        let parent = std::process::id();
+        let serial = NEXT_SCOPE.fetch_add(1, Ordering::Relaxed);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let unit = format!("vlean-worker-{parent}-{now:x}-{serial}.scope");
         let mut cmd = Command::new("systemd-run");
         if scope_oom_policy_available() {
             // A child killed by the cgroup must leave its supervisor alive to retry.
@@ -1026,14 +1141,19 @@ impl<'a> Scopes<'a> {
         if let Some(threads) = threads {
             cmd.env("RAYON_NUM_THREADS", threads.to_string());
         }
-        cmd.env("VLEAN_WORKER_PARENT", std::process::id().to_string())
+        cmd.env("VLEAN_WORKER_PARENT", parent.to_string())
             .args([
                 "--scope",
+                "--collect",
+                "--unit",
+                &unit,
                 "-q",
                 "-p",
                 &format!("MemoryMax={mib}M"),
                 "-p",
                 "MemorySwapMax=0",
+                "-p",
+                "TimeoutStopSec=5s",
             ])
             .arg(self.bin)
             .arg("worker")
@@ -1046,7 +1166,7 @@ impl<'a> Scopes<'a> {
             .arg(self.run)
             .arg(kind)
             .arg(i.to_string());
-        Ok(cmd)
+        Ok((cmd, unit))
     }
 
     pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {

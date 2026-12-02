@@ -2548,6 +2548,8 @@ the machine budget. A resource failure cannot exclude a declaration. Partial
 recovery acts on the lowest failing K batch only once all lower K batches have
 succeeded and the planner has finished. An operational failure or interruption
 stops and reaps outstanding workers before releasing the run lock.
+Worker scopes have launch-specific names so cancellation can stop a scope even
+when its launcher dies during registration. Failed scopes are collected.
 
 The planning scope loads the export once and shares it with forked recorders using
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the

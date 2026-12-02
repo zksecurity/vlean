@@ -1,8 +1,8 @@
 //! One owner for dependency state, worker lifetimes and machine reservations.
 use super::jobs::JoinReady;
 use super::{
-    certificates, check_worker_status, load, prune_certificates, Id, KernelFailure, Scopes,
-    StoredPlan, WorkerStartup, SCOPE_OOM_EXIT,
+    certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
+    KernelFailure, ScopedChild, Scopes, StoredPlan, SCOPE_OOM_EXIT,
 };
 use crate::{timing::RunTimings, Budget, WorkerLimit};
 use eyre::{ensure, eyre, Result, WrapErr};
@@ -13,7 +13,7 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
     os::unix::process::CommandExt,
-    process::{Child, ExitStatus, Stdio},
+    process::{ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -170,7 +170,7 @@ impl Work {
 
 struct Running {
     spec: Work,
-    child: Child,
+    child: ScopedChild,
     threads: usize,
     started: Instant,
     stdout: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
@@ -178,11 +178,6 @@ struct Running {
 }
 
 impl Running {
-    fn stop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-
     fn reports(&mut self) -> Result<(String, Option<JobReport>)> {
         let (_, report) = self
             .stdout
@@ -202,9 +197,7 @@ impl Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
-        if self.child.try_wait().ok().flatten().is_none() {
-            self.stop();
-        }
+        self.child.stop_if_cancelled();
         for relay in [self.stdout.take(), self.stderr.take()]
             .into_iter()
             .flatten()
@@ -220,12 +213,20 @@ extern "C" fn interrupt(_: libc::c_int) {
     INTERRUPTED.store(true, Ordering::Relaxed);
 }
 
-struct Signals([libc::sigaction; 2]);
+pub(super) fn check_interrupted() -> Result<()> {
+    ensure!(
+        !INTERRUPTED.load(Ordering::Relaxed),
+        "proof run interrupted"
+    );
+    Ok(())
+}
+
+pub(super) struct Signals([libc::sigaction; 2]);
 
 impl Signals {
     const SIGNALS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
 
-    fn install() -> Result<Self> {
+    pub(super) fn install() -> Result<Self> {
         INTERRUPTED.store(false, Ordering::Relaxed);
         let mut previous = Self(unsafe { std::mem::zeroed() });
         for (i, signal) in Self::SIGNALS.into_iter().enumerate() {
@@ -432,14 +433,26 @@ struct Queue<'a> {
 
 impl Drop for Queue<'_> {
     fn drop(&mut self) {
-        // Kill all scopes before waiting for any output readers to close.
-        for job in &mut self.active {
-            let _ = job.child.kill();
-        }
+        self.stop_active();
     }
 }
 
 impl Queue<'_> {
+    fn stop_active(&mut self) {
+        // Kill all workers before joining any output relay, and stop their
+        // named scopes together, including launches still registering.
+        for job in &mut self.active {
+            job.child.cancel();
+        }
+        let units: Vec<_> = self
+            .active
+            .iter_mut()
+            .filter_map(|job| job.child.reap_if_cancelled())
+            .collect();
+        stop_worker_units(&units);
+        self.active.clear();
+    }
+
     fn batch(&mut self, b: BatchReady, repair: Option<Key>, missing: bool) -> Result<()> {
         ensure!(
             b.index == self.batches.len(),
@@ -626,7 +639,7 @@ impl Queue<'_> {
 
     fn launch(&mut self, spec: Work, threads: usize) -> Result<()> {
         let (kind, i) = spec.key;
-        let mut cmd =
+        let (mut cmd, unit) =
             self.scopes
                 .command(kind, i, spec.mib, spec.batch_mib, Some(threads), &spec.ids)?;
         let parent = std::process::id() as libc::pid_t;
@@ -640,8 +653,9 @@ impl Queue<'_> {
         }
         // SAFETY: this hook only performs async-signal-safe syscalls.
         unsafe { cmd.pre_exec(move || super::die_with_parent(parent)) };
+        check_interrupted()?;
         let started = Instant::now();
-        let child = cmd.spawn().wrap_err(WorkerStartup)?;
+        let child = ScopedChild::spawn(&mut cmd, unit)?;
         let mut job = Running {
             spec,
             child,
@@ -650,8 +664,8 @@ impl Queue<'_> {
             stdout: None,
             stderr: None,
         };
-        let out = job.child.stdout.take().unwrap();
-        let err = job.child.stderr.take().unwrap();
+        let out = job.child.process.stdout.take().unwrap();
+        let err = job.child.process.stderr.take().unwrap();
         let send = self.out.clone();
         job.stdout = Some(thread::Builder::new().spawn(move || relay(out, &send, true))?);
         let send = self.out.clone();
@@ -712,6 +726,7 @@ impl Queue<'_> {
     fn complete(&mut self, i: usize, status: ExitStatus, timings: &mut RunTimings) -> Result<bool> {
         let mut job = self.active.swap_remove(i);
         let (kind, idx) = job.spec.key;
+        job.child.stop_if_cancelled();
         let (diagnostic, report) = job.reports()?;
         // The relay is now joined. Every publication that preceded this
         // planner's exit is in the queue before we load the final index.
@@ -760,10 +775,7 @@ impl Queue<'_> {
                 self.previews.clear();
                 self.depth.clear();
                 self.proved_rows = 0;
-                for other in &mut self.active {
-                    other.stop();
-                }
-                self.active.clear();
+                self.stop_active();
                 while self.events.try_recv().is_ok() {}
             }
             self.pending.push(job.spec.clone_for_queue());
@@ -1125,10 +1137,7 @@ impl Scopes<'_> {
             q.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
         }
         let outcome = loop {
-            ensure!(
-                !INTERRUPTED.load(Ordering::Relaxed),
-                "proof run interrupted"
-            );
+            check_interrupted()?;
             while let Ok(event) = q.events.try_recv() {
                 q.receive(event)?;
             }

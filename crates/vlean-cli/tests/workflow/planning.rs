@@ -1164,6 +1164,108 @@ fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
 }
 
 #[test]
+fn interrupt_stops_the_named_scope_after_reaping() -> Result<()> {
+    use std::{
+        os::unix::fs::PermissionsExt,
+        process::Stdio,
+        thread,
+        time::{Duration, Instant},
+    };
+    support::in_scratch(|dir| {
+        let run = dir.join("systemd-run");
+        let control = dir.join("systemctl");
+        fs::write(
+            &run,
+            r#"#!/bin/sh
+while [ "$1" != --unit ]; do [ "$#" -gt 1 ] || exit 99; shift; done
+printf '%s %s\n' "$$" "$2" > "$SCOPE_LAUNCH"
+exec sleep 30
+"#,
+        )?;
+        fs::write(
+            &control,
+            r#"#!/bin/sh
+read -r launcher unit < "$SCOPE_LAUNCH"
+if kill -0 "$launcher" 2>/dev/null; then state=live; else state=reaped; fi
+printf '%s\n' "$*" "$state" > "$SCOPE_STOP"
+exit 5
+"#,
+        )?;
+        for shim in [run, control] {
+            fs::set_permissions(shim, fs::Permissions::from_mode(0o700))?;
+        }
+        let path = std::env::join_paths(
+            std::iter::once(dir.clone()).chain(
+                std::env::var_os("PATH")
+                    .iter()
+                    .flat_map(std::env::split_paths),
+            ),
+        )?;
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        for (command, signal) in [("prove", libc::SIGTERM), ("plan", libc::SIGINT)] {
+            let launch = dir.join(format!("{command}.launch"));
+            let stop = dir.join(format!("{command}.stop"));
+            let diagnostics = dir.join(format!("{command}.stderr"));
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_vlean"));
+            cmd.current_dir(&dir)
+                .arg(command)
+                .arg(&input)
+                .args(["--work-dir", command])
+                .env("PATH", &path)
+                .env("SCOPE_LAUNCH", &launch)
+                .env("SCOPE_STOP", &stop)
+                .env_remove("VLEAN_WORKER_SLICE")
+                .stdout(Stdio::null())
+                .stderr(fs::File::create(&diagnostics)?);
+            if command == "prove" {
+                cmd.args(["-o", "proof.vlean"]);
+            }
+            let mut parent = cmd.spawn()?;
+            let check = (|| -> Result<()> {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while fs::read_to_string(&launch).map_or(true, |s| !s.ends_with('\n')) {
+                    ensure!(
+                        parent.try_wait()?.is_none() && Instant::now() < deadline,
+                        "{command} did not launch its scope: {}",
+                        fs::read_to_string(&diagnostics)?
+                    );
+                    thread::sleep(Duration::from_millis(10));
+                }
+                let launched = fs::read_to_string(&launch)?;
+                let unit = launched.split_whitespace().nth(1).unwrap();
+                ensure!(
+                    unsafe { libc::kill(parent.id() as libc::pid_t, signal) } == 0,
+                    "signal vlean"
+                );
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let status = loop {
+                    if let Some(status) = parent.try_wait()? {
+                        break status;
+                    }
+                    ensure!(Instant::now() < deadline, "{command} did not shut down");
+                    thread::sleep(Duration::from_millis(10));
+                };
+                assert_eq!(status.code(), Some(1));
+                assert!(fs::read_to_string(diagnostics)?.contains("proof run interrupted"));
+                assert_eq!(
+                    fs::read_to_string(stop)?,
+                    format!("stop --no-ask-password -- {unit}\nreaped\n")
+                );
+                fs::File::open(dir.join(command).join("run.lock"))?.try_lock()?;
+                Ok(())
+            })();
+            if check.is_err() {
+                let _ = parent.kill();
+                let _ = parent.wait();
+            }
+            check?;
+        }
+        assert!(!dir.join("proof.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn invalid_worker_counts_fail_before_creating_a_work_directory() -> Result<()> {
     support::in_scratch(|dir| {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
