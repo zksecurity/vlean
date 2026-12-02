@@ -72,6 +72,132 @@ fn plan(run: &Path, workers: usize, flags: &[&str]) -> Result<Output> {
     Ok(output)
 }
 
+fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+    };
+
+    let tmp = TempDir::new()?;
+    let baseline = tmp.0.join("baseline");
+    let elastic = tmp.0.join("elastic");
+    let lease = tmp.0.join("scope.lease");
+    let unit = format!("vlean-lease-fixture-{}.scope", std::process::id());
+    let format = |generation, mib, state| {
+        serde_json::json!({
+            "generation": generation, "mib": mib, "state": state,
+        })
+    };
+    let publish = |state: serde_json::Value| -> Result<()> {
+        let next = lease.with_extension("next");
+        fs::write(&next, serde_json::to_vec(&state)?)?;
+        fs::rename(next, &lease)?;
+        Ok(())
+    };
+    let resize = |mib| -> Result<()> {
+        let status = Command::new("systemctl")
+            .args([
+                "set-property",
+                "--runtime",
+                &unit,
+                &format!("MemoryMax={mib}M"),
+            ])
+            .status()?;
+        ensure!(status.success(), "resize test scope to {mib} MiB");
+        Ok(())
+    };
+    let flags = ["--strict", "--rows", "380", "--fork-workers"];
+    plan(&baseline, 1, &flags)?;
+    publish(format(1, 128, "Shrinking"))?;
+    let mut scoped = Command::new("systemd-run");
+    let mut fixture = planner(&elastic, 4);
+    fixture.args(flags);
+    scoped
+        .args([
+            "--scope",
+            "--collect",
+            "-q",
+            "--unit",
+            &unit,
+            "-p",
+            "MemoryMax=256M",
+            "-p",
+            "MemorySwapMax=0",
+            "-p",
+            "OOMPolicy=continue",
+            "timeout",
+            "--kill-after=5s",
+            "90s",
+        ])
+        .arg(fixture.get_program())
+        .args(fixture.get_args())
+        .envs(
+            fixture
+                .get_envs()
+                .filter_map(|(k, v)| v.map(|value| (k, value))),
+        )
+        .env("VLEAN_PLANNING_LEASE", &lease)
+        .env("VLEAN_PLANNING_MAX_MIB", "8192")
+        .stdout(Stdio::piped());
+    if cfg!(debug_assertions) {
+        scoped.env(
+            "VLEAN_PLAN_TEST_WORKER_FAULT",
+            "batch:0:kill,batch-retry:0:oom",
+        );
+    }
+    let mut process = scoped.spawn()?;
+    let out = process.stdout.take().unwrap();
+    let result = (|| -> Result<(bool, bool, bool)> {
+        let mut granted = false;
+        let mut grown = false;
+        let mut released = false;
+        for line in BufReader::new(out).lines() {
+            let line = line?;
+            let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else {
+                continue;
+            };
+            match event["event"].as_str() {
+                Some("plan_lease_ready") if event["generation"] == 1 => {
+                    ensure!(event["quiescent"] == true, "shrink with recorder active");
+                    resize(128)?;
+                    publish(format(2, 128, "Granted"))?;
+                    granted = true;
+                }
+                Some("plan_lease_need") => {
+                    let mib = event["mib"].as_u64().unwrap();
+                    ensure!(
+                        granted && !grown && mib == 4224,
+                        "unexpected retry growth: {event}"
+                    );
+                    resize(mib)?;
+                    publish(format(3, mib, "Granted"))?;
+                    grown = true;
+                }
+                Some("plan_lease_release") if event["mib"] == 4224 => released = true,
+                _ => {}
+            }
+        }
+        Ok((granted, grown, released))
+    })();
+    if result.is_err() {
+        let _ = Command::new("systemctl").args(["stop", &unit]).status();
+    }
+    let status = process.wait()?;
+    let (granted, grown, released) = result?;
+    ensure!(status.success(), "lease fixture {status}");
+    assert!(granted);
+    assert_eq!(grown, cfg!(debug_assertions));
+    assert_eq!(released, grown);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(
+            fs::read(baseline.join(file))?,
+            fs::read(elastic.join(file))?,
+            "{file}"
+        );
+    }
+    Ok(())
+}
+
 fn timing(stderr: &[u8]) -> Result<serde_json::Value> {
     let stderr = std::str::from_utf8(stderr)?;
     let line = stderr
@@ -1145,6 +1271,11 @@ fn main() -> std::process::ExitCode {
     }
     type TestCase = (&'static str, fn() -> Result<()>, bool);
     let cases: &[TestCase] = &[
+        (
+            stringify!(shrinking_and_growing_a_recording_lease_keeps_the_plan),
+            shrinking_and_growing_a_recording_lease_keeps_the_plan,
+            false,
+        ),
         (
             stringify!(recording_completion_order_does_not_change_the_plan),
             recording_completion_order_does_not_change_the_plan,

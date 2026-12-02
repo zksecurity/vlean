@@ -148,13 +148,36 @@ fn serve<R: IndexedReply>(
                 let signal = match signal {
                     "stop" => libc::SIGSTOP,
                     "kill" => libc::SIGKILL,
+                    "oom" => {
+                        // Only the lease fixture's small, swap-free scope
+                        // can exercise an actual memcg kill. The increased
+                        // limit lets the same request succeed on retry.
+                        let scope = crate::pipeline::scope_directory()?;
+                        let cap: u64 = std::fs::read_to_string(scope.join("memory.max"))?
+                            .trim()
+                            .parse()?;
+                        eyre::ensure!(
+                            std::fs::read_to_string(scope.join("memory.swap.max"))?.trim() == "0",
+                            "recorder OOM fixture requires a swap-free scope"
+                        );
+                        if cap <= 128 << 20 {
+                            let mut pages = vec![0u8; 160 << 20];
+                            for page in pages.chunks_mut(4096) {
+                                unsafe { std::ptr::write_volatile(page.as_mut_ptr(), 1) };
+                            }
+                            eyre::bail!("recorder exceeded the expected OOM fixture limit");
+                        }
+                        0
+                    }
                     "malformed" => {
                         send(socket.get_ref(), &serde_json::json!({"unexpected": true}))?;
                         return Ok(());
                     }
                     _ => return Err(eyre!("unknown test worker signal")),
                 };
-                unsafe { libc::raise(signal) };
+                if signal != 0 {
+                    unsafe { libc::raise(signal) };
+                }
             }
             let reply = run(request)?;
             #[cfg(target_env = "gnu")]
