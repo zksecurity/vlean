@@ -459,6 +459,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     }
     let mut stage_start = Instant::now();
     loop {
+        scopes.check_interrupted()?;
         let (p, proof_result) = if let Some((p, result)) = streamed.take() {
             (
                 p.ok_or_else(|| eyre::eyre!("planner did not finish"))?,
@@ -564,6 +565,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 continue;
             }
             let stage_start = Instant::now();
+            scopes.check_interrupted()?;
             // Publish last: an error must preserve an existing -o file.
             if !pinned {
                 if let Some(list) = list {

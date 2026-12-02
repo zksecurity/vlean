@@ -220,20 +220,21 @@ pub(super) fn check_interrupted() -> Result<()> {
     Ok(())
 }
 
-pub(super) struct Signals([libc::sigaction; 2]);
+pub(super) struct Signals([libc::sigaction; 2], usize);
 
 impl Signals {
     const SIGNALS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
 
     pub(super) fn install() -> Result<Self> {
         INTERRUPTED.store(false, Ordering::Relaxed);
-        let mut previous = Self(unsafe { std::mem::zeroed() });
+        let mut previous = Self(unsafe { std::mem::zeroed() }, 0);
         for (i, signal) in Self::SIGNALS.into_iter().enumerate() {
             let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
             action.sa_sigaction = interrupt as *const () as usize;
             if unsafe { libc::sigaction(signal, &action, &mut previous.0[i]) } != 0 {
                 return Err(std::io::Error::last_os_error().into());
             }
+            previous.1 += 1;
         }
         Ok(previous)
     }
@@ -241,7 +242,7 @@ impl Signals {
 
 impl Drop for Signals {
     fn drop(&mut self) {
-        for (i, signal) in Self::SIGNALS.into_iter().enumerate() {
+        for (i, signal) in Self::SIGNALS.into_iter().take(self.1).enumerate() {
             unsafe { libc::sigaction(signal, &self.0[i], std::ptr::null_mut()) };
         }
     }
@@ -387,7 +388,18 @@ fn join_mib(join: &super::JoinJob) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::kernel_mib;
+    use super::{check_interrupted, kernel_mib, Signals, INTERRUPTED};
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn an_interrupt_between_stages_is_sticky() {
+        let _signals = Signals::install().unwrap();
+        assert!(check_interrupted().is_ok());
+        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
+        assert!(check_interrupted().is_err());
+        assert!(check_interrupted().is_err());
+        INTERRUPTED.store(false, Ordering::Relaxed);
+    }
 
     #[test]
     fn kernel_reservations_cover_measured_working_sets() {
@@ -1086,7 +1098,7 @@ impl Scopes<'_> {
         timings: &mut RunTimings,
         commit_plan: impl FnOnce() -> Result<()>,
     ) -> Result<(Option<StoredPlan>, Result<()>)> {
-        let _signals = Signals::install()?;
+        check_interrupted()?;
         let machine = Machine::new(self)?;
         let (out, events) = mpsc::channel();
         let start = Instant::now();

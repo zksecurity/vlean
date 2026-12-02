@@ -938,6 +938,7 @@ pub(crate) struct Scopes<'a> {
     run: &'a Path,
     lock: &'a File,
     slice: Option<(String, u64)>,
+    _signals: scheduler::Signals,
 }
 
 struct ScopedChild {
@@ -1046,7 +1047,12 @@ impl<'a> Scopes<'a> {
             run,
             lock,
             slice: worker_slice()?,
+            _signals: scheduler::Signals::install()?,
         })
+    }
+
+    pub(crate) fn check_interrupted(&self) -> Result<()> {
+        scheduler::check_interrupted()
     }
 
     pub(crate) fn launch(
@@ -1069,7 +1075,6 @@ impl<'a> Scopes<'a> {
         threads: Option<usize>,
         jobs: &[Id],
     ) -> Result<()> {
-        let _signals = scheduler::Signals::install()?;
         let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, threads, jobs)?;
         cmd.stdout(std::process::Stdio::from(std::io::stderr()));
         if kind == "kernel" {
@@ -1182,6 +1187,7 @@ impl<'a> Scopes<'a> {
     }
 
     pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {
+        self.check_interrupted()?;
         let batch = &plan.batches[i];
         if batch.piece.is_none() {
             certificates::cache_directory_exists(&self.run.join("certificates"))?;
