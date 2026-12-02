@@ -21,7 +21,7 @@ use vlean_verify::{
     Export,
 };
 
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 struct Binding {
     software: String,
     export: String,
@@ -92,7 +92,7 @@ fn base_manifest(doc: &Document) -> Result<Manifest> {
         subtrees: vec![],
     })
 }
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 struct Recovery {
     isolated: std::collections::HashSet<usize>,
     failed: std::collections::HashMap<usize, String>,
@@ -100,6 +100,12 @@ struct Recovery {
 #[derive(Deserialize, Serialize)]
 struct PlanStamp {
     plan: String,
+    recovery: Recovery,
+}
+
+#[derive(Deserialize, Serialize)]
+struct PendingRecovery {
+    binding: Binding,
     recovery: Recovery,
 }
 /// Save the ordered plan in its memory scope.
@@ -135,7 +141,14 @@ pub unsafe fn prepare_worker(
         let doc = timings.measure("input_read", || Document::load(&run.join("initial.vlist")))?;
         let base = base_manifest(&doc)?;
         let recovery: Recovery = match stage {
-            "recover-plan" => read(&run.join("recovery.json"))?,
+            "recover-plan" => {
+                let pending: PendingRecovery = read(&run.join("recovery.json"))?;
+                ensure!(
+                    pending.binding == config,
+                    "recovery checkpoint has a different plan binding"
+                );
+                pending.recovery
+            }
             "plan" => Recovery::default(),
             _ => eyre::bail!("unknown preparation worker"),
         };
@@ -409,17 +422,31 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
     };
     let mut recovery = Recovery::default();
     let mut streamed = None;
+    let recover_path = work.join("recovery.json");
+    let pending = (same && partial && !pinned && output.is_some())
+        .then(|| read::<PendingRecovery>(&recover_path).ok())
+        .flatten()
+        .filter(|pending| pending.binding == binding)
+        .map(|pending| pending.recovery);
     match cached {
-        Some(Ok(stamp)) => recovery = stamp.recovery,
+        Some(Ok(stamp)) if pending.as_ref().is_none_or(|want| want == &stamp.recovery) => {
+            recovery = stamp.recovery
+        }
         cached => {
             ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
             if let Some(Err(error)) = cached {
                 eprintln!("Replanning {plan_file:?}: {error:#}");
             }
             if output.is_some() {
+                let stage = if let Some(pending) = pending {
+                    recovery = pending;
+                    "recover-plan"
+                } else {
+                    "plan"
+                };
                 streamed =
                     Some(
-                        scopes.schedule(None, Some("plan"), budget, partial, timings, || {
+                        scopes.schedule(None, Some(stage), budget, partial, timings, || {
                             save_state(&recovery)
                         })?,
                     );
@@ -518,7 +545,13 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 } else {
                     recovery.isolated.extend(indices);
                 }
-                write(&work.join("recovery.json"), &recovery)?;
+                write(
+                    &recover_path,
+                    &PendingRecovery {
+                        binding: binding.clone(),
+                        recovery: recovery.clone(),
+                    },
+                )?;
                 streamed = Some(scopes.schedule(
                     None,
                     Some("recover-plan"),
