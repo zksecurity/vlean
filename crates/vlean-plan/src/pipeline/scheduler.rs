@@ -266,6 +266,7 @@ struct Work {
     repair: Option<Id>,
     preview: Option<Statement>,
     ready_since: Option<Instant>,
+    no_staging: bool,
 }
 
 impl Work {
@@ -282,6 +283,7 @@ impl Work {
             repair: None,
             preview: None,
             ready_since: None,
+            no_staging: false,
         }
     }
 }
@@ -293,6 +295,8 @@ struct Running {
     proving: bool,
     recorder_width: Option<usize>,
     cgroup: Option<PathBuf>,
+    kernel_promotion: Option<u64>,
+    cancel_promotion: bool,
     started: Instant,
     stdout: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
     stderr: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
@@ -393,6 +397,17 @@ impl PlannerScope {
         // still protects the machine. Unpark the planner at that limit.
         self.publish(actual, LeaseState::Fixed)
     }
+}
+
+fn trace_reservation(fit_mib: u64) -> u64 {
+    // The Init probes keep the certificate read and trace peak below
+    // 2.4 GiB for medium K and 4.3 GiB for the measured large shapes.
+    (1536
+        + fit_mib
+            .saturating_sub(1700)
+            .saturating_mul(14)
+            .div_ceil(100))
+    .next_multiple_of(256)
 }
 
 impl Drop for PlannerScope {
@@ -1154,6 +1169,15 @@ impl Queue<'_> {
     }
 
     fn launch(&mut self, spec: Work, threads: usize) -> Result<()> {
+        self.launch_with_promotion(spec, threads, None)
+    }
+
+    fn launch_with_promotion(
+        &mut self,
+        spec: Work,
+        threads: usize,
+        kernel_promotion: Option<u64>,
+    ) -> Result<()> {
         let (kind, i) = spec.key;
         let (mut cmd, unit) =
             self.scopes
@@ -1161,6 +1185,9 @@ impl Queue<'_> {
         cmd.stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .env("VLEAN_SUPERVISE_WORKER", "1");
+        if let Some(target) = kernel_promotion {
+            cmd.env("VLEAN_KERNEL_PROVE_MIB", target.to_string());
+        }
         if self.planner == Some(spec.key) {
             let control = PlannerScope::new(self.scopes.run, &unit, spec.mib, self.budget)?;
             cmd.env("VLEAN_STREAM_PLAN", "1")
@@ -1179,6 +1206,8 @@ impl Queue<'_> {
             proving: false,
             recorder_width: None,
             cgroup: None,
+            kernel_promotion,
+            cancel_promotion: false,
             started,
             stdout: None,
             stderr: None,
@@ -1374,6 +1403,15 @@ impl Queue<'_> {
                 "exit": status.code(), "success": status.success(), "seconds": self.start.elapsed().as_secs_f64(),
             })
         );
+        if let Some(target) = job.kernel_promotion {
+            if job.cancel_promotion || status.code() == Some(i32::from(SCOPE_OOM_EXIT)) {
+                job.spec.mib = target;
+                job.spec.no_staging = true;
+                eprintln!("retrying {kind} worker {idx} without staging in a {target} MiB scope");
+                self.pending.push(job.spec.clone_for_queue());
+                return Ok(false);
+            }
+        }
         if status.code() == Some(i32::from(SCOPE_OOM_EXIT))
             && !job.spec.retry
             && job.spec.mib < job.spec.full_mib
@@ -1469,6 +1507,63 @@ impl Queue<'_> {
         self.active
             .iter()
             .fold(Resources::default(), |used, job| used.add(self.charge(job)))
+    }
+
+    /// There is at most one pre-proving kernel scope. It fits at its full
+    /// reservation beside the current planner lease once other jobs exit.
+    /// Do not change that lease or refill the queue until promotion resolves.
+    fn promote_kernel(&mut self) -> Result<bool> {
+        let free = self.machine.capacity().remaining(self.resources());
+        let Some(job) = self
+            .active
+            .iter_mut()
+            .find(|job| job.kernel_promotion.is_some())
+        else {
+            return Ok(false);
+        };
+        let target = job.kernel_promotion.unwrap();
+        if job.cancel_promotion || !job.proving || target - job.spec.mib > free.mib {
+            return Ok(true);
+        }
+        let unit = job
+            .child
+            .unit
+            .as_ref()
+            .ok_or_else(|| eyre!("missing kernel scope name"))?;
+        let directory = job
+            .cgroup
+            .as_ref()
+            .ok_or_else(|| eyre!("missing kernel scope path"))?;
+        let previous = job.spec.mib;
+        // Charge the entire hard limit before asking systemd to raise it.
+        // The child's own read-back is the grant, not the command status.
+        job.spec.mib = target;
+        let result = Command::new("systemctl")
+            .args([
+                "set-property",
+                "--runtime",
+                unit,
+                &format!("MemoryMax={target}M"),
+            ])
+            .output();
+        let actual = group_memory(directory).ok().map(|(cap, _)| cap);
+        if actual == Some(target) {
+            job.kernel_promotion = None;
+            eprintln!(
+                "{}",
+                serde_json::json!({"event": "kernel_promotion", "index": job.spec.key.1,
+                "previous_mib": previous, "memory_mib": target, "seconds": self.start.elapsed().as_secs_f64()})
+            );
+            return Ok(false);
+        }
+        // A failed resize may have changed the limit. Keep the larger charge
+        // until cancellation stops the scope and the worker is reaped.
+        if job.child.try_wait()?.is_none() {
+            eprintln!("cannot grow kernel scope {unit}: {result:?}, read-back {actual:?}");
+            job.cancel_promotion = true;
+            job.child.cancel();
+        }
+        Ok(true)
     }
 
     /// Returns true while an ordered recorder waits for a larger hard cap.
@@ -1572,6 +1667,9 @@ impl Queue<'_> {
 
     fn admit(&mut self) -> Result<&'static str> {
         loop {
+            if self.promote_kernel()? {
+                return Ok("kernel_promotion");
+            }
             if self.adjust_planner_memory()? {
                 return Ok("planner_growth");
             }
@@ -1733,6 +1831,51 @@ impl Queue<'_> {
                 .min_by_key(|(_, w)| priority(w))
                 .map(|(i, _)| i);
             let Some(i) = eligible else {
+                // Use a memory hole only when no unrestricted job fits and
+                // one current proof can free the remaining promotion space.
+                // Keep the planner lease fixed while this trace is held.
+                let releasing = self
+                    .active
+                    .iter()
+                    .filter(|job| self.planner != Some(job.spec.key))
+                    .map(|job| job.spec.mib)
+                    .max()
+                    .unwrap_or(0);
+                let staged = if self.machine.weighted && !self.pending.iter().any(|w| w.retry) {
+                    candidates()
+                        .filter(|(i, w)| {
+                            runway.is_none_or(|(protected, _)| *i == protected)
+                                && w.key.0 == "kernel"
+                                && !w.no_staging
+                                && w.mib > free.mib
+                                && w.mib <= free.mib + releasing
+                        })
+                        .filter_map(|(i, w)| {
+                            let trace = trace_reservation(w.batch_mib?);
+                            let minimum = self.machine.minimum_need(w);
+                            (trace + 2048 <= w.mib
+                                && free
+                                    .blocked_by(Resources {
+                                        mib: trace,
+                                        ..minimum
+                                    })
+                                    .is_none()
+                                && drained.blocked_by(minimum).is_none())
+                            .then_some((i, trace, priority(w)))
+                        })
+                        .min_by_key(|(_, _, rank)| *rank)
+                } else {
+                    None
+                };
+                if let Some((i, trace, _)) = staged {
+                    let mut spec = self.pending.swap_remove(i);
+                    let target = std::mem::replace(&mut spec.mib, trace);
+                    let threads =
+                        self.machine
+                            .fitting_threads(&spec, free, self.machine.preferred(&spec));
+                    self.launch_with_promotion(spec, threads, Some(target))?;
+                    continue;
+                }
                 return Ok(best.and_then(blocked).unwrap_or_else(|| {
                     if retry.is_some() {
                         "retry_runway"
@@ -1844,6 +1987,7 @@ impl Work {
             repair: self.repair.clone(),
             preview: self.preview,
             ready_since: None,
+            no_staging: self.no_staging,
         }
     }
 }

@@ -458,6 +458,28 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
                     "trace_current_bytes": memory("memory.current"),
                 })
             );
+            if let Some(target) = std::env::var_os("VLEAN_KERNEL_PROVE_MIB") {
+                let target = target
+                    .to_str()
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .filter(|&n| n > 0 && n <= budget.memory_mib)
+                    .ok_or_eyre("invalid kernel proving reservation")?;
+                // The verified hard limit is the grant. The existing
+                // parent-death signal also covers this waiting phase.
+                let directory = directory.as_ref().ok_or_eyre("missing kernel scope")?;
+                let max = directory.join("memory.max");
+                loop {
+                    let bytes: u64 = fs::read_to_string(&max)?.trim().parse()?;
+                    ensure!(
+                        bytes <= target << 20,
+                        "kernel scope exceeds proving reservation"
+                    );
+                    if bytes == target << 20 {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+            }
             timings.measure("prove", || {
                 vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
             })
@@ -1237,7 +1259,8 @@ impl<'a> Scopes<'a> {
         if let Some(threads) = threads {
             cmd.env("RAYON_NUM_THREADS", threads.to_string());
         }
-        cmd.env("VLEAN_WORKER_PARENT", parent.to_string())
+        cmd.env_remove("VLEAN_KERNEL_PROVE_MIB")
+            .env("VLEAN_WORKER_PARENT", parent.to_string())
             .args([
                 "--scope",
                 "--collect",
