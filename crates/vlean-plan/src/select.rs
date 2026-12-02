@@ -360,7 +360,7 @@ impl Source {
         on_planner_stack(|| self.emit_on_stack(indices, max_rows))
     }
 
-    fn native_refusal(&mut self, index: usize) -> Option<String> {
+    fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
         on_planner_stack(|| {
             self.prefix(index);
             let d = &self.decls[index];
@@ -370,9 +370,9 @@ impl Source {
                 } else {
                     "kernel-reject: native-rejection"
                 };
-                return Some(format!("{class}: {error}"));
+                return Ok(Some(format!("{class}: {error}")));
             }
-            None
+            Ok(None)
         })
     }
 

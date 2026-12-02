@@ -348,9 +348,14 @@ fn record_with_replay(
                 return Ok(Outcome::Budget(format!("{error:#}")));
             }
             Err(error) => {
-                let refusal = indices
-                    .iter()
-                    .find_map(|&i| src.native_refusal(i))
+                let mut native = None;
+                for &i in indices {
+                    native = src.native_refusal(i)?;
+                    if native.is_some() {
+                        break;
+                    }
+                }
+                let refusal = native
                     .or_else(|| {
                         error
                             .is::<super::UncoveredDeclaration>()
