@@ -860,11 +860,22 @@ impl Queue<'_> {
                 self.done.insert(job.key);
                 continue;
             }
+            let kernel_running = self.active.iter().any(|w| w.spec.key.0 == "kernel");
+            let recursive_threads: usize = self
+                .active
+                .iter()
+                .filter(|w| matches!(w.spec.key.0, "link" | "early-join" | "join"))
+                .map(|w| w.threads)
+                .sum();
+            // Once a K is running, recursive work makes better use of the
+            // unaffected cores than starting another serial trace/replay phase.
+            let feed_recursion = kernel_running && recursive_threads < self.machine.threads / 2;
             let priority = |w: &Work| {
                 let kind = match w.key.0 {
                     "plan" | "recover-plan" | "final" => 0,
-                    "kernel" => 1,
-                    "certificate" | "certificates" => 2,
+                    "kernel" if !feed_recursion => 1,
+                    "link" | "early-join" | "join" if feed_recursion => 1,
+                    "kernel" | "link" | "early-join" | "join" => 2,
                     _ => 3,
                 };
                 (
