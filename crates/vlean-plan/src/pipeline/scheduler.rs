@@ -44,6 +44,26 @@ fn planner_target(
         .map(|mib| total - mib)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Demand {
+    Idle,
+    Drain,
+    Grow(u64),
+    Hold,
+}
+
+fn planner_demand(need: u64, current: u64, free: u64) -> Demand {
+    if need == 0 {
+        Demand::Idle
+    } else if need <= current {
+        Demand::Hold
+    } else if need <= current + free {
+        Demand::Grow(need)
+    } else {
+        Demand::Drain
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 struct BatchReady {
     index: usize,
@@ -83,6 +103,7 @@ enum Event {
     PlannerScope(PathBuf),
     PlannerIdle(u64),
     PlannerNeed(u64),
+    PlannerRelease(u64),
     Wake,
 }
 
@@ -155,6 +176,10 @@ fn relay(
                     Some("plan_lease_need") => {
                         let mib = serde_json::from_value(json["mib"].clone())?;
                         let _ = send.send(Event::PlannerNeed(mib));
+                    }
+                    Some("plan_lease_release") => {
+                        let mib = serde_json::from_value(json["mib"].clone())?;
+                        let _ = send.send(Event::PlannerRelease(mib));
                     }
                     _ => {}
                 }
@@ -686,6 +711,19 @@ mod tests {
             None
         );
     }
+
+    #[test]
+    fn a_grant_is_held_even_if_a_ready_proof_could_trigger_a_shrink() {
+        use super::{planner_demand, planner_target, Demand};
+        let need = 12_288;
+        assert_eq!(planner_demand(need, 8192, 2048), Demand::Drain);
+        assert_eq!(planner_demand(need, 8192, 6144), Demand::Grow(need));
+        // A ready proof would shrink the grant immediately without a
+        // persistent demand. Only the recorder's release makes it idle.
+        assert!(planner_target(need, 2048, 4096, [4096].into_iter()).is_some());
+        assert_eq!(planner_demand(need, need, 2048), Demand::Hold);
+        assert_eq!(planner_demand(0, need, 2048), Demand::Idle);
+    }
 }
 
 struct Queue<'a> {
@@ -1061,6 +1099,13 @@ impl Queue<'_> {
                     control.need = control.need.max(mib);
                 }
             }
+            Event::PlannerRelease(mib) => {
+                if let Some(control) = &mut self.planner_scope {
+                    if control.need == mib {
+                        control.need = 0;
+                    }
+                }
+            }
             Event::Wake => {}
         }
         Ok(())
@@ -1214,18 +1259,19 @@ impl Queue<'_> {
         let plan = &mut self.active[i];
         let current = plan.spec.mib;
         let need = control.need.min(plan.spec.full_mib);
-        if need != 0 {
-            if need > current + free {
-                return Ok(true);
+        match planner_demand(need, current, free) {
+            Demand::Drain => return Ok(true),
+            Demand::Grow(target) => {
+                control.apply(plan, target)?;
+                return Ok(false);
             }
-            if need > current {
-                control.apply(plan, need)?;
-                self.retry_wait = None;
-            } else if control.lease.state == LeaseState::Shrinking {
-                control.publish(current, LeaseState::Granted)?;
+            Demand::Hold => {
+                if control.lease.state == LeaseState::Shrinking {
+                    control.publish(current, LeaseState::Granted)?;
+                }
+                return Ok(false);
             }
-            control.need = 0;
-            return Ok(false);
+            Demand::Idle => {}
         }
         if control.lease.state == LeaseState::Shrinking {
             if control.idle {
@@ -1244,7 +1290,6 @@ impl Queue<'_> {
                 let target = control.lease.mib;
                 if used + 512 <= target {
                     control.apply(plan, target)?;
-                    self.retry_wait = None;
                 } else {
                     // No recorder is active. The remainder is the importer,
                     // buffered data or cache, so choose a safe higher floor.
@@ -1283,7 +1328,6 @@ impl Queue<'_> {
             && control.changed.elapsed() >= Duration::from_secs(5)
         {
             control.apply(plan, target)?;
-            self.retry_wait = None;
         }
         Ok(false)
     }
@@ -1418,7 +1462,15 @@ impl Queue<'_> {
                     after_drain.1.saturating_sub(minimum),
                     after_drain.2.saturating_sub(usize::from(proof)),
                 ));
-            } else {
+            } else if self.retry_wait.as_ref().is_some_and(|(key, _)| {
+                !self
+                    .pending
+                    .iter()
+                    .any(|work| work.retry && work.key == *key)
+            }) {
+                // A planner grow can temporarily park this retry. Keep its
+                // blocker set so a later shrink cannot turn backfill into
+                // more work the retry has to wait on.
                 self.retry_wait = None;
             }
             let mut reason = "dependencies";

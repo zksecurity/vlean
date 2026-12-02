@@ -2582,7 +2582,9 @@ The fixed recorder stack and ordered acceptance keep the plan independent of
 worker count and completion order. A signal, cgroup kill or transport error
 permits a retry alone in the scope. If an isolated recorder is killed by the
 scope limit, the planner can wait for a larger allowance and retry that
-recording, up to its full cap. Only a killed planner process with a corresponding
+recording, up to its full cap. An ordered large singleton can reserve its
+recording allowance before dispatch. The scheduler retains the requested
+allowance until the recording finishes. Only a killed planner process with a corresponding
 scope kill count can trigger a planner restart.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.

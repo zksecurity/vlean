@@ -70,6 +70,7 @@ impl RecorderMemory {
             lease.generation >= self.lease.generation,
             "planning lease went backwards"
         );
+        let changed = lease.generation != self.lease.generation;
         self.lease = lease;
         if let Some(generation) = lease.idle_generation(in_flight, self.acknowledged) {
             self.acknowledged = Some(generation);
@@ -78,10 +79,10 @@ impl RecorderMemory {
                 serde_json::json!({"event": "plan_lease_idle", "generation": generation})
             );
         }
-        if lease.state != LeaseState::Shrinking
-            && self.requested.is_some_and(|mib| mib <= lease.mib)
-        {
-            self.requested = None;
+        if changed && lease.state == LeaseState::Granted {
+            if let Some(mib) = self.requested.filter(|&mib| mib > lease.mib) {
+                Self::announce_need(mib);
+            }
         }
         Ok(())
     }
@@ -89,10 +90,35 @@ impl RecorderMemory {
     pub(crate) fn request(&mut self, mib: u64) {
         if self.requested.is_none_or(|prior| prior < mib) {
             self.requested = Some(mib);
+            Self::announce_need(mib);
+        }
+    }
+
+    fn announce_need(mib: u64) {
+        println!(
+            "{}",
+            serde_json::json!({"event": "plan_lease_need", "mib": mib})
+        );
+    }
+
+    pub(crate) fn release(&mut self) {
+        if let Some(mib) = self.requested.take() {
             println!(
                 "{}",
-                serde_json::json!({"event": "plan_lease_need", "mib": mib})
+                serde_json::json!({"event": "plan_lease_release", "mib": mib})
             );
+        }
+    }
+
+    pub(crate) fn wait_for_grant(&mut self, mib: u64, in_flight: usize) -> Result<bool> {
+        self.request(mib);
+        loop {
+            self.update(in_flight)?;
+            match self.lease.state {
+                LeaseState::Fixed => return Ok(self.lease.mib >= mib),
+                LeaseState::Granted if self.lease.mib >= mib => return Ok(true),
+                _ => std::thread::sleep(std::time::Duration::from_millis(100)),
+            }
         }
     }
 }

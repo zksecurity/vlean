@@ -723,6 +723,52 @@ impl Recorder<'_> {
         consumer: &Consumer<'_>,
         timings: &mut PlanTimings,
     ) -> Result<Reply> {
+        let result = (|| {
+            if !self.buffered.contains_key(&index) {
+                self.reserve_ordered_singleton(&units)?;
+            }
+            self.wait_for_recording(index, units, group, consumer, timings)
+        })();
+        if let Some(memory) = &mut self.memory {
+            memory.release();
+        }
+        result
+    }
+
+    fn reserve_ordered_singleton(&mut self, units: &[usize]) -> Result<()> {
+        let [unit] = units else {
+            return Ok(());
+        };
+        let work = self.units[*unit].work.rows;
+        // A small singleton may be a trivial admission. Reserve the cut
+        // working set ahead of time only when the ordered request is large;
+        // the exclusive retry can still grow for an unexpectedly dense one.
+        if work <= self.budget.rows / 2 {
+            return Ok(());
+        }
+        if let Some(memory) = &mut self.memory {
+            let in_flight = self.pool.as_ref().map_or(0, |pool| {
+                pool.workers
+                    .iter()
+                    .filter(|worker| worker.job.is_some())
+                    .count()
+            });
+            let mib = (pipeline::COORDINATOR_MIB
+                + recording_reservation(self.ordinary_mib, self.budget, work, false))
+            .min(memory.max_mib);
+            memory.wait_for_grant(mib, in_flight)?;
+        }
+        Ok(())
+    }
+
+    fn wait_for_recording(
+        &mut self,
+        index: usize,
+        units: Vec<usize>,
+        group: usize,
+        consumer: &Consumer<'_>,
+        timings: &mut PlanTimings,
+    ) -> Result<Reply> {
         if self.pool.is_none()
             && self.count > 0
             && index >= self.groups.len()
@@ -967,16 +1013,8 @@ impl Recorder<'_> {
             let target = current
                 .saturating_add((current / 2).max(4096))
                 .min(memory.max_mib);
-            memory.request(target);
-            loop {
-                std::thread::sleep(Duration::from_millis(100));
-                memory.update(0)?;
-                match memory.lease.state {
-                    pipeline::LeaseState::Fixed if memory.lease.mib < target => return result,
-                    pipeline::LeaseState::Shrinking => {}
-                    _ if memory.lease.mib >= target => break,
-                    _ => {}
-                }
+            if !memory.wait_for_grant(target, 0)? {
+                return result;
             }
         }
     }
