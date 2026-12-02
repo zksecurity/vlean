@@ -396,6 +396,12 @@ fn link_mib(fit_mib: u64) -> u64 {
     with_scope_margin(if fit_mib <= 24_000 { 4352 } else { 4608 })
 }
 
+fn certificate_mib(rows: u64) -> u64 {
+    // Repair loads the export and records/replays a witness, but never builds
+    // the K trace or prover scratch. Keep the original cap for an OOM retry.
+    with_scope_margin(1536 + rows.saturating_mul(6).div_ceil(1024))
+}
+
 fn join_mib(join: &super::JoinJob) -> u64 {
     with_scope_margin(match (join.prune.is_some(), join.layer, join.children.len()) {
         (true, _, _) => 6144,
@@ -455,6 +461,13 @@ mod tests {
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
         assert!(super::link_mib(24_000) >= 4172 * 11 / 10);
         assert!(super::with_scope_margin(4352) >= 4143 * 11 / 10);
+    }
+
+    #[test]
+    fn certificate_repair_does_not_reserve_the_whole_machine() {
+        let repair = super::certificate_mib(750_000);
+        assert!(repair > super::certificate_mib(100_000));
+        assert!(repair + super::kernel_mib(544_527, 13789) < 24_576);
     }
 }
 
@@ -522,7 +535,7 @@ impl Queue<'_> {
             let repair = ("certificate", b.index);
             self.pending.push(Work::new(
                 repair,
-                self.budget.memory_mib.min(self.machine.mib),
+                certificate_mib(b.rows),
                 self.budget.memory_mib.min(self.machine.mib),
                 vec![id.clone()],
                 vec![],
@@ -839,7 +852,7 @@ impl Queue<'_> {
                     let key = ("certificate", batch.index);
                     self.pending.push(Work::new(
                         key,
-                        job.spec.full_mib,
+                        certificate_mib(batch.rows),
                         job.spec.full_mib,
                         vec![id.clone()],
                         vec![],
@@ -858,10 +871,11 @@ impl Queue<'_> {
             if kind == "kernel" && status.code() == Some(i32::from(CERTIFICATE_FAILURE_EXIT)) {
                 if let Some(id) = job.spec.repair.take() {
                     let repair = ("certificate", idx);
+                    let rows = self.batches[idx].rows;
                     self.done.remove(&repair);
                     self.pending.push(Work::new(
                         repair,
-                        job.spec.full_mib,
+                        certificate_mib(rows),
                         job.spec.full_mib,
                         vec![id],
                         vec![],
