@@ -629,6 +629,7 @@ impl JoinFrontier {
     ) -> Result<Child> {
         let index = self.next;
         self.next += 1;
+        let rearrange = prune.is_some();
         let job = json(
             run,
             &JoinJob {
@@ -642,7 +643,7 @@ impl JoinFrontier {
         )?;
         println!(
             "{}",
-            serde_json::json!({"event": "plan_join", "index": index, "job": job})
+            serde_json::json!({"event": "plan_join", "index": index, "job": job, "rearrange": rearrange})
         );
         Ok(Child {
             index,

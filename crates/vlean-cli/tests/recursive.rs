@@ -2,7 +2,7 @@
 #[path = "../../vlean-plan/tests/common/certificate_paths.rs"]
 mod certificate_paths;
 mod support;
-use eyre::{ensure, Result, WrapErr};
+use eyre::{ensure, OptionExt, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
 };
@@ -217,7 +217,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
     support::in_scratch(|scratch| {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let bin = env!("CARGO_BIN_EXE_vlean");
-        let invoke = |args: &[&std::ffi::OsStr], jobs: &str| -> Result<String> {
+        let invoke = |args: &[&std::ffi::OsStr], jobs: &str| -> Result<(String, String)> {
             let output = Command::new("timeout")
                 .args(["--kill-after=5s", "600", bin])
                 .args(args)
@@ -230,7 +230,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                 "{args:?}: {}",
                 String::from_utf8_lossy(&output.stderr)
             );
-            Ok(String::from_utf8(output.stdout)?)
+            Ok((String::from_utf8(output.stdout)?, String::from_utf8(output.stderr)?))
         };
         let arg = std::ffi::OsStr::new;
         let address = invoke(
@@ -241,7 +241,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                 export.as_os_str(),
             ],
             "1",
-        )?;
+        )?.0;
         let statement = |file: &Path| -> Result<Vec<serde_json::Value>> {
             let doc = Document::load(file)?;
             Ok(doc
@@ -271,7 +271,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     jobs,
                 )?;
             }
-            let report = invoke(
+            let (report, diagnostics) = invoke(
                 &[
                     arg("prove"),
                     export.as_os_str(),
@@ -289,8 +289,13 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             let peak = json["timing"]["peak_proof_jobs"].as_u64().unwrap();
             if jobs == "1" {
                 assert_eq!(peak, 1);
-            } else if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
-                assert!(peak > 1, "parallel run did not overlap proof jobs");
+            } else {
+                if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
+                    assert!(peak > 1, "parallel run did not overlap proof jobs");
+                }
+                assert!(diagnostics.lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                    .any(|event| event["event"] == "job_finish" && event["stage"] == "early-join" && event["success"] == true),
+                    "{diagnostics}");
             }
             invoke(
                 &[
@@ -330,6 +335,31 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             "Proof bytes match across schedules: {}",
             proofs[0] == proofs[1]
         );
+        Ok(())
+    })
+}
+
+#[test]
+fn streamed_cut_proves_a_rearrange() -> Result<()> {
+    support::in_scratch(|run| {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/IdProof.ndjson");
+        let bin = Path::new(env!("CARGO_BIN_EXE_vlean"));
+        let publication = run.join("cut.vlean");
+        let diagnostics = cli(bin, &[
+            Path::new("prove"), &export, Path::new("--work-dir"), &run,
+            Path::new("--rows"), Path::new("12"), Path::new("-o"), &publication,
+        ])?;
+        let events: Vec<serde_json::Value> = diagnostics.lines()
+            .filter_map(|line| serde_json::from_str(line).ok()).collect();
+        let rearrange = events.iter().find(|e| e["event"] == "plan_join" && e["rearrange"] == true)
+            .ok_or_eyre("cut did not stream a Rearrange descriptor")?;
+        ensure!(events.iter().any(|e| e["event"] == "job_finish" && e["stage"] == "early-join"
+            && e["index"] == rearrange["index"] && e["success"] == true),
+            "streamed Rearrange did not prove: {diagnostics}");
+        let plan = vlean_plan::pipeline::read_plan(&run)?;
+        assert!(plan.pieces.len() > 1 && !plan.prunes.is_empty());
+        let doc = vlean_verify::wire::Document::load(&publication)?;
+        Verifier::local()?.authenticate(&doc)?;
         Ok(())
     })
 }
