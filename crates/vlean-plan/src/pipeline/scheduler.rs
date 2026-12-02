@@ -330,9 +330,9 @@ impl Machine {
         .min(self.threads)
     }
 
-    fn minimum(&self, kind: &str) -> usize {
-        let wanted = self.want(kind);
-        match kind {
+    fn minimum(&self, work: &Work) -> usize {
+        let wanted = self.preferred(work);
+        match work.key.0 {
             "kernel" | "link" | "early-join" | "join" => (wanted * 2).div_ceil(3),
             _ => 1,
         }
@@ -974,7 +974,7 @@ impl Queue<'_> {
                         reason = "job_limit";
                         return false;
                     }
-                    let minimum = self.machine.minimum(w.key.0);
+                    let minimum = self.machine.minimum(w);
                     if free_threads < minimum {
                         reason = "threads";
                         return false;
@@ -1000,14 +1000,14 @@ impl Queue<'_> {
                     .collect();
                 candidates.sort_by_key(|w| (w.mib, priority(w)));
                 let mut ram = free_mib - spec.mib;
-                let min = self.machine.minimum(spec.key.0);
+                let min = self.machine.minimum(&spec);
                 let mut available = free_threads - min;
                 let mut share = 1;
                 for other in candidates {
                     if used.2 + share >= self.machine.jobs || other.mib > ram {
                         break;
                     }
-                    let needed = self.machine.minimum(other.key.0);
+                    let needed = self.machine.minimum(other);
                     if needed <= available {
                         ram -= other.mib;
                         available -= needed;
@@ -1015,7 +1015,12 @@ impl Queue<'_> {
                     }
                 }
                 if share == 1 && self.planner.is_none() {
+                    let finite_loan =
+                        !self.active.is_empty() && self.pending.iter().any(|w| w.key.0 == "kernel");
                     threads = free_threads.min(self.machine.cores);
+                    if finite_loan {
+                        threads = threads.min(self.machine.preferred(&spec).saturating_add(2));
+                    }
                 } else {
                     threads = threads
                         .min(free_threads.div_ceil(share))
