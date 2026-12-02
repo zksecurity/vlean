@@ -344,10 +344,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     assert_eq!(partial, planned);
     let excl = partial["excluded"].as_array().unwrap();
     assert!(excl.iter().any(|u| u["unit"] == "OfNat"
-        && u["reason"]
-            .as_str()
-            .unwrap()
-            .starts_with("row budget exceeded")));
+        && u["reason"] == "certificate needs 587 rows within a 500-row budget"));
     assert!(excl.iter().any(|u| u["unit"] == "hiddenLiteral"
         && u["reason"].as_str().unwrap().starts_with("dependency: ")));
     let kept = rows(&dir.join("partial.vlean"))?;
