@@ -151,7 +151,7 @@ impl IndexedReply for Reply {
 fn reserve_mib(rows: u64) -> u64 {
     // Recorder and trace arrays are live in different phases. A 724k-row
     // batch peaks at 2.1 GiB recording and 3.9 GiB constructing traces.
-    192 + rows.saturating_mul(6).div_ceil(1024)
+    256 + rows.saturating_mul(6).div_ceil(1024)
 }
 
 fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
@@ -338,6 +338,11 @@ fn record_with_replay(
                         units[indices[0]].entries[0].name
                     )));
                 }
+                if let Some((unit, run)) = cut_job {
+                    let prepared =
+                        cut_jobs::PreparedCut::record(src, unit, cut_jobs::row_limit(selection));
+                    return archive_cut(src, unit, prepared, budget, run, &mut timings);
+                }
                 return Ok(Outcome::Budget(format!("{error:#}")));
             }
             Err(error) => {
@@ -481,6 +486,7 @@ struct Recorder<'a> {
     groups: &'a [Vec<usize>],
     pool: Option<ProcessPool<Reply>>,
     count: usize,
+    require_fork: bool,
     available_mib: u64,
     ordinary_mib: u64,
     buffered: BTreeMap<usize, Reply>,
@@ -534,13 +540,11 @@ impl Recorder<'_> {
         consumer: &Consumer<'_>,
         timings: &mut PlanTimings,
     ) -> Result<Reply> {
-        if self.pool.is_none() && self.count > 1 {
+        if self.pool.is_none() && self.count > 0 {
             self.next = index;
             if super::fork_workers::wait_for_coordinator_threads() {
-                if let Err(error) = self.start(self.count, "batch") {
-                    eprintln!("could not restart recording workers: {error:#}");
-                    self.count = 0;
-                }
+                self.start(self.count, "batch")
+                    .wrap_err("restart isolated recorders")?;
             }
         }
         let units = consumer.speculate(&self.groups[index]);
@@ -625,20 +629,19 @@ impl Recorder<'_> {
         timings: &mut PlanTimings,
     ) -> Result<Reply> {
         if self.pool.is_none()
-            && self.count > 1
+            && self.count > 0
             && index >= self.groups.len()
             && !self.buffered.contains_key(&index)
             && super::fork_workers::wait_for_coordinator_threads()
         {
             self.next = group + 1;
-            if let Err(error) = self.start(self.count, "batch") {
-                eprintln!("could not restart recording workers: {error:#}");
-                self.count = 0;
-            }
+            self.start(self.count, "batch")
+                .wrap_err("restart isolated recorders")?;
         }
         let Some(pool) = &mut self.pool else {
             return match self.buffered.remove(&index) {
                 Some(reply) => Ok(reply),
+                None if self.require_fork => self.exclusive(index, units),
                 None => self.local(index, &units),
             };
         };
@@ -787,7 +790,7 @@ impl Recorder<'_> {
                 eprintln!("batch recorder transport failed: {error:#}; retrying alone");
                 self.drain();
                 self.pending.clear();
-                self.count = self.count.saturating_sub(1);
+                self.count = self.count.saturating_sub(1).max(1);
                 timings.retries += 1;
                 // Resource and transport faults can change the number of attempts.
                 // Retry the same required request alone before interpreting it.
@@ -800,26 +803,35 @@ impl Recorder<'_> {
     }
 
     fn exclusive(&mut self, index: usize, units: Vec<usize>) -> Result<Reply> {
-        if !super::fork_workers::wait_for_coordinator_threads() {
-            return self.local(index, &units);
-        }
-        if let Err(error) = self.start(1, "batch-retry") {
-            eprintln!("could not start exclusive recorder: {error:#}");
-            return self.local(index, &units);
-        }
+        let scope_mib = pipeline::scope_directory()
+            .ok()
+            .and_then(|path| std::fs::read_to_string(path.join("memory.max")).ok())
+            .and_then(|bytes| bytes.trim().parse::<u64>().ok())
+            .map(|bytes| bytes >> 20);
+        let scope_mib = scope_mib.unwrap_or(self.budget.memory_mib);
+        let context = || {
+            format!("exclusive recorder for batch {index} failed ({scope_mib} MiB planning scope)")
+        };
+        ensure!(
+            super::fork_workers::wait_for_coordinator_threads(),
+            "{}: coordinator has an active thread",
+            context()
+        );
+        self.start(1, "batch-retry").wrap_err_with(context)?;
         let mut pool = self.pool.take().unwrap();
         let worker = &mut pool.workers[0];
         worker
             .dispatch
             .as_ref()
             .unwrap()
-            .send(Request { index, units })?;
+            .send(Request { index, units })
+            .wrap_err_with(context)?;
         worker.job = Some(Job {
             index,
             reserved_mib: 0,
         });
         loop {
-            if let Some(reply) = Self::receive(&mut pool)? {
+            if let Some(reply) = Self::receive(&mut pool).wrap_err_with(context)? {
                 return Ok(reply);
             }
         }
@@ -1326,6 +1338,10 @@ impl<'a> Consumer<'a> {
             let index = group[0];
             let unit = &self.units[index];
             let refusal = if budget_error && cut_jobs::may_split(unit, &recorder.src) {
+                ensure!(
+                    !recorder.require_fork || recorder.run_dir.is_none(),
+                    "isolated recorder returned an unfinished cut for batch {index}"
+                );
                 let start = Instant::now();
                 let cpu = WorkerUsage::read();
                 // Cuts hold the original recording while measuring candidate
@@ -1538,6 +1554,7 @@ pub(super) fn plan(
         groups: &groups,
         pool: None,
         count: 0,
+        require_fork: workers.is_some(),
         available_mib: 0,
         ordinary_mib: 0,
         buffered: BTreeMap::new(),
@@ -1547,26 +1564,25 @@ pub(super) fn plan(
         speculative_splits: BTreeMap::new(),
         resolved_through: None,
     };
-    if let Some(workers) = workers.filter(|w| w.requested > 1) {
+    if let Some(workers) = workers.filter(|_| !groups.is_empty()) {
         // The median full-library batch uses about 61% of the row budget.
         // The per-row reserve includes headroom above the measured trace peak.
         // Scope pressure can retire a worker and retry its job.
-        let reserve = reserve_mib(budget.recording_limit().saturating_mul(60) / 100);
+        let reserve = reserve_mib(budget.recording_limit().saturating_mul(65) / 100);
         recorder.ordinary_mib = reserve;
         recorder.available_mib = super::fork_workers::memory_headroom_mib().unwrap_or(0);
         let (count, reason) = workers.bounded_count(groups.len(), Some(reserve), "batch ranges");
-        if count > 1 && super::fork_workers::wait_for_coordinator_threads() {
-            match recorder.start(count, "batch") {
-                Ok(()) => {
-                    recorder.count = count;
-                    timings.worker_count = count;
-                    workers.report_for("batch recording", count, &reason);
-                }
-                Err(error) => workers.report_for("batch recording", 1, &format!("{error:#}")),
-            }
-        } else {
-            workers.report_for("batch recording", 1, &reason);
-        }
+        let count = count.max(1);
+        ensure!(
+            super::fork_workers::wait_for_coordinator_threads(),
+            "cannot start isolated recorders with an active coordinator thread"
+        );
+        recorder
+            .start(count, "batch")
+            .wrap_err("start isolated recorders")?;
+        recorder.count = count;
+        timings.worker_count = count;
+        workers.report_for("batch recording", count, &reason);
     }
     let mut progress = crate::timing::Progress::new("batch_recording");
     for (index, group) in groups.iter().enumerate() {

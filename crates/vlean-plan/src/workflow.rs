@@ -118,6 +118,10 @@ pub unsafe fn prepare_worker(
     let timings = Job::start();
     let scope = pipeline::scope_directory()?;
     let result = (|| {
+        ensure!(
+            workers.is_some(),
+            "planning requires an isolated recorder and a usable supervisor stack"
+        );
         let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
         ensure!(
             scope_mib > 0 && scope_mib <= config.memory_mib,

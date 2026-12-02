@@ -300,10 +300,8 @@ fn main() -> ExitCode {
     // Prover and recorder code still walks kernel terms recursively.
     let workers = match &cli.command {
         Command::Worker { stage, .. } if matches!(stage.as_str(), "plan" | "recover-plan") => {
-            WorkerLimit::from_env().map(|limit| {
-                Some(limit)
-                    .filter(|limit| limit.requested > 1 && limit.supervisor_stack_is_usable())
-            })
+            WorkerLimit::from_env()
+                .map(|limit| Some(limit).filter(|limit| limit.supervisor_stack_is_usable()))
         }
         _ => Ok(None),
     };

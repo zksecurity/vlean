@@ -124,7 +124,11 @@ fn serve<R: IndexedReply>(
         let fault = std::env::var("VLEAN_PLAN_TEST_WORKER_FAULT").ok();
         while let Some(request) = receive::<Request>(&mut socket)? {
             #[cfg(debug_assertions)]
-            if let Some((job, signal)) = fault.as_deref().and_then(|spec| spec.rsplit_once(':')) {
+            if let Some((job, signal)) = fault.as_deref().and_then(|spec| {
+                spec.split(',')
+                    .filter_map(|item| item.rsplit_once(':'))
+                    .find(|(job, _)| *job == format!("{_label}:{}", request.index))
+            }) {
                 if job == format!("{_label}:{}", request.index) {
                     let signal = match signal {
                         "stop" => libc::SIGSTOP,

@@ -398,6 +398,17 @@ fn stopped_or_killed_recorder_retries_the_batch() -> Result<()> {
             certificate_bytes(&serial, &read_plan(&serial)?)?
         );
     }
+    let dead = planner_output(planner(&tmp.0.join("exclusive-death"), 4).args(flags).env(
+        "VLEAN_PLAN_TEST_WORKER_FAULT",
+        "batch:0:kill,batch-retry:0:kill",
+    ))?;
+    assert!(!dead.status.success());
+    let stderr = std::str::from_utf8(&dead.stderr)?;
+    assert!(
+        stderr.contains("exclusive recorder for batch 0 failed"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("MiB planning scope"), "{stderr}");
     Ok(())
 }
 
