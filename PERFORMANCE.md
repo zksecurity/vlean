@@ -199,6 +199,28 @@ in 33.0 s and 38.2 s. The single global estimate stays at 55%. Full Init already
 splits at that setting. Larger proposed ranges would make the recorder repeat more work
 on the dense parts of the library.
 
+#### Verified regression workloads
+
+Each value is the median [min, max] of three runs. All six publications pass
+strict verification. Preparation includes every stage before the first K job.
+Throughput uses the same frozen singleton census for the job-file baseline
+(`ab8e5ffc`) and the contiguous planner (`c52f9056`).
+
+| Metric | Prefix baseline | Prefix contiguous | Heavy baseline | Heavy contiguous |
+|---|---:|---:|---:|---:|
+| Preparation (s) | 416.53 [414.51, 438.34] | 31.93 [30.61, 32.27] | 141.95 [140.80, 143.77] | 24.27 [23.85, 24.75] |
+| K, link, join, final (s) | 387.96 [384.96, 389.37] | 509.58 [505.65, 510.98] | 155.50 [154.70, 156.16] | 201.37 [200.07, 202.84] |
+| End to end (s) | 809.19 [802.69, 829.54] | 544.98 [539.40, 546.19] | 300.08 [298.06, 302.61] | 228.25 [226.45, 230.11] |
+| Singleton rows/s | 10,262 [10,010, 10,345] | 15,237 [15,203, 15,394] | 9,454 [9,375, 9,518] | 12,429 [12,329, 12,528] |
+| Batches | 8 | 13 | 3 | 5 |
+| Packed rows | 4,550,620 | 4,908,682 | 1,866,464 | 1,965,178 |
+
+Preparation meets the 60 s prefix and 45 s heavy targets. Proving takes another
+122 s on the prefix and 46 s on the heavy workload, mostly in the extra links
+and joins. A four-run alternating probe of the same 724,251-row kernel job
+across the original and job-file builds gives median prove times of 24.17 s and
+24.27 s. The earlier whole-prefix proving difference does not reproduce there.
+
 #### Full Init planning
 
 The scoped plan-only run at 1,000,000 rows and 28,000 MiB takes 36 min 48 s
