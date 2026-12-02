@@ -12,8 +12,8 @@ Packed rows per second hides the gain from larger batches and is only a prover-e
 - **One large machine.** Speed must grow with both cores and RAM. Distributing batches across
   machines is out of scope.
 - **Batch size is an explicit flag.** `--rows` and `--memory-mib` fix the batches. The machine
-  decides only how many jobs run at once. The plan and its roots stay a function of the binary,
-  the export and the flags, on any machine.
+  decides how many jobs run at once and how many threads each receives. The plan and its roots
+  stay a function of the binary, the export and the flags, on any machine.
 - **Batch cuts need not be precise.** The planner checks recorded batches against their
   budgets and keeps accepted boundaries.
 - **No alias rule for now.** Admitting identical helper declarations by name alone would save at
@@ -281,8 +281,9 @@ variable padded-cell reserve, with a 16,384 MiB floor for the large stack band.
 Link reserves 4,352–4,608 MiB. Binary Join
 over Links reserves 4,352 MiB, and ordinary joins over Join proofs reserve
 1,536–2,560 MiB. Rearrange has a 6,144 MiB initial scope.
-The planner commits up to one third of the machine budget and bounds its
-forked recorders using 256 MiB plus 6 KiB per expected live row.
+The planner commits one third of the machine budget, with a 4 GiB floor
+clipped to the plan and machine limits. It bounds its forked recorders using
+256 MiB plus 6 KiB per expected live row.
 
 | Scoped probe at the regression flags | Prefix (s) | Heavy (s) | Prefix / heavy busy proof cores |
 |---|---:|---:|---:|
@@ -350,8 +351,17 @@ In the median heavy run, the 16,896 MiB K cannot share the budget with two
 medium K jobs. The last K starts at 85.3 s and its Link completes at 144.4 s.
 Three dependent Joins and the final check then take another 22.4 s. The queue's
 unassigned thread-slot seconds in that run are 592 waiting on dependencies,
-201 for memory and 76 to retain space for a large K. The full proof run remains
-gated on the regression targets.
+201 for memory and 76 to retain space for a large K. The fastest measured
+candidate for a full run is `--rows 600000 --memory-mib 28000` with 20 slots
+and six-thread preferences. It is not a full-library optimum. The full proof
+run remains gated on the regression targets.
+
+The scoped release workspace suite passes 711 tests with 8 ignored in 35 min.
+The debug recorder test exercises stopped and killed workers. A separate
+scope-limit probe confirms that an OOM retries exclusively without excluding
+an input. One-job and streamed schedules strictly verify the same publication
+and claim statements, with byte-identical plan and manifest files and different
+proof bytes.
 
 ### 4. Prover internals
 
@@ -375,9 +385,8 @@ To investigate in this order, once step 0 gives the split.
 
 ### 5. Structural levers
 
-- **Default batch size.** Sweep `--rows` × concurrent jobs at fixed RAM on the scheduler of step 3
-  and choose the default `--rows`. `vlean` prints a suggested value for the machine it runs on;
-  it never chooses one itself.
+- **Default batch size.** Sweep `--rows` × concurrent jobs at fixed RAM to support a recommendation.
+  `vlean` prints a suggested value for the machine it runs on and never chooses it itself.
 - **Order for sharing.** Identical helper declarations are 5.5% of Init's singleton rows and sit
   a median 17,568 units apart. First test whether order matters at all: pack the same units in
   export order and shuffled, and compare the packing ratio.
