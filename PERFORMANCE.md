@@ -14,8 +14,8 @@ Packed rows per second hides the gain from larger batches and is only a prover-e
 - **Batch size is an explicit flag.** `--rows` and `--memory-mib` fix the batches. The machine
   decides only how many jobs run at once. The plan and its roots stay a function of the binary,
   the export and the flags, on any machine.
-- **Batch cuts need not be precise.** Under-filled batches and small leftover batches are
-  acceptable. The planner does not measure fit.
+- **Batch cuts need not be precise.** The planner checks recorded batches against their
+  budgets and keeps accepted boundaries.
 - **No alias rule for now.** Admitting identical helper declarations by name alone would save at
   most about 5.5% of kernel-proof rows on Init and needs a new K key.
 
@@ -27,8 +27,9 @@ The full-Init run and the AWS measurements use commit `a4ccb6f0`.
 
 16 cores (Zen 2, AVX2), 30 GiB, `--rows 1000000 --memory-mib 28000 --partial`. The result
 verifies. It covers 55,053 units in 304 batches: 390.0M singleton rows, 209.5M packed rows.
-3,550 units are excluded: seven exceed the recording limit of 1,048,576 live rows and the rest
-depend on them. The run took 23 h 39 min, 4,581 singleton rows per second.
+3,494 units are excluded, comprising 3,550 declarations. Seven exceed the recording limit of
+1,048,576 live rows and the rest depend on them. The run took 23 h 39 min, 4,581 singleton rows
+per second.
 
 | Stage | Wall | Real work | Cores busy (of 16) |
 |---|---:|---:|---:|
@@ -81,12 +82,14 @@ Rayon threads. It checks load before each run and strictly verifies each
 publication outside the measured interval.
 
 The prefix stops after the same 3,450 declaration records as the AWS benchmark.
-It covers eight batches with 8,633,513 singleton and 4,550,620 packed rows.
+The reference layout covers eight batches with 4,550,620 packed rows.
 The heavy export includes the three earliest successful census units in the
 225,000–280,000 row band, their dependencies, the literal bootstrap and all four
 quotient declarations. It keeps the original export order and intern table
-indices. It covers 1,494 units and three batches with
-2,994,124 singleton and 1,866,464 packed rows.
+indices. The reference layout covers 1,494 units and three batches with
+1,866,464 packed rows. Comparable throughput uses the frozen census counts of
+8,303,620 prefix rows and 2,836,973 heavy rows. The archived runs below report
+their own recorder counts of 8,633,513 and 2,994,124 rows.
 
 Median [min, max] of three runs in seconds, except the rate. The reference
 build is `d60ce117` and the job-file build is `ab8e5ffc`.
@@ -143,14 +146,14 @@ run gives an estimated 11.4 h end to end.
 
 ## Plan
 
-Steps are ordered by time recovered. Only the first figure in the table is measured; the others
-are estimates for full Init on the development box.
+Steps are ordered by time recovered. Full Init end-to-end estimates use archived
+proof times. Planning and the regression workloads are timed separately.
 
 | After step | End to end | Basis |
 |---|---:|---|
 | Reference pipeline | 23 h 39 min | measured |
 | 1. Pipeline waste removed | about 11.4 h | archived stage times and offline loading measurements |
-| 2. One-pass planner | about 5 h | recorder rate of the record pass |
+| 2. One-pass planner | see planning and regression measurements below | measured separately from full Init proving |
 | 3. Machine-sized scheduler | about 3 h | AWS speed-up with provers side by side |
 | 4–5. Prover and structure | unknown | depends on prover and batch-layout experiments |
 
@@ -160,7 +163,8 @@ Run `scripts/benchmark-init.py` from the worktree. It builds once and freezes
 the executable, or copies one supplied via `--binary`. Worker job lines report
 phase wall times, CPU time, faults and memory peaks. The planner reports progress
 and per-stage timings on stderr. The `prove --json` result includes end-to-end
-stage times and singleton rows per second.
+stage times and the expression-based singleton row estimate and rate. The benchmark
+calculates the comparable rate from the independent Init row census.
 
 ### 1. Pipeline storage and certificate checks
 
@@ -178,35 +182,47 @@ K, 0.03 s for Link and 0.42 s for Join.
 
 ### 2. One-pass planner
 
-Replace the record pass, the per-unit pass and the packer with one recording of each batch.
+Forked recorders share one import. The initial ranges use expression-node counts and fixed
+fractions of the budgets. The coordinator accepts ranges in export order, verifies that their
+imports are already available, bisects over-budget ranges, and handles a refused singleton
+and its dependents. Oversized singletons go through judgment cuts. Completed recording
+checkpoints bind the executable, export, initial tree and budgets.
 
-1. Import the export once and estimate each unit's size from its expression nodes. Init averages
-   33.7 singleton rows per node, 28.3–38.7 across tenths of the library.
-2. Cut export order into contiguous batches at a fixed fraction of `--rows` and `--memory-mib`.
-   The boundaries depend only on the export and the flags.
-3. Record every batch once, in context, in parallel workers. Each worker writes its certificate
-   and returns the batch's imports, exports and measured size.
-4. Consume results in export order and check each batch's imports against the earlier batches.
-5. A batch that exceeds the budget is split in half and only its halves are recorded again.
-   Under-filled batches are kept.
-6. A refused unit is excluded with its dependents, and only the batches that held those
-   dependents are recorded again.
-7. A unit too large for one batch goes through the existing judgment cuts.
+A final batch publishes its certificate and job descriptor as soon as the coordinator accepts it.
+K uses those inputs. Link adds the K proof and the batch's prefix openings and roots, already
+known at acceptance. The canonical join tree and its global indices depend on the final plan.
 
-Notes:
+At the regression budgets, the 55% packed-work estimate proposes 13 prefix and five heavy
+batches, all accepted without splits. At 43% the planner emits ten prefix batches and four
+heavy batches in 27.3 s and 25.0 s. The 49% probe emits 11 and five, including a heavy split,
+in 33.0 s and 38.2 s. The single global estimate stays at 55%. Full Init already needs 83
+splits at that setting. Larger proposed ranges would make the recorder repeat more work
+on the dense parts of the library.
 
-- **Cost.** The record pass ran at about 68,000 singleton rows per second on one core, so one
-  recording of Init is about 1.6 core-hours, and less if reuse inside a batch makes recording
-  cheaper. The target is under 30 minutes on the development box, where recorder memory limits
-  the worker count.
-- **Price.** Batches will be less full. About 15% more batches would add about 15 minutes of
-  link and join work on the development box.
-- **Memory.** The coordinator keeps only batch metadata. Today its growth to 15–26 GiB retired
-  all 16 helpers.
-- **Streaming.** A kernel proof needs only its certificate, so proving can start while later
-  batches are still being recorded. What a link needs from the finished tree is to be checked.
-- **Contract.** Packing chunks and `--chunk-rows` disappear, and roots differ from those of the
-  current packer. DESIGN.md section 10.10 changes with the implementation.
+#### Full Init planning
+
+The scoped plan-only run at 1,000,000 rows and 28,000 MiB takes 36 min 48 s
+against the 30-minute target. It covers the archive's exact 55,053 units and
+excludes the same 3,494 units (3,550 declarations). It produces 385 physical
+batches, including two pieces of one judgment cut. The archive has 304 batches.
+The packed count is 216,478,670 of 390,018,677 census singleton rows (55.50%),
+compared with 209,523,269 (53.72%) in the archive.
+
+The coordinator proposes 310 ranges, bisects 83 ranges and filters 13 after
+exclusions. It consumes 487 recording attempts, of which 177 are re-recordings.
+Median row fill is 61.2%. The counts in successive 10-percentage-point fill
+bands are 33, 22, 19, 14, 24, 67, 85, 57, 37 and 27.
+
+The coordinator peaks at 1.02 GiB RSS. The six recorders and coordinator peak
+at 22.82 GiB of anonymous memory and 26.86 GiB in the cgroup including its file
+cache. No recorder is killed. The work directory occupies about 43 GiB, with
+cut witnesses hard-linked into the certificate cache.
+
+Measured CPU seconds are 4,594 for recording, 3,424 for K trace measurement,
+637 for native replay, 109 for the cut, 96 for certificate serialization and
+hashing, 25 for ordered consumption and 22 for importing the export. Certificate
+writes take 118 s of summed worker wall time including flushes. Average CPU
+use is 4.08 cores. Ordered consumption spends 2,136 s waiting for recorders.
 
 ### 3. Machine-sized scheduler
 
