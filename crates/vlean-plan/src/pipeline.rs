@@ -682,7 +682,37 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
     lock.try_lock().wrap_err_with(|| {
         format!("run already active in {run:?}; check for a surviving process")
     })?;
+    // Workers inherit the lock. Once we acquire it no surviving planner
+    // can still be reading a lease left by a killed supervisor.
+    for entry in fs::read_dir(run)? {
+        let entry = entry?;
+        if entry.file_name().to_str().is_some_and(is_worker_lease) && !entry.file_type()?.is_dir() {
+            fs::remove_file(entry.path())?;
+        }
+    }
     Ok(lock)
+}
+
+fn is_worker_lease(name: &str) -> bool {
+    let Some((unit, extension)) = name
+        .strip_prefix("vlean-worker-")
+        .and_then(|name| name.split_once(".scope."))
+    else {
+        return false;
+    };
+    let mut parts = unit.split('-');
+    let decimal = |part: Option<&str>| part.is_some_and(|part| part.parse::<u64>().is_ok());
+    decimal(parts.next())
+        && parts
+            .next()
+            .is_some_and(|time| u128::from_str_radix(time, 16).is_ok())
+        && decimal(parts.next())
+        && parts.next().is_none()
+        && (extension == "lease"
+            || extension
+                .strip_prefix("partial-")
+                .and_then(|name| name.split_once('-'))
+                .is_some_and(|(pid, serial)| decimal(Some(pid)) && decimal(Some(serial))))
 }
 impl StoredPlan {
     pub(crate) fn check_job_files(&self, run: &Path) -> Result<()> {
@@ -1337,6 +1367,17 @@ fn scope_oom_policy_available() -> bool {
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn lease_cleanup_recognizes_only_worker_names() {
+        assert!(is_worker_lease("vlean-worker-12-a8dd-3.scope.lease"));
+        assert!(is_worker_lease("vlean-worker-12-a8dd-3.scope.partial-12-9"));
+        assert!(!is_worker_lease("vlean-worker-foo-a8dd-3.scope.lease"));
+        assert!(!is_worker_lease("vlean-worker-12-a8dd-3.scope.proof"));
+        assert!(!is_worker_lease(
+            "vlean-worker-12-a8dd-3.scope.partial-plan"
+        ));
+    }
 
     #[test]
     fn a_recorder_kill_does_not_turn_a_planner_error_into_oom() {
