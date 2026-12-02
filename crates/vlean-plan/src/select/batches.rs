@@ -846,6 +846,7 @@ impl StrictOutput<'_> {
         selected: Selected,
         cut: Option<Vec<pieces::CheckedPiece>>,
         ordinary_ready: bool,
+        singleton_rows: u64,
     ) -> Result<()> {
         let logical = self.assembly.plan.manifest.batches.len();
         let physical = self.assembly.plan.batches.len();
@@ -854,6 +855,7 @@ impl StrictOutput<'_> {
             .push(&mut self.assembly.plan, logical, batch, cut)?;
         if let Some((run, writer)) = &mut self.writer {
             let plan = &mut self.assembly.plan;
+            let physical_count = (plan.batches.len() - physical) as u64;
             for i in physical..plan.batches.len() {
                 let (id, cut_ready) = writer.push(
                     run,
@@ -868,6 +870,10 @@ impl StrictOutput<'_> {
                     serde_json::json!({
                         "event": "plan_batch", "index": i, "job": id,
                         "certificate_ready": cut_ready.unwrap_or(ordinary_ready),
+                        "rows": plan.batches[i].rows,
+                        "estimate_mib": plan.batches[i].estimate_mib,
+                        "singleton_rows": singleton_rows / physical_count
+                            + u64::from(((i - physical) as u64) < singleton_rows % physical_count),
                     })
                 );
                 if let Some(piece) = plan.pieces.get_mut(&i) {
@@ -1030,10 +1036,11 @@ impl<'a> Consumer<'a> {
         pieces: Option<Vec<pieces::CheckedPiece>>,
         ordinary_ready: bool,
     ) -> Result<()> {
+        let singleton_rows = indices.iter().map(|&i| self.units[i].work.rows).sum();
+        self.singleton_estimate += singleton_rows;
         for &index in &indices {
             self.statuses[index] = Some(UnitStatus::Covered);
             self.available.extend(&self.units[index].cores);
-            self.singleton_estimate += self.units[index].work.rows;
         }
         self.accepted += indices.len();
         let selected = Selected {
@@ -1053,7 +1060,7 @@ impl<'a> Consumer<'a> {
             estimate_mib,
         };
         if let Some(strict) = &mut self.strict {
-            strict.push(selected, pieces, ordinary_ready)?;
+            strict.push(selected, pieces, ordinary_ready, singleton_rows)?;
         } else {
             if let Some(pieces) = pieces {
                 self.cuts.insert(selected.indices[0], pieces);
