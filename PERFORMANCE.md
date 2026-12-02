@@ -311,6 +311,26 @@ keeps that startup delay off the proving path, but changes which ranges merge.
 The immediate-publication prefix has 11 K batches. A 560,637-row K uses
 14,995 MiB after a scope kill at 14,848 MiB and succeeds on the exclusive retry.
 
+At 28,000 MiB a single frozen build gives the following strictly verified
+sweep. The preferred widths are six threads for both K and recursion, with
+larger K jobs eligible for more.
+
+| Workload | Row cap | Thread slots | Batches | Seconds | Busy proof cores |
+|---|---:|---:|---:|---:|---:|
+| Prefix | 600,000 | 20 | 12 | 329.69 | 11.25 |
+| Prefix | 750,000 | 20 | 10 | 351.73 | 9.48 |
+| Prefix | 1,000,000 | 16 | 8 | 361.73 | 8.17 |
+| Prefix | 1,000,000 | 20 | 8 | 343.73 | 8.29 |
+| Heavy | 750,000 | 20 | 4 | 181.02 | 8.53 |
+
+The 600,000-row prefix is fastest in this sweep despite four additional Links
+and Joins relative to the million-row configuration. The latter cuts proof
+work to about 2,725 core-seconds at 20 slots, but five K scopes each reserve
+over half the machine and their elapsed times sum to 250 s. At those measured
+job times their serial memory demand alone exceeds the 210 s proof window
+needed to average 13 busy cores. The planner avoids creating a large-stack K
+when refilling two compact batches.
+
 ### 4. Prover internals
 
 To investigate in this order, once step 0 gives the split.
