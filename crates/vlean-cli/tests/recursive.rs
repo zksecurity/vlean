@@ -218,8 +218,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let bin = env!("CARGO_BIN_EXE_vlean");
         let invoke = |args: &[&std::ffi::OsStr], jobs: &str| -> Result<(String, String)> {
-            let mut command = Command::new("timeout");
-            command
+            let output = Command::new("timeout")
                 .args(["--kill-after=5s", "600", bin])
                 .args(args)
                 .env("VLEAN_JOBS", jobs)
@@ -228,13 +227,9 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                     "VLEAN_MACHINE_MEMORY_MIB",
                     if jobs == "1" { "10240" } else { "20480" },
                 )
-                .env("RAYON_NUM_THREADS", "16");
-            if jobs == "1" {
-                command.env("VLEAN_CPU_SLOTS", "4");
-            } else {
-                command.env_remove("VLEAN_CPU_SLOTS");
-            }
-            let output = command.output()?;
+                .env("RAYON_NUM_THREADS", "16")
+                .env_remove("VLEAN_CPU_SLOTS")
+                .output()?;
             ensure!(
                 output.status.success(),
                 "{args:?}: {}",
