@@ -410,7 +410,9 @@ Planning takes 544 s alone and 1,023 s while proving. The first K starts
 spends 803 s with one. Neither the planner coordinator nor any K worker is
 killed. One recorder needs a serial retry and a larger lease. All 61 K proofs
 and 61 links finish within the 1,500 s probe, which stops with early joins
-still running. This is not a completed end-to-end timing.
+still running. A separate resume completes and passes strict verification.
+The plan and manifest match the plan-only run byte for byte. This is not
+a completed end-to-end timing.
 
 For the 275 s with at least three ready K jobs (including both small and
 large batches) and a pending link, the probe averages 19.91 of 20 admitted
