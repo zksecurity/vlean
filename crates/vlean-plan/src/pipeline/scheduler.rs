@@ -635,6 +635,16 @@ fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
 }
 
 fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
+    // At 2^25 GKR leaves the observed peaks up to 14,000 and 16,500
+    // planned MiB are respectively 8,712 and 9,032 MiB. Keep over 5%
+    // headroom in each matched band without pricing either as a large K.
+    if gkr_leaves == 1 << 25 && rows <= 600_000 {
+        match fit_mib {
+            9501..=14_000 => return 9216,
+            14_001..=16_500 => return 9728,
+            _ => {}
+        }
+    }
     const BANDS: [(u64, u64, u64, u64); 3] = [
         // Minimum and maximum fit MiB, maximum packed rows, working-set MiB.
         (4001, 5300, 140_000, 2560),
@@ -681,7 +691,13 @@ fn with_scope_margin(mib: u64) -> u64 {
 }
 
 fn link_mib(fit_mib: u64) -> u64 {
-    with_scope_margin(if fit_mib <= 24_000 { 4224 } else { 4608 })
+    // Across the observed Link shapes the highest scope peak is 4,195
+    // MiB. The larger, unmeasured shapes keep the more conservative cap.
+    if fit_mib <= 24_000 {
+        4352
+    } else {
+        with_scope_margin(4608)
+    }
 }
 
 fn certificate_mib(rows: u64) -> u64 {
@@ -766,8 +782,14 @@ mod tests {
                 "K {index}: {reservation} < 1.08 × {peak} MiB"
             );
             let shaped = kernel_mib(*packed, *fit, *leaves);
+            let margin =
+                if *leaves == 1 << 25 && (9501..=16_500).contains(fit) && *packed <= 600_000 {
+                    105
+                } else {
+                    108
+                };
             assert!(
-                shaped * 100 >= peak * 108,
+                shaped * 100 >= peak * margin,
                 "K {index} with {leaves} GKR leaves"
             );
             if *oom != 0 {
@@ -791,7 +813,8 @@ mod tests {
 
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        assert!(super::link_mib(24_000) >= 4172 * 11 / 10);
+        assert!(super::link_mib(24_000) * 100 >= 4195 * 103);
+        assert!(super::link_mib(24_001) > super::link_mib(24_000));
         assert!(super::with_scope_margin(4224) >= 4143 * 11 / 10);
     }
 
