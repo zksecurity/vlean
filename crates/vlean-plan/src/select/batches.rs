@@ -1350,9 +1350,10 @@ pub(super) fn plan(
         pending: VecDeque::new(),
     };
     if let Some(workers) = workers.filter(|w| w.requested > 1) {
-        // The fixed cut targets typically yield 60–70% of the maximum
-        // live rows. Scope pressure can retire a worker and retry its job.
-        let reserve = reserve_mib(budget.recording_limit().saturating_mul(65) / 100);
+        // The median full-library batch uses about 61% of the row budget.
+        // The per-row reserve includes headroom above the measured trace peak.
+        // Scope pressure can retire a worker and retry its job.
+        let reserve = reserve_mib(budget.recording_limit().saturating_mul(60) / 100);
         recorder.ordinary_mib = reserve;
         recorder.available_mib = super::fork_workers::memory_headroom_mib().unwrap_or(0);
         let (count, reason) = workers.bounded_count(groups.len(), Some(reserve), "batch ranges");
