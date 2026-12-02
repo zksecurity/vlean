@@ -224,6 +224,8 @@ fn refills_keep_their_plan_across_fork_counts_and_kills() -> Result<()> {
     let mut baseline = None;
     for (workers, mib, kill) in [(1, 32_000, false), (2, 32_000, false), (4, 600, true)] {
         let run = tmp.0.join(format!("refill-{workers}-{mib}"));
+        fs::create_dir(&run)?;
+        fs::write(run.join("binding.json"), br#"{"fixture":"same export and flags"}"#)?;
         let mut cmd = planner_for(&input, &run, workers);
         cmd.args(["--strict", "--fork-workers", "--rows", "4096", "--coverage"])
             .arg(&coverage)
@@ -259,6 +261,17 @@ fn refills_keep_their_plan_across_fork_counts_and_kills() -> Result<()> {
             );
         } else {
             baseline = Some(result);
+        }
+        if workers == 1 {
+            // Restart from the same binding with no prior fork schedule.
+            // The recosted union and its retired children must all hit the
+            // checkpoint or an accepted refill will be recorded again.
+            let resumed = planner_output(&mut cmd)?;
+            ensure!(resumed.status.success(), "{}", String::from_utf8_lossy(&resumed.stderr));
+            let profile = timing(&resumed.stderr)?;
+            assert_eq!(profile["attempts"], 0, "{profile}");
+            assert!(profile["cache_hits"].as_u64().unwrap() > 0, "{profile}");
+            assert_eq!(fs::read(run.join("plan.json"))?, baseline.as_ref().unwrap().0);
         }
     }
     Ok(())

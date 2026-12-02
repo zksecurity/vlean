@@ -364,6 +364,93 @@ fn streamed_cut_proves_a_rearrange() -> Result<()> {
     })
 }
 
+#[test]
+fn a_full_scope_kernel_retry_does_not_block_the_batch_stream() -> Result<()> {
+    support::in_scratch(|run| {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let bin = env!("CARGO_BIN_EXE_vlean");
+        let search = std::env::var_os("PATH").unwrap();
+        let real = std::env::split_paths(&search).map(|p| p.join("systemd-run"))
+            .find(|p| p.is_file()).unwrap();
+        let path = std::env::join_paths(std::iter::once(run.clone()).chain(std::env::split_paths(&search)))?;
+        let wrapper = run.join("systemd-run");
+        fs::write(&wrapper, r#"#!/bin/sh
+for arg do stage=$last; last=$arg; done
+wait_file() {
+    i=0
+    until [ -e "$1" ] || [ "$i" -ge 400 ]; do
+        i=$((i + 1))
+        sleep .05
+    done
+    [ -e "$1" ]
+}
+case "$stage:$last" in
+    plan:0)
+        "$SYSTEMD_RUN" "$@" > "$PLAN_EVENTS" || exit $?
+        # Hold part of the actual descriptor stream until the supervisor's
+        # scope-OOM status arrives, and the planner exit until a later K starts.
+        first=1
+        while IFS= read -r line; do
+            printf '%s\n' "$line"
+            case "$line" in
+                *'"event":"plan_batch"'*)
+                    if [ "$first" = 1 ]; then wait_file "$OOM" || exit 75; first=0; fi
+                    ;;
+            esac
+        done < "$PLAN_EVENTS"
+        wait_file "$OTHER" || exit 75
+        exit 0
+        ;;
+    kernel:0)
+        if [ ! -e "$OOM" ]; then touch "$OOM"; exit 72; fi
+        ;;
+    kernel:*)
+        if [ -e "$OOM" ]; then touch "$OTHER"; fi
+        ;;
+esac
+exec "$SYSTEMD_RUN" "$@"
+"#)?;
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+        let work = run.join("stream.work");
+        let publication = run.join("result.vlean");
+        let budget = ["--rows", "65", "--memory-mib", "4096"];
+        let output = Command::new("timeout")
+            .args(["--kill-after=5s", "600", bin, "prove"])
+            .arg(&export).args(budget).args(["--partial", "--work-dir"]).arg(&work)
+            .arg("-o").arg(&publication)
+            .env("PATH", path).env("SYSTEMD_RUN", real)
+            .env("PLAN_EVENTS", run.join("plan.stdout"))
+            .env("OOM", run.join("oom")).env("OTHER", run.join("other"))
+            .env("VLEAN_MACHINE_MEMORY_MIB", "6144")
+            .env("VLEAN_JOBS", "1")
+            .output()?;
+        let stderr = String::from_utf8(output.stderr)?;
+        ensure!(output.status.success(), "{stderr}");
+        let events: Vec<serde_json::Value> = stderr.lines()
+            .filter_map(|line| serde_json::from_str(line).ok()).collect();
+        let job = |event: &str, stage: &str, index: Option<u64>| {
+            events.iter().position(|v| v["event"] == event && v["stage"] == stage
+                && index.is_none_or(|i| v["index"] == i)).unwrap()
+        };
+        let oom = job("job_finish", "kernel", Some(0));
+        assert_eq!(events[oom]["exit"], 72);
+        assert!(events[oom + 1..job("job_finish", "plan", None)].iter().any(|v| {
+            v["event"] == "job_start" && v["stage"] == "kernel" && v["index"] != 0
+        }), "{stderr}");
+        let reference = run.join("reference.work");
+        cli(Path::new(bin), &[
+            Path::new("plan"), &export, Path::new("--rows"), Path::new("65"),
+            Path::new("--memory-mib"), Path::new("4096"), Path::new("--work-dir"), &reference,
+        ])?;
+        for file in ["plan.json", "manifest.json"] {
+            assert_eq!(fs::read(work.join(file))?, fs::read(reference.join(file))?);
+        }
+        let doc = vlean_verify::wire::Document::load(&publication)?;
+        Verifier::local()?.authenticate(&doc)?;
+        Ok(())
+    })
+}
+
 fn check_resume(run: PathBuf) -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/PhaseA.ndjson");
