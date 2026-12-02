@@ -530,6 +530,13 @@ exec "$SYSTEMD_RUN" "$@"
         };
         let oom = job("job_finish", "kernel", Some(0));
         assert_eq!(events[oom]["exit"], 72);
+        let retry = events[oom + 1..]
+            .iter()
+            .find(|event| {
+                event["event"] == "job_start" && event["stage"] == "kernel" && event["index"] == 0
+            })
+            .expect("full-cap kernel retry");
+        assert_eq!(retry["memory_mib"], 4096, "{stderr}");
         assert!(
             events[oom + 1..job("job_finish", "plan", None)]
                 .iter()
