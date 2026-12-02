@@ -197,7 +197,9 @@ batches, all accepted without splits. At 43% the planner emits ten prefix batche
 heavy batches in 27.3 s and 25.0 s. The 49% probe emits 11 and five, including a heavy split,
 in 33.0 s and 38.2 s. The single global estimate stays at 55%. Full Init already needs 83
 splits at that setting. Larger proposed ranges would make the recorder repeat more work
-on the dense parts of the library.
+on the dense parts of the library. The expression estimate is 14.07M singleton rows for
+the prefix and 5.14M for heavy, compared with 8.30M and 2.84M in the census. On full Init
+the estimate is 384.45M against 390.02M census rows.
 
 #### Verified regression workloads
 
@@ -235,7 +237,7 @@ exclusions. It consumes 487 recording attempts, of which 177 are re-recordings.
 Median row fill is 61.2%. The counts in successive 10-percentage-point fill
 bands are 33, 22, 19, 14, 24, 67, 85, 57, 37 and 27.
 
-The coordinator peaks at 1.02 GiB RSS. The six recorders and coordinator peak
+The coordinator peaks at 1.03 GiB RSS. The six recorders and coordinator peak
 at 22.82 GiB of anonymous memory and 26.86 GiB in the cgroup including its file
 cache. No recorder is killed. The work directory occupies about 43 GiB, with
 cut witnesses hard-linked into the certificate cache.
@@ -245,6 +247,20 @@ Measured CPU seconds are 4,594 for recording, 3,424 for K trace measurement,
 hashing, 25 for ordered consumption and 22 for importing the export. Certificate
 writes take 118 s of summed worker wall time including flushes. Average CPU
 use is 4.08 cores. Ordered consumption spends 2,136 s waiting for recorders.
+
+A full diagnostic with speculative midpoint recording and ordinary certificate
+writes disabled takes 28 min 52 s and emits byte-identical plan and manifest
+files. Seven recorders start, with six remaining after four cgroup worker kills
+trigger one exclusive retry. It queues 92 speculative halves and consumes 485
+attempts, including 175 re-recordings and 11 filtered ranges. The coordinator
+peaks at 1.05 GiB RSS, with 25.71 GiB of anonymous memory and 27.34 GiB total
+in the scope. It sustains 5.34 busy cores and spends 1,652 s waiting for replies,
+including 709 s at the lookahead limit and 23 s at the reservation limit. Its
+CPU time is 4,646 s recording, 3,509 s measuring trace size, 646 s replaying,
+113 s cutting, 24 s consuming, 23 s importing and under 1 s writing cut witnesses.
+The certificate-producing timing stands at 36 min 48 s. Repeating the latest
+run with ordinary certificate writes requires enough space for speculative files
+alongside the retained complete work directory and the 6 GiB free-space floor.
 
 ### 3. Machine-sized scheduler
 
