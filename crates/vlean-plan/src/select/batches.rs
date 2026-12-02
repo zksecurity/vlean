@@ -1280,6 +1280,7 @@ impl<'a> Consumer<'a> {
         let budget = recorder.budget;
         let may_hold = self.mode == Mode::Strict
             && budget.rows >= 4096
+            && timings.accepted != 0
             && self.selection.first.is_none()
             && self.selection.names.is_empty()
             && !next

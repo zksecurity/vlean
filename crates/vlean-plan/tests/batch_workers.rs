@@ -193,7 +193,28 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
     }
     let input = tmp.0.join("refill.ndjson");
     let coverage = tmp.0.join("refill-coverage.ndjson");
-    deep_fixture(&input, &coverage, 200)?;
+    let depth = 200;
+    deep_fixture(&input, &coverage, depth)?;
+    {
+        let mut export = BufWriter::new(fs::OpenOptions::new().append(true).open(&input)?);
+        writeln!(export, r#"{{"in":17,"str":{{"pre":0,"str":"deeper"}}}}"#)?;
+        let mut value = 25 + depth;
+        writeln!(export, r#"{{"const":{{"name":16,"us":[]}},"ie":{value}}}"#)?;
+        for id in (value + 1)..=(value + depth) {
+            writeln!(export, r#"{{"app":{{"arg":{value},"fn":24}},"ie":{id}}}"#)?;
+            value = id;
+        }
+        writeln!(
+            export,
+            r#"{{"thm":{{"all":[17],"levelParams":[],"name":17,"type":1,"value":{value}}}}}"#
+        )?;
+        export.flush()?;
+        writeln!(
+            fs::OpenOptions::new().append(true).open(&coverage)?,
+            "{}",
+            r#"{"name":"deeper","members":["deeper"],"class":"ok","rule_rows":10,"store_rows":{"expressions":10}}"#
+        )?;
+    }
     let mut baseline = None;
     for workers in [1, 2, 4] {
         let run = tmp.0.join(format!("refill-{workers}"));
@@ -210,8 +231,8 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
         let profile = timing(&output.stderr)?;
         assert!(profile["refills"].as_u64().unwrap() > 0, "{profile}");
         let plan = vlean_plan::pipeline::read_plan(&run)?;
-        assert_eq!(plan.batches.len(), 1);
-        assert!(plan.batches[0].units.iter().any(|name| name == "deep"));
+        assert_eq!(plan.batches.len(), 2);
+        assert_eq!(plan.batches[1].units, ["deep", "deeper"]);
         let result = (
             fs::read(run.join("plan.json"))?,
             fs::read(run.join("manifest.json"))?,
