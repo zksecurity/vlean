@@ -8,9 +8,43 @@ Timings below use 16 Zen 2 cores and 30 GiB of RAM.
 
 ## Full Init
 
-The original development-box run (`a4ccb6f0`) at 1,000,000 rows and
-28,000 MiB took 23 h 39 min, or 4,581 singleton rows/s. Strict
-verification passed with 55,053 units covered and 3,494 excluded.
+`c2f1d497`, `--partial --rows 1000000 --memory-mib 28000`, default
+threads. Publication takes **3 h 23 min 26 s**, or **31,953 singleton
+rows/s**. Strict verification accepts unconditionally in 64 s, with
+55,053 units covered and 3,494 excluded. The original run (`a4ccb6f0`)
+at those flags takes 23 h 39 min, or 4,581 singleton rows/s. The tuned
+run is **6.98× as fast** at the same coverage.
+
+| Job | Count | Core-s | Median wall (s) | Median / max scope peak (MiB) |
+|---|---:|---:|---:|---:|
+| K | 360 | 50,896 | 46.35 | 15,085 / 16,801 |
+| Link | 360 | 39,526 | 20.07 | 4,069 / 4,188 |
+| Join | 364 | 25,809 | 16.06 | 2,198 / 4,097 |
+
+The queue has 27,595 MiB at startup. Sampled memory peaks at 23,717 MiB
+and averages 13,015 MiB against 25,142 MiB committed during proving.
+There are no proof-scope or machine-level OOM kills. Nine recorder
+processes hit the planner scope limit, recovered by six retries. The
+service and proof scopes use no swap. Host processes outside the run
+have 2.4 GiB swapped before launch, with 13.4 MiB swapped out during it.
+
+The first K starts at 49 s. Planning completes after 1 h 12 min, by
+which point 147 K proofs and 18 Links are complete. Recording spends
+61 min two-wide and 9.5 min one-wide, but large K jobs and the planner
+lease leave little room for recursion during that period. Busy cores
+average 6.84 during overlap and 12.48 afterward, with a best 15-minute
+window of 14.28. The post-plan backlog average is 12.52, below 14.5.
+One 3 min 25 s sampler gap is omitted from the sample averages.
+
+The run takes 38 min longer than the 2 h 45 min prediction. Proof CPU
+is close to the projection (116k versus 119k core-s), but its predicted
+13–14 cores do not hold as a run average (10.45 actual). The 254 K jobs
+at more than half the admission budget occupy 2 h 32 min of serialized
+proving. The scheduler records 41.5k idle capacity-seconds blocked on
+memory and 18.5k on trace promotion, with 151 successful promotions.
+The last K waits 2 h 09 min to
+start after its batch is published, then its Link, six Joins and final
+assembly take 49 s after K finishes. Publication writing takes 23 s.
 
 ## Admission and recording
 
@@ -24,8 +58,9 @@ retain the larger lease needed to inspect traces.
 
 Fresh proofs of the first 4,500 Init declarations at 600,000 rows and
 28,000 MiB used default thread settings. Admission budgets were 28,572 and
-28,581 MiB. The tuned measurement uses `d6518a5e`. Both runs covered 4,468 units in 61 batches and excluded the
-same 32. The plan, manifest and strict verification result were byte-identical.
+28,581 MiB. The tuned measurement uses `d6518a5e`. Both runs covered
+4,468 units in 61 batches and excluded the same 32. The plan, manifest
+and strict verification result were byte-identical.
 
 | Metric | Reference (`f1a475a3`) | Tuned scheduler |
 |---|---:|---:|
@@ -86,9 +121,7 @@ two Links needed 28,672 MiB under the prior caps. The regression measurements
 had 27,146–27,392 MiB available to the queue. At a controlled 27,200 MiB
 budget, the same thirteen batches take 352.75 s on the reference and 312.59 s
 with the fitted scheduler. Time with two K and two Links running goes from
-zero to 34.27 s. Both publications pass strict verification. The final cap fit measurements
-use `d6518a5e`; the intermediate layouts use the same admission rules
-with earlier cap fits.
+zero to 34.27 s. Both publications pass strict verification.
 
 ## Verification
 
