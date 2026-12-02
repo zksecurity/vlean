@@ -2543,6 +2543,11 @@ Machine memory and available cores determine admission, not plan boundaries.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
 caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
+The default sizes one concurrency lane per 8 GiB of admission memory, from one to
+three. K and recursion each prefer the effective core count divided by that lane
+count, rounded up. With at least two lanes, the default adds one thread slot per
+four cores to cover phases that leave some assigned threads idle. With 16 cores
+and at least 24 GiB of admission memory this gives 20 slots and six-thread preferences.
 `VLEAN_CPU_SLOTS` can change the total allotment within 125% of the effective core count.
 When no other ready proof fits, a job can borrow idle threads. The launcher can
 suggest `--rows` but does not choose it for the caller.

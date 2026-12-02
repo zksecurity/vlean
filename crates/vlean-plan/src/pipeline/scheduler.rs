@@ -278,9 +278,6 @@ impl Machine {
         let cores = override_value::<usize>("RAYON_NUM_THREADS")?
             .unwrap_or(cores)
             .min(cores);
-        let threads = override_value::<usize>("VLEAN_CPU_SLOTS")?
-            .unwrap_or(cores)
-            .min(cores.saturating_add(cores / 4));
         let meminfo = fs::read_to_string("/proc/meminfo")?;
         let available: u64 = meminfo
             .lines()
@@ -298,6 +295,10 @@ impl Machine {
             )
             .min(override_value::<u64>("VLEAN_MACHINE_MEMORY_MIB")?.unwrap_or(u64::MAX));
         ensure!(mib > 0, "no machine memory available for proof workers");
+        let (default_slots, preferred) = default_threads(cores, mib);
+        let threads = override_value::<usize>("VLEAN_CPU_SLOTS")?
+            .unwrap_or(default_slots)
+            .min(cores.saturating_add(cores / 4));
         let jobs = override_value::<usize>("VLEAN_JOBS")?.unwrap_or(threads);
         let planning_threads = WorkerLimit::from_env()?.requested.min((threads / 4).max(1));
         Ok(Self {
@@ -307,9 +308,9 @@ impl Machine {
             jobs,
             planning_threads,
             kernel_threads: override_value::<usize>("VLEAN_KERNEL_THREADS")?
-                .unwrap_or(threads.div_ceil(3)),
+                .unwrap_or(preferred),
             recursive_threads: override_value::<usize>("VLEAN_RECURSION_THREADS")?
-                .unwrap_or(threads.div_ceil(3)),
+                .unwrap_or(preferred),
         })
     }
 
@@ -351,6 +352,12 @@ impl Machine {
     }
 }
 
+fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
+    let lanes = (mib / 8192).clamp(1, 3) as usize;
+    let slots = cores + if lanes > 1 { cores / 4 } else { 0 };
+    (slots, cores.div_ceil(lanes))
+}
+
 fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
     // At small and medium stack sizes the measured working set clusters near
     // 4 and 8 GiB. Guard those bands with both row and padded-cell limits.
@@ -388,8 +395,16 @@ fn join_mib(join: &super::JoinJob) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_interrupted, kernel_mib, Signals, INTERRUPTED};
+    use super::{check_interrupted, default_threads, kernel_mib, Signals, INTERRUPTED};
     use std::sync::atomic::Ordering;
+
+    #[test]
+    fn default_slots_and_width_follow_the_machine() {
+        assert_eq!(default_threads(16, 27_312), (20, 6));
+        assert_eq!(default_threads(8, 16_384), (10, 4));
+        assert_eq!(default_threads(8, 8192), (8, 8));
+        assert_eq!(default_threads(1, 24_576), (1, 1));
+    }
 
     #[test]
     fn an_interrupt_between_stages_is_sticky() {
