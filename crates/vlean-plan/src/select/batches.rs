@@ -505,9 +505,20 @@ impl Recorder<'_> {
                 units: units.clone(),
             });
         }
-        let limit = group
-            .saturating_add(pool.workers.len() * 2)
-            .min(self.groups.len());
+        let workers = pool.workers.len();
+        // A slow early admission can leave the other recorders with a full
+        // buffer. Admit more lookahead when there is room for the files.
+        // Charge three times a 256-byte per row certificate to retain room
+        // for the active plan and in-progress writes.
+        let lookahead = self
+            .run_dir
+            .and_then(super::fork_workers::storage_headroom)
+            .map(|bytes| {
+                let per_job = self.budget.recording_limit().saturating_mul(768).max(1);
+                ((bytes / per_job) as usize).clamp(workers, workers * 4)
+            })
+            .unwrap_or(workers * 2);
+        let limit = group.saturating_add(lookahead).min(self.groups.len());
         let start = Instant::now();
         let reply = loop {
             let mut failed = None;

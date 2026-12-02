@@ -460,3 +460,14 @@ pub(super) fn memory_headroom_mib() -> Result<u64> {
     }
     Ok(available_mib)
 }
+
+pub(super) fn storage_headroom(path: &Path) -> Option<u64> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0 {
+        Some(stat.f_bavail.saturating_mul(stat.f_frsize))
+    } else {
+        None
+    }
+}
