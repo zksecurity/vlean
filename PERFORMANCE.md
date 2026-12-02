@@ -331,6 +331,28 @@ job times their serial memory demand alone exceeds the 210 s proof window
 needed to average 13 busy cores. The planner avoids creating a large-stack K
 when refilling two compact batches.
 
+At the regression flags (750,000 rows, 24,576 MiB), the compact-refill build
+uses 20 thread slots and six-thread preferences. All six fresh publications
+pass strict verification. Values are median [min, max].
+
+| Workload | End to end (s) | Census singleton rows/s | Busy proof cores |
+|---|---:|---:|---:|
+| Prefix | 324.38 [322.13, 324.48] | 25,599 [25,590, 25,777] | 12.29 [12.17, 12.37] |
+| Heavy | 172.96 [171.75, 176.11] | 16,403 [16,109, 16,518] | 9.96 [9.94, 10.07] |
+
+The prefix meets 330 s, but 26,000 rows/s requires 319.37 s at this census.
+Heavy misses 150 s and both workloads miss 13 busy proof cores. Median K,
+Link and Join work is 1,346/1,429/1,004 core-seconds on prefix and
+566/550/430 on heavy. A prefix run starts K at 10.5 s, the first Link at
+33.9 s and an aligned Join at 62.6 s, before planning exits at 65.3 s.
+The scheduler commits up to 28,296 MiB on the prefix and 26,112 MiB on heavy.
+In the median heavy run, the 16,896 MiB K cannot share the budget with two
+medium K jobs. The last K starts at 85.3 s and its Link completes at 144.4 s.
+Three dependent Joins and the final check then take another 22.4 s. The queue's
+unassigned thread-slot seconds in that run are 592 waiting on dependencies,
+201 for memory and 76 to retain space for a large K. The full proof run remains
+gated on the regression targets.
+
 ### 4. Prover internals
 
 To investigate in this order, once step 0 gives the split.
