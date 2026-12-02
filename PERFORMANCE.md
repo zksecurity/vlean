@@ -290,6 +290,7 @@ forked recorders using 256 MiB plus 6 KiB per expected live row.
 | Large-K headroom and spare threads | 350.56 | 163.77 | 11.27 / 10.52 |
 | Tightened K bands, 20 thread slots | 336.85 | 173.21 | 11.70 / 9.75 |
 | Mixed admission and balanced thread shares | 324.15 | 164.77 | 12.16 / 10.80 |
+| Measured refill, including the first batch | 357.23 | 157.65 | 9.91 / 10.39 |
 
 Each value is one run with strict verification. The last prefix probe uses
 1,355 K, 1,424 Link and 989 Join core-seconds. Its last Link completes about
@@ -298,6 +299,13 @@ Each value is one run with strict verification. The last prefix probe uses
 About 244 thread-slot seconds
 are explicitly unassigned, mostly waiting on dependencies. A gap between
 thread allotment and real CPU work accounts for most of the idle cores.
+
+Refill reduces prefix/heavy batch counts from 13/5 to 10/4, and packed rows
+from 4.909M/1.965M to 4.790M/1.928M. The prefix planner performs three additional
+recordings and spends 232.9 instead of 169.5 core-seconds. It emits several more
+large K jobs that cannot run together. In the first refill probe the first K
+also waits for the first union to finish. Publishing the first batch directly
+keeps that startup delay off the proving path.
 
 ### 4. Prover internals
 
