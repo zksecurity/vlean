@@ -151,15 +151,24 @@ impl IndexedReply for Reply {
 }
 
 fn reserve_mib(rows: u64) -> u64 {
-    // Recorder and trace arrays are live in different phases. A 724k-row
-    // batch peaks at 2.1 GiB recording and 3.9 GiB constructing traces.
+    // Judgment cuts still inspect materialized traces.
     256 + rows.saturating_mul(6).div_ceil(1024)
 }
 
+fn ordinary_reserve_mib(rows: u64) -> u64 {
+    // Measuring a shape no longer allocates the padded trace matrices.
+    256 + rows.saturating_mul(4).div_ceil(1024)
+}
+
+fn typical_recording_mib(budget: Budget) -> u64 {
+    ordinary_reserve_mib(budget.recording_limit().saturating_mul(65) / 100)
+}
+
 pub(crate) fn streaming_planner_floor(budget: Budget) -> u64 {
-    // Reserve the coordinator's working set and one ordinary recorder with
-    // room to build a trace for a full ordinary range.
-    pipeline::COORDINATOR_MIB + reserve_mib(budget.recording_limit())
+    // Keep room for two ordinary recordings when proofs borrow memory, or
+    // for a full range if its size exceeds both typical recordings.
+    pipeline::COORDINATOR_MIB
+        + ordinary_reserve_mib(budget.recording_limit()).max(2 * typical_recording_mib(budget))
 }
 
 fn ordered_singleton_mib(ordinary: u64, budget: Budget, rows: u64, may_cut: bool) -> u64 {
@@ -2032,9 +2041,8 @@ pub(super) fn plan(
     };
     if let Some(workers) = workers.filter(|_| !groups.is_empty()) {
         // The median full-library batch uses about 61% of the row budget.
-        // The per-row reserve includes headroom above the measured trace peak.
         // Scope pressure can retire a worker and retry its job.
-        let reserve = reserve_mib(budget.recording_limit().saturating_mul(65) / 100);
+        let reserve = typical_recording_mib(budget);
         recorder.ordinary_mib = reserve;
         recorder.available_mib = super::fork_workers::memory_headroom_mib().unwrap_or(0);
         let (count, reason) = if recorder.memory.is_some() {
