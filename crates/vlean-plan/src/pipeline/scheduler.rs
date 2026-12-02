@@ -329,6 +329,14 @@ impl Machine {
         .min(self.cores)
         .min(self.threads)
     }
+
+    fn minimum(&self, kind: &str) -> usize {
+        let wanted = self.want(kind);
+        match kind {
+            "kernel" | "link" | "early-join" | "join" => (wanted * 2).div_ceil(3),
+            _ => 1,
+        }
+    }
 }
 
 fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
@@ -929,7 +937,7 @@ impl Queue<'_> {
                         reason = "job_limit";
                         return false;
                     }
-                    let minimum = self.machine.want(w.key.0).min(2);
+                    let minimum = self.machine.minimum(w.key.0);
                     if free_threads < minimum {
                         reason = "threads";
                         return false;
@@ -942,19 +950,42 @@ impl Queue<'_> {
                 return Ok(reason);
             };
             let spec = self.pending.swap_remove(i);
-            let use_spare_threads = self.planner.is_none()
-                && matches!(spec.key.0, "kernel" | "join" | "early-join" | "link")
-                && (used.2 + 1 >= self.machine.jobs
-                    || !self.pending.iter().any(|w| {
+            let mut threads = self.machine.want(spec.key.0).min(free_threads);
+            if matches!(spec.key.0, "kernel" | "join" | "early-join" | "link") {
+                let mut candidates: Vec<_> = self
+                    .pending
+                    .iter()
+                    .filter(|w| {
                         w.preview.is_none()
-                            && w.mib <= free_mib - spec.mib
-                            && w.depends.iter().all(|k| self.done.contains(k))
-                    }));
-            let threads = if use_spare_threads {
-                free_threads.min(self.machine.cores)
-            } else {
-                self.machine.want(spec.key.0).min(free_threads)
-            };
+                            && ready(w)
+                            && matches!(w.key.0, "kernel" | "join" | "early-join" | "link")
+                    })
+                    .collect();
+                candidates.sort_by_key(|w| (w.mib, priority(w)));
+                let mut ram = free_mib - spec.mib;
+                let min = self.machine.minimum(spec.key.0);
+                let mut available = free_threads - min;
+                let mut share = 1;
+                for other in candidates {
+                    if used.2 + share >= self.machine.jobs || other.mib > ram {
+                        break;
+                    }
+                    let needed = self.machine.minimum(other.key.0);
+                    if needed <= available {
+                        ram -= other.mib;
+                        available -= needed;
+                        share += 1;
+                    }
+                }
+                if share == 1 && self.planner.is_none() {
+                    threads = free_threads.min(self.machine.cores);
+                } else {
+                    threads = threads
+                        .min(free_threads.div_ceil(share))
+                        .min(min + available)
+                        .max(min);
+                }
+            }
             self.launch(spec, threads)?;
         }
     }
