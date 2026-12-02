@@ -154,16 +154,16 @@ proof times. Planning and the regression workloads are timed separately.
 | Reference pipeline | 23 h 39 min | measured |
 | 1. Pipeline waste removed | about 11.4 h | archived stage times and offline loading measurements |
 | 2. One-pass planner | see planning and regression measurements below | measured separately from full Init proving |
-| 3. Machine-sized scheduler | about 3 h | AWS speed-up with provers side by side |
+| 3. Machine-sized scheduler | no full Init timing | scoped regression measurements below |
 | 4–5. Prover and structure | unknown | depends on prover and batch-layout experiments |
 
 ### 0. Instrumentation and benchmark
 
 Run `scripts/benchmark-init.py` from the worktree. It builds once and freezes
 the executable, or copies one supplied via `--binary`. Worker job lines report
-phase wall times, CPU time, faults and memory peaks. The planner reports progress
-and per-stage timings on stderr. The `prove --json` result includes end-to-end
-stage times and the expression-based singleton row estimate and rate. The benchmark
+phase wall times, CPU time, faults and memory peaks. The planner and queue report
+progress on stderr. The `prove --json` result includes elapsed time, job seconds and
+core-seconds by kind, and the expression-based singleton row estimate and rate. The benchmark
 calculates the comparable rate from the independent Init row census.
 
 ### 1. Pipeline storage and certificate checks
@@ -264,17 +264,34 @@ alongside the retained complete work directory and the 6 GiB free-space floor.
 
 ### 3. Machine-sized scheduler
 
-Replace the fixed pairs of `paired_jobs` with one job queue.
+One queue admits ready K, Link and Join jobs under the same memory and thread
+budget as the streaming planner. Aligned subtrees and cut joins have fixed
+statements before the plan is complete. A confirmed scope kill retries alone.
+The planner's padded-cell cutoff does not change with the runtime fit model.
 
-- **One dependency graph.** A link is ready when its kernel proof exists, and a join when its
-  children exist. No stage barriers, so links and joins fill cores that kernel jobs leave idle.
-- **Admission by memory.** Start a job when its expected peak fits the memory still free. Today's
-  estimate is loose: measured kernel peaks were 44–64% of the planner's reservation, so the
-  memory model needs refitting (DESIGN.md section 13, question 19). A job killed at its cgroup
-  limit is retried alone.
-- **Threads per job.** Start from many jobs with few threads each, since 8 × 2 was the best
-  configuration on 16 cores. Sweep jobs × threads per stage.
-- **Planner workers** are sized by the same rule.
+At 750,000 rows and 24,576 MiB, medium K batches with 290,662–544,527 rows and
+9,930–12,089 MiB of variable padded-cell reservation peak at 7,643–8,573 MiB.
+Two smaller prefix batches peak at about 4,700 MiB, and the 664,044-row batch
+peaks at 14,791 MiB. Link peaks at about 4,200 MiB, early Join at about 3,900
+MiB on the heavy workload and Final at 594 MiB. The runtime model reserves
+5,120 and 9,216 MiB in the two measured bands. Outside them it rounds up the
+larger of 1,024 MiB plus 24 KiB per packed row and 1,024 MiB plus 71% of the
+variable padded-cell reserve. Link and ordinary Join reserve 4,608 MiB.
+The planner commits up to one third of the machine budget and bounds its
+forked recorders using the 192 MiB plus 6 KiB per expected live row estimate.
+
+| Scoped probe at the regression flags | Prefix (s) | Heavy (s) | Prefix / heavy busy proof cores |
+|---|---:|---:|---:|
+| Initial streamed queue | — | 188.12 | — / 8.84 |
+| Fixed subtrees and recursive tail threads | — | 168.40 | — / 10.13 |
+| Large-K headroom and spare threads | 350.56 | 163.77 | 11.27 / 10.52 |
+
+Each value is one run with strict verification. The last prefix probe uses
+1,355 K, 1,424 Link and 989 Join core-seconds. Its last Link completes about
+32 s before publication, leaving a mostly serial join path. An average of
+4.73 physical cores are idle during proving. About 244 thread-slot seconds
+are explicitly unassigned, mostly waiting on dependencies. A gap between
+thread allotment and real CPU work accounts for most of the idle cores.
 
 ### 4. Prover internals
 

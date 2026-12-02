@@ -925,11 +925,12 @@ impl Queue<'_> {
             let spec = self.pending.swap_remove(i);
             let use_spare_threads = self.planner.is_none()
                 && matches!(spec.key.0, "kernel" | "join" | "early-join" | "link")
-                && !self.pending.iter().any(|w| {
-                    w.preview.is_none()
-                        && w.mib <= free_mib - spec.mib
-                        && w.depends.iter().all(|k| self.done.contains(k))
-                });
+                && (used.2 + 1 >= self.machine.jobs
+                    || !self.pending.iter().any(|w| {
+                        w.preview.is_none()
+                            && w.mib <= free_mib - spec.mib
+                            && w.depends.iter().all(|k| self.done.contains(k))
+                    }));
             let threads = if use_spare_threads {
                 free_threads.min(self.machine.cores)
             } else {
