@@ -650,7 +650,7 @@ impl Recorder<'_> {
         let index = self.next_retry;
         self.next_retry += 1;
         if self.pool.is_some() {
-            self.pending.push_back(Request { index, units });
+            self.pending.push_back(Request::new(index, units));
         }
         index
     }
@@ -671,10 +671,7 @@ impl Recorder<'_> {
             let index = self.next_retry;
             self.next_retry += 1;
             self.speculative_splits.insert(half.to_vec(), index);
-            self.pending.push_back(Request {
-                index,
-                units: half.to_vec(),
-            });
+            self.pending.push_back(Request::new(index, half.to_vec()));
             queued += 1;
         }
         queued
@@ -754,10 +751,7 @@ impl Recorder<'_> {
                 .filter_map(|worker| worker.job.as_ref())
                 .any(|job| job.index == index)
             {
-                self.pending.push_front(Request {
-                    index,
-                    units: units.clone(),
-                });
+                self.pending.push_front(Request::new(index, units.clone()));
             }
         }
         let workers = pool.workers.len();
@@ -811,19 +805,16 @@ impl Recorder<'_> {
                     self.next += 1;
                 }
                 let request = match retry {
-                    Some(retry) => Request {
-                        index: retry.index,
-                        units: retry.units.clone(),
-                    },
-                    None if self.next < limit => Request {
-                        index: self.next,
-                        units: consumer.speculate(&self.groups[self.next]),
-                    },
+                    Some(retry) => Request::new(retry.index, retry.units.clone()),
+                    None if self.next < limit => Request::new(
+                        self.next, consumer.speculate(&self.groups[self.next])),
                     None => {
                         lookahead_gated = limit < self.groups.len();
                         break;
                     }
                 };
+                #[cfg(debug_assertions)]
+                let request = Request { refill: self.reserve_hint.contains_key(&request.index), ..request };
                 let reserve = match request.units.as_slice() {
                     [i] => recording_reservation(
                         self.ordinary_mib,
@@ -984,7 +975,7 @@ impl Recorder<'_> {
             .dispatch
             .as_ref()
             .unwrap()
-            .send(Request { index, units })
+            .send(Request::new(index, units))
             .wrap_err_with(context)?;
         worker.job = Some(Job {
             index,

@@ -191,48 +191,62 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+fn refills_keep_their_plan_across_fork_counts_and_kills() -> Result<()> {
+    let tmp = TempDir::new()?;
     let input = tmp.0.join("refill.ndjson");
     let coverage = tmp.0.join("refill-coverage.ndjson");
     let depth = 200;
     deep_fixture(&input, &coverage, depth)?;
     {
         let mut export = BufWriter::new(fs::OpenOptions::new().append(true).open(&input)?);
-        writeln!(export, r#"{{"in":17,"str":{{"pre":0,"str":"deeper"}}}}"#)?;
-        let mut value = 25 + depth;
-        writeln!(export, r#"{{"const":{{"name":16,"us":[]}},"ie":{value}}}"#)?;
-        for id in (value + 1)..=(value + depth) {
-            writeln!(export, r#"{{"app":{{"arg":{value},"fn":24}},"ie":{id}}}"#)?;
-            value = id;
+        let mut census = fs::OpenOptions::new().append(true).open(&coverage)?;
+        let mut value = 24 + depth;
+        // Each candidate is large in the expression estimate but leaves
+        // sufficient actual rows for a pair to refill under the row cap.
+        for id in 17..27 {
+            let name = format!("deep{id}");
+            let previous = id - 1;
+            writeln!(export, r#"{{"in":{id},"str":{{"pre":0,"str":"{name}"}}}}"#)?;
+            value += 1;
+            writeln!(export, r#"{{"const":{{"name":{previous},"us":[]}},"ie":{value}}}"#)?;
+            for next in (value + 1)..=(value + depth) {
+                writeln!(export, r#"{{"app":{{"arg":{value},"fn":24}},"ie":{next}}}"#)?;
+                value = next;
+            }
+            writeln!(export, r#"{{"thm":{{"all":[{id}],"levelParams":[],"name":{id},"type":1,"value":{value}}}}}"#)?;
+            writeln!(census, r#"{{"name":"{name}","members":["{name}"],"class":"ok","rule_rows":10,"store_rows":{{"expressions":10}}}}"#)?;
         }
-        writeln!(
-            export,
-            r#"{{"thm":{{"all":[17],"levelParams":[],"name":17,"type":1,"value":{value}}}}}"#
-        )?;
         export.flush()?;
-        writeln!(
-            fs::OpenOptions::new().append(true).open(&coverage)?,
-            "{}",
-            r#"{"name":"deeper","members":["deeper"],"class":"ok","rule_rows":10,"store_rows":{"expressions":10}}"#
-        )?;
     }
     let mut baseline = None;
-    for workers in [1, 2, 4] {
-        let run = tmp.0.join(format!("refill-{workers}"));
-        let output = planner_output(
-            planner_for(&input, &run, workers)
-                .args(["--strict", "--rows", "4096", "--coverage"])
-                .arg(&coverage),
-        )?;
+    for (workers, mib, kill) in [(1, 32_000, false), (2, 32_000, false), (4, 600, true)] {
+        let run = tmp.0.join(format!("refill-{workers}-{mib}"));
+        let mut cmd = planner_for(&input, &run, workers);
+        cmd.args(["--strict", "--fork-workers", "--rows", "4096", "--coverage"])
+            .arg(&coverage)
+            .env("VLEAN_PLAN_TEST_HEADROOM_MIB", mib.to_string());
+        if kill && cfg!(debug_assertions) {
+            cmd.env("VLEAN_PLAN_TEST_WORKER_FAULT", "refill:*:kill");
+        }
+        let output = planner_output(&mut cmd)?;
         ensure!(
             output.status.success(),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
         let profile = timing(&output.stderr)?;
-        assert!(profile["refills"].as_u64().unwrap() > 0, "{profile}");
+        assert!(profile["refills"].as_u64().unwrap() >= 3, "{profile}");
+        if workers == 1 {
+            assert_eq!(profile["worker_count"], 1, "{profile}");
+        }
+        if kill && cfg!(debug_assertions) {
+            assert!(profile["retries"].as_u64().unwrap() >= 1, "{profile}");
+            assert!(profile["worker_count"].as_u64().unwrap() < workers as u64, "{profile}");
+        }
         let plan = vlean_plan::pipeline::read_plan(&run)?;
-        assert_eq!(plan.batches.len(), 2);
-        assert_eq!(plan.batches[1].units, ["deep", "deeper"]);
         let result = (
             fs::read(run.join("plan.json"))?,
             fs::read(run.join("manifest.json"))?,
@@ -1109,6 +1123,11 @@ fn main() -> std::process::ExitCode {
         (
             stringify!(batch_plans_match_the_serial_planner),
             batch_plans_match_the_serial_planner,
+            false,
+        ),
+        (
+            stringify!(refills_keep_their_plan_across_fork_counts_and_kills),
+            refills_keep_their_plan_across_fork_counts_and_kills,
             false,
         ),
         (

@@ -63,6 +63,19 @@ pub(super) fn peak_rss_mib() -> u64 {
 pub(super) struct Request {
     pub(super) index: usize,
     pub(super) units: Vec<usize>,
+    #[cfg(debug_assertions)]
+    pub(super) refill: bool,
+}
+
+impl Request {
+    pub(super) fn new(index: usize, units: Vec<usize>) -> Self {
+        Self {
+            index,
+            units,
+            #[cfg(debug_assertions)]
+            refill: false,
+        }
+    }
 }
 
 pub(super) trait IndexedReply: DeserializeOwned + Serialize + Send + 'static {
@@ -124,23 +137,22 @@ fn serve<R: IndexedReply>(
         let fault = std::env::var("VLEAN_PLAN_TEST_WORKER_FAULT").ok();
         while let Some(request) = receive::<Request>(&mut socket)? {
             #[cfg(debug_assertions)]
-            if let Some((job, signal)) = fault.as_deref().and_then(|spec| {
+            if let Some((_, signal)) = fault.as_deref().and_then(|spec| {
                 spec.split(',')
                     .filter_map(|item| item.rsplit_once(':'))
-                    .find(|(job, _)| *job == format!("{_label}:{}", request.index))
+                    .find(|(job, _)| *job == format!("{_label}:{}", request.index)
+                        || *job == "refill:*" && _label == "batch" && request.refill)
             }) {
-                if job == format!("{_label}:{}", request.index) {
-                    let signal = match signal {
-                        "stop" => libc::SIGSTOP,
-                        "kill" => libc::SIGKILL,
-                        "malformed" => {
-                            send(socket.get_ref(), &serde_json::json!({"unexpected": true}))?;
-                            return Ok(());
-                        }
-                        _ => return Err(eyre!("unknown test worker signal")),
-                    };
-                    unsafe { libc::raise(signal) };
-                }
+                let signal = match signal {
+                    "stop" => libc::SIGSTOP,
+                    "kill" => libc::SIGKILL,
+                    "malformed" => {
+                        send(socket.get_ref(), &serde_json::json!({"unexpected": true}))?;
+                        return Ok(());
+                    }
+                    _ => return Err(eyre!("unknown test worker signal")),
+                };
+                unsafe { libc::raise(signal) };
             }
             let reply = run(request)?;
             #[cfg(target_env = "gnu")]
