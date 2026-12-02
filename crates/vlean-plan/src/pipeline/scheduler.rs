@@ -337,6 +337,17 @@ impl Machine {
             _ => 1,
         }
     }
+
+    fn preferred(&self, work: &Work) -> usize {
+        let wanted = self.want(work.key.0);
+        if work.key.0 == "kernel" && work.mib > self.mib / 2 {
+            // Memory already prevents overlapping large kernels. Give that
+            // proof more of the CPU budget, leaving the rest to recursion.
+            wanted.max((self.cores * 5).div_ceil(8)).min(self.threads)
+        } else {
+            wanted
+        }
+    }
 }
 
 fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
@@ -903,7 +914,7 @@ impl Queue<'_> {
                         "full scope does not fit machine budget"
                     );
                     let spec = self.pending.swap_remove(i);
-                    let threads = self.machine.want(spec.key.0);
+                    let threads = self.machine.preferred(&spec);
                     self.launch(spec, threads)?;
                 }
                 return Ok("retry");
@@ -968,7 +979,7 @@ impl Queue<'_> {
                 return Ok(reason);
             };
             let spec = self.pending.swap_remove(i);
-            let mut threads = self.machine.want(spec.key.0).min(free_threads);
+            let mut threads = self.machine.preferred(&spec).min(free_threads);
             if matches!(spec.key.0, "kernel" | "join" | "early-join" | "link") {
                 let mut candidates: Vec<_> = self
                     .pending
