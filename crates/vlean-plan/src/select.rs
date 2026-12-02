@@ -667,8 +667,11 @@ pub(crate) unsafe fn plan_selected_locked(
     let saved = if let Some(error) = saved
         .as_ref()
         .err()
-        .filter(|error| pipeline::storage_exhausted(error))
-    {
+        // Streaming readers may still own job descriptors or certificate
+        // temporaries. Only the supervisor can prune after it drains them.
+        .filter(|error| {
+            std::env::var_os("VLEAN_STREAM_PLAN").is_none() && pipeline::storage_exhausted(error)
+        }) {
         eprintln!("plan publication ran out of storage: {error:#}");
         let cleared = candidates.discard_unpublished(run, writer.as_ref());
         pipeline::save_with_batches(run, &plan, writer).wrap_err_with(|| match cleared {

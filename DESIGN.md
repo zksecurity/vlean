@@ -2527,8 +2527,9 @@ machine budget while it streams batches, then releases that share to proofs.
 On a finite `VLEAN_WORKER_SLICE`, all scopes share the slice's aggregate limit.
 Machine memory and available cores determine admission, not plan boundaries.
 `VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
-caps proof concurrency. `RAYON_NUM_THREADS` caps the total worker thread allotment,
+caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
+`VLEAN_CPU_SLOTS` can change the total allotment within 125% of the effective core count.
 When no other ready proof fits, a job can borrow idle threads. The launcher can
 suggest `--rows` but does not choose it for the caller.
 

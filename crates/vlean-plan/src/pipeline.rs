@@ -657,7 +657,21 @@ pub(crate) fn lock_run(run: &Path) -> Result<File> {
 }
 impl StoredPlan {
     pub(crate) fn check_job_files(&self, run: &Path) -> Result<()> {
-        self.jobs.check(run)
+        self.jobs.check(run)?;
+        ensure!(
+            self.jobs.batches.len() == self.batches.len(),
+            "batch descriptor count"
+        );
+        for (index, (id, info)) in self.jobs.batches.iter().zip(&self.batches).enumerate() {
+            let descriptor: BatchJob = id.read(run)?;
+            ensure!(
+                descriptor.index == index
+                    && descriptor.rows == info.rows
+                    && descriptor.estimate_mib == info.estimate_mib,
+                "batch descriptor cost differs at {index}"
+            );
+        }
+        Ok(())
     }
 }
 

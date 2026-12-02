@@ -156,7 +156,7 @@ impl Work {
             key,
             ids,
             depends,
-            mib,
+            mib: mib.min(full_mib),
             full_mib,
             batch_mib: None,
             singleton_rows: 0,
@@ -263,6 +263,7 @@ fn override_value<T: std::str::FromStr + Default + PartialEq>(name: &str) -> Res
 struct Machine {
     mib: u64,
     threads: usize,
+    cores: usize,
     jobs: usize,
     kernel_threads: usize,
     recursive_threads: usize,
@@ -272,9 +273,12 @@ struct Machine {
 impl Machine {
     fn new(scopes: &Scopes<'_>) -> Result<Self> {
         let cores = thread::available_parallelism().map_or(1, usize::from);
-        let threads = override_value::<usize>("RAYON_NUM_THREADS")?
+        let cores = override_value::<usize>("RAYON_NUM_THREADS")?
             .unwrap_or(cores)
             .min(cores);
+        let threads = override_value::<usize>("VLEAN_CPU_SLOTS")?
+            .unwrap_or(cores)
+            .min(cores.saturating_add(cores / 4));
         let meminfo = fs::read_to_string("/proc/meminfo")?;
         let available: u64 = meminfo
             .lines()
@@ -297,6 +301,7 @@ impl Machine {
         Ok(Self {
             mib,
             threads,
+            cores,
             jobs,
             planning_threads,
             kernel_threads: override_value::<usize>("VLEAN_KERNEL_THREADS")?
@@ -317,24 +322,52 @@ impl Machine {
             "plan" | "recover-plan" => self.planning_threads,
             "kernel" => self.kernel_threads,
             "link" | "early-join" | "join" => self.recursive_threads,
-            "final" => self.threads,
+            "final" => self.cores,
             _ => 1,
         }
+        .min(self.cores)
         .min(self.threads)
     }
 }
 
 fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
-    // On the CPU engine the trace stack grows in discrete steps. Keep the
-    // larger of the row and cell predictors, rounded up to 256 MiB.
-    (768 + rows.saturating_mul(25).div_ceil(1024))
+    // At small and medium stack sizes the measured working set clusters near
+    // 4 and 8 GiB. Guard those bands with both row and padded-cell limits.
+    if (6500..=9500).contains(&fit_mib) && rows <= 280_000 {
+        return 5120;
+    }
+    if (9501..=14_500).contains(&fit_mib) && rows <= 565_000 {
+        return 9216;
+    }
+    (1024 + rows.saturating_mul(24).div_ceil(1024))
         .max(
-            768 + fit_mib
+            1024 + fit_mib
                 .saturating_sub(1700)
-                .saturating_mul(75)
+                .saturating_mul(71)
                 .div_ceil(100),
         )
         .next_multiple_of(256)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kernel_mib;
+
+    #[test]
+    fn kernel_reservations_cover_measured_working_sets() {
+        // Packed rows, deterministic fit, observed scope peak in MiB.
+        for (rows, fit, peak) in [
+            (103_215, 4385, 2347),
+            (278_479, 8993, 4697),
+            (290_662, 11630, 7643),
+            (544_527, 13789, 8573),
+            (591_694, 19692, 14639),
+            (676_628, 18740, 14786),
+            (724_251, 23818, 15610),
+        ] {
+            assert!(kernel_mib(rows, fit) >= peak, "{rows} rows");
+        }
+    }
 }
 
 struct Queue<'a> {
@@ -898,7 +931,7 @@ impl Queue<'_> {
                         && w.depends.iter().all(|k| self.done.contains(k))
                 });
             let threads = if use_spare_threads {
-                free_threads
+                free_threads.min(self.machine.cores)
             } else {
                 self.machine.want(spec.key.0).min(free_threads)
             };
