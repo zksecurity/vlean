@@ -158,7 +158,7 @@ Components:
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
 | `vlean-cli` | The `vlean` binary, command dispatch and Lake challenge adapter. | Yes for consumer checks. |
 | `vlean-coverage` | Measures and replays admission units for the planner. | No. |
-| `vlean-refcheck` | Native certificate replay for the recorder and prover. | No. |
+| `vlean-refcheck` | Native certificate replay for recording and repair. | No. |
 | `vlean-trace` | Tracing kernel that emits certificates. | No. |
 
 ## 5. Statement and trust model
@@ -2535,8 +2535,14 @@ independent of the hint.
 
 The supervisor admits ready jobs from one dependency graph. A certificate repair
 precedes its K proof, a K proof precedes its Link, and a Join waits only for its
-children. Final verification waits for the root Join. A job commits its scope
-limit and thread allotment until exit. The planner starts with idle admission
+children. Final verification waits for the root Join. The scheduler charges each
+job's hard scope limit against the machine budget. If no ready job fits, a single K
+can start in an idle memory gap at a smaller certificate-read and trace limit. Its
+full proving limit must fit beside the current planner lease after one active
+proof exits. No new job or planner resize can take that space before the
+scheduler grants it. K waits at the trace boundary and reads the lifted hard
+limit before proving. A confirmed trace-scope kill or an unsuccessful resize
+requeues K at its ordinary hard cap. The planner starts with idle admission
 memory up to 25 GiB, the measured neighborhood of six recorders, and the plan's
 cap. When a ready proof needs that memory, the planner parks new recording and
 acknowledges once its remaining recording reservations plus 25% and the
@@ -2550,23 +2556,28 @@ Machine memory and available cores determine admission, not plan boundaries.
 caps proof concurrency. `RAYON_NUM_THREADS` can lower the effective core count,
 and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
 The default sizes one concurrency lane per 8 GiB of admission memory, from one to
-three. K and recursion each prefer the effective core count divided by that lane
-count, rounded up. With at least two lanes, the default adds one thread slot per
-four cores to cover phases that leave some assigned threads idle. With 16 cores
-and at least 24 GiB of admission memory this gives 20 slots and six-thread preferences.
-`VLEAN_CPU_SLOTS` can change the total allotment within 125% of the effective core count.
-When no other ready proof fits, a job can borrow idle threads. The launcher can
-suggest `--rows` but does not choose it for the caller.
+three. With at least two lanes and four cores it accounts for measured CPU demand
+by job kind. Before proving K charges up to 1.5 cores. It then charges 65% of its
+thread grant, compared with 82% for Link and 78% for Join. The planner charges for
+its active recorders and coordinator. Grants do not change after spawn, and
+phase changes can transiently exceed the soft CPU budget. The nominal thread cap
+bounds oversubscription. With 16 cores and at least 24 GiB this gives five-thread
+preferences and up to 26 nominal slots against a capacity of 16.8 estimated
+cores. `VLEAN_CPU_SLOTS` instead charges each nominal thread up to a total of 125%
+of the effective core count. When no other ready proof fits, a job can borrow
+idle threads. The launcher can suggest `--rows` but does not choose it for the caller.
 
 A confirmed scope OOM can retry once at the job's original cap within the
 machine budget. A retry reserves enough capacity to start after the proofs
-already running finish. Other jobs can use the remaining capacity. A retry
+already running finish. An aged large K uses the same backfill rule for
+both threads and memory. Other jobs can use the remaining capacity. A retry
 that cannot fit beside the planner waits without reserving the proof queue.
 A restarted planner reconstructs the accepted prefix from recording checkpoints
 and revalidates the streamed descriptors without cancelling proofs. A resource
 failure cannot exclude a declaration. Partial
 recovery acts on the lowest failing K batch only once all lower K batches have
-succeeded and the planner has finished. An operational failure or interruption
+succeeded and the planner has finished. Isolation or exclusion requires the
+same K failure to reproduce in a fresh worker. An operational failure or interruption
 stops and reaps outstanding workers before releasing the run lock.
 Worker scopes have launch-specific names so cancellation can stop a scope even
 when its launcher dies during registration. Failed scopes are collected.
@@ -2575,8 +2586,9 @@ The planning scope loads the export once and shares it with forked recorders usi
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the
 worker count. The streamed planner uses up to three recorders per eight cores,
 subject to its current memory allowance. It keeps a floor for the coordinator
-and one ordinary recorder when lending scope memory. The planner reserves for the recorder and trace builder from the
-expected live rows. `VLEAN_PLAN_WORKERS` caps the count. The planner uses free
+and typical ordinary recorders when lending scope memory. The planner reserves
+for shape measurement from expected live rows. Judgment cuts that inspect
+materialized traces retain a separate, higher budget. `VLEAN_PLAN_WORKERS` caps the count. The planner uses free
 storage to set its lookahead above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
 The fixed recorder stack and ordered acceptance keep the plan independent of
@@ -2639,7 +2651,8 @@ for the measured phases, as well as splits, filtered batches and cache hits.
 `plan_progress` counts committed export units and estimates singleton rows.
 Scoped jobs report phase wall times, CPU time, faults and memory peaks.
 `prove_progress` reports planned and proved batches, completed Links and Joins,
-running jobs, committed memory, elapsed time and the estimated singleton row rate.
+running jobs, committed memory and CPU, sampled worker memory and busy cores,
+elapsed time and the estimated singleton row rate.
 
 #### Command line
 
@@ -2806,7 +2819,7 @@ Both commands report before/after roots, covered, skipped and excluded units, an
 with their members, rule rows and estimated MiB. In JSON use `{before,after,covered,skipped,excluded,batches}`,
 where a block’s unit name is its first inductive type’s name in export order. Covered and skipped are arrays of unit names, excluded entries are `{unit,members,reason}` and batches are
 `{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with elapsed seconds,
-summed job seconds and core-seconds by kind, unassigned thread-seconds by admission constraint,
+summed job seconds and core-seconds by kind, unassigned CPU-capacity seconds by admission constraint,
 selected units, physical batches, measured packed rule rows and an estimated
 singleton row count and rate. A split unit contributes its expression-based estimate once. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
 zero-batch refusal `prove` prints this report and exits 1.
@@ -3070,19 +3083,22 @@ estimated expression rows, the variable memory model uses 1,000,000 + 160R + 256
 padded cells with X estimated at half the rule count. The total estimate includes
 a fixed 1,700 MiB reserve and ceil(112 × cells / 2²⁰) MiB for the variable part.
 
-The worker checks the recorded rule count and constructs the padded K traces to
-check the actual memory reserve. The 10,240 MiB default admits up to 79,953,920
+The planner checks the recorded rule count and measures the exact padded K shape
+without constructing the trace matrices for ordinary batches. K checks the shape
+again from its materialized traces. The 10,240 MiB default admits up to 79,953,920
 actual padded cells. Accepted batches retain their boundaries even when they
 leave spare capacity. Runtime K admission takes the larger of the packed-row and
 padded-cell working-set predictors outside its measured working-set bands.
-The K reservation has a minimum for the worker's startup overhead and a floor
-from the size of the LogUp GKR input. Each present AIR contributes its number
+The K reservation has a minimum for the worker's startup overhead, a separate
+band at 2²⁵ LogUp GKR leaves and a floor for shapes with at least 2²⁶ leaves.
+Each present AIR contributes its number
 of interactions times its height lifted to the backend's minimum. The backend
 pads the sum to a power of two with room for an additional leaf. The planner
 records this shape for both ordinary and cut batches. When the shape is absent,
 rows and padded cells conservatively estimate the larger memory band.
-K, Link and Join add 8% to the working-set estimate and round up to the next
-256 MiB, subject to the job's full scope cap.
+K and Join estimates generally include an 8% margin rounded up to 256 MiB.
+The measured medium K and ordinary Link bands use caps based on their observed
+spread. All execution limits are subject to the job's full scope cap.
 These execution reservations do not change which batches fit the plan. The reserve is empirical. Unit 3949 proves inside
 10,240 MiB when run directly with 88,126,700 padded cells (section 13, question 19).
 
