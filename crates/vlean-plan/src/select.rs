@@ -685,9 +685,11 @@ pub(crate) unsafe fn plan_selected_locked(
     if let Err(error) = candidates.prune_recordings() {
         eprintln!("cannot prune obsolete recording checkpoints: {error:#}");
     }
-    match pipeline::prune_certificates(&stored, run) {
-        Ok(certificates) => timings.certificates = Some(certificates),
-        Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
+    if std::env::var_os("VLEAN_STREAM_PLAN").is_none() {
+        match pipeline::prune_certificates(&stored, run) {
+            Ok(certificates) => timings.certificates = Some(certificates),
+            Err(error) => eprintln!("cannot prune unreferenced certificates: {error:#}"),
+        }
     }
     timings.output_write = start.elapsed();
     Ok((plan, timings))

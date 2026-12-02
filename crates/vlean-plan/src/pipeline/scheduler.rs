@@ -1,4 +1,5 @@
 //! One owner for dependency state, worker lifetimes and machine reservations.
+use super::jobs::JoinReady;
 use super::{
     certificates, check_worker_status, load, prune_certificates, Id, KernelFailure, Scopes,
     StoredPlan, WorkerStartup, SCOPE_OOM_EXIT,
@@ -21,6 +22,7 @@ use std::{
 };
 
 type Key = (&'static str, usize);
+type Statement = (u8, crate::Words, crate::Words);
 const RECURSION_CAP: u64 = 10_240;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -47,8 +49,15 @@ struct JobReport {
     child_usage: Usage,
 }
 
+#[derive(Deserialize)]
+struct ScopeUsage {
+    seconds: f64,
+    core_seconds: f64,
+}
+
 enum Event {
     Batch(BatchReady),
+    Join(JoinReady),
     Wake,
 }
 
@@ -78,6 +87,38 @@ fn relay(
                         }
                     }
                     Some("job") => report = Some(serde_json::from_value(json)?),
+                    Some("scope_usage") => {
+                        let scope: ScopeUsage = serde_json::from_value(json)?;
+                        if let Some(report) = &mut report {
+                            report.usage.user_seconds = scope.core_seconds;
+                            report.usage.system_seconds = 0.0;
+                            report.child_usage = Usage {
+                                user_seconds: 0.0,
+                                system_seconds: 0.0,
+                            };
+                            report.seconds = scope.seconds;
+                        } else {
+                            report = Some(JobReport {
+                                seconds: scope.seconds,
+                                usage: Usage {
+                                    user_seconds: scope.core_seconds,
+                                    system_seconds: 0.0,
+                                },
+                                child_usage: Usage {
+                                    user_seconds: 0.0,
+                                    system_seconds: 0.0,
+                                },
+                            });
+                        }
+                    }
+                    Some("plan_join") => {
+                        if send
+                            .send(Event::Join(serde_json::from_value(json)?))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -105,6 +146,7 @@ struct Work {
     singleton_rows: u64,
     retry: bool,
     repair: Option<Id>,
+    preview: Option<Statement>,
 }
 
 impl Work {
@@ -119,6 +161,7 @@ impl Work {
             singleton_rows: 0,
             retry: false,
             repair: None,
+            preview: None,
         }
     }
 }
@@ -272,7 +315,8 @@ impl Machine {
         match kind {
             "plan" | "recover-plan" => self.planning_threads,
             "kernel" => self.kernel_threads,
-            "link" | "join" => self.recursive_threads,
+            "link" | "early-join" | "join" => self.recursive_threads,
+            "final" => self.threads,
             _ => 1,
         }
         .min(self.threads)
@@ -300,6 +344,7 @@ struct Queue<'a> {
     pending: Vec<Work>,
     done: BTreeSet<Key>,
     batches: Vec<BatchReady>,
+    previews: Vec<Statement>,
     failed: BTreeMap<usize, eyre::Report>,
     planner: Option<Key>,
     partial: bool,
@@ -329,6 +374,14 @@ impl Queue<'_> {
         );
         let key = ("kernel", b.index);
         let id = Id(b.job.clone());
+        let descriptor: super::BatchJob = id.read(self.scopes.run)?;
+        ensure!(
+            descriptor.index == b.index
+                && descriptor.rows == b.rows
+                && descriptor.estimate_mib == b.estimate_mib,
+            "invalid batch cost for job {}",
+            b.index
+        );
         let mut dependencies = repair.into_iter().collect::<Vec<_>>();
         if missing {
             let repair = ("certificate", b.index);
@@ -437,8 +490,28 @@ impl Queue<'_> {
             Some(b) => ("link", b),
             None => ("join", i),
         };
+        let statements: BTreeSet<_> = plan
+            .nodes
+            .iter()
+            .filter(|n| n.layer != 0)
+            .map(|n| (n.layer, n.before, n.after))
+            .collect();
+        ensure!(
+            self.previews.iter().all(|s| statements.contains(s)),
+            "early join differs from canonical plan"
+        );
+        let previews: BTreeMap<_, _> = self
+            .previews
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, s)| (s, i))
+            .collect();
         for (i, node) in plan.nodes.iter().enumerate().filter(|(_, n)| n.layer != 0) {
-            let mib = if plan.jobs.joins[&i]
+            let preview = previews.get(&(node.layer, node.before, node.after));
+            let mib = if preview.is_some() {
+                1024
+            } else if plan.jobs.joins[&i]
                 .read::<super::JoinJob>(self.scopes.run)?
                 .prune
                 .is_some()
@@ -447,13 +520,17 @@ impl Queue<'_> {
             } else {
                 4608
             };
-            self.pending.push(Work::new(
+            let mut depends: Vec<_> = node.children.iter().map(|&i| node_key(i)).collect();
+            depends.extend(preview.map(|&i| ("early-join", i)));
+            let mut work = Work::new(
                 ("join", i),
                 mib,
                 RECURSION_CAP.min(self.machine.mib),
                 vec![plan.jobs.joins[&i].clone()],
-                node.children.iter().map(|&i| node_key(i)).collect(),
-            ));
+                depends,
+            );
+            work.preview = preview.map(|_| (node.layer, node.before, node.after));
+            self.pending.push(work);
         }
         let root = plan.nodes.len() - 1;
         self.pending.push(Work::new(
@@ -507,9 +584,45 @@ impl Queue<'_> {
     }
 
     fn receive(&mut self, event: Event) -> Result<()> {
-        if let Event::Batch(b) = event {
-            let missing = !b.certificate_ready;
-            self.batch(b, None, missing)?;
+        match event {
+            Event::Batch(b) => {
+                let missing = !b.certificate_ready;
+                self.batch(b, None, missing)?;
+            }
+            Event::Join(ready) => {
+                let join: super::JoinJob = ready.job.read(self.scopes.run)?;
+                ensure!(
+                    ready.index == self.previews.len() && ready.index == join.index,
+                    "out-of-order early join"
+                );
+                let mut depends = Vec::new();
+                for child in join.children {
+                    if child.layer == 0 {
+                        ensure!(child.index < self.batches.len(), "early join link missing");
+                        depends.push(("link", child.index));
+                    } else {
+                        ensure!(
+                            self.previews.get(child.index).is_some_and(|s| Some(*s)
+                                == child.preview_before.map(|before| (
+                                    child.layer,
+                                    before,
+                                    child.after
+                                ))),
+                            "early join child differs"
+                        );
+                        depends.push(("early-join", child.index));
+                    }
+                }
+                self.previews.push((join.layer, join.before, join.after));
+                self.pending.push(Work::new(
+                    ("early-join", ready.index),
+                    if join.prune.is_some() { 6144 } else { 4608 },
+                    RECURSION_CAP.min(self.machine.mib),
+                    vec![ready.job],
+                    depends,
+                ));
+            }
+            Event::Wake => {}
         }
         Ok(())
     }
@@ -518,7 +631,10 @@ impl Queue<'_> {
         let mut job = self.active.swap_remove(i);
         let (kind, idx) = job.spec.key;
         let (diagnostic, report) = job.reports()?;
-        let summary = timings.jobs.entry(kind).or_default();
+        let summary = timings
+            .jobs
+            .entry(if kind == "early-join" { "join" } else { kind })
+            .or_default();
         summary.count += 1;
         summary.busy_seconds += report
             .as_ref()
@@ -546,6 +662,7 @@ impl Queue<'_> {
                 self.done.clear();
                 self.failed.clear();
                 self.batches.clear();
+                self.previews.clear();
                 self.proved_rows = 0;
                 for other in &mut self.active {
                     other.stop();
@@ -558,6 +675,34 @@ impl Queue<'_> {
         }
         let result = check_worker_status(kind, idx, status, &diagnostic);
         if let Err(error) = result {
+            if kind == "certificates" {
+                eprintln!("retrying certificates in per-batch scopes after {error:#}");
+                let binding = certificates::binding(self.scopes.run)?;
+                for id in &job.spec.ids {
+                    let batch: super::BatchJob = id.read(self.scopes.run)?;
+                    let path = batch.certificate_path(self.scopes.run);
+                    if certificates::matches_check(&path, self.budget.rows, binding) {
+                        continue;
+                    }
+                    let key = ("certificate", batch.index);
+                    self.pending.push(Work::new(
+                        key,
+                        job.spec.full_mib,
+                        job.spec.full_mib,
+                        vec![id.clone()],
+                        vec![],
+                    ));
+                    if let Some(kernel) = self
+                        .pending
+                        .iter_mut()
+                        .find(|work| work.key == ("kernel", batch.index))
+                    {
+                        kernel.depends.push(key);
+                    }
+                }
+                self.done.insert(job.spec.key);
+                return Ok(false);
+            }
             if kind == "kernel"
                 && !error.is::<KernelFailure>()
                 && status.code() != Some(i32::from(SCOPE_OOM_EXIT))
@@ -616,18 +761,38 @@ impl Queue<'_> {
             let allowed = |w: &Work| {
                 (w.key.0, w.key.1) == self.planner.unwrap_or(("", 0))
                     || failure == usize::MAX
+                    || w.key.0 == "certificates"
                     || matches!(w.key.0, "kernel" | "certificate" | "link") && w.key.1 < failure
             };
             let ready = |w: &Work| allowed(w) && w.depends.iter().all(|k| self.done.contains(k));
+            if let Some(i) = self
+                .pending
+                .iter()
+                .position(|w| w.preview.is_some() && ready(w))
+            {
+                let job = self.pending.swap_remove(i);
+                let (layer, before, after) = job.preview.unwrap();
+                super::adopt_preview(self.scopes.run, job.key.1, layer, before, after)?;
+                self.done.insert(job.key);
+                continue;
+            }
             let priority = |w: &Work| {
                 let kind = match w.key.0 {
                     "plan" | "recover-plan" | "final" => 0,
                     "kernel" => 1,
                     "certificate" | "certificates" => 2,
-                    "join" => 3,
+                    "early-join" | "join" => 3,
                     _ => 4,
                 };
-                (kind, w.key.1)
+                (
+                    kind,
+                    if w.key.0 == "kernel" {
+                        u64::MAX - w.mib
+                    } else {
+                        0
+                    },
+                    w.key.1,
+                )
             };
             let retry = self
                 .pending
@@ -651,12 +816,36 @@ impl Queue<'_> {
             let mut reason = "dependencies";
             let free_threads = self.machine.threads - used.1;
             let free_mib = self.machine.mib - used.0;
+            // If one small K completion would admit a large queued K, keep
+            // that slot available. Otherwise a succession of small jobs can
+            // leave the largest branch until the very end of a run.
+            let runway = self
+                .pending
+                .iter()
+                .filter(|w| w.key.0 == "kernel" && ready(w))
+                .max_by_key(|w| w.mib)
+                .filter(|w| w.mib > self.machine.mib / 2 && w.mib > free_mib)
+                .and_then(|w| {
+                    self.active
+                        .iter()
+                        .filter(|active| {
+                            active.spec.key.0 == "kernel" && active.spec.mib <= self.machine.mib / 2
+                        })
+                        .map(|active| free_mib + active.spec.mib)
+                        .filter(|available| *available >= w.mib)
+                        .min()
+                        .map(|available| available - w.mib)
+                });
             let eligible = self
                 .pending
                 .iter()
                 .enumerate()
                 .filter(|(_, w)| ready(w))
                 .filter(|(_, w)| {
+                    if runway.is_some_and(|offset| offset < w.mib) {
+                        reason = "kernel_runway";
+                        return false;
+                    }
                     if w.mib > free_mib {
                         reason = "memory";
                         return false;
@@ -678,7 +867,18 @@ impl Queue<'_> {
                 return Ok(reason);
             };
             let spec = self.pending.swap_remove(i);
-            let threads = self.machine.want(spec.key.0).min(free_threads);
+            let use_spare_threads = self.planner.is_none()
+                && matches!(spec.key.0, "kernel" | "join" | "early-join" | "link")
+                && !self.pending.iter().any(|w| {
+                    w.preview.is_none()
+                        && w.mib <= free_mib - spec.mib
+                        && w.depends.iter().all(|k| self.done.contains(k))
+                });
+            let threads = if use_spare_threads {
+                free_threads
+            } else {
+                self.machine.want(spec.key.0).min(free_threads)
+            };
             self.launch(spec, threads)?;
         }
     }
@@ -715,6 +915,7 @@ impl Work {
             singleton_rows: self.singleton_rows,
             retry: self.retry,
             repair: self.repair.clone(),
+            preview: self.preview,
         }
     }
 }
@@ -740,6 +941,7 @@ impl Scopes<'_> {
             pending: vec![],
             done: BTreeSet::new(),
             batches: vec![],
+            previews: vec![],
             failed: BTreeMap::new(),
             planner: prepare.map(|kind| (kind, 0)),
             partial,
@@ -761,7 +963,7 @@ impl Scopes<'_> {
                 vec![],
             ));
             let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
-            if suggest > 0 {
+            if suggest >= 10_000 {
                 eprintln!(
                     "Suggested --rows for this machine: {}",
                     suggest / 10_000 * 10_000
@@ -816,10 +1018,14 @@ impl Scopes<'_> {
             timings.peak_proof_jobs = timings.peak_proof_jobs.max(jobs);
             q.progress(false);
             if q.active.is_empty() {
-                if let Some((_, error)) = q.failed.pop_first() {
+                if let Some((index, error)) = q.failed.pop_first() {
                     ensure!(
                         q.planner.is_none(),
                         "planner not complete for partial recovery"
+                    );
+                    ensure!(
+                        (0..index).all(|i| q.done.contains(&("kernel", i))),
+                        "lower-index kernel jobs have not finished before recovering batch {index}"
                     );
                     break Err(error);
                 }
@@ -839,6 +1045,14 @@ impl Scopes<'_> {
                 (q.machine.threads - threads) as f64 * waiting.elapsed().as_secs_f64();
         };
         q.progress(true);
+        if let Some(plan) = &planned {
+            if let Err(error) = plan.jobs.prune(self.run) {
+                eprintln!("cannot prune obsolete job files: {error:#}");
+            }
+            if let Err(error) = prune_certificates(plan, self.run) {
+                eprintln!("cannot prune unreferenced certificates: {error:#}");
+            }
+        }
         if let Some(started) = q.proving {
             timings.proving_seconds += started.elapsed().as_secs_f64();
             timings.proving_busy_cores = ["kernel", "link", "join", "final"]

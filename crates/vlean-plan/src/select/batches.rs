@@ -842,6 +842,7 @@ struct StrictOutput<'a> {
     assembly: Assembly,
     refinement: pieces::Refinement,
     writer: Option<(&'a Path, pipeline::BatchWriter)>,
+    frontier: Option<pipeline::JoinFrontier>,
 }
 
 impl StrictOutput<'_> {
@@ -854,6 +855,7 @@ impl StrictOutput<'_> {
     ) -> Result<()> {
         let logical = self.assembly.plan.manifest.batches.len();
         let physical = self.assembly.plan.batches.len();
+        let nodes = self.assembly.plan.nodes.len();
         let batch = self.assembly.next(selected)?;
         self.refinement
             .push(&mut self.assembly.plan, logical, batch, cut)?;
@@ -885,6 +887,9 @@ impl StrictOutput<'_> {
                 if let Some(piece) = plan.pieces.get_mut(&i) {
                     piece.certificate.take();
                 }
+            }
+            if let Some(frontier) = &mut self.frontier {
+                frontier.push(run, plan, nodes)?;
             }
         }
         Ok(())
@@ -1404,6 +1409,8 @@ pub(super) fn plan(
             assembly,
             refinement,
             writer,
+            frontier: std::env::var_os("VLEAN_STREAM_PLAN")
+                .map(|_| pipeline::JoinFrontier::default()),
         })
     } else {
         None

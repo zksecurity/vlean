@@ -31,7 +31,7 @@ mod scheduler;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
-pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter};
+pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
 pub use stored::{read_plan, StoredPlan};
 
@@ -436,12 +436,54 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     )
 }
 
+fn preview_path(run: &Path, layer: u8, before: crate::Words, after: crate::Words) -> PathBuf {
+    let hex = |words| vlean_verify::wire::Hex::from(h::from_u32s(words));
+    run.join("joins")
+        .join(format!("{layer}-{}-{}.proof", hex(before), hex(after)))
+}
+
+fn adopt_preview(
+    run: &Path,
+    index: usize,
+    layer: u8,
+    before: crate::Words,
+    after: crate::Words,
+) -> Result<()> {
+    // The queue reaches this only after the preview worker checked this exact
+    // statement, including when it reused a proof from a previous run.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let dest = run.join("joins").join(format!("{index}.proof"));
+    let source = preview_path(run, layer, before, after);
+    if dest.exists() {
+        use std::os::unix::fs::MetadataExt;
+        let left = fs::metadata(&source)?;
+        let right = fs::symlink_metadata(&dest)?;
+        if (left.dev(), left.ino()) == (right.dev(), right.ino()) {
+            return Ok(());
+        }
+    }
+    let temp = dest.with_extension(format!(
+        "link-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::hard_link(&source, &temp)
+        .wrap_err_with(|| format!("retain validated preview {source:?}"))?;
+    let result = fs::rename(&temp, &dest);
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result?;
+    Ok(())
+}
+
 fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
     let join_path = run.join("joins").join(format!("{}.proof", n.index));
-    let dest = if stage == "final" {
-        run.join("final.proof")
-    } else {
-        join_path.clone()
+    let preview_path_for_job = preview_path(run, n.layer, n.before, n.after);
+    let dest = match stage {
+        "final" => run.join("final.proof"),
+        "early-join" => preview_path_for_job.clone(),
+        _ => join_path.clone(),
     };
     let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
     let key = if n.layer == 1 { &first } else { &recursive };
@@ -454,6 +496,13 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
         if stage == "final" {
             return timings.measure("input_read", || proof(&vk, &join_path));
         }
+        if stage == "join" && preview_path_for_job.exists() {
+            if let Ok(p) = timings.measure("input_read", || proof(&vk, &preview_path_for_job)) {
+                if timings.measure("self_verify", || check(&p)).is_ok() {
+                    return Ok(p);
+                }
+            }
+        }
         let children = timings.measure("input_read", || {
             n.children
                 .iter()
@@ -464,10 +513,13 @@ fn join(run: &Path, n: &JoinJob, stage: &str, timings: &Job) -> Result<bool> {
                         1 => recursive.child_vk(1)?,
                         _ => recursive.child_vk(2)?,
                     };
-                    proof(
-                        vk,
-                        &run.join(directory).join(format!("{}.proof", child.index)),
-                    )
+                    let path = match (child.layer, child.preview_before) {
+                        (0, _) | (_, None) => {
+                            run.join(directory).join(format!("{}.proof", child.index))
+                        }
+                        (layer, Some(before)) => preview_path(run, layer, before, child.after),
+                    };
+                    proof(vk, &path)
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
@@ -575,7 +627,7 @@ fn worker(
                 link(run, &job, timings)
             }
         }
-        "join" | "final" => {
+        "early-join" | "join" | "final" => {
             let job: JoinJob =
                 timings.measure("descriptor_read", || Id(ids[0].clone()).read(run))?;
             ensure!(job.index == i, "join job index");
@@ -651,8 +703,10 @@ pub(crate) fn save_with_batches(
         Ok(serde_json::to_writer(w, &plan.manifest)?)
     })?;
     File::open(run)?.sync_all()?;
-    if let Err(error) = stored.jobs.prune(run) {
-        eprintln!("cannot prune obsolete job files: {error:#}");
+    if std::env::var_os("VLEAN_STREAM_PLAN").is_none() {
+        if let Err(error) = stored.jobs.prune(run) {
+            eprintln!("cannot prune obsolete job files: {error:#}");
+        }
     }
     Ok(stored)
 }
@@ -724,7 +778,7 @@ fn request_huge_pages(
     caller_tunables.is_none()
         && match kind {
             "kernel" => matches!(batch_mib, Some(1..=HUGE_PAGE_KERNEL_LIMIT_MIB)),
-            "link" | "join" | "final" => true,
+            "link" | "early-join" | "join" | "final" => true,
             _ => false,
         }
 }
@@ -787,6 +841,7 @@ pub fn supervise_worker() -> Result<Option<u8>> {
         return Ok(None);
     }
     let cgroup = scope_directory()?;
+    let start = Instant::now();
     let oom_kills = || -> Result<u64> {
         fs::read_to_string(cgroup.join("memory.events.local"))?
             .lines()
@@ -805,6 +860,23 @@ pub fn supervise_worker() -> Result<Option<u8>> {
     // SAFETY: the hook invokes only async-signal-safe syscalls before exec.
     unsafe { command.pre_exec(move || die_with_parent(parent as libc::pid_t)) };
     let status = command.status()?;
+    if let Some(core_seconds) = fs::read_to_string(cgroup.join("cpu.stat"))
+        .ok()
+        .and_then(|stats| {
+            stats
+                .lines()
+                .find_map(|line| line.strip_prefix("usage_usec "))?
+                .parse::<u64>()
+                .ok()
+        })
+    {
+        println!(
+            "{}",
+            serde_json::json!({"event": "scope_usage",
+                "seconds": start.elapsed().as_secs_f64(), "core_seconds": core_seconds as f64 / 1e6,
+            })
+        );
+    }
     if !status.success() && oom_kills()? > before {
         eprintln!("worker scope {} recorded an OOM kill", cgroup.display());
         return Ok(Some(SCOPE_OOM_EXIT));
