@@ -378,6 +378,26 @@ unit and release the run lock. One-job and streamed schedules strictly verify
 the same publication and claim statements, with byte-identical plan and
 manifest files and different proof bytes.
 
+#### Default scheduler with elastic planning
+
+The `196df9e5` release binary uses the regression flags (`--rows 750000
+--memory-mib 24576`) with no scheduler overrides. The benchmark supplies the
+machine's 16 Rayon cores, so the defaults are 20 slots and six-thread K and
+recursion preferences. All six fresh publications pass strict verification,
+with identical plan and manifest bytes per workload. No refill or scope kill
+occurs in these runs.
+
+| Workload | End to end, seconds, median [min, max] | Busy proof cores, median | First K start, seconds, median | Batches |
+|---|---:|---:|---:|---:|
+| Prefix | 349.39 [343.81, 362.58] | 11.62 | 10.55 | 13 |
+| Heavy | 166.83 [159.79, 171.28] | 10.51 | 12.99 | 5 |
+
+The heavy workload meets 173 s. The prefix misses 324 s even though the first
+K starts at about the same time as in the earlier benchmark. In the prefix
+runs, the median provable window is 333.63 s and the final link finishes about
+33 s before publication. Readiness, scope admission and that dependency tail
+remain material. This is not a full-Init timing.
+
 ### 4. Prover internals
 
 To investigate in this order, once step 0 gives the split.
