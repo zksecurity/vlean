@@ -777,7 +777,9 @@ It makes the exports available immediately but does not publish the descriptor.
 If the next ordinary batch fits alongside it according to their recorded costs,
 the planner records their union once. It publishes the merged batch only after
 checking its boundaries, actual row count and padded cells. Otherwise the two
-recordings keep their boundaries. Cuts and isolated units are not merged.
+recordings keep their boundaries. A refill does not combine two compact batches
+into a large-stack K workload. The classification uses recorded rows and cells,
+not machine headroom. Cuts and isolated units are not merged.
 
 **Split batches.** A plan can split one logical declaration batch B → A into several physical K
 batches: each producer, then the admitting piece, is planned as consecutive ordinary Links

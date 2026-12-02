@@ -1046,12 +1046,24 @@ struct Recorded {
 }
 
 impl Recorded {
+    fn large_stack(rows: u64, padded: u64) -> bool {
+        rows >= 550_000 && Budget::padded_mib(padded) >= 18_000
+    }
+
     fn can_refill(&self, next: &Self, budget: Budget) -> bool {
         let rows = self.rows.saturating_add(next.rows);
+        let padded = self.padded.saturating_add(next.padded);
         rows <= budget.rows
-            && budget
-                .check_padded(self.padded.saturating_add(next.padded))
-                .is_ok()
+            && budget.check_padded(padded).is_ok()
+            && self.keeps_stack_class(next, rows, padded)
+    }
+
+    fn keeps_stack_class(&self, next: &Self, rows: u64, padded: u64) -> bool {
+        // Avoid turning two compact workers into a single large-stack worker.
+        // These bands depend on the recorded input, never on the machine.
+        !Self::large_stack(rows, padded)
+            || Self::large_stack(self.rows, self.padded)
+            || Self::large_stack(next.rows, next.padded)
     }
 }
 
@@ -1355,7 +1367,9 @@ impl<'a> Consumer<'a> {
                             !imports.iter().any(|core| held_exports.contains(core)),
                             "refill imports one of its own exports"
                         );
-                        if self.missing_import(&imports)?.is_none() {
+                        if held.keeps_stack_class(&next, rows, padded)
+                            && self.missing_import(&imports)?.is_none()
+                        {
                             discard(&held.indices);
                             discard(&next.indices);
                             self.commit(&next.indices);
