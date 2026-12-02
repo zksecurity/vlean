@@ -661,6 +661,12 @@ fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
 }
 
 fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
+    if gkr_leaves == 1 << 24
+        && (280_001..=350_000).contains(&rows)
+        && (6500..=9500).contains(&fit_mib)
+    {
+        return 5376;
+    }
     // At 2^25 GKR leaves the observed peaks up to 14,000 and 16,500
     // planned MiB are respectively 8,712 and 9,032 MiB. Keep over 5%
     // headroom in each matched band without pricing either as a large K.
@@ -671,10 +677,16 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
             _ => {}
         }
     }
-    // At 2^26 leaves the highest measured peak in this band is under
-    // 15,113 MiB, which fits with 8% headroom in a 16 GiB scope.
-    if gkr_leaves == 1 << 26 && (16_500..=22_000).contains(&fit_mib) {
-        return 16_384;
+    // At 2^26 leaves the wide Init kernels can approach a million rows
+    // without entering the next GKR band. Their measured peaks are
+    // 15,074, 15,562 and 15,901 MiB in these three padded-cell ranges.
+    if gkr_leaves == 1 << 26 {
+        match fit_mib {
+            16_500..=20_000 => return 16_384,
+            20_001..=22_000 => return 16_896,
+            22_001..=24_000 => return 17_408,
+            _ => {}
+        }
     }
     const BANDS: [(u64, u64, u64, u64); 3] = [
         // Minimum and maximum fit MiB, maximum packed rows, working-set MiB.
@@ -844,6 +856,14 @@ mod tests {
             let measured = kernel_mib(rows, fit, 1 << 26);
             assert_eq!(measured, 16_384);
             assert!(measured * 100 >= peak * 108);
+        }
+        for (rows, fit, peak, cap, leaves) in [
+            (296_907, 9106, 4780, 5376, 24),
+            (997_708, 20_127, 15_562, 16_896, 26),
+            (976_448, 22_616, 15_901, 17_408, 26),
+        ] {
+            assert_eq!(kernel_mib(rows, fit, 1 << leaves), cap);
+            assert!(cap * 100 >= peak * 108);
         }
     }
 
