@@ -561,6 +561,82 @@ fn rejected_recording_excludes_its_dependents() -> Result<()> {
 fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
     support::in_scratch(check_kernel_failure)
 }
+
+#[test]
+fn queue_prefers_operational_failure_and_orders_witness_failures() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    support::in_scratch(|dir| {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let bin = env!("CARGO_BIN_EXE_vlean");
+        let wrapper = dir.join("systemd-run");
+        fs::write(&wrapper, r#"#!/bin/sh
+for arg do stage=$last; last=$arg; done
+case "$stage:$last" in
+    kernel:0)
+        i=0
+        until [ -e "$HIGH_FINISHED" ] || [ "$i" -ge 120 ]; do
+            i=$((i + 1))
+            sleep .05
+        done
+        sleep .5
+        echo "lower job failed" >&2
+        exit "$LOWER_STATUS"
+        ;;
+    kernel:*)
+        touch "$HIGH_FINISHED"
+        echo "higher job failed" >&2
+        exit 71
+        ;;
+esac
+exec "$SYSTEMD_RUN" "$@"
+"#)?;
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+        let search = std::env::var_os("PATH").unwrap();
+        let real = std::env::split_paths(&search)
+            .map(|path| path.join("systemd-run"))
+            .find(|path| path.is_file()).unwrap();
+        let path = std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&search)))?;
+        let invoke = |action: &str, work: &str, lower: &str| {
+            let mut cmd = Command::new("timeout");
+            cmd.current_dir(&dir)
+                .args(["--kill-after=5s", "180", bin, action])
+                .arg(&export)
+                .args(["--rows", "65", "--memory-mib", "4096", "--work-dir", work])
+                .env("SYSTEMD_RUN", &real)
+                .env("PATH", &path)
+                .env("HIGH_FINISHED", dir.join(format!("{work}.high")))
+                .env("LOWER_STATUS", lower)
+                .env("VLEAN_MACHINE_MEMORY_MIB", "8192")
+                .env("VLEAN_JOBS", "2")
+                .env("VLEAN_CPU_SLOTS", "4")
+                .env("VLEAN_KERNEL_THREADS", "2")
+                .env("RAYON_NUM_THREADS", "4");
+            if action == "prove" {
+                cmd.args(["--partial", "-o", "result.vlean"]);
+            }
+            cmd.output()
+        };
+        for (lower, work) in [("75", "operational.work"), ("71", "witness.work")] {
+            let planned = invoke("plan", work, lower)?;
+            ensure!(planned.status.success(), "{}", String::from_utf8_lossy(&planned.stderr));
+            let result = invoke("prove", work, lower)?;
+            let stderr = String::from_utf8(result.stderr)?;
+            assert_eq!(result.status.code(), Some(1), "{stderr}");
+            let failures: Vec<Value> = stderr.lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(|event| event["event"] == "job_finish" && event["stage"] == "kernel")
+                .collect();
+            assert!(failures.len() >= 2 && failures[0]["index"].as_u64().unwrap() > 0, "{stderr}");
+            assert_eq!(failures.last().unwrap()["index"], 0, "{stderr}");
+            let expected = if lower == "75" { "kernel worker 0 failed" } else { "K rejected the witness for batch 0" };
+            assert!(stderr.contains(expected) && stderr.contains("lower job failed"), "{stderr}");
+            assert!(!dir.join(work).join("recovery.json").exists(), "{stderr}");
+            assert!(!dir.join("result.vlean").exists());
+        }
+        Ok(())
+    })
+}
+
 fn check_kernel_failure(dir: PathBuf) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
