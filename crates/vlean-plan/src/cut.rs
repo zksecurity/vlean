@@ -111,10 +111,11 @@ impl KernelCosts {
         Self { circuit, vk }
     }
     pub(crate) fn shape_owned(&self, certificate: Certificate) -> Result<KernelShape> {
-        // Keep ordinary layout measurement separate from cut diagnostics
-        // that inspect trace contents.
-        let traces = self.circuit.traces_owned(certificate, &self.vk)?;
-        Ok(kernel_shape(&self.vk, &traces))
+        let (padded_cells, gkr_leaves) = self.circuit.measure_shape_owned(certificate, &self.vk)?;
+        Ok(KernelShape {
+            padded_cells,
+            gkr_leaves,
+        })
     }
 
     pub fn measure(&self, c: &Certificate) -> Result<Cost> {
