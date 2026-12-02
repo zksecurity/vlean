@@ -1534,7 +1534,7 @@ impl Queue<'_> {
         let unit = job
             .child
             .unit
-            .as_ref()
+            .clone()
             .ok_or_else(|| eyre!("missing kernel scope name"))?;
         let directory = job
             .cgroup
@@ -1548,7 +1548,7 @@ impl Queue<'_> {
             .args([
                 "set-property",
                 "--runtime",
-                unit,
+                &unit,
                 &format!("MemoryMax={target}M"),
             ])
             .output();
