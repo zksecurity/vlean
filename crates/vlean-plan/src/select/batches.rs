@@ -162,6 +162,18 @@ pub(crate) fn streaming_planner_floor(budget: Budget) -> u64 {
     pipeline::COORDINATOR_MIB + reserve_mib(budget.recording_limit())
 }
 
+fn ordered_singleton_mib(ordinary: u64, budget: Budget, rows: u64, may_cut: bool) -> u64 {
+    let recorder = recording_reservation(ordinary, budget, rows, false);
+    let ordinary_scope = pipeline::COORDINATOR_MIB + recorder;
+    if may_cut && budget.rows >= 250_000 {
+        // A wide judgment cut on Init peaks above 11 GiB in one recorder.
+        // Leave room for the coordinator and cache.
+        ordinary_scope.max(13 * 1024)
+    } else {
+        ordinary_scope
+    }
+}
+
 fn recording_reservation(ordinary: u64, budget: Budget, singleton_rows: u64, can_cut: bool) -> u64 {
     if can_cut || singleton_rows > budget.rows / 2 {
         ordinary.max(reserve_mib(budget.batch_recording_limit(1)).saturating_add(2048))
@@ -518,6 +530,14 @@ mod record_tests {
         assert!(!recording_fits(ordinary, cut, available));
         assert!(!recording_fits(cut, ordinary, available));
         assert!(recording_fits(0, cut, available));
+        assert_eq!(
+            ordered_singleton_mib(ordinary, budget, budget.rows, true),
+            13_312
+        );
+        assert_eq!(
+            ordered_singleton_mib(ordinary, budget, budget.rows, false),
+            pipeline::COORDINATOR_MIB + cut
+        );
     }
 
     #[test]
@@ -746,6 +766,7 @@ impl Recorder<'_> {
         if work <= self.budget.rows / 2 {
             return Ok(());
         }
+        let may_cut = cut_jobs::may_split(&self.units[*unit], &self.src);
         if let Some(memory) = &mut self.memory {
             let in_flight = self.pool.as_ref().map_or(0, |pool| {
                 pool.workers
@@ -753,9 +774,8 @@ impl Recorder<'_> {
                     .filter(|worker| worker.job.is_some())
                     .count()
             });
-            let mib = (pipeline::COORDINATOR_MIB
-                + recording_reservation(self.ordinary_mib, self.budget, work, false))
-            .min(memory.max_mib);
+            let mib = ordered_singleton_mib(self.ordinary_mib, self.budget, work, may_cut)
+                .min(memory.max_mib);
             memory.wait_for_grant(mib, in_flight)?;
         }
         Ok(())
