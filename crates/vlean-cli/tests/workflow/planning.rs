@@ -583,6 +583,7 @@ if [ "$stage" = kernel ]; then
     if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
     exit 71
 fi
+if [ "$stage" = recover-plan ] && [ -e "$PLAN_INTERRUPT" ]; then exit 75; fi
 exec "$SYSTEMD_RUN" "$@"
 "#,
     )?;
@@ -602,6 +603,7 @@ exec "$SYSTEMD_RUN" "$@"
             .env("KERNEL_LOG", dir.join(log))
             .env("INTERRUPT", dir.join("interrupt"))
             .env("SIGNAL", dir.join("signal"))
+            .env("PLAN_INTERRUPT", dir.join("interrupt-planner"))
             .arg(action)
             .arg(root.join("tests/lean/PhaseBase.ndjson"))
             .args(["--work-dir", work, "--json", "--memory-mib", "4096"]);
@@ -658,6 +660,27 @@ exec "$SYSTEMD_RUN" "$@"
         .any(|x| x["unit"] == "baseProof" && x["reason"] == "dependency: baseP"));
     let state: Value = serde_json::from_slice(&fs::read(dir.join("resume/plan.sha256"))?)?;
     assert_eq!(state["recovery"]["isolated"].as_array().unwrap().len(), 2);
+
+    fs::write(dir.join("interrupt-planner"), "")?;
+    let interrupted = call("prove", "resume-planner", "planner.log")?;
+    assert_eq!(interrupted.status.code(), Some(1));
+    assert!(interrupted.stdout.is_empty());
+    assert!(dir.join("resume-planner/recovery.json").exists());
+    fs::rename(
+        dir.join("interrupt-planner"),
+        dir.join("planner-interrupted"),
+    )?;
+    let resumed = call("prove", "resume-planner", "planner.log")?;
+    assert_eq!(resumed.status.code(), Some(1));
+    let first = String::from_utf8_lossy(&resumed.stderr)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|event| event["event"] == "job_start");
+    assert_eq!(first.unwrap()["stage"], "recover-plan");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&resumed.stdout)?["batches"],
+        json!([])
+    );
     assert!(!dir.join("unexpected.vlean").exists());
     Ok(())
 }
