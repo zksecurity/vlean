@@ -209,7 +209,20 @@ fn archive_cut(
         Err(error) => return Err(error),
     };
     let pieces = measure(&mut timings.cut, &mut timings.cut_cpu, || {
-        prepared.split(src, unit, budget)
+        // A large cut can sit on the ordered critical path. Give its trace
+        // measurements a wider Rayon pool while the other recorders continue.
+        if prepared.boundary.1.rows >= 250_000 {
+            let cores = std::thread::available_parallelism().map_or(1, usize::from);
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(cores.min(6))
+                .stack_size(super::PLANNER_STACK)
+                .build_scoped(
+                    |thread| thread.run(),
+                    |pool| pool.install(|| prepared.split(src, unit, budget)),
+                )?
+        } else {
+            prepared.split(src, unit, budget)
+        }
     });
     let pieces = match pieces {
         Ok(pieces) => pieces,
