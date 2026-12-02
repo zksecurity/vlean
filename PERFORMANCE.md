@@ -225,7 +225,8 @@ across the original and job-file builds gives median prove times of 24.17 s and
 
 #### Full Init planning
 
-The scoped plan-only run at 1,000,000 rows and 28,000 MiB takes 36 min 48 s
+The scoped `vlean plan` probe at 1,000,000 rows and 28,000 MiB, with a binary
+predating recorder resubmission (`4dd2b643`), takes 36 min 48 s
 against the 30-minute target. It covers the archive's exact 55,053 units and
 excludes the same 3,494 units (3,550 declarations). It produces 385 physical
 batches, including two pieces of one judgment cut. The archive has 304 batches.
@@ -248,8 +249,8 @@ hashing, 25 for ordered consumption and 22 for importing the export. Certificate
 writes take 118 s of summed worker wall time including flushes. Average CPU
 use is 4.08 cores. Ordered consumption spends 2,136 s waiting for recorders.
 
-A full diagnostic with speculative midpoint recording and ordinary certificate
-writes disabled takes 28 min 52 s and emits byte-identical plan and manifest
+A full diagnostic at `fa463030`, with speculative midpoint recording and ordinary
+certificate writes disabled, takes 28 min 52 s and emits byte-identical plan and manifest
 files. Seven recorders start, with six remaining after four cgroup worker kills
 trigger one exclusive retry. It queues 92 speculative halves and consumes 485
 attempts, including 175 re-recordings and 11 filtered ranges. The coordinator
@@ -258,8 +259,8 @@ in the scope. It sustains 5.34 busy cores and spends 1,652 s waiting for replies
 including 709 s at the lookahead limit and 23 s at the reservation limit. Its
 CPU time is 4,646 s recording, 3,509 s measuring trace size, 646 s replaying,
 113 s cutting, 24 s consuming, 23 s importing and under 1 s writing cut witnesses.
-The certificate-producing timing stands at 36 min 48 s. Repeating the latest
-run with ordinary certificate writes requires enough space for speculative files
+The 36 min 48 s certificate-producing timing is from the earlier planner. Rerunning
+with ordinary certificate writes requires enough space for speculative files
 alongside the retained complete work directory and the 6 GiB free-space floor.
 
 ### 3. Machine-sized scheduler
@@ -280,13 +281,15 @@ variable padded-cell reserve. Link reserves 4,352–4,608 MiB. Binary Join
 over Links reserves 4,352 MiB, and ordinary joins over Join proofs reserve
 1,536–2,560 MiB. Rearrange has a 6,144 MiB initial scope.
 The planner commits up to one third of the machine budget and bounds its
-forked recorders using the 192 MiB plus 6 KiB per expected live row estimate.
+forked recorders using 256 MiB plus 6 KiB per expected live row.
 
 | Scoped probe at the regression flags | Prefix (s) | Heavy (s) | Prefix / heavy busy proof cores |
 |---|---:|---:|---:|
 | Initial streamed queue | — | 188.12 | — / 8.84 |
 | Fixed subtrees and recursive tail threads | — | 168.40 | — / 10.13 |
 | Large-K headroom and spare threads | 350.56 | 163.77 | 11.27 / 10.52 |
+| Tightened K bands, 20 thread slots | 336.85 | 173.21 | 11.70 / 9.75 |
+| Mixed admission and balanced thread shares | 324.15 | 164.77 | 12.16 / 10.80 |
 
 Each value is one run with strict verification. The last prefix probe uses
 1,355 K, 1,424 Link and 989 Join core-seconds. Its last Link completes about
