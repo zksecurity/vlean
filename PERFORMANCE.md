@@ -394,9 +394,14 @@ occurs in these runs.
 
 The heavy workload meets 173 s. The prefix misses 324 s even though the first
 K starts at about the same time as in the earlier benchmark. In the prefix
-runs, the median provable window is 333.63 s and the final link finishes about
+runs, the median proving window is 333.63 s and the final link finishes about
 33 s before publication. Readiness, scope admission and that dependency tail
 remain material. This is not a full-Init timing.
+
+The scoped release workspace suite passes 730 tests with 8 ignored. Debug
+recorder tests recover a killed recording and preserve refill plan bytes.
+A forced 128 MiB scope kill on K 0 under `--partial` is retried at 4096 MiB.
+The publication passes strict verification with no exclusions.
 
 ### 4. Prover internals
 
