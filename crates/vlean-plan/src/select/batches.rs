@@ -6,7 +6,7 @@ use crate::{
     assemble, cut, h, pieces, Arena, Assembly, Entry, Exclusion, Inventory, Manifest, Plan,
     Refusal, Selected, Words,
 };
-use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -515,6 +515,11 @@ impl Recorder<'_> {
         }
     }
 
+    fn retired(&self, reply: &Reply) -> bool {
+        self.resolved_through
+            .is_some_and(|through| reply.indices.last().is_some_and(|&last| last <= through))
+    }
+
     fn finish_group(&mut self, through: usize) {
         self.resolved_through = Some(through);
         let mut unused = HashSet::new();
@@ -683,9 +688,7 @@ impl Recorder<'_> {
             }
             match completion {
                 Ok(Some(reply)) => {
-                    if self.resolved_through.is_some_and(|through| {
-                        reply.indices.last().is_some_and(|&last| last <= through)
-                    }) {
+                    if self.retired(&reply) {
                         self.discard_result(&reply);
                         continue;
                     }
@@ -707,7 +710,6 @@ impl Recorder<'_> {
             Err(error) => {
                 eprintln!("batch recorder transport failed: {error:#}; retrying alone");
                 self.drain();
-                self.pool.take();
                 self.pending.clear();
                 self.count = self.count.saturating_sub(1);
                 timings.retries += 1;
@@ -769,28 +771,31 @@ impl Recorder<'_> {
     }
 
     fn drain(&mut self) {
-        let Some(pool) = &mut self.pool else { return };
+        let Some(mut pool) = self.pool.take() else {
+            return;
+        };
         let active = |pool: &ProcessPool<Reply>| {
             pool.workers
                 .iter()
                 .filter(|worker| worker.job.is_some())
                 .count()
         };
-        let mut remaining = active(pool);
+        let mut remaining = active(&pool);
         while remaining != 0 {
-            match Self::receive(pool) {
+            match Self::receive(&mut pool) {
+                Ok(Some(reply)) if self.retired(&reply) => self.discard_result(&reply),
                 Ok(Some(reply)) => {
                     self.buffered.insert(reply.index, reply);
                 }
                 Ok(None) => {}
                 Err(error) => {
                     eprintln!("batch recorder transport failed while draining: {error:#}");
-                    if active(pool) == remaining {
+                    if active(&pool) == remaining {
                         return;
                     }
                 }
             }
-            remaining = active(pool);
+            remaining = active(&pool);
         }
     }
 
@@ -913,11 +918,11 @@ impl<'a> Consumer<'a> {
             .iter()
             .find(|core| !self.available.contains(*core))
             .map(|core| {
-                let name = self
-                    .provider_names
-                    .get(core)
-                    .ok_or_eyre("recorded import differs from importer")?;
-                Ok(format!("dependency: {name}"))
+                ensure!(
+                    self.mode == Mode::Assume || self.provider_names.contains_key(core),
+                    "recorded import differs from importer"
+                );
+                Ok(self.missing(core))
             })
             .transpose()
     }
@@ -1235,7 +1240,6 @@ impl<'a> Consumer<'a> {
                 // Cuts hold the original recording while measuring candidate
                 // pieces. Release concurrent recorder heaps before cutting.
                 recorder.drain();
-                recorder.pool.take();
                 recorder.pending.clear();
                 let result = on_planner_stack(|| {
                     rayon::ThreadPoolBuilder::new()

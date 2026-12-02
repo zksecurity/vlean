@@ -182,9 +182,10 @@ impl Candidates {
             let path = candidate.path();
             if !accepted.contains(&path)
                 && candidate.file_type()?.is_dir()
-                && fs::read_dir(&path)?.any(|file| {
-                    file.is_ok_and(|f| f.path().extension().is_some_and(|ext| ext == "bin"))
-                })
+                && (!path.join("result").try_exists()?
+                    || fs::read_dir(&path)?.any(|file| {
+                        file.is_ok_and(|f| f.path().extension().is_some_and(|ext| ext == "bin"))
+                    }))
             {
                 Self::discard(&path)?;
             }

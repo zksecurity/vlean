@@ -2529,10 +2529,12 @@ pair. If a shared certificate worker fails, each batch gets its own scope.
 The planning scope loads the export once and shares it with forked recorders using
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the
 worker count. The planner reserves for the recorder and trace builder from the
-expected live rows. `VLEAN_PLAN_WORKERS` caps the count. Free storage bounds how
-far recorders work ahead of the ordered consumer. The fixed recorder stack and
-ordered acceptance keep the plan independent of worker count and completion
-order. A signal, cgroup kill or transport error permits a retry alone in the scope.
+expected live rows. `VLEAN_PLAN_WORKERS` caps the count. The planner uses free
+storage to set its lookahead above one range per worker. Recorders can start the
+halves of a measured over-budget range before that range reaches the consumer.
+The fixed recorder stack and ordered acceptance keep the plan independent of
+worker count and completion order. A signal, cgroup kill or transport error
+permits a retry alone in the scope.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 
@@ -4108,6 +4110,7 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
+| Full `Init` proving with contiguous batches | tracked in PERFORMANCE.md |
 | Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
 | Licence, CI, and repository conventions | the user |
