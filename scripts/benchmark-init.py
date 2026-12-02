@@ -249,15 +249,13 @@ def main():
             if label == "heavy" and (missing := set(HEAVY.values()) - set(result["covered"])):
                 raise SystemExit(f"Heavy proof omitted target units: {sorted(missing)}")
             report = result["timing"]
-            if "singleton_rows" not in report:
-                # The timing path records batches. Use the independent census
-                # for a denominator comparable across batch layouts.
-                missing = set(result["covered"]) - rows_by_unit.keys()
-                if missing:
-                    raise SystemExit(f"Covered units missing from benchmark census: {sorted(missing)}")
-                singleton_rows = sum(rows_by_unit[name] for name in result["covered"])
-                report["singleton_rows"] = singleton_rows
-                report["singleton_rows_per_second"] = singleton_rows / report["seconds"]
+            # Use the same frozen denominator for every binary and layout.
+            missing = set(result["covered"]) - rows_by_unit.keys()
+            if missing:
+                raise SystemExit(f"Covered units missing from benchmark census: {sorted(missing)}")
+            singleton_rows = sum(rows_by_unit[name] for name in result["covered"])
+            report["singleton_rows"] = singleton_rows
+            report["singleton_rows_per_second"] = singleton_rows / report["seconds"]
             reports.append(report)
             claim = run / "proof.vclaim"
             subprocess.run([binary, "open", publication, "Subtype", "-o", claim],
