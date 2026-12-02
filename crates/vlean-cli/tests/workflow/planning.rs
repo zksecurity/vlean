@@ -676,6 +676,13 @@ done
 if [ "$stage" = kernel ]; then
     echo "$last" >> "$KERNEL_LOG"
     if [ -e "$SIGNAL" ]; then kill -TERM $$; fi
+    if [ -e "$TRANSIENT" ] && [ "$(wc -l < "$KERNEL_LOG")" -gt 1 ]; then
+        exec "$SYSTEMD_RUN" "$@"
+    fi
+    if [ -e "$CHANGED" ] && [ "$(wc -l < "$KERNEL_LOG")" -gt 1 ]; then
+        echo "different witness diagnostic" >&2
+        exit 71
+    fi
     echo "witness failed" >&2
     if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
     exit 71
@@ -701,6 +708,8 @@ exec "$SYSTEMD_RUN" "$@"
             .env("INTERRUPT", dir.join("interrupt"))
             .env("SIGNAL", dir.join("signal"))
             .env("PLAN_INTERRUPT", dir.join("interrupt-planner"))
+            .env("TRANSIENT", dir.join("transient"))
+            .env("CHANGED", dir.join("changed"))
             .arg(action)
             .arg(root.join("tests/lean/PhaseBase.ndjson"))
             .args(["--work-dir", work, "--json", "--memory-mib", "4096"]);
@@ -779,6 +788,27 @@ exec "$SYSTEMD_RUN" "$@"
         json!([])
     );
     assert!(!dir.join("unexpected.vlean").exists());
+    fs::write(dir.join("changed"), "")?;
+    let changed = call("prove", "changed.work", "changed.log")?;
+    assert_eq!(changed.status.code(), Some(1));
+    assert!(String::from_utf8(changed.stderr)?.contains("K failure did not reproduce"));
+    assert!(!dir.join("changed.work/recovery.json").exists());
+    fs::rename(dir.join("changed"), dir.join("changed.done"))?;
+
+    fs::write(dir.join("transient"), "")?;
+    let transient = call("prove", "transient.work", "transient.log")?;
+    ensure!(
+        transient.status.success(),
+        "{}",
+        String::from_utf8_lossy(&transient.stderr)
+    );
+    assert!(!dir.join("transient.work/recovery.json").exists());
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(
+            fs::read(dir.join("transient.work").join(file))?,
+            fs::read(dir.join("pinned").join(file))?
+        );
+    }
     Ok(())
 }
 

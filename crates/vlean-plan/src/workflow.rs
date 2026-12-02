@@ -523,26 +523,34 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     return Err(error);
                 }
                 let indices = &p.batches[i].indices;
-                if indices.len() == 1 {
-                    // A fresh retry of the isolated witness must fail in K too. Signals,
-                    // cgroup failures and I/O never qualify as declaration failures.
-                    match scopes.retry_kernel(&p, i) {
-                        Ok(()) => {
-                            timings.add("kernel_retry", recovery_start);
-                            stage_start = Instant::now();
-                            continue;
-                        }
-                        Err(e) if e.is::<pipeline::KernelFailure>() => {
-                            ensure!(
-                                recovery
-                                    .failed
-                                    .insert(indices[0], format!("{e:#}"))
-                                    .is_none(),
-                                "failed unit was selected again"
-                            );
-                        }
-                        Err(e) => return Err(e),
+                // Confirm a K failure in a fresh worker before changing any
+                // plan boundary. An operational failure or a different K
+                // diagnostic does not establish a declaration failure.
+                let reproduced = match scopes.retry_kernel(&p, i) {
+                    Ok(()) => {
+                        timings.add("kernel_retry", recovery_start);
+                        stage_start = Instant::now();
+                        continue;
                     }
+                    Err(retry) if retry.is::<pipeline::KernelFailure>() => {
+                        ensure!(
+                            error.chain().nth(1).map(ToString::to_string)
+                                == retry.chain().nth(1).map(ToString::to_string),
+                            "K failure did not reproduce for batch {i}: {error:#}; retry: {retry:#}"
+                        );
+                        retry
+                    }
+                    Err(retry) => return Err(retry),
+                };
+                timings.add("kernel_retry", recovery_start);
+                if indices.len() == 1 {
+                    ensure!(
+                        recovery
+                            .failed
+                            .insert(indices[0], format!("{reproduced:#}"))
+                            .is_none(),
+                        "failed unit was selected again"
+                    );
                 } else {
                     recovery.isolated.extend(indices);
                 }
