@@ -106,7 +106,9 @@ fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
         ensure!(status.success(), "resize test scope to {mib} MiB");
         Ok(())
     };
-    let flags = ["--strict", "--rows", "380", "--fork-workers"];
+    // Keep this small export in one range so the only growth request comes
+    // from the serial retry, not an ordered singleton cut.
+    let flags = ["--strict", "--rows", "250000", "--fork-workers"];
     plan(&baseline, 1, &flags)?;
     publish(format(1, 128, "Shrinking"))?;
     let mut scoped = Command::new("systemd-run");
