@@ -412,7 +412,8 @@ fn check_resume(run: PathBuf) -> Result<()> {
     let jobs = |report: &str| -> Vec<serde_json::Value> {
         report
             .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|event| event["event"] == "job")
             .collect()
     };
     let certificate_events = jobs(&prove()?);
@@ -676,10 +677,12 @@ exec systemd-run "$@"
     assert_eq!(created.len(), 1);
     assert_eq!(created[0]["stage"], "join");
     assert_eq!(created[0]["index"], left);
-    assert!(reported
+    let kernels = reported
         .iter()
         .filter(|v| v["stage"] == "kernel")
-        .all(|v| v["created"] == false));
+        .collect::<Vec<_>>();
+    assert_eq!(kernels.len(), plan.batches.len());
+    assert!(kernels.iter().all(|v| v["created"] == false));
     assert_eq!(fs::read(forged)?, contents[0]);
     verifier.verify(&export, &policy, &w, &readproof()?, None)?;
 
