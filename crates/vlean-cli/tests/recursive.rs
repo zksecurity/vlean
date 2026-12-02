@@ -435,13 +435,13 @@ case "$stage:$last" in
         ;;
     kernel:0)
         if [ ! -e "$OOM" ]; then touch "$OOM"; exit 72; fi
+        # A later K has now completed and the originally killed K has been
+        # admitted at its full cap. The separate OOM probe proves to completion.
+        echo "stop after the streamed kernels" >&2
+        exit 75
         ;;
     kernel:*)
         if [ -e "$OOM" ]; then touch "$OTHER"; fi
-        ;;
-    link:*)
-        echo "stop after the streamed kernels" >&2
-        exit 75
         ;;
 esac
 exec "$SYSTEMD_RUN" "$@"
