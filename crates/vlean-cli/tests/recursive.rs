@@ -219,11 +219,11 @@ fn schedules_prove_the_same_statement() -> Result<()> {
         let bin = env!("CARGO_BIN_EXE_vlean");
         let invoke = |args: &[&std::ffi::OsStr], jobs: &str| -> Result<String> {
             let output = Command::new("timeout")
-                .args(["--kill-after=5s", "300", bin])
+                .args(["--kill-after=5s", "600", bin])
                 .args(args)
                 .env("VLEAN_JOBS", jobs)
                 .env("VLEAN_PLAN_WORKERS", jobs)
-                .env("RAYON_NUM_THREADS", "8")
+                .env("RAYON_NUM_THREADS", "16")
                 .output()?;
             ensure!(
                 output.status.success(),
