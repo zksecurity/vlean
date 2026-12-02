@@ -722,6 +722,13 @@ impl Recorder<'_> {
         let limit = group.saturating_add(lookahead).min(self.groups.len());
         let start = Instant::now();
         let reply = loop {
+            // Resolve a possible refill before letting new speculative ranges
+            // take the memory its combined recording may need.
+            if consumer.held.is_some() {
+                if let Some(reply) = self.buffered.remove(&index) {
+                    break Ok(reply);
+                }
+            }
             let pool = self.pool.as_mut().unwrap();
             let mut failed = None;
             let mut memory_gated = false;
