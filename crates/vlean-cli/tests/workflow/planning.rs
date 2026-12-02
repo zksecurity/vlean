@@ -569,7 +569,9 @@ fn queue_prefers_operational_failure_and_orders_witness_failures() -> Result<()>
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let bin = env!("CARGO_BIN_EXE_vlean");
         let wrapper = dir.join("systemd-run");
-        fs::write(&wrapper, r#"#!/bin/sh
+        fs::write(
+            &wrapper,
+            r#"#!/bin/sh
 for arg do stage=$last; last=$arg; done
 case "$stage:$last" in
     kernel:0)
@@ -589,13 +591,17 @@ case "$stage:$last" in
         ;;
 esac
 exec "$SYSTEMD_RUN" "$@"
-"#)?;
+"#,
+        )?;
         fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
         let search = std::env::var_os("PATH").unwrap();
         let real = std::env::split_paths(&search)
             .map(|path| path.join("systemd-run"))
-            .find(|path| path.is_file()).unwrap();
-        let path = std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&search)))?;
+            .find(|path| path.is_file())
+            .unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(dir.clone()).chain(std::env::split_paths(&search)),
+        )?;
         let invoke = |action: &str, work: &str, lower: &str| {
             let mut cmd = Command::new("timeout");
             cmd.current_dir(&dir)
@@ -618,18 +624,33 @@ exec "$SYSTEMD_RUN" "$@"
         };
         for (lower, work) in [("75", "operational.work"), ("71", "witness.work")] {
             let planned = invoke("plan", work, lower)?;
-            ensure!(planned.status.success(), "{}", String::from_utf8_lossy(&planned.stderr));
+            ensure!(
+                planned.status.success(),
+                "{}",
+                String::from_utf8_lossy(&planned.stderr)
+            );
             let result = invoke("prove", work, lower)?;
             let stderr = String::from_utf8(result.stderr)?;
             assert_eq!(result.status.code(), Some(1), "{stderr}");
-            let failures: Vec<Value> = stderr.lines()
+            let failures: Vec<Value> = stderr
+                .lines()
                 .filter_map(|line| serde_json::from_str::<Value>(line).ok())
                 .filter(|event| event["event"] == "job_finish" && event["stage"] == "kernel")
                 .collect();
-            assert!(failures.len() >= 2 && failures[0]["index"].as_u64().unwrap() > 0, "{stderr}");
+            assert!(
+                failures.len() >= 2 && failures[0]["index"].as_u64().unwrap() > 0,
+                "{stderr}"
+            );
             assert_eq!(failures.last().unwrap()["index"], 0, "{stderr}");
-            let expected = if lower == "75" { "kernel worker 0 failed" } else { "K rejected the witness for batch 0" };
-            assert!(stderr.contains(expected) && stderr.contains("lower job failed"), "{stderr}");
+            let expected = if lower == "75" {
+                "kernel worker 0 failed"
+            } else {
+                "K rejected the witness for batch 0"
+            };
+            assert!(
+                stderr.contains(expected) && stderr.contains("lower job failed"),
+                "{stderr}"
+            );
             assert!(!dir.join(work).join("recovery.json").exists(), "{stderr}");
             assert!(!dir.join("result.vlean").exists());
         }

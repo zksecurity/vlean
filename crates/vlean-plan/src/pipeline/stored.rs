@@ -155,7 +155,8 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
             let job: BatchJob = id.read(run)?;
             let link: LinkData<Vec<ImportPath>, Vec<Step>> = job.link.openings(run)?;
             ensure!(
-                batch.piece.is_some() == job.piece.is_some() && batch.kernel_shape == job.kernel_shape,
+                batch.piece.is_some() == job.piece.is_some()
+                    && batch.kernel_shape == job.kernel_shape,
                 "cut job metadata"
             );
             if let (Some(info), Some(piece)) = (batch.piece, job.piece) {

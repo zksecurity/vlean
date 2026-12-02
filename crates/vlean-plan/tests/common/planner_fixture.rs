@@ -64,41 +64,42 @@ pub fn run() -> Result<()> {
         coverage.fail(&name)?;
     }
     let limit = WorkerLimit::from_env()?;
-    let (plan, timings) = if (limit.requested > 1 || fork_workers) && limit.supervisor_stack_is_usable() {
-        // This fixture process has started no background threads.
-        unsafe {
-            vlean_plan::plan_selected_in(
-                &input,
-                &run,
-                &coverage,
-                budget,
-                mode,
-                base.as_ref(),
-                &selection,
-                Some(limit),
-            )
-        }?
-    } else {
-        std::thread::Builder::new()
-            .stack_size(128 << 20)
-            .spawn(move || {
-                // With no worker limit this path does not fork.
-                unsafe {
-                    vlean_plan::plan_selected_in(
-                        &input,
-                        &run,
-                        &coverage,
-                        budget,
-                        mode,
-                        base.as_ref(),
-                        &selection,
-                        None,
-                    )
-                }
-            })?
-            .join()
-            .map_err(|_| eyre!("planner thread failed"))??
-    };
+    let (plan, timings) =
+        if (limit.requested > 1 || fork_workers) && limit.supervisor_stack_is_usable() {
+            // This fixture process has started no background threads.
+            unsafe {
+                vlean_plan::plan_selected_in(
+                    &input,
+                    &run,
+                    &coverage,
+                    budget,
+                    mode,
+                    base.as_ref(),
+                    &selection,
+                    Some(limit),
+                )
+            }?
+        } else {
+            std::thread::Builder::new()
+                .stack_size(128 << 20)
+                .spawn(move || {
+                    // With no worker limit this path does not fork.
+                    unsafe {
+                        vlean_plan::plan_selected_in(
+                            &input,
+                            &run,
+                            &coverage,
+                            budget,
+                            mode,
+                            base.as_ref(),
+                            &selection,
+                            None,
+                        )
+                    }
+                })?
+                .join()
+                .map_err(|_| eyre!("planner thread failed"))??
+        };
     timings.report_to_stderr();
     let json = serde_json::to_string(&vlean_plan::workflow::report(&plan))?;
     if let Some(path) = report {

@@ -140,8 +140,10 @@ fn serve<R: IndexedReply>(
             if let Some((_, signal)) = fault.as_deref().and_then(|spec| {
                 spec.split(',')
                     .filter_map(|item| item.rsplit_once(':'))
-                    .find(|(job, _)| *job == format!("{_label}:{}", request.index)
-                        || *job == "refill:*" && _label == "batch" && request.refill)
+                    .find(|(job, _)| {
+                        *job == format!("{_label}:{}", request.index)
+                            || *job == "refill:*" && _label == "batch" && request.refill
+                    })
             }) {
                 let signal = match signal {
                     "stop" => libc::SIGSTOP,

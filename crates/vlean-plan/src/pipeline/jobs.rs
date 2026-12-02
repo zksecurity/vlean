@@ -52,7 +52,11 @@ impl Id {
 
     pub(super) fn cached_certificate(&self, path: &Path) -> Result<Certificate> {
         super::certificates::read_checked(path, |digest, _| {
-            digest.iter().map(|b| format!("{b:02x}")).collect::<String>() == self.0
+            digest
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+                == self.0
         })
     }
 

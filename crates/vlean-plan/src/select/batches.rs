@@ -403,7 +403,9 @@ fn record_with_replay(
                     "replay-reject: reference-check: {error:#}"
                 )));
             }
-            Err(error) => return Err(error).wrap_err("reference-check failed for the recorded batch"),
+            Err(error) => {
+                return Err(error).wrap_err("reference-check failed for the recorded batch")
+            }
         };
         let imports: Vec<_> = checked.imports.iter().map(core).collect();
         let exports: Vec<_> = checked.exports.iter().map(core).collect();
@@ -550,7 +552,9 @@ mod record_tests {
                 ));
             } else {
                 let error = result.err().expect("a failed batch must not be bisected");
-                assert!(format!("{error:#}").contains("reference-check failed for the recorded batch"));
+                assert!(
+                    format!("{error:#}").contains("reference-check failed for the recorded batch")
+                );
             }
             assert_eq!(attempts, 1);
         }
@@ -584,7 +588,9 @@ struct Recorder<'a> {
 
 impl Recorder<'_> {
     fn refresh_memory(&mut self, in_flight: usize) -> Result<bool> {
-        let Some(memory) = &mut self.memory else { return Ok(true); };
+        let Some(memory) = &mut self.memory else {
+            return Ok(true);
+        };
         memory.update(in_flight)?;
         self.available_mib = memory.lease.mib.saturating_sub(pipeline::COORDINATOR_MIB);
         Ok(memory.lease.state != pipeline::LeaseState::Shrinking)
@@ -770,8 +776,14 @@ impl Recorder<'_> {
         let limit = group.saturating_add(lookahead).min(self.groups.len());
         let start = Instant::now();
         let reply = loop {
-            let in_flight = self.pool.as_ref().unwrap().workers.iter()
-                .filter(|worker| worker.job.is_some()).count();
+            let in_flight = self
+                .pool
+                .as_ref()
+                .unwrap()
+                .workers
+                .iter()
+                .filter(|worker| worker.job.is_some())
+                .count();
             let may_dispatch = self.refresh_memory(in_flight)?;
             // Resolve a possible refill before letting new speculative ranges
             // take the memory its combined recording may need.
@@ -806,15 +818,19 @@ impl Recorder<'_> {
                 }
                 let request = match retry {
                     Some(retry) => Request::new(retry.index, retry.units.clone()),
-                    None if self.next < limit => Request::new(
-                        self.next, consumer.speculate(&self.groups[self.next])),
+                    None if self.next < limit => {
+                        Request::new(self.next, consumer.speculate(&self.groups[self.next]))
+                    }
                     None => {
                         lookahead_gated = limit < self.groups.len();
                         break;
                     }
                 };
                 #[cfg(debug_assertions)]
-                let request = Request { refill: self.reserve_hint.contains_key(&request.index), ..request };
+                let request = Request {
+                    refill: self.reserve_hint.contains_key(&request.index),
+                    ..request
+                };
                 let reserve = match request.units.as_slice() {
                     [i] => recording_reservation(
                         self.ordinary_mib,
@@ -854,10 +870,13 @@ impl Recorder<'_> {
             }
             if self.memory.is_some() && self.active_width != active_width {
                 self.active_width = active_width;
-                eprintln!("{}", serde_json::json!({"event": "plan_recorders",
-                    "active": active_width, "pool": workers, "reserved_mib": reserved,
-                    "available_mib": self.available_mib,
-                }));
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"event": "plan_recorders",
+                        "active": active_width, "pool": workers, "reserved_mib": reserved,
+                        "available_mib": self.available_mib,
+                    })
+                );
             }
             if let Some(error) = failed {
                 break Err(error);
@@ -927,19 +946,27 @@ impl Recorder<'_> {
             while !self.refresh_memory(0)? {
                 std::thread::sleep(Duration::from_millis(100));
             }
-            let kills = || scope.as_deref().and_then(|dir| pipeline::scope_oom_kills(dir).ok());
+            let kills = || {
+                scope
+                    .as_deref()
+                    .and_then(|dir| pipeline::scope_oom_kills(dir).ok())
+            };
             let before = kills();
             let result = self.record_exclusive(index, units.clone(), scope.as_deref());
             if result.is_ok() || !before.zip(kills()).is_some_and(|(a, b)| b > a) {
                 return result;
             }
-            let Some(memory) = &mut self.memory else { return result; };
+            let Some(memory) = &mut self.memory else {
+                return result;
+            };
             memory.update(0)?;
             let current = memory.lease.mib;
             if memory.lease.state == pipeline::LeaseState::Fixed || current >= memory.max_mib {
                 return result;
             }
-            let target = current.saturating_add((current / 2).max(4096)).min(memory.max_mib);
+            let target = current
+                .saturating_add((current / 2).max(4096))
+                .min(memory.max_mib);
             memory.request(target);
             loop {
                 std::thread::sleep(Duration::from_millis(100));
@@ -954,7 +981,12 @@ impl Recorder<'_> {
         }
     }
 
-    fn record_exclusive(&mut self, index: usize, units: Vec<usize>, scope: Option<&Path>) -> Result<Reply> {
+    fn record_exclusive(
+        &mut self,
+        index: usize,
+        units: Vec<usize>,
+        scope: Option<&Path>,
+    ) -> Result<Reply> {
         let scope_mib = scope
             .and_then(|path| std::fs::read_to_string(path.join("memory.max")).ok())
             .and_then(|bytes| bytes.trim().parse::<u64>().ok())
@@ -1154,7 +1186,10 @@ impl Recorded {
 
     fn can_refill(&self, next: &Self, budget: Budget) -> bool {
         let rows = self.rows.saturating_add(next.rows);
-        let padded = self.shape.padded_cells.saturating_add(next.shape.padded_cells);
+        let padded = self
+            .shape
+            .padded_cells
+            .saturating_add(next.shape.padded_cells);
         rows <= budget.rows
             && budget.check_padded(padded).is_ok()
             && self.keeps_stack_class(next, rows, padded)
@@ -1316,7 +1351,15 @@ impl<'a> Consumer<'a> {
         ordinary_ready: bool,
     ) -> Result<()> {
         self.commit(&indices);
-        self.append(indices, imports, rows, estimate_mib, pieces, ordinary_ready, None)
+        self.append(
+            indices,
+            imports,
+            rows,
+            estimate_mib,
+            pieces,
+            ordinary_ready,
+            None,
+        )
     }
 
     fn commit(&mut self, indices: &[usize]) {
@@ -1941,7 +1984,10 @@ pub(super) fn plan(
         recorder.available_mib = super::fork_workers::memory_headroom_mib().unwrap_or(0);
         let (count, reason) = if recorder.memory.is_some() {
             recorder.refresh_memory(0)?;
-            (workers.requested.min(groups.len()), "elastic planning scope".into())
+            (
+                workers.requested.min(groups.len()),
+                "elastic planning scope".into(),
+            )
         } else {
             workers.bounded_count(groups.len(), Some(reserve), "batch ranges")
         };

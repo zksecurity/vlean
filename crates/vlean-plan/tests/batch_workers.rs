@@ -211,13 +211,22 @@ fn refills_keep_their_plan_across_fork_counts_and_kills() -> Result<()> {
             let previous = id - 1;
             writeln!(export, r#"{{"in":{id},"str":{{"pre":0,"str":"{name}"}}}}"#)?;
             value += 1;
-            writeln!(export, r#"{{"const":{{"name":{previous},"us":[]}},"ie":{value}}}"#)?;
+            writeln!(
+                export,
+                r#"{{"const":{{"name":{previous},"us":[]}},"ie":{value}}}"#
+            )?;
             for next in (value + 1)..=(value + depth) {
                 writeln!(export, r#"{{"app":{{"arg":{value},"fn":24}},"ie":{next}}}"#)?;
                 value = next;
             }
-            writeln!(export, r#"{{"thm":{{"all":[{id}],"levelParams":[],"name":{id},"type":1,"value":{value}}}}}"#)?;
-            writeln!(census, r#"{{"name":"{name}","members":["{name}"],"class":"ok","rule_rows":10,"store_rows":{{"expressions":10}}}}"#)?;
+            writeln!(
+                export,
+                r#"{{"thm":{{"all":[{id}],"levelParams":[],"name":{id},"type":1,"value":{value}}}}}"#
+            )?;
+            writeln!(
+                census,
+                r#"{{"name":"{name}","members":["{name}"],"class":"ok","rule_rows":10,"store_rows":{{"expressions":10}}}}"#
+            )?;
         }
         export.flush()?;
     }
@@ -225,7 +234,10 @@ fn refills_keep_their_plan_across_fork_counts_and_kills() -> Result<()> {
     for (workers, mib, kill) in [(1, 32_000, false), (2, 32_000, false), (4, 600, true)] {
         let run = tmp.0.join(format!("refill-{workers}-{mib}"));
         fs::create_dir(&run)?;
-        fs::write(run.join("binding.json"), br#"{"fixture":"same export and flags"}"#)?;
+        fs::write(
+            run.join("binding.json"),
+            br#"{"fixture":"same export and flags"}"#,
+        )?;
         let mut cmd = planner_for(&input, &run, workers);
         cmd.args(["--strict", "--fork-workers", "--rows", "4096", "--coverage"])
             .arg(&coverage)
@@ -246,7 +258,10 @@ fn refills_keep_their_plan_across_fork_counts_and_kills() -> Result<()> {
         }
         if kill && cfg!(debug_assertions) {
             assert!(profile["retries"].as_u64().unwrap() >= 1, "{profile}");
-            assert!(profile["worker_count"].as_u64().unwrap() < workers as u64, "{profile}");
+            assert!(
+                profile["worker_count"].as_u64().unwrap() < workers as u64,
+                "{profile}"
+            );
         }
         let plan = vlean_plan::pipeline::read_plan(&run)?;
         let result = (
@@ -267,11 +282,18 @@ fn refills_keep_their_plan_across_fork_counts_and_kills() -> Result<()> {
             // The recosted union and its retired children must all hit the
             // checkpoint or an accepted refill will be recorded again.
             let resumed = planner_output(&mut cmd)?;
-            ensure!(resumed.status.success(), "{}", String::from_utf8_lossy(&resumed.stderr));
+            ensure!(
+                resumed.status.success(),
+                "{}",
+                String::from_utf8_lossy(&resumed.stderr)
+            );
             let profile = timing(&resumed.stderr)?;
             assert_eq!(profile["attempts"], 0, "{profile}");
             assert!(profile["cache_hits"].as_u64().unwrap() > 0, "{profile}");
-            assert_eq!(fs::read(run.join("plan.json"))?, baseline.as_ref().unwrap().0);
+            assert_eq!(
+                fs::read(run.join("plan.json"))?,
+                baseline.as_ref().unwrap().0
+            );
         }
     }
     Ok(())

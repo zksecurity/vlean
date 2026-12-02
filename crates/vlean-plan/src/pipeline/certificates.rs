@@ -88,7 +88,10 @@ pub(super) fn read_checked(
     decode_checked(wire::open_input(dest)?, check)
 }
 
-fn decode_checked(input: impl Read, check: impl FnOnce([u8; 32], u64) -> bool) -> Result<Certificate> {
+fn decode_checked(
+    input: impl Read,
+    check: impl FnOnce([u8; 32], u64) -> bool,
+) -> Result<Certificate> {
     Ok(Certificate::read(
         BufReader::new(CheckedReader {
             input,
@@ -101,16 +104,26 @@ fn decode_checked(input: impl Read, check: impl FnOnce([u8; 32], u64) -> bool) -
     )?)
 }
 
-pub(super) fn read_ordinary(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> Result<Certificate> {
+pub(super) fn read_ordinary(
+    dest: &Path,
+    max_rows: u64,
+    binding: Option<[u8; 32]>,
+) -> Result<Certificate> {
     let check = open_check(dest)?;
     ensure!(
-        dest.file_stem().is_some_and(|key| key == check.key.as_str())
+        dest.file_stem()
+            .is_some_and(|key| key == check.key.as_str())
             && check.binding == binding
             && check.rows <= max_rows,
         "certificate sidecar does not match the job"
     );
-    let cert = read_checked(dest, |digest, bytes| (digest, bytes) == (check.digest, check.bytes))?;
-    ensure!(cert.rules.len() as u64 == check.rows, "certificate sidecar row count differs");
+    let cert = read_checked(dest, |digest, bytes| {
+        (digest, bytes) == (check.digest, check.bytes)
+    })?;
+    ensure!(
+        cert.rules.len() as u64 == check.rows,
+        "certificate sidecar row count differs"
+    );
     Ok(cert)
 }
 
@@ -311,7 +324,11 @@ impl Candidates {
         Ok(Some(serde_json::from_slice(&bytes)?))
     }
 
-    fn write_recording_result(dir: &Path, key: Option<&str>, outcome: &impl Serialize) -> Result<()> {
+    fn write_recording_result(
+        dir: &Path,
+        key: Option<&str>,
+        outcome: &impl Serialize,
+    ) -> Result<()> {
         let bytes = serde_json::to_vec(&(key, outcome))?;
         let checksum = Sha256::digest(&bytes);
         publish(&dir.join("result"), |w| {
@@ -332,8 +349,10 @@ impl Candidates {
                 return Ok(());
             }
             if let Some((Some(key), outcome)) = Self::recording_result::<serde_json::Value>(&dir)? {
-                ensure!(key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
-                    "invalid candidate certificate key");
+                ensure!(
+                    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "invalid candidate certificate key"
+                );
                 Self::write_recording_result(&dir, None, &outcome)?;
                 for ext in ["bin", "check"] {
                     remove_file(&dir.join(format!("{key}.{ext}")))?;
@@ -636,14 +655,18 @@ mod tests {
 
     #[test]
     fn a_corrupted_certificate_fails_the_check_before_decoding() -> Result<()> {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
         let cert = crate::select::Source::new(&export)?.emit(&[0], 256)?;
         let mut bytes = Vec::new();
         cert.write(&mut bytes, Format::Bincode)?;
         let digest: [u8; 32] = Sha256::digest(&bytes).into();
         let size = bytes.len() as u64;
         let check = |actual, length| (actual, length) == (digest, size);
-        assert_eq!(decode_checked(bytes.as_slice(), check)?.rules.len(), cert.rules.len());
+        assert_eq!(
+            decode_checked(bytes.as_slice(), check)?.rules.len(),
+            cert.rules.len()
+        );
         bytes[0] ^= 0xff;
         let error = decode_checked(bytes.as_slice(), check).err().unwrap();
         assert!(format!("{error:#}").contains("certificate checksum differs"));

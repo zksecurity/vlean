@@ -10,7 +10,10 @@ use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::{BTreeMap, BTreeSet, HashMap}};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet, HashMap},
+};
 use vlean_cert::{Certificate, ExportEntry, Field, ImportEntry, MixedBoundary, SlotRole};
 use vlean_refcheck::{
     dependencies::{self, RowDependencies},
@@ -56,12 +59,16 @@ pub struct KernelShape {
 impl Cost {
     pub(crate) fn shape(&self) -> Option<KernelShape> {
         (self.gkr_leaves != 0).then_some(KernelShape {
-            padded_cells: self.padded_cells, gkr_leaves: self.gkr_leaves,
+            padded_cells: self.padded_cells,
+            gkr_leaves: self.gkr_leaves,
         })
     }
 }
 
-pub(crate) fn kernel_shape(vk: &vlean_join::Vk, traces: &vlean_spike::interactions::Traces) -> KernelShape {
+pub(crate) fn kernel_shape(
+    vk: &vlean_join::Vk,
+    traces: &vlean_spike::interactions::Traces,
+) -> KernelShape {
     let min_height = 1u64 << vk.inner.params.l_skip;
     let mut padded_cells = 0;
     let mut interactions = 0;
@@ -69,13 +76,19 @@ pub(crate) fn kernel_shape(vk: &vlean_join::Vk, traces: &vlean_spike::interactio
         let Some(trace) = trace else { continue };
         let cells = trace.matrix.values.len() as u64;
         let height = cells / trace.matrix.width as u64;
-        let ports = vk.inner.per_air[air].symbolic_constraints.interactions.len() as u64;
+        let ports = vk.inner.per_air[air]
+            .symbolic_constraints
+            .interactions
+            .len() as u64;
         padded_cells += cells;
         interactions += ports * height.max(min_height);
     }
     // The pinned backend reserves a leaf beyond the last interaction.
     let gkr_leaves = (interactions + 1).next_power_of_two().max(min_height);
-    KernelShape { padded_cells, gkr_leaves }
+    KernelShape {
+        padded_cells,
+        gkr_leaves,
+    }
 }
 
 pub struct KernelCosts {
@@ -507,8 +520,8 @@ fn split_measured(
                 tried += 1;
                 let tick = std::time::Instant::now();
                 let (candidate, checked) = d.materialize(i, &region)?;
-                let cost =
-                    measure(Cow::Borrowed(&candidate)).wrap_err_with(|| format!("costing provider row {i}"))?;
+                let cost = measure(Cow::Borrowed(&candidate))
+                    .wrap_err_with(|| format!("costing provider row {i}"))?;
                 if report {
                     eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
                 }
@@ -575,7 +588,8 @@ mod tests {
 
     #[test]
     fn owned_and_retained_witnesses_have_identical_costs() -> Result<()> {
-        let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/lean/PhaseBase.ndjson");
         let cert = Source::new(&input)?.emit(&[0], 256)?;
         let costs = KernelCosts::new();
         let measured = costs.measure(&cert)?;

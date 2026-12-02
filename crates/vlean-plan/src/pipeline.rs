@@ -33,8 +33,8 @@ mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
 pub(crate) use jobs::{archive_cut, check_cut_archive, BatchWriter, JoinFrontier};
-pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
 use jobs::{BatchJob, Id, JoinJob, LinkData};
+pub(crate) use planning_memory::{LeaseState, RecorderMemory, COORDINATOR_MIB};
 pub use stored::{read_plan, StoredPlan};
 
 pub(crate) fn load(run: &Path) -> Result<StoredPlan> {
@@ -195,15 +195,19 @@ fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certi
     let cert = if let Some(piece) = &job.piece {
         piece.source.cached_certificate(path)
     } else {
-        certificates::read_ordinary(path, job.budget.rows, certificates::binding(run)?)
-            .inspect_err(|_| {
+        certificates::read_ordinary(path, job.budget.rows, certificates::binding(run)?).inspect_err(
+            |_| {
                 // Force re-recording even if the damaged data has a matching
                 // byte checksum but cannot decode as the expected certificate.
                 let _ = certificates::remove_file(&path.with_extension("check"));
-            })
+            },
+        )
     }
     .wrap_err(CertificateFailure)?;
-    ensure!(cert.rules.len() as u64 <= job.budget.rows, "certificate exceeds row budget");
+    ensure!(
+        cert.rules.len() as u64 <= job.budget.rows,
+        "certificate exceeds row budget"
+    );
     Ok(cert)
 }
 
@@ -353,7 +357,10 @@ fn kernel_traces(
     budget.check_padded(shape.padded_cells).wrap_err(
         "K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows",
     )?;
-    ensure!(planned.is_none_or(|cost| cost == shape), "K trace shape differs from the planned measurement");
+    ensure!(
+        planned.is_none_or(|cost| cost == shape),
+        "K trace shape differs from the planned measurement"
+    );
     Ok(traces)
 }
 
@@ -419,14 +426,14 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
         &dest,
         &vk,
         |x| {
-            if !(
-                x.public_values
-                    .get(vlean_circuit::IMPORTS_AIR)
-                    .is_some_and(|v| v == &a)
-                    && x.public_values
-                        .get(vlean_circuit::EXPORTS_AIR)
-                        .is_some_and(|v| v == &b)
-            ) {
+            if !(x
+                .public_values
+                .get(vlean_circuit::IMPORTS_AIR)
+                .is_some_and(|v| v == &a)
+                && x.public_values
+                    .get(vlean_circuit::EXPORTS_AIR)
+                    .is_some_and(|v| v == &b))
+            {
                 return Err(eyre!("K public commitments")).wrap_err(KernelFailure(i));
             }
             stark(&vk, x).wrap_err(KernelFailure(i))
