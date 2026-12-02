@@ -439,6 +439,10 @@ case "$stage:$last" in
     kernel:*)
         if [ -e "$OOM" ]; then touch "$OTHER"; fi
         ;;
+    link:*)
+        echo "stop after the streamed kernels" >&2
+        exit 75
+        ;;
 esac
 exec "$SYSTEMD_RUN" "$@"
 "#,
@@ -496,7 +500,10 @@ exec "$SYSTEMD_RUN" "$@"
             .env("VLEAN_RECURSION_THREADS", "2")
             .output()?;
         let stderr = String::from_utf8(output.stderr)?;
-        ensure!(output.status.success(), "{stderr}");
+        ensure!(
+            output.status.code() == Some(1) && stderr.contains("stop after the streamed kernels"),
+            "{stderr}"
+        );
         let events: Vec<serde_json::Value> = stderr
             .lines()
             .filter_map(|line| serde_json::from_str(line).ok())
@@ -521,11 +528,17 @@ exec "$SYSTEMD_RUN" "$@"
                 }),
             "{stderr}"
         );
+        assert!(
+            events.iter().any(|e| e["event"] == "job_finish"
+                && e["stage"] == "kernel"
+                && e["index"] != 0
+                && e["success"] == true),
+            "{stderr}"
+        );
         for (file, expected) in ["plan.json", "manifest.json"].into_iter().zip(artifacts) {
             assert_eq!(fs::read(work.join(file))?, expected?);
         }
-        let doc = vlean_verify::wire::Document::load(&publication)?;
-        Verifier::local()?.authenticate(&doc)?;
+        assert!(!publication.exists());
         Ok(())
     })
 }
