@@ -8,6 +8,7 @@ use crate::{timing::RunTimings, Budget, WorkerLimit};
 use eyre::{ensure, eyre, Result, WrapErr};
 use serde::Deserialize;
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
     fs,
     io::{BufRead, BufReader, Read, Write},
@@ -349,6 +350,16 @@ fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
         .next_multiple_of(256)
 }
 
+fn join_mib(join: &super::JoinJob) -> u64 {
+    match (join.prune.is_some(), join.layer, join.children.len()) {
+        (true, _, _) => 6144,
+        (_, 1, 2) => 4352,
+        (_, 1, _) => 2304,
+        (_, _, 2) => 2560,
+        _ => 1536,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::kernel_mib;
@@ -379,6 +390,7 @@ struct Queue<'a> {
     done: BTreeSet<Key>,
     batches: Vec<BatchReady>,
     previews: Vec<Statement>,
+    depth: BTreeMap<Key, usize>,
     failed: BTreeMap<usize, eyre::Report>,
     planner: Option<Key>,
     partial: bool,
@@ -441,7 +453,7 @@ impl Queue<'_> {
         self.pending.push(kernel);
         self.pending.push(Work::new(
             ("link", b.index),
-            4608,
+            if b.estimate_mib <= 24_000 { 4352 } else { 4608 },
             RECURSION_CAP.min(self.machine.mib),
             vec![id],
             vec![key],
@@ -542,18 +554,24 @@ impl Queue<'_> {
             .enumerate()
             .map(|(i, s)| (s, i))
             .collect();
+        let mut depth = vec![0; plan.nodes.len()];
+        for (i, node) in plan.nodes.iter().enumerate().rev() {
+            for &child in &node.children {
+                depth[child] = depth[child].max(depth[i] + 1);
+            }
+            self.depth.insert(node_key(i), depth[i]);
+            if let Some(b) = node.batch {
+                self.depth.insert(("kernel", b), depth[i] + 1);
+            } else if let Some(&j) = previews.get(&(node.layer, node.before, node.after)) {
+                self.depth.insert(("early-join", j), depth[i]);
+            }
+        }
         for (i, node) in plan.nodes.iter().enumerate().filter(|(_, n)| n.layer != 0) {
             let preview = previews.get(&(node.layer, node.before, node.after));
             let mib = if preview.is_some() {
                 1024
-            } else if plan.jobs.joins[&i]
-                .read::<super::JoinJob>(self.scopes.run)?
-                .prune
-                .is_some()
-            {
-                6144
             } else {
-                4608
+                join_mib(&plan.jobs.joins[&i].read(self.scopes.run)?)
             };
             let mut depends: Vec<_> = node.children.iter().map(|&i| node_key(i)).collect();
             depends.extend(preview.map(|&i| ("early-join", i)));
@@ -631,6 +649,7 @@ impl Queue<'_> {
                     "out-of-order early join"
                 );
                 let mut depends = Vec::new();
+                let mib = join_mib(&join);
                 for child in join.children {
                     if child.layer == 0 {
                         ensure!(child.index < self.batches.len(), "early join link missing");
@@ -651,7 +670,7 @@ impl Queue<'_> {
                 self.previews.push((join.layer, join.before, join.after));
                 self.pending.push(Work::new(
                     ("early-join", ready.index),
-                    if join.prune.is_some() { 6144 } else { 4608 },
+                    mib,
                     RECURSION_CAP.min(self.machine.mib),
                     vec![ready.job],
                     depends,
@@ -711,6 +730,7 @@ impl Queue<'_> {
                 self.failed.clear();
                 self.batches.clear();
                 self.previews.clear();
+                self.depth.clear();
                 self.proved_rows = 0;
                 for other in &mut self.active {
                     other.stop();
@@ -837,16 +857,15 @@ impl Queue<'_> {
                     "plan" | "recover-plan" | "final" => 0,
                     "kernel" => 1,
                     "certificate" | "certificates" => 2,
-                    "early-join" | "join" => 3,
-                    _ => 4,
+                    _ => 3,
                 };
                 (
                     kind,
-                    if w.key.0 == "kernel" {
-                        u64::MAX - w.mib
-                    } else {
-                        0
-                    },
+                    Reverse(
+                        self.depth.get(&w.key).copied().unwrap_or(0) as u64
+                            + if w.key.0 == "kernel" { w.mib / 2048 } else { 0 },
+                    ),
+                    w.key.0 != "link",
                     w.key.1,
                 )
             };
@@ -1000,6 +1019,7 @@ impl Scopes<'_> {
             done: BTreeSet::new(),
             batches: vec![],
             previews: vec![],
+            depth: BTreeMap::new(),
             failed: BTreeMap::new(),
             planner: prepare.map(|kind| (kind, 0)),
             partial,

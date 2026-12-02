@@ -276,7 +276,9 @@ peaks at 14,791 MiB. Link peaks at about 4,200 MiB, early Join at about 3,900
 MiB on the heavy workload and Final at 594 MiB. The runtime model reserves
 5,120 and 9,216 MiB in the two measured bands. Outside them it rounds up the
 larger of 1,024 MiB plus 24 KiB per packed row and 1,024 MiB plus 71% of the
-variable padded-cell reserve. Link and ordinary Join reserve 4,608 MiB.
+variable padded-cell reserve. Link reserves 4,352–4,608 MiB. Binary Join
+over Links reserves 4,352 MiB, and ordinary joins over Join proofs reserve
+1,536–2,560 MiB. Rearrange has a 6,144 MiB initial scope.
 The planner commits up to one third of the machine budget and bounds its
 forked recorders using the 192 MiB plus 6 KiB per expected live row estimate.
 
@@ -289,7 +291,8 @@ forked recorders using the 192 MiB plus 6 KiB per expected live row estimate.
 Each value is one run with strict verification. The last prefix probe uses
 1,355 K, 1,424 Link and 989 Join core-seconds. Its last Link completes about
 32 s before publication, leaving a mostly serial join path. An average of
-4.73 physical cores are idle during proving. About 244 thread-slot seconds
+4.73 cores are outside proof work during proving, including overlapping planning.
+About 244 thread-slot seconds
 are explicitly unassigned, mostly waiting on dependencies. A gap between
 thread allotment and real CPU work accounts for most of the idle cores.
 
@@ -328,7 +331,7 @@ To investigate in this order, once step 0 gives the split.
 ## How it should scale
 
 ```
-time ≈ planning + (packed rows × kernel cost per row + batches × link and join cost) / busy cores
+time ≈ startup + max(planning, proof core-seconds / busy proof cores) + tail + verification
 ```
 
 - **Cores** set how many jobs run at once.
