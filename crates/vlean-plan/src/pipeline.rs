@@ -426,16 +426,15 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
         &dest,
         &vk,
         |x| {
-            if !(x
-                .public_values
-                .get(vlean_circuit::IMPORTS_AIR)
-                .is_some_and(|v| v == &a)
-                && x.public_values
-                    .get(vlean_circuit::EXPORTS_AIR)
-                    .is_some_and(|v| v == &b))
-            {
-                return Err(eyre!("K public commitments")).wrap_err(KernelFailure(i));
-            }
+            ensure!(
+                x.public_values
+                    .get(vlean_circuit::IMPORTS_AIR)
+                    .is_some_and(|v| v == &a)
+                    && x.public_values
+                        .get(vlean_circuit::EXPORTS_AIR)
+                        .is_some_and(|v| v == &b),
+                "K public commitments"
+            );
             stark(&vk, x).wrap_err(KernelFailure(i))
         },
         timings,
