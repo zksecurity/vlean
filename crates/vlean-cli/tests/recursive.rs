@@ -421,8 +421,11 @@ exec "$SYSTEMD_RUN" "$@"
             .env("PATH", path).env("SYSTEMD_RUN", real)
             .env("PLAN_EVENTS", run.join("plan.stdout"))
             .env("OOM", run.join("oom")).env("OTHER", run.join("other"))
-            .env("VLEAN_MACHINE_MEMORY_MIB", "6144")
+            .env("VLEAN_MACHINE_MEMORY_MIB", "6400")
             .env("VLEAN_JOBS", "1")
+            .env("RAYON_NUM_THREADS", "4")
+            .env("VLEAN_KERNEL_THREADS", "2")
+            .env("VLEAN_RECURSION_THREADS", "2")
             .output()?;
         let stderr = String::from_utf8(output.stderr)?;
         ensure!(output.status.success(), "{stderr}");
