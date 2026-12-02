@@ -50,6 +50,12 @@ impl Id {
         self.decode(run, |r| Ok(Certificate::read(r, Format::Bincode, LIMIT)?))
     }
 
+    pub(super) fn cached_certificate(&self, path: &Path) -> Result<Certificate> {
+        super::certificates::read_checked(path, |digest, _| {
+            digest.iter().map(|b| format!("{b:02x}")).collect::<String>() == self.0
+        })
+    }
+
     fn decode<T>(
         &self,
         run: &Path,

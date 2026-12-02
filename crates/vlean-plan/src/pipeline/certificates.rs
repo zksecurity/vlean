@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File},
-    io::{self, BufWriter, Read, Write},
+    io::{self, BufReader, BufWriter, Read, Write},
     os::{fd::AsRawFd, unix::net::UnixDatagram},
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -48,6 +48,70 @@ fn open_check(dest: &Path) -> Result<Check> {
     Ok(serde_json::from_reader(
         wire::open_input(&dest.with_extension("check"))?.take(1024),
     )?)
+}
+
+struct CheckedReader<R, F> {
+    input: R,
+    hash: Sha256,
+    bytes: u64,
+    check: Option<F>,
+}
+
+impl<R: Read, F: FnOnce([u8; 32], u64) -> bool> Read for CheckedReader<R, F> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let n = self.input.read(buf)?;
+        self.hash.update(&buf[..n]);
+        self.bytes += n as u64;
+        // Certificate::read reads to EOF before decoding the bincode. Check
+        // that very byte stream without opening a second copy of the file.
+        if n == 0
+            && self.check.take().is_some_and(|check| {
+                !check(std::mem::take(&mut self.hash).finalize().into(), self.bytes)
+            })
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "certificate checksum differs",
+            ));
+        }
+        Ok(n)
+    }
+}
+
+pub(super) fn read_checked(
+    dest: &Path,
+    check: impl FnOnce([u8; 32], u64) -> bool,
+) -> Result<Certificate> {
+    decode_checked(wire::open_input(dest)?, check)
+}
+
+fn decode_checked(input: impl Read, check: impl FnOnce([u8; 32], u64) -> bool) -> Result<Certificate> {
+    Ok(Certificate::read(
+        BufReader::new(CheckedReader {
+            input,
+            hash: Sha256::new(),
+            bytes: 0,
+            check: Some(check),
+        }),
+        Format::Bincode,
+        CERTIFICATE_LIMIT,
+    )?)
+}
+
+pub(super) fn read_ordinary(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> Result<Certificate> {
+    let check = open_check(dest)?;
+    ensure!(
+        dest.file_stem().is_some_and(|key| key == check.key.as_str())
+            && check.binding == binding
+            && check.rows <= max_rows,
+        "certificate sidecar does not match the job"
+    );
+    let cert = read_checked(dest, |digest, bytes| (digest, bytes) == (check.digest, check.bytes))?;
+    ensure!(cert.rules.len() as u64 == check.rows, "certificate sidecar row count differs");
+    Ok(cert)
 }
 
 pub(super) fn binding(run: &Path) -> Result<Option<[u8; 32]>> {
@@ -528,4 +592,25 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_corrupted_certificate_fails_the_check_before_decoding() -> Result<()> {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = crate::select::Source::new(&export)?.emit(&[0], 256)?;
+        let mut bytes = Vec::new();
+        cert.write(&mut bytes, Format::Bincode)?;
+        let digest: [u8; 32] = Sha256::digest(&bytes).into();
+        let size = bytes.len() as u64;
+        let check = |actual, length| (actual, length) == (digest, size);
+        assert_eq!(decode_checked(bytes.as_slice(), check)?.rules.len(), cert.rules.len());
+        bytes[0] ^= 0xff;
+        let error = decode_checked(bytes.as_slice(), check).err().unwrap();
+        assert!(format!("{error:#}").contains("certificate checksum differs"));
+        Ok(())
+    }
 }

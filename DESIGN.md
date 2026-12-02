@@ -805,9 +805,12 @@ admitting a recording job. A scheduled certificate worker checks the source
 selection and regenerates an ordinary certificate whose bytes or run binding lack a
 matching checksum sidecar. Missing ordinary certificates can share one worker. If it fails, unmatched batches get individual scopes. K reuses a
 proof only after native verification under the current key against the planned
-statement. Before proving, K replays the certificate and checks its boundary. If
-that check rejects an ordinary certificate, the pipeline removes it, records it
-again and retries K in a fresh scope. Link and Join reuse requires native
+statement. Before decoding its witness, K verifies the certificate bytes against
+the checksum sidecar or the cut archive digest. An integrity failure is
+operational and triggers one repair and a fresh K worker. The planner and repair
+worker replay the certificate. K checks its row and padded-cell budgets and binds
+the proof's public commitments to the planned import chain and export root.
+Link and Join reuse requires native
 verification under the current keys at the planned endpoints.
 
 **Native verifier.** The verifier library implements the export-based theorem and strict

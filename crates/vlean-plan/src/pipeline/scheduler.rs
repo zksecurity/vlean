@@ -2,7 +2,7 @@
 use super::jobs::JoinReady;
 use super::{
     certificates, check_worker_status, load, prune_certificates, stop_worker_units, Id,
-    KernelFailure, ScopedChild, Scopes, StoredPlan, SCOPE_OOM_EXIT,
+    KernelFailure, ScopedChild, Scopes, StoredPlan, CERTIFICATE_FAILURE_EXIT, SCOPE_OOM_EXIT,
 };
 use crate::{timing::RunTimings, Budget, WorkerLimit};
 use eyre::{ensure, eyre, Result, WrapErr};
@@ -818,28 +818,22 @@ impl Queue<'_> {
                 self.done.insert(job.spec.key);
                 return Ok(false);
             }
-            if kind == "kernel"
-                && !error.is::<KernelFailure>()
-                && status.code() != Some(i32::from(SCOPE_OOM_EXIT))
-            {
-                let descriptor: super::BatchJob = job.spec.ids[0].read(self.scopes.run)?;
-                if descriptor.piece.is_none()
-                    && !descriptor.certificate_path(self.scopes.run).exists()
-                {
-                    if let Some(id) = job.spec.repair.take() {
-                        let repair = ("certificate", idx);
-                        self.done.remove(&repair);
-                        self.pending.push(Work::new(
-                            repair,
-                            job.spec.full_mib,
-                            job.spec.full_mib,
-                            vec![id],
-                            vec![],
-                        ));
+            if kind == "kernel" && status.code() == Some(i32::from(CERTIFICATE_FAILURE_EXIT)) {
+                if let Some(id) = job.spec.repair.take() {
+                    let repair = ("certificate", idx);
+                    self.done.remove(&repair);
+                    self.pending.push(Work::new(
+                        repair,
+                        job.spec.full_mib,
+                        job.spec.full_mib,
+                        vec![id],
+                        vec![],
+                    ));
+                    if !job.spec.depends.contains(&repair) {
                         job.spec.depends.push(repair);
-                        self.pending.push(job.spec.clone_for_queue());
-                        return Ok(false);
                     }
+                    self.pending.push(job.spec.clone_for_queue());
+                    return Ok(false);
                 }
             }
             if self.partial && error.is::<KernelFailure>() {

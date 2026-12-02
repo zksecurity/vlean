@@ -188,9 +188,20 @@ fn check_cert(job: &BatchJob, c: &Certificate) -> Result<()> {
     );
     Ok(())
 }
-fn measured_certificate(job: &BatchJob, path: &Path, timings: &Job) -> Result<Certificate> {
-    let cert = timings.measure("input_read", || read_cert(path))?;
-    timings.measure("native_check", || check_cert(job, &cert))?;
+fn measured_certificate(job: &BatchJob, run: &Path, path: &Path) -> Result<Certificate> {
+    certificates::cache_directory_exists(&run.join("certificates"))?;
+    let cert = if let Some(piece) = &job.piece {
+        piece.source.cached_certificate(path)
+    } else {
+        certificates::read_ordinary(path, job.budget.rows, certificates::binding(run)?)
+            .inspect_err(|_| {
+                // Force re-recording even if the damaged data has a matching
+                // byte checksum but cannot decode as the expected certificate.
+                let _ = certificates::remove_file(&path.with_extension("check"));
+            })
+    }
+    .wrap_err(CertificateFailure)?;
+    ensure!(cert.rules.len() as u64 <= job.budget.rows, "certificate exceeds row budget");
     Ok(cert)
 }
 
@@ -407,26 +418,23 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
         &dest,
         &vk,
         |x| {
-            ensure!(
+            if !(
                 x.public_values
                     .get(vlean_circuit::IMPORTS_AIR)
                     .is_some_and(|v| v == &a)
                     && x.public_values
                         .get(vlean_circuit::EXPORTS_AIR)
-                        .is_some_and(|v| v == &b),
-                "K public commitments"
-            );
+                        .is_some_and(|v| v == &b)
+            ) {
+                return Err(eyre!("K public commitments")).wrap_err(KernelFailure(i));
+            }
             stark(&vk, x).wrap_err(KernelFailure(i))
         },
         timings,
         || {
-            let cert =
-                measured_certificate(&job, &certificate_path, timings).inspect_err(|_| {
-                    if job.piece.is_none() {
-                        let _ = fs::remove_file(&certificate_path);
-                        let _ = fs::remove_file(certificate_path.with_extension("check"));
-                    }
-                })?;
+            let cert = timings.measure("input_read", || {
+                measured_certificate(&job, run, &certificate_path)
+            })?;
             drop(job);
             let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, i))?;
             timings.measure("prove", || {
@@ -808,6 +816,16 @@ impl std::fmt::Display for KernelFailure {
 impl std::error::Error for KernelFailure {}
 pub const KERNEL_FAILURE_EXIT: u8 = 71;
 const SCOPE_OOM_EXIT: u8 = 72;
+pub const CERTIFICATE_FAILURE_EXIT: u8 = 73;
+
+#[derive(Debug)]
+pub struct CertificateFailure;
+impl std::fmt::Display for CertificateFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("cached certificate failed its integrity check")
+    }
+}
+impl std::error::Error for CertificateFailure {}
 
 #[derive(Debug)]
 pub struct WorkerStartup;
