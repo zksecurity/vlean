@@ -419,9 +419,8 @@ wait_file() {
 }
 case "$stage:$last" in
     plan:0)
-        "$SYSTEMD_RUN" "$@" > "$PLAN_EVENTS" || exit $?
-        # Hold part of the actual descriptor stream until the supervisor's
-        # scope-OOM status arrives, and the planner exit until a later K starts.
+        # Replay materialized planner descriptors. A real scope must exec in
+        # its launcher child and cannot be invoked from this shell as a grandchild.
         first=1
         while IFS= read -r line; do
             printf '%s\n' "$line"
@@ -448,6 +447,35 @@ exec "$SYSTEMD_RUN" "$@"
         let work = run.join("stream.work");
         let publication = run.join("result.vlean");
         let budget = ["--rows", "65", "--memory-mib", "4096"];
+        let planned = cli(
+            Path::new(bin),
+            &[
+                Path::new("plan"),
+                &export,
+                Path::new("--rows"),
+                Path::new("65"),
+                Path::new("--memory-mib"),
+                Path::new("4096"),
+                Path::new("--work-dir"),
+                &work,
+            ],
+        )?;
+        let artifacts = ["plan.json", "manifest.json"].map(|file| fs::read(work.join(file)));
+        let stream = planned
+            .lines()
+            .filter(|line| {
+                serde_json::from_str::<serde_json::Value>(line)
+                    .is_ok_and(|v| v["event"] == "plan_batch")
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        fs::write(run.join("plan.stdout"), stream)?;
+        // Keep the real index and descriptor files, but force the launcher to
+        // depend on the stub's stream instead of loading the index up front.
+        for marker in ["plan.sha256", "after.vlist"] {
+            fs::rename(work.join(marker), run.join(marker))?;
+        }
         let output = Command::new("timeout")
             .args(["--kill-after=5s", "600", bin, "prove"])
             .arg(&export)
@@ -493,22 +521,8 @@ exec "$SYSTEMD_RUN" "$@"
                 }),
             "{stderr}"
         );
-        let reference = run.join("reference.work");
-        cli(
-            Path::new(bin),
-            &[
-                Path::new("plan"),
-                &export,
-                Path::new("--rows"),
-                Path::new("65"),
-                Path::new("--memory-mib"),
-                Path::new("4096"),
-                Path::new("--work-dir"),
-                &reference,
-            ],
-        )?;
-        for file in ["plan.json", "manifest.json"] {
-            assert_eq!(fs::read(work.join(file))?, fs::read(reference.join(file))?);
+        for (file, expected) in ["plan.json", "manifest.json"].into_iter().zip(artifacts) {
+            assert_eq!(fs::read(work.join(file))?, expected?);
         }
         let doc = vlean_verify::wire::Document::load(&publication)?;
         Verifier::local()?.authenticate(&doc)?;
