@@ -392,17 +392,16 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
     Ok(true)
 }
 
-fn kernel(run: &Path, job: BatchJob, memory_mib: u64, timings: &Job) -> Result<bool> {
+fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     let i = job.index;
     let (dest, certificate_path) = (job.kernel_path(run), job.certificate_path(run));
     let k = vlean_circuit::KernelCircuit::new();
     let e = Engine::new(app_params_with_100_bits_security(24));
     let (pk, vk) = timings.measure("keygen", || k.keygen(&e));
     let (a, b) = (digest(job.import_root)?, digest(job.export_root)?);
-    let budget = crate::Budget {
-        rows: job.budget.rows,
-        memory_mib,
-    };
+    // The padded-cell check is part of the plan's admission policy. The
+    // execution scope independently caps the worker's actual memory use.
+    let budget = job.budget;
     ensure_proof(
         &dest,
         &vk,
@@ -570,7 +569,7 @@ fn worker(
             let job = load_batch(&ids[0])?;
             ensure!(job.index == i, "batch job index");
             if stage == "kernel" {
-                kernel(run, job, mib, timings)
+                kernel(run, job, timings)
             } else {
                 link(run, &job, timings)
             }
