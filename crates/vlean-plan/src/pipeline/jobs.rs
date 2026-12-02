@@ -231,6 +231,8 @@ pub(super) struct BatchJob {
     pub(super) rows: u64,
     #[serde(default)]
     pub(super) estimate_mib: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) kernel_shape: Option<crate::cut::KernelShape>,
     pub(super) key: String,
     pub(super) indices: Vec<usize>,
     pub(super) initial: Id,
@@ -438,6 +440,7 @@ impl BatchWriter {
             budget,
             rows: batch.rows,
             estimate_mib: batch.estimate_mib,
+            kernel_shape: batch.kernel_shape,
             key: certificates::key(&imports, &exports),
             indices: batch.indices.clone(),
             initial: self.initial.clone(),

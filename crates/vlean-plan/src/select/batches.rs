@@ -122,7 +122,7 @@ enum Outcome {
         imports: Vec<Words>,
         exports: Vec<Words>,
         rows: u64,
-        padded: u64,
+        shape: cut::KernelShape,
     },
     Cut {
         imports: Vec<Words>,
@@ -429,10 +429,10 @@ fn record_with_replay(
                 cache.write_at(&cache.recording(indices, cap), &key, &cert);
             }
         });
-        let padded = measure(&mut timings.measure, &mut timings.measure_cpu, || {
-            src.costs().padded_owned(cert)
+        let shape = measure(&mut timings.measure, &mut timings.measure_cpu, || {
+            src.costs().shape_owned(cert)
         })?;
-        if let Err(error) = budget.check_padded(padded) {
+        if let Err(error) = budget.check_padded(shape.padded_cells) {
             if let Some((unit, run)) = cut_job {
                 let staged =
                     cache.map(|cache| cache.recording(indices, cap).join(format!("{key}.bin")));
@@ -453,7 +453,7 @@ fn record_with_replay(
             imports,
             exports,
             rows,
-            padded,
+            shape,
         })
     };
     let outcome = run()?;
@@ -1111,6 +1111,7 @@ impl StrictOutput<'_> {
                         "certificate_ready": cut_ready.unwrap_or(ordinary_ready),
                         "rows": plan.batches[i].rows,
                         "estimate_mib": plan.batches[i].estimate_mib,
+                        "kernel_shape": plan.batches[i].kernel_shape,
                     "units": plan.batches[i].units,
                         "singleton_rows": singleton_rows / physical_count
                             + u64::from(((i - physical) as u64) < singleton_rows % physical_count),
@@ -1143,7 +1144,7 @@ struct Recorded {
     indices: Vec<usize>,
     imports: Vec<Words>,
     rows: u64,
-    padded: u64,
+    shape: cut::KernelShape,
 }
 
 impl Recorded {
@@ -1153,7 +1154,7 @@ impl Recorded {
 
     fn can_refill(&self, next: &Self, budget: Budget) -> bool {
         let rows = self.rows.saturating_add(next.rows);
-        let padded = self.padded.saturating_add(next.padded);
+        let padded = self.shape.padded_cells.saturating_add(next.shape.padded_cells);
         rows <= budget.rows
             && budget.check_padded(padded).is_ok()
             && self.keeps_stack_class(next, rows, padded)
@@ -1163,8 +1164,8 @@ impl Recorded {
         // Avoid turning two compact workers into a single large-stack worker.
         // These bands depend on the recorded input, never on the machine.
         !Self::large_stack(rows, padded)
-            || Self::large_stack(self.rows, self.padded)
-            || Self::large_stack(next.rows, next.padded)
+            || Self::large_stack(self.rows, self.shape.padded_cells)
+            || Self::large_stack(next.rows, next.shape.padded_cells)
     }
 }
 
@@ -1315,7 +1316,7 @@ impl<'a> Consumer<'a> {
         ordinary_ready: bool,
     ) -> Result<()> {
         self.commit(&indices);
-        self.append(indices, imports, rows, estimate_mib, pieces, ordinary_ready)
+        self.append(indices, imports, rows, estimate_mib, pieces, ordinary_ready, None)
     }
 
     fn commit(&mut self, indices: &[usize]) {
@@ -1336,6 +1337,7 @@ impl<'a> Consumer<'a> {
         estimate_mib: u64,
         pieces: Option<Vec<pieces::CheckedPiece>>,
         ordinary_ready: bool,
+        kernel_shape: Option<cut::KernelShape>,
     ) -> Result<()> {
         let singleton_rows = indices.iter().map(|&i| self.units[i].work.rows).sum();
         let selected = Selected {
@@ -1353,6 +1355,7 @@ impl<'a> Consumer<'a> {
             imports,
             rows,
             estimate_mib,
+            kernel_shape,
         };
         if let Some(strict) = &mut self.strict {
             strict.push(selected, pieces, ordinary_ready, singleton_rows)?;
@@ -1384,9 +1387,10 @@ impl<'a> Consumer<'a> {
             batch.indices,
             batch.imports,
             batch.rows,
-            Budget::padded_mib(batch.padded),
+            Budget::padded_mib(batch.shape.padded_cells),
             None,
             ready,
+            Some(batch.shape),
         )?;
         timings.accepted += 1;
         Ok(())
@@ -1454,8 +1458,9 @@ impl<'a> Consumer<'a> {
                         imports,
                         exports,
                         rows,
-                        padded,
+                        shape,
                     } => {
+                        let padded = shape.padded_cells;
                         ensure!(
                             exports == self.outputs(&combined),
                             "refill returned wrong exports"
@@ -1485,7 +1490,7 @@ impl<'a> Consumer<'a> {
                                 indices: combined.clone(),
                                 imports,
                                 rows,
-                                padded,
+                                shape,
                             };
                             timings.refills += 1;
                         }
@@ -1585,7 +1590,7 @@ impl<'a> Consumer<'a> {
                     imports,
                     exports,
                     rows,
-                    padded,
+                    shape,
                 } => {
                     let start = Instant::now();
                     let cpu = WorkerUsage::read();
@@ -1595,7 +1600,7 @@ impl<'a> Consumer<'a> {
                         rows <= recorder.budget.rows,
                         "batch recorder exceeded row budget"
                     );
-                    recorder.budget.check_padded(padded)?;
+                    recorder.budget.check_padded(shape.padded_cells)?;
                     if let Some(reason) = self.missing_import(&imports)? {
                         self.flush(recorder, timings)?;
                         if let Some(cache) = recorder.cache {
@@ -1615,7 +1620,7 @@ impl<'a> Consumer<'a> {
                                 indices: group,
                                 imports,
                                 rows,
-                                padded,
+                                shape,
                             },
                             timings,
                         )?;

@@ -335,6 +335,7 @@ impl Refinement {
                     imports: c.imports.iter().map(select::core).collect(),
                     rows: cost.rows,
                     estimate_mib: Budget::padded_mib(cost.padded_cells),
+                    kernel_shape: cost.shape(),
                 });
                 p.pieces.insert(
                     id,

@@ -21,6 +21,8 @@ use vlean_refcheck::{
 pub struct Cost {
     pub rows: u64,
     pub padded_cells: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gkr_leaves: u64,
     /// Allocation in tables with padded height at most 16 (includes live rows).
     #[serde(default)]
     pub small_table_cells: u64,
@@ -38,6 +40,42 @@ pub struct Cost {
     /// Declaration axiom accounting, including ordinary store attributes.
     pub axiom_tables: u64,
     pub poseidon: u64,
+}
+
+fn is_zero(x: &u64) -> bool {
+    *x == 0
+}
+
+/// Exact trace shape used to estimate runtime memory, not to choose cuts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KernelShape {
+    pub padded_cells: u64,
+    pub gkr_leaves: u64,
+}
+
+impl Cost {
+    pub(crate) fn shape(&self) -> Option<KernelShape> {
+        (self.gkr_leaves != 0).then_some(KernelShape {
+            padded_cells: self.padded_cells, gkr_leaves: self.gkr_leaves,
+        })
+    }
+}
+
+pub(crate) fn kernel_shape(vk: &vlean_join::Vk, traces: &vlean_spike::interactions::Traces) -> KernelShape {
+    let min_height = 1u64 << vk.inner.params.l_skip;
+    let mut padded_cells = 0;
+    let mut interactions = 0;
+    for (air, trace) in traces.iter().enumerate() {
+        let Some(trace) = trace else { continue };
+        let cells = trace.matrix.values.len() as u64;
+        let height = cells / trace.matrix.width as u64;
+        let ports = vk.inner.per_air[air].symbolic_constraints.interactions.len() as u64;
+        padded_cells += cells;
+        interactions += ports * height.max(min_height);
+    }
+    // The pinned backend reserves a leaf beyond the last interaction.
+    let gkr_leaves = (interactions + 1).next_power_of_two().max(min_height);
+    KernelShape { padded_cells, gkr_leaves }
 }
 
 pub struct KernelCosts {
@@ -59,16 +97,11 @@ impl KernelCosts {
         ));
         Self { circuit, vk }
     }
-    pub(crate) fn padded_owned(&self, certificate: Certificate) -> Result<u64> {
-        // Ordinary planning needs only the exact sum of padded matrix cells.
-        // Keep this separate from cut diagnostics that inspect trace contents.
-        Ok(self
-            .circuit
-            .traces_owned(certificate, &self.vk)?
-            .iter()
-            .flatten()
-            .map(|t| t.matrix.values.len() as u64)
-            .sum())
+    pub(crate) fn shape_owned(&self, certificate: Certificate) -> Result<KernelShape> {
+        // Keep ordinary layout measurement separate from cut diagnostics
+        // that inspect trace contents.
+        let traces = self.circuit.traces_owned(certificate, &self.vk)?;
+        Ok(kernel_shape(&self.vk, &traces))
     }
 
     pub fn measure(&self, c: &Certificate) -> Result<Cost> {
@@ -81,15 +114,17 @@ impl KernelCosts {
             Cow::Borrowed(cert) => self.circuit.traces(cert, &self.vk),
             Cow::Owned(cert) => self.circuit.traces_owned(cert, &self.vk),
         }?;
+        let shape = kernel_shape(&self.vk, &traces);
         let mut cost = Cost {
             rows,
+            padded_cells: shape.padded_cells,
+            gkr_leaves: shape.gkr_leaves,
             ..Default::default()
         };
         for (i, t) in traces.iter().enumerate() {
             let Some(t) = t else { continue };
             let name = self.circuit.air_name(i).unwrap();
             let cells = t.matrix.values.len() as u64;
-            cost.padded_cells += cells;
             if t.matrix.values.len() / t.matrix.width <= 16 {
                 cost.small_table_cells += cells;
                 if !matches!(name, "range16" | "range12" | "poseidon2") {
@@ -544,7 +579,7 @@ mod tests {
         let cert = Source::new(&input)?.emit(&[0], 256)?;
         let costs = KernelCosts::new();
         let measured = costs.measure(&cert)?;
-        assert_eq!(costs.padded_owned(cert.clone())?, measured.padded_cells);
+        assert_eq!(Some(costs.shape_owned(cert.clone())?), measured.shape());
         assert_eq!(costs.measure_from(Cow::Owned(cert))?, measured);
         Ok(())
     }
@@ -979,6 +1014,7 @@ mod cycle {
                 imports: pieces[i].imports.iter().map(crate::select::core).collect(),
                 rows: 1,
                 estimate_mib: 1800,
+                kernel_shape: None,
             };
             let err = crate::assemble(
                 Budget {

@@ -34,6 +34,8 @@ pub struct Batch {
     pub indices: Vec<usize>,
     pub rows: u64,
     pub estimate_mib: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel_shape: Option<cut::KernelShape>,
     pub export_leaves: Vec<Words>,
     pub export_tree: Words,
     pub export_payloads: Vec<[Words; 3]>,
@@ -89,6 +91,7 @@ pub(crate) struct Selected {
     pub imports: Vec<Words>,
     pub rows: u64,
     pub estimate_mib: u64,
+    pub kernel_shape: Option<cut::KernelShape>,
 }
 fn join(nodes: &mut Vec<ProofNode>, children: Vec<usize>) -> usize {
     let a = &nodes[children[0]];
@@ -289,6 +292,7 @@ impl Assembly {
             indices: b.indices,
             rows: b.rows,
             estimate_mib: b.estimate_mib,
+            kernel_shape: b.kernel_shape,
             export_leaves: leaves,
             export_tree: a.words(x),
             export_payloads: b
@@ -652,6 +656,7 @@ mod tests {
                 entries: vec![entry(50), entry(51)],
                 rows: 2,
                 estimate_mib: budget.mib(2, 1),
+                kernel_shape: None,
                 imports: vec![],
             }],
             vec![],
@@ -670,6 +675,7 @@ mod tests {
                         entries: vec![entry(2 * i), entry(2 * i), entry(2 * i + 1)],
                         rows: 2,
                         estimate_mib: budget.mib(2, 1),
+                        kernel_shape: None,
                         imports: if i > 0 {
                             vec![h::to_u32s(&entry(2 * i - 1).core().unwrap())]
                         } else {

@@ -35,6 +35,8 @@ pub struct BatchInfo {
     pub(crate) indices: Vec<usize>,
     pub rows: u64,
     pub estimate_mib: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) kernel_shape: Option<crate::cut::KernelShape>,
     pub(super) key: String,
     pub(super) piece: Option<PieceInfo>,
 }
@@ -64,6 +66,7 @@ impl StoredPlan {
                 indices: batch.indices.clone(),
                 rows: batch.rows,
                 estimate_mib: batch.estimate_mib,
+                kernel_shape: batch.kernel_shape,
                 key,
                 piece: plan.pieces.get(&i).map(|p| PieceInfo {
                     logical_batch: p.logical_batch,
@@ -152,7 +155,7 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
             let job: BatchJob = id.read(run)?;
             let link: LinkData<Vec<ImportPath>, Vec<Step>> = job.link.openings(run)?;
             ensure!(
-                batch.piece.is_some() == job.piece.is_some(),
+                batch.piece.is_some() == job.piece.is_some() && batch.kernel_shape == job.kernel_shape,
                 "cut job metadata"
             );
             if let (Some(info), Some(piece)) = (batch.piece, job.piece) {
@@ -185,6 +188,7 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
                 indices: batch.indices,
                 rows: batch.rows,
                 estimate_mib: batch.estimate_mib,
+                kernel_shape: batch.kernel_shape,
                 export_leaves: leaves.iter().map(h::to_u32s).collect(),
                 export_tree,
                 export_payloads: job.export_payloads,

@@ -3072,9 +3072,15 @@ check the actual memory reserve. The 10,240 MiB default admits up to 79,953,920
 actual padded cells. Accepted batches retain their boundaries even when they
 leave spare capacity. Runtime K admission takes the larger of the packed-row and
 padded-cell working-set predictors outside its measured working-set bands.
+The K reservation has a minimum for the worker's startup overhead and a floor
+from the size of the LogUp GKR input. Each present AIR contributes its number
+of interactions times its height lifted to the backend's minimum. The backend
+pads the sum to a power of two with room for an additional leaf. The planner
+records this shape for both ordinary and cut batches. When the shape is absent,
+rows and padded cells conservatively estimate the larger memory band.
 K, Link and Join add 8% to the working-set estimate and round up to the next
 256 MiB, subject to the job's full scope cap.
-Neither predictor changes which batches fit the plan. The reserve is empirical. Unit 3949 proves inside
+These execution reservations do not change which batches fit the plan. The reserve is empirical. Unit 3949 proves inside
 10,240 MiB when run directly with 88,126,700 padded cells (section 13, question 19).
 
 **Witness gates.** The AIR requires a zero multiplicity on a disabled provider row, and

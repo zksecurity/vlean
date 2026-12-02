@@ -44,6 +44,8 @@ struct BatchReady {
     certificate_ready: bool,
     rows: u64,
     estimate_mib: u64,
+    #[serde(default)]
+    kernel_shape: Option<crate::cut::KernelShape>,
     singleton_rows: u64,
     units: Vec<String>,
 }
@@ -456,33 +458,35 @@ fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
     (slots, cores.div_ceil(lanes))
 }
 
-fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
+fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
     const BANDS: [(u64, u64, u64, u64); 2] = [
         // Minimum and maximum fit MiB, maximum packed rows, working-set MiB.
         (6500, 9500, 280_000, 5120),
-        (9501, 16_000, 565_000, 9216),
+        (9501, 16_000, 600_000, 9216),
     ];
     // At small and medium stack sizes the measured working set clusters near
     // 4 and 8 GiB. Guard those bands with both row and padded-cell limits.
-    for (lo, hi, max_rows, mib) in BANDS {
-        if (lo..=hi).contains(&fit_mib) && rows <= max_rows {
-            return with_scope_margin(mib);
-        }
-    }
-    let stack_floor = if fit_mib >= 18_000 && rows >= 550_000 {
-        16_384
+    let variable = fit_mib.saturating_sub(1700);
+    let work = BANDS.iter()
+        .find(|&&(lo, hi, max_rows, _)| (lo..=hi).contains(&fit_mib) && rows <= max_rows)
+        .map_or_else(|| {
+            (1024 + rows.saturating_mul(24).div_ceil(1024))
+                .max(1024 + variable.saturating_mul(71).div_ceil(100))
+        }, |&(_, _, _, mib)| mib);
+    let startup_floor = if fit_mib <= 4000 && rows <= 60_000 {
+        1792 + variable.div_ceil(5)
     } else {
         0
     };
-    let mib = (1024 + rows.saturating_mul(24).div_ceil(1024))
-        .max(
-            1024 + fit_mib
-                .saturating_sub(1700)
-                .saturating_mul(71)
-                .div_ceil(100),
-        )
-        .max(stack_floor);
-    with_scope_margin(mib)
+    // Keep the measured high-memory proxy as a floor even when the exact
+    // GKR shape is present, until both are fitted against the same runs.
+    let high_proxy = if fit_mib >= 16_500 && rows >= 550_000 { 15_360 } else { 0 };
+    let gkr_floor = match gkr_leaves {
+        n if n >= 1 << 27 => 15_360u64.saturating_mul(n >> 27),
+        n if n >= 1 << 26 => 9216,
+        _ => 0,
+    };
+    with_scope_margin(work.max(startup_floor).max(high_proxy).max(gkr_floor))
 }
 
 fn with_scope_margin(mib: u64) -> u64 {
@@ -551,8 +555,36 @@ mod tests {
         ] {
             let cells = (fit - 1700) * (1 << 20) / 112;
             assert_eq!(crate::Budget::padded_mib(cells), fit);
-            assert!(kernel_mib(rows, crate::Budget::padded_mib(cells)) >= peak, "{rows} rows");
+            assert!(kernel_mib(rows, crate::Budget::padded_mib(cells), 0) >= peak, "{rows} rows");
         }
+    }
+
+    #[test]
+    fn full_library_kernel_peaks_fit_with_margin_without_shape_metadata() {
+        let rows = include_str!("../../tests/data/kernel-scope-peaks.tsv");
+        let mut kills = 0;
+        let mut measured = 0;
+        for line in rows.lines().filter(|line| !line.starts_with('#')) {
+            let fields: Vec<u64> = line.split('\t').map(|cell| cell.parse().unwrap()).collect();
+            let [index, packed, fit, peak, cap, oom] = fields.as_slice() else {
+                panic!("malformed sample");
+            };
+            let reservation = kernel_mib(*packed, *fit, 0);
+            assert!(reservation * 100 >= peak * 108, "K {index}: {reservation} < 1.08 × {peak} MiB");
+            if *oom != 0 {
+                assert!(peak > cap, "K {index}: expected the successful retry to exceed its first cap");
+                kills += 1;
+            }
+            measured += 1;
+        }
+        assert!(measured >= 80 && kills >= 17);
+    }
+
+    #[test]
+    fn gkr_leaves_raise_the_reservation_for_the_same_rows_and_cells() {
+        let (rows, fit) = (400_000, 12_000);
+        assert!(kernel_mib(rows, fit, 1 << 27) > kernel_mib(rows, fit, 1 << 26));
+        assert!(kernel_mib(rows, fit, 1 << 28) > kernel_mib(rows, fit, 1 << 27));
     }
 
     #[test]
@@ -565,7 +597,7 @@ mod tests {
     fn certificate_repair_does_not_reserve_the_whole_machine() {
         let repair = super::certificate_mib(750_000);
         assert!(repair > super::certificate_mib(100_000));
-        assert!(repair + super::kernel_mib(544_527, 13789) < 24_576);
+        assert!(repair + super::kernel_mib(544_527, 13789, 0) < 24_576);
     }
 
     #[test]
@@ -647,7 +679,12 @@ impl Queue<'_> {
         ensure!(
             descriptor.index == b.index
                 && descriptor.rows == b.rows
-                && descriptor.estimate_mib == b.estimate_mib,
+                && descriptor.estimate_mib == b.estimate_mib
+                && descriptor.kernel_shape == b.kernel_shape
+                && b.kernel_shape.is_none_or(|shape| {
+                    shape.gkr_leaves.is_power_of_two()
+                        && Budget::padded_mib(shape.padded_cells) == b.estimate_mib
+                }),
             "invalid batch cost for job {}",
             b.index
         );
@@ -665,7 +702,8 @@ impl Queue<'_> {
         }
         let mut kernel = Work::new(
             key,
-            kernel_mib(b.rows, b.estimate_mib).min(self.budget.memory_mib),
+            kernel_mib(b.rows, b.estimate_mib, b.kernel_shape.map_or(0, |shape| shape.gkr_leaves))
+                .min(self.budget.memory_mib),
             self.budget.memory_mib.min(self.machine.mib),
             vec![id.clone()],
             dependencies,
@@ -700,7 +738,8 @@ impl Queue<'_> {
                 );
                 let info = &plan.batches[b.index];
                 ensure!(
-                    info.rows == b.rows && info.estimate_mib == b.estimate_mib,
+                    info.rows == b.rows && info.estimate_mib == b.estimate_mib
+                        && info.kernel_shape == b.kernel_shape,
                     "published batch cost differs at batch {}",
                     b.index
                 );
@@ -748,6 +787,7 @@ impl Queue<'_> {
                         certificate_ready: !missing.contains(&i),
                         rows: b.rows,
                         estimate_mib: b.estimate_mib,
+                        kernel_shape: b.kernel_shape,
                         singleton_rows,
                         units: b.units.clone(),
                     },

@@ -338,24 +338,22 @@ fn kernel_traces(
     vk: &Vk,
     cert: Certificate,
     budget: crate::Budget,
+    planned: Option<crate::cut::KernelShape>,
     batch: usize,
 ) -> Result<vlean_spike::interactions::Traces> {
     let start = Instant::now();
     let traces = k.traces_owned(cert, vk).wrap_err(KernelFailure(batch))?;
+    let shape = crate::cut::kernel_shape(vk, &traces);
     if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
         println!(
             "{}",
-            serde_json::json!({"stage":"kernel_trace","index":batch,"trace_seconds":start.elapsed().as_secs_f64()})
+            serde_json::json!({"stage":"kernel_trace","index":batch,"trace_seconds":start.elapsed().as_secs_f64(), "kernel_shape": shape})
         );
     }
-    let cells = traces
-        .iter()
-        .flatten()
-        .map(|t| t.matrix.values.len() as u64)
-        .sum();
-    budget.check_padded(cells).wrap_err(
+    budget.check_padded(shape.padded_cells).wrap_err(
         "K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows",
     )?;
+    ensure!(planned.is_none_or(|cost| cost == shape), "K trace shape differs from the planned measurement");
     Ok(traces)
 }
 
@@ -416,6 +414,7 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
     // The padded-cell check is part of the plan's admission policy. The
     // execution scope independently caps the worker's actual memory use.
     let budget = job.budget;
+    let shape = job.kernel_shape;
     ensure_proof(
         &dest,
         &vk,
@@ -438,7 +437,7 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
                 measured_certificate(&job, run, &certificate_path)
             })?;
             drop(job);
-            let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, i))?;
+            let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
             timings.measure("prove", || {
                 vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
             })
@@ -1360,9 +1359,9 @@ mod cut_plan {
         };
         let mut broken = cert.clone();
         broken.stores.expressions.rows[0].node.ax = u64::MAX;
-        let err = kernel_traces(&k, &vk, broken, budget, 7).expect_err("trace rejection");
+        let err = kernel_traces(&k, &vk, broken, budget, None, 7).expect_err("trace rejection");
         assert_eq!(err.downcast_ref::<KernelFailure>().unwrap().0, 7);
-        let err = kernel_traces(&k, &vk, cert, budget, 7).expect_err("memory preflight");
+        let err = kernel_traces(&k, &vk, cert, budget, None, 7).expect_err("memory preflight");
         assert!(!err.is::<KernelFailure>() && err.to_string().contains("--memory-mib"));
         Ok(())
     }
