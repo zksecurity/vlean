@@ -25,6 +25,8 @@ pub struct PlanTimings {
     consume: Duration,
     consume_cpu: WorkerUsage,
     wait: Duration,
+    memory_wait: Duration,
+    lookahead_wait: Duration,
     cut: Duration,
     cut_cpu: WorkerUsage,
     assembly: Duration,
@@ -39,6 +41,7 @@ pub struct PlanTimings {
     attempts: usize,
     rerecordings: usize,
     accepted: usize,
+    speculative_halves: usize,
     worker: RecordingTimings,
     pub certificates: Option<pipeline::CertificateTimings>,
 }
@@ -412,6 +415,8 @@ struct Recorder<'a> {
     next: usize,
     next_retry: usize,
     pending: VecDeque<Request>,
+    speculative_splits: BTreeMap<Vec<usize>, usize>,
+    resolved_through: Option<usize>,
 }
 
 impl Recorder<'_> {
@@ -467,12 +472,67 @@ impl Recorder<'_> {
     }
 
     fn schedule(&mut self, units: Vec<usize>) -> usize {
+        if let Some(index) = self.speculative_splits.remove(&units) {
+            return index;
+        }
         let index = self.next_retry;
         self.next_retry += 1;
         if self.pool.is_some() {
             self.pending.push_back(Request { index, units });
         }
         index
+    }
+
+    fn prepare_split(&mut self, reply: &Reply, lookahead: usize) -> usize {
+        if !matches!(reply.outcome, Outcome::Budget(_))
+            || reply.indices.len() < 2
+            || self.speculative_splits.len() + 2 > lookahead
+        {
+            return 0;
+        }
+        let (left, right) = reply.indices.split_at(reply.indices.len() / 2);
+        let mut queued = 0;
+        for half in [left, right] {
+            if self.speculative_splits.contains_key(half) {
+                continue;
+            }
+            let index = self.next_retry;
+            self.next_retry += 1;
+            self.speculative_splits.insert(half.to_vec(), index);
+            self.pending.push_back(Request {
+                index,
+                units: half.to_vec(),
+            });
+            queued += 1;
+        }
+        queued
+    }
+
+    fn discard_result(&self, reply: &Reply) {
+        if let Some(cache) = self.cache {
+            let cap = recording_cap(&reply.indices, self.budget, self.selection);
+            cache.discard_recording(&reply.indices, cap);
+        }
+    }
+
+    fn finish_group(&mut self, through: usize) {
+        self.resolved_through = Some(through);
+        let mut unused = HashSet::new();
+        self.speculative_splits.retain(|units, index| {
+            if units.last().is_some_and(|&last| last <= through) {
+                unused.insert(*index);
+                false
+            } else {
+                true
+            }
+        });
+        self.pending
+            .retain(|request| !unused.contains(&request.index));
+        for index in unused {
+            if let Some(reply) = self.buffered.remove(&index) {
+                self.discard_result(&reply);
+            }
+        }
     }
 
     fn wait_for(
@@ -504,19 +564,25 @@ impl Recorder<'_> {
         // A pool can be lost with several unresolved siblings. Recover any
         // required retry whose request was discarded or interrupted, including
         // when an earlier sibling has already restarted the pool.
-        if index >= self.groups.len()
-            && !self.buffered.contains_key(&index)
-            && !self.pending.iter().any(|request| request.index == index)
-            && !pool
+        if index >= self.groups.len() && !self.buffered.contains_key(&index) {
+            if let Some(position) = self
+                .pending
+                .iter()
+                .position(|request| request.index == index)
+            {
+                let request = self.pending.remove(position).unwrap();
+                self.pending.push_front(request);
+            } else if !pool
                 .workers
                 .iter()
                 .filter_map(|worker| worker.job.as_ref())
                 .any(|job| job.index == index)
-        {
-            self.pending.push_front(Request {
-                index,
-                units: units.clone(),
-            });
+            {
+                self.pending.push_front(Request {
+                    index,
+                    units: units.clone(),
+                });
+            }
         }
         let workers = pool.workers.len();
         // A slow early admission can leave the other recorders with a full
@@ -534,7 +600,10 @@ impl Recorder<'_> {
         let limit = group.saturating_add(lookahead).min(self.groups.len());
         let start = Instant::now();
         let reply = loop {
+            let pool = self.pool.as_mut().unwrap();
             let mut failed = None;
+            let mut memory_gated = false;
+            let mut lookahead_gated = false;
             let mut reserved: u64 = pool
                 .workers
                 .iter()
@@ -559,7 +628,10 @@ impl Recorder<'_> {
                         index: self.next,
                         units: consumer.speculate(&self.groups[self.next]),
                     },
-                    None => break,
+                    None => {
+                        lookahead_gated = limit < self.groups.len();
+                        break;
+                    }
                 };
                 let reserve = match request.units.as_slice() {
                     [i] if self.units[*i].work.rows > self.budget.rows / 2 => {
@@ -571,6 +643,7 @@ impl Recorder<'_> {
                     _ => self.ordinary_mib,
                 };
                 if reserved > 0 && reserved.saturating_add(reserve) > self.available_mib {
+                    memory_gated = true;
                     break;
                 }
                 reserved += reserve;
@@ -600,8 +673,27 @@ impl Recorder<'_> {
             if !pool.workers.iter().any(|worker| worker.job.is_some()) {
                 break Err(eyre!("required batch job {index} was not dispatched"));
             }
-            match Self::receive(pool) {
+            let wait = Instant::now();
+            let completion = Self::receive(pool);
+            if memory_gated {
+                timings.memory_wait += wait.elapsed();
+            }
+            if lookahead_gated {
+                timings.lookahead_wait += wait.elapsed();
+            }
+            match completion {
                 Ok(Some(reply)) => {
+                    if self.resolved_through.is_some_and(|through| {
+                        reply.indices.last().is_some_and(|&last| last <= through)
+                    }) {
+                        self.discard_result(&reply);
+                        continue;
+                    }
+                    // Budget failures have the same midpoint at every worker
+                    // count. Start their halves while earlier batches finish.
+                    if reply.index != index {
+                        timings.speculative_halves += self.prepare_split(&reply, lookahead);
+                    }
                     timings.out_of_order += usize::from(reply.index != index);
                     self.buffered.insert(reply.index, reply);
                 }
@@ -996,10 +1088,7 @@ impl<'a> Consumer<'a> {
             if reply.as_ref().is_some_and(|reply| reply.indices != group) {
                 let obsolete = reply.take().unwrap();
                 timings.filtered += 1;
-                if let Some(cache) = recorder.cache {
-                    let cap = recording_cap(&obsolete.indices, recorder.budget, recorder.selection);
-                    cache.discard_recording(&obsolete.indices, cap);
-                }
+                recorder.discard_result(&obsolete);
             }
             if group.is_empty() {
                 continue;
@@ -1358,6 +1447,8 @@ pub(super) fn plan(
         next: 0,
         next_retry: groups.len(),
         pending: VecDeque::new(),
+        speculative_splits: BTreeMap::new(),
+        resolved_through: None,
     };
     if let Some(workers) = workers.filter(|w| w.requested > 1) {
         // The median full-library batch uses about 61% of the row budget.
@@ -1384,11 +1475,9 @@ pub(super) fn plan(
     for (index, group) in groups.iter().enumerate() {
         let reply = recorder.get(index, &consumer, &mut timings)?;
         consumer.resolve(&mut recorder, index, group.clone(), reply, &mut timings)?;
-        progress.update(
-            group.last().unwrap() + 1,
-            units.len(),
-            consumer.singleton_estimate,
-        );
+        let through = *group.last().unwrap();
+        recorder.finish_group(through);
+        progress.update(through + 1, units.len(), consumer.singleton_estimate);
     }
     drop(recorder.pool.take());
     let start = Instant::now();
