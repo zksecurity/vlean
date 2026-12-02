@@ -771,8 +771,9 @@ with dependents that require its missing cores. Assume mode collects the missing
 externally imported cores in a tree A of new assumptions. Its initial root is A on
 an empty base or node(M, A) on a nonempty supplied base M. The CLI uses strict mode.
 
-A strict plan publishes the first batch immediately. After that it can hold
-one accepted ordinary batch below the refill threshold.
+A strict plan publishes the first recorded batch immediately. After that it can hold
+one accepted ordinary batch at or below 65% of the rule-row budget for a refill.
+Refill is disabled with `--first`, `--name` or a row budget below 4,096.
 It makes the exports available immediately but does not publish the descriptor.
 If the next ordinary batch fits alongside it according to their recorded costs,
 the planner records their union once. It publishes the merged batch only after
