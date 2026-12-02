@@ -388,9 +388,9 @@ fn check_resume(run: PathBuf) -> Result<()> {
         cli(&binary, &plan_args(rows))?;
         vlean_plan::pipeline::read_plan(&run)
     };
-    let old_plan = create_plan("256")?;
+    let old_plan = create_plan("320")?;
     let old = certificate_paths::ordinary_certificates(&run, &old_plan)?;
-    assert!(old.len() >= 4);
+    assert_eq!(old.len(), 4);
     let stale = old
         .iter()
         .map(|(_, p)| Ok((p.clone(), fs::read(p)?)))

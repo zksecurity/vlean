@@ -98,23 +98,9 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
         ),
     )?;
     let optimistic = optimistic.to_str().unwrap();
-    let conservative = tmp.0.join("conservative.ndjson");
-    let mut cover = BufWriter::new(fs::File::create(&conservative)?);
-    for line in include_str!("data/phase-a.ndjson").lines() {
-        let mut unit: serde_json::Value = serde_json::from_str(line)?;
-        unit["rule_rows"] = 3000.into();
-        serde_json::to_writer(&mut cover, &unit)?;
-        writeln!(cover)?;
-    }
-    cover.flush()?;
-    let conservative = conservative.to_str().unwrap();
     let cases: &[(&str, &[&str])] = &[
         ("default", &["--strict"]),
         ("packed", &["--strict", "--rows", "65"]),
-        (
-            "refill",
-            &["--strict", "--rows", "4096", "--coverage", conservative],
-        ),
         ("cuts", &["--strict", "--rows", "12"]),
         (
             "named",
@@ -170,9 +156,6 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
                 assert!(std::str::from_utf8(&fs::read(run.join("plan.json"))?)?
                     .contains("dependency: "));
             }
-            if name == "refill" {
-                assert!(timing["refills"].as_u64().unwrap() > 0, "{timing}");
-            }
             let plan = fs::read(run.join("plan.json"))?;
             if name == "record-limit" {
                 assert!(std::str::from_utf8(&plan)?.contains(
@@ -206,6 +189,41 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
                     "{name}, {workers} workers changed {file}"
                 );
             }
+        }
+    }
+    let input = tmp.0.join("refill.ndjson");
+    let coverage = tmp.0.join("refill-coverage.ndjson");
+    deep_fixture(&input, &coverage, 200)?;
+    let mut baseline = None;
+    for workers in [1, 2, 4] {
+        let run = tmp.0.join(format!("refill-{workers}"));
+        let output = planner_output(
+            planner_for(&input, &run, workers)
+                .args(["--strict", "--rows", "4096", "--coverage"])
+                .arg(&coverage),
+        )?;
+        ensure!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let profile = timing(&output.stderr)?;
+        assert!(profile["refills"].as_u64().unwrap() > 0, "{profile}");
+        let plan = vlean_plan::pipeline::read_plan(&run)?;
+        assert_eq!(plan.batches.len(), 1);
+        assert!(plan.batches[0].units.iter().any(|name| name == "deep"));
+        let result = (
+            fs::read(run.join("plan.json"))?,
+            fs::read(run.join("manifest.json"))?,
+            certificate_bytes(&run, &plan)?,
+        );
+        if let Some(expected) = &baseline {
+            assert!(
+                expected == &result,
+                "refill differed with {workers} workers"
+            );
+        } else {
+            baseline = Some(result);
         }
     }
     Ok(())

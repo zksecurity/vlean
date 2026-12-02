@@ -156,6 +156,18 @@ fn reserve_mib(rows: u64) -> u64 {
     256 + rows.saturating_mul(6).div_ceil(1024)
 }
 
+fn recording_reservation(ordinary: u64, budget: Budget, singleton_rows: Option<u64>) -> u64 {
+    if singleton_rows.is_some_and(|rows| rows > budget.rows / 2) {
+        ordinary.max(reserve_mib(budget.batch_recording_limit(1)).saturating_add(2048))
+    } else {
+        ordinary
+    }
+}
+
+fn recording_fits(active: u64, next: u64, available: u64) -> bool {
+    active == 0 || active.saturating_add(next) <= available
+}
+
 fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usize>> {
     // Price estimated singleton work at 55% after certificate-wide reuse,
     // with an initial fill target of 88%. The recorder makes the actual fit check.
@@ -450,6 +462,22 @@ mod record_tests {
     use super::*;
 
     #[test]
+    fn a_large_singleton_reserves_space_for_its_cut() {
+        let budget = Budget {
+            rows: 1_000_000,
+            memory_mib: 28_000,
+        };
+        let ordinary = reserve_mib(budget.rows * 65 / 100);
+        let cut = recording_reservation(ordinary, budget, Some(budget.rows));
+        let available = ordinary + cut - 1;
+        assert!(cut > ordinary);
+        assert!(recording_fits(ordinary, ordinary, available));
+        assert!(!recording_fits(ordinary, cut, available));
+        assert!(!recording_fits(cut, ordinary, available));
+        assert!(recording_fits(0, cut, available));
+    }
+
+    #[test]
     fn internal_replay_failure_aborts_without_bisecting() -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let mut source = Source::new(&export)?;
@@ -725,15 +753,15 @@ impl Recorder<'_> {
                     }
                 };
                 let reserve = match request.units.as_slice() {
-                    [i] if self.units[*i].work.rows > self.budget.rows / 2 => {
-                        self.ordinary_mib.max(
-                            reserve_mib(self.budget.batch_recording_limit(1)).saturating_add(2048),
-                        )
-                    }
+                    [i] => recording_reservation(
+                        self.ordinary_mib,
+                        self.budget,
+                        Some(self.units[*i].work.rows),
+                    ),
                     [] => 0,
                     _ => self.ordinary_mib,
                 };
-                if reserved > 0 && reserved.saturating_add(reserve) > self.available_mib {
+                if !recording_fits(reserved, reserve, self.available_mib) {
                     memory_gated = true;
                     break;
                 }

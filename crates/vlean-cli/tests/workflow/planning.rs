@@ -1223,26 +1223,34 @@ fn parallel_plans_match_the_serial_plan() -> Result<()> {
         let export = root.join("tests/lean/PhaseA.ndjson");
         for rows in ["65", "12"] {
             let mut baseline = None;
-            for workers in [1, 4] {
-                let work = dir.join(format!("{rows}-{workers}"));
-                let output = Command::new("timeout")
+            for workers in [Some(1), Some(2), Some(4), Some(8), Some(16), None] {
+                let label = workers.map_or_else(|| "default".into(), |n| n.to_string());
+                let work = dir.join(format!("{rows}-{label}"));
+                let mut command = Command::new("timeout");
+                command
                     .args(["--kill-after=5s", "180"])
                     .arg(env!("CARGO_BIN_EXE_vlean"))
                     .arg("plan")
                     .arg(&export)
                     .arg("--work-dir")
                     .arg(&work)
-                    .args(["--rows", rows, "--json"])
-                    .env("VLEAN_PLAN_WORKERS", workers.to_string())
-                    .output()?;
+                    .args(["--rows", rows, "--json"]);
+                if let Some(workers) = workers {
+                    command.env("VLEAN_PLAN_WORKERS", workers.to_string());
+                } else {
+                    command.env_remove("VLEAN_PLAN_WORKERS");
+                }
+                let output = command.output()?;
                 let stderr = String::from_utf8_lossy(&output.stderr);
-                ensure!(output.status.success(), "{rows}/{workers}: {stderr}");
+                ensure!(output.status.success(), "{rows}/{label}: {stderr}");
                 let timing: Value = stderr
                     .lines()
                     .filter_map(|line| serde_json::from_str::<Value>(line).ok())
                     .find(|value| value["event"] == "plan_timing")
                     .ok_or_else(|| eyre::eyre!("missing scoped planner timing: {stderr}"))?;
-                if workers > 1 {
+                if workers != Some(1)
+                    && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)
+                {
                     assert!(
                         timing["planning"]["worker_count"].as_u64().unwrap() > 1,
                         "{stderr}"
@@ -1250,6 +1258,18 @@ fn parallel_plans_match_the_serial_plan() -> Result<()> {
                 }
                 if rows == "12" {
                     assert!(timing["planning"]["cuts"].as_u64().unwrap() > 0, "{stderr}");
+                    let elapsed = |field: &Value| {
+                        field["secs"].as_u64().unwrap() + field["nanos"].as_u64().unwrap()
+                    };
+                    assert!(
+                        elapsed(&timing["planning"]["worker"]["cut"]) > 0,
+                        "cut did not run in a recorder: {stderr}"
+                    );
+                    assert_eq!(
+                        elapsed(&timing["planning"]["cut"]),
+                        0,
+                        "coordinator performed the cut: {stderr}"
+                    );
                 }
                 let artifacts = [
                     fs::read(work.join("plan.json"))?,
@@ -1257,7 +1277,7 @@ fn parallel_plans_match_the_serial_plan() -> Result<()> {
                     output.stdout,
                 ];
                 if let Some(expected) = &baseline {
-                    ensure!(expected == &artifacts, "{rows}/{workers} changed output");
+                    ensure!(expected == &artifacts, "{rows}/{label} changed output");
                 } else {
                     baseline = Some(artifacts);
                 }
