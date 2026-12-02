@@ -277,7 +277,8 @@ peaks at 14,791 MiB. Link peaks at about 4,200 MiB, early Join at about 3,900
 MiB on the heavy workload and Final at 594 MiB. The runtime model reserves
 5,120 and 9,216 MiB in the two measured bands. Outside them it rounds up the
 larger of 1,024 MiB plus 24 KiB per packed row and 1,024 MiB plus 71% of the
-variable padded-cell reserve. Link reserves 4,352–4,608 MiB. Binary Join
+variable padded-cell reserve, with a 16,384 MiB floor for the large stack band.
+Link reserves 4,352–4,608 MiB. Binary Join
 over Links reserves 4,352 MiB, and ordinary joins over Join proofs reserve
 1,536–2,560 MiB. Rearrange has a 6,144 MiB initial scope.
 The planner commits up to one third of the machine budget and bounds its
@@ -291,6 +292,7 @@ forked recorders using 256 MiB plus 6 KiB per expected live row.
 | Tightened K bands, 20 thread slots | 336.85 | 173.21 | 11.70 / 9.75 |
 | Mixed admission and balanced thread shares | 324.15 | 164.77 | 12.16 / 10.80 |
 | Measured refill, including the first batch | 357.23 | 157.65 | 9.91 / 10.39 |
+| First batch publishes immediately, before the stack-floor correction | 391.43 | 170.64 | 9.25 / 8.53 |
 
 Each value is one run with strict verification. The last prefix probe uses
 1,355 K, 1,424 Link and 989 Join core-seconds. Its last Link completes about
@@ -305,7 +307,9 @@ from 4.909M/1.965M to 4.790M/1.928M. The prefix planner performs three additiona
 recordings and spends 232.9 instead of 169.5 core-seconds. It emits several more
 large K jobs that cannot run together. In the first refill probe the first K
 also waits for the first union to finish. Publishing the first batch directly
-keeps that startup delay off the proving path.
+keeps that startup delay off the proving path, but changes which ranges merge.
+The immediate-publication prefix has 11 K batches. A 560,637-row K uses
+14,995 MiB after a scope kill at 14,848 MiB and succeeds on the exclusive retry.
 
 ### 4. Prover internals
 
