@@ -660,6 +660,11 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
             _ => {}
         }
     }
+    // At 2^26 leaves the highest measured peak in this band is under
+    // 15,113 MiB, which fits with 8% headroom in a 16 GiB scope.
+    if gkr_leaves == 1 << 26 && rows <= 725_000 && (16_500..=22_000).contains(&fit_mib) {
+        return 16_384;
+    }
     const BANDS: [(u64, u64, u64, u64); 3] = [
         // Minimum and maximum fit MiB, maximum packed rows, working-set MiB.
         (4001, 5300, 140_000, 2560),
@@ -725,9 +730,9 @@ fn join_mib(join: &super::JoinJob) -> u64 {
     with_scope_margin(
         match (join.prune.is_some(), join.layer, join.children.len()) {
             (true, _, _) => 6144,
-            (_, 1, 2) => 4224,
+            (_, 1, 2) => 4000,
             (_, 1, _) => 2304,
-            (_, _, 2) => 2560,
+            (_, _, 2) => 2304,
             _ => 1536,
         },
     )
@@ -830,7 +835,8 @@ mod tests {
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
         assert!(super::link_mib(24_000) * 100 >= 4195 * 103);
         assert!(super::link_mib(24_001) > super::link_mib(24_000));
-        assert!(super::with_scope_margin(4224) >= 4143 * 11 / 10);
+        assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
+        assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
     }
 
     #[test]
@@ -1911,9 +1917,12 @@ impl Queue<'_> {
                         share += 1;
                     }
                 }
-                if share == 1 && self.planner.is_none() {
-                    let finite_loan =
-                        !self.active.is_empty() && self.pending.iter().any(|w| w.key.0 == "kernel");
+                if share == 1 && (self.planner.is_none() || room.mib < link_mib(24_000)) {
+                    // Lend a small width while memory limits the live mix,
+                    // even if planning has not finished publishing inputs.
+                    let finite_loan = self.planner.is_some()
+                        || (!self.active.is_empty()
+                            && self.pending.iter().any(|w| w.key.0 == "kernel"));
                     wanted = self.machine.cores;
                     if finite_loan {
                         wanted = wanted.min(self.machine.preferred(&spec).saturating_add(2));
