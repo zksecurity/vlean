@@ -1,7 +1,7 @@
 //! Bounded proof workers. Only a job that passes native validation reaches its artifact path.
 use crate::{
     select::{core, Source},
-    timing::{Job, RunTimings},
+    timing::Job,
     tree::digest,
     ImportPath, Plan, Step,
 };
@@ -27,6 +27,7 @@ use vlean_spike::{Engine, F, SC};
 
 mod certificates;
 mod jobs;
+mod scheduler;
 mod stored;
 pub use certificates::CertificateTimings;
 pub(crate) use certificates::{prune as prune_certificates, Candidates};
@@ -712,59 +713,6 @@ fn worker_slice() -> Result<Option<(String, u64)>> {
     Ok(Some((name, bytes >> 20)))
 }
 
-/// First-layer joins with only link children can all start after the link barrier.
-fn ready_first_layer(plan: &StoredPlan, index: usize) -> bool {
-    let node = &plan.nodes[index];
-    node.layer == 1
-        && node
-            .children
-            .iter()
-            .all(|&child| plan.nodes[child].layer == 0)
-}
-
-/// Drain both scopes before releasing the run lock, including on either error.
-fn paired_jobs(
-    items: &[usize],
-    pair_threads: Option<usize>,
-    job: impl Fn(usize, Option<usize>) -> Result<()> + Sync,
-) -> Result<()> {
-    if let Some(threads) = pair_threads {
-        let (pairs, remainder) = items.as_chunks::<2>();
-        for pair in pairs {
-            std::thread::scope(|scope| {
-                let left = scope.spawn(|| job(pair[0], Some(threads / 2)));
-                let right = job(pair[1], Some(threads - threads / 2));
-                let left = left
-                    .join()
-                    .unwrap_or_else(|_| Err(eyre!("proof worker launcher panicked")));
-                match (left, right) {
-                    (Err(left), Err(right)) => {
-                        let message = eyre!("both workers failed: {left:#}; {right:#}");
-                        match (
-                            left.downcast_ref::<KernelFailure>(),
-                            right.downcast_ref::<KernelFailure>(),
-                        ) {
-                            (Some(failure), Some(_)) => {
-                                Err(message.wrap_err(KernelFailure(failure.0)))
-                            }
-                            _ => Err(message),
-                        }
-                    }
-                    (left, right) => left.and(right),
-                }
-            })?;
-        }
-        for &i in remainder {
-            job(i, None)?;
-        }
-    } else {
-        for &i in items {
-            job(i, None)?;
-        }
-    }
-    Ok(())
-}
-
 // Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
 const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
 
@@ -1036,127 +984,6 @@ impl<'a> Scopes<'a> {
             plan.batch_job(i),
         )
     }
-
-    pub(crate) fn execute(&self, plan: &StoredPlan, timings: &mut RunTimings) -> Result<()> {
-        let start = Instant::now();
-        plan.validate()?;
-        if let Err(error) = prune_certificates(plan, self.run) {
-            eprintln!("cannot prune unreferenced certificates: {error:#}");
-        }
-        timings.add("execution_setup", start);
-        let machine = self.slice.as_ref().map(|(_, mib)| *mib);
-        let scope_mib = |kind: &str| {
-            if uses_plan_memory(kind) {
-                plan.budget.memory_mib
-            } else {
-                10240
-            }
-        };
-        let threads = std::env::var("RAYON_NUM_THREADS")
-            .ok()
-            .and_then(|s| s.parse::<usize>().ok())
-            .filter(|&n| n > 0)
-            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
-        let pair_threads = |kind: &str| {
-            machine
-                .filter(|&m| scope_mib(kind) <= m / 2 && threads >= 2)
-                .map(|_| threads)
-        };
-        let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
-            let ids = match kind {
-                "join" | "final" => std::slice::from_ref(&plan.jobs.joins[&i]),
-                _ => plan.batch_job(i),
-            };
-            self.launch_jobs(
-                kind,
-                i,
-                scope_mib(kind),
-                plan.batches.get(i).map(|b| b.estimate_mib),
-                threads,
-                ids,
-            )
-        };
-        let job = |kind: &str, i| launch(kind, i, None);
-        timings.measure("certificate", || -> Result<()> {
-            let binding = certificates::binding(self.run)?;
-            let current = |i: usize| {
-                let batch = &plan.batches[i];
-                let path = certificate_path(self.run, batch.certificate_key());
-                if let Some(piece) = &batch.piece {
-                    piece.source.check_file(&path).is_ok()
-                } else {
-                    certificates::matches_check(&path, plan.budget.rows, binding)
-                }
-            };
-            let mut missing: Vec<_> = (0..plan.batches.len()).filter(|&i| !current(i)).collect();
-            if missing.len() > 1 && missing.iter().all(|&i| plan.batches[i].piece.is_none()) {
-                let ids: Vec<_> = missing
-                    .iter()
-                    .map(|&i| plan.jobs.batches[i].clone())
-                    .collect();
-                match self.launch_jobs(
-                    "certificates",
-                    0,
-                    scope_mib("certificates"),
-                    None,
-                    None,
-                    &ids,
-                ) {
-                    Ok(()) => missing.clear(),
-                    Err(error) => {
-                        eprintln!("retrying certificates in per-batch scopes after {error:#}");
-                        missing.retain(|&i| !current(i));
-                    }
-                }
-            }
-            for i in missing {
-                job("certificate", i)?;
-            }
-            Ok(())
-        })?;
-        let batches: Vec<_> = (0..plan.batches.len()).collect();
-        for stage in ["kernel", "link"] {
-            let start = Instant::now();
-            let result = paired_jobs(&batches, pair_threads(stage), |i, threads| {
-                let result = launch(stage, i, threads);
-                if stage == "kernel"
-                    && result.is_err()
-                    && plan.batches[i].piece.is_none()
-                    && !certificate_path(self.run, &plan.batches[i].key).exists()
-                {
-                    eprintln!("re-recording rejected certificate for batch {i}");
-                    launch("certificate", i, threads)?;
-                    launch(stage, i, threads)
-                } else {
-                    result
-                }
-            });
-            timings.add(stage, start);
-            result?;
-        }
-        timings.measure("join", || -> Result<()> {
-            let first: Vec<_> = (0..plan.nodes.len())
-                .filter(|&i| ready_first_layer(plan, i))
-                .collect();
-            if let Some(threads) = pair_threads("join") {
-                paired_jobs(&first, Some(threads), |i, threads| {
-                    launch("join", i, threads)
-                })?;
-            }
-            for (i, node) in plan.nodes.iter().enumerate() {
-                if node.layer != 0
-                    && (pair_threads("join").is_none() || !ready_first_layer(plan, i))
-                {
-                    job("join", i)?;
-                }
-            }
-            Ok(())
-        })?;
-        let start = Instant::now();
-        let result = job("final", plan.nodes.len() - 1);
-        timings.add("final", start);
-        result
-    }
 }
 
 fn check_worker_status(
@@ -1297,46 +1124,6 @@ mod cut_plan {
                 assert!(!request_huge_pages(kind, mib, Some(setting.as_ref())));
             }
         }
-    }
-
-    #[test]
-    fn paired_jobs_split_threads_and_drain_the_failed_pair() {
-        let attempts = std::sync::Mutex::new(Vec::new());
-        let error = paired_jobs(&[0, 1, 2], Some(7), |i, threads| {
-            attempts.lock().unwrap().push((i, threads));
-            ensure!(i != 0, "worker failed");
-            Ok(())
-        })
-        .unwrap_err();
-        let mut attempts = attempts.into_inner().unwrap();
-        attempts.sort();
-        assert_eq!(attempts, [(0, Some(3)), (1, Some(4))]);
-        assert_eq!(error.to_string(), "worker failed");
-    }
-
-    #[test]
-    fn partial_recovery_requires_both_failed_workers_to_reject_the_witness() {
-        let rejected =
-            paired_jobs(&[3, 4], Some(2), |i, _| Err(KernelFailure(i).into())).unwrap_err();
-        assert_eq!(rejected.downcast_ref::<KernelFailure>().unwrap().0, 3);
-        for operational in [3, 4] {
-            let mixed = paired_jobs(&[3, 4], Some(2), |i, _| {
-                ensure!(i != operational, "worker killed");
-                Err(KernelFailure(i).into())
-            })
-            .unwrap_err();
-            assert!(!mixed.is::<KernelFailure>());
-            assert!(mixed.to_string().contains("worker killed"));
-        }
-    }
-
-    #[test]
-    fn both_worker_errors_reach_the_launcher() {
-        let error =
-            paired_jobs(&[2, 3], Some(2), |i, _| eyre::bail!("kernel batch {i}")).unwrap_err();
-        let message = error.to_string();
-        assert!(message.contains("kernel batch 2"));
-        assert!(message.contains("kernel batch 3"));
     }
 
     #[test]

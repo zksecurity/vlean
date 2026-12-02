@@ -209,6 +209,117 @@ exec systemd-run "$@"
 fn verify_and_resume_phase_a() -> Result<()> {
     support::in_scratch(check_resume)
 }
+
+#[test]
+fn schedules_prove_the_same_statement() -> Result<()> {
+    use vlean_verify::wire::{Document, Record};
+
+    support::in_scratch(|scratch| {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let bin = env!("CARGO_BIN_EXE_vlean");
+        let invoke = |args: &[&std::ffi::OsStr], jobs: &str| -> Result<String> {
+            let output = Command::new("timeout")
+                .args(["--kill-after=5s", "300", bin])
+                .args(args)
+                .env("VLEAN_JOBS", jobs)
+                .env("VLEAN_PLAN_WORKERS", jobs)
+                .output()?;
+            ensure!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            Ok(String::from_utf8(output.stdout)?)
+        };
+        let arg = std::ffi::OsStr::new;
+        let address = invoke(
+            &[
+                arg("hash"),
+                arg("useAxiom"),
+                arg("--export"),
+                export.as_os_str(),
+            ],
+            "1",
+        )?;
+        let statement = |file: &Path| -> Result<Vec<serde_json::Value>> {
+            let doc = Document::load(file)?;
+            Ok(doc
+                .records()
+                .iter()
+                .filter(|r| !matches!(r, Record::Proof { .. }))
+                .map(serde_json::to_value)
+                .collect::<serde_json::Result<_>>()?)
+        };
+        let mut results = Vec::new();
+        let mut proofs = Vec::new();
+        for jobs in ["1", "4"] {
+            let run = scratch.join(jobs);
+            fs::create_dir(&run)?;
+            let publication = run.join("result.vlean");
+            let claim = run.join("result.vclaim");
+            let report = invoke(
+                &[
+                    arg("prove"),
+                    export.as_os_str(),
+                    arg("--json"),
+                    arg("--rows"),
+                    arg("380"),
+                    arg("--work-dir"),
+                    run.as_os_str(),
+                    arg("-o"),
+                    publication.as_os_str(),
+                ],
+                jobs,
+            )?;
+            let json: serde_json::Value = serde_json::from_str(&report)?;
+            let peak = json["timing"]["peak_proof_jobs"].as_u64().unwrap();
+            if jobs == "1" {
+                assert_eq!(peak, 1);
+            } else if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
+                assert!(peak > 1, "parallel run did not overlap proof jobs");
+            }
+            invoke(
+                &[
+                    arg("open"),
+                    publication.as_os_str(),
+                    arg("useAxiom"),
+                    arg("-o"),
+                    claim.as_os_str(),
+                ],
+                jobs,
+            )?;
+            invoke(
+                &[
+                    arg("verify"),
+                    claim.as_os_str(),
+                    arg("--address"),
+                    arg(address.trim()),
+                    arg("--allow-any-axioms"),
+                    arg("--strict-publication"),
+                    publication.as_os_str(),
+                    arg("--export"),
+                    export.as_os_str(),
+                ],
+                jobs,
+            )?;
+            results.push((
+                fs::read(run.join("plan.json"))?,
+                fs::read(run.join("manifest.json"))?,
+                statement(&publication)?,
+                statement(&claim)?,
+            ));
+            let doc = Document::load(&publication)?;
+            proofs.push(Sha256::digest(doc.proof_bytes()?));
+        }
+        assert_eq!(results[0], results[1]);
+        eprintln!(
+            "Proof bytes match across schedules: {}",
+            proofs[0] == proofs[1]
+        );
+        Ok(())
+    })
+}
+
 fn check_resume(run: PathBuf) -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = dir.join("../../tests/lean/PhaseA.ndjson");

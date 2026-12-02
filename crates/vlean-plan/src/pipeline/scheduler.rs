@@ -1,0 +1,853 @@
+//! One owner for dependency state, worker lifetimes and machine reservations.
+use super::{
+    certificates, check_worker_status, load, prune_certificates, Id, KernelFailure, Scopes,
+    StoredPlan, WorkerStartup, SCOPE_OOM_EXIT,
+};
+use crate::{timing::RunTimings, Budget, WorkerLimit};
+use eyre::{ensure, eyre, Result, WrapErr};
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    os::unix::process::CommandExt,
+    process::{Child, ExitStatus, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+type Key = (&'static str, usize);
+const RECURSION_CAP: u64 = 10_240;
+
+#[derive(Clone, Debug, Deserialize)]
+struct BatchReady {
+    index: usize,
+    job: String,
+    certificate_ready: bool,
+    rows: u64,
+    estimate_mib: u64,
+    singleton_rows: u64,
+}
+
+#[derive(Deserialize)]
+struct Usage {
+    user_seconds: f64,
+    system_seconds: f64,
+}
+
+#[derive(Deserialize)]
+struct JobReport {
+    seconds: f64,
+    #[serde(flatten)]
+    usage: Usage,
+    child_usage: Usage,
+}
+
+enum Event {
+    Batch(BatchReady),
+    Wake,
+}
+
+fn relay(
+    reader: impl Read,
+    send: &mpsc::Sender<Event>,
+    stream: bool,
+) -> Result<(String, Option<JobReport>)> {
+    let mut tail = Vec::new();
+    let mut report = None;
+    for line in BufReader::new(reader).split(b'\n') {
+        let line = line?;
+        {
+            let mut err = std::io::stderr().lock();
+            err.write_all(&line)?;
+            err.write_all(b"\n")?;
+        }
+        if stream && line.starts_with(b"{") {
+            if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&line) {
+                match json["event"].as_str() {
+                    Some("plan_batch") => {
+                        if send
+                            .send(Event::Batch(serde_json::from_value(json)?))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Some("job") => report = Some(serde_json::from_value(json)?),
+                    _ => {}
+                }
+            }
+        }
+        let suffix = &line[line.len().saturating_sub(4095)..];
+        tail.drain(..(tail.len() + suffix.len() + 1).saturating_sub(4096));
+        tail.extend_from_slice(suffix);
+        tail.push(b'\n');
+    }
+    let _ = send.send(Event::Wake);
+    Ok((
+        String::from_utf8_lossy(&tail).trim_end().to_string(),
+        report,
+    ))
+}
+
+#[derive(Debug)]
+struct Work {
+    key: Key,
+    ids: Vec<Id>,
+    depends: Vec<Key>,
+    mib: u64,
+    full_mib: u64,
+    batch_mib: Option<u64>,
+    singleton_rows: u64,
+    retry: bool,
+    repair: Option<Id>,
+}
+
+impl Work {
+    fn new(key: Key, mib: u64, full_mib: u64, ids: Vec<Id>, depends: Vec<Key>) -> Self {
+        Self {
+            key,
+            ids,
+            depends,
+            mib,
+            full_mib,
+            batch_mib: None,
+            singleton_rows: 0,
+            retry: false,
+            repair: None,
+        }
+    }
+}
+
+struct Running {
+    spec: Work,
+    child: Child,
+    threads: usize,
+    started: Instant,
+    stdout: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
+    stderr: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
+}
+
+impl Running {
+    fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    fn reports(&mut self) -> Result<(String, Option<JobReport>)> {
+        let (_, report) = self
+            .stdout
+            .take()
+            .unwrap()
+            .join()
+            .map_err(|_| eyre!("worker output relay panicked"))??;
+        let (diagnostic, _) = self
+            .stderr
+            .take()
+            .unwrap()
+            .join()
+            .map_err(|_| eyre!("worker diagnostics relay panicked"))??;
+        Ok((diagnostic, report))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if self.child.try_wait().ok().flatten().is_none() {
+            self.stop();
+        }
+        for relay in [self.stdout.take(), self.stderr.take()]
+            .into_iter()
+            .flatten()
+        {
+            let _ = relay.join();
+        }
+    }
+}
+
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn interrupt(_: libc::c_int) {
+    INTERRUPTED.store(true, Ordering::Relaxed);
+}
+
+struct Signals([libc::sigaction; 2]);
+
+impl Signals {
+    const SIGNALS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
+
+    fn install() -> Result<Self> {
+        INTERRUPTED.store(false, Ordering::Relaxed);
+        let mut previous = Self(unsafe { std::mem::zeroed() });
+        for (i, signal) in Self::SIGNALS.into_iter().enumerate() {
+            let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+            action.sa_sigaction = interrupt as *const () as usize;
+            if unsafe { libc::sigaction(signal, &action, &mut previous.0[i]) } != 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+        }
+        Ok(previous)
+    }
+}
+
+impl Drop for Signals {
+    fn drop(&mut self) {
+        for (i, signal) in Self::SIGNALS.into_iter().enumerate() {
+            unsafe { libc::sigaction(signal, &self.0[i], std::ptr::null_mut()) };
+        }
+    }
+}
+
+fn override_value<T: std::str::FromStr + Default + PartialEq>(name: &str) -> Result<Option<T>> {
+    match std::env::var(name) {
+        Ok(value) => Ok(Some(
+            value
+                .parse::<T>()
+                .ok()
+                .filter(|v| *v != T::default())
+                .ok_or_else(|| eyre!("{name} must be a positive integer"))?,
+        )),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(error).wrap_err_with(|| format!("read {name}")),
+    }
+}
+
+struct Machine {
+    mib: u64,
+    threads: usize,
+    jobs: usize,
+    kernel_threads: usize,
+    recursive_threads: usize,
+    planning_threads: usize,
+}
+
+impl Machine {
+    fn new(scopes: &Scopes<'_>) -> Result<Self> {
+        let cores = thread::available_parallelism().map_or(1, usize::from);
+        let threads = override_value::<usize>("RAYON_NUM_THREADS")?
+            .unwrap_or(cores)
+            .min(cores);
+        let meminfo = fs::read_to_string("/proc/meminfo")?;
+        let available: u64 = meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix("MemAvailable:"))
+            .and_then(|line| line.split_whitespace().next())
+            .ok_or_else(|| eyre!("missing MemAvailable"))?
+            .parse()?;
+        let mib = (available / 1024)
+            .saturating_sub(768)
+            .min(
+                scopes
+                    .slice
+                    .as_ref()
+                    .map_or(u64::MAX, |(_, m)| m.saturating_sub(1536)),
+            )
+            .min(override_value::<u64>("VLEAN_MACHINE_MEMORY_MIB")?.unwrap_or(u64::MAX));
+        ensure!(mib > 0, "no machine memory available for proof workers");
+        let jobs = override_value::<usize>("VLEAN_JOBS")?.unwrap_or(threads);
+        let planning_threads = WorkerLimit::from_env()?.requested.min((threads / 4).max(1));
+        Ok(Self {
+            mib,
+            threads,
+            jobs,
+            planning_threads,
+            kernel_threads: override_value::<usize>("VLEAN_KERNEL_THREADS")?
+                .unwrap_or(threads.div_ceil(3)),
+            recursive_threads: override_value::<usize>("VLEAN_RECURSION_THREADS")?
+                .unwrap_or(threads.div_ceil(3)),
+        })
+    }
+
+    fn planning_mib(&self, budget: Budget) -> u64 {
+        ((self.mib / 3).max(4096))
+            .min(budget.memory_mib)
+            .min(self.mib)
+    }
+
+    fn want(&self, kind: &str) -> usize {
+        match kind {
+            "plan" | "recover-plan" => self.planning_threads,
+            "kernel" => self.kernel_threads,
+            "link" | "join" => self.recursive_threads,
+            _ => 1,
+        }
+        .min(self.threads)
+    }
+}
+
+fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
+    // On the CPU engine the trace stack grows in discrete steps. Keep the
+    // larger of the row and cell predictors, rounded up to 256 MiB.
+    (768 + rows.saturating_mul(25).div_ceil(1024))
+        .max(
+            768 + fit_mib
+                .saturating_sub(1700)
+                .saturating_mul(75)
+                .div_ceil(100),
+        )
+        .next_multiple_of(256)
+}
+
+struct Queue<'a> {
+    scopes: &'a Scopes<'a>,
+    budget: Budget,
+    machine: Machine,
+    active: Vec<Running>,
+    pending: Vec<Work>,
+    done: BTreeSet<Key>,
+    batches: Vec<BatchReady>,
+    failed: BTreeMap<usize, eyre::Report>,
+    planner: Option<Key>,
+    partial: bool,
+    out: mpsc::Sender<Event>,
+    events: mpsc::Receiver<Event>,
+    start: Instant,
+    next_progress: Instant,
+    proving: Option<Instant>,
+    proved_rows: u64,
+}
+
+impl Drop for Queue<'_> {
+    fn drop(&mut self) {
+        // Kill all scopes before waiting for any output readers to close.
+        for job in &mut self.active {
+            let _ = job.child.kill();
+        }
+    }
+}
+
+impl Queue<'_> {
+    fn batch(&mut self, b: BatchReady, repair: Option<Key>, missing: bool) -> Result<()> {
+        ensure!(
+            b.index == self.batches.len(),
+            "out-of-order batch publication {}",
+            b.index
+        );
+        let key = ("kernel", b.index);
+        let id = Id(b.job.clone());
+        let mut dependencies = repair.into_iter().collect::<Vec<_>>();
+        if missing {
+            let repair = ("certificate", b.index);
+            self.pending.push(Work::new(
+                repair,
+                self.budget.memory_mib.min(self.machine.mib),
+                self.budget.memory_mib.min(self.machine.mib),
+                vec![id.clone()],
+                vec![],
+            ));
+            dependencies.push(repair);
+        }
+        let mut kernel = Work::new(
+            key,
+            kernel_mib(b.rows, b.estimate_mib).min(self.budget.memory_mib),
+            self.budget.memory_mib.min(self.machine.mib),
+            vec![id.clone()],
+            dependencies,
+        );
+        kernel.batch_mib = Some(b.estimate_mib);
+        kernel.singleton_rows = b.singleton_rows;
+        kernel.repair = Some(id.clone());
+        self.pending.push(kernel);
+        self.pending.push(Work::new(
+            ("link", b.index),
+            4608,
+            RECURSION_CAP.min(self.machine.mib),
+            vec![id],
+            vec![key],
+        ));
+        self.batches.push(b);
+        Ok(())
+    }
+
+    fn plan(&mut self, plan: &StoredPlan, streamed: bool) -> Result<()> {
+        plan.validate()?;
+        if streamed {
+            ensure!(
+                self.batches.len() == plan.batches.len(),
+                "planner did not publish every batch"
+            );
+            for b in &self.batches {
+                ensure!(
+                    plan.jobs.batches[b.index].0 == b.job,
+                    "published descriptor differs at batch {}",
+                    b.index
+                );
+                let info = &plan.batches[b.index];
+                ensure!(
+                    info.rows == b.rows && info.estimate_mib == b.estimate_mib,
+                    "published batch cost differs at batch {}",
+                    b.index
+                );
+            }
+        } else {
+            if let Err(error) = prune_certificates(plan, self.scopes.run) {
+                eprintln!("cannot prune unreferenced certificates: {error:#}");
+            }
+            let binding = certificates::binding(self.scopes.run)?;
+            let missing: BTreeSet<_> = (0..plan.batches.len())
+                .filter(|&i| {
+                    let b = &plan.batches[i];
+                    let p = super::certificate_path(self.scopes.run, b.certificate_key());
+                    !match &b.piece {
+                        Some(piece) => piece.source.check_file(&p).is_ok(),
+                        None => certificates::matches_check(&p, plan.budget.rows, binding),
+                    }
+                })
+                .collect();
+            let bulk = (missing.len() > 1
+                && missing.iter().all(|&i| plan.batches[i].piece.is_none()))
+            .then_some(("certificates", 0));
+            if let Some(key) = bulk {
+                let limit = self.budget.memory_mib.min(self.machine.mib);
+                self.pending.push(Work::new(
+                    key,
+                    limit,
+                    limit,
+                    missing
+                        .iter()
+                        .map(|&i| plan.jobs.batches[i].clone())
+                        .collect(),
+                    vec![],
+                ));
+            }
+            let packed: u128 = plan.batches.iter().map(|b| u128::from(b.rows)).sum();
+            for (i, b) in plan.batches.iter().enumerate() {
+                let singleton_rows = (u128::from(b.rows)
+                    * u128::from(plan.estimated_singleton_rows)
+                    / packed.max(1)) as u64;
+                self.batch(
+                    BatchReady {
+                        index: i,
+                        job: plan.jobs.batches[i].0.clone(),
+                        certificate_ready: !missing.contains(&i),
+                        rows: b.rows,
+                        estimate_mib: b.estimate_mib,
+                        singleton_rows,
+                    },
+                    bulk.filter(|_| missing.contains(&i)),
+                    bulk.is_none() && missing.contains(&i),
+                )?;
+            }
+        }
+        let node_key = |i: usize| match plan.nodes[i].batch {
+            Some(b) => ("link", b),
+            None => ("join", i),
+        };
+        for (i, node) in plan.nodes.iter().enumerate().filter(|(_, n)| n.layer != 0) {
+            let mib = if plan.jobs.joins[&i]
+                .read::<super::JoinJob>(self.scopes.run)?
+                .prune
+                .is_some()
+            {
+                6144
+            } else {
+                4608
+            };
+            self.pending.push(Work::new(
+                ("join", i),
+                mib,
+                RECURSION_CAP.min(self.machine.mib),
+                vec![plan.jobs.joins[&i].clone()],
+                node.children.iter().map(|&i| node_key(i)).collect(),
+            ));
+        }
+        let root = plan.nodes.len() - 1;
+        self.pending.push(Work::new(
+            ("final", root),
+            1024,
+            RECURSION_CAP.min(self.machine.mib),
+            vec![plan.jobs.joins[&root].clone()],
+            vec![node_key(root)],
+        ));
+        Ok(())
+    }
+
+    fn launch(&mut self, spec: Work, threads: usize) -> Result<()> {
+        let (kind, i) = spec.key;
+        let mut cmd =
+            self.scopes
+                .command(kind, i, spec.mib, spec.batch_mib, Some(threads), &spec.ids)?;
+        let parent = std::process::id() as libc::pid_t;
+        cmd.process_group(0)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("VLEAN_SUPERVISE_WORKER", "1");
+        if self.planner == Some(spec.key) {
+            cmd.env("VLEAN_STREAM_PLAN", "1")
+                .env("VLEAN_PLAN_WORKERS", threads.to_string());
+        }
+        // SAFETY: this hook only performs async-signal-safe syscalls.
+        unsafe { cmd.pre_exec(move || super::die_with_parent(parent)) };
+        let started = Instant::now();
+        let child = cmd.spawn().wrap_err(WorkerStartup)?;
+        let mut job = Running {
+            spec,
+            child,
+            threads,
+            started,
+            stdout: None,
+            stderr: None,
+        };
+        let out = job.child.stdout.take().unwrap();
+        let err = job.child.stderr.take().unwrap();
+        let send = self.out.clone();
+        job.stdout = Some(thread::Builder::new().spawn(move || relay(out, &send, true))?);
+        let send = self.out.clone();
+        job.stderr = Some(thread::Builder::new().spawn(move || relay(err, &send, false))?);
+        eprintln!("{{\"event\":\"job_start\",\"stage\":\"{kind}\",\"index\":{i},\"memory_mib\":{},\"threads\":{threads},\"seconds\":{}}}", job.spec.mib, self.start.elapsed().as_secs_f64());
+        if matches!(kind, "kernel" | "link" | "join" | "final") && self.proving.is_none() {
+            self.proving = Some(started);
+        }
+        self.active.push(job);
+        Ok(())
+    }
+
+    fn receive(&mut self, event: Event) -> Result<()> {
+        if let Event::Batch(b) = event {
+            let missing = !b.certificate_ready;
+            self.batch(b, None, missing)?;
+        }
+        Ok(())
+    }
+
+    fn complete(&mut self, i: usize, status: ExitStatus, timings: &mut RunTimings) -> Result<bool> {
+        let mut job = self.active.swap_remove(i);
+        let (kind, idx) = job.spec.key;
+        let (diagnostic, report) = job.reports()?;
+        let summary = timings.jobs.entry(kind).or_default();
+        summary.count += 1;
+        summary.busy_seconds += report
+            .as_ref()
+            .map_or_else(|| job.started.elapsed().as_secs_f64(), |r| r.seconds);
+        summary.core_seconds += report.map_or(0.0, |r| {
+            r.usage.user_seconds
+                + r.usage.system_seconds
+                + r.child_usage.user_seconds
+                + r.child_usage.system_seconds
+        });
+        if status.code() == Some(i32::from(SCOPE_OOM_EXIT))
+            && !job.spec.retry
+            && job.spec.mib < job.spec.full_mib
+        {
+            job.spec.retry = true;
+            job.spec.mib = job.spec.full_mib;
+            eprintln!(
+                "retrying {kind} worker {idx} alone in a {} MiB scope",
+                job.spec.mib
+            );
+            // A restarted planner republishes the prefix. Previously validated
+            // jobs remain on disk, but its graph must be assembled afresh.
+            if self.planner == Some(job.spec.key) {
+                self.pending.clear();
+                self.done.clear();
+                self.failed.clear();
+                self.batches.clear();
+                self.proved_rows = 0;
+                for other in &mut self.active {
+                    other.stop();
+                }
+                self.active.clear();
+                while self.events.try_recv().is_ok() {}
+            }
+            self.pending.push(job.spec.clone_for_queue());
+            return Ok(false);
+        }
+        let result = check_worker_status(kind, idx, status, &diagnostic);
+        if let Err(error) = result {
+            if kind == "kernel"
+                && !error.is::<KernelFailure>()
+                && status.code() != Some(i32::from(SCOPE_OOM_EXIT))
+            {
+                let descriptor: super::BatchJob = job.spec.ids[0].read(self.scopes.run)?;
+                if descriptor.piece.is_none()
+                    && !descriptor.certificate_path(self.scopes.run).exists()
+                {
+                    if let Some(id) = job.spec.repair.take() {
+                        let repair = ("certificate", idx);
+                        self.done.remove(&repair);
+                        self.pending.push(Work::new(
+                            repair,
+                            job.spec.full_mib,
+                            job.spec.full_mib,
+                            vec![id],
+                            vec![],
+                        ));
+                        job.spec.depends.push(repair);
+                        self.pending.push(job.spec.clone_for_queue());
+                        return Ok(false);
+                    }
+                }
+            }
+            if self.partial && error.is::<KernelFailure>() {
+                self.failed.insert(idx, error);
+                return Ok(false);
+            }
+            return Err(error);
+        }
+        self.done.insert(job.spec.key);
+        self.proved_rows += job.spec.singleton_rows;
+        Ok(self.planner == Some(job.spec.key))
+    }
+
+    fn resources(&self) -> (u64, usize, usize) {
+        let mut used = (0, 0, 0);
+        for job in &self.active {
+            used.0 += job.spec.mib;
+            used.1 += job.threads;
+            used.2 += usize::from(self.planner != Some(job.spec.key));
+        }
+        used
+    }
+
+    fn admit(&mut self) -> Result<&'static str> {
+        loop {
+            let used = self.resources();
+            if self.active.iter().any(|j| j.spec.retry) {
+                return Ok("retry");
+            }
+            let failure = self
+                .failed
+                .first_key_value()
+                .map_or(usize::MAX, |(&i, _)| i);
+            let allowed = |w: &Work| {
+                (w.key.0, w.key.1) == self.planner.unwrap_or(("", 0))
+                    || failure == usize::MAX
+                    || matches!(w.key.0, "kernel" | "certificate" | "link") && w.key.1 < failure
+            };
+            let ready = |w: &Work| allowed(w) && w.depends.iter().all(|k| self.done.contains(k));
+            let priority = |w: &Work| {
+                let kind = match w.key.0 {
+                    "plan" | "recover-plan" | "final" => 0,
+                    "kernel" => 1,
+                    "certificate" | "certificates" => 2,
+                    "join" => 3,
+                    _ => 4,
+                };
+                (kind, w.key.1)
+            };
+            let retry = self
+                .pending
+                .iter()
+                .enumerate()
+                .filter(|(_, w)| w.retry && ready(w))
+                .min_by_key(|(_, w)| priority(w))
+                .map(|(i, _)| i);
+            if let Some(i) = retry {
+                if self.active.is_empty() {
+                    ensure!(
+                        self.pending[i].mib <= self.machine.mib,
+                        "full scope does not fit machine budget"
+                    );
+                    let spec = self.pending.swap_remove(i);
+                    let threads = self.machine.want(spec.key.0);
+                    self.launch(spec, threads)?;
+                }
+                return Ok("retry");
+            }
+            let mut reason = "dependencies";
+            let free_threads = self.machine.threads - used.1;
+            let free_mib = self.machine.mib - used.0;
+            let eligible = self
+                .pending
+                .iter()
+                .enumerate()
+                .filter(|(_, w)| ready(w))
+                .filter(|(_, w)| {
+                    if w.mib > free_mib {
+                        reason = "memory";
+                        return false;
+                    }
+                    if used.2 >= self.machine.jobs && self.planner != Some(w.key) {
+                        reason = "job_limit";
+                        return false;
+                    }
+                    let minimum = self.machine.want(w.key.0).min(2);
+                    if free_threads < minimum {
+                        reason = "threads";
+                        return false;
+                    }
+                    true
+                })
+                .min_by_key(|(_, w)| priority(w))
+                .map(|(i, _)| i);
+            let Some(i) = eligible else {
+                return Ok(reason);
+            };
+            let spec = self.pending.swap_remove(i);
+            let threads = self.machine.want(spec.key.0).min(free_threads);
+            self.launch(spec, threads)?;
+        }
+    }
+
+    fn progress(&mut self, force: bool) {
+        let now = Instant::now();
+        if force || now >= self.next_progress {
+            let secs = self.start.elapsed().as_secs_f64();
+            let (mib, threads, jobs) = self.resources();
+            let count = |stage| self.done.iter().filter(|(kind, _)| *kind == stage).count();
+            eprintln!(
+                "{}",
+                serde_json::json!({"event": "prove_progress",
+                    "planned": self.batches.len(), "proved": count("kernel"), "links": count("link"), "joins": count("join"),
+                    "proof_jobs": jobs, "running": self.active.len(), "committed_mib": mib, "machine_mib": self.machine.mib,
+                    "committed_threads": threads, "seconds": secs,
+                    "estimated_singleton_rows_per_second": self.proved_rows as f64 / secs.max(0.001),
+                })
+            );
+            self.next_progress = now + Duration::from_secs(5);
+        }
+    }
+}
+
+impl Work {
+    fn clone_for_queue(&self) -> Self {
+        Self {
+            key: self.key,
+            ids: self.ids.clone(),
+            depends: self.depends.clone(),
+            mib: self.mib,
+            full_mib: self.full_mib,
+            batch_mib: self.batch_mib,
+            singleton_rows: self.singleton_rows,
+            retry: self.retry,
+            repair: self.repair.clone(),
+        }
+    }
+}
+
+impl Scopes<'_> {
+    pub(crate) fn schedule(
+        &self,
+        cached: Option<&StoredPlan>,
+        prepare: Option<&'static str>,
+        budget: Budget,
+        partial: bool,
+        timings: &mut RunTimings,
+    ) -> Result<(Option<StoredPlan>, Result<()>)> {
+        let _signals = Signals::install()?;
+        let machine = Machine::new(self)?;
+        let (out, events) = mpsc::channel();
+        let start = Instant::now();
+        let mut q = Queue {
+            scopes: self,
+            budget,
+            machine,
+            active: vec![],
+            pending: vec![],
+            done: BTreeSet::new(),
+            batches: vec![],
+            failed: BTreeMap::new(),
+            planner: prepare.map(|kind| (kind, 0)),
+            partial,
+            out,
+            events,
+            start,
+            next_progress: start,
+            proving: None,
+            proved_rows: 0,
+        };
+        let mut planned = None;
+        if let Some(key) = q.planner {
+            let full = budget.memory_mib.min(q.machine.mib);
+            q.pending.push(Work::new(
+                key,
+                q.machine.planning_mib(budget),
+                full,
+                vec![],
+                vec![],
+            ));
+            let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
+            if suggest > 0 {
+                eprintln!(
+                    "Suggested --rows for this machine: {}",
+                    suggest / 10_000 * 10_000
+                );
+            }
+        } else {
+            q.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
+        }
+        let outcome = loop {
+            ensure!(
+                !INTERRUPTED.load(Ordering::Relaxed),
+                "proof run interrupted"
+            );
+            while let Ok(event) = q.events.try_recv() {
+                q.receive(event)?;
+            }
+            let mut i = 0;
+            while i < q.active.len() {
+                if let Some(status) = q.active[i].child.try_wait()? {
+                    // Batch lines sent before the planner's exit are drained
+                    // before reconciling its durable index with the stream.
+                    let is_planner = q.planner == Some(q.active[i].spec.key);
+                    if is_planner {
+                        if let Some(stdout) = q.active[i].stdout.take() {
+                            let report = stdout
+                                .join()
+                                .map_err(|_| eyre!("planner output relay panicked"))??;
+                            q.active[i].stdout = Some(thread::spawn(move || Ok(report)));
+                        }
+                        while let Ok(event) = q.events.try_recv() {
+                            q.receive(event)?;
+                        }
+                    }
+                    if q.complete(i, status, timings)? {
+                        q.planner = None;
+                        timings.add(prepare.unwrap(), start);
+                        let plan = load(self.run)?;
+                        if plan.batches.is_empty()
+                            || (!partial && !plan.inventory.excluded.is_empty())
+                        {
+                            return Ok((Some(plan), Ok(())));
+                        }
+                        q.plan(&plan, true)?;
+                        planned = Some(plan);
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            let reason = q.admit()?;
+            let (_, threads, jobs) = q.resources();
+            timings.peak_proof_jobs = timings.peak_proof_jobs.max(jobs);
+            q.progress(false);
+            if q.active.is_empty() {
+                if let Some((_, error)) = q.failed.pop_first() {
+                    ensure!(
+                        q.planner.is_none(),
+                        "planner not complete for partial recovery"
+                    );
+                    break Err(error);
+                }
+                ensure!(
+                    q.pending.is_empty(),
+                    "no ready job fits {} MiB and {} threads ({reason})",
+                    q.machine.mib,
+                    q.machine.threads
+                );
+                break Ok(());
+            }
+            let waiting = Instant::now();
+            if let Ok(event) = q.events.recv_timeout(Duration::from_millis(150)) {
+                q.receive(event)?;
+            }
+            *timings.idle_slot_seconds.entry(reason).or_default() +=
+                (q.machine.threads - threads) as f64 * waiting.elapsed().as_secs_f64();
+        };
+        q.progress(true);
+        if let Some(started) = q.proving {
+            timings.proving_seconds += started.elapsed().as_secs_f64();
+            timings.proving_busy_cores = ["kernel", "link", "join", "final"]
+                .iter()
+                .filter_map(|kind| timings.jobs.get(kind))
+                .map(|job| job.core_seconds)
+                .sum::<f64>()
+                / timings.proving_seconds;
+        }
+        Ok((planned, outcome))
+    }
+}

@@ -475,7 +475,15 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             if matches!(stage.as_str(), "plan" | "recover-plan") {
                 // SAFETY: A parallel scoped planning worker runs on its main
                 // thread and has started no other threads.
-                unsafe { vlean_plan::workflow::prepare_worker(&input, &run, &stage, workers) }?;
+                unsafe {
+                    vlean_plan::workflow::prepare_worker(
+                        &input,
+                        &run,
+                        &stage,
+                        workers,
+                        memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
+                    )
+                }?;
             } else {
                 vlean_plan::pipeline::timed_worker(
                     &input,

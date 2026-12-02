@@ -171,6 +171,11 @@ impl Progress {
 pub struct RunTimings {
     pub seconds: f64,
     pub stage_seconds: BTreeMap<&'static str, f64>,
+    pub jobs: BTreeMap<&'static str, JobTotals>,
+    pub proving_seconds: f64,
+    pub proving_busy_cores: f64,
+    pub peak_proof_jobs: usize,
+    pub idle_slot_seconds: BTreeMap<&'static str, f64>,
     pub estimated_singleton_rows: u64,
     pub packed_rows: u64,
     pub units: usize,
@@ -178,14 +183,14 @@ pub struct RunTimings {
     pub estimated_singleton_rows_per_second: f64,
 }
 
-impl RunTimings {
-    pub(crate) fn measure<T>(&mut self, stage: &'static str, f: impl FnOnce() -> T) -> T {
-        let start = Instant::now();
-        let value = f();
-        self.add(stage, start);
-        value
-    }
+#[derive(Debug, Default, Serialize)]
+pub struct JobTotals {
+    pub count: usize,
+    pub busy_seconds: f64,
+    pub core_seconds: f64,
+}
 
+impl RunTimings {
     pub(crate) fn add(&mut self, stage: &'static str, start: Instant) {
         *self.stage_seconds.entry(stage).or_default() += start.elapsed().as_secs_f64();
     }

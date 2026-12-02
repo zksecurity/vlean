@@ -427,7 +427,11 @@ impl Recorder<'_> {
         let src = &mut self.src;
         let run = self.run_dir;
         let units = self.units;
-        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        let threads = std::env::var("RAYON_NUM_THREADS")
+            .ok()
+            .and_then(|value| value.parse::<std::num::NonZeroUsize>().ok())
+            .map(usize::from)
+            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
         let threads = (threads / count).clamp(1, 2);
         self.pool = Some(ProcessPool::start(label, count, threads, move |request| {
             let reply = record(
@@ -865,17 +869,19 @@ impl StrictOutput<'_> {
                     &plan.manifest.batches[logical],
                     plan.pieces.get(&i),
                 )?;
-                eprintln!(
-                    "{}",
-                    serde_json::json!({
+                let event = serde_json::json!({
                         "event": "plan_batch", "index": i, "job": id,
                         "certificate_ready": cut_ready.unwrap_or(ordinary_ready),
                         "rows": plan.batches[i].rows,
                         "estimate_mib": plan.batches[i].estimate_mib,
                         "singleton_rows": singleton_rows / physical_count
                             + u64::from(((i - physical) as u64) < singleton_rows % physical_count),
-                    })
-                );
+                });
+                if std::env::var_os("VLEAN_STREAM_PLAN").is_some() {
+                    println!("{event}");
+                } else {
+                    eprintln!("{event}");
+                }
                 if let Some(piece) = plan.pieces.get_mut(&i) {
                     piece.certificate.take();
                 }

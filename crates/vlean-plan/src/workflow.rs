@@ -113,12 +113,17 @@ pub unsafe fn prepare_worker(
     run: &Path,
     stage: &str,
     workers: Option<WorkerLimit>,
+    scope_mib: u64,
 ) -> Result<()> {
     let timings = Job::start();
     let scope = pipeline::scope_directory()?;
     let result = (|| {
         let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
-        pipeline::check_scope(&scope, config.memory_mib)?;
+        ensure!(
+            scope_mib > 0 && scope_mib <= config.memory_mib,
+            "invalid planning scope budget"
+        );
+        pipeline::check_scope(&scope, scope_mib)?;
         let budget = Budget {
             rows: config.rows,
             memory_mib: config.memory_mib,
@@ -399,6 +404,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         )
     };
     let mut recovery = Recovery::default();
+    let mut streamed = None;
     match cached {
         Some(Ok(stamp)) => recovery = stamp.recovery,
         cached => {
@@ -406,14 +412,25 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             if let Some(Err(error)) = cached {
                 eprintln!("Replanning {plan_file:?}: {error:#}");
             }
-            scopes.launch("plan", 0, budget.memory_mib, None, None)?;
+            if output.is_some() {
+                streamed = Some(scopes.schedule(None, Some("plan"), budget, partial, timings)?);
+            } else {
+                scopes.launch("plan", 0, budget.memory_mib, None, None)?;
+                timings.add("plan", stage_start);
+            }
             save_state(&recovery)?;
         }
     }
-    timings.add("plan", stage_start);
     let mut stage_start = Instant::now();
     loop {
-        let p = pipeline::load(work)?;
+        let (p, proof_result) = if let Some((p, result)) = streamed.take() {
+            (
+                p.ok_or_else(|| eyre::eyre!("planner did not finish"))?,
+                Some(result),
+            )
+        } else {
+            (pipeline::load(work)?, None)
+        };
         ensure!(
             p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
             "initial root {} differs from strict plan {} or contains assumed entries",
@@ -444,7 +461,11 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 return Ok((p, false));
             }
             timings.add("publication_setup", stage_start);
-            if let Err(error) = scopes.execute(&p, timings) {
+            let proof_result = match proof_result {
+                Some(result) => result,
+                None => scopes.schedule(Some(&p), None, budget, partial, timings)?.1,
+            };
+            if let Err(error) = proof_result {
                 let recovery_start = Instant::now();
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
@@ -485,9 +506,9 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     recovery.isolated.extend(indices);
                 }
                 write(&work.join("recovery.json"), &recovery)?;
-                scopes.launch("recover-plan", 0, budget.memory_mib, None, None)?;
+                streamed =
+                    Some(scopes.schedule(None, Some("recover-plan"), budget, partial, timings)?);
                 save_state(&recovery)?;
-                timings.add("recover_plan", recovery_start);
                 stage_start = Instant::now();
                 continue;
             }

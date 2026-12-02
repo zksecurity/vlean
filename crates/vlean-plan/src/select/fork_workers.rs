@@ -312,7 +312,10 @@ impl<R: IndexedReply> ProcessPool<R> {
                 // the planner. Required job errors are reported over the socket.
                 if let Ok(sink) = fs::OpenOptions::new().write(true).open("/dev/null") {
                     use std::os::fd::AsRawFd;
-                    unsafe { libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO) };
+                    unsafe {
+                        libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO);
+                        libc::dup2(sink.as_raw_fd(), libc::STDOUT_FILENO);
+                    }
                 }
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     serve(label, parent, child, threads, &mut run)
