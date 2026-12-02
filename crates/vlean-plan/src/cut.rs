@@ -10,14 +10,14 @@ use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{borrow::Cow, collections::{BTreeMap, BTreeSet, HashMap}};
 use vlean_cert::{Certificate, ExportEntry, Field, ImportEntry, MixedBoundary, SlotRole};
 use vlean_refcheck::{
     dependencies::{self, RowDependencies},
     CheckedBatch,
 };
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cost {
     pub rows: u64,
     pub padded_cells: u64,
@@ -60,6 +60,8 @@ impl KernelCosts {
         Self { circuit, vk }
     }
     pub(crate) fn padded_owned(&self, certificate: Certificate) -> Result<u64> {
+        // Ordinary planning needs only the exact sum of padded matrix cells.
+        // Keep this separate from cut diagnostics that inspect trace contents.
         Ok(self
             .circuit
             .traces_owned(certificate, &self.vk)?
@@ -70,9 +72,17 @@ impl KernelCosts {
     }
 
     pub fn measure(&self, c: &Certificate) -> Result<Cost> {
-        let traces = self.circuit.traces(c, &self.vk)?;
+        self.measure_from(Cow::Borrowed(c))
+    }
+
+    fn measure_from(&self, certificate: Cow<'_, Certificate>) -> Result<Cost> {
+        let rows = certificate.rules.len() as u64;
+        let traces = match certificate {
+            Cow::Borrowed(cert) => self.circuit.traces(cert, &self.vk),
+            Cow::Owned(cert) => self.circuit.traces_owned(cert, &self.vk),
+        }?;
         let mut cost = Cost {
-            rows: c.rules.len() as u64,
+            rows,
             ..Default::default()
         };
         for (i, t) in traces.iter().enumerate() {
@@ -344,13 +354,13 @@ impl Derivation<'_> {
 }
 
 pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Result<Vec<Piece>> {
-    split_measured(source, budget, |c| costs.measure(c))
+    split_measured(source, budget, |c| costs.measure_from(c))
 }
 
 fn split_measured(
     source: &Certificate,
     budget: Budget,
-    measure: impl Fn(&Certificate) -> Result<Cost>,
+    measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
 ) -> Result<Vec<Piece>> {
     let expected = vlean_refcheck::check(source)?;
     let graph = dependencies::replay(source)?;
@@ -385,7 +395,7 @@ fn split_measured(
         };
         if remaining.len() as u64 <= budget.rows {
             let (c, checked) = d.materialize(admitted, &remaining)?;
-            let cost = measure(&c)?;
+            let cost = measure(Cow::Borrowed(&c))?;
             if fits(&cost) && (!pieces.is_empty() || source.rules.len() as u64 <= budget.rows) {
                 ensure!(
                     checked.exports == expected.exports,
@@ -463,7 +473,7 @@ fn split_measured(
                 let tick = std::time::Instant::now();
                 let (candidate, checked) = d.materialize(i, &region)?;
                 let cost =
-                    measure(&candidate).wrap_err_with(|| format!("costing provider row {i}"))?;
+                    measure(Cow::Borrowed(&candidate)).wrap_err_with(|| format!("costing provider row {i}"))?;
                 if report {
                     eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
                 }
@@ -478,7 +488,7 @@ fn split_measured(
                     && residual.len() as u64 <= budget.rows
                 {
                     let (admission, _) = d.materialize(admitted, &residual)?;
-                    let residual_cost = measure(&admission)?;
+                    let residual_cost = measure(Cow::Owned(admission))?;
                     fits(&residual_cost).then_some(std::cmp::Reverse(
                         cost.padded_cells + residual_cost.padded_cells,
                     ))
@@ -508,10 +518,10 @@ fn split_measured(
         }
         let Some((_, i, core, piece)) = best else {
             let (c, _) = d.materialize(admitted, &remaining)?;
-            let cost = measure(&c)?;
+            let cost = measure(Cow::Owned(c))?;
             if let Some((i, region)) = smallest {
                 let (op, _) = d.materialize(i, &region)?;
-                let op_cost = measure(&op)?;
+                let op_cost = measure(Cow::Owned(op))?;
                 return Err(crate::select::BudgetLimit(format!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[i].rule,op_cost.rows,op_cost.padded_cells,source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
             }
             return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
@@ -527,6 +537,17 @@ fn split_measured(
 mod tests {
     use super::*;
     use crate::select::Source;
+
+    #[test]
+    fn owned_and_retained_witnesses_have_identical_costs() -> Result<()> {
+        let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = Source::new(&input)?.emit(&[0], 256)?;
+        let costs = KernelCosts::new();
+        let measured = costs.measure(&cert)?;
+        assert_eq!(costs.padded_owned(cert.clone())?, measured.padded_cells);
+        assert_eq!(costs.measure_from(Cow::Owned(cert))?, measured);
+        Ok(())
+    }
     #[test]
     fn cut_recorded_phase_a_derivations() -> Result<()> {
         let path =
@@ -696,7 +717,7 @@ mod corpus {
                     },
                     |p| {
                         if trace_cost {
-                            return costs.measure(p);
+                            return costs.measure_from(p);
                         }
                         Ok(Cost {
                             rows: p.rules.len() as u64,
