@@ -101,7 +101,7 @@ enum Event {
     Batch(BatchReady),
     Join(JoinReady),
     PlannerScope(PathBuf),
-    PlannerIdle(u64),
+    PlannerReady(u64, bool),
     PlannerNeed(u64),
     PlannerRelease(u64),
     Wake,
@@ -169,9 +169,10 @@ fn relay(
                         let directory = serde_json::from_value(json["directory"].clone())?;
                         let _ = send.send(Event::PlannerScope(directory));
                     }
-                    Some("plan_lease_idle") => {
+                    Some("plan_lease_ready") => {
                         let generation = serde_json::from_value(json["generation"].clone())?;
-                        let _ = send.send(Event::PlannerIdle(generation));
+                        let quiescent = serde_json::from_value(json["quiescent"].clone())?;
+                        let _ = send.send(Event::PlannerReady(generation, quiescent));
                     }
                     Some("plan_lease_need") => {
                         let mib = serde_json::from_value(json["mib"].clone())?;
@@ -241,7 +242,7 @@ struct PlannerScope {
     file: PathBuf,
     lease: Lease,
     directory: Option<PathBuf>,
-    idle: bool,
+    acknowledgement: Option<bool>,
     need: u64,
     floor: u64,
     changed: Instant,
@@ -260,7 +261,7 @@ impl PlannerScope {
             file,
             lease,
             directory: None,
-            idle: false,
+            acknowledgement: None,
             need: 0,
             floor: crate::select::streaming_planner_floor(budget).min(mib),
             changed: Instant::now(),
@@ -275,7 +276,7 @@ impl PlannerScope {
         };
         lease.write(&self.file)?;
         self.lease = lease;
-        self.idle = false;
+        self.acknowledgement = None;
         self.changed = Instant::now();
         Ok(())
     }
@@ -523,42 +524,44 @@ fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
 }
 
 fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
-    const BANDS: [(u64, u64, u64, u64); 2] = [
+    const BANDS: [(u64, u64, u64, u64); 3] = [
         // Minimum and maximum fit MiB, maximum packed rows, working-set MiB.
-        (6500, 9500, 280_000, 5120),
-        (9501, 16_000, 600_000, 9216),
+        (4001, 5300, 140_000, 2560),
+        (6500, 9500, 280_000, 4736),
+        (9501, 16_000, 600_000, 8960),
     ];
-    // At small and medium stack sizes the measured working set clusters near
-    // 4 and 8 GiB. Guard those bands with both row and padded-cell limits.
+    const LARGE_WORKING_SET: u64 = 15_616;
     let variable = fit_mib.saturating_sub(1700);
-    let work = BANDS
-        .iter()
-        .find(|&&(lo, hi, max_rows, _)| (lo..=hi).contains(&fit_mib) && rows <= max_rows)
-        .map_or_else(
-            || {
-                (1024 + rows.saturating_mul(24).div_ceil(1024))
-                    .max(1024 + variable.saturating_mul(71).div_ceil(100))
-            },
-            |&(_, _, _, mib)| mib,
-        );
+    // Guard each measured working-set band with both row and padded-cell
+    // limits. A 13–16 GiB wide-cell batch is not necessarily a large GKR.
+    let high_proxy = fit_mib >= 16_500 && rows >= 550_000;
+    let work = if high_proxy && rows <= 725_000 && fit_mib <= 24_000 {
+        LARGE_WORKING_SET
+    } else {
+        BANDS
+            .iter()
+            .find(|&&(lo, hi, max_rows, _)| (lo..=hi).contains(&fit_mib) && rows <= max_rows)
+            .map_or_else(
+                || {
+                    (1024 + rows.saturating_mul(24).div_ceil(1024))
+                        .max(1024 + variable.saturating_mul(71).div_ceil(100))
+                },
+                |&(_, _, _, mib)| mib,
+            )
+    };
     let startup_floor = if fit_mib <= 4000 && rows <= 60_000 {
         1792 + variable.div_ceil(5)
     } else {
         0
     };
-    // Keep the measured high-memory proxy as a floor even when the exact
-    // GKR shape is present, until both are fitted against the same runs.
-    let high_proxy = if fit_mib >= 16_500 && rows >= 550_000 {
-        15_360
-    } else {
-        0
-    };
+    // The Init slice matches the high-space measurements to 2^26 allocated
+    // leaves, not 2^27. Use the high-band proxy when reading an older plan.
     let gkr_floor = match gkr_leaves {
-        n if n >= 1 << 27 => 15_360u64.saturating_mul(n >> 27),
-        n if n >= 1 << 26 => 9216,
+        n if n >= 1 << 26 => LARGE_WORKING_SET + (n >> 26).saturating_sub(1) * 8192,
+        0 if high_proxy => LARGE_WORKING_SET,
         _ => 0,
     };
-    with_scope_margin(work.max(startup_floor).max(high_proxy).max(gkr_floor))
+    with_scope_margin(work.max(startup_floor).max(gkr_floor))
 }
 
 fn with_scope_margin(mib: u64) -> u64 {
@@ -567,7 +570,7 @@ fn with_scope_margin(mib: u64) -> u64 {
 }
 
 fn link_mib(fit_mib: u64) -> u64 {
-    with_scope_margin(if fit_mib <= 24_000 { 4352 } else { 4608 })
+    with_scope_margin(if fit_mib <= 24_000 { 4224 } else { 4608 })
 }
 
 fn certificate_mib(rows: u64) -> u64 {
@@ -580,7 +583,7 @@ fn join_mib(join: &super::JoinJob) -> u64 {
     with_scope_margin(
         match (join.prune.is_some(), join.layer, join.children.len()) {
             (true, _, _) => 6144,
-            (_, 1, 2) => 4352,
+            (_, 1, 2) => 4224,
             (_, 1, _) => 2304,
             (_, _, 2) => 2560,
             _ => 1536,
@@ -637,19 +640,24 @@ mod tests {
     }
 
     #[test]
-    fn full_library_kernel_peaks_fit_with_margin_without_shape_metadata() {
+    fn full_library_kernel_peaks_fit_with_margin_with_or_without_shape() {
         let rows = include_str!("../../tests/data/kernel-scope-peaks.tsv");
         let mut kills = 0;
         let mut measured = 0;
         for line in rows.lines().filter(|line| !line.starts_with('#')) {
             let fields: Vec<u64> = line.split('\t').map(|cell| cell.parse().unwrap()).collect();
-            let [index, packed, fit, peak, cap, oom] = fields.as_slice() else {
+            let [index, packed, fit, peak, cap, oom, leaves] = fields.as_slice() else {
                 panic!("malformed sample");
             };
             let reservation = kernel_mib(*packed, *fit, 0);
             assert!(
                 reservation * 100 >= peak * 108,
                 "K {index}: {reservation} < 1.08 × {peak} MiB"
+            );
+            let shaped = kernel_mib(*packed, *fit, *leaves);
+            assert!(
+                shaped * 100 >= peak * 108,
+                "K {index} with {leaves} GKR leaves"
             );
             if *oom != 0 {
                 assert!(
@@ -673,7 +681,7 @@ mod tests {
     #[test]
     fn recursive_reservations_leave_headroom_over_scope_peaks() {
         assert!(super::link_mib(24_000) >= 4172 * 11 / 10);
-        assert!(super::with_scope_margin(4352) >= 4143 * 11 / 10);
+        assert!(super::with_scope_margin(4224) >= 4143 * 11 / 10);
     }
 
     #[test]
@@ -1089,9 +1097,12 @@ impl Queue<'_> {
                     }
                 }
             }
-            Event::PlannerIdle(generation) => {
+            Event::PlannerReady(generation, quiescent) => {
                 if let Some(control) = &mut self.planner_scope {
-                    control.idle |= generation == control.lease.generation;
+                    if generation == control.lease.generation {
+                        control.acknowledgement =
+                            Some(quiescent || control.acknowledgement == Some(true));
+                    }
                 }
             }
             Event::PlannerNeed(mib) => {
@@ -1274,7 +1285,7 @@ impl Queue<'_> {
             Demand::Idle => {}
         }
         if control.lease.state == LeaseState::Shrinking {
-            if control.idle {
+            if let Some(quiescent) = control.acknowledgement {
                 let directory = control.directory.as_ref().unwrap();
                 let (_, used) = match group_memory(directory) {
                     Ok(memory) => memory,
@@ -1290,7 +1301,7 @@ impl Queue<'_> {
                 let target = control.lease.mib;
                 if used + 512 <= target {
                     control.apply(plan, target)?;
-                } else {
+                } else if quiescent {
                     // No recorder is active. The remainder is the importer,
                     // buffered data or cache, so choose a safe higher floor.
                     control.floor = control.floor.max((used + 512).min(current));

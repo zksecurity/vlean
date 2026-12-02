@@ -607,11 +607,11 @@ struct Recorder<'a> {
 }
 
 impl Recorder<'_> {
-    fn refresh_memory(&mut self, in_flight: usize) -> Result<bool> {
+    fn refresh_memory(&mut self, reserved_mib: u64) -> Result<bool> {
         let Some(memory) = &mut self.memory else {
             return Ok(true);
         };
-        memory.update(in_flight)?;
+        memory.update(reserved_mib)?;
         self.available_mib = memory.lease.mib.saturating_sub(pipeline::COORDINATOR_MIB);
         Ok(memory.lease.state != pipeline::LeaseState::Shrinking)
     }
@@ -768,15 +768,16 @@ impl Recorder<'_> {
         }
         let may_cut = cut_jobs::may_split(&self.units[*unit], &self.src);
         if let Some(memory) = &mut self.memory {
-            let in_flight = self.pool.as_ref().map_or(0, |pool| {
+            let reserved_mib = self.pool.as_ref().map_or(0, |pool| {
                 pool.workers
                     .iter()
-                    .filter(|worker| worker.job.is_some())
-                    .count()
+                    .filter_map(|worker| worker.job.as_ref())
+                    .map(|job| job.reserved_mib)
+                    .sum()
             });
             let mib = ordered_singleton_mib(self.ordinary_mib, self.budget, work, may_cut)
                 .min(memory.max_mib);
-            memory.wait_for_grant(mib, in_flight)?;
+            memory.wait_for_grant(mib, reserved_mib)?;
         }
         Ok(())
     }
@@ -842,15 +843,16 @@ impl Recorder<'_> {
         let limit = group.saturating_add(lookahead).min(self.groups.len());
         let start = Instant::now();
         let reply = loop {
-            let in_flight = self
+            let active = self
                 .pool
                 .as_ref()
                 .unwrap()
                 .workers
                 .iter()
-                .filter(|worker| worker.job.is_some())
-                .count();
-            let may_dispatch = self.refresh_memory(in_flight)?;
+                .filter_map(|worker| worker.job.as_ref());
+            let in_flight = active.clone().count();
+            let reservations = active.map(|job| job.reserved_mib).sum();
+            let may_dispatch = self.refresh_memory(reservations)?;
             // Resolve a possible refill before letting new speculative ranges
             // take the memory its combined recording may need.
             if consumer.held.is_some() {
@@ -863,12 +865,7 @@ impl Recorder<'_> {
             let mut memory_gated = false;
             let mut lookahead_gated = false;
             let mut active_width = in_flight;
-            let mut reserved: u64 = pool
-                .workers
-                .iter()
-                .filter_map(|worker| worker.job.as_ref())
-                .map(|job| job.reserved_mib)
-                .sum();
+            let mut reserved = reservations;
             for worker in &mut pool.workers {
                 if !may_dispatch {
                     memory_gated = true;

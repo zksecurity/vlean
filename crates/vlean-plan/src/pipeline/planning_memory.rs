@@ -27,7 +27,7 @@ pub(crate) struct RecorderMemory {
     file: PathBuf,
     pub(crate) max_mib: u64,
     pub(crate) lease: Lease,
-    acknowledged: Option<u64>,
+    acknowledged: Option<(u64, bool)>,
     requested: Option<u64>,
 }
 
@@ -36,11 +36,16 @@ impl Lease {
         super::publish(file, |w| Ok(serde_json::to_writer(w, &self)?))
     }
 
-    fn idle_generation(self, in_flight: usize, acknowledged: Option<u64>) -> Option<u64> {
+    fn ready(self, reserved_mib: u64, acknowledged: Option<(u64, bool)>) -> Option<(u64, bool)> {
+        let quiescent = reserved_mib == 0;
+        let state = (self.generation, quiescent);
+        // New recorders stay parked until the scheduler reads back the new
+        // hard cap. Allow the handoff while bounded work keeps running.
+        let protected = reserved_mib + reserved_mib.div_ceil(4) + COORDINATOR_MIB;
         (self.state == LeaseState::Shrinking
-            && in_flight == 0
-            && acknowledged != Some(self.generation))
-        .then_some(self.generation)
+            && (quiescent || protected <= self.mib)
+            && acknowledged != Some(state))
+        .then_some(state)
     }
 }
 
@@ -64,7 +69,7 @@ impl RecorderMemory {
         }))
     }
 
-    pub(crate) fn update(&mut self, in_flight: usize) -> Result<()> {
+    pub(crate) fn update(&mut self, reserved_mib: u64) -> Result<()> {
         let lease: Lease = serde_json::from_slice(&fs::read(&self.file)?)?;
         eyre::ensure!(
             lease.generation >= self.lease.generation,
@@ -72,11 +77,11 @@ impl RecorderMemory {
         );
         let changed = lease.generation != self.lease.generation;
         self.lease = lease;
-        if let Some(generation) = lease.idle_generation(in_flight, self.acknowledged) {
-            self.acknowledged = Some(generation);
+        if let Some((generation, quiescent)) = lease.ready(reserved_mib, self.acknowledged) {
+            self.acknowledged = Some((generation, quiescent));
             println!(
                 "{}",
-                serde_json::json!({"event": "plan_lease_idle", "generation": generation})
+                serde_json::json!({"event": "plan_lease_ready", "generation": generation, "quiescent": quiescent})
             );
         }
         if changed && lease.state == LeaseState::Granted {
@@ -110,10 +115,10 @@ impl RecorderMemory {
         }
     }
 
-    pub(crate) fn wait_for_grant(&mut self, mib: u64, in_flight: usize) -> Result<bool> {
+    pub(crate) fn wait_for_grant(&mut self, mib: u64, reserved_mib: u64) -> Result<bool> {
         self.request(mib);
         loop {
-            self.update(in_flight)?;
+            self.update(reserved_mib)?;
             match self.lease.state {
                 LeaseState::Fixed => return Ok(self.lease.mib >= mib),
                 LeaseState::Granted if self.lease.mib >= mib => return Ok(true),
@@ -128,20 +133,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_shrink_is_acknowledged_once_after_its_recorders_drain() {
+    fn a_shrink_accepts_bounded_recording_and_reports_when_idle() {
         let lease = Lease {
             generation: 3,
             mib: 8192,
             state: LeaseState::Shrinking,
         };
-        assert_eq!(lease.idle_generation(2, Some(1)), None);
-        assert_eq!(lease.idle_generation(0, Some(1)), Some(3));
-        assert_eq!(lease.idle_generation(0, Some(3)), None);
+        assert_eq!(lease.ready(6000, None), None);
+        assert_eq!(lease.ready(4000, None), Some((3, false)));
+        assert_eq!(lease.ready(3000, Some((3, false))), None);
+        assert_eq!(lease.ready(0, Some((3, false))), Some((3, true)));
+        assert_eq!(lease.ready(0, Some((3, true))), None);
         let granted = Lease {
             state: LeaseState::Granted,
             ..lease
         };
-        assert_eq!(granted.idle_generation(0, Some(1)), None);
+        assert_eq!(granted.ready(0, None), None);
     }
 }
 

@@ -2539,8 +2539,9 @@ children. Final verification waits for the root Join. A job commits its scope
 limit and thread allotment until exit. The planner starts with idle admission
 memory up to 25 GiB, the measured neighborhood of six recorders, and the plan's
 cap. When a ready proof needs that memory, the planner parks new recording and
-acknowledges that its current recordings have drained. The scheduler releases
-memory to proofs only after checking the planner's working set and reading back
+acknowledges once its remaining recording reservations plus 25% and the
+coordinator allowance fit. The scheduler releases memory to proofs only after
+checking the planner's working set and reading back
 the lower hard scope limit. It can return idle memory to the planner between
 proofs, but never offers it to recorders before raising the hard limit.
 On a finite `VLEAN_WORKER_SLICE`, all scopes share the slice's aggregate limit.
