@@ -187,11 +187,9 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
 }
 
 fn recording_cap(indices: &[usize], budget: Budget, selection: &Selection) -> u64 {
-    let limit = budget.batch_recording_limit(indices.len());
-    if indices.len() == 1 {
-        limit.min(selection.record_rows.unwrap_or(u64::MAX).min(1 << 24))
-    } else {
-        limit
+    match (indices, selection.record_rows) {
+        ([_], Some(rows)) => rows.min(1 << 24),
+        _ => budget.batch_recording_limit(indices.len()),
     }
 }
 
@@ -447,6 +445,7 @@ impl Recorder<'_> {
             if super::fork_workers::wait_for_coordinator_threads() {
                 if let Err(error) = self.start(self.count, "batch") {
                     eprintln!("could not restart recording workers: {error:#}");
+                    self.count = 0;
                 }
             }
         }
@@ -478,11 +477,9 @@ impl Recorder<'_> {
             && super::fork_workers::wait_for_coordinator_threads()
         {
             self.next = group + 1;
-            if self.start(self.count, "batch").is_ok() {
-                self.pending.push_front(Request {
-                    index,
-                    units: units.clone(),
-                });
+            if let Err(error) = self.start(self.count, "batch") {
+                eprintln!("could not restart recording workers: {error:#}");
+                self.count = 0;
             }
         }
         let Some(pool) = &mut self.pool else {
@@ -491,6 +488,23 @@ impl Recorder<'_> {
                 None => self.local(index, &units),
             };
         };
+        // A pool can be lost with several unresolved siblings. Recover any
+        // required retry whose request was discarded or interrupted, including
+        // when an earlier sibling has already restarted the pool.
+        if index >= self.groups.len()
+            && !self.buffered.contains_key(&index)
+            && !self.pending.iter().any(|request| request.index == index)
+            && !pool
+                .workers
+                .iter()
+                .filter_map(|worker| worker.job.as_ref())
+                .any(|job| job.index == index)
+        {
+            self.pending.push_front(Request {
+                index,
+                units: units.clone(),
+            });
+        }
         let limit = group
             .saturating_add(pool.workers.len() * 2)
             .min(self.groups.len());
@@ -558,6 +572,9 @@ impl Recorder<'_> {
             }
             if let Some(reply) = self.buffered.remove(&index) {
                 break Ok(reply);
+            }
+            if !pool.workers.iter().any(|worker| worker.job.is_some()) {
+                break Err(eyre!("required batch job {index} was not dispatched"));
             }
             match Self::receive(pool) {
                 Ok(Some(reply)) => {
