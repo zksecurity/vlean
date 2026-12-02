@@ -1202,7 +1202,7 @@ exit 5
             ),
         )?;
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        for (command, signal) in [("prove", libc::SIGTERM), ("plan", libc::SIGINT)] {
+        for (command, signal) in [("prove", "TERM"), ("plan", "INT")] {
             let launch = dir.join(format!("{command}.launch"));
             let stop = dir.join(format!("{command}.stop"));
             let diagnostics = dir.join(format!("{command}.stderr"));
@@ -1234,7 +1234,10 @@ exit 5
                 let launched = fs::read_to_string(&launch)?;
                 let unit = launched.split_whitespace().nth(1).unwrap();
                 ensure!(
-                    unsafe { libc::kill(parent.id() as libc::pid_t, signal) } == 0,
+                    Command::new("kill")
+                        .args(["-s", signal, &parent.id().to_string()])
+                        .status()?
+                        .success(),
                     "signal vlean"
                 );
                 let deadline = Instant::now() + Duration::from_secs(10);

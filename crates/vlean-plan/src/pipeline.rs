@@ -913,7 +913,10 @@ fn relay_diagnostics(reader: impl std::io::Read, mut output: impl Write) -> Resu
     const LIMIT: usize = 4096;
     let mut tail = std::collections::VecDeque::with_capacity(LIMIT);
     loop {
-        let chunk = reader.fill_buf()?;
+        let chunk = match reader.fill_buf() {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
         if chunk.is_empty() {
             break;
         }
@@ -945,6 +948,20 @@ struct ScopedChild {
 
 impl ScopedChild {
     fn spawn(command: &mut Command, unit: String) -> Result<Self> {
+        use std::os::unix::process::CommandExt;
+        let parent = std::process::id() as libc::pid_t;
+        command.process_group(0);
+        // SAFETY: this hook only performs async-signal-safe syscalls.
+        unsafe {
+            command.pre_exec(move || {
+                die_with_parent(parent)?;
+                // Blocking workers can relay directly to a terminal with tostop set.
+                if libc::signal(libc::SIGTTOU, libc::SIG_IGN) == libc::SIG_ERR {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
         Ok(Self {
             process: command.spawn().wrap_err(WorkerStartup)?,
             unit: Some(unit),
@@ -1052,14 +1069,9 @@ impl<'a> Scopes<'a> {
         threads: Option<usize>,
         jobs: &[Id],
     ) -> Result<()> {
-        use std::os::unix::process::CommandExt;
         let _signals = scheduler::Signals::install()?;
         let (mut cmd, unit) = self.command(kind, i, mib, batch_mib, threads, jobs)?;
-        let parent = std::process::id() as libc::pid_t;
-        // SAFETY: this hook only performs async-signal-safe syscalls.
-        unsafe { cmd.pre_exec(move || die_with_parent(parent)) };
-        cmd.process_group(0)
-            .stdout(std::process::Stdio::from(std::io::stderr()));
+        cmd.stdout(std::process::Stdio::from(std::io::stderr()));
         if kind == "kernel" {
             cmd.stderr(std::process::Stdio::piped());
         }

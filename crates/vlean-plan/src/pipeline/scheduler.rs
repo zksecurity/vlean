@@ -12,7 +12,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     io::{BufRead, BufReader, Read, Write},
-    os::unix::process::CommandExt,
     process::{ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -642,17 +641,13 @@ impl Queue<'_> {
         let (mut cmd, unit) =
             self.scopes
                 .command(kind, i, spec.mib, spec.batch_mib, Some(threads), &spec.ids)?;
-        let parent = std::process::id() as libc::pid_t;
-        cmd.process_group(0)
-            .stdout(Stdio::piped())
+        cmd.stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .env("VLEAN_SUPERVISE_WORKER", "1");
         if self.planner == Some(spec.key) {
             cmd.env("VLEAN_STREAM_PLAN", "1")
                 .env("VLEAN_PLAN_WORKERS", threads.to_string());
         }
-        // SAFETY: this hook only performs async-signal-safe syscalls.
-        unsafe { cmd.pre_exec(move || super::die_with_parent(parent)) };
         check_interrupted()?;
         let started = Instant::now();
         let child = ScopedChild::spawn(&mut cmd, unit)?;
@@ -1152,6 +1147,7 @@ impl Scopes<'_> {
                             || (!partial && !plan.inventory.excluded.is_empty())
                         {
                             commit_plan.take().unwrap()()?;
+                            check_interrupted()?;
                             return Ok((Some(plan), Ok(())));
                         }
                         q.plan(&plan, true)?;
@@ -1193,6 +1189,7 @@ impl Scopes<'_> {
             *timings.idle_slot_seconds.entry(reason).or_default() +=
                 (q.machine.threads - threads) as f64 * waiting.elapsed().as_secs_f64();
         };
+        check_interrupted()?;
         q.progress(true);
         if let Some(plan) = &planned {
             if let Err(error) = plan.jobs.prune(self.run) {
@@ -1211,6 +1208,7 @@ impl Scopes<'_> {
                 .sum::<f64>()
                 / timings.proving_seconds;
         }
+        check_interrupted()?;
         Ok((planned, outcome))
     }
 }
