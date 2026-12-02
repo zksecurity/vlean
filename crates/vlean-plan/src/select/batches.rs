@@ -168,7 +168,7 @@ fn ordered_singleton_mib(ordinary: u64, budget: Budget, rows: u64, may_cut: bool
     if may_cut && budget.rows >= 250_000 {
         // A wide judgment cut on Init peaks above 11 GiB in one recorder.
         // Leave room for the coordinator and cache.
-        ordinary_scope.max(13 * 1024)
+        ordinary_scope.max(13_056)
     } else {
         ordinary_scope
     }
@@ -532,7 +532,7 @@ mod record_tests {
         assert!(recording_fits(0, cut, available));
         assert_eq!(
             ordered_singleton_mib(ordinary, budget, budget.rows, true),
-            13_312
+            13_056
         );
         assert_eq!(
             ordered_singleton_mib(ordinary, budget, budget.rows, false),
