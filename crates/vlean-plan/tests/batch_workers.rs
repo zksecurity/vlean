@@ -98,9 +98,23 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
         ),
     )?;
     let optimistic = optimistic.to_str().unwrap();
+    let conservative = tmp.0.join("conservative.ndjson");
+    let mut cover = BufWriter::new(fs::File::create(&conservative)?);
+    for line in include_str!("data/phase-a.ndjson").lines() {
+        let mut unit: serde_json::Value = serde_json::from_str(line)?;
+        unit["rule_rows"] = 3000.into();
+        serde_json::to_writer(&mut cover, &unit)?;
+        writeln!(cover)?;
+    }
+    cover.flush()?;
+    let conservative = conservative.to_str().unwrap();
     let cases: &[(&str, &[&str])] = &[
         ("default", &["--strict"]),
         ("packed", &["--strict", "--rows", "65"]),
+        (
+            "refill",
+            &["--strict", "--rows", "4096", "--coverage", conservative],
+        ),
         ("cuts", &["--strict", "--rows", "12"]),
         (
             "named",
@@ -155,6 +169,9 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
             if name == "missing" {
                 assert!(std::str::from_utf8(&fs::read(run.join("plan.json"))?)?
                     .contains("dependency: "));
+            }
+            if name == "refill" {
+                assert!(timing["refills"].as_u64().unwrap() > 0, "{timing}");
             }
             let plan = fs::read(run.join("plan.json"))?;
             if name == "record-limit" {

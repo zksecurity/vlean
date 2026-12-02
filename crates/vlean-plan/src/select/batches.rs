@@ -42,6 +42,8 @@ pub struct PlanTimings {
     rerecordings: usize,
     accepted: usize,
     speculative_halves: usize,
+    refill_attempts: usize,
+    refills: usize,
     worker: RecordingTimings,
     pub certificates: Option<pipeline::CertificateTimings>,
 }
@@ -988,6 +990,23 @@ impl StrictOutput<'_> {
     }
 }
 
+struct Recorded {
+    indices: Vec<usize>,
+    imports: Vec<Words>,
+    rows: u64,
+    padded: u64,
+}
+
+impl Recorded {
+    fn can_refill(&self, next: &Self, budget: Budget) -> bool {
+        let rows = self.rows.saturating_add(next.rows);
+        rows <= budget.rows
+            && budget
+                .check_padded(self.padded.saturating_add(next.padded))
+                .is_ok()
+    }
+}
+
 struct Consumer<'a> {
     units: &'a [Unit],
     provider_names: HashMap<Words, &'a str>,
@@ -1004,6 +1023,7 @@ struct Consumer<'a> {
     chosen: Vec<Selected>,
     cuts: BTreeMap<usize, Vec<pieces::CheckedPiece>>,
     strict: Option<StrictOutput<'a>>,
+    held: Option<Recorded>,
 }
 
 impl<'a> Consumer<'a> {
@@ -1132,13 +1152,30 @@ impl<'a> Consumer<'a> {
         pieces: Option<Vec<pieces::CheckedPiece>>,
         ordinary_ready: bool,
     ) -> Result<()> {
-        let singleton_rows = indices.iter().map(|&i| self.units[i].work.rows).sum();
+        self.commit(&indices);
+        self.append(indices, imports, rows, estimate_mib, pieces, ordinary_ready)
+    }
+
+    fn commit(&mut self, indices: &[usize]) {
+        let singleton_rows: u64 = indices.iter().map(|&i| self.units[i].work.rows).sum();
         self.singleton_estimate += singleton_rows;
-        for &index in &indices {
+        for &index in indices {
             self.statuses[index] = Some(UnitStatus::Covered);
             self.available.extend(&self.units[index].cores);
         }
         self.accepted += indices.len();
+    }
+
+    fn append(
+        &mut self,
+        indices: Vec<usize>,
+        imports: Vec<Words>,
+        rows: u64,
+        estimate_mib: u64,
+        pieces: Option<Vec<pieces::CheckedPiece>>,
+        ordinary_ready: bool,
+    ) -> Result<()> {
+        let singleton_rows = indices.iter().map(|&i| self.units[i].work.rows).sum();
         let selected = Selected {
             units: indices
                 .iter()
@@ -1162,6 +1199,142 @@ impl<'a> Consumer<'a> {
                 self.cuts.insert(selected.indices[0], pieces);
             }
             self.chosen.push(selected);
+        }
+        Ok(())
+    }
+
+    fn publish_recorded(
+        &mut self,
+        recorder: &Recorder<'_>,
+        batch: Recorded,
+        timings: &mut PlanTimings,
+    ) -> Result<()> {
+        let key =
+            pipeline::certificate_key(batch.imports.iter().copied(), self.outputs(&batch.indices))?;
+        let ready = recorder.cache.is_some_and(|cache| {
+            cache.accept_recording(
+                &batch.indices,
+                recording_cap(&batch.indices, recorder.budget, recorder.selection),
+                &key,
+            )
+        });
+        self.append(
+            batch.indices,
+            batch.imports,
+            batch.rows,
+            Budget::padded_mib(batch.padded),
+            None,
+            ready,
+        )?;
+        timings.accepted += 1;
+        Ok(())
+    }
+
+    fn flush(&mut self, recorder: &Recorder<'_>, timings: &mut PlanTimings) -> Result<()> {
+        if let Some(batch) = self.held.take() {
+            self.publish_recorded(recorder, batch, timings)?;
+        }
+        Ok(())
+    }
+
+    fn offer(
+        &mut self,
+        recorder: &mut Recorder<'_>,
+        index: usize,
+        mut next: Recorded,
+        timings: &mut PlanTimings,
+    ) -> Result<()> {
+        let budget = recorder.budget;
+        let may_hold = self.mode == Mode::Strict
+            && budget.rows >= 4096
+            && self.selection.first.is_none()
+            && self.selection.names.is_empty()
+            && !next
+                .indices
+                .iter()
+                .any(|i| self.selection.isolated.contains(i));
+        let mut committed = false;
+        if let Some(held) = self.held.take() {
+            if may_hold && held.can_refill(&next, budget) {
+                let combined: Vec<_> = held.indices.iter().chain(&next.indices).copied().collect();
+                let job = recorder.schedule(combined.clone());
+                let reply = recorder.wait_for(job, combined.clone(), index, self, timings)?;
+                ensure!(
+                    reply.indices == combined,
+                    "refill reply changed the ordered range"
+                );
+                timings.refill_attempts += 1;
+                if reply.cached {
+                    timings.cache_hits += 1;
+                } else {
+                    timings.attempts += 1;
+                    timings.rerecordings += 1;
+                }
+                timings.worker.add(reply.timings);
+                let discard = |indices: &[usize]| {
+                    if let Some(cache) = recorder.cache {
+                        cache.discard_recording(
+                            indices,
+                            recording_cap(indices, budget, recorder.selection),
+                        );
+                    }
+                };
+                match reply.outcome {
+                    Outcome::Recorded {
+                        imports,
+                        exports,
+                        rows,
+                        padded,
+                    } => {
+                        ensure!(
+                            exports == self.outputs(&combined),
+                            "refill returned wrong exports"
+                        );
+                        ensure!(rows <= budget.rows, "refill exceeded row budget");
+                        budget.check_padded(padded)?;
+                        let held_exports: HashSet<_> =
+                            self.outputs(&held.indices).into_iter().collect();
+                        ensure!(
+                            !imports.iter().any(|core| held_exports.contains(core)),
+                            "refill imports one of its own exports"
+                        );
+                        if self.missing_import(&imports)?.is_none() {
+                            discard(&held.indices);
+                            discard(&next.indices);
+                            self.commit(&next.indices);
+                            committed = true;
+                            next = Recorded {
+                                indices: combined.clone(),
+                                imports,
+                                rows,
+                                padded,
+                            };
+                            timings.refills += 1;
+                        }
+                    }
+                    Outcome::Budget(_) | Outcome::Retry(_) | Outcome::Refused(_) => {}
+                    Outcome::Fatal(reason) => {
+                        eyre::bail!("recording refill starting at {}: {reason}", combined[0])
+                    }
+                    Outcome::Cut { .. } | Outcome::Empty => {
+                        eyre::bail!("invalid response for a refill of multiple batches")
+                    }
+                }
+                if !committed {
+                    discard(&combined);
+                }
+            }
+            if !committed {
+                self.publish_recorded(recorder, held, timings)?;
+            }
+        }
+        if !committed {
+            self.commit(&next.indices);
+        }
+        if may_hold && next.rows <= budget.rows.saturating_mul(65) / 100 {
+            self.held = Some(next);
+        } else {
+            self.publish_recorded(recorder, next, timings)?;
         }
         Ok(())
     }
@@ -1245,6 +1418,7 @@ impl<'a> Consumer<'a> {
                     );
                     recorder.budget.check_padded(padded)?;
                     if let Some(reason) = self.missing_import(&imports)? {
+                        self.flush(recorder, timings)?;
                         if let Some(cache) = recorder.cache {
                             cache.discard_recording(
                                 &group,
@@ -1253,25 +1427,19 @@ impl<'a> Consumer<'a> {
                         }
                         reason
                     } else {
-                        let key = pipeline::certificate_key(imports.iter().copied(), expected)?;
-                        let ready = recorder.cache.is_some_and(|cache| {
-                            cache.accept_recording(
-                                &group,
-                                recording_cap(&group, recorder.budget, recorder.selection),
-                                &key,
-                            )
-                        });
-                        self.accept(
-                            group,
-                            imports,
-                            rows,
-                            Budget::padded_mib(padded),
-                            None,
-                            ready,
-                        )?;
                         timings.consume += start.elapsed();
                         timings.consume_cpu.add(WorkerUsage::read().since(cpu));
-                        timings.accepted += 1;
+                        self.offer(
+                            recorder,
+                            index,
+                            Recorded {
+                                indices: group,
+                                imports,
+                                rows,
+                                padded,
+                            },
+                            timings,
+                        )?;
                         continue;
                     }
                 }
@@ -1280,6 +1448,7 @@ impl<'a> Consumer<'a> {
                     work,
                     pieces,
                 } => {
+                    self.flush(recorder, timings)?;
                     ensure!(group.len() == 1 && !pieces.is_empty(), "invalid cut reply");
                     ensure!(
                         pieces.iter().all(|piece| {
@@ -1321,10 +1490,14 @@ impl<'a> Consumer<'a> {
                     }
                 }
                 Outcome::Budget(reason) => {
+                    self.flush(recorder, timings)?;
                     budget_error = true;
                     reason
                 }
-                Outcome::Refused(reason) | Outcome::Retry(reason) => reason,
+                Outcome::Refused(reason) | Outcome::Retry(reason) => {
+                    self.flush(recorder, timings)?;
+                    reason
+                }
             };
             if group.len() > 1 {
                 timings.splits += 1;
@@ -1543,6 +1716,7 @@ pub(super) fn plan(
         chosen: Vec::new(),
         cuts: BTreeMap::new(),
         strict,
+        held: None,
     };
     let mut recorder = Recorder {
         src,
@@ -1592,6 +1766,7 @@ pub(super) fn plan(
         recorder.finish_group(through);
         progress.update(through + 1, units.len(), consumer.singleton_estimate);
     }
+    consumer.flush(&recorder, &mut timings)?;
     drop(recorder.pool.take());
     let start = Instant::now();
     let used: HashSet<_> = consumer

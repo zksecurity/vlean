@@ -771,6 +771,13 @@ with dependents that require its missing cores. Assume mode collects the missing
 externally imported cores in a tree A of new assumptions. Its initial root is A on
 an empty base or node(M, A) on a nonempty supplied base M. The CLI uses strict mode.
 
+A strict plan can hold one accepted ordinary batch below the refill threshold.
+It makes the exports available immediately but does not publish the descriptor.
+If the next ordinary batch fits alongside it according to their recorded costs,
+the planner records their union once. It publishes the merged batch only after
+checking its boundaries, actual row count and padded cells. Otherwise the two
+recordings keep their boundaries. Cuts and isolated units are not merged.
+
 **Split batches.** A plan can split one logical declaration batch B → A into several physical K
 batches: each producer, then the admitting piece, is planned as consecutive ordinary Links
 starting from B, and the mixed output, which contains judgment entries, is rearranged to
