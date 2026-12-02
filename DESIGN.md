@@ -2565,7 +2565,9 @@ bounds oversubscription. With 16 cores and at least 24 GiB this gives five-threa
 preferences and up to 26 nominal slots against a capacity of 16.8 estimated
 cores. `VLEAN_CPU_SLOTS` instead charges each nominal thread up to a total of 125%
 of the effective core count. When no other ready proof fits, a job can borrow
-idle threads. The launcher can suggest `--rows` but does not choose it for the caller.
+idle threads. A kernel that needs over half the memory may take two more
+threads when they fit, without a larger minimum grant. The launcher can
+suggest `--rows` but does not choose it for the caller.
 
 A confirmed scope OOM can retry once at the job's original cap within the
 machine budget. A retry reserves enough capacity to start after the proofs

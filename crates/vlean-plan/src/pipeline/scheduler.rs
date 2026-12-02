@@ -2098,12 +2098,18 @@ impl Scopes<'_> {
                 vec![],
                 vec![],
             ));
-            let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
-            if suggest >= 10_000 {
+            if q.machine.cores == 16 && q.machine.mib >= 28_000 {
                 eprintln!(
-                    "Suggested --rows for this machine: {}",
-                    suggest / 10_000 * 10_000
+                    "Suggested --rows for this machine: 1000000 (with --memory-mib 28000 for a large library)"
                 );
+            } else {
+                let suggest = (q.machine.mib.saturating_sub(6144) / 2).saturating_mul(1024) / 25;
+                if suggest >= 10_000 {
+                    eprintln!(
+                        "Suggested --rows for this machine: {}",
+                        suggest / 10_000 * 10_000
+                    );
+                }
             }
         } else {
             q.plan(cached.ok_or_else(|| eyre!("missing proof plan"))?, false)?;
