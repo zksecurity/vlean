@@ -387,12 +387,12 @@ fn retained_certificates_match_fresh_recordings_with_base_and_pieces() -> Result
     Ok(())
 }
 
-fn declined_recording_pool_keeps_serial_certificates() -> Result<()> {
+fn memory_limited_recording_keeps_serial_certificates() -> Result<()> {
     let tmp = TempDir::new()?;
     let Some(shim) = certificate_io_fixture(&tmp.0)? else {
         return Ok(());
     };
-    let run = tmp.0.join("declined");
+    let run = tmp.0.join("limited");
     let serial = tmp.0.join("serial");
     let flags = ["--strict", "--rows", "65"];
     let baseline = plan(&serial, 1, &flags)?;
@@ -412,7 +412,7 @@ fn declined_recording_pool_keeps_serial_certificates() -> Result<()> {
             && stderr.contains("batch recording workers requested 4, using 1: available memory"),
         "{stderr}"
     );
-    assert_eq!(timing(&output.stderr)?["worker_count"], 0);
+    assert_eq!(timing(&output.stderr)?["worker_count"], 1);
     assert_eq!(output.stdout, baseline.stdout);
     for file in ["plan.json", "manifest.json"] {
         assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
@@ -1142,8 +1142,8 @@ fn main() -> std::process::ExitCode {
             false,
         ),
         (
-            stringify!(declined_recording_pool_keeps_serial_certificates),
-            declined_recording_pool_keeps_serial_certificates,
+            stringify!(memory_limited_recording_keeps_serial_certificates),
+            memory_limited_recording_keeps_serial_certificates,
             false,
         ),
         (
