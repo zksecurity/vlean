@@ -263,6 +263,16 @@ The 36 min 48 s certificate-producing timing is from the earlier planner. Rerunn
 with ordinary certificate writes requires enough space for speculative files
 alongside the retained complete work directory and the 6 GiB free-space floor.
 
+A write-disabled probe of the compact-refill planner (`3a887f33`) at the same
+budgets takes 30 min 32 s. It emits 360 physical batches and 364 Joins with
+215,436,872 packed rows. The covered and excluded unit sets are unchanged.
+Median row fill increases from 61.2% to 63.1%, and batches below 20% fill fall
+from 55 to 32. All 25 attempted refills succeed. The six recorders consume
+513 attempts, including 203 re-recordings, with no kills. The measured scope
+peaks at 24.13 GiB without swap and averages 5.44 busy cores. Recording and K
+trace measurement use 4,925 and 3,834 core-seconds. This is a layout diagnostic
+without proof or ordinary certificate writes.
+
 ### 3. Machine-sized scheduler
 
 One queue admits ready K, Link and Join jobs under the same memory and thread
@@ -330,9 +340,11 @@ work to about 2,725 core-seconds at 20 slots, but five K scopes each reserve
 over half the machine and their elapsed times sum to 250 s. At those measured
 job times their serial memory demand alone exceeds the 210 s proof window
 needed to average 13 busy cores. The planner avoids creating a large-stack K
-when refilling two compact batches.
+when refilling two compact batches. Even so, at 1,000,000 rows the admission
+model prices 241 of the 360 full-Init batches above half of the 28.5 GiB
+admission ceiling on this box. The scheduler cannot overlap those K jobs.
 
-At the regression flags (750,000 rows, 24,576 MiB), the compact-refill build
+At the regression flags (750,000 rows, 24,576 MiB), the compact-refill build (`3a887f33`)
 uses 20 thread slots and six-thread preferences. All six fresh publications
 pass strict verification. Values are median [min, max].
 
