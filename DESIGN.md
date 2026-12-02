@@ -2529,8 +2529,9 @@ pair. If a shared certificate worker fails, each batch gets its own scope.
 The planning scope loads the export once and shares it with forked recorders using
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the
 worker count. The planner reserves for the recorder and trace builder from the
-expected live rows. `VLEAN_PLAN_WORKERS` caps the count. The fixed recorder stack
-and ordered acceptance keep the plan independent of worker count and completion
+expected live rows. `VLEAN_PLAN_WORKERS` caps the count. Free storage bounds how
+far recorders work ahead of the ordered consumer. The fixed recorder stack and
+ordered acceptance keep the plan independent of worker count and completion
 order. A signal, cgroup kill or transport error permits a retry alone in the scope.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
@@ -2538,9 +2539,9 @@ A recorder defect, importer commitment mismatch or internal panic fails planning
 The coordinator compares each reply's whole-unit exports with the importer and
 uses the replayed import order to construct authenticated prefix paths. Each
 strict batch has a stable physical index when accepted, including any pieces of a
-cut. The certificate and its checksum-addressed batch descriptor are available
-at that point. A `plan_batch` event identifies the descriptor and reports whether
-the certificate is ready or requires repair. K uses the certificate
+cut. The planner publishes its checksum-addressed batch descriptor at that point.
+A `plan_batch` event identifies the descriptor and reports whether the certificate
+is ready or requires repair. K uses the certificate
 and the import and export commitments. Link also uses the kernel proof, before and
 after roots, and openings against that prefix. The final join shape and its global
 node indices depend on the completed plan. The Rearrange endpoints of a cut are
@@ -4107,7 +4108,6 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
-| Full `Init` proof | not yet run; the full-export planning numbers are estimates |
 | Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
 | Licence, CI, and repository conventions | the user |
