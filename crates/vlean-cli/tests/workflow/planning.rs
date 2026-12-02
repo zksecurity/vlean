@@ -79,8 +79,26 @@ impl Driver<'_> {
     }
 }
 pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
+    // Keep the independent, axiom-free theorem in the final branch and the
+    // axiom-bearing claim in the base so the claim tests exercise both sides.
+    let mut export = rows(&root.join("tests/lean/PhaseA.ndjson"))?;
+    let id = export
+        .iter()
+        .find(|row| row["str"]["pre"] == 0 && row["str"]["str"] == "idProof")
+        .and_then(|row| row["in"].as_u64())
+        .expect("idProof name");
+    let theorem = export
+        .iter()
+        .position(|row| row["thm"]["name"] == id)
+        .expect("idProof declaration");
+    let theorem = export.remove(theorem);
+    export.push(theorem);
+    let fixtures = dir.join("tests/lean");
+    fs::create_dir_all(&fixtures)?;
+    let input = fixtures.join("PhaseA.ndjson");
+    save_rows(&input, &export)?;
     let driver = Driver {
-        root,
+        root: dir,
         dir,
         binary: bin,
     };
@@ -97,7 +115,7 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
     let human = Command::new(bin)
         .current_dir(dir)
         .arg("plan")
-        .arg(root.join("tests/lean/PhaseA.ndjson"))
+        .arg(&input)
         .args([
             "--work-dir",
             "empty.work",
