@@ -271,20 +271,9 @@ impl Candidates {
             if !cache_directory_exists(&dir)? {
                 return Ok(None);
             }
-            let path = dir.join("result");
-            if !path.try_exists()? {
+            let Some((key, result)) = Self::recording_result(&dir)? else {
                 return Ok(None);
-            }
-            let mut reader = wire::open_input(&path)?.take(16 << 20);
-            let mut checksum = [0; 32];
-            reader.read_exact(&mut checksum)?;
-            let mut bytes = Vec::new();
-            reader.read_to_end(&mut bytes)?;
-            ensure!(
-                <[u8; 32]>::from(Sha256::digest(&bytes)) == checksum,
-                "recording checkpoint checksum differs"
-            );
-            let (key, result): (Option<String>, T) = serde_json::from_slice(&bytes)?;
+            };
             if let Some(key) = key {
                 ensure!(
                     key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -303,6 +292,58 @@ impl Candidates {
         result
     }
 
+    fn recording_result<T: serde::de::DeserializeOwned>(
+        dir: &Path,
+    ) -> Result<Option<(Option<String>, T)>> {
+        let path = dir.join("result");
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let mut reader = wire::open_input(&path)?.take(16 << 20);
+        let mut checksum = [0; 32];
+        reader.read_exact(&mut checksum)?;
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes)?;
+        ensure!(
+            <[u8; 32]>::from(Sha256::digest(&bytes)) == checksum,
+            "recording checkpoint checksum differs"
+        );
+        Ok(Some(serde_json::from_slice(&bytes)?))
+    }
+
+    fn write_recording_result(dir: &Path, key: Option<&str>, outcome: &impl Serialize) -> Result<()> {
+        let bytes = serde_json::to_vec(&(key, outcome))?;
+        let checksum = Sha256::digest(&bytes);
+        publish(&dir.join("result"), |w| {
+            w.write_all(&checksum)?;
+            Ok(w.write_all(&bytes)?)
+        })
+    }
+
+    // A successful refill needs the measured children again on a restart,
+    // but their witness bytes are superseded by the union's certificate.
+    pub(crate) fn retire_refill_input(&self, indices: &[usize], cap: u64) {
+        if !self.writes_enabled() {
+            return;
+        }
+        let dir = self.recording(indices, cap);
+        let result = (|| {
+            if !cache_directory_exists(&dir)? {
+                return Ok(());
+            }
+            if let Some((Some(key), outcome)) = Self::recording_result::<serde_json::Value>(&dir)? {
+                ensure!(key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "invalid candidate certificate key");
+                Self::write_recording_result(&dir, None, &outcome)?;
+                for ext in ["bin", "check"] {
+                    remove_file(&dir.join(format!("{key}.{ext}")))?;
+                }
+            }
+            Ok(())
+        })();
+        self.note_failure(result);
+    }
+
     pub(crate) fn remember_recording<T: Serialize>(
         &self,
         indices: &[usize],
@@ -316,12 +357,7 @@ impl Candidates {
                 if key.is_none() {
                     Self::discard(&dir)?;
                 }
-                let bytes = serde_json::to_vec(&(key, outcome))?;
-                let checksum = Sha256::digest(&bytes);
-                publish(&dir.join("result"), |w| {
-                    w.write_all(&checksum)?;
-                    Ok(w.write_all(&bytes)?)
-                })
+                Self::write_recording_result(&dir, key, outcome)
             })();
             self.note_failure(result);
         }

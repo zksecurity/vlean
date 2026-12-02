@@ -1409,8 +1409,14 @@ impl<'a> Consumer<'a> {
                         if held.keeps_stack_class(&next, rows, padded)
                             && self.missing_import(&imports)?.is_none()
                         {
-                            discard(&held.indices);
-                            discard(&next.indices);
+                            if let Some(cache) = recorder.cache {
+                                for indices in [&held.indices, &next.indices] {
+                                    cache.retire_refill_input(
+                                        indices,
+                                        recording_cap(indices, budget, recorder.selection),
+                                    );
+                                }
+                            }
                             self.commit(&next.indices);
                             committed = true;
                             next = Recorded {

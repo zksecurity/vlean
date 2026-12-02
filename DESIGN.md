@@ -2552,8 +2552,13 @@ and at least 24 GiB of admission memory this gives 20 slots and six-thread prefe
 When no other ready proof fits, a job can borrow idle threads. The launcher can
 suggest `--rows` but does not choose it for the caller.
 
-A confirmed scope OOM can retry once alone up to the job's original cap within
-the machine budget. A resource failure cannot exclude a declaration. Partial
+A confirmed scope OOM can retry once at the job's original cap within the
+machine budget. A retry reserves enough capacity to start after the proofs
+already running finish. Other jobs can use the remaining capacity. A retry
+that cannot fit beside the planner waits without reserving the proof queue.
+A restarted planner reconstructs the accepted prefix from recording checkpoints
+and revalidates the streamed descriptors without cancelling proofs. A resource
+failure cannot exclude a declaration. Partial
 recovery acts on the lowest failing K batch only once all lower K batches have
 succeeded and the planner has finished. An operational failure or interruption
 stops and reaps outstanding workers before releasing the run lock.

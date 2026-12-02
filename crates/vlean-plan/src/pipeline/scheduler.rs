@@ -25,7 +25,11 @@ type Key = (&'static str, usize);
 type Statement = (u8, crate::Words, crate::Words);
 const RECURSION_CAP: u64 = 10_240;
 
-#[derive(Clone, Debug, Deserialize)]
+fn retry_fits(mib: u64, threads: usize, proof: bool, free: (u64, usize, usize)) -> bool {
+    mib <= free.0 && threads <= free.1 && (!proof || free.2 != 0)
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 struct BatchReady {
     index: usize,
     job: String,
@@ -469,6 +473,19 @@ mod tests {
         assert!(repair > super::certificate_mib(100_000));
         assert!(repair + super::kernel_mib(544_527, 13789) < 24_576);
     }
+
+    #[test]
+    fn a_retry_needs_capacity_not_an_empty_queue() {
+        let planner_mib = 6000;
+        let machine_mib = 28_000;
+        let with_planner = (machine_mib - planner_mib, 14, 3);
+        assert!(super::retry_fits(10_240, 4, true, with_planner));
+        assert!(!super::retry_fits(28_000, 6, true, with_planner));
+        assert!(super::retry_fits(4864, 4, true, with_planner));
+        assert!(super::retry_fits(28_000, 6, true, (machine_mib, 20, 3)));
+        assert!(!super::retry_fits(10_240, 4, true, (20_000, 12, 0)));
+        assert!(super::retry_fits(10_240, 4, false, (20_000, 12, 0)));
+    }
 }
 
 struct Queue<'a> {
@@ -480,9 +497,11 @@ struct Queue<'a> {
     done: BTreeSet<Key>,
     batches: Vec<BatchReady>,
     previews: Vec<Statement>,
+    preview_ids: Vec<Id>,
     depth: BTreeMap<Key, usize>,
     failed: BTreeMap<usize, eyre::Report>,
     planner: Option<Key>,
+    retry_wait: Option<(Key, BTreeSet<Key>)>,
     partial: bool,
     out: mpsc::Sender<Event>,
     events: mpsc::Receiver<Event>,
@@ -737,11 +756,22 @@ impl Queue<'_> {
 
     fn receive(&mut self, event: Event) -> Result<()> {
         match event {
-            Event::Batch(b) => {
+            Event::Batch(mut b) => {
+                if let Some(previous) = self.batches.get(b.index) {
+                    // The ordered checkpoint is replayed after a planner
+                    // restart. Availability may change while a repair runs.
+                    b.certificate_ready = previous.certificate_ready;
+                    ensure!(&b == previous, "restarted planner changed batch {}", b.index);
+                    return Ok(());
+                }
                 let missing = !b.certificate_ready;
                 self.batch(b, None, missing)?;
             }
             Event::Join(ready) => {
+                if let Some(previous) = self.preview_ids.get(ready.index) {
+                    ensure!(previous == &ready.job, "restarted planner changed early join {}", ready.index);
+                    return Ok(());
+                }
                 let join: super::JoinJob = ready.job.read(self.scopes.run)?;
                 ensure!(
                     ready.index == self.previews.len() && ready.index == join.index,
@@ -767,6 +797,7 @@ impl Queue<'_> {
                     }
                 }
                 self.previews.push((join.layer, join.before, join.after));
+                self.preview_ids.push(ready.job.clone());
                 self.pending.push(Work::new(
                     ("early-join", ready.index),
                     mib,
@@ -783,6 +814,9 @@ impl Queue<'_> {
     fn complete(&mut self, i: usize, status: ExitStatus, timings: &mut RunTimings) -> Result<bool> {
         let mut job = self.active.swap_remove(i);
         let (kind, idx) = job.spec.key;
+        if let Some((_, blockers)) = &mut self.retry_wait {
+            blockers.remove(&job.spec.key);
+        }
         job.child.stop_if_cancelled();
         let (diagnostic, report) = job.reports()?;
         // The relay is now joined. Every publication that preceded this
@@ -819,22 +853,9 @@ impl Queue<'_> {
             job.spec.retry = true;
             job.spec.mib = job.spec.full_mib;
             eprintln!(
-                "retrying {kind} worker {idx} alone in a {} MiB scope",
+                "retrying {kind} worker {idx} in a {} MiB scope",
                 job.spec.mib
             );
-            // A restarted planner republishes the prefix. Previously validated
-            // jobs remain on disk, but its graph must be assembled afresh.
-            if self.planner == Some(job.spec.key) {
-                self.pending.clear();
-                self.done.clear();
-                self.failed.clear();
-                self.batches.clear();
-                self.previews.clear();
-                self.depth.clear();
-                self.proved_rows = 0;
-                self.stop_active();
-                while self.events.try_recv().is_ok() {}
-            }
             self.pending.push(job.spec.clone_for_queue());
             return Ok(false);
         }
@@ -919,9 +940,6 @@ impl Queue<'_> {
     fn admit(&mut self) -> Result<&'static str> {
         loop {
             let used = self.resources();
-            if self.active.iter().any(|j| j.spec.retry) {
-                return Ok("retry");
-            }
             let failure = self
                 .failed
                 .first_key_value()
@@ -972,35 +990,63 @@ impl Queue<'_> {
                     w.key.1,
                 )
             };
+            let free_threads = self.machine.threads - used.1;
+            let free_mib = self.machine.mib - used.0;
+            let planner = self.active.iter().find(|job| self.planner == Some(job.spec.key));
             let retry = self
                 .pending
                 .iter()
                 .enumerate()
                 .filter(|(_, w)| w.retry && ready(w))
+                .filter(|(_, w)| planner.is_none_or(|job| {
+                    retry_fits(w.mib, self.machine.minimum(w), true, (
+                        self.machine.mib - job.spec.mib,
+                        self.machine.threads - job.threads,
+                        self.machine.jobs,
+                    ))
+                }))
                 .min_by_key(|(_, w)| priority(w))
                 .map(|(i, _)| i);
+            let mut retry_slack = None;
             if let Some(i) = retry {
-                if self.active.is_empty() {
-                    ensure!(
-                        self.pending[i].mib <= self.machine.mib,
-                        "full scope does not fit machine budget"
-                    );
+                let retry = &self.pending[i];
+                let minimum = self.machine.minimum(retry);
+                let proof = self.planner != Some(retry.key);
+                if retry_fits(retry.mib, minimum, proof, (free_mib, free_threads, self.machine.jobs - used.2)) {
                     let spec = self.pending.swap_remove(i);
-                    let threads = self.machine.preferred(&spec);
+                    let threads = self.machine.preferred(&spec).min(free_threads);
+                    self.retry_wait = None;
                     self.launch(spec, threads)?;
+                    continue;
                 }
-                return Ok("retry");
+                if self.retry_wait.as_ref().is_none_or(|(key, _)| *key != retry.key) {
+                    self.retry_wait = Some((retry.key, self.active.iter()
+                        .filter(|job| self.planner != Some(job.spec.key))
+                        .map(|job| job.spec.key).collect()));
+                }
+                // Backfill only with capacity the retry will not need after
+                // the jobs that currently block it have drained.
+                let blockers = &self.retry_wait.as_ref().unwrap().1;
+                let after_drain = self.active.iter().filter(|job| blockers.contains(&job.spec.key))
+                    .fold((free_mib, free_threads, self.machine.jobs - used.2), |free, job| {
+                        (free.0 + job.spec.mib, free.1 + job.threads, free.2 + 1)
+                    });
+                retry_slack = Some((
+                    after_drain.0.saturating_sub(retry.mib),
+                    after_drain.1.saturating_sub(minimum),
+                    after_drain.2.saturating_sub(usize::from(proof)),
+                ));
+            } else {
+                self.retry_wait = None;
             }
             let mut reason = "dependencies";
-            let free_threads = self.machine.threads - used.1;
-            let free_mib = self.machine.mib - used.0;
             // If one small K completion would admit a large queued K, keep
             // that slot available. Otherwise a succession of small jobs can
             // leave the largest branch until the very end of a run.
             let runway = self
                 .pending
                 .iter()
-                .filter(|w| w.key.0 == "kernel" && ready(w))
+                .filter(|w| !w.retry && w.key.0 == "kernel" && ready(w))
                 .max_by_key(|w| w.mib)
                 .filter(|w| w.mib > self.machine.mib / 2 && w.mib > free_mib)
                 .and_then(|w| {
@@ -1024,8 +1070,15 @@ impl Queue<'_> {
                 .pending
                 .iter()
                 .enumerate()
-                .filter(|(_, w)| ready(w))
+                .filter(|(_, w)| !w.retry && ready(w))
                 .filter(|(_, w)| {
+                    if retry_slack.is_some_and(|(mib, threads, jobs)| {
+                        w.mib > mib || self.machine.minimum(w) > threads
+                            || (jobs == 0 && self.planner != Some(w.key))
+                    }) {
+                        reason = "retry_runway";
+                        return false;
+                    }
                     if runway.is_some_and(|offset| offset < w.mib) {
                         reason = "kernel_runway";
                         return false;
@@ -1051,13 +1104,15 @@ impl Queue<'_> {
                 return Ok(reason);
             };
             let spec = self.pending.swap_remove(i);
-            let mut threads = self.machine.preferred(&spec).min(free_threads);
+            let lend_threads = retry_slack.map_or(free_threads, |(_, t, _)| t.min(free_threads));
+            let mut threads = self.machine.preferred(&spec).min(lend_threads);
             if matches!(spec.key.0, "kernel" | "join" | "early-join" | "link") {
                 let mut candidates: Vec<_> = self
                     .pending
                     .iter()
                     .filter(|w| {
                         w.preview.is_none()
+                            && !w.retry
                             && ready(w)
                             && matches!(w.key.0, "kernel" | "join" | "early-join" | "link")
                     })
@@ -1081,7 +1136,7 @@ impl Queue<'_> {
                 if share == 1 && self.planner.is_none() {
                     let finite_loan =
                         !self.active.is_empty() && self.pending.iter().any(|w| w.key.0 == "kernel");
-                    threads = free_threads.min(self.machine.cores);
+                    threads = lend_threads.min(self.machine.cores);
                     if finite_loan {
                         threads = threads.min(self.machine.preferred(&spec).saturating_add(2));
                     }
@@ -1156,9 +1211,11 @@ impl Scopes<'_> {
             done: BTreeSet::new(),
             batches: vec![],
             previews: vec![],
+            preview_ids: vec![],
             depth: BTreeMap::new(),
             failed: BTreeMap::new(),
             planner: prepare.map(|kind| (kind, 0)),
+            retry_wait: None,
             partial,
             out,
             events,
