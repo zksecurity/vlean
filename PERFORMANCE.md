@@ -345,7 +345,9 @@ model prices 241 of the 360 full-Init batches above half of the 28.5 GiB
 admission ceiling on this box. The scheduler cannot overlap those K jobs.
 
 At the regression flags (750,000 rows, 24,576 MiB), the compact-refill build (`3a887f33`)
-uses 20 thread slots and six-thread preferences. All six fresh publications
+uses the `VLEAN_CPU_SLOTS=20`, `VLEAN_KERNEL_THREADS=6` and
+`VLEAN_RECURSION_THREADS=6` overrides. No refill fires in these runs.
+All six fresh publications
 pass strict verification. Values are median [min, max].
 
 | Workload | End to end (s) | Census singleton rows/s | Busy proof cores |
