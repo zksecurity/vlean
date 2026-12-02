@@ -588,6 +588,17 @@ impl Machine {
         self.want(work.key.0)
     }
 
+    fn preferred_with_headroom(&self, work: &Work) -> usize {
+        let wanted = self.preferred(work);
+        if self.weighted && work.key.0 == "kernel" && work.mib > self.mib / 2 {
+            // These proofs cannot overlap each other. Shorten that memory
+            // lane without making a wider grant a condition of admission.
+            wanted.saturating_add(2).min(self.cores).min(self.threads)
+        } else {
+            wanted
+        }
+    }
+
     fn capacity(&self) -> Resources {
         Resources {
             mib: self.mib,
@@ -662,7 +673,7 @@ fn kernel_mib(rows: u64, fit_mib: u64, gkr_leaves: u64) -> u64 {
     }
     // At 2^26 leaves the highest measured peak in this band is under
     // 15,113 MiB, which fits with 8% headroom in a 16 GiB scope.
-    if gkr_leaves == 1 << 26 && rows <= 725_000 && (16_500..=22_000).contains(&fit_mib) {
+    if gkr_leaves == 1 << 26 && (16_500..=22_000).contains(&fit_mib) {
         return 16_384;
     }
     const BANDS: [(u64, u64, u64, u64); 3] = [
@@ -829,6 +840,11 @@ mod tests {
         let (rows, fit) = (400_000, 12_000);
         assert!(kernel_mib(rows, fit, 1 << 27) > kernel_mib(rows, fit, 1 << 26));
         assert!(kernel_mib(rows, fit, 1 << 28) > kernel_mib(rows, fit, 1 << 27));
+        for (rows, fit, peak) in [(737_285, 19_736, 15_074), (725_804, 19_699, 14_988)] {
+            let measured = kernel_mib(rows, fit, 1 << 26);
+            assert_eq!(measured, 16_384);
+            assert!(measured * 100 >= peak * 108);
+        }
     }
 
     #[test]
@@ -1792,9 +1808,11 @@ impl Queue<'_> {
                 let minimum = self.machine.minimum_need(next);
                 if free.blocked_by(minimum).is_none() {
                     let spec = self.pending.swap_remove(i);
-                    let threads =
-                        self.machine
-                            .fitting_threads(&spec, free, self.machine.preferred(&spec));
+                    let threads = self.machine.fitting_threads(
+                        &spec,
+                        free,
+                        self.machine.preferred_with_headroom(&spec),
+                    );
                     self.retry_wait = None;
                     self.launch(spec, threads)?;
                     continue;
@@ -1885,10 +1903,9 @@ impl Queue<'_> {
                 };
                 if let Some((i, trace, _)) = staged {
                     let mut spec = self.pending.swap_remove(i);
+                    let wanted = self.machine.preferred_with_headroom(&spec);
                     let target = std::mem::replace(&mut spec.mib, trace);
-                    let threads =
-                        self.machine
-                            .fitting_threads(&spec, free, self.machine.preferred(&spec));
+                    let threads = self.machine.fitting_threads(&spec, free, wanted);
                     self.launch_with_promotion(spec, threads, Some(target))?;
                     continue;
                 }
@@ -1908,7 +1925,7 @@ impl Queue<'_> {
                     .map_or(free.threads, |(slack, _)| free.threads.min(slack.threads)),
                 cpu: backfill.map_or(free.cpu, |(slack, _)| free.cpu.min(slack.cpu)),
             };
-            let mut wanted = self.machine.preferred(&spec);
+            let mut wanted = self.machine.preferred_with_headroom(&spec);
             let parallel =
                 |work: &Work| matches!(work.key.0, "kernel" | "join" | "early-join" | "link");
             let mut room = grant.remaining(self.machine.minimum_need(&spec));
