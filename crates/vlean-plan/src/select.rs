@@ -360,7 +360,7 @@ impl Source {
         on_planner_stack(|| self.emit_on_stack(indices, max_rows))
     }
 
-    fn classify_emission(&mut self, index: usize, emission: eyre::Report) -> Result<String> {
+    fn native_refusal(&mut self, index: usize) -> Option<String> {
         on_planner_stack(|| {
             self.prefix(index);
             let d = &self.decls[index];
@@ -370,20 +370,9 @@ impl Source {
                 } else {
                     "kernel-reject: native-rejection"
                 };
-                return Ok(format!("{class}: {error}"));
+                return Some(format!("{class}: {error}"));
             }
-            if emission
-                .downcast_ref::<vlean_trace::tc::KernelError>()
-                .is_some_and(|e| e.refusal().uncovered())
-            {
-                return Ok(format!("uncovered: theorem-unfolding: {emission:#}"));
-            }
-            Err(emission).wrap_err_with(|| {
-                format!(
-                    "recording declaration {}",
-                    self.meta.name_string(members(d)[0].name)
-                )
-            })
+            None
         })
     }
 

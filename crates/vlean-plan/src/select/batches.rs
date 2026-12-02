@@ -264,6 +264,30 @@ fn record(
     run_dir: Option<&Path>,
     units: &[Unit],
 ) -> Result<Reply> {
+    record_with_replay(
+        src,
+        index,
+        indices,
+        budget,
+        selection,
+        cache,
+        run_dir,
+        units,
+        |cert| Ok(vlean_refcheck::check(cert)?),
+    )
+}
+
+fn record_with_replay(
+    src: &mut Source,
+    index: usize,
+    indices: &[usize],
+    budget: Budget,
+    selection: &Selection,
+    cache: Option<&pipeline::Candidates>,
+    run_dir: Option<&Path>,
+    units: &[Unit],
+    replay: impl FnOnce(&vlean_cert::Certificate) -> Result<vlean_refcheck::CheckedBatch>,
+) -> Result<Reply> {
     if indices.is_empty() {
         return Ok(Reply {
             index,
@@ -301,7 +325,7 @@ fn record(
     };
     let mut timings = RecordingTimings::default();
     let mut certificate_key = None;
-    let mut run = || -> Result<Outcome> {
+    let run = || -> Result<Outcome> {
         let emitted = measure(&mut timings.record, &mut timings.record_cpu, || {
             src.emit(indices, cap)
         });
@@ -316,24 +340,34 @@ fn record(
                 }
                 return Ok(Outcome::Budget(format!("{error:#}")));
             }
-            Err(error) if indices.len() > 1 => return Ok(Outcome::Retry(format!("{error:#}"))),
             Err(error) => {
-                return Ok(Outcome::Refused(src.classify_emission(indices[0], error)?));
+                let refusal = indices
+                    .iter()
+                    .find_map(|&i| src.native_refusal(i))
+                    .or_else(|| {
+                        error
+                            .is::<super::UncoveredDeclaration>()
+                            .then(|| format!("{error:#}"))
+                    })
+                    .or_else(|| {
+                        error
+                            .downcast_ref::<vlean_trace::tc::KernelError>()
+                            .filter(|e| e.refusal().uncovered())
+                            .map(|_| format!("uncovered: theorem-unfolding: {error:#}"))
+                    });
+                return match refusal {
+                    Some(reason) if indices.len() > 1 => Ok(Outcome::Retry(reason)),
+                    Some(reason) => Ok(Outcome::Refused(reason)),
+                    None => Err(error)
+                        .wrap_err_with(|| format!("recording batch starting at {}", indices[0])),
+                };
             }
         };
         timings.recorded_rows += cert.rules.len() as u64;
         let checked = measure(&mut timings.replay, &mut timings.replay_cpu, || {
-            vlean_refcheck::check(&cert)
-        });
-        let checked = match checked {
-            Ok(checked) => checked,
-            Err(error) if indices.len() > 1 => return Ok(Outcome::Retry(format!("{error:#}"))),
-            Err(error) => {
-                return Ok(Outcome::Refused(format!(
-                    "replay-reject: reference-check: {error:#}"
-                )))
-            }
-        };
+            replay(&cert)
+        })
+        .wrap_err("reference-check failed for the recorded batch")?;
         let imports: Vec<_> = checked.imports.iter().map(core).collect();
         let exports: Vec<_> = checked.exports.iter().map(core).collect();
         src.check_exports(indices, exports.iter().copied())?;
@@ -397,6 +431,44 @@ fn record(
         outcome,
         timings,
     })
+}
+
+#[cfg(test)]
+mod record_tests {
+    use super::*;
+
+    #[test]
+    fn internal_replay_failure_aborts_without_bisecting() -> Result<()> {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let mut source = Source::new(&export)?;
+        let units = units(&source, &Coverage::default())?;
+        for selected in [&[0, 1][..], &[0][..]] {
+            let mut attempts = 0;
+            let result = record_with_replay(
+                &mut source,
+                0,
+                selected,
+                Budget {
+                    rows: 250_000,
+                    memory_mib: 10_240,
+                },
+                &Selection::default(),
+                None,
+                None,
+                &units,
+                |_| {
+                    attempts += 1;
+                    eyre::bail!("injected replay invariant failure")
+                },
+            );
+            let error = result
+                .err()
+                .expect("internal failures are operational errors");
+            assert!(format!("{error:#}").contains("injected replay invariant failure"));
+            assert_eq!(attempts, 1);
+        }
+        Ok(())
+    }
 }
 
 struct Recorder<'a> {
