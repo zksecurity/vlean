@@ -223,6 +223,7 @@ fn schedules_prove_the_same_statement() -> Result<()> {
                 .args(args)
                 .env("VLEAN_JOBS", jobs)
                 .env("VLEAN_PLAN_WORKERS", jobs)
+                .env("RAYON_NUM_THREADS", "8")
                 .output()?;
             ensure!(
                 output.status.success(),

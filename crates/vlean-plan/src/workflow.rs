@@ -413,12 +413,17 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                 eprintln!("Replanning {plan_file:?}: {error:#}");
             }
             if output.is_some() {
-                streamed = Some(scopes.schedule(None, Some("plan"), budget, partial, timings)?);
+                streamed =
+                    Some(
+                        scopes.schedule(None, Some("plan"), budget, partial, timings, || {
+                            save_state(&recovery)
+                        })?,
+                    );
             } else {
                 scopes.launch("plan", 0, budget.memory_mib, None, None)?;
                 timings.add("plan", stage_start);
+                save_state(&recovery)?;
             }
-            save_state(&recovery)?;
         }
     }
     let mut stage_start = Instant::now();
@@ -463,7 +468,11 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             timings.add("publication_setup", stage_start);
             let proof_result = match proof_result {
                 Some(result) => result,
-                None => scopes.schedule(Some(&p), None, budget, partial, timings)?.1,
+                None => {
+                    scopes
+                        .schedule(Some(&p), None, budget, partial, timings, || Ok(()))?
+                        .1
+                }
             };
             if let Err(error) = proof_result {
                 let recovery_start = Instant::now();
@@ -506,9 +515,14 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                     recovery.isolated.extend(indices);
                 }
                 write(&work.join("recovery.json"), &recovery)?;
-                streamed =
-                    Some(scopes.schedule(None, Some("recover-plan"), budget, partial, timings)?);
-                save_state(&recovery)?;
+                streamed = Some(scopes.schedule(
+                    None,
+                    Some("recover-plan"),
+                    budget,
+                    partial,
+                    timings,
+                    || save_state(&recovery),
+                )?);
                 stage_start = Instant::now();
                 continue;
             }

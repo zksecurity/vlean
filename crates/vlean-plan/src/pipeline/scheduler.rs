@@ -33,6 +33,7 @@ struct BatchReady {
     rows: u64,
     estimate_mib: u64,
     singleton_rows: u64,
+    units: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -480,6 +481,7 @@ impl Queue<'_> {
                         rows: b.rows,
                         estimate_mib: b.estimate_mib,
                         singleton_rows,
+                        units: b.units.clone(),
                     },
                     bulk.filter(|_| missing.contains(&i)),
                     bulk.is_none() && missing.contains(&i),
@@ -652,6 +654,12 @@ impl Queue<'_> {
                 + r.child_usage.user_seconds
                 + r.child_usage.system_seconds
         });
+        eprintln!(
+            "{}",
+            serde_json::json!({"event": "job_finish", "stage": kind, "index": idx,
+                "exit": status.code(), "success": status.success(), "seconds": self.start.elapsed().as_secs_f64(),
+            })
+        );
         if status.code() == Some(i32::from(SCOPE_OOM_EXIT))
             && !job.spec.retry
             && job.spec.mib < job.spec.full_mib
@@ -737,6 +745,14 @@ impl Queue<'_> {
             if self.partial && error.is::<KernelFailure>() {
                 self.failed.insert(idx, error);
                 return Ok(false);
+            }
+            if error.is::<KernelFailure>() {
+                return Err(error).wrap_err_with(|| {
+                    format!(
+                        "batch {:?} failed; --partial isolates the failing declaration",
+                        self.batches[idx].units
+                    )
+                });
             }
             return Err(error);
         }
@@ -935,6 +951,7 @@ impl Scopes<'_> {
         budget: Budget,
         partial: bool,
         timings: &mut RunTimings,
+        commit_plan: impl FnOnce() -> Result<()>,
     ) -> Result<(Option<StoredPlan>, Result<()>)> {
         let _signals = Signals::install()?;
         let machine = Machine::new(self)?;
@@ -960,6 +977,7 @@ impl Scopes<'_> {
             proved_rows: 0,
         };
         let mut planned = None;
+        let mut commit_plan = Some(commit_plan);
         if let Some(key) = q.planner {
             let full = budget.memory_mib.min(q.machine.mib);
             q.pending.push(Work::new(
@@ -997,9 +1015,11 @@ impl Scopes<'_> {
                         if plan.batches.is_empty()
                             || (!partial && !plan.inventory.excluded.is_empty())
                         {
+                            commit_plan.take().unwrap()()?;
                             return Ok((Some(plan), Ok(())));
                         }
                         q.plan(&plan, true)?;
+                        commit_plan.take().unwrap()()?;
                         planned = Some(plan);
                     }
                 } else {

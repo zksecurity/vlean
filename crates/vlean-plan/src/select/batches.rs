@@ -876,6 +876,7 @@ impl StrictOutput<'_> {
                         "certificate_ready": cut_ready.unwrap_or(ordinary_ready),
                         "rows": plan.batches[i].rows,
                         "estimate_mib": plan.batches[i].estimate_mib,
+                    "units": plan.batches[i].units,
                         "singleton_rows": singleton_rows / physical_count
                             + u64::from(((i - physical) as u64) < singleton_rows % physical_count),
                 });
