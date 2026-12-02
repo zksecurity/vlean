@@ -168,6 +168,12 @@ def summarize(results):
         stages = reports[0]["stage_seconds"]
         for stage in stages:
             print(f"  {stage} (s) | {stats([r['stage_seconds'].get(stage, 0) for r in reports])}")
+        for kind in reports[0].get("jobs", {}):
+            for metric in ("busy_seconds", "core_seconds"):
+                values = [r["jobs"][kind][metric] for r in reports]
+                print(f"  {kind} {metric} | {stats(values)}")
+        if "proving_busy_cores" in reports[0]:
+            print(f"  proving busy cores | {stats([r['proving_busy_cores'] for r in reports])}")
         metric = "singleton_rows_per_second"
         print(f"  singleton rows/s | {stats([r[metric] for r in reports])}")
         print(f"  units/batches | {reports[0]['units']}/{reports[0]['batches']}")
@@ -180,16 +186,22 @@ def main():
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--workload", choices=("prefix", "heavy", "both"), default="both")
     parser.add_argument("--load-limit", type=float, default=2.0)
+    parser.add_argument("--rows", type=int, default=750000)
+    parser.add_argument("--memory-mib", type=int, default=24576)
+    parser.add_argument("--prepared-dir", type=Path, help="reuse exports from --prepare-only")
     parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
-    if args.runs < 1:
-        parser.error("--runs must be positive")
+    if min(args.runs, args.rows, args.memory_mib) < 1:
+        parser.error("--runs, --rows and --memory-mib must be positive")
+    if args.prepare_only and args.prepared_dir:
+        parser.error("--prepare-only cannot reuse prepared exports")
     source = Path(os.environ.get("VLEAN_INIT_EXPORT", "/root/vlean-ext/exports/init.ndjson"))
     scratch = ROOT / "target" / "init-benchmarks"
     scratch.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(dir=scratch))
     print(directory, flush=True)
-    exports = prepare(source, directory)
+    exports = (prepare(source, directory) if args.prepared_dir is None else
+               {label: args.prepared_dir.resolve() / f"{label}.ndjson" for label in ("prefix", "heavy")})
     if args.prepare_only:
         return
 
@@ -211,10 +223,12 @@ def main():
     shutil.copy2(source_binary, binary)
     with binary.open("rb") as file:
         print(f"Binary SHA-256 {hashlib.file_digest(file, 'sha256').hexdigest()}", flush=True)
-    env = {**os.environ, "RAYON_NUM_THREADS": "16"}
-    # Jobs create separate swap-free scopes. No worker slice means sequential proof jobs.
-    env.pop("VLEAN_WORKER_SLICE", None)
-    env.pop("VLEAN_PLAN_WORKERS", None)
+    env = {"RAYON_NUM_THREADS": "16", **os.environ}
+    # Keep the launcher and its proof scopes in the same externally capped slice
+    # when the benchmark is run with one.
+    slice_arg = [f"--slice={env['VLEAN_WORKER_SLICE']}"] if "VLEAN_WORKER_SLICE" in env else []
+    scope = ["systemd-run", "--scope", "-q", *slice_arg,
+             "-p", f"MemoryMax={args.memory_mib}M", "-p", "MemorySwapMax=0"]
     census = ROOT / "docs" / "reports" / "init-row-census" / "g7" / "units.ndjson.gz"
     with gzip.open(census, "rt") as stream:
         rows_by_unit = {}
@@ -229,7 +243,7 @@ def main():
             continue
         reports = results[label] = []
         address = subprocess.check_output(
-            [binary, "hash", "Subtype", "--export", export], text=True, env=env,
+            [*scope, binary, "hash", "Subtype", "--export", export], text=True, env=env,
         ).strip()
         for i in range(1, args.runs + 1):
             check_host(args.load_limit)
@@ -239,10 +253,10 @@ def main():
             print(f"Running {run}", flush=True)
             with (run / "stdout.json").open("w") as out, (run / "stderr.log").open("w") as err:
                 subprocess.run([
-                    "systemd-run", "--scope", "-q", "-p", "MemoryMax=24G", "-p", "MemorySwapMax=0",
+                    *scope,
                     "/usr/bin/time", "-v", "-o", run / "time.txt", "timeout", "-k", "10s", "29m",
                     binary, "prove", export,
-                    "--rows", "750000", "--memory-mib", "24576", "--work-dir", run / "work",
+                    "--rows", str(args.rows), "--memory-mib", str(args.memory_mib), "--work-dir", run / "work",
                     "-o", publication, "--json",
                 ], stdout=out, stderr=err, env=env, check=True)
             result = json.loads((run / "stdout.json").read_text())
@@ -258,11 +272,11 @@ def main():
             report["singleton_rows_per_second"] = singleton_rows / report["seconds"]
             reports.append(report)
             claim = run / "proof.vclaim"
-            subprocess.run([binary, "open", publication, "Subtype", "-o", claim],
+            subprocess.run([*scope, binary, "open", publication, "Subtype", "-o", claim],
                            stdout=subprocess.DEVNULL, env=env, check=True)
             with (run / "verify.json").open("w") as out:
                 subprocess.run([
-                    binary, "verify", claim, "--address", address,
+                    *scope, binary, "verify", claim, "--address", address,
                     "--strict-publication", publication, "--export", export,
                     "--allow-any-axioms", "--json",
                 ], stdout=out, env=env, check=True)
