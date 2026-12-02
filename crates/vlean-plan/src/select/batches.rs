@@ -6,7 +6,7 @@ use crate::{
     assemble, cut, h, pieces, Arena, Assembly, Entry, Exclusion, Inventory, Manifest, Plan,
     Refusal, Selected, Words,
 };
-use eyre::{ensure, eyre, Result, WrapErr};
+use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -816,6 +816,20 @@ impl<'a> Consumer<'a> {
         }
     }
 
+    fn missing_import(&self, imports: &[Words]) -> Result<Option<String>> {
+        imports
+            .iter()
+            .find(|core| !self.available.contains(*core))
+            .map(|core| {
+                let name = self
+                    .provider_names
+                    .get(core)
+                    .ok_or_eyre("recorded import differs from importer")?;
+                Ok(format!("dependency: {name}"))
+            })
+            .transpose()
+    }
+
     fn reject(&mut self, index: usize, reason: String) {
         if self.mode == Mode::Assume {
             self.available.extend(&self.units[index].cores);
@@ -1033,14 +1047,14 @@ impl<'a> Consumer<'a> {
                         "batch recorder exceeded row budget"
                     );
                     recorder.budget.check_padded(padded)?;
-                    if let Some(core) = imports.iter().find(|c| !self.available.contains(*c)) {
+                    if let Some(reason) = self.missing_import(&imports)? {
                         if let Some(cache) = recorder.cache {
                             cache.discard_recording(
                                 &group,
                                 recording_cap(&group, recorder.budget, recorder.selection),
                             );
                         }
-                        self.missing(core)
+                        reason
                     } else {
                         let key = pipeline::certificate_key(imports.iter().copied(), expected)?;
                         let ready = recorder.cache.is_some_and(|cache| {
@@ -1094,8 +1108,8 @@ impl<'a> Consumer<'a> {
                         declarations.eq(self.outputs(&group)),
                         "cut reply changed the unit exports"
                     );
-                    if let Some(core) = imports.iter().find(|c| !self.available.contains(*c)) {
-                        self.missing(core)
+                    if let Some(reason) = self.missing_import(&imports)? {
+                        reason
                     } else {
                         self.accept(
                             group,
@@ -1148,14 +1162,10 @@ impl<'a> Consumer<'a> {
                                     );
                                     match result {
                                         Ok(prepared) => {
-                                            if let Some(core) = prepared
-                                                .boundary
-                                                .0
-                                                .iter()
-                                                .find(|c| !self.available.contains(*c))
+                                            if let Some(reason) =
+                                                self.missing_import(&prepared.boundary.0)?
                                             {
-                                                Err(super::UncoveredDeclaration(self.missing(core))
-                                                    .into())
+                                                Err(super::UncoveredDeclaration(reason).into())
                                             } else {
                                                 let pieces = prepared.split(
                                                     &mut recorder.src,
