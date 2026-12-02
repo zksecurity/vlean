@@ -923,7 +923,13 @@ impl Queue<'_> {
                     self.active
                         .iter()
                         .filter(|active| {
-                            active.spec.key.0 == "kernel" && active.spec.mib <= self.machine.mib / 2
+                            active.spec.mib <= self.machine.mib / 2
+                                && (active.spec.key.0 == "kernel"
+                                    || !kernel_running
+                                        && matches!(
+                                            active.spec.key.0,
+                                            "link" | "early-join" | "join"
+                                        ))
                         })
                         .map(|active| free_mib + active.spec.mib)
                         .filter(|available| *available >= w.mib)
