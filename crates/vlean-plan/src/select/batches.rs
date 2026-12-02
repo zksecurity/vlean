@@ -469,6 +469,32 @@ mod record_tests {
     use super::*;
 
     #[test]
+    fn emission_failure_for_valid_units_is_fatal() -> Result<()> {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let mut source = Source::new(&export)?;
+        let units = units(&source, &Coverage::default())?;
+        // A duplicate index is an internal request error on an otherwise
+        // valid declaration. The native check must not turn it into a refusal.
+        let result = record_with_replay(
+            &mut source,
+            0,
+            &[0, 0],
+            Budget {
+                rows: 250_000,
+                memory_mib: 10_240,
+            },
+            &Selection::default(),
+            None,
+            None,
+            &units,
+            |_| panic!("a failed emission cannot be replayed"),
+        );
+        let error = result.err().expect("invalid request must abort planning");
+        assert!(format!("{error:#}").contains("duplicate unit index"));
+        Ok(())
+    }
+
+    #[test]
     fn a_large_singleton_reserves_space_for_its_cut() {
         let budget = Budget {
             rows: 1_000_000,
