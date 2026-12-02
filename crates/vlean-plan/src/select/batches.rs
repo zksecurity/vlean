@@ -156,8 +156,8 @@ fn reserve_mib(rows: u64) -> u64 {
     256 + rows.saturating_mul(6).div_ceil(1024)
 }
 
-fn recording_reservation(ordinary: u64, budget: Budget, singleton_rows: Option<u64>) -> u64 {
-    if singleton_rows.is_some_and(|rows| rows > budget.rows / 2) {
+fn recording_reservation(ordinary: u64, budget: Budget, singleton_rows: u64, can_cut: bool) -> u64 {
+    if can_cut || singleton_rows > budget.rows / 2 {
         ordinary.max(reserve_mib(budget.batch_recording_limit(1)).saturating_add(2048))
     } else {
         ordinary
@@ -468,7 +468,9 @@ mod record_tests {
             memory_mib: 28_000,
         };
         let ordinary = reserve_mib(budget.rows * 65 / 100);
-        let cut = recording_reservation(ordinary, budget, Some(budget.rows));
+        let cut = recording_reservation(ordinary, budget, budget.rows, true);
+        assert_eq!(recording_reservation(ordinary, budget, 1, true), cut);
+        assert_eq!(recording_reservation(ordinary, budget, 1, false), ordinary);
         let available = ordinary + cut - 1;
         assert!(cut > ordinary);
         assert!(recording_fits(ordinary, ordinary, available));
@@ -528,6 +530,7 @@ struct Recorder<'a> {
     next: usize,
     next_retry: usize,
     pending: VecDeque<Request>,
+    reserve_hint: BTreeMap<usize, u64>,
     speculative_splits: BTreeMap<Vec<usize>, usize>,
     resolved_through: Option<usize>,
 }
@@ -756,10 +759,15 @@ impl Recorder<'_> {
                     [i] => recording_reservation(
                         self.ordinary_mib,
                         self.budget,
-                        Some(self.units[*i].work.rows),
+                        self.units[*i].work.rows,
+                        self.run_dir.is_some() && cut_jobs::may_split(&self.units[*i], &self.src),
                     ),
                     [] => 0,
-                    _ => self.ordinary_mib,
+                    _ => self
+                        .reserve_hint
+                        .get(&request.index)
+                        .copied()
+                        .unwrap_or(self.ordinary_mib),
                 };
                 if !recording_fits(reserved, reserve, self.available_mib) {
                     memory_gated = true;
@@ -1057,6 +1065,7 @@ struct Consumer<'a> {
     cuts: BTreeMap<usize, Vec<pieces::CheckedPiece>>,
     strict: Option<StrictOutput<'a>>,
     held: Option<Recorded>,
+    unfit: HashSet<Vec<usize>>,
 }
 
 impl<'a> Consumer<'a> {
@@ -1289,10 +1298,17 @@ impl<'a> Consumer<'a> {
                 .any(|i| self.selection.isolated.contains(i));
         let mut committed = false;
         if let Some(held) = self.held.take() {
-            if may_hold && held.can_refill(&next, budget) {
-                let combined: Vec<_> = held.indices.iter().chain(&next.indices).copied().collect();
+            let combined: Vec<_> = held.indices.iter().chain(&next.indices).copied().collect();
+            if may_hold && held.can_refill(&next, budget) && !self.unfit.contains(&combined) {
                 let job = recorder.schedule(combined.clone());
+                recorder.reserve_hint.insert(
+                    job,
+                    recorder
+                        .ordinary_mib
+                        .max(reserve_mib(held.rows.saturating_add(next.rows))),
+                );
                 let reply = recorder.wait_for(job, combined.clone(), index, self, timings)?;
+                recorder.reserve_hint.remove(&job);
                 ensure!(
                     reply.indices == combined,
                     "refill reply changed the ordered range"
@@ -1356,6 +1372,7 @@ impl<'a> Consumer<'a> {
                 }
                 if !committed {
                     discard(&combined);
+                    self.unfit.insert(combined);
                 }
             }
             if !committed {
@@ -1525,11 +1542,17 @@ impl<'a> Consumer<'a> {
                 }
                 Outcome::Budget(reason) => {
                     self.flush(recorder, timings)?;
+                    if group.len() > 1 {
+                        self.unfit.insert(group.clone());
+                    }
                     budget_error = true;
                     reason
                 }
                 Outcome::Refused(reason) | Outcome::Retry(reason) => {
                     self.flush(recorder, timings)?;
+                    if group.len() > 1 {
+                        self.unfit.insert(group.clone());
+                    }
                     reason
                 }
             };
@@ -1751,6 +1774,7 @@ pub(super) fn plan(
         cuts: BTreeMap::new(),
         strict,
         held: None,
+        unfit: HashSet::new(),
     };
     let mut recorder = Recorder {
         src,
@@ -1769,6 +1793,7 @@ pub(super) fn plan(
         next: 0,
         next_retry: groups.len(),
         pending: VecDeque::new(),
+        reserve_hint: BTreeMap::new(),
         speculative_splits: BTreeMap::new(),
         resolved_through: None,
     };

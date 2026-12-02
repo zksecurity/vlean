@@ -2598,6 +2598,9 @@ the active index's referenced job files through replacement and storage retries.
 requires the index and its referenced files to match their checksums. Cache
 write failures can leave ordinary certificates for repair. The planner refuses
 a symlinked cache directory.
+If the streamed planner runs out of storage while committing the index, it fails
+without pruning files workers may still be using. After freeing storage, rerun in
+the same work directory to resume.
 
 The `plan_timing` event includes export import, recording, native replay, trace
 measurement, certificate writes, consumption and cuts. It reports process CPU
