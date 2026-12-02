@@ -67,7 +67,7 @@ fn relay(
     stream: bool,
 ) -> Result<(String, Option<JobReport>)> {
     let mut tail = Vec::new();
-    let mut report = None;
+    let mut report: Option<JobReport> = None;
     for line in BufReader::new(reader).split(b'\n') {
         let line = line?;
         {
@@ -631,6 +631,13 @@ impl Queue<'_> {
         let mut job = self.active.swap_remove(i);
         let (kind, idx) = job.spec.key;
         let (diagnostic, report) = job.reports()?;
+        // The relay is now joined. Every publication that preceded this
+        // planner's exit is in the queue before we load the final index.
+        if self.planner == Some(job.spec.key) {
+            while let Ok(event) = self.events.try_recv() {
+                self.receive(event)?;
+            }
+        }
         let summary = timings
             .jobs
             .entry(if kind == "early-join" { "join" } else { kind })
@@ -983,20 +990,6 @@ impl Scopes<'_> {
             let mut i = 0;
             while i < q.active.len() {
                 if let Some(status) = q.active[i].child.try_wait()? {
-                    // Batch lines sent before the planner's exit are drained
-                    // before reconciling its durable index with the stream.
-                    let is_planner = q.planner == Some(q.active[i].spec.key);
-                    if is_planner {
-                        if let Some(stdout) = q.active[i].stdout.take() {
-                            let report = stdout
-                                .join()
-                                .map_err(|_| eyre!("planner output relay panicked"))??;
-                            q.active[i].stdout = Some(thread::spawn(move || Ok(report)));
-                        }
-                        while let Ok(event) = q.events.try_recv() {
-                            q.receive(event)?;
-                        }
-                    }
                     if q.complete(i, status, timings)? {
                         q.planner = None;
                         timings.add(prepare.unwrap(), start);

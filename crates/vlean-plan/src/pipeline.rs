@@ -959,7 +959,11 @@ impl<'a> Scopes<'a> {
         threads: Option<usize>,
         jobs: &[Id],
     ) -> Result<()> {
+        use std::os::unix::process::CommandExt;
         let mut cmd = self.command(kind, i, mib, batch_mib, threads, jobs)?;
+        let parent = std::process::id() as libc::pid_t;
+        // SAFETY: this hook only performs async-signal-safe syscalls.
+        unsafe { cmd.pre_exec(move || die_with_parent(parent)) };
         cmd.stdout(std::process::Stdio::from(std::io::stderr()));
         let (status, diagnostic) = if kind == "kernel" {
             let mut child = cmd

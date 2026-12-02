@@ -2501,11 +2501,10 @@ verified at saturated depth two, which exercises the absence of a depth bound (d
 
 ### 10.10 Planner, pipeline and verifier
 
-Section 7.8 describes the planner, the pipeline and the manifest. The host must supply Linux
-procfs, sufficient physical memory, a writable target, and working systemd cgroup v2 scopes with
-memory and swap accounting: a swap-free cgroup enforces the budget during certificate emission
-and K proving, recursive stages use a 10 GiB limit, and planning and execution reject a budget
-above physical machine memory.
+Section 7.8 describes the planner, the pipeline and the manifest. The host supplies Linux procfs,
+sufficient physical memory, a writable target and working systemd cgroup v2 scopes with memory
+and swap accounting. Planning rejects a budget above physical memory. Each job runs in a
+swap-free scope with a separate execution limit.
 
 The default build targets the host CPU. The executable requires those CPU features,
 and proofs verify across native and portable builds. A join worker reuses its
@@ -2520,11 +2519,24 @@ workers and for smaller kernel proofs because measurements show a gain through 6
 million padded kernel cells and a slowdown at 88.1 million. Correctness is
 independent of the hint.
 
-Setting `VLEAN_WORKER_SLICE` to a systemd slice with a finite memory limit places
-all workers in that slice. Two independent proof workers can share the available
-threads when both scopes fit. If both kernels reject their witnesses, partial
-recovery isolates the lower batch index first. An operational failure aborts the
-pair. If a shared certificate worker fails, each batch gets its own scope.
+The supervisor admits ready jobs from one dependency graph. A certificate repair
+precedes its K proof, a K proof precedes its Link, and a Join waits only for its
+children. Final verification waits for the root Join. A job commits its scope
+limit and thread allotment until exit. The planning scope commits a share of the
+machine budget while it streams batches, then releases that share to proofs.
+On a finite `VLEAN_WORKER_SLICE`, all scopes share the slice's aggregate limit.
+Machine memory and available cores determine admission, not plan boundaries.
+`VLEAN_MACHINE_MEMORY_MIB` can lower the aggregate admission budget. `VLEAN_JOBS`
+caps proof concurrency. `RAYON_NUM_THREADS` caps the total worker thread allotment,
+and `VLEAN_KERNEL_THREADS` and `VLEAN_RECURSION_THREADS` set the per-job preferences.
+When no other ready proof fits, a job can borrow idle threads. The launcher can
+suggest `--rows` but does not choose it for the caller.
+
+A confirmed scope OOM can retry once alone up to the job's original cap within
+the machine budget. A resource failure cannot exclude a declaration. Partial
+recovery acts on the lowest failing K batch only once all lower K batches have
+succeeded and the planner has finished. An operational failure or interruption
+stops and reaps outstanding workers before releasing the run lock.
 
 The planning scope loads the export once and shares it with forked recorders using
 copy-on-write pages. Available cores and swap-free host and cgroup memory set the
@@ -2545,9 +2557,13 @@ cut. The planner publishes its checksum-addressed batch descriptor at that point
 A `plan_batch` event identifies the descriptor and reports whether the certificate
 is ready or requires repair. K uses the certificate
 and the import and export commitments. Link also uses the kernel proof, before and
-after roots, and openings against that prefix. The final join shape and its global
-node indices depend on the completed plan. The Rearrange endpoints of a cut are
-known at acceptance.
+after roots, and openings against that prefix. An aligned power-of-two block of
+logical batches has the same internal joins in every extension of the prefix.
+Those joins and the joins inside accepted cuts can start from the stream. Their
+proofs are keyed by layer and endpoints. The final plan supplies global indices,
+joins along the ragged right spine and any lifts required by its siblings.
+The supervisor checks the streamed descriptors against the completed plan before
+adopting early proofs at their canonical indices.
 
 The run lock protects the binding, recording checkpoints and published index.
 A recording checkpoint identifies the exact unit request and row cap under the
@@ -2562,8 +2578,8 @@ The scheduling index and publication manifest live in `plan.json`. Batch
 descriptors reference separate binary link openings. Each Join descriptor holds
 its endpoints, children and any Rearrange input reference. Planning checks
 paths and reconstructs before roots before committing the index. Proof workers
-load the descriptor named on their command line and use their scope's memory
-limit within the plan's cap. Join self-verification authenticates the planned
+load the descriptor named on their command line. The K preflight still uses the
+plan's padded-cell budget, independent of the actual scope cap. Join self-verification authenticates the planned
 endpoints under locally generated keys. Publication authenticates the full
 manifest independently.
 
@@ -2579,6 +2595,8 @@ measurement, certificate writes, consumption and cuts. It reports process CPU
 for the measured phases, as well as splits, filtered batches and cache hits.
 `plan_progress` counts committed export units and estimates singleton rows.
 Scoped jobs report phase wall times, CPU time, faults and memory peaks.
+`prove_progress` reports planned and proved batches, completed Links and Joins,
+running jobs, committed memory, elapsed time and the estimated singleton row rate.
 
 #### Command line
 
@@ -2744,7 +2762,9 @@ with the proof from E of the initial layer.
 Both commands report before/after roots, covered, skipped and excluded units, and the ordered physical batches
 with their members, rule rows and estimated MiB. In JSON use `{before,after,covered,skipped,excluded,batches}`,
 where a block’s unit name is its first inductive type’s name in export order. Covered and skipped are arrays of unit names, excluded entries are `{unit,members,reason}` and batches are
-`{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with total and per-stage wall seconds, selected units, physical batches, measured packed rule rows and an estimated
+`{members,rows,memory_mib}`. The `prove` JSON report also includes `timing` with elapsed seconds,
+summed job seconds and core-seconds by kind, unassigned thread-seconds by admission constraint,
+selected units, physical batches, measured packed rule rows and an estimated
 singleton row count and rate. A split unit contributes its expression-based estimate once. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
 zero-batch refusal `prove` prints this report and exits 1.
 
@@ -3010,8 +3030,9 @@ a fixed 1,700 MiB reserve and ceil(112 × cells / 2²⁰) MiB for the variable p
 The worker checks the recorded rule count and constructs the padded K traces to
 check the actual memory reserve. The 10,240 MiB default admits up to 79,953,920
 actual padded cells. Accepted batches retain their boundaries even when they
-leave spare capacity. K workers check the same padded-cell reserve against their
-actual scope before proving. The reserve is empirical. Unit 3949 proves inside
+leave spare capacity. Runtime K admission takes the larger of the packed-row and
+padded-cell working-set predictors, rounds it up and caps it at the plan limit.
+Neither predictor changes which batches fit the plan. The reserve is empirical. Unit 3949 proves inside
 10,240 MiB when run directly with 88,126,700 padded cells (section 13, question 19).
 
 **Witness gates.** The AIR requires a zero multiplicity on a disabled provider row, and
@@ -3824,9 +3845,11 @@ interpreted declaration-only assumption tree.
     with the first premise of `red-trans` saves under 1%. Folding a fresh
     expression's store row into the creating `inst` row saves up to about 7%
     of interactions and requires a new store-ID discipline to preserve uniqueness.
-19. **Planner memory budget.** Unit 3949 fits in 10 GiB at 88.1 million padded
-    cells, above the planner's 80.0 million cutoff. How should section 10.15's
-    memory estimate account for differences in table mix across admissions?
+19. **K memory prediction.** The policy in section 10.15 separates the
+    deterministic padded-cell cutoff from runtime admission. Unit 3949 fits in
+    10 GiB at 88.1 million cells, above the plan's 80.0 million cutoff. How much
+    of the variation in actual peak memory follows the prover's stack shape and
+    table mix, and can those explain the jumps between similarly sized batches?
 
 ## Appendix A. Decision log
 

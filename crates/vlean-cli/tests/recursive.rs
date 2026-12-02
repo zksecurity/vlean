@@ -257,6 +257,19 @@ fn schedules_prove_the_same_statement() -> Result<()> {
             fs::create_dir(&run)?;
             let publication = run.join("result.vlean");
             let claim = run.join("result.vclaim");
+            if jobs == "1" {
+                invoke(
+                    &[
+                        arg("plan"),
+                        export.as_os_str(),
+                        arg("--rows"),
+                        arg("380"),
+                        arg("--work-dir"),
+                        run.as_os_str(),
+                    ],
+                    jobs,
+                )?;
+            }
             let report = invoke(
                 &[
                     arg("prove"),
