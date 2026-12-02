@@ -3056,7 +3056,9 @@ The worker checks the recorded rule count and constructs the padded K traces to
 check the actual memory reserve. The 10,240 MiB default admits up to 79,953,920
 actual padded cells. Accepted batches retain their boundaries even when they
 leave spare capacity. Runtime K admission takes the larger of the packed-row and
-padded-cell working-set predictors, rounds it up and caps it at the plan limit.
+padded-cell working-set predictors outside its measured working-set bands.
+K, Link and Join add 8% to the working-set estimate and round up to the next
+256 MiB, subject to the job's full scope cap.
 Neither predictor changes which batches fit the plan. The reserve is empirical. Unit 3949 proves inside
 10,240 MiB when run directly with 88,126,700 padded cells (section 13, question 19).
 

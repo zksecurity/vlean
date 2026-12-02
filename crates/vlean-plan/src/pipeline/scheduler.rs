@@ -359,38 +359,51 @@ fn default_threads(cores: usize, mib: u64) -> (usize, usize) {
 }
 
 fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
+    const BANDS: [(u64, u64, u64, u64); 2] = [
+        // Minimum and maximum fit MiB, maximum packed rows, working-set MiB.
+        (6500, 9500, 280_000, 5120),
+        (9501, 16_000, 565_000, 9216),
+    ];
     // At small and medium stack sizes the measured working set clusters near
     // 4 and 8 GiB. Guard those bands with both row and padded-cell limits.
-    if (6500..=9500).contains(&fit_mib) && rows <= 280_000 {
-        return 5120;
-    }
-    if (9501..=16_000).contains(&fit_mib) && rows <= 565_000 {
-        return 9216;
+    for (lo, hi, max_rows, mib) in BANDS {
+        if (lo..=hi).contains(&fit_mib) && rows <= max_rows {
+            return with_scope_margin(mib);
+        }
     }
     let stack_floor = if fit_mib >= 18_000 && rows >= 550_000 {
         16_384
     } else {
         0
     };
-    (1024 + rows.saturating_mul(24).div_ceil(1024))
+    let mib = (1024 + rows.saturating_mul(24).div_ceil(1024))
         .max(
             1024 + fit_mib
                 .saturating_sub(1700)
                 .saturating_mul(71)
                 .div_ceil(100),
         )
-        .max(stack_floor)
-        .next_multiple_of(256)
+        .max(stack_floor);
+    with_scope_margin(mib)
+}
+
+fn with_scope_margin(mib: u64) -> u64 {
+    // Keep at least 8% above the working-set predictor, then round up.
+    (mib + mib.saturating_mul(8).div_ceil(100)).next_multiple_of(256)
+}
+
+fn link_mib(fit_mib: u64) -> u64 {
+    with_scope_margin(if fit_mib <= 24_000 { 4352 } else { 4608 })
 }
 
 fn join_mib(join: &super::JoinJob) -> u64 {
-    match (join.prune.is_some(), join.layer, join.children.len()) {
+    with_scope_margin(match (join.prune.is_some(), join.layer, join.children.len()) {
         (true, _, _) => 6144,
         (_, 1, 2) => 4352,
         (_, 1, _) => 2304,
         (_, _, 2) => 2560,
         _ => 1536,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -418,7 +431,8 @@ mod tests {
 
     #[test]
     fn kernel_reservations_cover_measured_working_sets() {
-        // Packed rows, deterministic fit, observed scope peak in MiB.
+        // Packed rows, deterministic fit, observed scope peak in MiB. The
+        // archived model inputs record cells rounded up to MiB at 112 B/cell.
         for (rows, fit, peak) in [
             (103_215, 4385, 2347),
             (278_479, 8993, 4697),
@@ -431,8 +445,16 @@ mod tests {
             (676_628, 18740, 14786),
             (724_251, 23818, 15610),
         ] {
-            assert!(kernel_mib(rows, fit) >= peak, "{rows} rows");
+            let cells = (fit - 1700) * (1 << 20) / 112;
+            assert_eq!(crate::Budget::padded_mib(cells), fit);
+            assert!(kernel_mib(rows, crate::Budget::padded_mib(cells)) >= peak, "{rows} rows");
         }
+    }
+
+    #[test]
+    fn recursive_reservations_leave_headroom_over_scope_peaks() {
+        assert!(super::link_mib(24_000) >= 4172 * 11 / 10);
+        assert!(super::with_scope_margin(4352) >= 4143 * 11 / 10);
     }
 }
 
@@ -520,7 +542,7 @@ impl Queue<'_> {
         self.pending.push(kernel);
         self.pending.push(Work::new(
             ("link", b.index),
-            if b.estimate_mib <= 24_000 { 4352 } else { 4608 },
+            link_mib(b.estimate_mib),
             RECURSION_CAP.min(self.machine.mib),
             vec![id],
             vec![key],
