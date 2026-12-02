@@ -444,6 +444,20 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
             })?;
             drop(job);
             let ts = timings.measure("trace", || kernel_traces(&k, &vk, cert, budget, shape, i))?;
+            let directory = scope_directory().ok();
+            let memory = |file| {
+                directory
+                    .as_ref()
+                    .and_then(|path| fs::read_to_string(path.join(file)).ok())
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+            };
+            println!(
+                "{}",
+                serde_json::json!({"event": "kernel_proving", "index": i,
+                    "trace_peak_bytes": memory("memory.peak"),
+                    "trace_current_bytes": memory("memory.current"),
+                })
+            );
             timings.measure("prove", || {
                 vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
             })
@@ -896,6 +910,10 @@ pub fn supervise_worker() -> Result<Option<u8>> {
     let cgroup = scope_directory()?;
     let start = Instant::now();
     let before = scope_oom_kills(&cgroup)?;
+    println!(
+        "{}",
+        serde_json::json!({"event": "worker_scope", "directory": cgroup})
+    );
     let parent = std::process::id();
     let mut command = Command::new("/proc/self/exe");
     command
