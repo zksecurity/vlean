@@ -359,6 +359,11 @@ fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
     if (9501..=16_000).contains(&fit_mib) && rows <= 565_000 {
         return 9216;
     }
+    let stack_floor = if fit_mib >= 18_000 && rows >= 550_000 {
+        16_384
+    } else {
+        0
+    };
     (1024 + rows.saturating_mul(24).div_ceil(1024))
         .max(
             1024 + fit_mib
@@ -366,6 +371,7 @@ fn kernel_mib(rows: u64, fit_mib: u64) -> u64 {
                 .saturating_mul(71)
                 .div_ceil(100),
         )
+        .max(stack_floor)
         .next_multiple_of(256)
 }
 
@@ -392,6 +398,8 @@ mod tests {
             (290_662, 11630, 7643),
             (544_527, 13789, 8573),
             (499_510, 15543, 8694),
+            (511_747, 15866, 8849),
+            (560_637, 20955, 14995),
             (591_694, 19692, 14639),
             (676_628, 18740, 14786),
             (724_251, 23818, 15610),
