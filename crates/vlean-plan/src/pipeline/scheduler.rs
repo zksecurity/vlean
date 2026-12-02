@@ -1446,8 +1446,10 @@ impl Queue<'_> {
             })
         );
         if let Some(target) = job.kernel_promotion {
+            // A certificate repair also needs the normal proving cap when
+            // it requeues this job, even if the trace did not start.
+            job.spec.mib = target;
             if job.cancel_promotion || status.code() == Some(i32::from(SCOPE_OOM_EXIT)) {
-                job.spec.mib = target;
                 job.spec.no_staging = true;
                 eprintln!("retrying {kind} worker {idx} without staging in a {target} MiB scope");
                 self.pending.push(job.spec.clone_for_queue());
@@ -1895,7 +1897,14 @@ impl Queue<'_> {
                     .map(|job| job.spec.mib)
                     .max()
                     .unwrap_or(0);
-                let staged = if self.machine.weighted && !self.pending.iter().any(|w| w.retry) {
+                let shrink_pending = self
+                    .planner_scope
+                    .as_ref()
+                    .is_some_and(|control| control.lease.state == LeaseState::Shrinking);
+                let staged = if self.machine.weighted
+                    && !shrink_pending
+                    && !candidates().any(|(_, w)| w.retry)
+                {
                     candidates()
                         .filter(|(i, w)| {
                             runway.is_none_or(|(protected, _)| *i == protected)
