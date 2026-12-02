@@ -791,6 +791,7 @@ impl std::fmt::Display for KernelFailure {
 }
 impl std::error::Error for KernelFailure {}
 pub const KERNEL_FAILURE_EXIT: u8 = 71;
+const SCOPE_OOM_EXIT: u8 = 72;
 
 #[derive(Debug)]
 pub struct WorkerStartup;
@@ -818,6 +819,57 @@ pub fn attach_worker() -> Result<()> {
         "internal worker must be started by vlean"
     );
     Ok(())
+}
+
+fn die_with_parent(parent: libc::pid_t) -> std::io::Result<()> {
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
+        return Err(std::io::Error::last_os_error());
+    }
+    if unsafe { libc::getppid() } != parent {
+        return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
+    }
+    Ok(())
+}
+
+/// Keep the scope populated until the worker is reaped and its OOM counters
+/// are read. Only a failed command with an observed kill gets the retry code.
+pub fn supervise_worker() -> Result<Option<u8>> {
+    use std::os::unix::process::CommandExt;
+    if std::env::var_os("VLEAN_SUPERVISE_WORKER").is_none() {
+        return Ok(None);
+    }
+    let cgroup = scope_directory()?;
+    let oom_kills = || -> Result<u64> {
+        fs::read_to_string(cgroup.join("memory.events.local"))?
+            .lines()
+            .find_map(|line| line.strip_prefix("oom_kill "))
+            .ok_or_eyre("missing scope OOM counter")?
+            .parse()
+            .wrap_err("parse scope OOM counter")
+    };
+    let before = oom_kills()?;
+    let parent = std::process::id();
+    let mut command = Command::new("/proc/self/exe");
+    command
+        .args(std::env::args_os().skip(1))
+        .env_remove("VLEAN_SUPERVISE_WORKER")
+        .env("VLEAN_WORKER_PARENT", parent.to_string());
+    // SAFETY: the hook invokes only async-signal-safe syscalls before exec.
+    unsafe { command.pre_exec(move || die_with_parent(parent as libc::pid_t)) };
+    let status = command.status()?;
+    if !status.success() && oom_kills()? > before {
+        eprintln!("worker scope {} recorded an OOM kill", cgroup.display());
+        return Ok(Some(SCOPE_OOM_EXIT));
+    }
+    if status.code().is_none() {
+        eprintln!("worker process terminated ({status})");
+    }
+    Ok(Some(
+        status
+            .code()
+            .and_then(|code| code.try_into().ok())
+            .unwrap_or(1),
+    ))
 }
 
 // Relay live diagnostics and retain only their tail for a durable unit refusal.
@@ -887,8 +939,33 @@ impl<'a> Scopes<'a> {
         threads: Option<usize>,
         jobs: &[Id],
     ) -> Result<()> {
+        let mut cmd = self.command(kind, i, mib, batch_mib, threads, jobs)?;
+        cmd.stdout(std::process::Stdio::from(std::io::stderr()));
+        let (status, diagnostic) = if kind == "kernel" {
+            let mut child = cmd
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .wrap_err(WorkerStartup)?;
+            let stderr = child.stderr.take().unwrap();
+            let log = relay_diagnostics(stderr, std::io::stderr());
+            (child.wait()?, log?)
+        } else {
+            (cmd.status().wrap_err(WorkerStartup)?, String::new())
+        };
+        check_worker_status(kind, i, status, &diagnostic)
+    }
+
+    fn command(
+        &self,
+        kind: &str,
+        i: usize,
+        mib: u64,
+        batch_mib: Option<u64>,
+        threads: Option<usize>,
+        jobs: &[Id],
+    ) -> Result<Command> {
         let mut cmd = Command::new("systemd-run");
-        if matches!(kind, "plan" | "recover-plan") && scope_oom_policy_available() {
+        if scope_oom_policy_available() {
             // A child killed by the cgroup must leave its supervisor alive to retry.
             cmd.args(["-p", "OOMPolicy=continue"]);
         }
@@ -930,26 +1007,8 @@ impl<'a> Scopes<'a> {
         cmd.arg(self.input)
             .arg(self.run)
             .arg(kind)
-            .arg(i.to_string())
-            .stdout(std::process::Stdio::from(std::io::stderr()));
-        let (status, diagnostic) = if kind == "kernel" {
-            let mut child = cmd
-                .stderr(std::process::Stdio::piped())
-                .spawn()
-                .wrap_err(WorkerStartup)?;
-            let stderr = child.stderr.take().unwrap();
-            let log = relay_diagnostics(stderr, std::io::stderr());
-            (child.wait()?, log?)
-        } else {
-            (cmd.status().wrap_err(WorkerStartup)?, String::new())
-        };
-
-        if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
-            return Err(eyre!("{kind} worker {i}: {status} {diagnostic}"))
-                .wrap_err(KernelFailure(i));
-        }
-        ensure!(status.success(), "{kind} worker {i} failed ({status})");
-        Ok(())
+            .arg(i.to_string());
+        Ok(cmd)
     }
 
     pub(crate) fn retry_kernel(&self, plan: &StoredPlan, i: usize) -> Result<()> {
@@ -1098,6 +1157,22 @@ impl<'a> Scopes<'a> {
         timings.add("final", start);
         result
     }
+}
+
+fn check_worker_status(
+    kind: &str,
+    i: usize,
+    status: std::process::ExitStatus,
+    diagnostic: &str,
+) -> Result<()> {
+    if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
+        return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(KernelFailure(i));
+    }
+    ensure!(
+        status.success(),
+        "{kind} worker {i} failed ({status}) {diagnostic}"
+    );
+    Ok(())
 }
 pub(crate) fn scope_directory() -> Result<PathBuf> {
     let cg = fs::read_to_string("/proc/self/cgroup")?;
