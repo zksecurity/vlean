@@ -388,10 +388,17 @@ fn record_with_replay(
             }
         };
         timings.recorded_rows += cert.rules.len() as u64;
-        let checked = measure(&mut timings.replay, &mut timings.replay_cpu, || {
+        let checked = match measure(&mut timings.replay, &mut timings.replay_cpu, || {
             replay(&cert)
-        })
-        .wrap_err("reference-check failed for the recorded batch")?;
+        }) {
+            Ok(checked) => checked,
+            Err(error) if indices.len() == 1 => {
+                return Ok(Outcome::Refused(format!(
+                    "replay-reject: reference-check: {error:#}"
+                )));
+            }
+            Err(error) => return Err(error).wrap_err("reference-check failed for the recorded batch"),
+        };
         let imports: Vec<_> = checked.imports.iter().map(core).collect();
         let exports: Vec<_> = checked.exports.iter().map(core).collect();
         src.check_exports(indices, exports.iter().copied())?;
@@ -480,7 +487,7 @@ mod record_tests {
     }
 
     #[test]
-    fn internal_replay_failure_aborts_without_bisecting() -> Result<()> {
+    fn only_a_singleton_replay_rejection_is_a_refusal() -> Result<()> {
         let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let mut source = Source::new(&export)?;
         let units = units(&source, &Coverage::default())?;
@@ -503,10 +510,16 @@ mod record_tests {
                     eyre::bail!("injected replay invariant failure")
                 },
             );
-            let error = result
-                .err()
-                .expect("internal failures are operational errors");
-            assert!(format!("{error:#}").contains("injected replay invariant failure"));
+            if selected.len() == 1 {
+                assert!(matches!(
+                    result?.outcome,
+                    Outcome::Refused(reason)
+                        if reason == "replay-reject: reference-check: injected replay invariant failure"
+                ));
+            } else {
+                let error = result.err().expect("a failed batch must not be bisected");
+                assert!(format!("{error:#}").contains("reference-check failed for the recorded batch"));
+            }
             assert_eq!(attempts, 1);
         }
         Ok(())
