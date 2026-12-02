@@ -35,6 +35,13 @@ impl Lease {
     pub(super) fn write(self, file: &Path) -> Result<()> {
         super::publish(file, |w| Ok(serde_json::to_writer(w, &self)?))
     }
+
+    fn idle_generation(self, in_flight: usize, acknowledged: Option<u64>) -> Option<u64> {
+        (self.state == LeaseState::Shrinking
+            && in_flight == 0
+            && acknowledged != Some(self.generation))
+        .then_some(self.generation)
+    }
 }
 
 impl RecorderMemory {
@@ -64,14 +71,11 @@ impl RecorderMemory {
             "planning lease went backwards"
         );
         self.lease = lease;
-        if lease.state == LeaseState::Shrinking
-            && in_flight == 0
-            && self.acknowledged != Some(lease.generation)
-        {
-            self.acknowledged = Some(lease.generation);
+        if let Some(generation) = lease.idle_generation(in_flight, self.acknowledged) {
+            self.acknowledged = Some(generation);
             println!(
                 "{}",
-                serde_json::json!({"event": "plan_lease_idle", "generation": lease.generation})
+                serde_json::json!({"event": "plan_lease_idle", "generation": generation})
             );
         }
         if lease.state != LeaseState::Shrinking
@@ -90,6 +94,28 @@ impl RecorderMemory {
                 serde_json::json!({"event": "plan_lease_need", "mib": mib})
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shrink_is_acknowledged_once_after_its_recorders_drain() {
+        let lease = Lease {
+            generation: 3,
+            mib: 8192,
+            state: LeaseState::Shrinking,
+        };
+        assert_eq!(lease.idle_generation(2, Some(1)), None);
+        assert_eq!(lease.idle_generation(0, Some(1)), Some(3));
+        assert_eq!(lease.idle_generation(0, Some(3)), None);
+        let granted = Lease {
+            state: LeaseState::Granted,
+            ..lease
+        };
+        assert_eq!(granted.idle_generation(0, Some(1)), None);
     }
 }
 
