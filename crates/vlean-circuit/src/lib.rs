@@ -9,6 +9,7 @@ mod hash_witness;
 mod interface;
 mod judgment;
 mod literal;
+mod lookup_eval;
 mod names;
 mod normalize;
 mod rule;
@@ -209,11 +210,19 @@ impl KernelCircuit {
         self.traces_from(Cow::Owned(certificate), vk)
     }
 
-    fn traces_from(
+    /// Return the exact padded main-trace cell count and the number of GKR leaves.
+    /// Only evaluate lookup buses that determine generated table sizes. This does not
+    /// validate the certificate or require the remaining lookup messages to balance.
+    pub fn measure_shape_owned(
         &self,
-        certificate: Cow<'_, vlean_cert::Certificate>,
+        certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<vlean_spike::interactions::Traces> {
+    ) -> eyre::Result<(u64, u64)> {
+        Self::check_certificate(&certificate)?;
+        witness::measure_shape(self, certificate, vk)
+    }
+
+    fn check_certificate(certificate: &vlean_cert::Certificate) -> eyre::Result<()> {
         certificate.validate_widths()?;
         // A rule the schema marks `reference_only` has no AIR.
         if let Some(row) = certificate.rules.iter().find(|row| {
@@ -226,6 +235,15 @@ impl KernelCircuit {
                 row.rule
             );
         }
+        Ok(())
+    }
+
+    fn traces_from(
+        &self,
+        certificate: Cow<'_, vlean_cert::Certificate>,
+        vk: &MultiStarkVerifyingKey<SC>,
+    ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        Self::check_certificate(&certificate)?;
         let (traces, missing) =
             witness::build_with_owned(self, certificate.into_owned(), vk, |_, _, _| ())?;
         eyre::ensure!(

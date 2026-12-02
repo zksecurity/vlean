@@ -436,6 +436,50 @@ fn expected_exports<'a>(
 }
 
 #[test]
+fn measured_shape_matches_full_traces() {
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let mut generated = [false; 4];
+    for &(label, source, names) in BATCHES {
+        let cert = emit(source, names);
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        let mut cells = 0;
+        let mut lifted = 0u64;
+        for (i, (trace, key)) in traces.iter().zip(&vk.inner.per_air).enumerate() {
+            let Some(trace) = trace else { continue };
+            let m = &trace.matrix;
+            cells += m.values.len() as u64;
+            let h = m.values.len() / m.width;
+            lifted += (h.max(1 << vk.inner.params.l_skip) * key.num_interactions()) as u64;
+            for (seen, name) in generated.iter_mut().zip([
+                "abstraction-scope",
+                "axiom-union",
+                "axiom-subset",
+                "poseidon2",
+            ]) {
+                *seen |= circuit.air_name(i) == Some(name);
+            }
+        }
+        assert_eq!(
+            circuit.measure_shape_owned(cert, &vk).unwrap(),
+            (cells, (lifted + 1).next_power_of_two()),
+            "{label}",
+        );
+    }
+    assert_eq!(generated, [true; 4], "exercise all generated table kinds");
+}
+
+#[test]
+fn streamed_lookups_match_full_matrices() {
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    for &(label, source, names) in BATCHES {
+        crate::witness::check_streamed_lookups(&circuit, emit(source, names), &vk)
+            .unwrap_or_else(|e| panic!("{label}: {e}"));
+    }
+}
+
+#[test]
 fn emitted_certificates_match_replay_commitments() {
     let circuit = KernelCircuit::new();
     let engine = engine();

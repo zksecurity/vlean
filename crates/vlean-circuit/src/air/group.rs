@@ -510,9 +510,15 @@ impl Group {
     }
 
     pub fn place(&self, member: usize, values: &[F]) -> Vec<F> {
+        let mut row = F::zero_vec(self.width);
+        self.place_into(member, values, &mut row);
+        row
+    }
+
+    /// Place a member into a zero-initialized group row.
+    pub(crate) fn place_into(&self, member: usize, values: &[F], row: &mut [F]) {
         let layout = &self.layouts[member];
         assert_eq!(values.len(), layout.columns.len());
-        let mut row = vec![F::ZERO; self.width];
         for (&column, &value) in layout.columns.iter().zip(values) {
             row[column] = value;
         }
@@ -526,7 +532,6 @@ impl Group {
             };
             row[base + j] = get(left) * get(right);
         }
-        row
     }
 }
 
