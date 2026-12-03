@@ -74,12 +74,16 @@ impl PieceSpool {
         Ok(())
     }
 
-    pub(crate) fn load(self) -> Result<Vec<Piece>> {
-        let Self { mut file, pieces } = self;
-        file.seek(SeekFrom::Start(0))?;
-        let mut reader = BufReader::new(file);
-        pieces
-            .into_iter()
+    pub(crate) fn uncache(&self) {
+        unsafe { libc::posix_fadvise(self.file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    }
+
+    pub(crate) fn load(&mut self) -> Result<Vec<Piece>> {
+        self.file.seek(SeekFrom::Start(0))?;
+        let mut reader = BufReader::new(&mut self.file);
+        self.pieces
+            .iter()
+            .cloned()
             .map(|(len, checked, cost)| {
                 let certificate = Certificate::read((&mut reader).take(len), Format::Bincode, len)
                     .wrap_err("read cut scratch")?;

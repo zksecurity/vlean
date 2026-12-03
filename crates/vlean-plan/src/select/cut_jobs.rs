@@ -69,8 +69,8 @@ impl PreparedCut {
         // before reconstructing another whole certificate.
         phase(CutPhase::Search);
         cut::trim_heap();
-        let pieces = if let Some(dir) = scratch {
-            let mut spool = cut::PieceSpool::new(dir)?;
+        let mut spool = scratch.map(cut::PieceSpool::new).transpose()?;
+        let pieces = if let Some(spool) = &mut spool {
             cut::split_owned_each(self.cert, &self.checked, budget, source.costs(), |piece| {
                 spool.push(piece)
             })?;
@@ -80,20 +80,35 @@ impl PreparedCut {
             cut::split_owned(self.cert, &self.checked, budget, source.costs())?
         };
         cut::trim_heap();
-        let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
         phase(CutPhase::Glue);
-        let (glued, replay) = cut::glue_checked(&inputs, || {
-            cut::trim_heap();
-            phase(CutPhase::Replay);
-        })
-        .wrap_err("reassembling and replaying cut declaration")?;
+        let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+        let glued = cut::assemble_glued(&inputs).wrap_err("reassembling cut declaration")?;
+        drop(inputs);
+        let pieces = if let Some(spool) = &spool {
+            // The piece bodies are only needed again after the joined
+            // witness has replayed. Do not retain both during that replay.
+            drop(pieces);
+            spool.uncache();
+            None
+        } else {
+            Some(pieces)
+        };
+        cut::trim_heap();
+        phase(CutPhase::Replay);
+        let replay = vlean_refcheck::check(&glued).wrap_err("replaying reassembled declaration")?;
         drop(glued);
         ensure!(
             replay.exports == self.checked.exports,
             "reassembled declaration changed its triple"
         );
         source.check_exports(&[unit.index], replay.exports.iter().map(core))?;
-        Ok(pieces)
+        match pieces {
+            Some(pieces) => Ok(pieces),
+            None => {
+                cut::trim_heap();
+                spool.expect("released pieces have a scratch file").load()
+            }
+        }
     }
 }
 

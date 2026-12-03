@@ -7,7 +7,7 @@ use vlean_cert::{
     schema::{catalog, FieldType},
     *,
 };
-use vlean_refcheck::{check, dependencies::observe_piece, CheckedBatch, CheckedOpening};
+use vlean_refcheck::{check, dependencies::observe_piece, CheckedOpening};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Table {
@@ -181,20 +181,12 @@ fn add<T>(s: &mut Store<T>, seq: Id, node: T) {
 }
 
 pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
-    glue_checked(pieces, || {}).map(|(certificate, _)| certificate)
+    let c = assemble_glued(pieces)?;
+    check(&c)?;
+    Ok(c)
 }
 
-pub(crate) fn glue_checked(
-    pieces: &[&Certificate],
-    before_replay: impl FnOnce(),
-) -> Result<(Certificate, CheckedBatch)> {
-    let c = assemble(pieces)?;
-    before_replay();
-    let checked = check(&c)?;
-    Ok((c, checked))
-}
-
-fn assemble(pieces: &[&Certificate]) -> Result<Certificate> {
+pub(crate) fn assemble_glued(pieces: &[&Certificate]) -> Result<Certificate> {
     super::check_import_agreement(pieces.iter().copied())?;
     let mut world = StoresToMerge::default();
     let mut slots: HashMap<(Digest, Digest, Digest), (Key, usize)> = HashMap::new();
