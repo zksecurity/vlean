@@ -18,6 +18,7 @@ pub(super) enum CutPhase {
     Search,
     Glue,
     Replay,
+    Reload,
 }
 
 pub(super) struct PreparedCut {
@@ -75,6 +76,7 @@ impl PreparedCut {
                 spool.push(piece)
             })?;
             cut::trim_heap();
+            phase(CutPhase::Reload);
             spool.load()?
         } else {
             cut::split_owned(self.cert, &self.checked, budget, source.costs())?
@@ -102,10 +104,12 @@ impl PreparedCut {
             "reassembled declaration changed its triple"
         );
         source.check_exports(&[unit.index], replay.exports.iter().map(core))?;
+        drop(replay);
         match pieces {
             Some(pieces) => Ok(pieces),
             None => {
                 cut::trim_heap();
+                phase(CutPhase::Reload);
                 spool.expect("released pieces have a scratch file").load()
             }
         }

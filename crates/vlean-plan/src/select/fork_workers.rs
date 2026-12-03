@@ -66,7 +66,7 @@ pub(super) struct SharedProgress(std::ptr::NonNull<Progress>);
 pub(super) struct Progress {
     pub(super) rows: std::sync::atomic::AtomicUsize,
     pub(super) phase: std::sync::atomic::AtomicUsize,
-    pub(super) scope_peaks: [std::sync::atomic::AtomicU64; 7],
+    pub(super) scope_peaks: [std::sync::atomic::AtomicU64; 8],
 }
 
 // The mapping stays live through the worker's exit and contains only atomics.
@@ -142,9 +142,23 @@ pub(super) fn receive<T: DeserializeOwned>(
         return Ok(None);
     }
     let mut size = [0; 8];
-    socket.read_exact(&mut size)?;
+    if let Err(error) = socket.read_exact(&mut size) {
+        return Err(if error.kind() == io::ErrorKind::UnexpectedEof {
+            WorkerEof.into()
+        } else {
+            error.into()
+        });
+    }
     let mut frame = socket.take(u64::from_le_bytes(size));
-    let value = T::deserialize(&mut serde_json::Deserializer::from_reader(&mut frame))?;
+    let value = T::deserialize(&mut serde_json::Deserializer::from_reader(&mut frame)).map_err(
+        |error| {
+            if error.is_eof() && frame.limit() != 0 {
+                eyre::Report::from(WorkerEof)
+            } else {
+                error.into()
+            }
+        },
+    )?;
     ensure!(
         frame.limit() == 0,
         "worker frame length does not match its payload"
@@ -589,5 +603,22 @@ pub(super) fn storage_headroom(path: &Path) -> Option<u64> {
         Some(stat.f_bavail.saturating_mul(stat.f_frsize))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_recorder_frames_preserve_worker_exit_status() -> Result<()> {
+        for bytes in [&[1][..], &[4, 0, 0, 0, 0, 0, 0, 0, b'{'][..]] {
+            let (local, mut child) = UnixStream::pair()?;
+            child.write_all(bytes)?;
+            drop(child);
+            let error = receive::<serde_json::Value>(&mut BufReader::new(local)).unwrap_err();
+            assert!(error.is::<WorkerEof>(), "{error:#}");
+        }
+        Ok(())
     }
 }

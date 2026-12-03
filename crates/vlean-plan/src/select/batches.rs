@@ -274,7 +274,7 @@ fn scope_peak_bytes(scope: &Path) -> Option<u64> {
         .ok()
 }
 
-const EXCLUSIVE_PHASES: [&str; 7] = [
+const EXCLUSIVE_PHASES: [&str; 8] = [
     "emit",
     "replay",
     "shape measurement",
@@ -282,6 +282,7 @@ const EXCLUSIVE_PHASES: [&str; 7] = [
     "piece glue",
     "glued witness replay",
     "piece archive",
+    "piece scratch reload",
 ];
 
 fn scope_limit_mib(scope: &Path) -> Option<u64> {
@@ -371,6 +372,7 @@ fn archive_cut(
             cut_jobs::CutPhase::Search => 3,
             cut_jobs::CutPhase::Glue => 4,
             cut_jobs::CutPhase::Replay => 5,
+            cut_jobs::CutPhase::Reload => 7,
         });
     };
     let pieces = measure(&mut timings.cut, &mut timings.cut_cpu, || {

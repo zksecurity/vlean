@@ -27,7 +27,8 @@ impl PieceSpool {
             Ok(file) => file,
             Err(_) => {
                 // Some backing filesystems do not support O_TMPFILE. Unlink
-                // before writing any data, so a recorder kill cannot cache it.
+                // before writing any data. A kill in between can leave only
+                // an empty file, never piece data or a checkpoint.
                 static NONCE: AtomicU64 = AtomicU64::new(0);
                 let path = dir.join(format!(
                     ".cut-spool-{}-{}",

@@ -717,16 +717,22 @@ mod tests {
         let spooled = spool.load()?;
         assert!(borrowed.len() > 1);
         assert_eq!(borrowed.len(), owned.len());
-        for (old, new) in borrowed.into_iter().zip(owned) {
+        assert_eq!(borrowed.len(), spooled.len());
+        let encode = |piece: &Piece| -> Result<Vec<u8>> {
+            let mut bytes = vec![];
+            piece
+                .certificate
+                .write(&mut bytes, vlean_cert::Format::Bincode)?;
+            Ok(bytes)
+        };
+        for ((old, new), scratch) in borrowed.into_iter().zip(owned).zip(spooled) {
             assert_eq!(old.cost, new.cost);
+            assert_eq!(old.cost, scratch.cost);
+            assert_eq!(old.checked.exports, scratch.checked.exports);
             assert_eq!(costs.measure(&new.certificate)?, new.cost);
-            let mut lhs = vec![];
-            let mut rhs = vec![];
-            old.certificate
-                .write(&mut lhs, vlean_cert::Format::Bincode)?;
-            new.certificate
-                .write(&mut rhs, vlean_cert::Format::Bincode)?;
-            assert_eq!(lhs, rhs);
+            let expected = encode(&old)?;
+            assert_eq!(expected, encode(&new)?);
+            assert_eq!(expected, encode(&scratch)?);
         }
         Ok(())
     }
