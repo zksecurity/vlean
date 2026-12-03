@@ -4202,7 +4202,7 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
-| Full `Init` proving with contiguous batches | tracked in PERFORMANCE.md |
+| Full `Init` proving with contiguous batches | open |
 | Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
 | Licence, CI, and repository conventions | the user |
