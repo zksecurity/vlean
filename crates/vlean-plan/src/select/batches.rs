@@ -295,6 +295,7 @@ fn archive_cut(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record(
     src: &mut Source,
     index: usize,
@@ -318,6 +319,7 @@ fn record(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record_with_replay(
     src: &mut Source,
     index: usize,
@@ -1061,7 +1063,7 @@ impl Recorder<'_> {
     fn local(&mut self, index: usize, indices: &[usize]) -> Result<Reply> {
         // A fixed width keeps an in-process retry from competing with the
         // background recorders for the trace builder's working set.
-        let result = on_planner_stack(|| {
+        on_planner_stack(|| {
             rayon::ThreadPoolBuilder::new()
                 .num_threads(1)
                 .use_current_thread()
@@ -1082,8 +1084,7 @@ impl Recorder<'_> {
                         })
                     },
                 )?
-        });
-        result
+        })
     }
 }
 
@@ -1360,6 +1361,7 @@ impl<'a> Consumer<'a> {
         self.accepted += indices.len();
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn append(
         &mut self,
         indices: Vec<usize>,
@@ -1809,6 +1811,7 @@ impl<'a> Consumer<'a> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn plan(
     input: &Path,
     coverage: &Coverage,

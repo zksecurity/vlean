@@ -344,11 +344,13 @@ fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
     Ok(())
 }
 
+type BatchKeys = Vec<(String, Option<Id>)>;
+
 #[derive(Clone)]
 pub(crate) struct BatchWriter {
     initial: Id,
     pub(super) index: Index,
-    keys: Vec<(String, Option<Id>)>,
+    keys: BatchKeys,
 }
 
 impl BatchWriter {
@@ -471,7 +473,7 @@ pub(super) fn save_all(
     run: &Path,
     plan: &Plan,
     batches: Option<BatchWriter>,
-) -> Result<(Index, Vec<(String, Option<Id>)>)> {
+) -> Result<(Index, BatchKeys)> {
     let mut arena = Arena::default();
     let base = arena.before(&plan.manifest)?;
     ensure!(
