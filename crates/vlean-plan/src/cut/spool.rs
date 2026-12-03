@@ -1,9 +1,10 @@
 //! Private search scratch, never a candidate checkpoint or a published archive.
 use super::{Cost, Piece};
-use eyre::{Result, WrapErr};
+use eyre::{ensure, Result, WrapErr};
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
+    io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
@@ -11,9 +12,35 @@ use std::{
 use vlean_cert::{Certificate, Format};
 use vlean_refcheck::CheckedBatch;
 
+struct HashIo<T>(T, Sha256);
+impl<T: Read> Read for HashIo<T> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.0.read(buf)?;
+        self.1.update(&buf[..n]);
+        Ok(n)
+    }
+}
+impl<T: Write> Write for HashIo<T> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.0.write(buf)?;
+        self.1.update(&buf[..n]);
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+struct Frame {
+    len: u64,
+    digest: [u8; 32],
+    checked: CheckedBatch,
+    cost: Cost,
+}
+
 pub(crate) struct PieceSpool {
     file: File,
-    pieces: Vec<(u64, CheckedBatch, Cost)>,
+    pieces: Vec<Frame>,
 }
 
 impl PieceSpool {
@@ -30,8 +57,20 @@ impl PieceSpool {
                 // before writing any data. A kill in between can leave only
                 // an empty file, never piece data or a checkpoint.
                 static NONCE: AtomicU64 = AtomicU64::new(0);
-                let path = dir.join(format!(
-                    ".cut-spool-{}-{}",
+                let jobs = dir.join("jobs");
+                match fs::create_dir(&jobs) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(error) => {
+                        return Err(error).wrap_err("create cut scratch staging directory")
+                    }
+                }
+                ensure!(
+                    jobs.symlink_metadata()?.is_dir(),
+                    "expected a job directory at {jobs:?}"
+                );
+                let path = jobs.join(format!(
+                    "staged.partial-cut-{}-{}",
                     std::process::id(),
                     NONCE.fetch_add(1, Ordering::Relaxed),
                 ));
@@ -56,15 +95,24 @@ impl PieceSpool {
             cost,
         } = piece;
         let start = self.file.stream_position()?;
-        let mut writer = BufWriter::with_capacity(1 << 20, &mut self.file);
+        let mut writer = HashIo(
+            BufWriter::with_capacity(1 << 20, &mut self.file),
+            Sha256::new(),
+        );
         certificate
             .write(&mut writer, Format::Bincode)
             .wrap_err("write cut scratch")?;
         writer.flush()?;
-        drop(writer);
+        let HashIo(buffer, hash) = writer;
+        drop(buffer);
         drop(certificate);
         let len = self.file.stream_position()? - start;
-        self.pieces.push((len, checked, cost));
+        self.pieces.push(Frame {
+            len,
+            digest: hash.finalize().into(),
+            checked,
+            cost,
+        });
         // Release dirty scratch cache before building the next candidate.
         self.file.sync_data().wrap_err("sync cut scratch")?;
         if let (Ok(start), Ok(len)) = (libc::off_t::try_from(start), libc::off_t::try_from(len)) {
@@ -84,14 +132,19 @@ impl PieceSpool {
         let mut reader = BufReader::new(&mut self.file);
         self.pieces
             .iter()
-            .cloned()
-            .map(|(len, checked, cost)| {
-                let certificate = Certificate::read((&mut reader).take(len), Format::Bincode, len)
+            .map(|frame| {
+                let mut input = HashIo((&mut reader).take(frame.len), Sha256::new());
+                let certificate = Certificate::read(&mut input, Format::Bincode, frame.len)
                     .wrap_err("read cut scratch")?;
+                let HashIo(bytes, hash) = input;
+                ensure!(
+                    bytes.limit() == 0 && <[u8; 32]>::from(hash.finalize()) == frame.digest,
+                    "cut scratch piece checksum differs"
+                );
                 Ok(Piece {
                     certificate,
-                    checked,
-                    cost,
+                    checked: frame.checked.clone(),
+                    cost: frame.cost.clone(),
                 })
             })
             .collect()
