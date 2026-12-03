@@ -493,104 +493,6 @@ fn record_with_replay(
     })
 }
 
-#[cfg(test)]
-mod record_tests {
-    use super::*;
-
-    #[test]
-    fn emission_failure_for_valid_units_is_fatal() -> Result<()> {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut source = Source::new(&export)?;
-        let units = units(&source, &Coverage::default())?;
-        // A duplicate index is an internal request error on an otherwise
-        // valid declaration. The native check must not turn it into a refusal.
-        let result = record_with_replay(
-            &mut source,
-            0,
-            &[0, 0],
-            Budget {
-                rows: 250_000,
-                memory_mib: 10_240,
-            },
-            &Selection::default(),
-            None,
-            None,
-            &units,
-            |_| panic!("a failed emission cannot be replayed"),
-        );
-        let error = result.err().expect("invalid request must abort planning");
-        assert!(format!("{error:#}").contains("duplicate unit index"));
-        Ok(())
-    }
-
-    #[test]
-    fn a_large_singleton_reserves_space_for_its_cut() {
-        let budget = Budget {
-            rows: 1_000_000,
-            memory_mib: 28_000,
-        };
-        let ordinary = reserve_mib(budget.rows * 65 / 100);
-        let cut = recording_reservation(ordinary, budget, budget.rows, true);
-        assert_eq!(recording_reservation(ordinary, budget, 1, true), cut);
-        assert_eq!(recording_reservation(ordinary, budget, 1, false), ordinary);
-        let available = ordinary + cut - 1;
-        assert!(cut > ordinary);
-        assert!(recording_fits(ordinary, ordinary, available));
-        assert!(!recording_fits(ordinary, cut, available));
-        assert!(!recording_fits(cut, ordinary, available));
-        assert!(recording_fits(0, cut, available));
-        assert_eq!(
-            ordered_singleton_mib(ordinary, budget, budget.rows, true),
-            13_056
-        );
-        assert_eq!(
-            ordered_singleton_mib(ordinary, budget, budget.rows, false),
-            pipeline::COORDINATOR_MIB + cut
-        );
-    }
-
-    #[test]
-    fn only_a_singleton_replay_rejection_is_a_refusal() -> Result<()> {
-        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
-        let mut source = Source::new(&export)?;
-        let units = units(&source, &Coverage::default())?;
-        for selected in [&[0, 1][..], &[0][..]] {
-            let mut attempts = 0;
-            let result = record_with_replay(
-                &mut source,
-                0,
-                selected,
-                Budget {
-                    rows: 250_000,
-                    memory_mib: 10_240,
-                },
-                &Selection::default(),
-                None,
-                None,
-                &units,
-                |_| {
-                    attempts += 1;
-                    eyre::bail!("injected replay invariant failure")
-                },
-            );
-            if selected.len() == 1 {
-                assert!(matches!(
-                    result?.outcome,
-                    Outcome::Refused(reason)
-                        if reason == "replay-reject: reference-check: injected replay invariant failure"
-                ));
-            } else {
-                let error = result.err().expect("a failed batch must not be bisected");
-                assert!(
-                    format!("{error:#}").contains("reference-check failed for the recorded batch")
-                );
-            }
-            assert_eq!(attempts, 1);
-        }
-        Ok(())
-    }
-}
-
 struct Recorder<'a> {
     src: Source,
     cache: Option<&'a pipeline::Candidates>,
@@ -2146,4 +2048,102 @@ pub(super) fn plan(
     plan.estimated_singleton_rows = consumer.singleton_estimate;
     timings.assembly = start.elapsed();
     Ok((plan, timings, writer))
+}
+
+#[cfg(test)]
+mod record_tests {
+    use super::*;
+
+    #[test]
+    fn emission_failure_for_valid_units_is_fatal() -> Result<()> {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let mut source = Source::new(&export)?;
+        let units = units(&source, &Coverage::default())?;
+        // A duplicate index is an internal request error on an otherwise
+        // valid declaration. The native check must not turn it into a refusal.
+        let result = record_with_replay(
+            &mut source,
+            0,
+            &[0, 0],
+            Budget {
+                rows: 250_000,
+                memory_mib: 10_240,
+            },
+            &Selection::default(),
+            None,
+            None,
+            &units,
+            |_| panic!("a failed emission cannot be replayed"),
+        );
+        let error = result.err().expect("invalid request must abort planning");
+        assert!(format!("{error:#}").contains("duplicate unit index"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_large_singleton_reserves_space_for_its_cut() {
+        let budget = Budget {
+            rows: 1_000_000,
+            memory_mib: 28_000,
+        };
+        let ordinary = reserve_mib(budget.rows * 65 / 100);
+        let cut = recording_reservation(ordinary, budget, budget.rows, true);
+        assert_eq!(recording_reservation(ordinary, budget, 1, true), cut);
+        assert_eq!(recording_reservation(ordinary, budget, 1, false), ordinary);
+        let available = ordinary + cut - 1;
+        assert!(cut > ordinary);
+        assert!(recording_fits(ordinary, ordinary, available));
+        assert!(!recording_fits(ordinary, cut, available));
+        assert!(!recording_fits(cut, ordinary, available));
+        assert!(recording_fits(0, cut, available));
+        assert_eq!(
+            ordered_singleton_mib(ordinary, budget, budget.rows, true),
+            13_056
+        );
+        assert_eq!(
+            ordered_singleton_mib(ordinary, budget, budget.rows, false),
+            pipeline::COORDINATOR_MIB + cut
+        );
+    }
+
+    #[test]
+    fn only_a_singleton_replay_rejection_is_a_refusal() -> Result<()> {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let mut source = Source::new(&export)?;
+        let units = units(&source, &Coverage::default())?;
+        for selected in [&[0, 1][..], &[0][..]] {
+            let mut attempts = 0;
+            let result = record_with_replay(
+                &mut source,
+                0,
+                selected,
+                Budget {
+                    rows: 250_000,
+                    memory_mib: 10_240,
+                },
+                &Selection::default(),
+                None,
+                None,
+                &units,
+                |_| {
+                    attempts += 1;
+                    eyre::bail!("injected replay invariant failure")
+                },
+            );
+            if selected.len() == 1 {
+                assert!(matches!(
+                    result?.outcome,
+                    Outcome::Refused(reason)
+                        if reason == "replay-reject: reference-check: injected replay invariant failure"
+                ));
+            } else {
+                let error = result.err().expect("a failed batch must not be bisected");
+                assert!(
+                    format!("{error:#}").contains("reference-check failed for the recorded batch")
+                );
+            }
+            assert_eq!(attempts, 1);
+        }
+        Ok(())
+    }
 }

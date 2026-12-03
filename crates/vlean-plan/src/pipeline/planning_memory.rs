@@ -128,6 +128,21 @@ impl RecorderMemory {
     }
 }
 
+pub(super) fn group_memory(path: &Path) -> Result<(u64, u64)> {
+    let bytes = |name| -> Result<u64> { Ok(fs::read_to_string(path.join(name))?.trim().parse()?) };
+    let inactive = fs::read_to_string(path.join("memory.stat"))?
+        .lines()
+        .find_map(|line| line.strip_prefix("inactive_file "))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    Ok((
+        bytes("memory.max")? >> 20,
+        bytes("memory.current")?
+            .saturating_sub(inactive)
+            .div_ceil(1 << 20),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,19 +165,4 @@ mod tests {
         };
         assert_eq!(granted.ready(0, None), None);
     }
-}
-
-pub(super) fn group_memory(path: &Path) -> Result<(u64, u64)> {
-    let bytes = |name| -> Result<u64> { Ok(fs::read_to_string(path.join(name))?.trim().parse()?) };
-    let inactive = fs::read_to_string(path.join("memory.stat"))?
-        .lines()
-        .find_map(|line| line.strip_prefix("inactive_file "))
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(0);
-    Ok((
-        bytes("memory.max")? >> 20,
-        bytes("memory.current")?
-            .saturating_sub(inactive)
-            .div_ceil(1 << 20),
-    ))
 }
