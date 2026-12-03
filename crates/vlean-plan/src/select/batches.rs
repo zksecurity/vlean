@@ -235,12 +235,16 @@ fn ranges(units: &[Unit], budget: Budget, selection: &Selection) -> Vec<Vec<usiz
     groups
 }
 
+fn recorder_was_killed(status: Option<i32>) -> bool {
+    status.is_some_and(|s| libc::WIFSIGNALED(s) && libc::WTERMSIG(s) == libc::SIGKILL)
+}
+
 fn confirmed_recorder_oom(
     status: Option<i32>,
     before: Option<(u64, u64)>,
     after: Option<(u64, u64)>,
 ) -> bool {
-    status.is_some_and(|s| libc::WIFSIGNALED(s) && libc::WTERMSIG(s) == libc::SIGKILL)
+    recorder_was_killed(status)
         && before
             .zip(after)
             .is_some_and(|((oom, kills), (now_oom, now_kills))| now_oom > oom && now_kills > kills)
@@ -1163,13 +1167,12 @@ impl Recorder<'_> {
                 );
             }
             let oom = confirmed_recorder_oom(status, before, scope_oom_counters(scope));
-            if result.is_ok() || !oom {
+            if result.is_ok() || !recorder_was_killed(status) {
                 return result;
             }
-            if self.grow_after_recorder_kill()? {
+            if oom && self.grow_after_recorder_kill()? {
                 continue;
             }
-            let Some(cap) = cap else { return result };
             let phase = EXCLUSIVE_PHASES[phase];
             let rows = progress.get().rows.load(Relaxed);
             let first = units[0];
@@ -1182,8 +1185,17 @@ impl Recorder<'_> {
                     units.len()
                 )
             };
+            let scope = cap.map_or_else(
+                || "no finite planning scope limit was visible".to_owned(),
+                |cap| format!("{cap} MiB planning scope (no swap)"),
+            );
+            let detail = if oom {
+                format!("exhausted planning scope memory ({scope})")
+            } else {
+                format!("recorder was killed by SIGKILL ({scope}). Memory exhaustion is likely but was not confirmed by the scope")
+            };
             eyre::bail!(
-                "recording-memory: {unit}, {phase} phase, at least {rows} live rule rows observed; exhausted the {cap} MiB planning scope (no swap). Raise the recording allowance (VLEAN_RECORD_MEMORY_MIB or available host/slice memory), or use --record-rows with --partial for a deterministic partial publication"
+                "recording-memory: {unit}, {phase} phase, at least {rows} live rule rows observed; {detail}. Raise the recording allowance (VLEAN_RECORD_MEMORY_MIB or available host/slice memory), or use --record-rows with --partial for a deterministic partial publication"
             );
         }
     }
@@ -1270,10 +1282,14 @@ impl Recorder<'_> {
         );
         if let Err(error) = &event.reply {
             // EOF is produced by exit. Other faults may leave a live recorder.
-            if !error.is::<super::fork_workers::WorkerEof>() {
+            // Never attribute the signal we send during cleanup to the kernel.
+            if error.is::<super::fork_workers::WorkerEof>() {
+                *status = worker.reap();
+            } else {
+                *status = worker.try_reap_status();
                 worker.terminate();
+                worker.reap();
             }
-            *status = worker.reap();
         } else if event.reply.as_ref().is_ok_and(IndexedReply::retire_worker) {
             // Unlike an EOF, a successful protocol reply leaves the bridge
             // waiting on its dispatch channel. Close it before joining.

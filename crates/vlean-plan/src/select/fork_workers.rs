@@ -361,6 +361,21 @@ impl Worker {
         self.dispatch.take();
     }
 
+    pub(super) fn try_reap_status(&mut self) -> Option<i32> {
+        let pid = self.pid?;
+        let mut status = 0;
+        loop {
+            let result = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+            if result == pid {
+                self.pid = None;
+                return Some(status);
+            }
+            if result >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return None;
+            }
+        }
+    }
+
     pub(super) fn reap(&mut self) -> Option<i32> {
         if let Some(bridge) = self.bridge.take() {
             let _ = bridge.join();

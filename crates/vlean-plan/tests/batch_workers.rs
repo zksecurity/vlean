@@ -250,6 +250,33 @@ fn exhausted_exclusive_recording_is_not_a_completed_plan() -> Result<()> {
     Ok(())
 }
 
+fn unconfirmed_recorder_kill_reports_stage_and_rows() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("killed");
+    let output = planner_output(
+        planner(&run, 4)
+            .args(["--strict", "--rows", "250000", "--fork-workers"])
+            .env(
+                "VLEAN_PLAN_TEST_WORKER_FAULT",
+                "batch:0:kill,batch-retry:0:kill",
+            ),
+    )?;
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    for expected in [
+        "recording-memory:",
+        "units starting at",
+        "emit phase",
+        "0 live rule rows",
+        "SIGKILL",
+        "not confirmed by the scope",
+    ] {
+        assert!(error.contains(expected), "missing {expected} in {error}");
+    }
+    assert!(!run.join("plan.json").exists());
+    Ok(())
+}
+
 fn ordered_probe_escalation_preserves_plan_bytes() -> Result<()> {
     let tmp = TempDir::new()?;
     let baseline = tmp.0.join("baseline");
@@ -1431,6 +1458,11 @@ fn main() -> std::process::ExitCode {
             stringify!(explicit_record_limit_still_allows_packing),
             explicit_record_limit_still_allows_packing,
             false,
+        ),
+        (
+            stringify!(unconfirmed_recorder_kill_reports_stage_and_rows),
+            unconfirmed_recorder_kill_reports_stage_and_rows,
+            true,
         ),
         (
             stringify!(exhausted_exclusive_recording_is_not_a_completed_plan),
