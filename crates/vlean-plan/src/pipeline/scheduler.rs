@@ -565,11 +565,10 @@ impl Machine {
     }
 
     fn repair_mib(&self, job: &super::BatchJob, budget: Budget) -> u64 {
-        let ordinary = budget.memory_mib.min(self.mib);
         if job.needs_extended_repair() {
-            ordinary.max(self.recording_mib)
+            self.recording_mib
         } else {
-            ordinary
+            budget.memory_mib.min(self.mib)
         }
     }
 
