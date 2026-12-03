@@ -149,6 +149,10 @@ impl IndexedReply for Reply {
     fn index(&self) -> usize {
         self.index
     }
+
+    fn retire_worker(&self) -> bool {
+        matches!(self.outcome, Outcome::Fatal(_))
+    }
 }
 
 fn reserve_mib(rows: u64) -> u64 {
@@ -242,6 +246,22 @@ fn confirmed_recorder_oom(
             .is_some_and(|((oom, kills), (now_oom, now_kills))| now_oom > oom && now_kills > kills)
 }
 
+fn scope_oom_counters(scope: Option<&Path>) -> Option<(u64, u64)> {
+    let dir = scope?;
+    Some((
+        pipeline::scope_oom_events(dir).ok()?,
+        pipeline::scope_oom_kills(dir).ok()?,
+    ))
+}
+
+fn extended_grant_mib(current: u64, max: u64) -> u64 {
+    // The G8 48690 recording peaked at 16.53 GiB before cutting. For
+    // escalation, start one normal growth step above the 13,056 MiB cut
+    // scope, then grow on actual pressure. This is a grant, not a row limit.
+    const FIRST_EXTENDED_GRANT_MIB: u64 = 13_056 * 3 / 2;
+    current.max(FIRST_EXTENDED_GRANT_MIB).min(max)
+}
+
 fn scope_limit_mib(scope: &Path) -> Option<u64> {
     let bytes = std::fs::read_to_string(scope.join("memory.max")).ok()?;
     Some(bytes.trim().parse::<u64>().ok()? >> 20)
@@ -258,7 +278,7 @@ fn recording_cap(indices: &[usize], budget: Budget, selection: &Selection) -> u6
 struct Attempt<'a> {
     extended: bool,
     progress: Option<&'a super::fork_workers::Progress>,
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     probe_rows: Option<u64>,
 }
 
@@ -267,8 +287,14 @@ impl<'a> Attempt<'a> {
         Self {
             extended,
             progress,
-            #[cfg(test)]
-            probe_rows: None,
+            #[cfg(any(test, debug_assertions))]
+            probe_rows: if cfg!(debug_assertions) {
+                std::env::var("VLEAN_PLAN_TEST_PROBE_ROWS")
+                    .ok()
+                    .and_then(|rows| rows.parse::<u64>().ok())
+            } else {
+                None
+            },
         }
     }
 
@@ -281,7 +307,7 @@ impl<'a> Attempt<'a> {
     }
 
     fn emission_limit(self, cap: u64) -> Option<u64> {
-        #[cfg(test)]
+        #[cfg(any(test, debug_assertions))]
         let cap = self.probe_rows.unwrap_or(cap);
         (!self.extended).then_some(cap)
     }
@@ -400,6 +426,7 @@ fn record_with_replay(
     if let Some(cache) = cache {
         if let Some(outcome) = cache.read_recording(indices, cap, budget.rows)? {
             let valid = match &outcome {
+                Outcome::Escalate => false,
                 Outcome::Cut { pieces, .. } => run_dir.is_some_and(|run| {
                     pieces
                         .iter()
@@ -428,7 +455,11 @@ fn record_with_replay(
         let emitted = measure(&mut timings.record, &mut timings.record_cpu, || {
             src.emit_recording(
                 indices,
-                attempt.emission_limit(cap),
+                if indices.len() != 1 || selection.record_rows.is_some() {
+                    Some(cap)
+                } else {
+                    attempt.emission_limit(cap)
+                },
                 attempt.progress.map(|progress| &progress.rows),
             )
         });
@@ -590,7 +621,7 @@ impl Recorder<'_> {
     }
 
     fn start(&mut self, count: usize, label: &'static str) -> Result<()> {
-        self.start_attempt(count, label, Attempt::default())
+        self.start_attempt(count, label, Attempt::new(false, None))
     }
 
     fn start_attempt(
@@ -741,7 +772,10 @@ impl Recorder<'_> {
                 self.reserve_ordered_singleton(&units)?;
             }
             let reply = self.wait_for_recording(index, units.clone(), group, consumer, timings)?;
-            if !matches!(reply.outcome, Outcome::Escalate) {
+            if !matches!(reply.outcome, Outcome::Escalate)
+                || units.is_empty()
+                || reply.indices != units
+            {
                 return Ok(reply);
             }
             self.drain();
@@ -816,12 +850,8 @@ impl Recorder<'_> {
             .memory
             .as_ref()
             .and_then(|_| pipeline::scope_directory().ok());
-        let kills = || {
-            scope
-                .as_deref()
-                .and_then(|dir| pipeline::scope_oom_kills(dir).ok())
-        };
-        let before = kills();
+        let before = scope_oom_counters(scope.as_deref());
+        let mut fault_status = None;
         // A pool can be lost with several unresolved siblings. Recover any
         // required retry whose request was discarded or interrupted, including
         // when an earlier sibling has already restarted the pool.
@@ -886,7 +916,7 @@ impl Recorder<'_> {
                     memory_gated = true;
                     break;
                 }
-                if worker.job.is_some() {
+                if worker.job.is_some() || worker.pid.is_none() {
                     continue;
                 }
                 let retry = self.pending.front();
@@ -972,7 +1002,7 @@ impl Recorder<'_> {
                 break Err(eyre!("required batch job {index} was not dispatched"));
             }
             let wait = Instant::now();
-            let completion = Self::receive(pool);
+            let completion = Self::receive_with_status(pool, &mut fault_status);
             if memory_gated {
                 timings.memory_wait += wait.elapsed();
             }
@@ -1002,9 +1032,13 @@ impl Recorder<'_> {
             Ok(reply) => Ok(reply),
             Err(error) => {
                 eprintln!("batch recorder transport failed: {error:#}; retrying alone");
+                let retired = self
+                    .pool
+                    .as_ref()
+                    .is_some_and(|pool| pool.workers.iter().all(|worker| worker.retired));
                 self.drain();
                 self.pending.clear();
-                if self.memory.is_none() {
+                if self.memory.is_none() && !retired {
                     self.count = self.count.saturating_sub(1).max(1);
                 }
                 timings.retries += 1;
@@ -1016,7 +1050,11 @@ impl Recorder<'_> {
                         // A transport failure can mean this scope already
                         // killed a recorder. Do not spend a second recording
                         // proving that the same lease is too small.
-                        if before.zip(kills()).is_some_and(|(a, b)| b > a) {
+                        if confirmed_recorder_oom(
+                            fault_status,
+                            before,
+                            scope_oom_counters(scope.as_deref()),
+                        ) {
                             self.grow_after_recorder_kill()?;
                         }
                         self.exclusive(index, units)
@@ -1039,17 +1077,10 @@ impl Recorder<'_> {
         use std::sync::atomic::Ordering::Relaxed;
         let scope = pipeline::scope_directory().ok();
         let scope = scope.as_deref();
-        let counters = || {
-            let dir = scope?;
-            Some((
-                pipeline::scope_oom_events(dir).ok()?,
-                pipeline::scope_oom_kills(dir).ok()?,
-            ))
-        };
         if let Some(memory) = &mut self.memory {
             memory.update(0)?;
             let target = if extended {
-                memory.lease.mib.max(19_584).min(memory.max_mib)
+                extended_grant_mib(memory.lease.mib, memory.max_mib)
             } else {
                 memory.lease.mib
             };
@@ -1063,7 +1094,7 @@ impl Recorder<'_> {
             let cap = scope.and_then(scope_limit_mib);
             let progress = super::fork_workers::SharedProgress::new()?;
             let mut status = None;
-            let before = counters();
+            let before = scope_oom_counters(scope);
             let result = self.record_exclusive(
                 index,
                 units.clone(),
@@ -1071,7 +1102,7 @@ impl Recorder<'_> {
                 Attempt::new(extended, Some(progress.get())),
                 &mut status,
             );
-            let oom = confirmed_recorder_oom(status, before, counters());
+            let oom = confirmed_recorder_oom(status, before, scope_oom_counters(scope));
             if result.is_ok() || !oom {
                 return result;
             }
@@ -1189,6 +1220,12 @@ impl Recorder<'_> {
                 worker.terminate();
             }
             *status = worker.reap();
+        } else if event.reply.as_ref().is_ok_and(IndexedReply::retire_worker) {
+            // Unlike an EOF, a successful protocol reply leaves the bridge
+            // waiting on its dispatch channel. Close it before joining.
+            worker.dispatch.take();
+            worker.reap();
+            worker.retired = true;
         }
         event.reply.map(Some)
     }
@@ -1614,7 +1651,6 @@ impl<'a> Consumer<'a> {
         let may_hold = self.mode == Mode::Strict
             && budget.rows >= 4096
             && timings.accepted != 0
-            && self.selection.record_rows.is_none()
             && self.selection.first.is_none()
             && self.selection.names.is_empty()
             && !next
@@ -2332,6 +2368,13 @@ mod record_tests {
         assert!(resumed.cached && matches!(resumed.outcome, Outcome::Cut { .. }));
         std::fs::remove_dir_all(&dir)?;
         Ok(())
+    }
+
+    #[test]
+    fn extended_grant_preserves_the_measured_start_and_actual_max() {
+        assert_eq!(extended_grant_mib(13_056, 28_000), 19_584);
+        assert_eq!(extended_grant_mib(13_056, 16_000), 16_000);
+        assert_eq!(extended_grant_mib(22_000, 28_000), 22_000);
     }
 
     #[test]

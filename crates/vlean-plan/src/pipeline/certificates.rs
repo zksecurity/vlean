@@ -658,6 +658,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn legacy_singleton_row_refusal_does_not_resume() -> Result<()> {
+        let run =
+            std::env::temp_dir().join(format!("vlean-legacy-recorder-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        fs::create_dir(&run)?;
+        let cache = Candidates::new(&run)?;
+        let cap = 1_048_576u64;
+        let index = 48690u64;
+        let mut legacy_key = Sha256::new();
+        legacy_key.update(cap.to_le_bytes());
+        legacy_key.update(index.to_le_bytes());
+        let legacy = cache
+            .checkpoint_dir()
+            .join(format!("{:x}", legacy_key.finalize()));
+        fs::create_dir_all(&legacy)?;
+        Candidates::write_recording_result(&legacy, None, &"legacy recording limit refusal")?;
+        assert!(cache
+            .read_recording::<String>(&[index as usize], cap, cap)?
+            .is_none());
+        fs::remove_dir_all(&run)?;
+        Ok(())
+    }
+
+    #[test]
     fn a_corrupted_certificate_fails_the_check_before_decoding() -> Result<()> {
         let export =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");

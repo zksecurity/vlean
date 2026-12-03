@@ -123,6 +123,7 @@ impl Request {
 
 pub(super) trait IndexedReply: DeserializeOwned + Serialize + Send + 'static {
     fn index(&self) -> usize;
+    fn retire_worker(&self) -> bool;
 }
 
 pub(super) fn send(socket: &UnixStream, value: &impl Serialize) -> Result<()> {
@@ -230,6 +231,11 @@ fn serve<R: IndexedReply>(
                 libc::malloc_trim(0);
             }
             send(socket.get_ref(), &reply)?;
+            if reply.retire_worker() {
+                // A failed recording may have left its source environment
+                // inconsistent. Never run another request on that source.
+                break;
+            }
         }
         Ok(())
     })
@@ -261,6 +267,7 @@ pub(super) struct Worker {
     pub(super) dispatch: Option<Sender<Request>>,
     pub(super) bridge: Option<JoinHandle<()>>,
     pub(super) job: Option<Job>,
+    pub(super) retired: bool,
 }
 
 impl Worker {
@@ -271,6 +278,7 @@ impl Worker {
             dispatch: None,
             bridge: None,
             job: None,
+            retired: false,
         }
     }
 

@@ -77,3 +77,15 @@ fn trim_recording_heap() {
         libc::malloc_trim(0)
     };
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_capped_census_is_not_an_authoritative_refusal() {
+        assert!(can_retry("resource-limit"));
+        assert!(can_retry("row budget exceeded before cutting"));
+        assert!(!can_retry("uncovered: theorem-unfolding"));
+    }
+}

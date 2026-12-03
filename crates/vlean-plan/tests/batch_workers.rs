@@ -204,8 +204,6 @@ fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
     Ok(())
 }
 
-#[cfg(debug_assertions)]
-#[test]
 fn exhausted_exclusive_recording_is_not_a_completed_plan() -> Result<()> {
     let tmp = TempDir::new()?;
     let run = tmp.0.join("exhausted");
@@ -249,6 +247,50 @@ fn exhausted_exclusive_recording_is_not_a_completed_plan() -> Result<()> {
     }
     assert!(!run.join("plan.json").exists());
     assert!(!run.join("plan.sha256").exists());
+    Ok(())
+}
+
+fn ordered_probe_escalation_preserves_plan_bytes() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let baseline = tmp.0.join("baseline");
+    let retry = tmp.0.join("retry");
+    let flags = ["--strict", "--rows", "12", "--fork-workers"];
+    plan(&baseline, 3, &flags)?;
+    let output = planner_output(
+        planner(&retry, 3)
+            .args(flags)
+            .env("VLEAN_PLAN_TEST_PROBE_ROWS", "1"),
+    )?;
+    ensure!(
+        output.status.success(),
+        "forced extension failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(timing(&output.stderr)?["rerecordings"].as_u64().unwrap() > 0);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(
+            fs::read(baseline.join(file))?,
+            fs::read(retry.join(file))?,
+            "{file}"
+        );
+    }
+    Ok(())
+}
+
+fn explicit_record_limit_still_allows_packing() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("packed");
+    let output = plan(
+        &run,
+        1,
+        &["--strict", "--rows", "4096", "--record-rows", "4096"],
+    )?;
+    let stats = timing(&output.stderr)?;
+    assert!(stats["refills"].as_u64().unwrap() > 0, "{stats}");
+    assert!(vlean_plan::pipeline::read_plan(&run)?
+        .inventory
+        .excluded
+        .is_empty());
     Ok(())
 }
 
@@ -1379,6 +1421,21 @@ fn main() -> std::process::ExitCode {
             stringify!(retained_certificates_match_fresh_recordings_with_base_and_pieces),
             retained_certificates_match_fresh_recordings_with_base_and_pieces,
             false,
+        ),
+        (
+            stringify!(ordered_probe_escalation_preserves_plan_bytes),
+            ordered_probe_escalation_preserves_plan_bytes,
+            true,
+        ),
+        (
+            stringify!(explicit_record_limit_still_allows_packing),
+            explicit_record_limit_still_allows_packing,
+            false,
+        ),
+        (
+            stringify!(exhausted_exclusive_recording_is_not_a_completed_plan),
+            exhausted_exclusive_recording_is_not_a_completed_plan,
+            true,
         ),
         (
             stringify!(memory_limited_recording_keeps_serial_certificates),
