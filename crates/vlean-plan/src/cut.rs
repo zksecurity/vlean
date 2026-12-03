@@ -2,6 +2,7 @@
 mod glue;
 mod partition;
 pub use partition::partition;
+mod spool;
 mod stores;
 use crate::{Budget, Words};
 use eyre::{ensure, Result, WrapErr};
@@ -11,6 +12,7 @@ use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
 use serde::{Deserialize, Serialize};
+pub(crate) use spool::PieceSpool;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -465,6 +467,38 @@ fn split_measured_checked(
     budget: Budget,
     measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
 ) -> Result<Vec<Piece>> {
+    let mut pieces = vec![];
+    search(source, expected, budget, measure, |piece| {
+        pieces.push(piece);
+        Ok(())
+    })?;
+    check_import_agreement(pieces.iter().map(|p| &p.certificate))?;
+    Ok(pieces)
+}
+
+pub(crate) fn split_owned_each(
+    source: Certificate,
+    expected: &CheckedBatch,
+    budget: Budget,
+    costs: &KernelCosts,
+    accept: impl FnMut(Piece) -> Result<()>,
+) -> Result<()> {
+    search(
+        Cow::Owned(source),
+        expected,
+        budget,
+        |c| costs.measure_from(c),
+        accept,
+    )
+}
+
+fn search(
+    source: Cow<'_, Certificate>,
+    expected: &CheckedBatch,
+    budget: Budget,
+    measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
+    mut accept: impl FnMut(Piece) -> Result<()>,
+) -> Result<()> {
     let graph = dependencies::replay(&source)?;
     let source_rows = source.rules.len() as u64;
     let admitted = source
@@ -478,7 +512,7 @@ fn split_measured_checked(
         admitted,
         published: BTreeMap::new(),
     };
-    let mut pieces = vec![];
+    let mut accepted = 0usize;
     let report = std::env::var_os("VLEAN_CUT_PROGRESS").is_some();
     let start = std::time::Instant::now();
     let mut tried = 0usize;
@@ -488,7 +522,7 @@ fn split_measured_checked(
         if report {
             eprintln!(
                 "cut iteration {} remaining {} tried {} elapsed {:.2}",
-                pieces.len(),
+                accepted,
                 remaining.len(),
                 tried,
                 start.elapsed().as_secs_f64()
@@ -500,16 +534,16 @@ fn split_measured_checked(
         if remaining.len() as u64 <= budget.rows {
             let (c, checked) = d.materialize(admitted, &remaining)?;
             let cost = measure(Cow::Borrowed(&c))?;
-            if fits(&cost) && (!pieces.is_empty() || source_rows <= budget.rows) {
+            if fits(&cost) && (accepted != 0 || source_rows <= budget.rows) {
                 ensure!(
                     checked.exports == expected.exports,
                     "cut changed declaration core"
                 );
-                pieces.push(Piece {
+                accept(Piece {
                     certificate: c,
                     checked,
                     cost,
-                });
+                })?;
                 break;
             }
         }
@@ -631,16 +665,15 @@ fn split_measured_checked(
             vlean_hash::to_u32s(&checked.exports[0].digest()) == core,
             "rematerialized cut changed its judgment"
         );
-        pieces.push(Piece {
+        accept(Piece {
             certificate,
             checked,
             cost,
-        });
+        })?;
+        accepted += 1;
         d.published.insert(i, core);
     }
-    drop(d);
-    check_import_agreement(pieces.iter().map(|p| &p.certificate))?;
-    Ok(pieces)
+    Ok(())
 }
 
 pub(crate) fn trim_heap() {
@@ -678,7 +711,10 @@ mod tests {
         };
         let costs = KernelCosts::new();
         let borrowed = split(&cert, budget, &costs)?;
-        let owned = split_owned(cert, &checked, budget, &costs)?;
+        let owned = split_owned(cert.clone(), &checked, budget, &costs)?;
+        let mut spool = PieceSpool::new(&std::env::temp_dir())?;
+        split_owned_each(cert, &checked, budget, &costs, |piece| spool.push(piece))?;
+        let spooled = spool.load()?;
         assert!(borrowed.len() > 1);
         assert_eq!(borrowed.len(), owned.len());
         for (old, new) in borrowed.into_iter().zip(owned) {

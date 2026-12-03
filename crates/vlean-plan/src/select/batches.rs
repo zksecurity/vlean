@@ -360,6 +360,8 @@ fn archive_cut(
         Err(error) => return Err(error),
     };
     let (imports, work) = prepared.boundary.clone();
+    // A scratch strategy threshold, not a row limit or a fit decision.
+    let scratch = (work.rows >= 2_000_000).then_some(run);
     let phase = |phase| {
         attempt.phase(match phase {
             cut_jobs::CutPhase::Search => 3,
@@ -377,10 +379,10 @@ fn archive_cut(
                 .stack_size(super::PLANNER_STACK)
                 .build_scoped(
                     |thread| thread.run(),
-                    |pool| pool.install(|| prepared.split(src, unit, budget, phase)),
+                    |pool| pool.install(|| prepared.split(src, unit, budget, scratch, phase)),
                 )?
         } else {
-            prepared.split(src, unit, budget, phase)
+            prepared.split(src, unit, budget, scratch, phase)
         }
     });
     let pieces = match pieces {
@@ -2024,6 +2026,7 @@ impl<'a> Consumer<'a> {
                                                     &mut recorder.src,
                                                     unit,
                                                     recorder.budget,
+                                                    None,
                                                     |_| {},
                                                 );
                                                 pieces.map(|pieces| (boundary, pieces))

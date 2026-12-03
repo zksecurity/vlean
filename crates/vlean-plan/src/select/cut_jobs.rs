@@ -62,13 +62,23 @@ impl PreparedCut {
         source: &mut Source,
         unit: &Unit,
         budget: Budget,
+        scratch: Option<&std::path::Path>,
         phase: impl Fn(CutPhase),
     ) -> Result<Vec<Piece>> {
         // Release recorder scratch before cutting, and the original witness
         // before reconstructing another whole certificate.
         phase(CutPhase::Search);
         cut::trim_heap();
-        let pieces = cut::split_owned(self.cert, &self.checked, budget, source.costs())?;
+        let pieces = if let Some(dir) = scratch {
+            let mut spool = cut::PieceSpool::new(dir)?;
+            cut::split_owned_each(self.cert, &self.checked, budget, source.costs(), |piece| {
+                spool.push(piece)
+            })?;
+            cut::trim_heap();
+            spool.load()?
+        } else {
+            cut::split_owned(self.cert, &self.checked, budget, source.costs())?
+        };
         cut::trim_heap();
         let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
         phase(CutPhase::Glue);
