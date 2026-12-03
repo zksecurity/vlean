@@ -366,7 +366,13 @@ fn archive_cut(
     };
     let (imports, work) = prepared.boundary.clone();
     // A scratch strategy threshold, not a row limit or a fit decision.
-    let scratch = (work.rows >= 2_000_000).then_some(run);
+    let spool_rows = 2_000_000;
+    #[cfg(debug_assertions)]
+    let spool_rows = std::env::var("VLEAN_PLAN_TEST_SPOOL_ROWS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(spool_rows);
+    let scratch = (work.rows >= spool_rows).then_some(run);
     let phase = |phase| {
         attempt.phase(match phase {
             cut_jobs::CutPhase::Search => 3,
@@ -549,6 +555,12 @@ fn record_with_replay(
                 };
             }
         };
+        #[cfg(debug_assertions)]
+        if attempt.progress.is_some()
+            && std::env::var_os("VLEAN_PLAN_TEST_KILL_AFTER_EMIT").is_some()
+        {
+            unsafe { libc::raise(libc::SIGKILL) };
+        }
         timings.recorded_rows += cert.rules.len() as u64;
         if attempt.extended && attempt.progress.is_some() {
             src.env.store.release_empty_scratch_indices();

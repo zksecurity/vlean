@@ -256,10 +256,8 @@ fn unconfirmed_recorder_kill_reports_stage_and_rows() -> Result<()> {
     let output = planner_output(
         planner(&run, 4)
             .args(["--strict", "--rows", "250000", "--fork-workers"])
-            .env(
-                "VLEAN_PLAN_TEST_WORKER_FAULT",
-                "batch:0:kill,batch-retry:0:kill",
-            ),
+            .env("VLEAN_PLAN_TEST_WORKER_FAULT", "batch:0:kill")
+            .env("VLEAN_PLAN_TEST_KILL_AFTER_EMIT", "1"),
     )?;
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
@@ -267,13 +265,62 @@ fn unconfirmed_recorder_kill_reports_stage_and_rows() -> Result<()> {
         "recording-memory:",
         "units starting at",
         "emit phase",
-        "0 live rule rows",
         "SIGKILL",
         "not confirmed by the scope",
     ] {
         assert!(error.contains(expected), "missing {expected} in {error}");
     }
+    let rows = error
+        .split("at least ")
+        .nth(1)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse::<u64>()?;
+    assert!(rows > 0, "{error}");
     assert!(!run.join("plan.json").exists());
+    Ok(())
+}
+
+fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
+    let dir = TempDir::new()?;
+    let ordinary = dir.0.join("ordinary");
+    let spooled = dir.0.join("spooled");
+    let flags = ["--strict", "--rows", "12", "--fork-workers"];
+    plan(&ordinary, 3, &flags)?;
+    let output = planner_output(
+        planner(&spooled, 3)
+            .args(flags)
+            .env("VLEAN_PLAN_TEST_SPOOL_ROWS", "0"),
+    )?;
+    ensure!(
+        output.status.success(),
+        "spooled plan failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for name in ["plan.json", "manifest.json"] {
+        assert_eq!(
+            fs::read(ordinary.join(name))?,
+            fs::read(spooled.join(name))?
+        );
+    }
+    let index: serde_json::Value =
+        serde_json::from_reader(fs::File::open(spooled.join("plan.json"))?)?;
+    let pieces: Vec<_> = index["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|b| b["piece"]["source"].as_str())
+        .collect();
+    assert!(!pieces.is_empty());
+    for piece in pieces {
+        let path = Path::new("jobs").join(piece);
+        assert_eq!(
+            fs::read(ordinary.join(&path))?,
+            fs::read(spooled.join(&path))?
+        );
+    }
     Ok(())
 }
 
@@ -1448,6 +1495,11 @@ fn main() -> std::process::ExitCode {
             stringify!(retained_certificates_match_fresh_recordings_with_base_and_pieces),
             retained_certificates_match_fresh_recordings_with_base_and_pieces,
             false,
+        ),
+        (
+            stringify!(spooled_cut_archives_match_in_memory_plan),
+            spooled_cut_archives_match_in_memory_plan,
+            true,
         ),
         (
             stringify!(ordered_probe_escalation_preserves_plan_bytes),
