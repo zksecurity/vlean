@@ -683,6 +683,7 @@ mod tests {
         assert_eq!(borrowed.len(), owned.len());
         for (old, new) in borrowed.into_iter().zip(owned) {
             assert_eq!(old.cost, new.cost);
+            assert_eq!(costs.measure(&new.certificate)?, new.cost);
             let mut lhs = vec![];
             let mut rhs = vec![];
             old.certificate
