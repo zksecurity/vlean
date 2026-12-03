@@ -573,9 +573,14 @@ impl Machine {
         }
     }
 
-    fn planning_mib(&self) -> u64 {
-        // Six full-library recorders peak at about 24 GiB, including cache.
-        25_600.min(self.recording_mib)
+    fn ordinary_planning_max(&self, budget: Budget) -> u64 {
+        budget.memory_mib.min(self.recording_mib)
+    }
+
+    fn planning_mib(&self, budget: Budget) -> u64 {
+        // Keep the ordinary planner at the prior proving budget so early
+        // kernel jobs can overlap with recording.
+        25_600.min(self.ordinary_planning_max(budget))
     }
 
     fn want(&self, kind: &str) -> usize {
@@ -1055,7 +1060,7 @@ impl Queue<'_> {
             cmd.env("VLEAN_STREAM_PLAN", "1")
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
                 .env(LEASE_ENV, &control.file)
-                .env(MAX_ENV, spec.full_mib.to_string());
+                .env(MAX_ENV, self.machine.recording_mib.to_string());
             self.planner_scope = Some(control);
         }
         check_interrupted()?;
@@ -1448,7 +1453,7 @@ impl Queue<'_> {
         }
         let plan = &mut self.active[i];
         let current = plan.spec.mib;
-        let need = control.need.min(plan.spec.full_mib);
+        let need = control.need.min(self.machine.recording_mib);
         match planner_demand(need, current, free.mib) {
             Demand::Drain => return Ok(true),
             Demand::Grow(target) => {
@@ -1500,6 +1505,9 @@ impl Queue<'_> {
                 && w.depends.iter().all(|k| self.done.contains(k))
         };
         let mut waiting = self.pending.iter().filter(ready).peekable();
+        let ordinary_max = self.machine.ordinary_planning_max(self.budget);
+        let release_target = ordinary_max.max(control.floor);
+        let mut shrink = (current > release_target).then_some(release_target);
         if free.jobs > 0 {
             let ready_mib = waiting
                 .clone()
@@ -1513,13 +1521,16 @@ impl Queue<'_> {
                 })
                 .map(|w| w.mib);
             if let Some(target) = planner_target(current, free.mib, control.floor, ready_mib) {
-                control.publish(target, LeaseState::Shrinking)?;
-                return Ok(false);
+                shrink = Some(shrink.map_or(target, |prior| prior.min(target)));
             }
+        }
+        if let Some(target) = shrink {
+            control.publish(target, LeaseState::Shrinking)?;
+            return Ok(false);
         }
         // No available work to feed. Lend another recorder's worth of
         // memory to planning without immediately reversing a recent shrink.
-        let target = (current + free.mib.min(3072)).min(self.machine.planning_mib());
+        let target = (current + free.mib.min(3072)).min(self.machine.planning_mib(self.budget));
         if waiting.peek().is_none()
             && target >= current + 2048
             && control.changed.elapsed() >= Duration::from_secs(15)
@@ -1931,10 +1942,10 @@ impl Scopes<'_> {
         let mut planned = None;
         let mut commit_plan = Some(commit_plan);
         if let Some(key) = q.planner {
-            let full = q.machine.recording_mib;
+            let full = q.machine.ordinary_planning_max(budget);
             q.pending.push(Work::new(
                 key,
-                q.machine.planning_mib(),
+                q.machine.planning_mib(budget),
                 full,
                 vec![],
                 vec![],
