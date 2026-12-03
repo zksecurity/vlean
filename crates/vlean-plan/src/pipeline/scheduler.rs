@@ -564,6 +564,15 @@ impl Machine {
         })
     }
 
+    fn repair_mib(&self, job: &super::BatchJob, budget: Budget) -> u64 {
+        let ordinary = budget.memory_mib.min(self.mib);
+        if job.needs_extended_repair() {
+            ordinary.max(self.recording_mib)
+        } else {
+            ordinary
+        }
+    }
+
     fn planning_mib(&self) -> u64 {
         // Six full-library recorders peak at about 24 GiB, including cache.
         25_600.min(self.recording_mib)
@@ -838,10 +847,11 @@ impl Queue<'_> {
         let mut dependencies = repair.into_iter().collect::<Vec<_>>();
         if missing {
             let repair = ("certificate", b.index);
+            let limit = self.machine.repair_mib(&descriptor, self.budget);
             self.pending.push(Work::new(
                 repair,
-                certificate_mib(b.rows).min(self.machine.recording_mib),
-                self.machine.recording_mib,
+                certificate_mib(b.rows),
+                limit,
                 vec![id.clone()],
                 vec![],
             ));
@@ -911,11 +921,20 @@ impl Queue<'_> {
                     }
                 })
                 .collect();
-            let bulk = (missing.len() > 1
+            let mut bulk = (missing.len() > 1
                 && missing.iter().all(|&i| plan.batches[i].piece.is_none()))
             .then_some(("certificates", 0));
+            if bulk.is_some() {
+                for &i in &missing {
+                    let job: super::BatchJob = plan.jobs.batches[i].read(self.scopes.run)?;
+                    if job.needs_extended_repair() {
+                        bulk = None;
+                        break;
+                    }
+                }
+            }
             if let Some(key) = bulk {
-                let limit = self.machine.recording_mib;
+                let limit = self.budget.memory_mib.min(self.machine.mib);
                 self.pending.push(Work::new(
                     key,
                     limit,
@@ -1284,8 +1303,8 @@ impl Queue<'_> {
                     let key = ("certificate", batch.index);
                     self.pending.push(Work::new(
                         key,
-                        certificate_mib(batch.rows).min(job.spec.full_mib),
-                        job.spec.full_mib,
+                        certificate_mib(batch.rows),
+                        self.machine.repair_mib(&batch, self.budget),
                         vec![id.clone()],
                         vec![],
                     ));
@@ -1303,12 +1322,12 @@ impl Queue<'_> {
             if kind == "kernel" && status.code() == Some(i32::from(CERTIFICATE_FAILURE_EXIT)) {
                 if let Some(id) = job.spec.repair.take() {
                     let repair = ("certificate", idx);
-                    let rows = self.batches[idx].rows;
+                    let descriptor: super::BatchJob = id.read(self.scopes.run)?;
                     self.done.remove(&repair);
                     self.pending.push(Work::new(
                         repair,
-                        certificate_mib(rows).min(self.machine.recording_mib),
-                        self.machine.recording_mib,
+                        certificate_mib(descriptor.rows),
+                        self.machine.repair_mib(&descriptor, self.budget),
                         vec![id],
                         vec![],
                     ));
@@ -1859,6 +1878,14 @@ impl Work {
 }
 
 impl Scopes<'_> {
+    pub(super) fn certificate_repair_mib(
+        &self,
+        job: &super::BatchJob,
+        budget: Budget,
+    ) -> Result<u64> {
+        Ok(Machine::new(self)?.repair_mib(job, budget))
+    }
+
     pub(crate) fn recording_mib(&self) -> Result<u64> {
         Ok(Machine::new(self)?.recording_mib)
     }

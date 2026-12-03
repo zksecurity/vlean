@@ -123,6 +123,8 @@ enum Outcome {
         exports: Vec<Words>,
         rows: u64,
         shape: cut::KernelShape,
+        #[serde(default)]
+        extended_recording: bool,
     },
     Cut {
         imports: Vec<Words>,
@@ -339,6 +341,15 @@ impl<'a> Attempt<'a> {
             }
             progress.phase.store(phase, Relaxed);
         }
+    }
+
+    fn needs_extended_repair(self) -> bool {
+        // A debug-only forced probe is not part of the durable plan policy.
+        #[cfg(any(test, debug_assertions))]
+        if self.probe_rows.is_some() {
+            return false;
+        }
+        self.extended
     }
 
     fn emission_limit(self, cap: u64) -> Option<u64> {
@@ -630,6 +641,7 @@ fn record_with_replay(
             exports,
             rows,
             shape,
+            extended_recording: attempt.needs_extended_repair(),
         })
     };
     let outcome = run()?;
@@ -875,7 +887,8 @@ impl Recorder<'_> {
                     .sum()
             });
             let mib = ordered_singleton_mib(self.ordinary_mib, self.budget, work, may_cut)
-                .min(memory.max_mib);
+                .min(memory.max_mib)
+                .min(self.budget.memory_mib);
             memory.wait_for_grant(mib, reserved_mib)?;
         }
         Ok(())
@@ -1455,6 +1468,7 @@ struct Recorded {
     imports: Vec<Words>,
     rows: u64,
     shape: cut::KernelShape,
+    extended_recording: bool,
 }
 
 impl Recorded {
@@ -1637,6 +1651,7 @@ impl<'a> Consumer<'a> {
             pieces,
             ordinary_ready,
             None,
+            false,
         )
     }
 
@@ -1660,6 +1675,7 @@ impl<'a> Consumer<'a> {
         pieces: Option<Vec<pieces::CheckedPiece>>,
         ordinary_ready: bool,
         kernel_shape: Option<cut::KernelShape>,
+        extended_recording: bool,
     ) -> Result<()> {
         let singleton_rows = indices.iter().map(|&i| self.units[i].work.rows).sum();
         let selected = Selected {
@@ -1678,6 +1694,7 @@ impl<'a> Consumer<'a> {
             rows,
             estimate_mib,
             kernel_shape,
+            extended_recording,
         };
         if let Some(strict) = &mut self.strict {
             strict.push(selected, pieces, ordinary_ready, singleton_rows)?;
@@ -1713,6 +1730,7 @@ impl<'a> Consumer<'a> {
             None,
             ready,
             Some(batch.shape),
+            batch.extended_recording,
         )?;
         timings.accepted += 1;
         Ok(())
@@ -1781,6 +1799,7 @@ impl<'a> Consumer<'a> {
                         exports,
                         rows,
                         shape,
+                        extended_recording: false,
                     } => {
                         let padded = shape.padded_cells;
                         ensure!(
@@ -1813,6 +1832,7 @@ impl<'a> Consumer<'a> {
                                 imports,
                                 rows,
                                 shape,
+                                extended_recording: false,
                             };
                             timings.refills += 1;
                         }
@@ -1821,7 +1841,10 @@ impl<'a> Consumer<'a> {
                     Outcome::Fatal(reason) => {
                         eyre::bail!("recording refill starting at {}: {reason}", combined[0])
                     }
-                    Outcome::Cut { .. } | Outcome::Empty | Outcome::Escalate => {
+                    Outcome::Cut { .. }
+                    | Outcome::Empty
+                    | Outcome::Escalate
+                    | Outcome::Recorded { .. } => {
                         eyre::bail!("invalid response for a refill of multiple batches")
                     }
                 }
@@ -1922,6 +1945,7 @@ impl<'a> Consumer<'a> {
                     exports,
                     rows,
                     shape,
+                    extended_recording,
                 } => {
                     let start = Instant::now();
                     let cpu = WorkerUsage::read();
@@ -1952,6 +1976,7 @@ impl<'a> Consumer<'a> {
                                 imports,
                                 rows,
                                 shape,
+                                extended_recording,
                             },
                             timings,
                         )?;

@@ -237,6 +237,8 @@ pub(super) struct BatchJob {
     pub(super) estimate_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) kernel_shape: Option<crate::cut::KernelShape>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) extended_recording: bool,
     pub(super) key: String,
     pub(super) indices: Vec<usize>,
     pub(super) initial: Id,
@@ -445,6 +447,7 @@ impl BatchWriter {
             rows: batch.rows,
             estimate_mib: batch.estimate_mib,
             kernel_shape: batch.kernel_shape,
+            extended_recording: batch.extended_recording,
             key: certificates::key(&imports, &exports),
             indices: batch.indices.clone(),
             initial: self.initial.clone(),

@@ -365,6 +365,19 @@ fn kernel_traces(
 }
 
 impl BatchJob {
+    fn needs_extended_repair(&self) -> bool {
+        self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
+    }
+
+    fn allows_scope(&self, stage: &str, descriptor_count: usize, mib: u64) -> bool {
+        !uses_plan_memory(stage)
+            || mib > 0
+                && (mib <= self.budget.memory_mib
+                    || stage == "certificate"
+                        && descriptor_count == 1
+                        && self.needs_extended_repair())
+    }
+
     fn certificate_path(&self, run: &Path) -> PathBuf {
         certificate_path(run, self.piece.as_ref().map_or(&self.key, |p| &p.source.0))
     }
@@ -638,7 +651,7 @@ fn worker(
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
         ensure!(
-            !uses_plan_memory(stage) || (1..=job.budget.memory_mib).contains(&mib),
+            job.allows_scope(stage, ids.len(), mib),
             "scope memory limit exceeds the plan budget or is zero"
         );
         ensure!(
@@ -1307,10 +1320,11 @@ impl<'a> Scopes<'a> {
             let dest = certificate_path(self.run, &batch.key);
             certificates::remove_file(&dest)?;
             certificates::remove_file(&dest.with_extension("check"))?;
+            let descriptor: BatchJob = plan.jobs.batches[i].read(self.run)?;
             self.launch_jobs(
                 "certificate",
                 i,
-                self.recording_mib()?,
+                self.certificate_repair_mib(&descriptor, plan.budget)?,
                 None,
                 None,
                 plan.batch_job(i),

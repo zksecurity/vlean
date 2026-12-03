@@ -1169,6 +1169,7 @@ mod cycle {
                 rows: 1,
                 estimate_mib: 1800,
                 kernel_shape: None,
+                extended_recording: false,
             };
             let err = crate::assemble(
                 Budget {
