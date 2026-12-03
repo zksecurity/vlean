@@ -1,6 +1,6 @@
 ---
 name: formal-verification-discipline
-description: Rules for formally verifying parts of this codebase in Lean — the trusted/untrusted split, comparator challenges, and the CI links between Lean and the Rust code. Use it whenever you write, review or repair Lean models, specs, theorem statements or proofs about this repository, add or change a comparator challenge, touch anything under `formal/`, or change Rust code, exporters or fixtures that a formalization refers to (including when the formal CI check fails after a code change).
+description: Rules for formally verifying parts of this codebase in Lean — the trusted/untrusted split, comparator challenges, and the CI links between Lean and the Rust code. Use it whenever you write, review or repair Lean models, specs, theorem statements or proofs about this repository, add or change a comparator challenge, touch anything under `fv/`, or change Rust code, exporters or fixtures that a formalization refers to (including when the formal CI check fails after a code change).
 ---
 
 # Formal verification discipline
@@ -15,7 +15,7 @@ A property is **verified** when `lake comparator` accepts the untrusted solution
 ## Layout
 
 ```
-formal/                           one Lake project; lean-toolchain and lake-manifest.json committed
+fv/                               one Lake project; lean-toolchain and lake-manifest.json committed
   Spec/<Property>/*.lean          trusted    definitions and models
   Spec/<Property>/Challenge.lean  trusted    the theorem statements, each closed by `sorry`
   Proof/<Property>/*.lean         untrusted  lemmas and proofs
@@ -28,7 +28,7 @@ formal/                           one Lake project; lean-toolchain and lake-mani
 
 - `Spec` never imports `Proof`. The import closure of a challenge is the trusted part, so one such import silently makes proofs trusted.
 - `Solution.lean` imports the `Spec` definitions and restates each theorem. It cannot import `Challenge.lean` (the names would clash) and must not copy or redefine a `Spec` definition.
-- Trusted code that lives outside `formal/` (a Rust exporter, a test harness) is named in the header of the challenge it serves.
+- Trusted code that lives outside `fv/` (a Rust exporter, a test harness) is named in the header of the challenge it serves.
 
 ## Challenges
 
@@ -44,12 +44,12 @@ One challenge per property:
 ```
 
 ```sh
-cd formal && lake comparator --config challenges/<property>.json   # exit 0 = accepted
+cd fv && lake comparator --config challenges/<property>.json   # exit 0 = accepted
 ```
 
 Comparator accepts when every named theorem in the solution has the challenge's statement (with every definition the statement depends on identical in both), uses only permitted axioms, and passes the kernel.
 
-- Start `Challenge.lean` with a comment a reviewer can audit against: the claim in plain language, the code it is about, the kind of link and where it is checked, and the trusted files outside `formal/`.
+- Start `Challenge.lean` with a comment a reviewer can audit against: the claim in plain language, the code it is about, the kind of link and where it is checked, and the trusted files outside `fv/`.
 - `permitted_axioms` is those three and nothing else. This is also what rejects `sorry` and `native_decide`.
 - No `definition_names`: a definition hole lets the solver choose what gets proved.
 - One kernel is enough. Do not add `--paranoid` or `external_kernels`.
