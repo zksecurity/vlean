@@ -270,6 +270,10 @@ fn scope_limit_mib(scope: &Path) -> Option<u64> {
 fn recording_cap(indices: &[usize], budget: Budget, selection: &Selection) -> u64 {
     match (indices, selection.record_rows) {
         ([_], Some(rows)) => rows,
+        // With an explicit limit the only multi-unit attempts are optional
+        // refills. Bound them too, so packing does not undo the operator's
+        // small-host limit. A failed refill leaves the original batches alone.
+        (_, Some(rows)) => rows.min(budget.batch_recording_limit(indices.len())),
         _ => budget.batch_recording_limit(indices.len()),
     }
 }
