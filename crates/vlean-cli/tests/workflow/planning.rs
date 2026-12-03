@@ -1541,3 +1541,42 @@ fn parallel_plans_match_the_serial_plan() -> Result<()> {
         Ok(())
     })
 }
+
+#[cfg(debug_assertions)]
+#[test]
+fn partial_workflow_does_not_stamp_recording_oom() -> Result<()> {
+    support::in_scratch(|dir| {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let work = dir.join("oom.work");
+        let publication = dir.join("partial.vlean");
+        // Fail the first recorder and its isolated retry before any batch is
+        // offered to the proof scheduler.
+        let out = Command::new("timeout")
+            .current_dir(&dir)
+            .arg("30")
+            .arg(env!("CARGO_BIN_EXE_vlean"))
+            .arg("prove")
+            .arg(input)
+            .args(["--partial", "--rows", "250000", "--memory-mib", "4096"])
+            .arg("--work-dir")
+            .arg(&work)
+            .arg("-o")
+            .arg(&publication)
+            .env("VLEAN_RECORD_MEMORY_MIB", "128")
+            .env("VLEAN_PLAN_WORKERS", "1")
+            .env(
+                "VLEAN_PLAN_TEST_WORKER_FAULT",
+                "batch:0:kill,batch-retry:0:oom",
+            )
+            .output()?;
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("recording-memory:"), "{stderr}");
+        assert!(!stderr.contains("\"stage\":\"kernel\""), "{stderr}");
+        for file in ["plan.json", "plan.sha256", "after.vlist", "recovery.json"] {
+            assert!(!work.join(file).exists(), "unexpected {file}");
+        }
+        assert!(!publication.exists());
+        Ok(())
+    })
+}
