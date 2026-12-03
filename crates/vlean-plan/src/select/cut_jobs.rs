@@ -14,6 +14,12 @@ pub(super) fn can_retry(reason: &str) -> bool {
         || reason == "resource-limit"
 }
 
+pub(super) enum CutPhase {
+    Search,
+    Glue,
+    Replay,
+}
+
 pub(super) struct PreparedCut {
     cert: Certificate,
     checked: CheckedBatch,
@@ -52,15 +58,19 @@ impl PreparedCut {
         source: &mut Source,
         unit: &Unit,
         budget: Budget,
+        phase: impl Fn(CutPhase),
     ) -> Result<Vec<Piece>> {
         // Release recorder scratch before cutting, and the original witness
         // before reconstructing another whole certificate.
+        phase(CutPhase::Search);
         trim_recording_heap();
         let pieces = cut::split(&self.cert, budget, source.costs())?;
         drop(self.cert);
         trim_recording_heap();
         let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+        phase(CutPhase::Glue);
         let glued = cut::glue(&inputs).wrap_err("reassembling cut declaration")?;
+        phase(CutPhase::Replay);
         let replay = vlean_refcheck::check(&glued).wrap_err("replaying reassembled declaration")?;
         ensure!(
             replay.exports == self.checked.exports,

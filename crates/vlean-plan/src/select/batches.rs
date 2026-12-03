@@ -334,7 +334,13 @@ fn archive_cut(
         Err(error) => return Err(error),
     };
     let (imports, work) = prepared.boundary.clone();
-    attempt.phase(3);
+    let phase = |phase| {
+        attempt.phase(match phase {
+            cut_jobs::CutPhase::Search => 3,
+            cut_jobs::CutPhase::Glue => 4,
+            cut_jobs::CutPhase::Replay => 5,
+        });
+    };
     let pieces = measure(&mut timings.cut, &mut timings.cut_cpu, || {
         // A large cut can sit on the ordered critical path. Give its trace
         // measurements a wider Rayon pool while the other recorders continue.
@@ -345,10 +351,10 @@ fn archive_cut(
                 .stack_size(super::PLANNER_STACK)
                 .build_scoped(
                     |thread| thread.run(),
-                    |pool| pool.install(|| prepared.split(src, unit, budget)),
+                    |pool| pool.install(|| prepared.split(src, unit, budget, phase)),
                 )?
         } else {
-            prepared.split(src, unit, budget)
+            prepared.split(src, unit, budget, phase)
         }
     });
     let pieces = match pieces {
@@ -358,7 +364,7 @@ fn archive_cut(
         }
         Err(error) => return Err(error),
     };
-    attempt.phase(4);
+    attempt.phase(6);
     let pieces = measure(&mut timings.write, &mut timings.write_cpu, || {
         pieces
             .into_iter()
@@ -1117,8 +1123,10 @@ impl Recorder<'_> {
             let phase = match progress.get().phase.load(Relaxed) {
                 1 => "replay",
                 2 => "shape measurement",
-                3 => "judgment cut, glue or replay",
-                4 => "piece archive",
+                3 => "judgment cut",
+                4 => "piece glue",
+                5 => "glued witness replay",
+                6 => "piece archive",
                 _ => "emit",
             };
             let rows = progress.get().rows.load(Relaxed);
@@ -1976,6 +1984,7 @@ impl<'a> Consumer<'a> {
                                                     &mut recorder.src,
                                                     unit,
                                                     recorder.budget,
+                                                    |_| {},
                                                 );
                                                 pieces.map(|pieces| (boundary, pieces))
                                             }
