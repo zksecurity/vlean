@@ -128,17 +128,31 @@ impl RecorderMemory {
     }
 }
 
-pub(super) fn group_memory(path: &Path) -> Result<(u64, u64)> {
+pub(super) fn group_memory(path: &Path, idle: bool) -> Result<(u64, u64)> {
     let bytes = |name| -> Result<u64> { Ok(fs::read_to_string(path.join(name))?.trim().parse()?) };
-    let inactive = fs::read_to_string(path.join("memory.stat"))?
-        .lines()
-        .find_map(|line| line.strip_prefix("inactive_file "))
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(0);
+    let stat = fs::read_to_string(path.join("memory.stat"))?;
+    let field = |key| -> u64 {
+        stat.lines()
+            .filter_map(|line| line.split_once(' '))
+            .find_map(|(name, value)| (name == key).then(|| value.parse().ok()).flatten())
+            .unwrap_or(0)
+    };
+    let inactive = field("inactive_file");
+    // When returning an exclusive grant after all recorders stop, clean
+    // file pages can be reclaimed even if the kernel still lists them active.
+    let reclaimable = if idle {
+        field("file")
+            .saturating_sub(field("shmem"))
+            .saturating_sub(field("file_dirty"))
+            .saturating_sub(field("file_writeback"))
+            .max(inactive)
+    } else {
+        inactive
+    };
     Ok((
         bytes("memory.max")? >> 20,
         bytes("memory.current")?
-            .saturating_sub(inactive)
+            .saturating_sub(reclaimable)
             .div_ceil(1 << 20),
     ))
 }

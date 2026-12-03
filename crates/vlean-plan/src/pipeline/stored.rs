@@ -190,6 +190,7 @@ pub fn read_plan(run: &Path) -> Result<Plan> {
                 rows: batch.rows,
                 estimate_mib: batch.estimate_mib,
                 kernel_shape: batch.kernel_shape,
+                extended_recording: job.extended_recording,
                 export_leaves: leaves.iter().map(h::to_u32s).collect(),
                 export_tree,
                 export_payloads: job.export_payloads,

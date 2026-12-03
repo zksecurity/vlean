@@ -139,7 +139,7 @@ pub fn partition(
         .position(|r| r.rule.starts_with("adm-"))
         .unwrap();
     let mut d = Derivation {
-        source,
+        source: Cow::Borrowed(source),
         graph,
         admitted,
         published: BTreeMap::new(),

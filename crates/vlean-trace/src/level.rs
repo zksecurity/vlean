@@ -83,6 +83,10 @@ impl Levels {
     pub(crate) fn freeze_index(&mut self) {
         self.map.freeze();
     }
+    pub(crate) fn release_empty_scratch_index(&mut self) {
+        self.map.release_empty_scratch();
+    }
+
     pub fn new() -> Self {
         let mut s = Self::default();
         let z = s.mk(LevelNode::Zero);
@@ -139,7 +143,7 @@ impl Levels {
                 self.has_param(a) || self.has_param(b),
             ),
         };
-        let l = self.nodes.len() as L;
+        let l = L::try_from(self.nodes.len()).expect("recorder level index exceeds u32");
         self.nodes.push(n);
         self.depth.push(d);
         self.has_param.push(p);

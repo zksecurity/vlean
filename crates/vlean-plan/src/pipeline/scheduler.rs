@@ -364,7 +364,7 @@ impl PlannerScope {
         if running.child.try_wait()?.is_some() {
             return Ok(());
         }
-        let (actual, used) = match group_memory(directory) {
+        let (actual, used) = match group_memory(directory, false) {
             Ok(memory) => memory,
             Err(error)
                 if error
@@ -506,6 +506,7 @@ fn override_value<T: std::str::FromStr + Default + PartialEq>(name: &str) -> Res
 
 struct Machine {
     mib: u64,
+    recording_mib: u64,
     threads: usize,
     cores: usize,
     jobs: usize,
@@ -550,6 +551,8 @@ impl Machine {
             .min((cores * 3 / 8).max(1));
         Ok(Self {
             mib,
+            recording_mib: mib
+                .min(override_value::<u64>("VLEAN_RECORD_MEMORY_MIB")?.unwrap_or(u64::MAX)),
             threads,
             cores,
             jobs,
@@ -561,9 +564,22 @@ impl Machine {
         })
     }
 
+    fn repair_mib(&self, job: &super::BatchJob, budget: Budget) -> u64 {
+        if job.needs_extended_repair() {
+            self.recording_mib
+        } else {
+            budget.memory_mib.min(self.mib)
+        }
+    }
+
+    fn ordinary_planning_max(&self, budget: Budget) -> u64 {
+        budget.memory_mib.min(self.recording_mib)
+    }
+
     fn planning_mib(&self, budget: Budget) -> u64 {
-        // Six full-library recorders peak at about 24 GiB, including cache.
-        25_600.min(budget.memory_mib).min(self.mib)
+        // Keep the ordinary planner at the prior proving budget so early
+        // kernel jobs can overlap with recording.
+        25_600.min(self.ordinary_planning_max(budget))
     }
 
     fn want(&self, kind: &str) -> usize {
@@ -835,10 +851,11 @@ impl Queue<'_> {
         let mut dependencies = repair.into_iter().collect::<Vec<_>>();
         if missing {
             let repair = ("certificate", b.index);
+            let limit = self.machine.repair_mib(&descriptor, self.budget);
             self.pending.push(Work::new(
                 repair,
                 certificate_mib(b.rows),
-                self.budget.memory_mib.min(self.machine.mib),
+                limit,
                 vec![id.clone()],
                 vec![],
             ));
@@ -908,9 +925,18 @@ impl Queue<'_> {
                     }
                 })
                 .collect();
-            let bulk = (missing.len() > 1
+            let mut bulk = (missing.len() > 1
                 && missing.iter().all(|&i| plan.batches[i].piece.is_none()))
             .then_some(("certificates", 0));
+            if bulk.is_some() {
+                for &i in &missing {
+                    let job: super::BatchJob = plan.jobs.batches[i].read(self.scopes.run)?;
+                    if job.needs_extended_repair() {
+                        bulk = None;
+                        break;
+                    }
+                }
+            }
             if let Some(key) = bulk {
                 let limit = self.budget.memory_mib.min(self.machine.mib);
                 self.pending.push(Work::new(
@@ -1033,7 +1059,7 @@ impl Queue<'_> {
             cmd.env("VLEAN_STREAM_PLAN", "1")
                 .env("VLEAN_PLAN_WORKERS", threads.to_string())
                 .env(LEASE_ENV, &control.file)
-                .env(MAX_ENV, spec.full_mib.to_string());
+                .env(MAX_ENV, self.machine.recording_mib.to_string());
             self.planner_scope = Some(control);
         }
         check_interrupted()?;
@@ -1282,7 +1308,7 @@ impl Queue<'_> {
                     self.pending.push(Work::new(
                         key,
                         certificate_mib(batch.rows),
-                        job.spec.full_mib,
+                        self.machine.repair_mib(&batch, self.budget),
                         vec![id.clone()],
                         vec![],
                     ));
@@ -1300,12 +1326,12 @@ impl Queue<'_> {
             if kind == "kernel" && status.code() == Some(i32::from(CERTIFICATE_FAILURE_EXIT)) {
                 if let Some(id) = job.spec.repair.take() {
                     let repair = ("certificate", idx);
-                    let rows = self.batches[idx].rows;
+                    let descriptor: super::BatchJob = id.read(self.scopes.run)?;
                     self.done.remove(&repair);
                     self.pending.push(Work::new(
                         repair,
-                        certificate_mib(rows),
-                        job.spec.full_mib,
+                        certificate_mib(descriptor.rows),
+                        self.machine.repair_mib(&descriptor, self.budget),
                         vec![id],
                         vec![],
                     ));
@@ -1388,7 +1414,7 @@ impl Queue<'_> {
                 &format!("MemoryMax={target}M"),
             ])
             .output();
-        let actual = group_memory(directory).ok().map(|(cap, _)| cap);
+        let actual = group_memory(directory, false).ok().map(|(cap, _)| cap);
         if actual == Some(target) {
             job.kernel_promotion = None;
             eprintln!(
@@ -1426,7 +1452,7 @@ impl Queue<'_> {
         }
         let plan = &mut self.active[i];
         let current = plan.spec.mib;
-        let need = control.need.min(plan.spec.full_mib);
+        let need = control.need.min(self.machine.recording_mib);
         match planner_demand(need, current, free.mib) {
             Demand::Drain => return Ok(true),
             Demand::Grow(target) => {
@@ -1441,10 +1467,13 @@ impl Queue<'_> {
             }
             Demand::Idle => {}
         }
+        let ordinary_max = self.machine.ordinary_planning_max(self.budget);
+        let returning_extended_grant = current > ordinary_max;
         if control.lease.state == LeaseState::Shrinking {
             if let Some(quiescent) = control.acknowledgement {
                 let directory = control.directory.as_ref().unwrap();
-                let (_, used) = match group_memory(directory) {
+                let (_, used) = match group_memory(directory, quiescent && returning_extended_grant)
+                {
                     Ok(memory) => memory,
                     Err(error)
                         if error
@@ -1461,7 +1490,9 @@ impl Queue<'_> {
                 } else if quiescent {
                     // No recorder is active. The remainder is the importer,
                     // buffered data or cache, so choose a safe higher floor.
-                    control.floor = control.floor.max((used + 512).min(current));
+                    control.floor = control
+                        .floor
+                        .max((used + 512).min(current).min(ordinary_max));
                     control.publish(current, LeaseState::Granted)?;
                 }
             }
@@ -1478,6 +1509,13 @@ impl Queue<'_> {
                 && w.depends.iter().all(|k| self.done.contains(k))
         };
         let mut waiting = self.pending.iter().filter(ready).peekable();
+        if returning_extended_grant && control.changed.elapsed() < Duration::from_secs(2) {
+            // A failed return can be retried after cache writeback without
+            // permanently keeping an elevated floor or spinning on the lease.
+            return Ok(false);
+        }
+        let release_target = ordinary_max.max(control.floor);
+        let mut shrink = (current > release_target).then_some(release_target);
         if free.jobs > 0 {
             let ready_mib = waiting
                 .clone()
@@ -1491,9 +1529,12 @@ impl Queue<'_> {
                 })
                 .map(|w| w.mib);
             if let Some(target) = planner_target(current, free.mib, control.floor, ready_mib) {
-                control.publish(target, LeaseState::Shrinking)?;
-                return Ok(false);
+                shrink = Some(shrink.map_or(target, |prior| prior.min(target)));
             }
+        }
+        if let Some(target) = shrink {
+            control.publish(target, LeaseState::Shrinking)?;
+            return Ok(false);
         }
         // No available work to feed. Lend another recorder's worth of
         // memory to planning without immediately reversing a recent shrink.
@@ -1856,6 +1897,18 @@ impl Work {
 }
 
 impl Scopes<'_> {
+    pub(super) fn certificate_repair_mib(
+        &self,
+        job: &super::BatchJob,
+        budget: Budget,
+    ) -> Result<u64> {
+        Ok(Machine::new(self)?.repair_mib(job, budget))
+    }
+
+    pub(crate) fn recording_mib(&self) -> Result<u64> {
+        Ok(Machine::new(self)?.recording_mib)
+    }
+
     pub(crate) fn schedule(
         &self,
         cached: Option<&StoredPlan>,
@@ -1897,7 +1950,7 @@ impl Scopes<'_> {
         let mut planned = None;
         let mut commit_plan = Some(commit_plan);
         if let Some(key) = q.planner {
-            let full = budget.memory_mib.min(q.machine.mib);
+            let full = q.machine.ordinary_planning_max(budget);
             q.pending.push(Work::new(
                 key,
                 q.machine.planning_mib(budget),

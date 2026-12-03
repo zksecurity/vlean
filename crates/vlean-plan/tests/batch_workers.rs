@@ -167,6 +167,10 @@ fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
                 }
                 Some("plan_lease_need") => {
                     let mib = event["mib"].as_u64().unwrap();
+                    if mib == 128 {
+                        ensure!(granted && !grown, "pin outside the initial retry");
+                        continue;
+                    }
                     ensure!(
                         granted && !grown && mib == 4224,
                         "unexpected retry growth: {event}"
@@ -197,6 +201,177 @@ fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
             "{file}"
         );
     }
+    Ok(())
+}
+
+fn exhausted_exclusive_recording_is_not_a_completed_plan() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("exhausted");
+    let mut fixture = planner(&run, 4);
+    fixture.args(["--strict", "--rows", "250000", "--fork-workers"]);
+    let mut command = Command::new("systemd-run");
+    command
+        .args([
+            "--scope",
+            "--collect",
+            "-q",
+            "-p",
+            "MemoryMax=128M",
+            "-p",
+            "MemorySwapMax=0",
+            "-p",
+            "OOMPolicy=continue",
+        ])
+        .arg(fixture.get_program())
+        .args(fixture.get_args())
+        .envs(
+            fixture
+                .get_envs()
+                .filter_map(|(k, v)| v.map(|value| (k, value))),
+        )
+        .env(
+            "VLEAN_PLAN_TEST_WORKER_FAULT",
+            "batch:0:kill,batch-retry:0:oom",
+        );
+    let output = planner_output(&mut command)?;
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "unexpected completed plan");
+    for expected in [
+        "recording-memory:",
+        "emit phase",
+        "0 live rule rows",
+        "128 MiB",
+        "--record-rows",
+    ] {
+        assert!(error.contains(expected), "missing {expected} in {error}");
+    }
+    assert!(!run.join("plan.json").exists());
+    assert!(!run.join("plan.sha256").exists());
+    Ok(())
+}
+
+fn unconfirmed_recorder_kill_reports_stage_and_rows() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("killed");
+    let output = planner_output(
+        planner(&run, 4)
+            .args(["--strict", "--rows", "250000", "--fork-workers"])
+            .env("VLEAN_PLAN_TEST_WORKER_FAULT", "batch:0:kill")
+            .env("VLEAN_PLAN_TEST_KILL_AFTER_EMIT", "1"),
+    )?;
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    for expected in [
+        "recording-memory:",
+        "units starting at",
+        "emit phase",
+        "SIGKILL",
+        "not confirmed by the scope",
+    ] {
+        assert!(error.contains(expected), "missing {expected} in {error}");
+    }
+    let rows = error
+        .split("at least ")
+        .nth(1)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse::<u64>()?;
+    assert!(rows > 0, "{error}");
+    assert!(!run.join("plan.json").exists());
+    Ok(())
+}
+
+fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
+    let dir = TempDir::new()?;
+    let ordinary = dir.0.join("ordinary");
+    let spooled = dir.0.join("spooled");
+    let flags = ["--strict", "--rows", "12", "--fork-workers"];
+    let baseline = plan(&ordinary, 3, &flags)?;
+    assert_eq!(timing(&baseline.stderr)?["worker"]["spooled_cuts"], 0);
+    let output = planner_output(
+        planner(&spooled, 3)
+            .args(flags)
+            .env("VLEAN_PLAN_TEST_SPOOL_ROWS", "0"),
+    )?;
+    ensure!(
+        output.status.success(),
+        "spooled plan failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        timing(&output.stderr)?["worker"]["spooled_cuts"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    for name in ["plan.json", "manifest.json"] {
+        assert_eq!(
+            fs::read(ordinary.join(name))?,
+            fs::read(spooled.join(name))?
+        );
+    }
+    let index: serde_json::Value =
+        serde_json::from_reader(fs::File::open(spooled.join("plan.json"))?)?;
+    let pieces: Vec<_> = index["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|b| b["piece"]["source"].as_str())
+        .collect();
+    assert!(!pieces.is_empty());
+    for piece in pieces {
+        let path = Path::new("jobs").join(piece);
+        assert_eq!(
+            fs::read(ordinary.join(&path))?,
+            fs::read(spooled.join(&path))?
+        );
+    }
+    Ok(())
+}
+
+fn ordered_probe_escalation_preserves_plan_bytes() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let baseline = tmp.0.join("baseline");
+    let retry = tmp.0.join("retry");
+    let flags = ["--strict", "--rows", "12", "--fork-workers"];
+    plan(&baseline, 3, &flags)?;
+    let output = planner_output(
+        planner(&retry, 3)
+            .args(flags)
+            .env("VLEAN_PLAN_TEST_PROBE_ROWS", "1"),
+    )?;
+    ensure!(
+        output.status.success(),
+        "forced extension failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(timing(&output.stderr)?["rerecordings"].as_u64().unwrap() > 0);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(
+            fs::read(baseline.join(file))?,
+            fs::read(retry.join(file))?,
+            "{file}"
+        );
+    }
+    Ok(())
+}
+
+fn explicit_record_limit_still_allows_packing() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("packed");
+    let output = plan(
+        &run,
+        1,
+        &["--strict", "--rows", "4096", "--record-rows", "4096"],
+    )?;
+    let stats = timing(&output.stderr)?;
+    assert!(stats["refills"].as_u64().unwrap() > 0, "{stats}");
+    assert!(vlean_plan::pipeline::read_plan(&run)?
+        .inventory
+        .excluded
+        .is_empty());
     Ok(())
 }
 
@@ -287,7 +462,7 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
             let plan = fs::read(run.join("plan.json"))?;
             if name == "record-limit" {
                 assert!(std::str::from_utf8(&plan)?.contains(
-                    "whole derivation of idProof exceeded the recording limit of 5 rule rows"
+                    "whole derivation of idProof exceeded the --record-rows limit of 5 live rule rows"
                 ));
             }
             let decoded = vlean_plan::pipeline::read_plan(&run)?;
@@ -1327,6 +1502,31 @@ fn main() -> std::process::ExitCode {
             stringify!(retained_certificates_match_fresh_recordings_with_base_and_pieces),
             retained_certificates_match_fresh_recordings_with_base_and_pieces,
             false,
+        ),
+        (
+            stringify!(spooled_cut_archives_match_in_memory_plan),
+            spooled_cut_archives_match_in_memory_plan,
+            true,
+        ),
+        (
+            stringify!(ordered_probe_escalation_preserves_plan_bytes),
+            ordered_probe_escalation_preserves_plan_bytes,
+            true,
+        ),
+        (
+            stringify!(explicit_record_limit_still_allows_packing),
+            explicit_record_limit_still_allows_packing,
+            false,
+        ),
+        (
+            stringify!(unconfirmed_recorder_kill_reports_stage_and_rows),
+            unconfirmed_recorder_kill_reports_stage_and_rows,
+            true,
+        ),
+        (
+            stringify!(exhausted_exclusive_recording_is_not_a_completed_plan),
+            exhausted_exclusive_recording_is_not_a_completed_plan,
+            true,
         ),
         (
             stringify!(memory_limited_recording_keeps_serial_certificates),
