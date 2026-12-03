@@ -1873,11 +1873,20 @@ impl<'a> Consumer<'a> {
                     continue;
                 }
             }
-            let outcome = if let Some(reply) = reply {
+            // A probe that did not match at wait time may match after
+            // eligibility has removed dependents. It is not a result yet.
+            // Request the exact eligible group so wait_for can extend it.
+            let outcome = if let Some(reply) =
+                reply.filter(|reply| !matches!(reply.outcome, Outcome::Escalate))
+            {
                 reply.outcome
             } else {
                 let job = recorder.schedule(group.clone());
                 let reply = recorder.wait_for(job, group.clone(), index, self, timings)?;
+                ensure!(
+                    reply.indices == group,
+                    "ordered recording changed the eligible group"
+                );
                 if reply.cached {
                     timings.cache_hits += 1;
                 } else {
