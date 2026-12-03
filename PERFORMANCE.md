@@ -8,11 +8,11 @@ Timings below use 16 Zen 2 cores and 30 GiB of RAM.
 
 ## Full Init plan-only
 
-At `46fdc13`, `vlean --json plan` on the pinned Init export with
-`--rows 1000000 --memory-mib 28000` exited 0 in **57 min 33.63 s**.
+At `ed29927`, `vlean --json plan` on the pinned Init export with
+`--rows 1000000 --memory-mib 28000` exited 0 in **57 min 18.71 s**.
 It covered **58,547 admission units**, with none skipped or excluded, and
-wrote `after.vlist`. The planning scope peaked at **19.30 GiB** and the work
-directory occupied **48.10 GiB**. The plan has **370 logical batches and 397
+wrote `after.vlist`. The planning scope peaked at **19.75 GiB** and the work
+directory occupied **48.09 GiB**. The plan has **370 logical batches and 397
 physical K batches**, with **8 units cut into 35 pieces**. The after-root is
 `40d4e59d4687032d13f3f9c0009791db71a5d60632bae94c4c8acaa64b084050`.
 No proofs were generated.

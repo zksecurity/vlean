@@ -3243,8 +3243,8 @@ standard worker (250,000 rows, 10,240 MiB) all but 96 units fit one K proof whol
 ([census](docs/reports/init-row-census/report.md)).
 
 **Machine RAM.** The [full Init plan-only run](PERFORMANCE.md#full-init-plan-only)
-covered all 58,547 units with a 19.30 GiB planning-scope peak. G8 separately measured
-the recorder of unit 48690 (the largest Init unit by rows) at 16.53 GiB, under a
+at `ed29927` covered all 58,547 units with a 19.75 GiB planning-scope peak. G8
+separately measured the recorder of unit 48690 (the largest Init unit by rows) at 16.53 GiB, under a
 22 GiB private limit. The verified publication of unit 4411 peaked at 7.20 GiB for K, 3.84 GiB
 for Link and 3.70 GiB for Join, and ten verified K pieces of 48690 at 7.32 GiB. A nominal 16 GB host
 (10.90 GiB after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and
