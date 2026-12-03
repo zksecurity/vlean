@@ -364,7 +364,7 @@ impl PlannerScope {
         if running.child.try_wait()?.is_some() {
             return Ok(());
         }
-        let (actual, used) = match group_memory(directory) {
+        let (actual, used) = match group_memory(directory, false) {
             Ok(memory) => memory,
             Err(error)
                 if error
@@ -1414,7 +1414,7 @@ impl Queue<'_> {
                 &format!("MemoryMax={target}M"),
             ])
             .output();
-        let actual = group_memory(directory).ok().map(|(cap, _)| cap);
+        let actual = group_memory(directory, false).ok().map(|(cap, _)| cap);
         if actual == Some(target) {
             job.kernel_promotion = None;
             eprintln!(
@@ -1467,10 +1467,13 @@ impl Queue<'_> {
             }
             Demand::Idle => {}
         }
+        let ordinary_max = self.machine.ordinary_planning_max(self.budget);
+        let returning_extended_grant = current > ordinary_max;
         if control.lease.state == LeaseState::Shrinking {
             if let Some(quiescent) = control.acknowledgement {
                 let directory = control.directory.as_ref().unwrap();
-                let (_, used) = match group_memory(directory) {
+                let (_, used) = match group_memory(directory, quiescent && returning_extended_grant)
+                {
                     Ok(memory) => memory,
                     Err(error)
                         if error
@@ -1487,7 +1490,9 @@ impl Queue<'_> {
                 } else if quiescent {
                     // No recorder is active. The remainder is the importer,
                     // buffered data or cache, so choose a safe higher floor.
-                    control.floor = control.floor.max((used + 512).min(current));
+                    control.floor = control
+                        .floor
+                        .max((used + 512).min(current).min(ordinary_max));
                     control.publish(current, LeaseState::Granted)?;
                 }
             }
@@ -1504,7 +1509,11 @@ impl Queue<'_> {
                 && w.depends.iter().all(|k| self.done.contains(k))
         };
         let mut waiting = self.pending.iter().filter(ready).peekable();
-        let ordinary_max = self.machine.ordinary_planning_max(self.budget);
+        if returning_extended_grant && control.changed.elapsed() < Duration::from_secs(2) {
+            // A failed return can be retried after cache writeback without
+            // permanently keeping an elevated floor or spinning on the lease.
+            return Ok(false);
+        }
         let release_target = ordinary_max.max(control.floor);
         let mut shrink = (current > release_target).then_some(release_target);
         if free.jobs > 0 {

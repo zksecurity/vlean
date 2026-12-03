@@ -1131,7 +1131,7 @@ impl Recorder<'_> {
                             before,
                             scope_oom_counters(scope.as_deref()),
                         ) {
-                            self.grow_after_recorder_kill()?;
+                            self.grow_after_recorder_kill(false)?;
                         }
                         self.exclusive(index, units)
                     }
@@ -1201,7 +1201,7 @@ impl Recorder<'_> {
             if result.is_ok() || !recorder_was_killed(status) {
                 return result;
             }
-            if oom && self.grow_after_recorder_kill()? {
+            if oom && self.grow_after_recorder_kill(extended)? {
                 continue;
             }
             let phase = EXCLUSIVE_PHASES[phase];
@@ -1231,18 +1231,21 @@ impl Recorder<'_> {
         }
     }
 
-    fn grow_after_recorder_kill(&mut self) -> Result<bool> {
+    fn grow_after_recorder_kill(&mut self, extended: bool) -> Result<bool> {
         let Some(memory) = &mut self.memory else {
             return Ok(false);
         };
         memory.update(0)?;
         let current = memory.lease.mib;
-        if memory.lease.state == pipeline::LeaseState::Fixed || current >= memory.max_mib {
+        let max_mib = if extended {
+            memory.max_mib
+        } else {
+            memory.max_mib.min(self.budget.memory_mib)
+        };
+        if memory.lease.state == pipeline::LeaseState::Fixed || current >= max_mib {
             return Ok(false);
         }
-        let target = current
-            .saturating_add((current / 2).max(4096))
-            .min(memory.max_mib);
+        let target = current.saturating_add((current / 2).max(4096)).min(max_mib);
         memory.wait_for_grant(target, 0)
     }
 
