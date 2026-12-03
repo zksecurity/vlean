@@ -834,12 +834,26 @@ impl Spec {
         public: &[F],
         last: bool,
     ) -> Vec<F> {
-        let mut values = Vec::with_capacity(self.width());
+        let mut values = F::zero_vec(self.width());
+        self.witness_into(input, next_input, records, public, last, &mut values);
+        values
+    }
+
+    pub(crate) fn witness_into(
+        &self,
+        input: &Inputs,
+        next_input: &Inputs,
+        records: &Records,
+        public: &[F],
+        last: bool,
+        values: &mut [F],
+    ) {
+        debug_assert_eq!(values.len(), self.width());
         let mut last_hash = None;
-        for col in &self.columns {
+        for (index, col) in self.columns.iter().enumerate() {
             let eval = |e: &E| {
                 e.eval(|cell| match cell {
-                    Cell::Local(i) => values[i],
+                    Cell::Local(i) => values[..index][i],
                     Cell::Public(i) => public[i],
                     Cell::Next(i) => {
                         if let Column::Input(name) = &self.columns[i] {
@@ -883,9 +897,8 @@ impl Spec {
                 }
                 Column::Mult => F::ZERO,
             };
-            values.push(value);
+            values[index] = value;
         }
-        values
     }
 }
 

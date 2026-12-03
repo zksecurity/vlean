@@ -10,17 +10,22 @@ use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet, HashMap},
+};
 use vlean_cert::{Certificate, ExportEntry, Field, ImportEntry, MixedBoundary, SlotRole};
 use vlean_refcheck::{
     dependencies::{self, RowDependencies},
     CheckedBatch,
 };
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cost {
     pub rows: u64,
     pub padded_cells: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gkr_leaves: u64,
     /// Allocation in tables with padded height at most 16 (includes live rows).
     #[serde(default)]
     pub small_table_cells: u64,
@@ -38,6 +43,52 @@ pub struct Cost {
     /// Declaration axiom accounting, including ordinary store attributes.
     pub axiom_tables: u64,
     pub poseidon: u64,
+}
+
+fn is_zero(x: &u64) -> bool {
+    *x == 0
+}
+
+/// Exact trace shape used to estimate runtime memory, not to choose cuts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KernelShape {
+    pub padded_cells: u64,
+    pub gkr_leaves: u64,
+}
+
+impl Cost {
+    pub(crate) fn shape(&self) -> Option<KernelShape> {
+        (self.gkr_leaves != 0).then_some(KernelShape {
+            padded_cells: self.padded_cells,
+            gkr_leaves: self.gkr_leaves,
+        })
+    }
+}
+
+pub(crate) fn kernel_shape(
+    vk: &vlean_join::Vk,
+    traces: &vlean_spike::interactions::Traces,
+) -> KernelShape {
+    let min_height = 1u64 << vk.inner.params.l_skip;
+    let mut padded_cells = 0;
+    let mut interactions = 0;
+    for (air, trace) in traces.iter().enumerate() {
+        let Some(trace) = trace else { continue };
+        let cells = trace.matrix.values.len() as u64;
+        let height = cells / trace.matrix.width as u64;
+        let ports = vk.inner.per_air[air]
+            .symbolic_constraints
+            .interactions
+            .len() as u64;
+        padded_cells += cells;
+        interactions += ports * height.max(min_height);
+    }
+    // The pinned backend reserves a leaf beyond the last interaction.
+    let gkr_leaves = (interactions + 1).next_power_of_two().max(min_height);
+    KernelShape {
+        padded_cells,
+        gkr_leaves,
+    }
 }
 
 pub struct KernelCosts {
@@ -59,17 +110,35 @@ impl KernelCosts {
         ));
         Self { circuit, vk }
     }
+    pub(crate) fn shape_owned(&self, certificate: Certificate) -> Result<KernelShape> {
+        let (padded_cells, gkr_leaves) = self.circuit.measure_shape_owned(certificate, &self.vk)?;
+        Ok(KernelShape {
+            padded_cells,
+            gkr_leaves,
+        })
+    }
+
     pub fn measure(&self, c: &Certificate) -> Result<Cost> {
-        let traces = self.circuit.traces(c, &self.vk)?;
+        self.measure_from(Cow::Borrowed(c))
+    }
+
+    fn measure_from(&self, certificate: Cow<'_, Certificate>) -> Result<Cost> {
+        let rows = certificate.rules.len() as u64;
+        let traces = match certificate {
+            Cow::Borrowed(cert) => self.circuit.traces(cert, &self.vk),
+            Cow::Owned(cert) => self.circuit.traces_owned(cert, &self.vk),
+        }?;
+        let shape = kernel_shape(&self.vk, &traces);
         let mut cost = Cost {
-            rows: c.rules.len() as u64,
+            rows,
+            padded_cells: shape.padded_cells,
+            gkr_leaves: shape.gkr_leaves,
             ..Default::default()
         };
         for (i, t) in traces.iter().enumerate() {
             let Some(t) = t else { continue };
             let name = self.circuit.air_name(i).unwrap();
             let cells = t.matrix.values.len() as u64;
-            cost.padded_cells += cells;
             if t.matrix.values.len() / t.matrix.width <= 16 {
                 cost.small_table_cells += cells;
                 if !matches!(name, "range16" | "range12" | "poseidon2") {
@@ -334,13 +403,13 @@ impl Derivation<'_> {
 }
 
 pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Result<Vec<Piece>> {
-    split_measured(source, budget, |c| costs.measure(c))
+    split_measured(source, budget, |c| costs.measure_from(c))
 }
 
 fn split_measured(
     source: &Certificate,
     budget: Budget,
-    measure: impl Fn(&Certificate) -> Result<Cost>,
+    measure: impl Fn(Cow<'_, Certificate>) -> Result<Cost>,
 ) -> Result<Vec<Piece>> {
     let expected = vlean_refcheck::check(source)?;
     let graph = dependencies::replay(source)?;
@@ -375,7 +444,7 @@ fn split_measured(
         };
         if remaining.len() as u64 <= budget.rows {
             let (c, checked) = d.materialize(admitted, &remaining)?;
-            let cost = measure(&c)?;
+            let cost = measure(Cow::Borrowed(&c))?;
             if fits(&cost) && (!pieces.is_empty() || source.rules.len() as u64 <= budget.rows) {
                 ensure!(
                     checked.exports == expected.exports,
@@ -452,8 +521,8 @@ fn split_measured(
                 tried += 1;
                 let tick = std::time::Instant::now();
                 let (candidate, checked) = d.materialize(i, &region)?;
-                let cost =
-                    measure(&candidate).wrap_err_with(|| format!("costing provider row {i}"))?;
+                let cost = measure(Cow::Borrowed(&candidate))
+                    .wrap_err_with(|| format!("costing provider row {i}"))?;
                 if report {
                     eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
                 }
@@ -468,7 +537,7 @@ fn split_measured(
                     && residual.len() as u64 <= budget.rows
                 {
                     let (admission, _) = d.materialize(admitted, &residual)?;
-                    let residual_cost = measure(&admission)?;
+                    let residual_cost = measure(Cow::Owned(admission))?;
                     fits(&residual_cost).then_some(std::cmp::Reverse(
                         cost.padded_cells + residual_cost.padded_cells,
                     ))
@@ -498,10 +567,10 @@ fn split_measured(
         }
         let Some((_, i, core, piece)) = best else {
             let (c, _) = d.materialize(admitted, &remaining)?;
-            let cost = measure(&c)?;
+            let cost = measure(Cow::Owned(c))?;
             if let Some((i, region)) = smallest {
                 let (op, _) = d.materialize(i, &region)?;
-                let op_cost = measure(&op)?;
+                let op_cost = measure(Cow::Owned(op))?;
                 return Err(crate::select::BudgetLimit(format!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[i].rule,op_cost.rows,op_cost.padded_cells,source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
             }
             return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
@@ -517,6 +586,18 @@ fn split_measured(
 mod tests {
     use super::*;
     use crate::select::Source;
+
+    #[test]
+    fn owned_and_retained_witnesses_have_identical_costs() -> Result<()> {
+        let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/lean/PhaseBase.ndjson");
+        let cert = Source::new(&input)?.emit(&[0], 256)?;
+        let costs = KernelCosts::new();
+        let measured = costs.measure(&cert)?;
+        assert_eq!(Some(costs.shape_owned(cert.clone())?), measured.shape());
+        assert_eq!(costs.measure_from(Cow::Owned(cert))?, measured);
+        Ok(())
+    }
     #[test]
     fn cut_recorded_phase_a_derivations() -> Result<()> {
         let path =
@@ -686,7 +767,7 @@ mod corpus {
                     },
                     |p| {
                         if trace_cost {
-                            return costs.measure(p);
+                            return costs.measure_from(p);
                         }
                         Ok(Cost {
                             rows: p.rules.len() as u64,
@@ -948,6 +1029,7 @@ mod cycle {
                 imports: pieces[i].imports.iter().map(crate::select::core).collect(),
                 rows: 1,
                 estimate_mib: 1800,
+                kernel_shape: None,
             };
             let err = crate::assemble(
                 Budget {

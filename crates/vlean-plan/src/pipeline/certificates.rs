@@ -1,12 +1,11 @@
-use super::{note_certificate_check, path, publish, publish_file};
-use crate::Plan;
+use super::{certificate_path, note_certificate_check, publish, publish_file, StoredPlan};
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File},
-    io::{self, BufWriter, Read, Write},
+    io::{self, BufReader, BufWriter, Read, Write},
     os::{fd::AsRawFd, unix::net::UnixDatagram},
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -26,6 +25,8 @@ pub(super) const CERTIFICATE_LIMIT: u64 = 1 << 30;
 #[derive(Serialize, Deserialize)]
 struct Check {
     key: String,
+    #[serde(default)]
+    binding: Option<[u8; 32]>,
     digest: [u8; 32],
     rows: u64,
     bytes: u64,
@@ -49,18 +50,107 @@ fn open_check(dest: &Path) -> Result<Check> {
     )?)
 }
 
-pub(super) fn matches_check(dest: &Path, max_rows: u64) -> Option<bool> {
-    let check = open_check(dest).ok()?;
-    Some(
+struct CheckedReader<R, F> {
+    input: R,
+    hash: Sha256,
+    bytes: u64,
+    check: Option<F>,
+}
+
+impl<R: Read, F: FnOnce([u8; 32], u64) -> bool> Read for CheckedReader<R, F> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let n = self.input.read(buf)?;
+        self.hash.update(&buf[..n]);
+        self.bytes += n as u64;
+        // Certificate::read reads to EOF before decoding the bincode. Check
+        // that very byte stream without opening a second copy of the file.
+        if n == 0
+            && self.check.take().is_some_and(|check| {
+                !check(std::mem::take(&mut self.hash).finalize().into(), self.bytes)
+            })
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "certificate checksum differs",
+            ));
+        }
+        Ok(n)
+    }
+}
+
+pub(super) fn read_checked(
+    dest: &Path,
+    check: impl FnOnce([u8; 32], u64) -> bool,
+) -> Result<Certificate> {
+    decode_checked(wire::open_input(dest)?, check)
+}
+
+fn decode_checked(
+    input: impl Read,
+    check: impl FnOnce([u8; 32], u64) -> bool,
+) -> Result<Certificate> {
+    Ok(Certificate::read(
+        BufReader::new(CheckedReader {
+            input,
+            hash: Sha256::new(),
+            bytes: 0,
+            check: Some(check),
+        }),
+        Format::Bincode,
+        CERTIFICATE_LIMIT,
+    )?)
+}
+
+pub(super) fn read_ordinary(
+    dest: &Path,
+    max_rows: u64,
+    binding: Option<[u8; 32]>,
+) -> Result<Certificate> {
+    let check = open_check(dest)?;
+    ensure!(
         dest.file_stem()
             .is_some_and(|key| key == check.key.as_str())
+            && check.binding == binding
+            && check.rows <= max_rows,
+        "certificate sidecar does not match the job"
+    );
+    let cert = read_checked(dest, |digest, bytes| {
+        (digest, bytes) == (check.digest, check.bytes)
+    })?;
+    ensure!(
+        cert.rules.len() as u64 == check.rows,
+        "certificate sidecar row count differs"
+    );
+    Ok(cert)
+}
+
+pub(super) fn binding(run: &Path) -> Result<Option<[u8; 32]>> {
+    let path = run.join("binding.json");
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let mut sha = Sha256::new();
+    io::copy(&mut wire::open_input(&path)?, &mut sha)?;
+    Ok(Some(sha.finalize().into()))
+}
+
+pub(super) fn matches_check(dest: &Path, max_rows: u64, binding: Option<[u8; 32]>) -> bool {
+    open_check(dest).is_ok_and(|check| {
+        dest.file_stem()
+            .is_some_and(|key| key == check.key.as_str())
+            && check.binding == binding
             && check.rows <= max_rows
-            && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes)),
-    )
+            && fingerprint(dest).is_ok_and(|pair| pair == (check.digest, check.bytes))
+    })
 }
 
 pub(crate) struct Candidates {
     dir: PathBuf,
+    binding: Option<[u8; 32]>,
+    accepted: std::sync::Mutex<HashSet<PathBuf>>,
     failure: UnixDatagram,
     report: UnixDatagram,
 }
@@ -72,6 +162,8 @@ impl Candidates {
         report.set_nonblocking(true)?;
         Ok(Self {
             dir: run.join("certificates"),
+            binding: binding(run)?,
+            accepted: Default::default(),
             failure,
             report,
         })
@@ -113,49 +205,233 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn chunk(&self, index: usize) -> PathBuf {
-        self.dir.join("packing").join(index.to_string())
+    fn checkpoint_dir(&self) -> PathBuf {
+        let version: String = self.binding.map_or_else(
+            || "unbound".into(),
+            |digest| digest.iter().map(|b| format!("{b:02x}")).collect(),
+        );
+        self.dir.join("recordings").join(version)
     }
 
-    pub(crate) fn singleton(&self, index: usize) -> PathBuf {
-        self.dir
-            .join("packing")
-            .join("singletons")
-            .join(index.to_string())
+    pub(crate) fn begin_recording(&self) -> Result<()> {
+        if !cache_directory_exists(&self.dir)? {
+            return Ok(());
+        }
+        let root = self.dir.join("recordings");
+        if cache_directory_exists(&root)? {
+            let current = self.checkpoint_dir();
+            for entry in fs::read_dir(root)? {
+                let entry = entry?.path();
+                if self.binding.is_none() || entry != current {
+                    remove_staging(&entry)?;
+                }
+            }
+            if cache_directory_exists(&current)? {
+                for candidate in fs::read_dir(&current)? {
+                    let candidate = candidate?;
+                    let path = candidate.path();
+                    if candidate.file_type()?.is_dir() && !path.join("result").try_exists()? {
+                        Self::discard(&path)?;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
-    pub(crate) fn write(&self, key: &str, cert: &Certificate) {
-        self.write_at(&self.dir, key, cert);
+    pub(crate) fn recording(&self, indices: &[usize], cap: u64) -> PathBuf {
+        let mut hash = Sha256::new();
+        hash.update(cap.to_le_bytes());
+        for &index in indices {
+            hash.update((index as u64).to_le_bytes());
+        }
+        self.checkpoint_dir().join(format!("{:x}", hash.finalize()))
+    }
+
+    pub(crate) fn prune_recordings(&self) -> Result<()> {
+        let root = self.checkpoint_dir();
+        if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&root)? {
+            return Ok(());
+        }
+        let accepted = self.accepted.lock().unwrap();
+        for candidate in fs::read_dir(root)? {
+            let candidate = candidate?;
+            let path = candidate.path();
+            if !accepted.contains(&path)
+                && candidate.file_type()?.is_dir()
+                && (!path.join("result").try_exists()?
+                    || fs::read_dir(&path)?.any(|file| {
+                        file.is_ok_and(|f| f.path().extension().is_some_and(|ext| ext == "bin"))
+                    }))
+            {
+                Self::discard(&path)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn read_recording<T: serde::de::DeserializeOwned>(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        budget_rows: u64,
+    ) -> Result<Option<T>> {
+        if !self.writes_enabled() {
+            return Ok(None);
+        }
+        let dir = self.recording(indices, cap);
+        let result = (|| -> Result<Option<T>> {
+            if !cache_directory_exists(&dir)? {
+                return Ok(None);
+            }
+            let Some((key, result)) = Self::recording_result(&dir)? else {
+                return Ok(None);
+            };
+            if let Some(key) = key {
+                ensure!(
+                    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "invalid candidate certificate key"
+                );
+                if !matches_check(&dir.join(format!("{key}.bin")), budget_rows, self.binding) {
+                    return Ok(None);
+                }
+            }
+            Ok(Some(result))
+        })();
+        if let Err(error) = &result {
+            eprintln!("ignoring a damaged recording checkpoint: {error:#}");
+            return Ok(None);
+        }
+        result
+    }
+
+    fn recording_result<T: serde::de::DeserializeOwned>(
+        dir: &Path,
+    ) -> Result<Option<(Option<String>, T)>> {
+        let path = dir.join("result");
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let mut reader = wire::open_input(&path)?.take(16 << 20);
+        let mut checksum = [0; 32];
+        reader.read_exact(&mut checksum)?;
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes)?;
+        ensure!(
+            <[u8; 32]>::from(Sha256::digest(&bytes)) == checksum,
+            "recording checkpoint checksum differs"
+        );
+        Ok(Some(serde_json::from_slice(&bytes)?))
+    }
+
+    fn write_recording_result(
+        dir: &Path,
+        key: Option<&str>,
+        outcome: &impl Serialize,
+    ) -> Result<()> {
+        let bytes = serde_json::to_vec(&(key, outcome))?;
+        let checksum = Sha256::digest(&bytes);
+        publish(&dir.join("result"), |w| {
+            w.write_all(&checksum)?;
+            Ok(w.write_all(&bytes)?)
+        })
+    }
+
+    // A successful refill needs the measured children again on a restart,
+    // but their witness bytes are superseded by the union's certificate.
+    pub(crate) fn retire_refill_input(&self, indices: &[usize], cap: u64) {
+        if !self.writes_enabled() {
+            return;
+        }
+        let dir = self.recording(indices, cap);
+        let result = (|| {
+            if !cache_directory_exists(&dir)? {
+                return Ok(());
+            }
+            if let Some((Some(key), outcome)) = Self::recording_result::<serde_json::Value>(&dir)? {
+                ensure!(
+                    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "invalid candidate certificate key"
+                );
+                Self::write_recording_result(&dir, None, &outcome)?;
+                for ext in ["bin", "check"] {
+                    remove_file(&dir.join(format!("{key}.{ext}")))?;
+                }
+            }
+            Ok(())
+        })();
+        self.note_failure(result);
+    }
+
+    pub(crate) fn remember_recording<T: Serialize>(
+        &self,
+        indices: &[usize],
+        cap: u64,
+        key: Option<&str>,
+        outcome: &T,
+    ) {
+        if self.writes_enabled() {
+            let dir = self.recording(indices, cap);
+            let result = (|| {
+                if key.is_none() {
+                    Self::discard(&dir)?;
+                }
+                Self::write_recording_result(&dir, key, outcome)
+            })();
+            self.note_failure(result);
+        }
+    }
+
+    pub(crate) fn accept_recording(&self, indices: &[usize], cap: u64, key: &str) -> bool {
+        let dir = self.recording(indices, cap);
+        self.accepted.lock().unwrap().insert(dir.clone());
+        let result = (|| -> Result<bool> {
+            if !cache_directory_exists(&self.dir)? || !cache_directory_exists(&dir)? {
+                return Ok(false);
+            }
+            let mut ready = true;
+            for ext in ["bin", "check"] {
+                let name = format!("{key}.{ext}");
+                let source = dir.join(&name);
+                if !source.try_exists()? {
+                    ready = false;
+                    continue;
+                }
+                let dest = self.dir.join(name);
+                let stage = dest.with_extension(format!("{ext}.recording"));
+                remove_file(&stage)?;
+                if fs::hard_link(&source, &stage).is_ok() {
+                    fs::rename(&stage, &dest)?;
+                } else {
+                    publish(&dest, |w| {
+                        io::copy(&mut wire::open_input(&source)?, w)?;
+                        Ok(())
+                    })?;
+                }
+            }
+            Ok(ready)
+        })();
+        let ready = matches!(result, Ok(true));
+        self.note_failure(result.map(drop));
+        ready
+    }
+
+    pub(crate) fn discard_recording(&self, indices: &[usize], cap: u64) {
+        if self.writes_enabled() {
+            self.note_failure(Self::discard(&self.recording(indices, cap)));
+        }
     }
 
     pub(crate) fn write_at(&self, dir: &Path, key: &str, cert: &Certificate) {
         if self.writes_enabled() {
             let dest = dir.join(format!("{key}.bin"));
             let result = (|| {
+                cache_directory_exists(dir)?;
                 let (writing, digest, bytes) = encode(&dest, cert)?;
-                save_check(&dest, cert, writing, digest, bytes)
+                save_check(&dest, cert, self.binding, writing, digest, bytes)
             })();
             self.note_failure(result.wrap_err_with(|| format!("save {}", dest.display())));
         }
-    }
-
-    pub(crate) fn publish(&self, group: &Path, key: &str) -> Result<()> {
-        let name = format!("{key}.bin");
-        let src = group.join(&name);
-        let dest = self.dir.join(name);
-        let result = (|| {
-            if src.try_exists()? {
-                fs::rename(&src, &dest)?;
-                remove_file(&dest.with_extension("check"))?;
-                let check = src.with_extension("check");
-                if check.try_exists()? {
-                    fs::rename(check, dest.with_extension("check"))?;
-                }
-            }
-            Ok(())
-        })();
-        let cleanup = Self::discard(group);
-        result.and(cleanup)
     }
 
     pub(crate) fn discard(dir: &Path) -> Result<()> {
@@ -172,31 +448,36 @@ impl Candidates {
         }
     }
 
-    pub(crate) fn discard_packing(&self) -> Result<()> {
-        if cache_directory_exists(&self.dir)? {
-            remove_staging(&self.dir.join("packing"))?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn discard_unpublished(&self, run: &Path) -> Result<()> {
+    pub(crate) fn discard_unpublished(
+        &self,
+        run: &Path,
+        writer: Option<&super::BatchWriter>,
+    ) -> Result<()> {
+        let next = writer.map(|w| &w.index);
         // The plan rename can succeed before the manifest publication fails.
-        let keep = match super::load(run) {
-            Ok(plan) => retained_paths(&plan, run)?.0,
+        let mut keep = match super::load(run) {
+            Ok(plan) => {
+                plan.jobs.prune_with(run, next)?;
+                retained_paths(&plan, run)?.0
+            }
             Err(error)
                 if error
                     .downcast_ref::<io::Error>()
                     .is_some_and(|error| error.kind() == io::ErrorKind::NotFound) =>
             {
+                super::jobs::Index::default().prune_with(run, next)?;
                 HashSet::new()
             }
             Err(error) => return Err(error),
         };
+        if let Some(writer) = writer {
+            writer.retain_certificates(run, &mut keep);
+        }
         prune_directory(&self.dir, &keep)
     }
 }
 
-fn remove_file(path: &Path) -> Result<()> {
+pub(super) fn remove_file(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => Ok(result?),
@@ -239,26 +520,23 @@ fn encode(dest: &Path, cert: &Certificate) -> Result<(Duration, [u8; 32], u64)> 
     Ok((start.elapsed(), digest, bytes))
 }
 
-pub(super) fn write(dest: &Path, cert: &Certificate) -> Result<()> {
+pub(super) fn write(dest: &Path, cert: &Certificate, binding: Option<[u8; 32]>) -> Result<()> {
     let (writing, digest, bytes) = encode(dest, cert)?;
-    note_certificate_check(save_check(dest, cert, writing, digest, bytes));
+    note_certificate_check(save_check(dest, cert, binding, writing, digest, bytes));
     Ok(())
-}
-
-pub(super) fn remember(dest: &Path, cert: &Certificate) -> Result<()> {
-    let (digest, bytes) = fingerprint(dest)?;
-    save_check(dest, cert, Duration::ZERO, digest, bytes)
 }
 
 fn save_check(
     dest: &Path,
     cert: &Certificate,
+    binding: Option<[u8; 32]>,
     writing: Duration,
     digest: [u8; 32],
     bytes: u64,
 ) -> Result<()> {
     let check = Check {
         key: dest.file_stem().unwrap().to_string_lossy().into_owned(),
+        binding,
         digest,
         rows: cert.rules.len() as u64,
         bytes,
@@ -278,24 +556,21 @@ pub struct CertificateTimings {
     pub writing: Duration,
 }
 
-fn retained_paths(plan: &Plan, run: &Path) -> Result<(HashSet<PathBuf>, HashSet<PathBuf>)> {
-    let dir = run.join("certificates");
+fn retained_paths(plan: &StoredPlan, run: &Path) -> Result<(HashSet<PathBuf>, HashSet<PathBuf>)> {
     let mut keep = HashSet::new();
     let mut ordinary = HashSet::new();
-    for i in 0..plan.batches.len() {
-        let dest = path(plan, run, "certificate", i)?;
-        if dest.parent() == Some(&dir) {
-            if !plan.pieces.contains_key(&i) {
-                ordinary.insert(dest.clone());
-                keep.insert(dest.with_extension("check"));
-            }
-            keep.insert(dest);
+    for batch in &plan.batches {
+        let dest = certificate_path(run, batch.certificate_key());
+        if batch.piece.is_none() {
+            ordinary.insert(dest.clone());
+            keep.insert(dest.with_extension("check"));
         }
+        keep.insert(dest);
     }
     Ok((keep, ordinary))
 }
 
-pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
+pub(crate) fn prune(plan: &StoredPlan, run: &Path) -> Result<CertificateTimings> {
     let dir = run.join("certificates");
     let (keep, ordinary) = retained_paths(plan, run)?;
     prune_directory(&dir, &keep)?;
@@ -314,7 +589,7 @@ pub(crate) fn prune(plan: &Plan, run: &Path) -> Result<CertificateTimings> {
     Ok(timing)
 }
 
-fn cache_directory_exists(dir: &Path) -> Result<bool> {
+pub(super) fn cache_directory_exists(dir: &Path) -> Result<bool> {
     let metadata = match dir.symlink_metadata() {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -361,7 +636,10 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
             && key
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            && (matches!(suffix, "bin" | "check") || suffix.starts_with("partial-"))
+            && (matches!(
+                suffix,
+                "bin" | "check" | "bin.recording" | "check.recording"
+            ) || suffix.starts_with("partial-"))
             && !keep.contains(&entry.path())
             && !entry.file_type()?.is_dir()
         {
@@ -369,4 +647,29 @@ fn prune_directory(dir: &Path, keep: &HashSet<PathBuf>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_corrupted_certificate_fails_the_check_before_decoding() -> Result<()> {
+        let export =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = crate::select::Source::new(&export)?.emit(&[0], 256)?;
+        let mut bytes = Vec::new();
+        cert.write(&mut bytes, Format::Bincode)?;
+        let digest: [u8; 32] = Sha256::digest(&bytes).into();
+        let size = bytes.len() as u64;
+        let check = |actual, length| (actual, length) == (digest, size);
+        assert_eq!(
+            decode_checked(bytes.as_slice(), check)?.rules.len(),
+            cert.rules.len()
+        );
+        bytes[0] ^= 0xff;
+        let error = decode_checked(bytes.as_slice(), check).err().unwrap();
+        assert!(format!("{error:#}").contains("certificate checksum differs"));
+        Ok(())
+    }
 }

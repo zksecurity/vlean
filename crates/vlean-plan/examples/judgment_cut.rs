@@ -22,7 +22,21 @@ fn main() -> Result<()> {
     let row_arg = args.next().ok_or_else(|| eyre::eyre!(usage))?;
     if row_arg == "piece-costs" {
         ensure!(args.next().is_none(), "unexpected piece-costs argument");
-        let plan: vlean_plan::Plan = serde_json::from_reader(BufReader::new(File::open(&file)?))?;
+        let path = Path::new(&file);
+        let legacy = || -> Result<vlean_plan::Plan> {
+            Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
+        };
+        let plan = if path.file_name().is_some_and(|name| name == "plan.json") {
+            match vlean_plan::pipeline::read_plan(path.parent().unwrap()) {
+                Ok(plan) => plan,
+                Err(stored_error) => legacy().map_err(|legacy_error| {
+                    legacy_error
+                        .wrap_err(format!("could not read saved job files: {stored_error:#}"))
+                })?,
+            }
+        } else {
+            legacy()?
+        };
         let costs = KernelCosts::new();
         let mut result = vec![];
         for (i, piece) in &plan.pieces {

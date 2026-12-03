@@ -2611,6 +2611,7 @@ dependencies = [
 name = "vlean-plan"
 version = "0.0.0"
 dependencies = [
+ "bincode",
  "eyre",
  "libc",
  "libtest-mimic",
@@ -2642,6 +2643,7 @@ version = "0.0.0"
 dependencies = [
  "p3-field",
  "rustc-hash",
+ "serde",
  "vlean-cert",
  "vlean-hash",
  "vlean-import",

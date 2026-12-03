@@ -15,6 +15,7 @@ pub fn run() -> Result<()> {
     let mut report = None;
     let mut base = None;
     let mut mode = Mode::Strict;
+    let mut fork_workers = false;
     let mut budget = Budget {
         rows: 250_000,
         memory_mib: 10_240,
@@ -27,6 +28,7 @@ pub fn run() -> Result<()> {
         match flag {
             "--strict" => mode = Mode::Strict,
             "--assume" => mode = Mode::Assume,
+            "--fork-workers" => fork_workers = true,
             _ => {
                 let value = args
                     .next()
@@ -52,7 +54,6 @@ pub fn run() -> Result<()> {
                     "--first" => selection.first = Some(text()?.parse()?),
                     "--record-rows" => selection.record_rows = Some(text()?.parse()?),
                     "--prune-rows" => selection.prune_rows = Some(text()?.parse()?),
-                    "--chunk-rows" => selection.chunk_rows = Some(text()?.parse()?),
                     _ => eyre::bail!("unknown fixture option {flag}"),
                 }
             }
@@ -63,41 +64,42 @@ pub fn run() -> Result<()> {
         coverage.fail(&name)?;
     }
     let limit = WorkerLimit::from_env()?;
-    let (plan, timings) = if limit.requested > 1 && limit.supervisor_stack_is_usable() {
-        // This fixture process has started no background threads.
-        unsafe {
-            vlean_plan::plan_selected_in(
-                &input,
-                &run,
-                &coverage,
-                budget,
-                mode,
-                base.as_ref(),
-                &selection,
-                Some(limit),
-            )
-        }?
-    } else {
-        std::thread::Builder::new()
-            .stack_size(128 << 20)
-            .spawn(move || {
-                // With no worker limit this path does not fork.
-                unsafe {
-                    vlean_plan::plan_selected_in(
-                        &input,
-                        &run,
-                        &coverage,
-                        budget,
-                        mode,
-                        base.as_ref(),
-                        &selection,
-                        None,
-                    )
-                }
-            })?
-            .join()
-            .map_err(|_| eyre!("planner thread failed"))??
-    };
+    let (plan, timings) =
+        if (limit.requested > 1 || fork_workers) && limit.supervisor_stack_is_usable() {
+            // This fixture process has started no background threads.
+            unsafe {
+                vlean_plan::plan_selected_in(
+                    &input,
+                    &run,
+                    &coverage,
+                    budget,
+                    mode,
+                    base.as_ref(),
+                    &selection,
+                    Some(limit),
+                )
+            }?
+        } else {
+            std::thread::Builder::new()
+                .stack_size(128 << 20)
+                .spawn(move || {
+                    // With no worker limit this path does not fork.
+                    unsafe {
+                        vlean_plan::plan_selected_in(
+                            &input,
+                            &run,
+                            &coverage,
+                            budget,
+                            mode,
+                            base.as_ref(),
+                            &selection,
+                            None,
+                        )
+                    }
+                })?
+                .join()
+                .map_err(|_| eyre!("planner thread failed"))??
+        };
     timings.report_to_stderr();
     let json = serde_json::to_string(&vlean_plan::workflow::report(&plan))?;
     if let Some(path) = report {
