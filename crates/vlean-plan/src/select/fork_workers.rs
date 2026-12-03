@@ -1,4 +1,4 @@
-use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     fs,
@@ -56,6 +56,49 @@ pub(super) fn peak_rss_mib() -> u64 {
         (usage.ru_maxrss as u64).div_ceil(1024)
     } else {
         0
+    }
+}
+
+/// A diagnostic-only page shared with one exclusive recorder.
+pub(super) struct SharedProgress(std::ptr::NonNull<Progress>);
+
+#[derive(Default)]
+pub(super) struct Progress {
+    pub(super) rows: std::sync::atomic::AtomicUsize,
+    pub(super) phase: std::sync::atomic::AtomicUsize,
+}
+
+// The mapping stays live through the worker's exit and contains only atomics.
+unsafe impl Sync for SharedProgress {}
+
+impl SharedProgress {
+    pub(super) fn new() -> Result<Self> {
+        let map = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                std::mem::size_of::<Progress>(),
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        if map == libc::MAP_FAILED {
+            return Err(io::Error::last_os_error()).wrap_err("map recorder progress");
+        }
+        let ptr = std::ptr::NonNull::new(map.cast::<Progress>()).expect("non-null mapping");
+        unsafe { ptr.as_ptr().write(Progress::default()) };
+        Ok(Self(ptr))
+    }
+
+    pub(super) fn get(&self) -> &Progress {
+        unsafe { self.0.as_ref() }
+    }
+}
+
+impl Drop for SharedProgress {
+    fn drop(&mut self) {
+        unsafe { libc::munmap(self.0.as_ptr().cast(), std::mem::size_of::<Progress>()) };
     }
 }
 
@@ -197,6 +240,15 @@ pub(super) struct Job {
     pub(super) reserved_mib: u64,
 }
 
+#[derive(Debug)]
+pub(super) struct WorkerEof;
+impl std::fmt::Display for WorkerEof {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("worker exited without a reply")
+    }
+}
+impl std::error::Error for WorkerEof {}
+
 pub(super) struct Completion<R> {
     pub(super) slot: usize,
     pub(super) index: usize,
@@ -238,8 +290,7 @@ impl Worker {
                 let index = request.index;
                 let mut exchange = || -> Result<()> {
                     send(socket.get_ref(), &request).wrap_err("sending request")?;
-                    let reply: R =
-                        receive(&mut socket)?.ok_or_eyre("worker exited without a reply")?;
+                    let reply: R = receive(&mut socket)?.ok_or(WorkerEof)?;
                     ensure!(
                         reply.index() == index,
                         "returned batch {} instead of {index}",
@@ -301,17 +352,18 @@ impl Worker {
         self.dispatch.take();
     }
 
-    pub(super) fn reap(&mut self) {
+    pub(super) fn reap(&mut self) -> Option<i32> {
         if let Some(bridge) = self.bridge.take() {
             let _ = bridge.join();
         }
-        if let Some(pid) = self.pid.take() {
-            loop {
-                if unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } >= 0
-                    || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted
-                {
-                    break;
-                }
+        let pid = self.pid.take()?;
+        let mut status = 0;
+        loop {
+            if unsafe { libc::waitpid(pid, &mut status, 0) } >= 0 {
+                return Some(status);
+            }
+            if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return None;
             }
         }
     }

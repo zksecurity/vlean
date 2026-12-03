@@ -288,6 +288,8 @@ impl Work {
     }
 }
 
+type JobReader = JoinHandle<Result<(String, Option<JobReport>)>>;
+
 struct Running {
     spec: Work,
     child: ScopedChild,
@@ -298,8 +300,8 @@ struct Running {
     kernel_promotion: Option<u64>,
     cancel_promotion: bool,
     started: Instant,
-    stdout: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
-    stderr: Option<JoinHandle<Result<(String, Option<JobReport>)>>>,
+    stdout: Option<JobReader>,
+    stderr: Option<JobReader>,
 }
 
 struct PlannerScope {
@@ -504,6 +506,7 @@ fn override_value<T: std::str::FromStr + Default + PartialEq>(name: &str) -> Res
 
 struct Machine {
     mib: u64,
+    recording_mib: u64,
     threads: usize,
     cores: usize,
     jobs: usize,
@@ -548,6 +551,8 @@ impl Machine {
             .min((cores * 3 / 8).max(1));
         Ok(Self {
             mib,
+            recording_mib: mib
+                .min(override_value::<u64>("VLEAN_RECORD_MEMORY_MIB")?.unwrap_or(u64::MAX)),
             threads,
             cores,
             jobs,
@@ -559,9 +564,9 @@ impl Machine {
         })
     }
 
-    fn planning_mib(&self, budget: Budget) -> u64 {
+    fn planning_mib(&self) -> u64 {
         // Six full-library recorders peak at about 24 GiB, including cache.
-        25_600.min(budget.memory_mib).min(self.mib)
+        25_600.min(self.recording_mib)
     }
 
     fn want(&self, kind: &str) -> usize {
@@ -761,210 +766,6 @@ fn join_mib(join: &super::JoinJob) -> u64 {
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{check_interrupted, default_threads, kernel_mib, Resources, Signals, INTERRUPTED};
-    use std::sync::atomic::Ordering;
-
-    #[test]
-    fn default_slots_and_width_follow_the_machine() {
-        assert_eq!(default_threads(16, 27_312), (26, 5));
-        assert_eq!(default_threads(8, 16_384), (13, 4));
-        assert_eq!(default_threads(8, 8192), (8, 8));
-        assert_eq!(default_threads(1, 24_576), (1, 1));
-    }
-
-    #[test]
-    fn an_interrupt_between_stages_is_sticky() {
-        let _signals = Signals::install().unwrap();
-        assert!(check_interrupted().is_ok());
-        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
-        assert!(check_interrupted().is_err());
-        assert!(check_interrupted().is_err());
-        INTERRUPTED.store(false, Ordering::Relaxed);
-    }
-
-    #[test]
-    fn kernel_reservations_cover_measured_working_sets() {
-        // Packed rows, deterministic fit, observed scope peak in MiB. The
-        // archived model inputs record cells rounded up to MiB at 112 B/cell.
-        for (rows, fit, peak) in [
-            (103_215, 4385, 2347),
-            (278_479, 8993, 4697),
-            (290_662, 11630, 7643),
-            (544_527, 13789, 8573),
-            (499_510, 15543, 8694),
-            (511_747, 15866, 8849),
-            (560_637, 20955, 14995),
-            (591_694, 19692, 14639),
-            (676_628, 18740, 14786),
-            (724_251, 23818, 15610),
-        ] {
-            let cells = (fit - 1700) * (1 << 20) / 112;
-            assert_eq!(crate::Budget::padded_mib(cells), fit);
-            assert!(
-                kernel_mib(rows, crate::Budget::padded_mib(cells), 0) >= peak,
-                "{rows} rows"
-            );
-        }
-    }
-
-    #[test]
-    fn full_library_kernel_peaks_fit_with_margin_with_or_without_shape() {
-        let rows = include_str!("../../tests/data/kernel-scope-peaks.tsv");
-        let mut kills = 0;
-        let mut measured = 0;
-        for line in rows.lines().filter(|line| !line.starts_with('#')) {
-            let fields: Vec<u64> = line.split('\t').map(|cell| cell.parse().unwrap()).collect();
-            let [index, packed, fit, peak, cap, oom, leaves] = fields.as_slice() else {
-                panic!("malformed sample");
-            };
-            let reservation = kernel_mib(*packed, *fit, 0);
-            assert!(
-                reservation * 100 >= peak * 108,
-                "K {index}: {reservation} < 1.08 × {peak} MiB"
-            );
-            let shaped = kernel_mib(*packed, *fit, *leaves);
-            let margin =
-                if *leaves == 1 << 25 && (9501..=16_500).contains(fit) && *packed <= 600_000 {
-                    105
-                } else {
-                    108
-                };
-            assert!(
-                shaped * 100 >= peak * margin,
-                "K {index} with {leaves} GKR leaves"
-            );
-            if *oom != 0 {
-                assert!(
-                    peak > cap,
-                    "K {index}: expected the successful retry to exceed its first cap"
-                );
-                kills += 1;
-            }
-            measured += 1;
-        }
-        assert!(measured >= 80 && kills >= 17);
-    }
-
-    #[test]
-    fn gkr_leaves_raise_the_reservation_for_the_same_rows_and_cells() {
-        let (rows, fit) = (400_000, 12_000);
-        assert!(kernel_mib(rows, fit, 1 << 27) > kernel_mib(rows, fit, 1 << 26));
-        assert!(kernel_mib(rows, fit, 1 << 28) > kernel_mib(rows, fit, 1 << 27));
-        for (rows, fit, peak) in [(737_285, 19_736, 15_074), (725_804, 19_699, 14_988)] {
-            let measured = kernel_mib(rows, fit, 1 << 26);
-            assert_eq!(measured, 16_384);
-            assert!(measured * 100 >= peak * 108);
-        }
-        for (rows, fit, peak, cap, leaves) in [
-            (296_907, 9106, 4780, 5376, 24),
-            (997_708, 20_127, 15_562, 16_896, 26),
-            (976_448, 22_616, 15_901, 17_408, 26),
-        ] {
-            assert_eq!(kernel_mib(rows, fit, 1 << leaves), cap);
-            assert!(cap * 100 >= peak * 108);
-        }
-    }
-
-    #[test]
-    fn recursive_reservations_leave_headroom_over_scope_peaks() {
-        assert!(super::link_mib(24_000) * 100 >= 4195 * 103);
-        assert!(super::link_mib(24_001) > super::link_mib(24_000));
-        assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
-        assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
-    }
-
-    #[test]
-    fn certificate_repair_does_not_reserve_the_whole_machine() {
-        let repair = super::certificate_mib(750_000);
-        assert!(repair > super::certificate_mib(100_000));
-        assert!(repair + super::kernel_mib(544_527, 13789, 0) < 24_576);
-    }
-
-    #[test]
-    fn a_retry_needs_capacity_not_an_empty_queue() {
-        let capacity = Resources {
-            mib: 28_000,
-            threads: 26,
-            cpu: 16_800,
-            jobs: 5,
-        };
-        let plan = Resources {
-            mib: 6000,
-            threads: 6,
-            cpu: 2000,
-            jobs: 0,
-        };
-        let retry = Resources {
-            mib: 28_000,
-            threads: 5,
-            cpu: 3250,
-            jobs: 1,
-        };
-        let smaller = Resources {
-            mib: 10_240,
-            ..retry
-        };
-        assert_eq!(capacity.blocked_by(retry), None);
-        assert_eq!(capacity.remaining(plan).blocked_by(retry), Some("memory"));
-        assert_eq!(capacity.remaining(plan).blocked_by(smaller), None);
-        assert_eq!(
-            Resources {
-                jobs: 0,
-                ..capacity
-            }
-            .blocked_by(smaller),
-            Some("job_limit")
-        );
-        assert_eq!(
-            Resources {
-                threads: 4,
-                ..capacity
-            }
-            .blocked_by(smaller),
-            Some("threads")
-        );
-        assert_eq!(
-            Resources {
-                cpu: 3000,
-                ..capacity
-            }
-            .blocked_by(smaller),
-            Some("cpu")
-        );
-    }
-
-    #[test]
-    fn planner_lends_only_enough_memory_to_feed_a_ready_proof() {
-        assert_eq!(
-            super::planner_target(25_600, 2400, 6000, [1800, 9600, 24_000].into_iter()),
-            Some(18_400)
-        );
-        assert_eq!(
-            super::planner_target(6000, 3000, 6000, [4096].into_iter()),
-            None
-        );
-        assert_eq!(
-            super::planner_target(12_000, 3000, 6000, [2048].into_iter()),
-            None
-        );
-    }
-
-    #[test]
-    fn a_grant_is_held_even_if_a_ready_proof_could_trigger_a_shrink() {
-        use super::{planner_demand, planner_target, Demand};
-        let need = 12_288;
-        assert_eq!(planner_demand(need, 8192, 2048), Demand::Drain);
-        assert_eq!(planner_demand(need, 8192, 6144), Demand::Grow(need));
-        // A ready proof would shrink the grant immediately without a
-        // persistent demand. Only the recorder's release makes it idle.
-        assert!(planner_target(need, 2048, 4096, [4096].into_iter()).is_some());
-        assert_eq!(planner_demand(need, need, 2048), Demand::Hold);
-        assert_eq!(planner_demand(0, need, 2048), Demand::Idle);
-    }
-}
-
 struct Queue<'a> {
     scopes: &'a Scopes<'a>,
     budget: Budget,
@@ -1039,8 +840,8 @@ impl Queue<'_> {
             let repair = ("certificate", b.index);
             self.pending.push(Work::new(
                 repair,
-                certificate_mib(b.rows),
-                self.budget.memory_mib.min(self.machine.mib),
+                certificate_mib(b.rows).min(self.machine.recording_mib),
+                self.machine.recording_mib,
                 vec![id.clone()],
                 vec![],
             ));
@@ -1114,7 +915,7 @@ impl Queue<'_> {
                 && missing.iter().all(|&i| plan.batches[i].piece.is_none()))
             .then_some(("certificates", 0));
             if let Some(key) = bulk {
-                let limit = self.budget.memory_mib.min(self.machine.mib);
+                let limit = self.machine.recording_mib;
                 self.pending.push(Work::new(
                     key,
                     limit,
@@ -1483,7 +1284,7 @@ impl Queue<'_> {
                     let key = ("certificate", batch.index);
                     self.pending.push(Work::new(
                         key,
-                        certificate_mib(batch.rows),
+                        certificate_mib(batch.rows).min(job.spec.full_mib),
                         job.spec.full_mib,
                         vec![id.clone()],
                         vec![],
@@ -1506,8 +1307,8 @@ impl Queue<'_> {
                     self.done.remove(&repair);
                     self.pending.push(Work::new(
                         repair,
-                        certificate_mib(rows),
-                        job.spec.full_mib,
+                        certificate_mib(rows).min(self.machine.recording_mib),
+                        self.machine.recording_mib,
                         vec![id],
                         vec![],
                     ));
@@ -1699,7 +1500,7 @@ impl Queue<'_> {
         }
         // No available work to feed. Lend another recorder's worth of
         // memory to planning without immediately reversing a recent shrink.
-        let target = (current + free.mib.min(3072)).min(self.machine.planning_mib(self.budget));
+        let target = (current + free.mib.min(3072)).min(self.machine.planning_mib());
         if waiting.peek().is_none()
             && target >= current + 2048
             && control.changed.elapsed() >= Duration::from_secs(15)
@@ -2058,6 +1859,10 @@ impl Work {
 }
 
 impl Scopes<'_> {
+    pub(crate) fn recording_mib(&self) -> Result<u64> {
+        Ok(Machine::new(self)?.recording_mib)
+    }
+
     pub(crate) fn schedule(
         &self,
         cached: Option<&StoredPlan>,
@@ -2099,10 +1904,10 @@ impl Scopes<'_> {
         let mut planned = None;
         let mut commit_plan = Some(commit_plan);
         if let Some(key) = q.planner {
-            let full = budget.memory_mib.min(q.machine.mib);
+            let full = q.machine.recording_mib;
             q.pending.push(Work::new(
                 key,
-                q.machine.planning_mib(budget),
+                q.machine.planning_mib(),
                 full,
                 vec![],
                 vec![],
@@ -2203,5 +2008,209 @@ impl Scopes<'_> {
         }
         check_interrupted()?;
         Ok((planned, outcome))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{check_interrupted, default_threads, kernel_mib, Resources, Signals, INTERRUPTED};
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn default_slots_and_width_follow_the_machine() {
+        assert_eq!(default_threads(16, 27_312), (26, 5));
+        assert_eq!(default_threads(8, 16_384), (13, 4));
+        assert_eq!(default_threads(8, 8192), (8, 8));
+        assert_eq!(default_threads(1, 24_576), (1, 1));
+    }
+
+    #[test]
+    fn an_interrupt_between_stages_is_sticky() {
+        let _signals = Signals::install().unwrap();
+        assert!(check_interrupted().is_ok());
+        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
+        assert!(check_interrupted().is_err());
+        assert!(check_interrupted().is_err());
+        INTERRUPTED.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn kernel_reservations_cover_measured_working_sets() {
+        // Packed rows, deterministic fit, observed scope peak in MiB. The
+        // archived model inputs record cells rounded up to MiB at 112 B/cell.
+        for (rows, fit, peak) in [
+            (103_215, 4385, 2347),
+            (278_479, 8993, 4697),
+            (290_662, 11630, 7643),
+            (544_527, 13789, 8573),
+            (499_510, 15543, 8694),
+            (511_747, 15866, 8849),
+            (560_637, 20955, 14995),
+            (591_694, 19692, 14639),
+            (676_628, 18740, 14786),
+            (724_251, 23818, 15610),
+        ] {
+            let cells = (fit - 1700) * (1 << 20) / 112;
+            assert_eq!(crate::Budget::padded_mib(cells), fit);
+            assert!(
+                kernel_mib(rows, crate::Budget::padded_mib(cells), 0) >= peak,
+                "{rows} rows"
+            );
+        }
+    }
+
+    #[test]
+    fn full_library_kernel_peaks_fit_with_margin_with_or_without_shape() {
+        let rows = include_str!("../../tests/data/kernel-scope-peaks.tsv");
+        let mut kills = 0;
+        let mut measured = 0;
+        for line in rows.lines().filter(|line| !line.starts_with('#')) {
+            let fields: Vec<u64> = line.split('\t').map(|cell| cell.parse().unwrap()).collect();
+            let [index, packed, fit, peak, cap, oom, leaves] = fields.as_slice() else {
+                panic!("malformed sample");
+            };
+            let reservation = kernel_mib(*packed, *fit, 0);
+            assert!(
+                reservation * 100 >= peak * 108,
+                "K {index}: {reservation} < 1.08 × {peak} MiB"
+            );
+            let shaped = kernel_mib(*packed, *fit, *leaves);
+            let margin =
+                if *leaves == 1 << 25 && (9501..=16_500).contains(fit) && *packed <= 600_000 {
+                    105
+                } else {
+                    108
+                };
+            assert!(
+                shaped * 100 >= peak * margin,
+                "K {index} with {leaves} GKR leaves"
+            );
+            if *oom != 0 {
+                assert!(
+                    peak > cap,
+                    "K {index}: expected the successful retry to exceed its first cap"
+                );
+                kills += 1;
+            }
+            measured += 1;
+        }
+        assert!(measured >= 80 && kills >= 17);
+    }
+
+    #[test]
+    fn gkr_leaves_raise_the_reservation_for_the_same_rows_and_cells() {
+        let (rows, fit) = (400_000, 12_000);
+        assert!(kernel_mib(rows, fit, 1 << 27) > kernel_mib(rows, fit, 1 << 26));
+        assert!(kernel_mib(rows, fit, 1 << 28) > kernel_mib(rows, fit, 1 << 27));
+        for (rows, fit, peak) in [(737_285, 19_736, 15_074), (725_804, 19_699, 14_988)] {
+            let measured = kernel_mib(rows, fit, 1 << 26);
+            assert_eq!(measured, 16_384);
+            assert!(measured * 100 >= peak * 108);
+        }
+        for (rows, fit, peak, cap, leaves) in [
+            (296_907, 9106, 4780, 5376, 24),
+            (997_708, 20_127, 15_562, 16_896, 26),
+            (976_448, 22_616, 15_901, 17_408, 26),
+        ] {
+            assert_eq!(kernel_mib(rows, fit, 1 << leaves), cap);
+            assert!(cap * 100 >= peak * 108);
+        }
+    }
+
+    #[test]
+    fn recursive_reservations_leave_headroom_over_scope_peaks() {
+        assert!(super::link_mib(24_000) * 100 >= 4195 * 103);
+        assert!(super::link_mib(24_001) > super::link_mib(24_000));
+        assert!(super::with_scope_margin(4000) >= 3863 * 11 / 10);
+        assert!(super::with_scope_margin(2304) >= 2196 * 11 / 10);
+    }
+
+    #[test]
+    fn certificate_repair_does_not_reserve_the_whole_machine() {
+        let repair = super::certificate_mib(750_000);
+        assert!(repair > super::certificate_mib(100_000));
+        assert!(repair + super::kernel_mib(544_527, 13789, 0) < 24_576);
+    }
+
+    #[test]
+    fn a_retry_needs_capacity_not_an_empty_queue() {
+        let capacity = Resources {
+            mib: 28_000,
+            threads: 26,
+            cpu: 16_800,
+            jobs: 5,
+        };
+        let plan = Resources {
+            mib: 6000,
+            threads: 6,
+            cpu: 2000,
+            jobs: 0,
+        };
+        let retry = Resources {
+            mib: 28_000,
+            threads: 5,
+            cpu: 3250,
+            jobs: 1,
+        };
+        let smaller = Resources {
+            mib: 10_240,
+            ..retry
+        };
+        assert_eq!(capacity.blocked_by(retry), None);
+        assert_eq!(capacity.remaining(plan).blocked_by(retry), Some("memory"));
+        assert_eq!(capacity.remaining(plan).blocked_by(smaller), None);
+        assert_eq!(
+            Resources {
+                jobs: 0,
+                ..capacity
+            }
+            .blocked_by(smaller),
+            Some("job_limit")
+        );
+        assert_eq!(
+            Resources {
+                threads: 4,
+                ..capacity
+            }
+            .blocked_by(smaller),
+            Some("threads")
+        );
+        assert_eq!(
+            Resources {
+                cpu: 3000,
+                ..capacity
+            }
+            .blocked_by(smaller),
+            Some("cpu")
+        );
+    }
+
+    #[test]
+    fn planner_lends_only_enough_memory_to_feed_a_ready_proof() {
+        assert_eq!(
+            super::planner_target(25_600, 2400, 6000, [1800, 9600, 24_000].into_iter()),
+            Some(18_400)
+        );
+        assert_eq!(
+            super::planner_target(6000, 3000, 6000, [4096].into_iter()),
+            None
+        );
+        assert_eq!(
+            super::planner_target(12_000, 3000, 6000, [2048].into_iter()),
+            None
+        );
+    }
+
+    #[test]
+    fn a_grant_is_held_even_if_a_ready_proof_could_trigger_a_shrink() {
+        use super::{planner_demand, planner_target, Demand};
+        let need = 12_288;
+        assert_eq!(planner_demand(need, 8192, 2048), Demand::Drain);
+        assert_eq!(planner_demand(need, 8192, 6144), Demand::Grow(need));
+        // A ready proof would shrink the grant immediately without a
+        // persistent demand. Only the recorder's release makes it idle.
+        assert!(planner_target(need, 2048, 4096, [4096].into_iter()).is_some());
+        assert_eq!(planner_demand(need, need, 2048), Demand::Hold);
+        assert_eq!(planner_demand(0, need, 2048), Demand::Idle);
     }
 }

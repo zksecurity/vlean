@@ -1,4 +1,4 @@
-use super::{core, Budget, BudgetLimit, MeasuredBoundary, Selection, Source, Unit, Work};
+use super::{core, Budget, MeasuredBoundary, Source, Unit, Work};
 use crate::cut::{self, Piece};
 use eyre::{ensure, Result, WrapErr};
 use vlean_cert::Certificate;
@@ -8,14 +8,10 @@ pub(super) fn may_split(unit: &Unit, source: &Source) -> bool {
     matches!(source.decls[unit.index], super::Declaration::Simple(_))
 }
 
-pub(super) fn can_retry(reason: &str, selection: &Selection) -> bool {
+pub(super) fn can_retry(reason: &str) -> bool {
     reason.starts_with("row budget exceeded")
         || reason.starts_with("memory budget exceeded")
-        || (selection.record_rows.is_some() && reason == "resource-limit")
-}
-
-pub(super) fn row_limit(selection: &Selection) -> u64 {
-    selection.record_rows.unwrap_or(1_048_576).min(1 << 24)
+        || reason == "resource-limit"
 }
 
 pub(super) struct PreparedCut {
@@ -25,19 +21,8 @@ pub(super) struct PreparedCut {
 }
 
 impl PreparedCut {
-    pub(super) fn record(source: &mut Source, unit: &Unit, limit: u64) -> Result<Self> {
-        let cert = source.emit(&[unit.index], limit).map_err(|err| {
-            if err.is::<BudgetLimit>() {
-                BudgetLimit(format!(
-                    "whole derivation of {} exceeded the recording limit of \
-                     {limit} rule rows before cutting",
-                    unit.entries[0].name
-                ))
-                .into()
-            } else {
-                err
-            }
-        })?;
+    pub(super) fn record(source: &mut Source, unit: &Unit, limit: Option<u64>) -> Result<Self> {
+        let cert = source.emit_recording(&[unit.index], limit, None)?;
         Self::from_certificate(source, unit, cert)
     }
 
@@ -63,12 +48,17 @@ impl PreparedCut {
     }
 
     pub(super) fn split(
-        &self,
+        self,
         source: &mut Source,
         unit: &Unit,
         budget: Budget,
     ) -> Result<Vec<Piece>> {
+        // Release recorder scratch before cutting, and the original witness
+        // before reconstructing another whole certificate.
+        trim_recording_heap();
         let pieces = cut::split(&self.cert, budget, source.costs())?;
+        drop(self.cert);
+        trim_recording_heap();
         let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
         let glued = cut::glue(&inputs).wrap_err("reassembling cut declaration")?;
         let replay = vlean_refcheck::check(&glued).wrap_err("replaying reassembled declaration")?;
@@ -79,4 +69,11 @@ impl PreparedCut {
         source.check_exports(&[unit.index], replay.exports.iter().map(core))?;
         Ok(pieces)
     }
+}
+
+fn trim_recording_heap() {
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        libc::malloc_trim(0)
+    };
 }

@@ -394,9 +394,11 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         timings.measure("input_read", || piece.source.certificate(run))?
     } else {
         timings.measure("native_check", || {
-            src.emit(
+            src.emit_recording(
                 &job.indices,
-                job.budget.batch_recording_limit(job.indices.len()),
+                (job.indices.len() != 1)
+                    .then(|| job.budget.batch_recording_limit(job.indices.len())),
+                None,
             )
         })?
     };
@@ -938,13 +940,22 @@ fn die_with_parent(parent: libc::pid_t) -> std::io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn scope_oom_kills(cgroup: &Path) -> Result<u64> {
+fn scope_memory_event(cgroup: &Path, event: &str) -> Result<u64> {
     fs::read_to_string(cgroup.join("memory.events.local"))?
         .lines()
-        .find_map(|line| line.strip_prefix("oom_kill "))
-        .ok_or_eyre("missing scope OOM counter")?
+        .filter_map(|line| line.split_once(' '))
+        .find_map(|(name, count)| (name == event).then_some(count))
+        .ok_or_else(|| eyre!("missing scope {event} counter"))?
         .parse()
-        .wrap_err("parse scope OOM counter")
+        .wrap_err_with(|| format!("parse scope {event} counter"))
+}
+
+pub(crate) fn scope_oom_kills(cgroup: &Path) -> Result<u64> {
+    scope_memory_event(cgroup, "oom_kill")
+}
+
+pub(crate) fn scope_oom_events(cgroup: &Path) -> Result<u64> {
+    scope_memory_event(cgroup, "oom")
 }
 
 fn process_oom(status: ExitStatus, before: u64, after: u64) -> bool {
@@ -1299,7 +1310,7 @@ impl<'a> Scopes<'a> {
             self.launch_jobs(
                 "certificate",
                 i,
-                plan.budget.memory_mib,
+                self.recording_mib()?,
                 None,
                 None,
                 plan.batch_job(i),

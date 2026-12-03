@@ -241,6 +241,10 @@ impl Candidates {
 
     pub(crate) fn recording(&self, indices: &[usize], cap: u64) -> PathBuf {
         let mut hash = Sha256::new();
+        if indices.len() == 1 {
+            // Singleton attempts (bounded probe, then extended) share a key.
+            hash.update(b"singleton-recording-v2");
+        }
         hash.update(cap.to_le_bytes());
         for &index in indices {
             hash.update((index as u64).to_le_bytes());

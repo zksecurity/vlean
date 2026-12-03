@@ -167,6 +167,10 @@ fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
                 }
                 Some("plan_lease_need") => {
                     let mib = event["mib"].as_u64().unwrap();
+                    if mib == 128 {
+                        ensure!(granted && !grown, "pin outside the initial retry");
+                        continue;
+                    }
                     ensure!(
                         granted && !grown && mib == 4224,
                         "unexpected retry growth: {event}"
@@ -197,6 +201,54 @@ fn shrinking_and_growing_a_recording_lease_keeps_the_plan() -> Result<()> {
             "{file}"
         );
     }
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn exhausted_exclusive_recording_is_not_a_completed_plan() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let run = tmp.0.join("exhausted");
+    let mut fixture = planner(&run, 4);
+    fixture.args(["--strict", "--rows", "250000", "--fork-workers"]);
+    let mut command = Command::new("systemd-run");
+    command
+        .args([
+            "--scope",
+            "--collect",
+            "-q",
+            "-p",
+            "MemoryMax=128M",
+            "-p",
+            "MemorySwapMax=0",
+            "-p",
+            "OOMPolicy=continue",
+        ])
+        .arg(fixture.get_program())
+        .args(fixture.get_args())
+        .envs(
+            fixture
+                .get_envs()
+                .filter_map(|(k, v)| v.map(|value| (k, value))),
+        )
+        .env(
+            "VLEAN_PLAN_TEST_WORKER_FAULT",
+            "batch:0:kill,batch-retry:0:oom",
+        );
+    let output = planner_output(&mut command)?;
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "unexpected completed plan");
+    for expected in [
+        "recording-memory:",
+        "emit phase",
+        "0 live rule rows",
+        "128 MiB",
+        "--record-rows",
+    ] {
+        assert!(error.contains(expected), "missing {expected} in {error}");
+    }
+    assert!(!run.join("plan.json").exists());
+    assert!(!run.join("plan.sha256").exists());
     Ok(())
 }
 
@@ -287,7 +339,7 @@ fn batch_plans_match_the_serial_planner() -> Result<()> {
             let plan = fs::read(run.join("plan.json"))?;
             if name == "record-limit" {
                 assert!(std::str::from_utf8(&plan)?.contains(
-                    "whole derivation of idProof exceeded the recording limit of 5 rule rows"
+                    "whole derivation of idProof exceeded the --record-rows limit of 5 live rule rows"
                 ));
             }
             let decoded = vlean_plan::pipeline::read_plan(&run)?;
