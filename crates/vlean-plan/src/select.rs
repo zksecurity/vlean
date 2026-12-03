@@ -250,7 +250,7 @@ impl Source {
         self.decls.len()
     }
     pub fn new(path: &Path) -> Result<Self> {
-        let (env, mut decls, mut s) =
+        let (mut env, mut decls, mut s) =
             env::load_with_import(BufReader::new(File::open(path)?)).map_err(eyre::Report::msg)?;
         let cores = (0..s.decls.len())
             .map(|i| h::to_u32s(&s.core(i as u32)))
@@ -269,6 +269,7 @@ impl Source {
                 .all(|c| meta.by_name.contains_key(&c.name))
         });
         let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
+        env.store.separate_input_index();
         ensure!(
             env.consts.is_empty(),
             "expected export with empty initial environment"

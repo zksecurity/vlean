@@ -551,6 +551,7 @@ fn record_with_replay(
         };
         timings.recorded_rows += cert.rules.len() as u64;
         if attempt.extended && attempt.progress.is_some() {
+            src.env.store.release_empty_scratch_indices();
             cut::trim_heap();
         }
         attempt.phase(1);

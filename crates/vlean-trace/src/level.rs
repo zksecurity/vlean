@@ -83,6 +83,10 @@ impl Levels {
     pub(crate) fn freeze_index(&mut self) {
         self.map.freeze();
     }
+    pub(crate) fn release_empty_scratch_index(&mut self) {
+        self.map.release_empty_scratch();
+    }
+
     pub fn new() -> Self {
         let mut s = Self::default();
         let z = s.mk(LevelNode::Zero);

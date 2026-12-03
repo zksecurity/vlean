@@ -31,6 +31,12 @@ impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
             self.input = std::mem::take(&mut self.scratch);
         }
     }
+    pub(crate) fn release_empty_scratch(&mut self) {
+        if self.scratch.is_empty() {
+            self.scratch = FxHashMap::default();
+        }
+    }
+
     pub(crate) fn get<Q: Eq + std::hash::Hash + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: std::borrow::Borrow<Q>,
@@ -254,6 +260,16 @@ impl Store {
         self.nat_map.freeze();
         self.str_map.freeze();
         self.levels.freeze_index();
+    }
+
+    /// Reclaim empty hash tables after a one-shot recorder has rolled back.
+    /// The frozen input index and all live identifiers are unchanged.
+    pub fn release_empty_scratch_indices(&mut self) {
+        self.map.release_empty_scratch();
+        self.llist_map.release_empty_scratch();
+        self.nat_map.release_empty_scratch();
+        self.str_map.release_empty_scratch();
+        self.levels.release_empty_scratch_index();
     }
 
     pub fn mk(&mut self, n: ExprNode) -> E {
