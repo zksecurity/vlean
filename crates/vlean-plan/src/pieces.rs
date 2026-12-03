@@ -281,7 +281,7 @@ impl Refinement {
         let before = if declared.is_empty() {
             initial
         } else {
-            let lib = prefix.canonical(&declared);
+            let lib = prefix.canonical(declared);
             if prefix.nodes[initial].digest == h::empty() {
                 lib
             } else {
@@ -353,7 +353,7 @@ impl Refinement {
             let mut a = Arena::default();
             let mixed = a.read(&segment.manifest)?;
             let has_base = batch.before != h::to_u32s(&h::empty());
-            let left = retained(&prefix, before, &batch.anchor_path, batch.append)?;
+            let left = retained(prefix, before, &batch.anchor_path, batch.append)?;
             let mut items = vec![];
             for id in left {
                 let mut path = prefix.path(id, before)?;

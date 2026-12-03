@@ -467,11 +467,13 @@ impl BatchWriter {
     }
 }
 
+type BatchKeys = Vec<(String, Option<Id>)>;
+
 pub(super) fn save_all(
     run: &Path,
     plan: &Plan,
     batches: Option<BatchWriter>,
-) -> Result<(Index, Vec<(String, Option<Id>)>)> {
+) -> Result<(Index, BatchKeys)> {
     let mut arena = Arena::default();
     let base = arena.before(&plan.manifest)?;
     ensure!(
