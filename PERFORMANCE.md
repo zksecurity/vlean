@@ -6,7 +6,7 @@ timer. The independent census gives 390,018,677
 singleton rows for supported Init. Packed rows depend on the layout.
 Timings below use 16 Zen 2 cores and 30 GiB of RAM.
 
-## Full Init
+## Full Init (historical run)
 
 `c2f1d497`, `--partial --rows 1000000 --memory-mib 28000`, default
 threads. Publication takes **3 h 23 min 26 s**, or **31,953 singleton
@@ -134,5 +134,9 @@ statements, with identical plan and manifest bytes.
 ## Scope
 
 The prover stack, circuit constraints, keys and proof parameters are unchanged.
-The current execution caps and thread grants never determine the plan or
-publication statement. Further prover-internal work is outside this scope.
+Execution caps and thread grants never determine a successful plan or its
+publication statement. `VLEAN_RECORD_MEMORY_MIB` lowers the planning scope
+allowance independently of K memory. This replaces the historical terminal
+singleton row cap with a memory-bounded retry. Only the explicit, plan-bound
+`--record-rows` option can exclude a unit for exceeding a live recording row
+limit. Further prover-internal work is outside this scope.
