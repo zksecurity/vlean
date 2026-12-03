@@ -95,21 +95,22 @@ impl PieceSpool {
             cost,
         } = piece;
         let start = self.file.stream_position()?;
-        let mut writer = HashIo(
-            BufWriter::with_capacity(1 << 20, &mut self.file),
-            Sha256::new(),
-        );
-        certificate
-            .write(&mut writer, Format::Bincode)
-            .wrap_err("write cut scratch")?;
-        writer.flush()?;
-        let HashIo(buffer, hash) = writer;
-        drop(buffer);
+        let digest = {
+            let mut writer = HashIo(
+                BufWriter::with_capacity(1 << 20, &mut self.file),
+                Sha256::new(),
+            );
+            certificate
+                .write(&mut writer, Format::Bincode)
+                .wrap_err("write cut scratch")?;
+            writer.flush()?;
+            std::mem::take(&mut writer.1).finalize().into()
+        };
         drop(certificate);
         let len = self.file.stream_position()? - start;
         self.pieces.push(Frame {
             len,
-            digest: hash.finalize().into(),
+            digest,
             checked,
             cost,
         });
@@ -148,5 +149,28 @@ impl PieceSpool {
                 })
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scratch_rejects_a_valid_frame_with_the_wrong_digest() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let certificate = crate::select::Source::new(&path)?.emit(&[0], 256)?;
+        let checked = vlean_refcheck::check(&certificate)?;
+        let mut spool = PieceSpool::new(&std::env::temp_dir())?;
+        spool.push(Piece {
+            certificate,
+            checked,
+            cost: Cost::default(),
+        })?;
+        spool.load()?;
+        spool.pieces[0].digest[0] ^= 1;
+        let error = spool.load().err().expect("bad digest must fail");
+        assert!(format!("{error:#}").contains("cut scratch piece checksum differs"));
+        Ok(())
     }
 }
