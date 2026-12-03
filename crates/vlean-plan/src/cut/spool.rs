@@ -153,23 +153,62 @@ impl PieceSpool {
 }
 
 #[cfg(test)]
+pub(super) struct Scratch(std::path::PathBuf);
+
+#[cfg(test)]
+impl Scratch {
+    pub(super) fn new() -> Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+        fs::create_dir_all(&root)?;
+        let path = root.join(format!(
+            "cut-spool-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&path)?;
+        Ok(Self(path))
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn scratch_rejects_a_valid_frame_with_the_wrong_digest() -> Result<()> {
+    fn scratch_rejects_corrupted_frame_bytes_that_still_decode() -> Result<()> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
         let certificate = crate::select::Source::new(&path)?.emit(&[0], 256)?;
+        let mut changed = certificate.clone();
+        changed.exports[0] ^= 1;
         let checked = vlean_refcheck::check(&certificate)?;
-        let mut spool = PieceSpool::new(&std::env::temp_dir())?;
+        let scratch = Scratch::new()?;
+        let mut spool = PieceSpool::new(scratch.path())?;
         spool.push(Piece {
             certificate,
             checked,
             cost: Cost::default(),
         })?;
         spool.load()?;
-        spool.pieces[0].digest[0] ^= 1;
-        let error = spool.load().err().expect("bad digest must fail");
+        let mut replacement = vec![];
+        changed.write(&mut replacement, Format::Bincode)?;
+        let len = replacement.len() as u64;
+        assert_eq!(len, spool.pieces[0].len);
+        Certificate::read(replacement.as_slice(), Format::Bincode, len)?;
+        spool.file.seek(SeekFrom::Start(0))?;
+        spool.file.write_all(&replacement)?;
+        let error = spool.load().err().expect("changed bytes must fail");
         assert!(format!("{error:#}").contains("cut scratch piece checksum differs"));
         Ok(())
     }

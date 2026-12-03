@@ -68,6 +68,7 @@ struct RecordingTimings {
     cut: Duration,
     cut_cpu: WorkerUsage,
     recorded_rows: u64,
+    spooled_cuts: usize,
     peak_rss_mib: u64,
 }
 
@@ -84,6 +85,7 @@ impl RecordingTimings {
         self.cut += other.cut;
         self.cut_cpu.add(other.cut_cpu);
         self.recorded_rows += other.recorded_rows;
+        self.spooled_cuts += other.spooled_cuts;
         self.peak_rss_mib = self.peak_rss_mib.max(other.peak_rss_mib);
     }
 }
@@ -428,6 +430,7 @@ fn archive_cut(
             })
             .collect::<Result<Vec<_>>>()
     })?;
+    timings.spooled_cuts += usize::from(scratch.is_some());
     Ok(Outcome::Cut {
         imports,
         work,

@@ -712,7 +712,8 @@ mod tests {
         let costs = KernelCosts::new();
         let borrowed = split(&cert, budget, &costs)?;
         let owned = split_owned(cert.clone(), &checked, budget, &costs)?;
-        let mut spool = PieceSpool::new(&std::env::temp_dir())?;
+        let scratch = spool::Scratch::new()?;
+        let mut spool = PieceSpool::new(scratch.path())?;
         split_owned_each(cert, &checked, budget, &costs, |piece| spool.push(piece))?;
         let spooled = spool.load()?;
         assert!(borrowed.len() > 1);

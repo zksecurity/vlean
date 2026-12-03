@@ -288,7 +288,8 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
     let ordinary = dir.0.join("ordinary");
     let spooled = dir.0.join("spooled");
     let flags = ["--strict", "--rows", "12", "--fork-workers"];
-    plan(&ordinary, 3, &flags)?;
+    let baseline = plan(&ordinary, 3, &flags)?;
+    assert_eq!(timing(&baseline.stderr)?["worker"]["spooled_cuts"], 0);
     let output = planner_output(
         planner(&spooled, 3)
             .args(flags)
@@ -298,6 +299,12 @@ fn spooled_cut_archives_match_in_memory_plan() -> Result<()> {
         output.status.success(),
         "spooled plan failed: {}",
         String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        timing(&output.stderr)?["worker"]["spooled_cuts"]
+            .as_u64()
+            .unwrap()
+            > 0
     );
     for name in ["plan.json", "manifest.json"] {
         assert_eq!(
