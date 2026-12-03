@@ -53,10 +53,14 @@ jobs:
       - run: cargo test --workspace --exclude vlean-link --locked --no-run
       # Cheap tests only: skip the tests that generate and verify real proofs, including the
       # vlean-link suite, and those that need a host with more than 10 GiB of memory, including
-      # the vlean-plan integration tests.
+      # the vlean-plan integration tests. The proving CLI tests also start systemd scopes, which
+      # the runner user is not authorized to do.
       - run: >
           cargo test --workspace --exclude vlean-link --exclude vlean-plan --locked --
           --skip verify_and_resume_phase_a
+          --skip schedules_prove_the_same_statement
+          --skip streamed_cut_proves_a_rearrange
+          --skip a_full_scope_kernel_retry_does_not_block_the_batch_stream
           --skip phase_a_claims
           --skip comparator_challenge
           --skip planning::
