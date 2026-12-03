@@ -66,6 +66,7 @@ pub(super) struct SharedProgress(std::ptr::NonNull<Progress>);
 pub(super) struct Progress {
     pub(super) rows: std::sync::atomic::AtomicUsize,
     pub(super) phase: std::sync::atomic::AtomicUsize,
+    pub(super) scope_peaks: [std::sync::atomic::AtomicU64; 7],
 }
 
 // The mapping stays live through the worker's exit and contains only atomics.

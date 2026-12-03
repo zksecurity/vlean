@@ -39,6 +39,10 @@ impl PreparedCut {
     ) -> Result<Self> {
         let checked = vlean_refcheck::check(&cert)?;
         source.check_exports(&[unit.index], checked.exports.iter().map(core))?;
+        Ok(Self::from_checked(cert, checked))
+    }
+
+    pub(super) fn from_checked(cert: Certificate, checked: CheckedBatch) -> Self {
         let boundary = (
             checked.imports.iter().map(core).collect(),
             Work::new(
@@ -46,11 +50,11 @@ impl PreparedCut {
                 cert.stores.expressions.rows.len() as u64,
             ),
         );
-        Ok(Self {
+        Self {
             cert,
             checked,
             boundary,
-        })
+        }
     }
 
     pub(super) fn split(
@@ -63,15 +67,17 @@ impl PreparedCut {
         // Release recorder scratch before cutting, and the original witness
         // before reconstructing another whole certificate.
         phase(CutPhase::Search);
-        trim_recording_heap();
-        let pieces = cut::split(&self.cert, budget, source.costs())?;
-        drop(self.cert);
-        trim_recording_heap();
+        cut::trim_heap();
+        let pieces = cut::split_owned(self.cert, &self.checked, budget, source.costs())?;
+        cut::trim_heap();
         let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
         phase(CutPhase::Glue);
-        let glued = cut::glue(&inputs).wrap_err("reassembling cut declaration")?;
-        phase(CutPhase::Replay);
-        let replay = vlean_refcheck::check(&glued).wrap_err("replaying reassembled declaration")?;
+        let (glued, replay) = cut::glue_checked(&inputs, || {
+            cut::trim_heap();
+            phase(CutPhase::Replay);
+        })
+        .wrap_err("reassembling and replaying cut declaration")?;
+        drop(glued);
         ensure!(
             replay.exports == self.checked.exports,
             "reassembled declaration changed its triple"
@@ -79,13 +85,6 @@ impl PreparedCut {
         source.check_exports(&[unit.index], replay.exports.iter().map(core))?;
         Ok(pieces)
     }
-}
-
-fn trim_recording_heap() {
-    #[cfg(target_env = "gnu")]
-    unsafe {
-        libc::malloc_trim(0)
-    };
 }
 
 #[cfg(test)]

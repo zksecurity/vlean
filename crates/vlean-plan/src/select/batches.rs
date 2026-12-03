@@ -262,6 +262,24 @@ fn extended_grant_mib(current: u64, max: u64) -> u64 {
     current.max(FIRST_EXTENDED_GRANT_MIB).min(max)
 }
 
+fn scope_peak_bytes(scope: &Path) -> Option<u64> {
+    std::fs::read_to_string(scope.join("memory.peak"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+const EXCLUSIVE_PHASES: [&str; 7] = [
+    "emit",
+    "replay",
+    "shape measurement",
+    "judgment cut",
+    "piece glue",
+    "glued witness replay",
+    "piece archive",
+];
+
 fn scope_limit_mib(scope: &Path) -> Option<u64> {
     let bytes = std::fs::read_to_string(scope.join("memory.max")).ok()?;
     Some(bytes.trim().parse::<u64>().ok()? >> 20)
@@ -303,10 +321,18 @@ impl<'a> Attempt<'a> {
     }
 
     fn phase(self, phase: usize) {
+        use std::sync::atomic::Ordering::Relaxed;
         if let Some(progress) = self.progress {
-            progress
-                .phase
-                .store(phase, std::sync::atomic::Ordering::Relaxed);
+            if self.extended {
+                let prior = progress.phase.load(Relaxed);
+                let peak = pipeline::scope_directory()
+                    .ok()
+                    .and_then(|scope| scope_peak_bytes(&scope));
+                if let Some(peak) = peak {
+                    progress.scope_peaks[prior].fetch_max(peak, Relaxed);
+                }
+            }
+            progress.phase.store(phase, Relaxed);
         }
     }
 
@@ -516,6 +542,9 @@ fn record_with_replay(
             }
         };
         timings.recorded_rows += cert.rules.len() as u64;
+        if attempt.extended && attempt.progress.is_some() {
+            cut::trim_heap();
+        }
         attempt.phase(1);
         let checked = match measure(&mut timings.replay, &mut timings.replay_cpu, || {
             replay(&cert)
@@ -536,7 +565,7 @@ fn record_with_replay(
         let rows = cert.rules.len() as u64;
         if rows > budget.rows {
             if let Some((unit, run)) = cut_job {
-                let prepared = cut_jobs::PreparedCut::from_certificate(src, unit, cert);
+                let prepared = Ok(cut_jobs::PreparedCut::from_checked(cert, checked));
                 return archive_cut(src, unit, prepared, budget, run, &mut timings, attempt);
             }
             return Ok(Outcome::Budget(format!(
@@ -1112,6 +1141,25 @@ impl Recorder<'_> {
                 Attempt::new(extended, Some(progress.get())),
                 &mut status,
             );
+            let phase = progress.get().phase.load(Relaxed);
+            if extended {
+                if let Some(peak) = scope.and_then(scope_peak_bytes) {
+                    progress.get().scope_peaks[phase].fetch_max(peak, Relaxed);
+                }
+                let peaks: BTreeMap<_, _> = EXCLUSIVE_PHASES
+                    .into_iter()
+                    .zip(&progress.get().scope_peaks)
+                    .filter_map(|(name, peak)| {
+                        let peak = peak.load(Relaxed);
+                        (peak > 0).then_some((name, peak))
+                    })
+                    .collect();
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"event": "plan_exclusive_scope_peak", "unit": units[0],
+                        "cumulative_peak_bytes": peaks})
+                );
+            }
             let oom = confirmed_recorder_oom(status, before, scope_oom_counters(scope));
             if result.is_ok() || !oom {
                 return result;
@@ -1120,15 +1168,7 @@ impl Recorder<'_> {
                 continue;
             }
             let Some(cap) = cap else { return result };
-            let phase = match progress.get().phase.load(Relaxed) {
-                1 => "replay",
-                2 => "shape measurement",
-                3 => "judgment cut",
-                4 => "piece glue",
-                5 => "glued witness replay",
-                6 => "piece archive",
-                _ => "emit",
-            };
+            let phase = EXCLUSIVE_PHASES[phase];
             let rows = progress.get().rows.load(Relaxed);
             let first = units[0];
             let name = &self.units[first].entries[0].name;
