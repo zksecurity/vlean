@@ -3242,8 +3242,11 @@ standard worker (250,000 rows, 10,240 MiB) all but 96 units fit one K proof whol
 605 inductive blocks, which K cannot cut; the 96 require judgment cuts (section 10.18)
 ([census](docs/reports/init-row-census/report.md)).
 
-**Machine RAM.** The [full Init plan-only run](PERFORMANCE.md#full-init-plan-only)
-at `ed29927` covered all 58,547 units with a 19.75 GiB planning-scope peak. G8
+**Machine RAM.** A plan-only run of the pinned Init export at `ed29927`, with
+`--rows 1000000 --memory-mib 28000`, covered all 58,547 units with none skipped or
+excluded in 57 min 18.71 s. Its planning scope peaked at 19.75 GiB and the work
+directory occupied 48.09 GiB. The plan had 370 logical batches, 397 physical K
+batches, and 8 units cut into 35 pieces. It generated no proofs. G8
 separately measured the recorder of unit 48690 (the largest Init unit by rows) at 16.53 GiB, under a
 22 GiB private limit. The verified publication of unit 4411 peaked at 7.20 GiB for K, 3.84 GiB
 for Link and 3.70 GiB for Join, and ten verified K pieces of 48690 at 7.32 GiB. A nominal 16 GB host
@@ -4213,7 +4216,7 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | fixed at 28 bits for the production key (section 11.7), open for future profiles; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |
-| Full `Init` proving with contiguous batches | tracked in PERFORMANCE.md |
+| Full `Init` proving with contiguous batches | open |
 | Cryptographic assessments | section 13, questions 11 and 13 |
 | DSL syntax | open (decision 11) |
 | Licence, CI, and repository conventions | the user |

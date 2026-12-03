@@ -350,7 +350,7 @@ fn prefix_roots(plan: &Plan, arena: &mut Arena, base: usize) -> Result<()> {
 pub(crate) struct BatchWriter {
     initial: Id,
     pub(super) index: Index,
-    keys: Vec<(String, Option<Id>)>,
+    keys: BatchKeys,
 }
 
 impl BatchWriter {

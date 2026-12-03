@@ -122,6 +122,8 @@ struct Usage {
     system_seconds: f64,
 }
 
+type StreamReport = (String, Option<JobReport>);
+
 #[derive(Deserialize)]
 struct JobReport {
     seconds: f64,
@@ -155,7 +157,7 @@ fn relay(
     stream: bool,
     kind: &'static str,
     unit: &str,
-) -> Result<(String, Option<JobReport>)> {
+) -> Result<StreamReport> {
     let mut tail = Vec::new();
     let mut report: Option<JobReport> = None;
     for line in BufReader::new(reader).split(b'\n') {
@@ -288,8 +290,6 @@ impl Work {
     }
 }
 
-type JobReader = JoinHandle<Result<(String, Option<JobReport>)>>;
-
 struct Running {
     spec: Work,
     child: ScopedChild,
@@ -300,8 +300,8 @@ struct Running {
     kernel_promotion: Option<u64>,
     cancel_promotion: bool,
     started: Instant,
-    stdout: Option<JobReader>,
-    stderr: Option<JobReader>,
+    stdout: Option<JoinHandle<Result<StreamReport>>>,
+    stderr: Option<JoinHandle<Result<StreamReport>>>,
 }
 
 struct PlannerScope {
@@ -419,7 +419,7 @@ impl Drop for PlannerScope {
 }
 
 impl Running {
-    fn reports(&mut self) -> Result<(String, Option<JobReport>)> {
+    fn reports(&mut self) -> Result<StreamReport> {
         let (_, report) = self
             .stdout
             .take()
