@@ -2592,7 +2592,8 @@ and typical ordinary recorders when lending scope memory. The planner reserves
 for shape measurement from expected live rows. Judgment cuts that inspect
 materialized traces retain a higher reservation. `VLEAN_PLAN_WORKERS` caps the count.
 `VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
-from the host/slice default, independently of `--memory-mib`. Neither setting
+from the host/slice default, independently of `--memory-mib`. It cannot raise
+the allowance above the host/slice headroom policy. Neither setting
 is part of the plan binding. The planner uses free storage to set its lookahead above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
 The fixed recorder stack and ordered acceptance keep the plan independent of

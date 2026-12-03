@@ -1195,7 +1195,7 @@ impl Recorder<'_> {
                 format!("recorder was killed by SIGKILL ({scope}). Memory exhaustion is likely but was not confirmed by the scope")
             };
             eyre::bail!(
-                "recording-memory: {unit}, {phase} phase, at least {rows} live rule rows observed; {detail}. Raise the recording allowance (VLEAN_RECORD_MEMORY_MIB or available host/slice memory), or use --record-rows with --partial for a deterministic partial publication"
+                "recording-memory: {unit}, {phase} phase, at least {rows} live rule rows observed; {detail}. If VLEAN_RECORD_MEMORY_MIB lowers the scope cap, raise or remove that override. Otherwise free host or slice memory. Use --record-rows with --partial for a deterministic partial publication"
             );
         }
     }
