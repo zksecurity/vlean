@@ -718,7 +718,7 @@ fn intern(names: &mut Vec<NameNode>, name: NameNode) -> N {
     }) {
         return i as N;
     }
-    let id = names.len() as N;
+    let id = N::try_from(names.len()).expect("recorder auxiliary name index exceeds u32");
     names.push(name);
     id
 }

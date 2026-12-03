@@ -28,6 +28,8 @@ struct Binding {
     initial: Hex,
     rows: u64,
     memory_mib: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    record_rows: Option<u64>,
 }
 struct ExportInput {
     file: fs::File,
@@ -129,10 +131,7 @@ pub unsafe fn prepare_worker(
             "planning requires an isolated recorder and a usable supervisor stack"
         );
         let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
-        ensure!(
-            scope_mib > 0 && scope_mib <= config.memory_mib,
-            "invalid planning scope budget"
-        );
+        ensure!(scope_mib > 0, "invalid planning scope budget");
         pipeline::check_scope(&scope, scope_mib)?;
         let budget = Budget {
             rows: config.rows,
@@ -155,6 +154,7 @@ pub unsafe fn prepare_worker(
         let selection = crate::Selection {
             isolated: recovery.isolated,
             failed: recovery.failed,
+            record_rows: config.record_rows,
             ..Default::default()
         };
         // The workflow supervisor holds the run lock through the scoped worker.
@@ -233,6 +233,7 @@ pub struct Request<'a> {
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
     pub budget: Budget,
+    pub record_rows: Option<u64>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,
     pub partial: bool,
@@ -311,6 +312,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial,
         bases,
         budget,
+        record_rows,
         work,
         output,
         partial,
@@ -342,6 +344,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
+        record_rows,
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -358,6 +361,10 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
             (binding.initial != previous.initial, "initial tree"),
             (binding.rows != previous.rows, "row budget"),
             (binding.memory_mib != previous.memory_mib, "memory budget"),
+            (
+                binding.record_rows != previous.record_rows,
+                "--record-rows limit",
+            ),
         ]
         .into_iter()
         .filter_map(|(diff, name)| diff.then_some(name))
@@ -451,7 +458,7 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
                         })?,
                     );
             } else {
-                scopes.launch("plan", 0, budget.memory_mib, None, None)?;
+                scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
                 timings.add("plan", stage_start);
                 save_state(&recovery)?;
             }
@@ -592,5 +599,24 @@ fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, 
         }
         timings.estimated_singleton_rows = p.estimated_singleton_rows;
         return Ok((p, true));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absent_record_limit_preserves_legacy_binding_bytes() -> Result<()> {
+        let before = format!(
+            r#"{{"software":"exe","export":"input","initial":{},"rows":12,"memory_mib":10240}}"#,
+            serde_json::to_string(&Hex::empty())?
+        );
+        let mut binding: Binding = serde_json::from_str(&before)?;
+        assert_eq!(serde_json::to_string(&binding)?, before);
+        binding.record_rows = Some(34);
+        let with_limit = serde_json::to_string(&binding)?;
+        assert!(with_limit.ends_with(r#","record_rows":34}"#));
+        Ok(())
     }
 }

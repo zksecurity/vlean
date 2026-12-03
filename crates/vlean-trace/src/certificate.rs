@@ -1770,7 +1770,7 @@ pub fn emit_unit(
     d: &Declaration,
     max_rows: usize,
 ) -> Result<c::Certificate, (KernelError, bool)> {
-    emit_batch(env, boundary, std::iter::once(d), max_rows)
+    emit_batch(env, boundary, std::iter::once(d), Some(max_rows), None)
 }
 
 /// Materialize the selected units in admission order. The caller supplies the
@@ -1780,12 +1780,14 @@ pub fn emit_batch<'a>(
     env: &mut Env,
     boundary: &mut Boundary,
     units: impl IntoIterator<Item = &'a Declaration>,
-    max_rows: usize,
+    max_rows: Option<usize>,
+    progress: Option<&std::sync::atomic::AtomicUsize>,
 ) -> Result<c::Certificate, (KernelError, bool)> {
+    let _progress = crate::emission::observe_live_rows(progress);
     let cp = env.store.checkpoint();
     let names = env.names.len();
     let mut batch = Batch::new(std::mem::take(boundary));
-    batch.recording.set_row_limit(Some(max_rows));
+    batch.recording.set_row_limit(max_rows);
     let result = (|| {
         for d in units {
             batch.admit_unit(env, d)?;

@@ -250,7 +250,7 @@ impl Source {
         self.decls.len()
     }
     pub fn new(path: &Path) -> Result<Self> {
-        let (env, mut decls, mut s) =
+        let (mut env, mut decls, mut s) =
             env::load_with_import(BufReader::new(File::open(path)?)).map_err(eyre::Report::msg)?;
         let cores = (0..s.decls.len())
             .map(|i| h::to_u32s(&s.core(i as u32)))
@@ -269,6 +269,7 @@ impl Source {
                 .all(|c| meta.by_name.contains_key(&c.name))
         });
         let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
+        env.store.separate_input_index();
         ensure!(
             env.consts.is_empty(),
             "expected export with empty initial environment"
@@ -354,11 +355,22 @@ impl Source {
     pub(crate) fn set_initial(&mut self, cores: impl IntoIterator<Item = Words>) {
         self.present = cores.into_iter().collect();
     }
+    #[cfg(test)]
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
         // Keep the recorder entry frame identical across planner callers.
         // Emission is serial: it must not borrow the caller's Rayon pool
         // while the caller is joining this thread.
-        on_planner_stack(|| self.emit_on_stack(indices, max_rows))
+        self.emit_recording(indices, Some(max_rows), None)
+    }
+
+    pub(crate) fn emit_recording(
+        &mut self,
+        indices: &[usize],
+        max_rows: Option<u64>,
+        progress: Option<&std::sync::atomic::AtomicUsize>,
+    ) -> Result<vlean_cert::Certificate> {
+        let max_rows = max_rows.map(usize::try_from).transpose()?;
+        on_planner_stack(|| self.emit_on_stack(indices, max_rows, progress))
     }
 
     fn native_refusal(&mut self, index: usize) -> Result<Option<String>> {
@@ -381,7 +393,8 @@ impl Source {
     fn emit_on_stack(
         &mut self,
         indices: &[usize],
-        max_rows: u64,
+        max_rows: Option<usize>,
+        progress: Option<&std::sync::atomic::AtomicUsize>,
     ) -> Result<vlean_cert::Certificate> {
         let last = *indices.iter().max().ok_or_eyre("empty admission batch")?;
         ensure!(last < self.decls.len(), "unit index outside export");
@@ -403,7 +416,8 @@ impl Source {
             &mut self.env,
             &mut self.boundary,
             units.iter().copied(),
-            usize::try_from(max_rows.min(1 << 24))?,
+            max_rows,
+            progress,
         );
         for d in units {
             for c in members(d) {
@@ -412,7 +426,11 @@ impl Source {
         }
         let mut cert = result.map_err(|(e, hit)| {
             if hit {
-                BudgetLimit(format!("recording exceeds {max_rows} rule rows")).into()
+                BudgetLimit(format!(
+                    "recording exceeds {} rule rows",
+                    max_rows.expect("bounded recording")
+                ))
+                .into()
             } else {
                 eyre!(e)
             }

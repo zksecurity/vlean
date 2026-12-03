@@ -183,7 +183,10 @@ struct Planning {
     /// Maximum rule rows per physical K batch.
     #[arg(long,default_value_t=250000,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     rows: u64,
-    /// Memory limit for recording and K workers in MiB.
+    /// Optional per-unit live recording row limit. Larger units are excluded.
+    #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
+    record_rows: Option<u64>,
+    /// Memory limit and plan fit for K workers in MiB.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
     /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
@@ -600,6 +603,7 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
             initial: p.initial.as_deref(),
             bases: &p.base,
             budget,
+            record_rows: p.record_rows,
             work: &work,
             output: output.as_deref(),
             partial,

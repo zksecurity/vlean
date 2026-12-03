@@ -2543,8 +2543,8 @@ proof exits. No new job or planner resize can take that space before the
 scheduler grants it. K waits at the trace boundary and reads the lifted hard
 limit before proving. A confirmed trace-scope kill or an unsuccessful resize
 requeues K at its ordinary hard cap. The planner starts with idle admission
-memory up to 25 GiB, the measured neighborhood of six recorders, and the plan's
-cap. When a ready proof needs that memory, the planner parks new recording and
+memory up to 25 GiB, the measured neighborhood of six recorders, within its
+recording allowance. When a ready proof needs that memory, the planner parks new recording and
 acknowledges once its remaining recording reservations plus 25% and the
 coordinator allowance fit. The scheduler releases memory to proofs only after
 checking the planner's working set and reading back
@@ -2590,17 +2590,23 @@ worker count. The streamed planner uses up to three recorders per eight cores,
 subject to its current memory allowance. It keeps a floor for the coordinator
 and typical ordinary recorders when lending scope memory. The planner reserves
 for shape measurement from expected live rows. Judgment cuts that inspect
-materialized traces retain a separate, higher budget. `VLEAN_PLAN_WORKERS` caps the count. The planner uses free
-storage to set its lookahead above one range per worker. Recorders can start the
+materialized traces retain a higher reservation. `VLEAN_PLAN_WORKERS` caps the count.
+`VLEAN_RECORD_MEMORY_MIB` can lower the swap-free planning scope allowance
+from the host/slice default, independently of `--memory-mib`. It cannot raise
+the allowance above the host/slice headroom policy. Neither setting
+is part of the plan binding. The planner uses free storage to set its lookahead above one range per worker. Recorders can start the
 halves of a measured over-budget range before that range reaches the consumer.
 The fixed recorder stack and ordered acceptance keep the plan independent of
 worker count and completion order. A signal, cgroup kill or transport error
 permits a retry alone in the scope. If an isolated recorder is killed by the
 scope limit, the planner can wait for a larger allowance and retry that
-recording, up to its full cap. An ordered large singleton can reserve its
-recording allowance before dispatch. The scheduler retains the requested
-allowance until the recording finishes. Only a killed planner process with a corresponding
+recording, up to its full cap. A singleton reaching the ordinary live-row
+probe limit retries alone without a row ceiling by default. Completed rows and
+padded shape determine whether it fits whole or needs a cut. The scheduler
+retains the grant through the cut and archive writes. Running out of scope
+memory fails planning, even with `--partial`. Only a killed planner process with a corresponding
 scope kill count can trigger a planner restart.
+A capped census result is advisory, including for a declaration block.
 Classification of an emitted failure uses the native checker on that singleton.
 A recorder defect, importer commitment mismatch or internal panic fails planning.
 
@@ -2808,7 +2814,11 @@ original base and prove the remainder. Successful partial publication exits 0 an
 (section 7.8); `prove` exits 1, including with `--partial`.
 
 Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
-limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
+limit, default 10240), `--record-rows N` (optional per-unit live recording row
+limit), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the
+input path). The explicit row limit first records each unit separately and
+excludes units exceeding it. Units that pass can still pack together. When
+present the limit is part of the plan binding.
 Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
 content, base tree, budgets and executable. Rerunning resumes by validating boundaries, certificates,
 paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
@@ -3232,8 +3242,12 @@ standard worker (250,000 rows, 10,240 MiB) all but 96 units fit one K proof whol
 605 inductive blocks, which K cannot cut; the 96 require judgment cuts (section 10.18)
 ([census](docs/reports/init-row-census/report.md)).
 
-**Machine RAM.** 32 GB is a reasonable single-host size for Init. The largest measured
-requirement is the recorder of unit 48690 (the largest Init unit by rows) at 16.53 GiB, under a
+**Machine RAM.** A plan-only run of the pinned Init export at `ed29927`, with
+`--rows 1000000 --memory-mib 28000`, covered all 58,547 units with none skipped or
+excluded in 57 min 18.71 s. Its planning scope peaked at 19.75 GiB and the work
+directory occupied 48.09 GiB. The plan had 370 logical batches, 397 physical K
+batches, and 8 units cut into 35 pieces. It generated no proofs. G8
+separately measured the recorder of unit 48690 (the largest Init unit by rows) at 16.53 GiB, under a
 22 GiB private limit. The verified publication of unit 4411 peaked at 7.20 GiB for K, 3.84 GiB
 for Link and 3.70 GiB for Join, and ten verified K pieces of 48690 at 7.32 GiB. A nominal 16 GB host
 (10.90 GiB after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and

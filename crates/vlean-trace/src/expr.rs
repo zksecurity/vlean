@@ -31,6 +31,12 @@ impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
             self.input = std::mem::take(&mut self.scratch);
         }
     }
+    pub(crate) fn release_empty_scratch(&mut self) {
+        if self.scratch.is_empty() {
+            self.scratch = FxHashMap::default();
+        }
+    }
+
     pub(crate) fn get<Q: Eq + std::hash::Hash + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: std::borrow::Borrow<Q>,
@@ -239,7 +245,7 @@ impl Store {
         if let Some(&i) = self.llist_map.get(ls) {
             return i;
         }
-        let i = self.llists.len() as LL;
+        let i = LL::try_from(self.llists.len()).expect("recorder level-list index exceeds u32");
         self.llists.push(ls.into());
         self.llist_map.insert(ls.into(), i);
         i
@@ -254,6 +260,16 @@ impl Store {
         self.nat_map.freeze();
         self.str_map.freeze();
         self.levels.freeze_index();
+    }
+
+    /// Reclaim empty hash tables after a one-shot recorder has rolled back.
+    /// The frozen input index and all live identifiers are unchanged.
+    pub fn release_empty_scratch_indices(&mut self) {
+        self.map.release_empty_scratch();
+        self.llist_map.release_empty_scratch();
+        self.nat_map.release_empty_scratch();
+        self.str_map.release_empty_scratch();
+        self.levels.release_empty_scratch_index();
     }
 
     pub fn mk(&mut self, n: ExprNode) -> E {
@@ -289,7 +305,7 @@ impl Store {
             ExprNode::Proj(_, _, e) => (self.lbr(e), self.has_fvar(e), self.has_lparam(e)),
             ExprNode::NatLit(_) | ExprNode::StrLit(_) => (0, false, false),
         };
-        let e = self.nodes.len() as E;
+        let e = E::try_from(self.nodes.len()).expect("recorder expression index exceeds u32");
         self.nodes.push(n);
         self.lbr.push(lbr);
         self.has_fvar.push(fv);
@@ -321,7 +337,8 @@ impl Store {
         let i = match self.nat_map.get(&n) {
             Some(&i) => i,
             None => {
-                let i = self.nats.len() as u32;
+                let i = u32::try_from(self.nats.len())
+                    .expect("recorder natural literal index exceeds u32");
                 self.nats.push(n.clone());
                 self.nat_map.insert(n, i);
                 i
@@ -348,7 +365,8 @@ impl Store {
         let i = match self.str_map.get(&s) {
             Some(&i) => i,
             None => {
-                let i = self.strs.len() as u32;
+                let i = u32::try_from(self.strs.len())
+                    .expect("recorder string literal index exceeds u32");
                 self.strs.push(s.clone());
                 self.str_map.insert(s, i);
                 i
@@ -366,7 +384,7 @@ impl Store {
 
     /// `mk_local_decl`: a fresh free variable with type `ty` (and a value for `let`).
     pub fn mk_fvar(&mut self, ty: E, value: Option<E>) -> E {
-        let id = self.lctx.len() as u32;
+        let id = u32::try_from(self.lctx.len()).expect("recorder local context index exceeds u32");
         self.lctx.push(LocalDecl { ty, value });
         self.mk(ExprNode::FVar(id))
     }
@@ -580,7 +598,7 @@ impl Store {
     /// `instantiate(a, s, n, subst)`: bound variable `s + j` becomes `subst[j]` for `j < n`, higher
     /// indices are lowered by `n`.
     pub fn instantiate_from(&mut self, a: E, s: u32, subst: &[E]) -> E {
-        let n = subst.len() as u32;
+        let n = u32::try_from(subst.len()).expect("recorder substitution length exceeds u32");
         if s >= self.lbr(a) || n == 0 {
             return a;
         }
@@ -622,7 +640,7 @@ impl Store {
         if !self.has_loose_bvars(a) || subst.is_empty() {
             return a;
         }
-        let n = subst.len() as u32;
+        let n = u32::try_from(subst.len()).expect("recorder substitution length exceeds u32");
         let mut cache = FxHashMap::default();
         self.replace(
             a,
@@ -652,7 +670,7 @@ impl Store {
         if !self.has_fvar(e) {
             return e;
         }
-        let n = subst.len() as u32;
+        let n = u32::try_from(subst.len()).expect("recorder substitution length exceeds u32");
         let mut cache = FxHashMap::default();
         self.replace(
             e,

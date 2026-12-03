@@ -336,6 +336,7 @@ impl Refinement {
                     rows: cost.rows,
                     estimate_mib: Budget::padded_mib(cost.padded_cells),
                     kernel_shape: cost.shape(),
+                    extended_recording: false,
                 });
                 p.pieces.insert(
                     id,

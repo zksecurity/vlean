@@ -141,6 +141,29 @@ impl RecordedRule {
     }
 }
 
+thread_local! {
+    static LIVE_ROWS: std::cell::Cell<Option<std::ptr::NonNull<std::sync::atomic::AtomicUsize>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn observe_live_rows(
+    counter: Option<&std::sync::atomic::AtomicUsize>,
+) -> impl Drop + '_ {
+    struct Restore<'a> {
+        prior: Option<std::ptr::NonNull<std::sync::atomic::AtomicUsize>>,
+        _borrow: Option<&'a std::sync::atomic::AtomicUsize>,
+    }
+    impl Drop for Restore<'_> {
+        fn drop(&mut self) {
+            LIVE_ROWS.set(self.prior);
+        }
+    }
+    Restore {
+        prior: LIVE_ROWS.replace(counter.map(std::ptr::NonNull::from)),
+        _borrow: counter,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
     rules: Vec<RecordedRule>,
@@ -334,6 +357,14 @@ impl Recording {
             counts.push(&event)?;
         } else {
             self.rules.push(event);
+            let live = self.rules.len();
+            if live == 1 || live.is_multiple_of(4096) {
+                if let Some(counter) = LIVE_ROWS.get() {
+                    // The emitting thread borrows the counter for the entire recording.
+                    unsafe { counter.as_ref() }
+                        .fetch_max(live, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
         }
         if let Some(fact) = fact {
             self.providers.insert(fact, rank.unwrap_or(0));

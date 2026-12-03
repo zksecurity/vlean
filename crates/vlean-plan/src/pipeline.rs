@@ -365,6 +365,19 @@ fn kernel_traces(
 }
 
 impl BatchJob {
+    fn needs_extended_repair(&self) -> bool {
+        self.extended_recording && self.indices.len() == 1 && self.piece.is_none()
+    }
+
+    fn allows_scope(&self, stage: &str, descriptor_count: usize, mib: u64) -> bool {
+        !uses_plan_memory(stage)
+            || mib > 0
+                && (mib <= self.budget.memory_mib
+                    || stage == "certificate"
+                        && descriptor_count == 1
+                        && self.needs_extended_repair())
+    }
+
     fn certificate_path(&self, run: &Path) -> PathBuf {
         certificate_path(run, self.piece.as_ref().map_or(&self.key, |p| &p.source.0))
     }
@@ -394,9 +407,11 @@ fn make_certificate(src: &mut Source, job: &BatchJob, run: &Path, timings: &Job)
         timings.measure("input_read", || piece.source.certificate(run))?
     } else {
         timings.measure("native_check", || {
-            src.emit(
+            src.emit_recording(
                 &job.indices,
-                job.budget.batch_recording_limit(job.indices.len()),
+                (job.indices.len() != 1)
+                    .then(|| job.budget.batch_recording_limit(job.indices.len())),
+                None,
             )
         })?
     };
@@ -636,7 +651,7 @@ fn worker(
     let load_batch = |id: &String| -> Result<BatchJob> {
         let job: BatchJob = timings.measure("descriptor_read", || Id(id.clone()).read(run))?;
         ensure!(
-            !uses_plan_memory(stage) || (1..=job.budget.memory_mib).contains(&mib),
+            job.allows_scope(stage, ids.len(), mib),
             "scope memory limit exceeds the plan budget or is zero"
         );
         ensure!(
@@ -938,13 +953,22 @@ fn die_with_parent(parent: libc::pid_t) -> std::io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn scope_oom_kills(cgroup: &Path) -> Result<u64> {
+fn scope_memory_event(cgroup: &Path, event: &str) -> Result<u64> {
     fs::read_to_string(cgroup.join("memory.events.local"))?
         .lines()
-        .find_map(|line| line.strip_prefix("oom_kill "))
-        .ok_or_eyre("missing scope OOM counter")?
+        .filter_map(|line| line.split_once(' '))
+        .find_map(|(name, count)| (name == event).then_some(count))
+        .ok_or_else(|| eyre!("missing scope {event} counter"))?
         .parse()
-        .wrap_err("parse scope OOM counter")
+        .wrap_err_with(|| format!("parse scope {event} counter"))
+}
+
+pub(crate) fn scope_oom_kills(cgroup: &Path) -> Result<u64> {
+    scope_memory_event(cgroup, "oom_kill")
+}
+
+pub(crate) fn scope_oom_events(cgroup: &Path) -> Result<u64> {
+    scope_memory_event(cgroup, "oom")
 }
 
 fn process_oom(status: ExitStatus, before: u64, after: u64) -> bool {
@@ -1296,10 +1320,11 @@ impl<'a> Scopes<'a> {
             let dest = certificate_path(self.run, &batch.key);
             certificates::remove_file(&dest)?;
             certificates::remove_file(&dest.with_extension("check"))?;
+            let descriptor: BatchJob = plan.jobs.batches[i].read(self.run)?;
             self.launch_jobs(
                 "certificate",
                 i,
-                plan.budget.memory_mib,
+                self.certificate_repair_mib(&descriptor, plan.budget)?,
                 None,
                 None,
                 plan.batch_job(i),

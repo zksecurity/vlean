@@ -1,4 +1,4 @@
-use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     fs,
@@ -59,6 +59,50 @@ pub(super) fn peak_rss_mib() -> u64 {
     }
 }
 
+/// A diagnostic-only page shared with one exclusive recorder.
+pub(super) struct SharedProgress(std::ptr::NonNull<Progress>);
+
+#[derive(Default)]
+pub(super) struct Progress {
+    pub(super) rows: std::sync::atomic::AtomicUsize,
+    pub(super) phase: std::sync::atomic::AtomicUsize,
+    pub(super) scope_peaks: [std::sync::atomic::AtomicU64; 8],
+}
+
+// The mapping stays live through the worker's exit and contains only atomics.
+unsafe impl Sync for SharedProgress {}
+
+impl SharedProgress {
+    pub(super) fn new() -> Result<Self> {
+        let map = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                std::mem::size_of::<Progress>(),
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        if map == libc::MAP_FAILED {
+            return Err(io::Error::last_os_error()).wrap_err("map recorder progress");
+        }
+        let ptr = std::ptr::NonNull::new(map.cast::<Progress>()).expect("non-null mapping");
+        unsafe { ptr.as_ptr().write(Progress::default()) };
+        Ok(Self(ptr))
+    }
+
+    pub(super) fn get(&self) -> &Progress {
+        unsafe { self.0.as_ref() }
+    }
+}
+
+impl Drop for SharedProgress {
+    fn drop(&mut self) {
+        unsafe { libc::munmap(self.0.as_ptr().cast(), std::mem::size_of::<Progress>()) };
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Request {
     pub(super) index: usize,
@@ -80,6 +124,7 @@ impl Request {
 
 pub(super) trait IndexedReply: DeserializeOwned + Serialize + Send + 'static {
     fn index(&self) -> usize;
+    fn retire_worker(&self) -> bool;
 }
 
 pub(super) fn send(socket: &UnixStream, value: &impl Serialize) -> Result<()> {
@@ -97,9 +142,23 @@ pub(super) fn receive<T: DeserializeOwned>(
         return Ok(None);
     }
     let mut size = [0; 8];
-    socket.read_exact(&mut size)?;
+    if let Err(error) = socket.read_exact(&mut size) {
+        return Err(if error.kind() == io::ErrorKind::UnexpectedEof {
+            WorkerEof.into()
+        } else {
+            error.into()
+        });
+    }
     let mut frame = socket.take(u64::from_le_bytes(size));
-    let value = T::deserialize(&mut serde_json::Deserializer::from_reader(&mut frame))?;
+    let value = T::deserialize(&mut serde_json::Deserializer::from_reader(&mut frame)).map_err(
+        |error| {
+            if error.is_eof() && frame.limit() != 0 {
+                eyre::Report::from(WorkerEof)
+            } else {
+                error.into()
+            }
+        },
+    )?;
     ensure!(
         frame.limit() == 0,
         "worker frame length does not match its payload"
@@ -187,6 +246,11 @@ fn serve<R: IndexedReply>(
                 libc::malloc_trim(0);
             }
             send(socket.get_ref(), &reply)?;
+            if reply.retire_worker() {
+                // A failed recording may have left its source environment
+                // inconsistent. Never run another request on that source.
+                break;
+            }
         }
         Ok(())
     })
@@ -196,6 +260,15 @@ pub(super) struct Job {
     pub(super) index: usize,
     pub(super) reserved_mib: u64,
 }
+
+#[derive(Debug)]
+pub(super) struct WorkerEof;
+impl std::fmt::Display for WorkerEof {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("worker exited without a reply")
+    }
+}
+impl std::error::Error for WorkerEof {}
 
 pub(super) struct Completion<R> {
     pub(super) slot: usize,
@@ -209,6 +282,7 @@ pub(super) struct Worker {
     pub(super) dispatch: Option<Sender<Request>>,
     pub(super) bridge: Option<JoinHandle<()>>,
     pub(super) job: Option<Job>,
+    pub(super) retired: bool,
 }
 
 impl Worker {
@@ -219,6 +293,7 @@ impl Worker {
             dispatch: None,
             bridge: None,
             job: None,
+            retired: false,
         }
     }
 
@@ -238,8 +313,7 @@ impl Worker {
                 let index = request.index;
                 let mut exchange = || -> Result<()> {
                     send(socket.get_ref(), &request).wrap_err("sending request")?;
-                    let reply: R =
-                        receive(&mut socket)?.ok_or_eyre("worker exited without a reply")?;
+                    let reply: R = receive(&mut socket)?.ok_or(WorkerEof)?;
                     ensure!(
                         reply.index() == index,
                         "returned batch {} instead of {index}",
@@ -301,17 +375,33 @@ impl Worker {
         self.dispatch.take();
     }
 
-    pub(super) fn reap(&mut self) {
+    pub(super) fn try_reap_status(&mut self) -> Option<i32> {
+        let pid = self.pid?;
+        let mut status = 0;
+        loop {
+            let result = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+            if result == pid {
+                self.pid = None;
+                return Some(status);
+            }
+            if result >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return None;
+            }
+        }
+    }
+
+    pub(super) fn reap(&mut self) -> Option<i32> {
         if let Some(bridge) = self.bridge.take() {
             let _ = bridge.join();
         }
-        if let Some(pid) = self.pid.take() {
-            loop {
-                if unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } >= 0
-                    || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted
-                {
-                    break;
-                }
+        let pid = self.pid.take()?;
+        let mut status = 0;
+        loop {
+            if unsafe { libc::waitpid(pid, &mut status, 0) } >= 0 {
+                return Some(status);
+            }
+            if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return None;
             }
         }
     }
@@ -513,5 +603,22 @@ pub(super) fn storage_headroom(path: &Path) -> Option<u64> {
         Some(stat.f_bavail.saturating_mul(stat.f_frsize))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_recorder_frames_preserve_worker_exit_status() -> Result<()> {
+        for bytes in [&[1][..], &[4, 0, 0, 0, 0, 0, 0, 0, b'{'][..]] {
+            let (local, mut child) = UnixStream::pair()?;
+            child.write_all(bytes)?;
+            drop(child);
+            let error = receive::<serde_json::Value>(&mut BufReader::new(local)).unwrap_err();
+            assert!(error.is::<WorkerEof>(), "{error:#}");
+        }
+        Ok(())
     }
 }
