@@ -14,8 +14,8 @@ fn keys() -> &'static (JoinKey, JoinKey) {
 fn recursion_poseidon2_provides_raw_output_for_feed_forward() {
     let (j0, j) = keys();
     // J0 verifies L, and J was constructed over J0.
-    check_compression(&j0.child(), 43); // L Path AIR
-    check_compression(&j.child(), 44); // J0 Item AIR
+    check_compression(j0.child(), 43); // L Path AIR
+    check_compression(j.child(), 44); // J0 Item AIR
 }
 
 fn check_compression(key: &Vk, consumer_air: usize) {

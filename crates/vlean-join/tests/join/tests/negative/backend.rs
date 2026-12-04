@@ -73,7 +73,7 @@ pub(super) fn profile(
     rows: &[Window],
     actual: &[(Vec<F>, Vec<F>, Vec<F>)],
 ) -> Outcome {
-    let mut airs = vec![join_airs(&key.sub(), key.flag())[0].clone()];
+    let mut airs = vec![join_airs(key.sub(), key.flag())[0].clone()];
     let mut ctx = vec![table(
         rows.iter().flat_map(|r| r.row.clone()).collect(),
         71,
@@ -114,7 +114,7 @@ impl Fixture {
     pub(super) fn backend_outcome(&self, key: &JoinKey) -> Outcome {
         use openvm_recursion_circuit::primitives::{pow::PowerCheckerAir, range::RangeCheckerAir};
         let stock = key.sub().bus_inventory();
-        let all = join_airs(&key.sub(), key.flag());
+        let all = join_airs(key.sub(), key.flag());
         let mut airs: Vec<AirRef<SC>> = Vec::new();
         let mut ctx = Vec::new();
         for id in [1, 42, 43, 44] {

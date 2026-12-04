@@ -483,7 +483,7 @@ fn frame_and_rebuild_are_checked_before_recursion() {
     // tables in reverse registration order. Exercise both checks on complete keys.
     let engine = Engine::new(internal_params_with_100_bits_security());
     let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
-    let mut airs = join_airs(&recursive.sub(), recursive.flag());
+    let mut airs = join_airs(recursive.sub(), recursive.flag());
     airs.swap(42, 43);
     for (i, air) in airs.into_iter().enumerate() {
         if i < 42 {
@@ -499,17 +499,17 @@ fn frame_and_rebuild_are_checked_before_recursion() {
         recursive.proving_key().trace_height_constraints
     );
     assert_eq!(
-        check_frame(&recursive.proving_key(), &different)
+        check_frame(recursive.proving_key(), &different)
             .unwrap_err()
             .to_string(),
         "join system or height bounds differ"
     );
     assert!(check_rebuild(&recursive.proving_key().get_vk(), &different.get_vk()).is_err());
     let mut other = recursive.proving_key().clone();
-    check_frame(&first.proving_key(), &other).unwrap();
+    check_frame(first.proving_key(), &other).unwrap();
     // A rotation mismatch changes verifier frame semantics at the same width.
     other.per_air[42].vk.params.need_rot ^= true;
-    assert!(check_frame(&first.proving_key(), &other)
+    assert!(check_frame(first.proving_key(), &other)
         .unwrap_err()
         .to_string()
         .contains("frame differs at AIR 42"));

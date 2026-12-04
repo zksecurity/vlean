@@ -659,7 +659,7 @@ mod feed_forward;
 mod local;
 
 pub(super) fn check_proof_count(link: &LinkProver, child: &Proof<SC>, boundary: &Boundary<'_>) {
-    let tables = airs(&link.circuit());
+    let tables = airs(link.circuit());
     let stock = |proofs: &[Proof<SC>]| {
         verifier::generate_proving_ctx(proofs, ProofsType::Vm, true, link.kernel_pin(), false)
             .air_proving_ctx
