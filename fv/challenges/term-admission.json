@@ -4,7 +4,8 @@
   "theorem_names": [
     "VLean.TermAdmission.pointWitness",
     "VLean.TermAdmission.ordinarySoundness",
-    "VLean.TermAdmission.quotientWitness"
+    "VLean.TermAdmission.quotientWitness",
+    "VLean.TermAdmission.familyWitness"
   ],
   "permitted_axioms": [
     "propext",
