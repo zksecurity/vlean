@@ -67,17 +67,18 @@ The witness theorems below exhibit these agreements together with concrete deriv
 The final-step constructors mark circuit changes with `-- added:`. Quot.lift checks
 the representative against the eliminator carrier unless the first universe is certified
 positive. Projection reduction checks the constructor ordinal, family shape and both
-arities. Projection typing covers unindexed families whose raw result sort has its
-zero flag clear. Constructor universe instantiation may simplify max and imax anywhere in the field telescope. Structure eta
+arities. Projection typing covers unindexed families with a syntactic former sort. When its
+zero flag is set, the selected field and every earlier dependent field must be
+propositions at the constructor telescope’s own variables. Constructor universe instantiation may simplify max and imax anywhere in the field telescope. Structure eta
 matches the inferred family, parameters and universe arity. Unit equality checks a
 right-hand lambda at a syntactic Pi type. Ordinary, successor, string and eta iota
 check constructor data, recursor telescope depth and positivity of the raw family
 former. Eta fabrication checks the family universe arity. K iota checks constructor
 data, recursor telescope depth and that the original major's type inhabits Prop.
-The per-family files give the full conditions. Projection typing excludes formers whose
-raw result sort is identically zero. Non-K iota excludes a raw Prop or Sort u former.
+The per-family files give the full conditions. Projection typing can exclude a field that becomes a proposition only at specific
+parameter values. The indexed projection table law is missing. Non-K iota excludes a raw Prop or Sort u former.
 
-The circuit does not check the six premises marked `-- added:` today. For differing
+The mutual typing and equality rules have six premises marked `-- added:` today. For differing
 opened lambda bodies they require full typing of each body and definitional equality of their types
 when those differ. Eta requires full typing of its opened body, opening the expected
 Pi codomain and comparing the resulting types when they differ. The restriction theorem
@@ -100,8 +101,8 @@ Transcribed outside soundness                   133   Admission, inductive famil
 Untranscribed                                     4   digest, ldigest, bldigest and ladigest.
 Catalog total                                   373
 
-The 13 final rows carry the restrictions described above. For example, And.left is
-outside the projection typing result. Ordinary iota for Or and for a raw Sort u
+The 13 final rows carry the restrictions described above. The Prop projection certificate permits fields such as And.left and And.right, whose
+domains are propositions at arbitrary parameters. Ordinary iota for Or and for a raw Sort u
 former is outside the positive-family result. The proof cursor and proof result have
 a telescope conclusion even where the semantic projection typing rule cannot apply.
 All former auxiliary correctness results occur in the main statement.

@@ -1,4 +1,5 @@
 import Spec.CoreSoundness.Projection
+import Spec.CoreSoundness.ProjectionGuard
 import Spec.Rules.InductiveStructural
 
 set_option autoImplicit false
@@ -19,45 +20,35 @@ def ProjectionBodiesAgree (ds : ProjectionRows.Declarations) (names : Names) (en
       (tbl.entry i).typeAt us ps x = a
 
 -- Parameters and earlier fields are consumed by the ordinary ProjResult cursor.
-def ProjectionTypeRow (s : Environment) (ds : ProjectionRows.Declarations)
-    (typing : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
-  ∃ (ty family ctorTy shifted ft : Expr) (k nf q rf p count : Nat) (us : List Level)
-    (params fields : List Expr) (u : Level), us.length = ds.universeCount c ∧ i < nf ∧
-    ds.ctorOf k c 0 ∧
-    -- added: the index list in this family spine is empty.
-    Spine family (.const c us) params ∧ fields.length = i ∧
-    LInstS ctorTy us shifted ∧ typing x ty ∧ (ty = family ∨ Red s ty family) ∧
-    -- added: the family is unindexed, as required by the projection table.
-    ds.indData c params.length 0 1 rf ∧ ds.ctorData k params.length nf q ∧
-    s.constType k us.length ctorTy q ∧
-    ProjectionRows.Result (Infer s) (Red s) c x family shifted (params ++ fields) params.length out ∧
-    -- added: the simplified constructor instance is also the plain syntactic instance.
-    LInst ctorTy us shifted ∧
-    -- added: certify the raw family former has a result sort whose stored zero flag is false.
-    s.constType c us.length ft p ∧ PiTail ft count (.sort u) ∧ u.isZero = false
-
--- Parameters and earlier fields are consumed by the ordinary ProjResult cursor.
 def ProjectionTypeWith (s : Environment) (ds : ProjectionRows.Declarations)
     (typing infer red : Expr → Expr → Prop)
-    (instanceCheck : Expr → List Level → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
+    (instanceCheck : Expr → List Level → Expr → Prop)
+    (guard : Expr → List Level → Nat → Nat → Level → Prop) (c i : Nat) (x out : Expr) : Prop :=
   ∃ (ty family ctorTy shifted ft : Expr) (k nf q rf p count : Nat) (us : List Level)
     (params fields : List Expr) (u : Level), us.length = ds.universeCount c ∧ i < nf ∧
     ds.ctorOf k c 0 ∧
-    -- added: the index list in this family spine is empty.
+    -- added: known restriction for indexed single-constructor families accepted by infer_proj.
     Spine family (.const c us) params ∧ fields.length = i ∧
     LInstS ctorTy us shifted ∧ typing x ty ∧ (ty = family ∨ red ty family) ∧
-    -- added: the family is unindexed, as required by the projection table.
+    -- added: indexed families lack a projection typing law at params ++ indices.
     ds.indData c params.length 0 1 rf ∧ ds.ctorData k params.length nf q ∧
     s.constType k us.length ctorTy q ∧
     ProjectionRows.Result infer red c x family shifted (params ++ fields) params.length out ∧
     instanceCheck ctorTy us shifted ∧
-    -- added: certify the raw family former has a result sort whose stored zero flag is false.
-    s.constType c us.length ft p ∧ PiTail ft count (.sort u) ∧ u.isZero = false
+    -- added: the raw former telescope ends in a sort. Admission can instead reduce its terminal.
+    s.constType c us.length ft p ∧ PiTail ft count (.sort u) ∧ guard ctorTy us params.length i u
+
+-- Original projection predicate, with both its plain-instance and raw-sort restrictions.
+-- ProjectionProof.plainProjection_iff checks the specialization against the original definition.
+def ProjectionTypeRow (s : Environment) (ds : ProjectionRows.Declarations)
+    (typing : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
+  ProjectionTypeWith s ds typing (Infer s) (Red s) LInst (fun _ _ _ _ u => u.isZero = false) c i x out
 
 -- Universe simplification in LInstS is valid throughout the constructor telescope.
 def ProjectionType (s : Environment) (ds : ProjectionRows.Declarations)
     (typing infer red : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
-  ProjectionTypeWith s ds typing infer red (fun _ _ _ => True) c i x out
+  ProjectionTypeWith s ds typing infer red (fun _ _ _ => True)
+    (fun ctorTy us np idx u => u.isZero = false ∨ ProjectionGuard infer red ctorTy us np idx) c i x out
 
 inductive ProjectionTyping (s : Environment) (ds : ProjectionRows.Declarations) : Bool → Expr → Expr → Prop where
   | check_proj (c i : Nat) (x out : Expr) (row : ProjectionType s ds (Check s) (Infer s) (Red s) c i x out)
