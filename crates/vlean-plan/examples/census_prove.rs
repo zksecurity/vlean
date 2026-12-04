@@ -11,6 +11,7 @@ use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use serde_json::json;
 use std::{fs::File, io::BufReader, path::Path, time::Instant};
 use vlean_cert::{Certificate, Format};
+use vlean_prove::KernelTraces;
 use vlean_spike::{kernel::circuit::prove_owned, Engine};
 
 fn main() -> Result<()> {

@@ -17,6 +17,7 @@ use p3_matrix::Matrix;
 use vlean_cert::{Certificate, Format};
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_hash::{self as hash, Digest, F};
+use vlean_prove::KernelTraces;
 use vlean_spike::{kernel::circuit::proving_ctx, Engine, SC};
 
 fn hex(digest: Digest) -> String {

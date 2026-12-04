@@ -2,7 +2,7 @@ use vlean_hash::{self as hash, tag};
 
 use crate::air::{c, Bus, Spec, D, E};
 
-pub(crate) fn empty() -> hash::Digest {
+pub fn empty() -> hash::Digest {
     hash::axiom_set(&[]).expect("constant axiom set")
 }
 
@@ -10,12 +10,12 @@ fn empty_limbs() -> D {
     empty().map(E::constant)
 }
 
-pub(crate) fn set(s: &mut Spec, id: E, g: &E) -> (E, E, D) {
+pub fn set(s: &mut Spec, id: E, g: &E) -> (E, E, D) {
     let [len, open, a, b, c, d, e, f, h, i] = s.record(Bus::AxiomSet, id, g);
     (len, open, [a, b, c, d, e, f, h, i])
 }
 
-pub(crate) fn set_air() -> Spec {
+pub fn set_air() -> Spec {
     let mut s = Spec::new("axiom-set-store", 0);
     let g = s.valid.clone();
     let id = s.input("seq");
@@ -51,7 +51,7 @@ pub(crate) fn set_air() -> Spec {
     s
 }
 
-pub(crate) fn prefix_air() -> Spec {
+pub fn prefix_air() -> Spec {
     let mut s = Spec::new("axiom-set-prefix", 0);
     let g = s.valid.clone();
     let id = s.input("set");
@@ -93,7 +93,7 @@ pub(crate) fn prefix_air() -> Spec {
     s
 }
 
-pub(crate) fn singleton_air() -> Spec {
+pub fn singleton_air() -> Spec {
     let mut s = Spec::new("axiom-singleton", 0);
     let g = s.valid.clone();
     let id = s.input("set");
@@ -105,7 +105,7 @@ pub(crate) fn singleton_air() -> Spec {
     s
 }
 
-pub(crate) fn union_air() -> Spec {
+pub fn union_air() -> Spec {
     let mut s = Spec::new("axiom-union", 0);
     let g = s.valid.clone();
     let out = s.input("out");
@@ -135,7 +135,7 @@ fn subset(s: &mut Spec, g: &E, source: E, destinations: [E; 3]) {
     );
 }
 
-pub(crate) fn subset_air() -> Spec {
+pub fn subset_air() -> Spec {
     let mut s = Spec::new("axiom-subset", 0);
     let g = s.valid.clone();
     let src = s.input("src");

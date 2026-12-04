@@ -2476,8 +2476,10 @@ dependencies = [
  "p3-matrix",
  "rustc-hash",
  "vlean-cert",
+ "vlean-circuit",
  "vlean-hash",
  "vlean-import",
+ "vlean-prove",
  "vlean-refcheck",
  "vlean-spike",
  "vlean-trace",
@@ -2501,6 +2503,7 @@ dependencies = [
  "vlean-join",
  "vlean-link",
  "vlean-plan",
+ "vlean-prove",
  "vlean-refcheck",
  "vlean-spike",
  "vlean-verify",
@@ -2517,6 +2520,7 @@ dependencies = [
  "vlean-circuit",
  "vlean-hash",
  "vlean-import",
+ "vlean-prove",
  "vlean-refcheck",
  "vlean-spike",
  "vlean-trace",
@@ -2575,6 +2579,7 @@ dependencies = [
  "vlean-hash",
  "vlean-import",
  "vlean-link",
+ "vlean-prove",
  "vlean-refcheck",
  "vlean-spike",
  "vlean-trace",
@@ -2602,6 +2607,7 @@ dependencies = [
  "vlean-circuit",
  "vlean-hash",
  "vlean-import",
+ "vlean-prove",
  "vlean-refcheck",
  "vlean-spike",
  "vlean-trace",
@@ -2629,11 +2635,34 @@ dependencies = [
  "vlean-import",
  "vlean-join",
  "vlean-link",
+ "vlean-prove",
  "vlean-refcheck",
  "vlean-spike",
  "vlean-trace",
  "vlean-verify",
  "zstd",
+]
+
+[[package]]
+name = "vlean-prove"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-continuations",
+ "openvm-cpu-backend",
+ "openvm-recursion-circuit",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "openvm-verify-stark-host",
+ "p3-field",
+ "p3-matrix",
+ "rustc-hash",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-join",
+ "vlean-link",
+ "vlean-spike",
 ]
 
 [[package]]
@@ -2674,6 +2703,7 @@ dependencies = [
  "vlean-cert",
  "vlean-circuit",
  "vlean-hash",
+ "vlean-prove",
  "vlean-refcheck",
 ]
 

@@ -29,6 +29,7 @@ vlean-hash = { path = "../vlean-hash" }
 
 [dev-dependencies]
 vlean-circuit = { path = "../vlean-circuit" }
+vlean-prove = { path = "../vlean-prove" }
 vlean-cert = { path = "../vlean-cert" }
 vlean-refcheck = { path = "../vlean-refcheck" }
 serde_json.workspace = true

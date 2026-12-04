@@ -12,6 +12,7 @@ use p3_field::PrimeCharacteristicRing;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use vlean_cert::{Certificate, ExportEntry, Field, ImportEntry, MixedBoundary, SlotRole};
+use vlean_prove::KernelTraces;
 use vlean_refcheck::{
     dependencies::{self, RowDependencies},
     CheckedBatch,
@@ -327,7 +328,7 @@ impl Derivation<'_> {
                     .ok_or_else(|| eyre::eyre!("piece references an uncompleted local slot"))?;
             }
         }
-        let c = vlean_circuit::repack_stores(c)?;
+        let c = vlean_prove::repack_stores(c)?;
         let checked = vlean_refcheck::check(&c)?;
         Ok((c, checked))
     }

@@ -14,9 +14,9 @@ use std::{io::Cursor, sync::Arc};
 use vlean_hash::{self as hash, Digest};
 use vlean_join::{
     prehashed::{Assumption, PrehashedOpening},
-    Before, Item, Mode,
+    Before,
 };
-use vlean_link::{Boundary, Level, LinkProver, Opening};
+use vlean_prove::{Boundary, Item, JoinProver, KernelTraces, Level, LinkProver, Mode, Opening};
 use vlean_spike::{agg::ExpectedKeys, Engine, F, SC};
 use vlean_trace::{
     certificate::{emit_selected, Boundary as KernelBoundary},

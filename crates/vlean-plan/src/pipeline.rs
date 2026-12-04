@@ -21,7 +21,8 @@ use std::{
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
-use vlean_join::{prehashed::Assumption, Before, Mode, Vk};
+use vlean_join::{prehashed::Assumption, Before, Vk};
+use vlean_prove::{JoinProver, KernelTraces, Mode};
 use vlean_spike::{Engine, F, SC};
 
 mod certificates;
@@ -338,7 +339,7 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
     let (_, vk) = vlean_circuit::KernelCircuit::new()
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
     let vk = Arc::new(vk);
-    let l = vlean_link::LinkProver::new(vk.clone())?;
+    let l = vlean_prove::LinkProver::new(vk.clone())?;
     let l_vk = l.pk.get_vk();
     let pin = l.kernel_pin();
     let roots = [digest(b.before)?, digest(b.after)?].concat();
@@ -369,7 +370,7 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
                 .imports
                 .iter()
                 .map(|o| {
-                    Ok(vlean_link::Opening {
+                    Ok(vlean_prove::Opening {
                         core: digest(o.core)?,
                         path: levels(&o.path)?,
                     })
@@ -377,7 +378,7 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
                 .collect::<Result<Vec<_>>>()?;
             l.prove(
                 &child,
-                &vlean_link::Boundary {
+                &vlean_prove::Boundary {
                     before: digest(b.before)?,
                     anchor: digest(b.anchor)?,
                     anchor_path: &levels(&b.anchor_path)?,
@@ -602,10 +603,10 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                         .items
                         .iter()
                         .map(|x| match x {
-                            Item::Branch => vlean_join::Item::Branch,
+                            Item::Branch => vlean_prove::Item::Branch,
                             Item::Open { .. } => {
                                 let (d, path) = cursor.next().unwrap();
-                                vlean_join::Item::Open(*d, path)
+                                vlean_prove::Item::Open(*d, path)
                             }
                         })
                         .collect::<Vec<_>>();

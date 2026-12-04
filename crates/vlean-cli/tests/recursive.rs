@@ -17,6 +17,7 @@ use std::{
 };
 use vlean_hash as h;
 use vlean_plan::{Manifest, Plan};
+use vlean_prove::JoinProver;
 use vlean_spike::{Engine, F, SC};
 use vlean_verify::{AcceptedNode, Component, Export, Opening, UserPolicy, Verifier};
 
@@ -137,7 +138,7 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
             )?)
         })
         .collect::<Result<Vec<_>>>()?;
-    let ctx = j.proving_ctx(&children, vlean_join::Mode::Replace(&[]))?;
+    let ctx = j.proving_ctx(&children, vlean_prove::Mode::Replace(&[]))?;
     let p = e
         .prove(&e.device().transport_pk_to_device(&pk), ctx)
         .map_err(|e| eyre::eyre!("{e:?}"))?;
@@ -460,7 +461,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
             24,
         ));
         let (_, k) = vlean_circuit::KernelCircuit::new().keygen(&e);
-        let l = vlean_link::LinkProver::new(std::sync::Arc::new(k))?;
+        let l = vlean_prove::LinkProver::new(std::sync::Arc::new(k))?;
         let last = Proof::<SC>::decode_from_bytes_using_vk(
             &l.pk.get_vk().inner,
             &fs::read(run.join(format!("links/{last}.proof")))?,
@@ -468,7 +469,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         drop(l);
         let (first, _) = vlean_join::generate_keys()?;
         let proof = first
-            .prove(&[last], vlean_join::Mode::Replace(&[]))?
+            .prove(&[last], vlean_prove::Mode::Replace(&[]))?
             .encode_to_vec()?;
         self_case(&proof)?;
     }
@@ -777,7 +778,7 @@ fn check_split(run: PathBuf) -> Result<()> {
         &vk.inner,
         &fs::read(run.join(format!("kernel/{key}.proof")))?,
     )?;
-    let link = vlean_link::LinkProver::new(std::sync::Arc::new(vk))?;
+    let link = vlean_prove::LinkProver::new(std::sync::Arc::new(vk))?;
     let convert = |path: &[vlean_plan::Step]| {
         path.iter()
             .map(|s| vlean_link::Level {
@@ -801,14 +802,14 @@ fn check_split(run: PathBuf) -> Result<()> {
         let openings = paths
             .iter()
             .zip(&all)
-            .map(|(path, &core)| vlean_link::Opening {
+            .map(|(path, &core)| vlean_prove::Opening {
                 path: path.clone(),
                 core,
             })
             .collect::<Vec<_>>();
         link.proving_ctx(
             &child,
-            &vlean_link::Boundary {
+            &vlean_prove::Boundary {
                 before: h::from_u32s(batch.before),
                 anchor: h::from_u32s(batch.anchor),
                 anchor_path: &anchor_path,

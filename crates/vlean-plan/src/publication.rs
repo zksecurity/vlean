@@ -9,7 +9,8 @@ use openvm_stark_backend::{codec::Encode, proof::Proof};
 use p3_field::PrimeField32;
 use std::{collections::HashMap, fs, io::Write, path::Path};
 use vlean_hash as h;
-use vlean_join::{prehashed::Assumption, Before, Item, Mode};
+use vlean_join::{prehashed::Assumption, Before};
+use vlean_prove::{Item, JoinProver, Mode};
 use vlean_spike::SC;
 
 struct Input {

@@ -1,6 +1,7 @@
 //! Write a framed sequence of every K trace cell and public value for comparison with sha256sum.
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Write};
+use vlean_prove::KernelTraces;
 
 use eyre::Result;
 use openvm_stark_backend::StarkEngine;

@@ -9,6 +9,7 @@ use vlean_plan::{
     cut::{glue, split, KernelCosts},
     Budget,
 };
+use vlean_prove::KernelTraces;
 use vlean_spike::{
     kernel::circuit::{prove, proving_ctx},
     Engine,

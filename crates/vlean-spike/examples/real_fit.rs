@@ -21,6 +21,7 @@ use openvm_stark_sdk::config::{
 use p3_field::PrimeCharacteristicRing;
 use serde_json::json;
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
+use vlean_prove::KernelTraces;
 use vlean_spike::{
     agg::{AggProver, ChildKind},
     Engine, SC,

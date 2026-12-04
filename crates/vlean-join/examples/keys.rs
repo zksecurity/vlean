@@ -11,7 +11,7 @@ fn main() -> Result<()> {
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
     let vk = Arc::new(vk);
     let (first, recursive) = vlean_join::generate_keys()?;
-    let link = vlean_link::LinkProver::new(vk.clone())?;
+    let link = vlean_link::LinkKey::new(vk.clone())?;
     let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
     let pair = |p: VkCommit<F>| json!({"cache":vlean_hash::to_u32s(&p.cached_commit),"pre_hash":vlean_hash::to_u32s(&p.vk_pre_hash)});
     let terms = |key: &vlean_join::Vk| {
