@@ -101,6 +101,40 @@ theorem plainRecursorSplit {E : ConLeche.Env} (m : EnvModel V E)
     calc fs = List.replicate (D.nF 0 j) pt := List.eq_replicate_iff.mpr ⟨lf,erased j i fs hfs⟩
          _ = gs := (List.eq_replicate_iff.mpr ⟨lg,erased j i gs hgs⟩).symm
 
+-- At a fitting spine the stored codomain reads the motive and the major
+-- from the same argument list used by the semantic recursor.
+theorem plainRecursorBody {E : ConLeche.Env} (m : EnvModel V E)
+    (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
+    (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat) {ds : List ConLeche.Expr}
+    (result : type.stripPis (D.nP+1+D.nctors 0+1) =
+      some (ds,.app (.bvar (D.nP+1+D.nctors 0-D.nP)) (.bvar 0)))
+    (as : List V) (fit : FitsS (teleS m.M ψ (D.nP+1+D.nctors 0+1) type) as) :
+    (plainRecursorFamily m D recorded member ψ type ℓ).B 0 as =
+      bodyS m.M ψ (D.nP+1+D.nctors 0+1) type as := by
+  let pre := D.nP+1+D.nctors 0
+  have len : as.length = pre+1 := fit.length_eq
+  have shorter : as.dropLast.length = pre := by simp [len]
+  have hn : D.nP < pre := by dsimp [pre]; omega
+  unfold bodyS
+  rw [piBody_of_stripPis _ _ result,eval_app,eval_bvar,eval_bvar]
+  change app ((as.dropLast.take pre).getD D.nP empty) (as.getLastD pt) = _
+  rw [List.take_of_length_le (Nat.le_of_eq shorter)]
+  congr 1
+  · have h := pushList_rev as ConLeche.ρ₀ len D.nP (by omega)
+    rw [show pre+1-1-D.nP = pre-D.nP by omega] at h
+    rw [h]
+    have h' := fit.eq_dropLast
+    have idx : as[D.nP]? = some as[D.nP] := by simp [show D.nP < as.length by omega]
+    conv at idx => lhs; rw [h',List.getElem?_append_left (by omega)]
+    simp [List.getD_eq_getElem?_getD,idx]
+  · have h := pushList_rev as ConLeche.ρ₀ len pre (by omega)
+    rw [show pre+1-1-pre = 0 by omega] at h
+    rw [h]
+    have h' := fit.eq_dropLast
+    have idx : as[pre]? = some as[pre] := by simp [show pre < as.length by omega]
+    conv at idx => lhs; rw [h',List.getElem?_append_right (by omega),shorter,Nat.sub_self]
+    exact Option.some.inj idx
+
 -- The result equation is read off the body of the published type. The same
 -- recorded fixed point supplies the graph leaf and its telescope.
 theorem plainRecursorTyped {E : ConLeche.Env} (m : EnvModel V E)
@@ -115,29 +149,7 @@ theorem plainRecursorTyped {E : ConLeche.Env} (m : EnvModel V E)
   apply recLeaf_const_ty (G.fam split) (c := 0) (by decide)
   · rw [result]; rfl
   · exact TeleEq.refl _
-  · intro as fit
-    let pre := D.nP+1+D.nctors 0
-    have len : as.length = pre+1 := fit.length_eq
-    have shorter : as.dropLast.length = pre := by simp [len]
-    have hn : D.nP < pre := by dsimp [pre]; omega
-    rw [piBody_of_stripPis _ _ result,eval_app,eval_bvar,eval_bvar]
-    change app ((as.dropLast.take pre).getD D.nP empty) (as.getLastD pt) = _
-    rw [List.take_of_length_le (Nat.le_of_eq shorter)]
-    congr 1
-    · have h := pushList_rev as ConLeche.ρ₀ len D.nP (by omega)
-      rw [show pre+1-1-D.nP = pre-D.nP by omega] at h
-      rw [h]
-      have h' := fit.eq_dropLast
-      have idx : as[D.nP]? = some as[D.nP] := by simp [show D.nP < as.length by omega]
-      conv at idx => lhs; rw [h',List.getElem?_append_left (by omega)]
-      simp [List.getD_eq_getElem?_getD,idx]
-    · have h := pushList_rev as ConLeche.ρ₀ len pre (by omega)
-      rw [show pre+1-1-pre = 0 by omega] at h
-      rw [h]
-      have h' := fit.eq_dropLast
-      have idx : as[pre]? = some as[pre] := by simp [show pre < as.length by omega]
-      conv at idx => lhs; rw [h',List.getElem?_append_right (by omega),shorter,Nat.sub_self]
-      exact Option.some.inj idx
+  · exact plainRecursorBody m D recorded member ψ type ℓ result
 
 open VLean.AdmissionRules VLean.Core VLean.CoreSoundness in
 theorem publishedRecursorTyped {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)

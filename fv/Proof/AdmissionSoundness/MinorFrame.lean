@@ -86,14 +86,18 @@ private theorem countSpine {e h : Expr} {xs : List Expr} (sp : Spine e h xs) :
     appCount e = appCount h + xs.length := by
   induction sp <;> simp_all [appCount,Nat.add_assoc]
 
-theorem MinorBinder.noIndices {s : Store} {j : Inputs s} {f : FamilyContext} {k fs m : Cell}
-    (minor : MinorBinder s j f k fs m) (zero : f.indexCount.val = 0) : minor.indices = [] := by
-  cases minor.result with
+theorem resultIndicesEmpty {h : Expr} {block ps idx : List Expr} {i count : Nat} {us : List Level}
+    (result : IndApp ((ps ++ idx).foldl .app h) block i us ps count) (zero : count = 0) : idx = [] := by
+  cases result with
   | ind_app =>
     have count := countSpine ‹Spine _ _ _›
     rw [countFold,List.length_append] at count
     simp only [appCount,Nat.zero_add] at count
     apply List.length_eq_zero_iff.mp
     omega
+
+theorem MinorBinder.noIndices {s : Store} {j : Inputs s} {f : FamilyContext} {k fs m : Cell}
+    (minor : MinorBinder s j f k fs m) (zero : f.indexCount.val = 0) : minor.indices = [] :=
+  resultIndicesEmpty minor.result zero
 
 end VLean.AdmissionSoundness
