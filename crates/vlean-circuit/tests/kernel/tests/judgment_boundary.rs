@@ -96,6 +96,8 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
                             JudgmentKind::DefEq => Bus::DefEq,
                             JudgmentKind::LvlLeq => Bus::Leq,
                         })
+                    } else if reason.contains("missing ranked premise 7 ProjectionGuard") {
+                        Some(Bus::ProjectionGuard)
                     } else if reason.contains("missing structural premise Get") {
                         Some(Bus::Get)
                     } else if reason.contains("missing ranked premise 0 Infer") {

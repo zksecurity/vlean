@@ -68,3 +68,6 @@ theorem parameterConversion (m : Nat) (F : Nat → Prop) (x : F (L m)) (p : Prop
 theorem fieldConversion (m : Nat) (F : Nat → Prop) (x : F (L m)) (p : Prop) (h : p) :
     @Or.rec (F (R m)) p (fun _ => p) (fun _ => h) id (@Or.inl (F (R m)) p x) = h :=
   Eq.refl h
+
+def literalK (n : Nat) :
+    @Eq.rec Nat n (fun _ _ => Type) Nat n (Eq.refl n) := n

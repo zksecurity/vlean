@@ -192,3 +192,78 @@ fn projection_guards_bind_the_former_and_the_opened_field() {
         ],
     );
 }
+
+#[test]
+fn the_field_telescope_opens_parameters_and_dependent_fields_in_order() {
+    let and = certificate(
+        include_str!("../../../tests/lean/InitRecorderFailures.ndjson"),
+        "And.right",
+    );
+    for rule in ["field-prefix-param", "field-prefix-independent"] {
+        disconnect(
+            &and,
+            rule,
+            &[
+                "cursor",
+                "A",
+                "body",
+                "z",
+                "args",
+                "opened",
+                "premise_0_rank",
+            ],
+        );
+    }
+    let proof = certificate(INDUCTIVES, "ProofPackage.identity");
+    disconnect(
+        &proof,
+        "field-prefix-proof",
+        &[
+            "d",
+            "cursor",
+            "A",
+            "body",
+            "z",
+            "args",
+            "opened",
+            "l",
+            "premise_0_rank",
+            "premise_1_rank",
+        ],
+    );
+}
+
+#[test]
+fn each_major_representation_checks_the_recursor_and_constructor() {
+    for (text, name, rule, first) in [
+        (
+            include_str!("../../../tests/lean/NatGuards.ndjson"),
+            "iotaSucc",
+            "red-iota-succ",
+            3,
+        ),
+        (STRINGS, "stringIota", "red-iota-string", 4),
+        (INDUCTIVES, "computedFromPackage", "red-iota-eta", 4),
+    ] {
+        let cert = certificate(text, name);
+        for i in first..first + 3 {
+            disconnect(&cert, rule, &[&format!("premise_{i}_rank")]);
+        }
+        disconnect(&cert, rule, &["rec_tail", "ordinal"]);
+    }
+    let cert = certificate(STRINGS, "String.toByteArray_empty");
+    disconnect(
+        &cert,
+        "red-proj-string",
+        &["j", "nf", "rec", "premise_4_rank"],
+    );
+}
+
+#[test]
+fn literal_equality_constructor_uses_the_k_row() {
+    let cert = certificate(CONVERSIONS, "literalK");
+    assert!(cert
+        .rules
+        .iter()
+        .any(|r| r.rule == "red-iota-k" && r.fields["major"] == r.fields["major_reduced"]));
+}
