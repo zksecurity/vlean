@@ -1,4 +1,4 @@
-import Spec.Core.QuotientLiftExample
+import Spec.CoreSoundness.QuotientLiftExample
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations

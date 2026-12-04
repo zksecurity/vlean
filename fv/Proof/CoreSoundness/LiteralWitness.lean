@@ -1,5 +1,5 @@
 import Spec.CoreSoundness.Model
-import Proof.Core.NaturalExamples
+import Proof.CoreExamples.NaturalExamples
 import ConLeche.Model.BasisBlocks
 import ConLeche.Model.Install
 import ConLeche.Model.Capstone

@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.LiteralWitness
-import Spec.Core.StringExamples
+import Spec.CoreExamples.StringExamples
 import ConLeche.SetModel.BasisTypesEq
 import ConLeche.Model.Fold
 

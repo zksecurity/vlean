@@ -1,9 +1,9 @@
-import Spec.Core.StandaloneExamples
-import Proof.Core.NaturalExamples
+import Spec.CoreExamples.StandaloneExamples
+import Proof.CoreExamples.NaturalExamples
 import Proof.CoreSoundness.QuotientWitness
 import Spec.Rules.StructureRows
-import Spec.Core.Examples
-import Spec.Core.StringExamples
+import Spec.CoreExamples.Examples
+import Spec.CoreExamples.StringExamples
 
 set_option autoImplicit false
 

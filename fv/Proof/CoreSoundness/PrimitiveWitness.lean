@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.LiteralWitness
-import Spec.Core.NaturalExamples
+import Spec.CoreExamples.NaturalExamples
 import ConLeche.Model.Fold
 import ConLeche.SetModel.TaggedSum
 

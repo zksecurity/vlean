@@ -1,4 +1,4 @@
-import Spec.Core.QuotientExamples
+import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.Model
 import ConLeche.Model.BasisQuot
 import ConLeche.Model.Fold

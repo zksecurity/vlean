@@ -1,5 +1,5 @@
 import Proof.NatArithmetic.Solution
-import Spec.Core.NaturalExamples
+import Spec.CoreExamples.NaturalExamples
 set_option autoImplicit false
 namespace VLean.Core.Examples
 open Primitive Arithmetic
