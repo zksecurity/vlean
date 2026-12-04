@@ -13,11 +13,15 @@ private theorem emptySpine {e h : Expr} (sp : Spine e h []) : e = h := by
 theorem neutralNormal {s : Environment} {e : Expr} (n : Names) (r : Nat → Nat)
     (norm : Normal s e 2) (nl : e.isLam = false) (cl : e.lbr = 0) : (term n r e).ioNeutral = true := by
   cases norm with
-  | normal_stuck _ _ st =>
+  | normal_stuck =>
+    rename_i flag st mode
     cases st with
-    | stuck_fvar _ _ _ _ sp | stuck_const _ _ _ _ sp _ =>
+    | stuck_proj _ _ _ _ _ _ _ sp _ _ =>
       exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
-  | normal_shape _ sh =>
+    | stuck_fvar _ _ _ _ _ sp | stuck_const _ _ _ _ _ sp _ =>
+      exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
+  | normal_shape =>
+    have sh : Shape s e := by assumption
     cases sh with
     | shape_const _ _ _ sp _ _ _ => exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
     | shape_other head xs sp ok =>

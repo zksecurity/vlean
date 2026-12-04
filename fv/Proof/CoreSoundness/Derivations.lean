@@ -129,6 +129,8 @@ termination_by structural h
 
 theorem eqSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : Related m n φ a b := by
   match h with
+  | .defeq_proj _ _ _ _ _ _ targets _ _ _ =>
+    exact fun w sx sy => DefEq.proj_sound ((opt fun ne => eqSem m ag (targets ne)) w sx sy)
   | .defeq_string _ _ _ _ _ _ _ _ exp _ step rest _ =>
     intro w _ sb
     apply DefEq.redL_sound Red.strLit_soundU.cond

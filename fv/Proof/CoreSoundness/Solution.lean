@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.Projection
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations
 import Proof.CoreSoundness.ReindexDerivations
@@ -53,6 +54,26 @@ theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (
     (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
       (term names index e).getAppArgs = xs.map (term names index) :=
   spineAgreement names index e head xs h
+
+theorem instantiateUniversesPlain (names : Names) (index : Nat → Nat) (params : List ConLeche.Name)
+    (us : List Level) (distinct : params.Nodup) (arity : us.length = params.length)
+    (e out : Expr) (h : LInst e us out) :
+    term names index out =
+      (term (declarationNames names params) id e).instantiateLevelParams params (us.map (level names)) :=
+  plainView names index params us distinct arity h
+
+theorem projectionCursor (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
+    (c np : Nat) (x t : Expr) (prop : Bool) (args : List Expr) (out : Expr)
+    (h : ProjectionRows.Cursor infer red c x np prop t args out) :
+    ConLeche.piResidual (term names index t) (args.map (term names index)) = some (term names index out) :=
+  cursorResidual names index h
+
+theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
+    (c np : Nat) (x family t out : Expr) (args : List Expr)
+    (h : ProjectionRows.Result infer red c x family t args np out) :
+    ∃ b, ConLeche.piResidual (term names index t) (args.map (term names index)) =
+      some (.forallE (term names index out) b) :=
+  resultResidual names index h
 
 theorem restriction (env : Environment) :
     (∀ a b, Red env a b → Core.Red env a b) ∧

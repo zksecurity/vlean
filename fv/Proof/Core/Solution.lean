@@ -285,4 +285,23 @@ theorem compareUnicodeString : DefEq stringEnv (.strLit "λ")
   exact .defeq_string _ _ _ _ _ _ true _ (.string_expand _ _ _ _ _ full ofList checkUnicodeString)
     ofList (Or.inl rfl) (fun ne => (ne rfl).elim) ⟨rfl,rfl,Or.inr rfl⟩
 
+theorem instantiateProjection : Inst (.proj 2 3 (.bvar 0)) [propSort] 0 (.proj 2 3 propSort) :=
+  .inst_proj _ _ _ _ _ _ rfl (openVar _ rfl)
+
+theorem compareFreeProjection :
+    DefEq env (.proj 2 3 (.fvar 0 propSort)) (.proj 2 3 (.fvar 0 propSort)) true := by
+  have sp : Spine (.fvar 0 propSort) (.fvar 0 propSort) [] := .spine_head _ (fun _ _ h => nomatch h)
+  have st : Stuck env (.fvar 0 propSort) true := .stuck_fvar _ _ _ _ rfl sp
+  have ns : Normal env (.proj 2 3 (.fvar 0 propSort)) 1 :=
+    .normal_proj _ _ _ _ _ _ _ (.spine_head _ (fun _ _ h => nomatch h))
+      (.normal_stuck _ _ _ (Or.inl rfl) st) sp trivial
+  exact .defeq_proj _ _ _ _ true _ (fun ne => (ne rfl).elim) ns ns ⟨rfl,rfl,Or.inr rfl⟩
+
+theorem cheapProjection : Normal natEnv (.proj 2 3 (.const 7 [])) 1 := by
+  have sp : Spine (.const 7 []) (.const 7 []) [] := .spine_head _ (fun _ _ h => nomatch h)
+  have shape : Shape natEnv (.const 7 []) :=
+    .shape_const _ _ _ _ sp rfl (by simp) (by simp)
+  exact .normal_proj _ _ _ _ _ _ _ (.spine_head _ (fun _ _ h => nomatch h))
+    (.normal_shape _ _ (Or.inl rfl) shape) sp (by intro eq; cases eq)
+
 end VLean.Core.Examples

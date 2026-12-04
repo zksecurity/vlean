@@ -108,6 +108,9 @@ termination_by structural h
 theorem mapEq {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : ChangeEq s a b mode := by
   intro w sa sb
   match h with
+  | .defeq_proj _ _ _ _ _ _ targets nx ny cl =>
+    exact .defeq_proj _ _ _ _ _ _ (fun ne => mapEq (targets (neBefore w ne)) w sa sb)
+      (normal _ nx) (normal _ ny) (output _ cl)
   | .defeq_string _ _ _ _ expanded _ _ _ exp head step rest cl =>
     have step' := maybeRed w.index step
     rw [closed _ _ (expansionClosed exp)] at step'
