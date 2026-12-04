@@ -59,7 +59,7 @@ def LocalRead (s : Store) (slots : List Cell) (member : Digest → Digest → Pr
     | _ => True
 
 -- Reuse the admission row to select its enabled reads, including its optional
--- conversions. The lookup payloads and available facts are those of j.
+-- conversions. Each read must be available in j and satisfy LocalRead.
 def LocalCoreMessages (s : Store) (j : Inputs s) (slots : List Cell)
     (member : Digest → Digest → Prop) : Prop :=
   ∀ i ∈ slots, ∃ core, Admission s

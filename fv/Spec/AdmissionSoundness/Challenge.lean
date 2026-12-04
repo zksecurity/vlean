@@ -36,7 +36,7 @@ rederived using the lower-ranked slots whose sets fit the consuming slot’s set
 The circuit has no locality check. Locality is expected to follow for
 import-free, unpinned point batches by induction over the core judgments.
 
-store.rs:166–205,272–314 gives bvars, sorts and literals the empty set, fvars
+store.rs:166–314 gives bvars, sorts and literals the empty set, fvars
 their annotation’s set, constants their slot’s set and projections the target’s
 set alone. App, lam and pi union both children; let unions three. axiom.rs:108–136
 checks unions in both directions. slot_air supplies the slot record; rule.rs:1470,
@@ -144,7 +144,7 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
     (noImports : NoJudgmentImports s j) (member : Digest → Digest → Prop)
-    (sets : AxiomSets s j buses member) (bridge : LocalCoreMessages s j slots member)
+    (sets : AxiomSets s j buses member) (locality : LocalCoreMessages s j slots member)
     (root : Cell) (admitted : root ∈ slots) (a : Digest → List Nat → V)
     (axiomsOk : LocalRealizers V s (dependencySlice s member slots root) member root a) :
     let ks := dependencySlice s member slots root
