@@ -12,23 +12,27 @@ variable {V : Type _} [ConLeche.SetTheory V]
 -- previous two stages. The fixed-point record and its ownership are built
 -- here, including the read-back law for each stored constructor.
 theorem recordSingleFamily {env envC : ConLeche.Env} (m : EnvModel V env) (mC : EnvModel V envC)
-    (agree : AgreeOn env m.M mC.M) (p : ConLeche.BlockShape) (isorts : List (List ConLeche.Level))
+    (p : ConLeche.BlockShape) (isorts : List (List ConLeche.Level))
     (ms : ConLeche.MemberShape) (one : p.members = [ms])
-    (indices : ms.nIdx = 0) (formals : ms.cvT.levelParams = p.lps) (nd : p.lps.Nodup)
+    (indices : ms.nIdx = 0) (nd : p.lps.Nodup)
     (u : ConLeche.Level) (params : List ConLeche.Expr)
     (formerType : ms.cvT.type.stripPis (p.nP + ms.nIdx) = some (params,.sort u))
-    (formationScope : ms.cvT.type.constsResolve env = true)
+    (declared : ConLeche.ConstantVal) (declaredLevels : declared.levelParams = p.lps)
+    (visible : ConLeche.formerDefHeaded declared = false → declared.type = ms.cvT.type)
+    (readType : ∀ ψ, evalS mC.M ψ declared.type = evalS m.M ψ ms.cvT.type)
+    (fLevels : ms.cvT.type.allLevelParamsDefined p.lps = true)
+    (scope : ConLeche.Env) (agree : AgreeOff scope p.memberNames m.M mC.M)
     (levelEq : ∀ φ, u.eval φ = p.resSort.eval φ)
     (caps : ConLeche.IndCaps) (capsTele : caps.nparams = p.nP ∧ caps.nIdx = 0)
     (capsAll : caps.all = [ms.cvT.name]) (capsCtors : caps.ctors = ms.ctors.map (·.1.name))
     (distinct : (ms.ctors.map (·.1.name)).Nodup)
-    (found : envC.find? ms.cvT.name = some (.indInfo ms.cvT caps))
+    (found : envC.find? ms.cvT.name = some (.indInfo declared caps))
     (ctors : ∀ j, j < ms.ctors.length → let ct := blkCtor p 0 j
       envC.find? ct.1.name = some (.ctorInfo ct.1 p.nP ct.2 ms.cvT.name) ∧ ct.1.levelParams = p.lps ∧
       (∀ ψ, TeleEq (teleS mC.M ψ p.nP ct.1.type) ((BlockData.ofRun m.M p isorts).params ψ)) ∧
       ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP ct.1.type = some (blkCrest p 0 j) ∧
       (blkCrest p 0 j).nestOcc p.memberNames 0 0 = false ∧ blkIdxArgs p 0 j = [] ∧
-      ∃ (field : Core.Families.ConstructorSyntax p 0 j), ∀ a ∈ field.ds, a.constsResolve env = true)
+      ∃ (field : Core.Families.ConstructorSyntax p 0 j), ∀ a ∈ field.ds, a.constsResolve scope = true)
     (formerLeaf : mC.M ms.cvT.name = (BlockData.ofRun m.M p isorts).formerLeaf 0)
     (ctorLeaves : ∀ j, j < ms.ctors.length →
       mC.M (blkCtor p 0 j).1.name = ctorLeafAt (BlockData.ofRun m.M p isorts) 0 j)
@@ -47,8 +51,6 @@ theorem recordSingleFamily {env envC : ConLeche.Env} (m : EnvModel V env) (mC : 
   have memName : d.toLfp.member 0 = ms.cvT.name := by
     change p.memberNames.getD 0 .anonymous = _
     rw [names]; rfl
-  have formerWF := mC.wf.consts _ (List.mem_of_find?_eq_some found)
-  have fLevels : ms.cvT.type.allLevelParamsDefined p.lps = true := formals ▸ formerWF.2.1
   have resultLocal (φ ψ : Name → Nat) (h : ∀ v ∈ p.lps, φ v = ψ v) :
       p.resSort.eval φ = p.resSort.eval ψ := by
     rw [← levelEq,← levelEq]
@@ -108,14 +110,18 @@ theorem recordSingleFamily {env envC : ConLeche.Env} (m : EnvModel V env) (mC : 
       obtain rfl := atZero c hc
       exact small ψ ps hp hw j (first ▸ hj) _
   have ok : LfpOk envC mC.M d.toLfp := by
-    refine BlockData.ofStored_lfpOk (AgreeOn.agreeOff agree) clause (by rw [names,K]; rfl) ?_ resultLocal ?_ ?_ ?_
+    refine BlockData.ofStored_lfpOk agree clause (by rw [names,K]; rfl) ?_ resultLocal ?_ ?_ ?_
     · intro c hc
       obtain rfl := atZero c hc
       rw [first,names]
-      refine ⟨ms.cvT,caps,found,fun _ => rfl,?_,formals,by rw [indices,capsTele.1,capsTele.2],
+      refine ⟨declared,caps,found,visible,readType,declaredLevels,by rw [indices,capsTele.1,capsTele.2],
         by rw [formerType]; rfl,⟨u,(stripPis_snd_eq_piBody _ formerType).symm,levelEq⟩,?_⟩
-      · intro ψ; exact (eval_congr_M agree ConLeche.ρ₀ formationScope).symm
-      · intro ψ zero
+      intro ψ zero
+      cases hres : ConLeche.formerResSort declared.type with
+      | none => simp [ConLeche.formerZ,hres,ConLeche.PropWhen.holds]
+      | some v =>
+        have same := visible (by simp [ConLeche.formerDefHeaded,hres])
+        rw [← same] at formerType
         rw [ConLeche.formerZ_of_stripPis formerType,ConLeche.PropWhen.zeronessOf_sound,levelEq,zero]; rfl
     · intro c hc j hj
       obtain rfl := atZero c hc
@@ -155,7 +161,7 @@ theorem recordSingleFamily {env envC : ConLeche.Env} (m : EnvModel V env) (mC : 
   · intro c hc
     obtain rfl := atZero c hc
     rw [memName,first]
-    exact ⟨ms.cvT,caps,found,capsTele.1,formals,capsCtors⟩
+    exact ⟨declared,caps,found,capsTele.1,declaredLevels,capsCtors⟩
   · intro c hc ct mem
     obtain rfl := atZero c hc
     obtain ⟨j,h⟩ := List.getElem?_of_mem mem

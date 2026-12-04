@@ -40,8 +40,10 @@ theorem recordPlainFamily {s msgs f namesMap} {env envC : ConLeche.Env} (m : Env
     let d := BlockData.ofRun m.M p isorts
     ∃ m' : EnvModel V envC, m'.M = mC.M ∧ m'.lfpBlocks = d.toLfp :: mC.lfpBlocks ∧
       LfpCover m' [] := by
-  apply recordSingleFamily m mC agree p isorts ms one indices formals nd u params formerType
-    formationScope levelEq caps capsTele capsAll capsCtors distinct found _ formerLeaf ctorLeaves small cover
+  apply recordSingleFamily m mC p isorts ms one indices nd u params formerType
+    ms.cvT formals (fun _ => rfl) (fun _ => (eval_congr_M agree ConLeche.ρ₀ formationScope).symm)
+    (formals ▸ (mC.wf.consts _ (List.mem_of_find?_eq_some found)).2.1)
+    env (AgreeOn.agreeOff agree) levelEq caps capsTele capsAll capsCtors distinct found _ formerLeaf ctorLeaves small cover
   intro j hj
   obtain ⟨hit,lp,par,canon,absent,idx,field,domains⟩ := ctors j hj
   exact ⟨hit,lp,par,canon,absent,idx,⟨field.ds,canon,absent,idx,field.crest,field.domainsBelow,
