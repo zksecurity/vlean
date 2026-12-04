@@ -44,10 +44,29 @@ def pointInfo (v : PointValue) (cv : ConLeche.ConstantVal) (body : ConLeche.Expr
   | .theoremDecl _ => .thmInfo cv
   | _ => .axiomInfo cv
 
+/-- Such a name can use the general constant installer. The dedicated basis
+and primitive installers establish additional laws at the other names. -/
+structure PointInstallName (name : ConLeche.Name) : Prop where
+  literal : ConLeche.litGuardNames.contains name = false
+  basis : ConLeche.reservedBasisNames.contains name = false
+  reduction : name ∉ ConLeche.reduceOpNames
+  primitive : name ∉ ConLeche.natOpNames
+  division : name ∉ ConLeche.natDivModNames
+
+theorem PointInstallName.numeric (i : Nat) : PointInstallName (.num .anonymous i) :=
+  ⟨rfl,rfl,of_decide_eq_false rfl,of_decide_eq_false rfl,of_decide_eq_false rfl⟩
+
+theorem PointInstallName.wrapper {n : ConLeche.Name}
+    (h : n ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "autoParam",
+      .str .anonymous "outParam", .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
+    PointInstallName n := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl <;> constructor <;> decide
+
 theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Context}
     {d : Point} {authentic : Point → Prop} (step : PointStep authentic Γ d after)
     (n : Names) (ps : List ConLeche.Name) (arity : ps.length = d.universes)
-    (code : Nat) (numeric : n.constant d.index = .num .anonymous code)
+    (name : PointInstallName (n.constant d.index))
     {E : ConLeche.Env} (m : EnvModel V E)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 (declarationNames n ps) E)
     (fresh : E.find? (n.constant d.index) = none) (off : OffBase E m.M) (cover : LfpCover m [])
@@ -108,7 +127,7 @@ theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Co
     have ni : ∀ a b, c ≠ .indInfo a b := by
       intros; cases h : d.value <;> simp [c,pointInfo,h]
     have wf : ConLeche.EnvWF (E.consC c) := by
-      apply ConLeche.EnvWF.cons (ConLeche.litShapeOk_of_not_lit (by rw [cname,numeric]; rfl)) m.wf _
+      apply ConLeche.EnvWF.cons (ConLeche.litShapeOk_of_not_lit (cname ▸ name.literal)) m.wf _
         (.of_not_ind ni) (.of_not_ctor nc) (.of_not_rec nr)
       unfold ConLeche.ConstWF
       rw [val]
@@ -118,10 +137,9 @@ theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Co
       obtain ⟨rfl,rfl,h⟩ := info he
       obtain ⟨bv,bb,bl⟩ := bounds (n := n) (ps := ps) (arity.symm ▸ bc h)
       exact ⟨bv,bl,ConLeche.Expr.constsResolve_mono (rb h),bb⟩
-    obtain ⟨m',hM,hB⟩ := harvestCons m L hc wf (by rw [cname,numeric]; rfl) nr nc form bodyLaw
-      (reduceOpsS_cons_fresh m.laws.reduce_ops hc agree (Or.inr (by rw [cname,numeric]; exact of_decide_eq_false rfl)))
-      (ownedLawsS_fresh m hc wf (by rw [cname,numeric]; exact of_decide_eq_false rfl)
-        (by rw [cname,numeric]; exact of_decide_eq_false rfl) nr) (consTransport.lfp m hc wf agree)
+    obtain ⟨m',hM,hB⟩ := harvestCons m L hc wf (cname ▸ name.basis) nr nc form bodyLaw
+      (reduceOpsS_cons_fresh m.laws.reduce_ops hc agree (Or.inr (cname ▸ name.reduction)))
+      (ownedLawsS_fresh m hc wf (cname ▸ name.primitive) (cname ▸ name.division) nr) (consTransport.lfp m hc wf agree)
     refine ⟨m',by rw [hM]; exact agree,by rw [hM]; exact offBase_MWith off L,cover.consValue hc hB ni nc,hB,?_⟩
     intro vs
     rw [hM,← cname,MWith_self]

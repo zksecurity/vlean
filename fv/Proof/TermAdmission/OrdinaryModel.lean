@@ -70,7 +70,7 @@ private theorem extend {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.
     have step : PointStep auth Γ p (publishPoint Γ p) := .admit fresh authentic closed u formation body isProp
     have old := prior.vacant p.index fresh
     obtain ⟨m,agree,off,cov,_,atNew⟩ := installPoint step names (formals p) (formalLength p)
-      p.index rfl prior.model ag old prior.off prior.cover (a p.index) inh
+      (PointInstallName.numeric p.index) prior.model ag old prior.off prior.cover (a p.index) inh
     let E := prior.env.consC (info p)
     have lift {x : Point} (hx : Declaration.point x ∈ xs) :
         E.find? (names.constant x.index) = some (info x) := by
