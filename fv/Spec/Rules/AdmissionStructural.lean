@@ -2,7 +2,8 @@
 Decoded store observations used by the family admission rows. A failed
 identifier comparison may occur on equal decoded terms. Annotation reads
 the reserved matcher count and the order on stored expression identifiers.
-See rule/family.rs and Spec.Rules.AdmissionStore.
+The link to rule/family.rs at 389aed5b is by inspection, without a differential
+CI check. See Spec.Rules.AdmissionStore for expression identifiers.
 -/
 import Spec.Rules.InductiveStructural
 
