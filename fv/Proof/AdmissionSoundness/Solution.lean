@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.RecursorType
 import Proof.AdmissionSoundness.QuotientWitness
 import Proof.AdmissionSoundness.GeneratedRule
 import Proof.AdmissionSoundness.StructureInstall

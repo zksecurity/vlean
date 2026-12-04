@@ -73,10 +73,10 @@ private theorem closeEq {abs} {e out : Expr} {xs : List Expr}
     simp only [closeAt,List.foldr_append,List.foldr_cons,List.foldr_nil,term]
     rw [abstractMapped names (decode _ _ _ _ _ ab) index bound (fun _ lt eq => (Nat.ne_of_lt lt) (inj eq))]
 
-private theorem appsEq {e out : Expr} {xs : List Expr} (row : Apps e xs out) :
+theorem appsEq {e out : Expr} {xs : List Expr} (row : Apps e xs out) :
     out = xs.foldl Expr.app e := by induction row <;> simp_all
 
-private theorem concatList {xs ys out : List Expr} (row : Concat xs ys out) :
+theorem concatList {xs ys out : List Expr} (row : Concat xs ys out) :
     out = xs ++ ys := by induction row <;> simp_all
 
 -- Read the minor and its argument list from the row that supplied the public
