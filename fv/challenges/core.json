@@ -17,7 +17,14 @@
     "VLean.Core.Examples.inferUniverseArgument",
     "VLean.Core.Examples.checkConvertibleArgument",
     "VLean.Core.Examples.nonStrictDefinitionEquality",
-    "VLean.Core.Examples.checkConstantTypes"
+    "VLean.Core.Examples.checkConstantTypes",
+    "VLean.Core.Examples.dependentLambda",
+    "VLean.Core.Examples.abstractUnderLambda",
+    "VLean.Core.Examples.instantiateUnderLambda",
+    "VLean.Core.Examples.checkProduct",
+    "VLean.Core.Examples.checkLet",
+    "VLean.Core.Examples.equivalentSorts",
+    "VLean.Core.Examples.equivalentProducts"
   ],
   "permitted_axioms": [
     "propext",
