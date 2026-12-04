@@ -6,8 +6,6 @@ set_option maxHeartbeats 2000000
 namespace VLean.AdmissionSoundness.QuotientPackage.Example
 open VLean.Core VLean.AdmissionRules
 
-deriving instance DecidableEq for Level
-deriving instance DecidableEq for Expr
 
 private instance decRanged (i : Cell) : Decidable (Ranged i) := inferInstanceAs (Decidable (_ < _))
 private instance decLt (i j : Cell) : Decidable (Lt28 i j) := decRanged _
@@ -45,7 +43,7 @@ private theorem slotAxZero (i : Cell) : (store.slot i).axioms = 0 := by
 
 private theorem exprSets (i : Cell) : store.exprAxioms inputs i := by
   have emptySet : store.sameAxioms 0 0 := ⟨rfl,rfl,rfl⟩
-  have union : inputs.read (.axiomUnion 0 0 0 0) := ⟨⟨rfl,rfl,rfl,rfl⟩,trivial⟩
+  have union : inputs.read (.axiomUnion 0 0 0 0) := ⟨⟨rfl,rfl,rfl,rfl⟩,by intro x; simp [store,Inputs.meaning]⟩
   unfold Store.exprAxioms
   cases h : nodes.getD i.val (.bound 0) <;> have hk := congrArg ExprRow.kind (show store.expr i = exprRow i from rfl) <;>
     simp only [exprRow,h] at hk <;> simp only [hk,axZero,slotAxZero] <;> first | exact emptySet | exact union
@@ -57,16 +55,15 @@ private instance decLvlView (i : Cell) : Decidable (store.levelView i) := by
 private instance decIsBit (i : Cell) : Decidable (IsBit i) := inferInstanceAs (Decidable (_ ∨ _))
 
 def storeBuses : StoreBuses where
-  axiomPrefix _ _ _ _ := False
   imported _ := False
   exportOccurrence _ := False
   nameDepth _ := 1
   macroScoped _ := false
   namePrefix depth scopeBit name := depth = 1 ∧ scopeBit = 0 ∧ ∃ i, store.stored .slot i ∧ (store.slot i).name = name
 
-def storeReserved (n : Digest) : Option Digest :=
-  if n = rustEqName then some rustEqAddress else
-    ([Part.former,.ctor,.lift,.ind].find? (fun k => memberName k == n)).map rustAddress
+def storeReserved (n : ConLeche.Name) : Option Value :=
+  if n = QuotientPackage.eqName then some eqAddress else
+    ([Part.former,.ctor,.lift,.ind].find? (fun k => memberName k == n)).map memberAddress
 
 theorem smallSlots {i : Cell} (h : i.val ≤ 4) :
     i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by
@@ -76,12 +73,8 @@ theorem smallSlots {i : Cell} (h : i.val ≤ 4) :
 
 theorem storeValid : store.Valid inputs storeReserved storeBuses := by
   constructor
-  case emptyAxiomsHash => rfl
-  case emptyAxiomSet => intros; rfl
-  case axiomSets => intro i h; exact ⟨(by decide : Ranged 0),Or.inl rfl,fun _ => rfl,fun _ _ => rfl⟩
-  case nonemptyAxiomSet => intro i hi; dsimp only; intro _ h; exact (h rfl).elim
-  case axiomPrefixes => intro _ _ _ _ h; contradiction
-  case axiomPrefixUnique => intro _ _ _ _ _ _ h; contradiction
+  case emptyAxiomSet => exact ⟨rfl,rfl⟩
+  case axiomSets => intro i h; exact ⟨(by decide : Ranged 0),Or.inl rfl,fun _ => rfl,(fun h => nomatch h),List.nodup_nil⟩
   case expressionAxioms => exact fun i _ => exprSets i
   case ids =>
     intro t i h
@@ -130,7 +123,9 @@ theorem storeValid : store.Valid inputs storeReserved storeBuses := by
     refine ⟨(by decide : Ranged 1),fun _ h => ?_,fun h => ?_,fun _ => ⟨rfl,rfl,_,hi,rfl⟩⟩
     · contradiction
     · exact (of_decide_eq_false rfl (show (1 : Cell) = 0 from h)).elim
-  case natPrimitivePublic => intros; rfl
+  case natPrimitivePublic =>
+    intro i hi _
+    rcases smallSlots hi with rfl|rfl|rfl|rfl|rfl <;> rfl
   case exportedPublic => intro _ h; contradiction
   case publicNamesUnique =>
     intro i j hi hj _ _ same
@@ -141,9 +136,20 @@ theorem storeValid : store.Valid inputs storeReserved storeBuses := by
   case occurrenceBits => intro e a b h; rcases h with h | h | h | h <;> contradiction
   case annotationMatches =>
     intro i n hi
-    rcases smallSlots hi with rfl | rfl | rfl | rfl | rfl <;>
-      simp +decide [Store.binderAnnotationCount,store,eqSlot,memberSlot,part,annotationPins,
-        memberAddress,eqAddress, VLean.AdmissionRules.Examples.exampleStore]
+    have nonmember : ∀ pin ∈ Reserved.annotations, (store.signature i).name ≠ pin.1.name := by
+      intro pin mem
+      have names : Reserved.annotations.map (fun d => d.1.name) =
+          ["optParam","autoParam","outParam","semiOutParam"].map (.str .anonymous ·) := by cbv
+      have hn := List.mem_map_of_mem (f := fun d : Signature × Nat => d.1.name) mem
+      rw [names] at hn
+      simp only [List.map_cons,List.map_nil,List.mem_cons,List.not_mem_nil,or_false] at hn
+      rcases smallSlots hi with rfl|rfl|rfl|rfl|rfl <;>
+        rcases hn with h|h|h|h <;> rw [h] <;> decide
+    change 0 = _
+    symm
+    apply List.countP_eq_zero.mpr
+    intro pin mem both
+    exact nonmember pin mem (congrArg Signature.name (eq_of_beq (Bool.and_eq_true_iff.mp both).1))
   case annotationEarlier => intros; rfl
 
 end VLean.AdmissionSoundness.QuotientPackage.Example
