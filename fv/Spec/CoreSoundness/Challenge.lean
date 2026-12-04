@@ -1,11 +1,14 @@
 /-
 For any set theory V and any con-leche environment with a model, assume the circuit's
-declaration facts agree with the model's environment. Every Red, DefEq, Check or Infer
-fact derived by the strengthened core then satisfies con-leche's semantic claim on
-the translated terms at every compatible depth and reindexing.
+declaration facts agree with the model's environment. Then, for every universe
+assignment φ and every reindexing r, each Red, DefEq, Check or Infer fact whose
+subjects are Scoped in r.available satisfies con-leche's semantic claim on the
+translated terms. Red is used as transcribed. DefEq, Check and Infer use the mutual
+rules with the six added premises.
 
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
-The rules decode validated store identifiers into terms. Distinct identifiers may decode alike.
+The Lean rules are stated over terms, where the circuit uses store identifiers.
+Distinct identifiers may denote the same term.
 
 What the four claims say
 Each claim assumes Scoped for its subject (both sides for DefEq). Within con-leche’s
@@ -23,7 +26,8 @@ each annotation is WellDenotedTy and each free variable belongs to its value.
 * Infer has the same frame and leaf conclusions. If the subject is WellDenoted, its
   value satisfies the io-grade relation IORelN at the type. This relation admits the
   proof point and hereditary function behavior (IOHered) as well as membership.
-  For an io-neutral head, only the proof point or membership is possible.
+  For a subject whose application head is neither a lambda nor a let (ioNeutral),
+  only the proof point or membership is possible.
   An Infer fact alone does not establish membership.
 
 Assumptions
@@ -69,12 +73,13 @@ premises and definitions (including congruenceSides) reachable from the four jud
 in Claims. Count the original and strengthened constructors once. Classify the remaining rows by the
 auxiliary and negative theorems below and by the standalone rule files. Count each
 row once. EtaData is a premise of the auxiliary EtaMajor theorem. Examples of individual derivations do not establish correctness for a row.
-The 175 include fourteen guard rows admitted but not interpreted by the claims and
-seven LLt rows used as order side conditions.
+The 175 include fourteen Shape/Stuck/Normal/NatSafe guard rows that occur as premises
+but carry no semantic claim of their own, and seven LLt rows used as order side conditions.
 
 Admission is unproved here: the theorem assumes EnvironmentAgreement rather than
 deriving it from the row-level admission rules. Batch imports and hashing are outside
-the claim. In particular, literal lengths and word counts rely on the inspected store.
+the claim. The Lean model leaves literal lengths and word counts unbounded except
+for the stated caps. Their range checks in literal.rs and store.rs are trusted by inspection.
 
 Trusted files outside fv/
 The Spec.Rules headers identify the inspected items in crates/vlean-circuit/src
@@ -227,7 +232,8 @@ theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environme
     ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) := by
   sorry
 
--- Install Eq and the required quotient declarations together and fire the induction row.
+-- The current proof builds a model with Eq and the required quotient declarations
+-- and exhibits a reduction through the Quot.ind row.
 theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.quotEnv names env ∧ QuotientIndAgreement Examples.quotEnv names ∧
@@ -326,10 +332,11 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
   sorry
 
--- The existential statement allows models beyond checker-admitted environments.
--- The witness used in the proof stores Nat.beq and the Bool declarations as axioms, which con-leche's checker
--- would not admit at those names. It distinguishes the Boolean values and witnesses binary
--- classes 1 and 8 only. Nat.add unfolds to a helper interpreted as addition.
+-- One model satisfies both environment agreements, distinguishes the Boolean values,
+-- and supports derivations for carry addition, a false comparison, successor packing
+-- and a delta fallback. The binary classes witnessed are 1 and 8. The current proof
+-- stores Nat.beq and the Bool declarations as axioms, which con-leche's checker would
+-- reject at those names, and interprets the helper to which Nat.add unfolds as addition.
 theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.primitiveEnv names env ∧ EnvironmentAgreement Examples.fallbackEnv names env ∧
@@ -342,9 +349,10 @@ theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
       Red Examples.primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
   by sorry
 
--- The typed class-4 slot names a stored Nat.div. Both the primitive row and the
--- model compute 7 / 2 = 3. The witness verifies the model laws for division and
--- its dependencies; it does not assert checker admission of these declarations.
+-- The source and model environments satisfy EnvironmentAgreement, and the typed
+-- class-4 slot names a stored Nat.div. The source reduces 7 / 2 to 3, and the
+-- model's function gives the same value. The statement asserts neither RulesInputs
+-- nor checker admission.
 theorem divisionOperationWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
       (slot provider : Nat) (ty : Expr),
@@ -365,9 +373,9 @@ theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
       Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
   sorry
 
--- The proof chooses seven axioms with trivial values to extend the Nat basis. All strings
--- denote the same value in this choice;
--- the witness checks package lookup, typing and expansion without certifying inductive admission.
+-- The witness gives package lookup, literal typing and expansion. The current proof
+-- extends the Nat basis with seven axioms with trivial values, so all strings denote
+-- the same value in that model.
 theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement source names env ∧
