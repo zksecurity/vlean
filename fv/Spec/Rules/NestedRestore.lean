@@ -470,8 +470,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr rhs).fvb = 0 →
       Le28 (s.expr rhs).lpb (u + large) →
       (i < (s.exprArray block).len → j.read (.get publicCtors (shadowOffset + ctorIndex) sourceEntry)) →
-      (i < (s.exprArray block).len → Le28 (s.exprArray publicCtors).len shadowOffset) →
-      (i < (s.exprArray block).len → j.read (.get sourceCtors ((shadowOffset + ctorIndex) - (s.exprArray publicCtors).len) sourceEntry)) →
+      (¬ (i < (s.exprArray block).len) → Le28 (s.exprArray publicCtors).len shadowOffset) →
+      (¬ (i < (s.exprArray block).len) → j.read (.get sourceCtors ((shadowOffset + ctorIndex) - (s.exprArray publicCtors).len) sourceEntry)) →
       (s.expr sourceEntry).kind = 3 →
       (s.expr sourceEntry).x = source →
       (s.slot source).kind = 5 →
