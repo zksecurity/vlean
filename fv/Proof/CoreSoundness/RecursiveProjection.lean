@@ -107,7 +107,7 @@ theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : Fact}
   case string_expand => apply BaseRow.string_expand <;> first | assumption | trivial
 
 theorem restrictRow {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
-    {inputs : Fact → Prop} (row : Row s ds inputs f) : Core.Recursive.CoreRow s ds inputs f := by
+    {inputs : Fact → Prop} (row : CoreRow s ds inputs f) : Core.Recursive.CoreRow s ds inputs f := by
   cases row with
   | base r => exact .base (baseRestriction r)
   | structureEq r =>

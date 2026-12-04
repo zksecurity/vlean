@@ -96,7 +96,7 @@ private theorem typeProjection {g : Grade} {typing : Expr → Expr → Prop} (m 
 
 theorem soundRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env)
-    (st : StructureAgreement ds n env) {f : Fact} (row : Row s ds facts f) (ih : ∀ i, facts i → Motive m n φ i) : Motive m n φ f := by
+    (st : StructureAgreement ds n env) {f : Fact} (row : CoreRow s ds facts f) (ih : ∀ i, facts i → Motive m n φ i) : Motive m n φ f := by
   cases row with
   | base r => exact base m ag (fun h => ih _ h) r
   | structureEq h => exact structureValue m pa st (fun h => ih _ h) h
