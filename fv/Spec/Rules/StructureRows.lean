@@ -1,4 +1,5 @@
 /-
+Structure and unit equality are transcribed, with no correctness theorem.
 Structure eta and unit-like rows inspected at 389aed5b in rule/structure.rs and
 rule.rs under crates/vlean-circuit/src. Declaration lookups and recursive
 judgments are parameters. These rows do not extend the closed equality judgment.

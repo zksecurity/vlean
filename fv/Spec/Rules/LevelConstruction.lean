@@ -1,4 +1,5 @@
 /-
+LevelParams is transcribed, with no correctness theorem.
 Array indexing, consecutive universe parameters, offsets, strict order, simplifying constructors and level substitution.
 All rows of the represented buses are included. No external judgment parameters.
 Rust paths below are relative to crates/vlean-circuit/src. max_by in air.rs selects the left operand on ties.

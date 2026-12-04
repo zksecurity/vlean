@@ -1,4 +1,5 @@
 /-
+Projection typing and reduction are transcribed, with no correctness theorem.
 Projection cursor, result, typing and reduction rows outside the closed soundness theorem.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c in crates/vlean-circuit/src/rule/{projection,string}.rs and rule.rs.
 The circuit link is by inspection. Declaration and recursive buses are inputs here.

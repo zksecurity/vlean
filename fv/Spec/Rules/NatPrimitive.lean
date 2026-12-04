@@ -1,4 +1,5 @@
 /-
+The standalone rows below are transcribed, with no correctness theorem.
 Natural reduction rows awaiting integration with the closed Red/DefEq induction.
 The three zero/successor rows are in Red. The sixteen arithmetic helper rows have their own comparator challenge. The step,
 stuckness, normality and equality inputs below represent the corresponding premise

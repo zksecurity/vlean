@@ -3,7 +3,8 @@ For each set theory V and modeled environment, soundness relates the transcribed
 and strengthened Check, Infer and DefEq judgments to con-leche's set model. The pinned
 library supplies no SetTheory instance. Both soundness and noUniversalProof are
 relative to a supplied instance. The pinned syntax, substitution, evaluation and model definitions are trusted.
-The translation imports only kernel syntax. Model/Rules/Motive.lean imports Rules/Rel.lean, so that file remains in the source import closure. The four conclusions
+The translation imports kernel syntax. Both Model/Rules/Motive.lean and Model/Rules/IORel.lean
+bring Rules/Rel.lean into the source import closure. The four conclusions
 use the semantic claims RedSem, DefEqSem, InferSemFull
 and InferSemIO over Expr.eval, including its piV and lamV interpretations of binders.
 
@@ -25,14 +26,18 @@ of its well-denoted type annotation. At a valuation satisfying this condition:
 
 The lookup hypothesis uses Env.find?. All type providers for a slot must agree on
 the arity and translated type of its declaration, whose universe names are distinct.
-A type provider at the pinned Nat address identifies the name Nat and requires Nat,
-Nat.zero and Nat.succ to be stored. A typed zero or successor constructor pin fixes
-its model name. The class of a typed binary primitive identifies its authenticated
-operation name, and a typed Bool constructor pin identifies true or false. Since
-ConstType supplies a stored declaration, con-leche proves the needed RulesInputs
-operation and head laws at this slot from EnvModel alone. Successor packing uses the same stored Nat basis. String's type provider must identify String and the
-stored literal package. The list, character and String.ofList heads must map to the
-corresponding package names when their slot types are supplied. Literal typing uses the pinned kinds of the model.
+Agreement is global. Admission of a typed Nat slot requires the Nat, zero and succ
+declarations. Admission of a typed String slot requires the entire literal package:
+Nat, zero, succ, String, String.ofList, List, nil, cons, Char and Char.ofNat.
+The circuit typing rows check only the literal's own pinned address and type fact.
+Consequently these obligations also apply to unrelated derivations in that environment.
+Keeping one agreement for the four mutually dependent judgments avoids inspecting
+a derivation to compute the set of declarations on which it depends.
+Typed constructor pins identify zero, succ and the Bool result names. The class of a
+typed binary primitive fixes its authenticated operation name. ConstType gives storedness,
+so Model.NatStep supplies the operation and head laws at that name. Literal typing uses
+the constructor kinds supplied by the model's basis pin. The list, character and
+String.ofList heads must match their package names when their slot types are supplied.
 Irrespective of slot kind, a value paired with a type from the same provider at class
 zero and with the eliminator off must belong to a definition. All such translated
 bodies must agree. EnvModel includes EnvWF, the constant typing and definition laws const_ty and defn,
@@ -63,8 +68,8 @@ that firing the recursor preserves denotation. RecData and SlotPrivate in the cl
 fragment only test whether a recursor is partially applied. The stuck and partial quotient
 guards recognize eliminators by slot kind. quotientIndSound covers one
 Quot.ind reduction with closed-core premises; the standalone row does not enlarge Red.
-Its head denotes the proof point, so the content here is frame and leaf preservation
-for the reduct. The named, typed Quot.ind pin must map to the basis name Quot.ind.
+The Quot.ind redex always denotes the proof point, so its conditional equality of
+values is vacuous. The reduct satisfies the frame and leaf conclusions. The named, typed Quot.ind pin must map to the basis name Quot.ind.
 quotientIndWitness installs Eq and the required quotient declarations in one model and fires an untyped reduction row.
 Quot.lift reduction remains outside the semantic results.
 
@@ -74,10 +79,22 @@ bodies, and a checked store-scoped free variable at depth one. noModelUniversalC
 excludes a modeled declaration of type ∀ P : Prop, P, whose interpretation would
 require a member of the empty set. noUniversalProof rules out checking a closed term
 at that type. naturalLiteralWitness installs the Nat basis and witnesses both typing
-grades and the literal operation inputs at every universe assignment. stringLiteralWitness
-adds seven type-shaped declarations to the Nat basis and checks and expands a Unicode
-literal in one model. It witnesses the lookup assumptions without certifying admission.
+grades, zero expansion and successor packing. The witness supplies RulesInputs at every
+universe assignment; soundness itself takes no RulesInputs hypothesis. stringLiteralWitness
+adds seven axioms with trivial values to the Nat basis, and checks and expands a Unicode
+literal. All strings have the same value in this witness. It demonstrates joint
+satisfiability of the lookup hypotheses. Admission of the inductive String/List package
+is a separate obligation.
 
+Catalog coverage, counting unique rule names reachable from the four Claims judgments:
+
+Class | Rows | Rule families
+Soundness | 141 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including NatAdd. The 13 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
+Auxiliary theorem only | 49 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind, and the remaining limb arithmetic.
+Transcribed, no correctness theorem | 44 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, Quot.lift and remaining standalone NatPrimitive rows.
+Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
+
+The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.
 Index maps preserve strict order on available indices and map them below model depth.
 A fresh source binder can map to that depth. Red is reused, so its restriction is the identity.
 The circuit uses identifiers that may repeat where these rules use terms. The marked

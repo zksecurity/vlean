@@ -1,4 +1,5 @@
 /-
+The iota reductions and stuck guards are transcribed, with no correctness theorem.
 Recursor and iota rows outside the closed reduction judgment. Rust sources are
 rule.rs (iota, iota_k, conclusion) and rule/{guard,string}.rs under crates/vlean-circuit/src
 at 389aed5b. This transcription is linked by inspection. Declaration, privacy and
