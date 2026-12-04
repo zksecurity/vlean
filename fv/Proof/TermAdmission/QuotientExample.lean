@@ -1,6 +1,6 @@
 import Proof.TermAdmission.QuotientTyping
 import Proof.TermAdmission.QuotientPrefix
-import Proof.TermAdmission.OrdinaryModel
+import Proof.TermAdmission.HistoryModel
 import ConLeche.Model.BasisEq
 
 set_option autoImplicit false
@@ -130,7 +130,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] :
         E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
       PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := by
   obtain ⟨m,a⟩ := model V
-  refine ⟨start,g1,g2,g3,g4,names,_,m,former,ctor,lift,indStep,rfl,?_,Ordinary.publishedTypes m a.environment,
+  refine ⟨start,g1,g2,g3,g4,names,_,m,former,ctor,lift,indStep,rfl,?_,publishedTypes m a.environment,
     fun φ r => CoreSoundness.soundness V _ _ names _ m φ a r⟩
   intro i k mem
   simp only [List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at mem

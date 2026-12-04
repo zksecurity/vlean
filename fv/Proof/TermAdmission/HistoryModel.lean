@@ -1,6 +1,6 @@
 import Proof.TermAdmission.CanonicalDefinition
 import Proof.TermAdmission.QuotientPrefix
-import Proof.TermAdmission.OrdinaryModel
+import ConLeche.Model.Fold
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -277,12 +277,21 @@ theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n
     obtain ⟨old,eq⟩ := unpublished i fresh
     exact eq.trans (s.scope i old)
 
+theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Context} {n E}
+    (m : EnvModel V E) (ag : EnvironmentAgreement Γ.1 n E) : PublishedTypes V Γ n E m := by
+  intro i u t q ht
+  obtain ⟨ci,hit,len,_,ty⟩ := ag.typeLookup _ _ _ _ ht
+  refine ⟨ci,hit,len,ty,fun vs h => ?_⟩
+  have mem := (m.const_ty _ ci hit vs (h.trans len.symm)).2
+  rw [ty] at mem
+  exact mem
+
 theorem HistoryModel.claims {V : Type _} [ConLeche.SetTheory V] {xs Γ n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) :
     PublishedTypes V Γ n s.env s.model ∧ (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n s.env s.model φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   let ag := s.agreements
-  exact ⟨Ordinary.publishedTypes s.model ag.environment,
+  exact ⟨publishedTypes s.model ag.environment,
     fun φ r => CoreSoundness.soundness V _ _ n s.env s.model φ ag r,
     noUniversalRecursiveProof V _ _ n s.env s.model ag.environment ag.projection ag.projectionBodies
       ag.structureEta ag.recursor ag.recursorDomain ag.recursorK ag.quotientLift ag.quotientInd⟩

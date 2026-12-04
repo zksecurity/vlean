@@ -1,6 +1,6 @@
 import Proof.TermAdmission.Enumeration
 import Proof.TermAdmission.QuotientExample
-import Proof.TermAdmission.OrdinaryModel
+import Proof.TermAdmission.HistoryInduction
 import Spec.TermAdmission.Semantics
 import Proof.CoreSoundness.RecursorConversion
 import ConLeche.SetTheory.Derive.Univ
@@ -77,7 +77,7 @@ theorem ordinarySoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Con
     ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
-      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := Ordinary.sound h ordinary a real
+      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := ordinaryHistorySound h ordinary a real
 
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     let decl (i : Nat) (k : AdmissionSoundness.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
