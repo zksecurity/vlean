@@ -121,6 +121,39 @@ theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
       obtain ⟨e,he,rfl⟩ := List.mem_map.mp h
       exact fresh e he
 
+/-- Even a failed identity comparison is permanent at an allocated index. -/
+theorem canonicalAtPublished {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
+    {i k} (present : (i,k) ∈ historyEntries past) : canonical xs i = canonical past i := by
+  have one {d : Declaration} {prior before} (prev : Admits prior before) (suffix : past <:+ prior)
+      (fresh : ∀ p ∈ d.constants, Fresh before p.1) : canonical (d :: prior) i = canonical prior i := by
+    obtain ⟨left,rfl⟩ := suffix
+    have old : (i,k) ∈ historyEntries (left ++ past) := by
+      simpa only [historyEntries,List.flatMap_append] using
+        (List.mem_append_right (historyEntries left) present)
+    obtain ⟨u,t,q,ty⟩ := (typeInHistory prev i).mpr ⟨k,old⟩
+    have miss : d.constants.lookup i = none := List.lookup_eq_none_iff.mpr (by
+      intro p hp; apply bne_iff_ne.mpr; rintro rfl; exact fresh _ hp _ _ _ ty)
+    simp only [canonical,miss]
+  induction h with
+  | empty => obtain rfl := List.suffix_nil.mp suffix; rfl
+  | point prev _ step ih =>
+    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
+    · rfl
+    · refine (one prev earlier ?_).trans (ih earlier)
+      cases step with
+      | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
+  | quotient prev _ step ih =>
+    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
+    · rfl
+    · refine (one prev earlier ?_).trans (ih earlier)
+      cases step with
+      | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
+  | family prev fresh _ _ _ ih =>
+    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
+    · rfl
+    · refine (one prev earlier ?_).trans (ih earlier)
+      rintro _ h; obtain ⟨e,he,rfl⟩ := List.mem_map.mp h; exact fresh e he
+
 private theorem keyUnique {l : List (Nat × ConLeche.Name)} (nd : (l.map Prod.snd).Nodup)
     {i j : Nat} {n : ConLeche.Name} (hi : (i,n) ∈ l) (hj : (j,n) ∈ l) : i = j := by
   induction l with
@@ -197,5 +230,36 @@ theorem historyNamesAtStored {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ 
   obtain ⟨ci,hc⟩ := Option.isSome_iff_exists.mp found
   exact historyNamesOnPrefix h suffix _ hit (List.mem_append_right _
     (List.mem_map.mpr ⟨ci,ConLeche.Env.find?_mem hc,ConLeche.Env.find?_name hc⟩))
+
+/-- At each step the common naming either keeps an authenticated name, or
+allocates a numerical name outside every auxiliary record. -/
+theorem historyNameCases {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
+    {i k} (present : (i,k) ∈ historyEntries past) (base : ConLeche.Env) :
+    let n := historyNames xs (base.consts.map (·.name))
+    (∃ name, canonical past i = some name ∧
+      name ∈ Reserved.protectedNames ++ base.consts.map (·.name) ∧ n.constant i = name) ∨
+    (∃ j, n.constant i = .num .anonymous j ∧ base.find? (n.constant i) = none) := by
+  let aux := base.consts.map (·.name)
+  let ns := (historyEntries xs).map Prod.snd ++ aux
+  let j := (ns.map numSuffix).sum + 1 + i
+  cases selected : assigned xs aux i with
+  | some name =>
+    obtain ⟨hit,mem⟩ := Option.filter_eq_some_iff.mp selected
+    have retain := List.contains_iff_mem.mp mem
+    exact .inl ⟨name,(canonicalAtPublished h suffix present).symm.trans hit,retain,
+      historyNamesPinned xs aux hit retain⟩
+  | none =>
+    have numeric : (historyNames xs aux).constant i = .num .anonymous j := by
+      simp only [historyNames,selected,Option.getD_none]; rfl
+    refine .inr ⟨j,numeric,?_⟩
+    rw [numeric]
+    cases hit : base.find? (.num .anonymous j) with
+    | none => rfl
+    | some ci =>
+      have mem : ConLeche.Name.num .anonymous j ∈ ns := List.mem_append_right _
+        (List.mem_map.mpr ⟨ci,ConLeche.Env.find?_mem hit,ConLeche.Env.find?_name hit⟩)
+      have bound := suffixBound mem
+      change (ns.map numSuffix).sum + 1 + i ≤ (ns.map numSuffix).sum at bound
+      omega
 
 end VLean.TermAdmission
