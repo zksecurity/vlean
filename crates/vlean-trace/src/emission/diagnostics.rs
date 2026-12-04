@@ -23,11 +23,19 @@ pub(crate) fn declaration(name: Option<N>) -> impl Drop {
 
 /// Collect one report for all certificates materialized on the calling thread.
 pub fn collect<T>(enabled: bool, f: impl FnOnce() -> T) -> (T, Report) {
-    let prior = ENABLED.replace(enabled);
-    let outer = TOTAL.replace(Some(Report::default()));
+    struct Restore(bool, Option<Report>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ENABLED.set(self.0);
+            TOTAL.replace(self.1.take());
+        }
+    }
+    let _restore = Restore(
+        ENABLED.replace(enabled),
+        TOTAL.replace(Some(Report::default())),
+    );
     let value = f();
-    ENABLED.set(prior);
-    (value, TOTAL.replace(outer).unwrap())
+    (value, TOTAL.take().unwrap())
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Eq, Serialize)]
@@ -35,7 +43,10 @@ pub struct Work {
     pub infer: usize,
     pub check: usize,
     pub defeq: usize,
+    /// Every actual append, including speculative branches.
     pub rows: usize,
+    /// Rows still in the transaction when this probe returns.
+    pub retained_rows: usize,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
@@ -83,6 +94,7 @@ pub struct Counts {
     pub routes: BTreeMap<String, usize>,
     pub equal_domains: usize,
     pub different_types: usize,
+    pub differing_indices: usize,
 }
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Sample {
@@ -93,13 +105,20 @@ pub(super) struct Sample {
     error: Option<String>,
     equal_domains: bool,
     different_types: bool,
+    differing_indices: usize,
+    operational: bool,
 }
 impl Report {
     fn add(&mut self, s: &Sample) {
         let c = self.rules.entry(s.key.clone()).or_default();
         c.firings += 1;
         if let Some(error) = &s.error {
-            *c.failures.entry(s.stage.into()).or_default() += 1;
+            let kind = if s.operational {
+                format!("{} (operational)", s.stage)
+            } else {
+                s.stage.into()
+            };
+            *c.failures.entry(kind).or_default() += 1;
             if c.examples.len() < 20 {
                 c.examples.push(error.clone());
             }
@@ -115,6 +134,8 @@ impl Report {
         c.work.check += s.work.check;
         c.work.defeq += s.work.defeq;
         c.work.rows += s.work.rows;
+        c.work.retained_rows += s.work.retained_rows;
+        c.differing_indices += s.differing_indices;
     }
 }
 
@@ -213,7 +234,9 @@ impl Recording {
                     self.probe(tc, name, &row, eager, &mut sample)
                 });
                 sample.work = self.diagnostics.work.take().unwrap();
+                sample.work.retained_rows = self.rules.len() - before;
                 if let Err(error) = result {
+                    sample.operational = !error.is_not_applicable();
                     let decl = DECLARATION
                         .get()
                         .map(|n| tc.env.name_string(n))
@@ -255,13 +278,9 @@ impl Recording {
             } else {
                 self.defeq(tc, a, b)
             };
-            rank.map_err(|err| {
-                KernelError::not_applicable(format!(
-                    "{} ~ {}: {}",
-                    head_text(tc, a),
-                    head_text(tc, b),
-                    err.0
-                ))
+            rank.map_err(|mut err| {
+                err.0 = format!("{} ~ {}: {}", head_text(tc, a), head_text(tc, b), err.0);
+                err
             })?;
         }
         Ok(())
@@ -300,43 +319,56 @@ impl Recording {
             "defeq-lam" => self.lambda(tc, w, s),
             "defeq-eta" => self.eta_body(tc, w, s),
             "defeq-struct" => self.structure_type(tc, w, s),
-            "defeq-unit" => {
-                if matches!(tc.env.store.node(w.expr("b")), ExprNode::Lam(..))
-                    && matches!(tc.env.store.node(w.expr("B")), ExprNode::Pi(..))
-                {
-                    s.stage = "Check(b,B)";
-                    require(
-                        self.checked(tc, w.expr("b"))? == w.expr("B"),
-                        "check inferred a different type",
-                    )?;
-                }
-                Ok(())
-            }
-            "eta-major" => {
-                let (c, us) = levels(tc, w.expr("family_head"))?;
-                require(
-                    us.len() == info(tc, c)?.lparams.len(),
-                    "family universe arity",
-                )
-            }
-            "red-proj" | "red-proj-string" => self.projection_reduction(tc, w),
+            "defeq-unit" => self.unit_type(tc, w, s),
+            "eta-major" => self.eta_arity(tc, w),
+            "red-proj" | "red-proj-string" => self.projection_reduction(tc, w, s),
             "infer-proj" | "check-proj" => self.projection_fields(tc, w, s),
-            "red-quot-lift" => {
-                let (_, us) = levels(tc, w.expr("head"))?;
-                if !self.sign(tc, us[0], true)? {
-                    s.stage = "Check(x,T)";
-                    let t = self.checked(tc, w.expr("x"))?;
-                    s.stage = "DefEq(T,alpha)";
-                    self.compare(tc, t, w.expr("alpha"), true)?;
-                }
-                Ok(())
-            }
+            "red-quot-lift" => self.quotient_representative(tc, w, s),
             _ => self.iota_premises(tc, w, name, eager, s),
         }
+    }
+    fn unit_type(&mut self, tc: &mut TypeChecker<'_>, w: &Row<'_>, s: &mut Sample) -> R<()> {
+        s.route = "guard off".into();
+        if matches!(tc.env.store.node(w.expr("b")), ExprNode::Lam(..))
+            && matches!(tc.env.store.node(w.expr("B")), ExprNode::Pi(..))
+        {
+            s.route = "guard on".into();
+            s.stage = "Check(b,B)";
+            require(
+                self.checked(tc, w.expr("b"))? == w.expr("B"),
+                "check inferred a different type",
+            )?;
+        }
+        Ok(())
+    }
+    fn eta_arity(&self, tc: &TypeChecker<'_>, w: &Row<'_>) -> R<()> {
+        let (c, us) = levels(tc, w.expr("family_head"))?;
+        require(
+            us.len() == info(tc, c)?.lparams.len(),
+            "family universe arity",
+        )
+    }
+    fn quotient_representative(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        w: &Row<'_>,
+        s: &mut Sample,
+    ) -> R<()> {
+        let (_, us) = levels(tc, w.expr("head"))?;
+        s.route = "positive".into();
+        if !self.sign(tc, us[0], true)? {
+            s.route = "representative".into();
+            s.stage = "Check(x,T)";
+            let t = self.checked(tc, w.expr("x"))?;
+            s.stage = "DefEq(T,alpha)";
+            self.compare(tc, t, w.expr("alpha"), true)?;
+        }
+        Ok(())
     }
     fn lambda(&mut self, tc: &mut TypeChecker<'_>, w: &Row<'_>, s: &mut Sample) -> R<()> {
         s.equal_domains = w.expr("A") == w.expr("A_prime");
         if w.expr("s_prime") != w.expr("t_prime") {
+            s.route = "body checks".into();
             s.stage = "Check(s',U)";
             let u = self.checked(tc, w.expr("s_prime"))?;
             s.stage = "Check(t',V)";
@@ -344,6 +376,8 @@ impl Recording {
             s.different_types = u != v;
             s.stage = "DefEq(U,V)";
             self.compare(tc, u, v, w.get("strict") == 1)?;
+        } else {
+            s.route = "identical bodies".into();
         }
         Ok(())
     }
@@ -377,19 +411,39 @@ impl Recording {
             w.get("strict") == 1,
         )
     }
-    fn projection_reduction(&self, tc: &TypeChecker<'_>, w: &Row<'_>) -> R<()> {
+    fn projection_reduction(&self, tc: &TypeChecker<'_>, w: &Row<'_>, s: &mut Sample) -> R<()> {
         let family = info(tc, w.expr("c"))?;
         let (_, us) = levels(tc, w.expr("head"))?;
         self.constant_fact_rank(&family)?;
+        let ConstKind::Induct {
+            num_params,
+            num_indices,
+            ctors,
+            ..
+        } = family.kind
+        else {
+            return Self::unsupported("expected inductive");
+        };
+        s.stage = "zero indices";
+        require(num_indices == 0, "indexed projection family")?;
+        s.stage = "constructor metadata";
         require(
-            matches!(family.kind,ConstKind::Induct{num_params,num_indices:0,ref ctors,..} if num_params as u64==w.get("np") && ctors.as_slice()==[w.expr("k")])
-                && w.get("j") == 0
-                && us.len() == family.lparams.len()
-                && self.array_items(w.get("args")).len() as u64 == w.get("np") + w.get("nf"),
-            "projection metadata",
+            num_params as u64 == w.get("np")
+                && ctors.as_slice() == [w.expr("k")]
+                && w.get("j") == 0,
+            "projection constructor ordinal or parameter arity",
+        )?;
+        require(
+            us.len() == family.lparams.len(),
+            "projection universe count",
+        )?;
+        require(
+            self.array_items(w.get("args")).len() as u64 == w.get("np") + w.get("nf"),
+            "projection argument count",
         )
     }
     fn former_level(&mut self, tc: &TypeChecker<'_>, c: &ConstInfo, pos: bool) -> R<bool> {
+        self.constant_fact_rank(c)?;
         let mut tail = c.ty;
         let mut n = 0;
         while let ExprNode::Pi(_, body) = tc.env.store.node(tail) {
@@ -402,11 +456,12 @@ impl Recording {
         // The raw constant type and level are interpreted in the provider's scope.
         let scope = std::mem::replace(&mut self.scope, c.lparams.clone());
         let result = (|| {
-            if if pos {
+            let available = if pos {
                 self.sign(tc, l, true)?
             } else {
                 !tc.normalizes_to_zero(l)
-            } {
+            };
+            if available {
                 self.binder_tail(tc, c.ty, n, true)?;
                 return Ok(true);
             }
@@ -424,10 +479,10 @@ impl Recording {
         let c = info(tc, w.expr("c"))?;
         let k = info(tc, w.expr("k"))?;
         let (_, us) = levels(tc, w.expr("head"))?;
-        require(
-            w.get("indices") == 0 && us.len() == c.lparams.len(),
-            "projection indices or level count",
-        )?;
+        s.stage = "zero indices";
+        require(w.get("indices") == 0, "indexed projection family")?;
+        s.stage = "former type";
+        require(us.len() == c.lparams.len(), "former universe arity")?;
         if self.former_level(tc, &c, false)? {
             s.route = "former".into();
             return Ok(());
@@ -468,13 +523,17 @@ impl Recording {
             induct,
             num_params,
             num_fields,
-            ..
+            cidx,
         } = k.kind
         else {
             return Self::unsupported("constructor metadata");
         };
         let c = info(tc, induct)?;
         self.constant_fact_rank(&k)?;
+        require(
+            matches!(&c.kind,ConstKind::Induct{ctors,..} if ctors.get(cidx as usize)==Some(&k.name)),
+            "constructor parent or ordinal",
+        )?;
         let (_, us) = levels(tc, w.expr("head"))?;
         require(
             prefix.len() == num_params as usize
@@ -536,7 +595,13 @@ impl Recording {
             self.record_spine(tc, cursor)?;
             let args = tc.env.store.app_args(cursor);
             require(args.len() >= prefix.len(), "residual parameter arity")?;
-            self.pairs(tc, &args[prefix.len()..], &indices, eager)?;
+            let residual = &args[prefix.len()..];
+            s.differing_indices = residual
+                .iter()
+                .zip(&indices)
+                .filter(|(a, b)| a != b)
+                .count();
+            self.pairs(tc, residual, &indices, eager)?;
         }
         Ok(())
     }
