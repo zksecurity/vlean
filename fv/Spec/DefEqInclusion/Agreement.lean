@@ -48,8 +48,6 @@ structure Agreement (p : Buses) (names : Names) (env : ConLeche.Env) : Prop wher
     ConLeche.Level.isEquivList (us.map (level names)) (vs.map (level names)) = some true
   opening : ∀ (r : Nat → Nat) (b x b' : Expr), p.inst b [x] 0 b' →
     term names r b' = (term names r b).instantiate1 (term names r x)
-  openScope : ∀ (available : Nat → Prop) (b x b' : Expr), p.inst b [x] 0 b' →
-    Scoped available b → Scoped available x → Scoped available b'
   head : ∀ (r : Nat → Nat) (f h : Expr) (xs : List Expr), p.spine f h xs →
     (term names r f).getAppFn = term names r h
 
