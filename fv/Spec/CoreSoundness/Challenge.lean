@@ -4,7 +4,11 @@ declaration facts agree with the model's environment. Then, for every universe
 assignment φ and every reindexing r, each Red, DefEq, Check or Infer fact whose
 subjects are Scoped in r.available satisfies con-leche's semantic claim on the
 translated terms. Red is used as transcribed. DefEq, Check and Infer use the mutual
-rules with the six added premises.
+rules with the six added premises. Two further conclusions cover a final Quot.ind or
+Quot.lift step over these judgments, conditional on the corresponding pin agreement.
+The quotient steps cannot occur recursively in the four core judgments. For Quot.lift,
+a positivity certificate on the first universe suffices. Otherwise the representative
+must check at the carrier from the eliminator, up to eager conversion.
 
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 The Lean rules are stated over terms, where the circuit uses store identifiers.
@@ -60,20 +64,19 @@ V. Soundness takes no RulesInputs hypothesis: the model provides the stored-oper
 
 Catalog coverage
 Class                                           Rows   Families
-Covered by soundness                             175   Core typing, equality, reduction, strings, substitution, level operations and limb arithmetic.
-Auxiliary theorem only                            35   Leq, plain universe substitution, projection cursors/results, eta fields/data/major and Quot.ind.
-Refuted as transcribed, needs a typing premise     1   Quot.lift reduction.
-Transcribed core rows, no correctness theorem     23   Zero, Pos, LevelParams, projection typing/reduction, structure/unit equality, iota and stuck recursors.
+Covered by soundness                             181   Quot.ind, strengthened Quot.lift, Pos and core typing, equality, reduction, strings, substitution, level operations and limb arithmetic.
+Auxiliary theorem only                            34   Leq, plain universe substitution, projection cursors/results, eta fields/data/major.
+Transcribed core rows, no correctness theorem     19   Zero, LevelParams, projection typing/reduction, structure/unit equality, iota and stuck recursors.
 Transcribed at row level, no soundness theorem   135   Admission, inductive families, nested declarations and supporting rows.
 Not transcribed                                    4   digest, ldigest, bldigest and ladigest.
 
 Counts are maintained by hand. To reproduce them, match constructor names to the 373
 unique rule names in docs/rule-fields.json (hyphens become underscores). Follow the
 premises and definitions (including congruenceSides) reachable from the four judgments
-in Claims. Count the original and strengthened constructors once. Classify the remaining rows by the
+in Claims and the quotient conclusions in soundness. Count the original and strengthened constructors once. Classify the remaining rows by the
 auxiliary and negative theorems below and by the standalone rule files. Count each
 row once. EtaData is a premise of the auxiliary EtaMajor theorem. Examples of individual derivations do not establish correctness for a row.
-The 175 include fourteen Shape/Stuck/Normal/NatSafe guard rows that occur as premises
+The main total includes fourteen Shape/Stuck/Normal/NatSafe guard rows that occur as premises
 but carry no semantic claim of their own, and seven LLt rows used as order side conditions.
 
 Admission is unproved here: the theorem assumes EnvironmentAgreement rather than
@@ -93,6 +96,7 @@ statements use semantic claims, with no rule derivations from that file. Opaque
 or extern hash internals include mixHash, natBigHash, String.hash and the platform
 word size. The comparator checks their identity across challenge and solution.
 -/
+import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
@@ -269,7 +273,7 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
 open ConLeche.SetTheory ConLeche.SetModel in
 -- At quotient universe zero, for every codomain universe v, a lift at any quotient member
 -- agrees with the function at any carrier member.
--- Soundness of a strengthened source red-quot-lift row remains open at every universe.
+-- LiftReduction uses this case when the first universe evaluates to zero.
 theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
     (carrier relation codomain fn coherence major representative : V)
     (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
@@ -278,6 +282,15 @@ theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
     (majorType : major ∈ˢ quotSet 0 carrier relation) (checked : representative ∈ˢ carrier) :
     appList (quotLiftV V 0 v) [carrier, relation, codomain, fn, coherence, major] =
       app fn representative := by
+  sorry
+
+-- Replacing the representative with p : P satisfies the new check at universe zero.
+theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
+      QuotientLiftAgreement Examples.Lift.source Examples.Lift.names ∧
+      LiftReduction Examples.Lift.source Examples.Lift.checkedCall
+        (.app Examples.Lift.fn Examples.Lift.proofArg) := by
   sorry
 
 -- At universe zero the untyped lift row violates RedSem. Its redex is ill-typed in Lean:
@@ -308,7 +321,13 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
-    Claims V source names env m φ r := by
+    Claims V source names env m φ r ∧
+      (QuotientLiftAgreement source names → ∀ e out, LiftReduction source e out →
+        Scoped r.available e → ConLeche.Model.Rules.RedSem m.M φ r.depth
+          (term names r.index e) (term names r.index out)) ∧
+      (QuotientIndAgreement source names → ∀ e out,
+        QuotientRows.Reduction source (Red source) (DefEq source) .ind e out →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   sorry
 
 -- Use the identity map when all available indices are below depth.

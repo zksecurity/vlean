@@ -45,4 +45,10 @@ def call : Expr :=
   [carrier, relation, propSort, fn, proofArg, major].foldl Expr.app (.const 0 [.zero, .succ .zero])
 def reduct : Expr := .app fn propSort
 
+-- The same call with the in-scope proof p : P as its representative.
+def checkedCall : Expr :=
+  [carrier, relation, propSort, fn, proofArg,
+    [carrier, relation, proofArg].foldl Expr.app (.const 1 [.zero])].foldl Expr.app
+    (.const 0 [.zero, .succ .zero])
+
 end VLean.Core.Examples.Lift

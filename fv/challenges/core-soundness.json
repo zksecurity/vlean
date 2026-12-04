@@ -33,6 +33,7 @@
     "VLean.CoreSoundness.primitiveOperationWitness",
     "VLean.CoreSoundness.divisionOperationWitness",
     "VLean.CoreSoundness.quotientLiftCounterexample",
+    "VLean.CoreSoundness.quotientLiftWitness",
     "VLean.CoreSoundness.quotientLiftAtProp"
   ],
   "permitted_axioms": [
