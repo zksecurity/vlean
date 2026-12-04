@@ -101,7 +101,7 @@ import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
-import Spec.CoreSoundness.Recursor
+import Spec.CoreSoundness.RecursorGuard
 import Spec.Rules.StructureRows
 import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
@@ -318,6 +318,18 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) := by
   sorry
 
+-- Replacing the constructor major by an open Nat variable activates a stuck guard.
+theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (buses : RecursorRows.Buses), Nonempty (ConLeche.Model.EnvModel V env) ∧
+      EnvironmentAgreement source names env ∧ RecursorAgreement source ds names env ∧
+      buses.stuck = Stuck source ∧ buses.infer = Infer source ∧ buses.red = Red source ∧
+      let nat := Expr.const 0 []
+      let call := [Expr.lam nat nat, .const 1 [], Expr.lam nat (.lam nat (.bvar 0)), .fvar 0 nat].foldl
+        Expr.app (.const 3 [.succ .zero])
+      RecursorRows.Guard source ds buses call true := by
+  sorry
+
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
 theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
@@ -366,7 +378,8 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ∀ a b mode, StructureEquality source ds a b mode → Scoped r.available a → Scoped r.available b →
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
-        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      RecursorGuardClaims source names env r := by
   sorry
 
 -- Use the identity map when all available indices are below depth.
