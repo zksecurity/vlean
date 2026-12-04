@@ -204,6 +204,18 @@ fn iota_reads_constructor_and_recursor_data_and_the_major_telescope() {
         Bus::ConstType,
         &[id, data.cert.slots.rows[id as usize].node.u, data.ty(id)],
     );
+    data.check(
+        r,
+        Bus::PiTail,
+        &[data.ty(id), number(r, "depth"), number(r, "tail")],
+        "declared sort",
+    );
+    data.check(
+        r,
+        Bus::Pos,
+        &[number(r, "l")],
+        "positive under every assignment",
+    );
 }
 
 #[test]
@@ -212,6 +224,19 @@ fn both_constructor_walks_and_the_parameter_prefix_have_providers() {
     let data = Lookups::new(&m, emit(CONVERSIONS, &["parameterConversion"]));
     let r = data.row("iota-certificate");
     let n = |s| number(r, s);
+    let k = n("k");
+    data.ranked(
+        r,
+        0,
+        Bus::ConstType,
+        &[
+            k,
+            data.cert.stores.level_arrays.rows[n("vs") as usize]
+                .node
+                .len,
+            data.ty(k),
+        ],
+    );
     data.ranked(
         r,
         1,
@@ -224,6 +249,37 @@ fn both_constructor_walks_and_the_parameter_prefix_have_providers() {
         4,
         Bus::PeelArgs,
         &[1, n("ctor_instance"), n("ctor_args"), n("residual")],
+    );
+    let consumer = data.row("red-iota");
+    let c = |s| number(consumer, s);
+    assert_eq!(c("certificate"), 1);
+    let store = &data.cert.stores.expressions;
+    let head = &store
+        .rows
+        .iter()
+        .find(|row| row.id(store.providers) == Some(c("ctor_head")))
+        .unwrap()
+        .node
+        .node;
+    let ExprNode::Const { levels, .. } = head else {
+        panic!("expected a constructor head")
+    };
+    data.ranked(
+        consumer,
+        4,
+        Bus::IotaCertificate,
+        &[
+            c("r"),
+            c("us"),
+            c("before_major"),
+            c("k"),
+            c("family_slot"),
+            *levels,
+            c("ctor_prefix"),
+            c("ctor_args"),
+            c("indices"),
+            c("premise_2_rank"),
+        ],
     );
     let r = data.row("parameter-pairs-snoc");
     data.ranked(
@@ -249,6 +305,27 @@ fn projections_read_the_family_type_guard_and_structure_data() {
         Bus::ProjectionGuard,
         &[n("c"), n("k"), n("us"), data.len(n("params")), n("i")],
     );
+    let r = data.row("projection-guard-fields");
+    let n = |s| number(r, s);
+    data.ranked(
+        r,
+        0,
+        Bus::FieldPrefix,
+        &[n("raw"), n("np"), n("np") + n("i"), n("cursor")],
+    );
+    data.ranked(r, 1, Bus::Infer, &[n("A"), n("S")]);
+    let former = Lookups::new(&m, emit(INDUCTIVES, &["Package.carrier"]));
+    let r = former.row("projection-guard-former");
+    former.check(
+        r,
+        Bus::PiTail,
+        &[
+            former.ty(number(r, "c")),
+            number(r, "depth"),
+            number(r, "tail"),
+        ],
+        "declared sort",
+    );
     let data = Lookups::new(&m, emit(string::SOURCE, &["String.toByteArray_empty"]));
     let r = data.row("red-proj-string");
     data.ranked(
@@ -256,5 +333,26 @@ fn projections_read_the_family_type_guard_and_structure_data() {
         4,
         Bus::IndData,
         &[number(r, "c"), number(r, "np"), 0, 1, number(r, "rec")],
+    );
+}
+
+#[test]
+fn eta_conversions_read_the_opened_body_type_and_structure_family() {
+    let m = Mutations::new();
+    let eta = Lookups::new(&m, emit(CONVERSIONS, &["etaConversion"]));
+    let r = eta.row("defeq-eta");
+    let n = |s| number(r, s);
+    eta.ranked(r, 5, Bus::Check, &[n("s_prime"), n("U")]);
+    eta.ranked(r, 6, Bus::DefEq, &[n("U"), n("V"), 0]);
+    let structure = Lookups::new(&m, emit(CONVERSIONS, &["universeEta"]));
+    let r = structure.row("defeq-struct");
+    let n = |s| number(r, s);
+    structure.ranked(r, 8, Bus::Red, &[n("A"), n("family")]);
+    structure.ranked(r, 9, Bus::LevelEqArray, &[n("us"), n("vs")]);
+    structure.ranked(
+        r,
+        10,
+        Bus::ParameterPairs,
+        &[n("params"), n("family_params")],
     );
 }

@@ -149,6 +149,15 @@ fn arities_projection_indices_and_sort_flags_are_constrained_on_the_use_row() {
     for (source, name, rule, bus, id, offset, label) in [
         (
             CONVERSIONS,
+            "indexConversion",
+            "iota-certificate-indexed",
+            Bus::ExprArray,
+            "residual_params",
+            3,
+            "result parameter count equals constructor prefix length",
+        ),
+        (
+            CONVERSIONS,
             "universeEta",
             "defeq-struct",
             Bus::Slot,
@@ -271,7 +280,8 @@ fn the_empty_parameter_pair_requires_both_empty_arrays() {
         .iter()
         .find(|r| r.node.len == 1)
         .unwrap()
-        .seq;
+        .id(cert.stores.expression_arrays.providers)
+        .unwrap();
     for field in ["xs", "ys"] {
         let mut bad = cert.clone();
         // Keep the nil provider used by the rest of the certificate. The extra row

@@ -109,6 +109,18 @@ fn lambda_compares_the_types_of_the_two_checked_bodies() {
         }
     }
     assert_eq!(flipped, (1, 1));
+    let dag = &m.vk.inner.per_air[air].symbolic_constraints.constraints;
+    let values =
+        vlean_prove::kernel::interactions::eval_all(&dag.nodes, cells, cells, &[], false, false);
+    let residuals: Vec<_> = dag
+        .constraint_idx
+        .iter()
+        .map(|&i| values[i])
+        .filter(|&v| v != F::ZERO)
+        .collect();
+    // The failed equation is (s_prime - t_prime) * zero = 0.
+    assert_eq!(residuals, [local(cells, &difference)]);
+
     m.reject(
         &traces,
         Expect::Air("defeq-lam"),
@@ -331,7 +343,31 @@ fn a_string_literal_requires_an_axiom_free_local_char_of_nat() {
     let cert = emit(&source, &admitted);
     vlean_refcheck::check(&cert).unwrap();
     m.honest(&cert);
-    control(&m, string::SOURCE, "stringEmptyEq");
+    let honest = emit(
+        string::SOURCE,
+        &["Char.ofNat._proof_1", "Char.ofNat", "stringEmptyEq"],
+    );
+    let local = honest
+        .rules
+        .iter()
+        .find(|r| r.rule == "check-string")
+        .unwrap();
+    let rank = number(local, "premise_6_rank");
+    let slot = &honest.slots.rows[number(local, "char_of_nat") as usize].node;
+    assert!(rank > 0);
+    assert_eq!(slot.role.admission_rank(), Some(rank));
+    assert_eq!(
+        honest
+            .stores
+            .axiom_sets
+            .iter()
+            .find(|set| set.id == slot.ax)
+            .unwrap()
+            .digest,
+        hash::to_u32s(&vlean_circuit::axiom::empty())
+    );
+    vlean_refcheck::check(&honest).unwrap();
+    m.honest(&honest);
     let mut names = admitted.to_vec();
     names.push("stringEmptyEq");
     let cert = emit(&source, &names);
