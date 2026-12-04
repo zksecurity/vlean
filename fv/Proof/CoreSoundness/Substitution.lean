@@ -12,7 +12,7 @@ theorem lookupExpr {xs : List Expr} {i : Nat} {e : Expr} (h : Get xs i e) :
   induction h with
   | get_last p x i len => simp at len; subst i; simp
   | get_prev p x tail i before entry ih =>
-    simp at before; rw [List.getElem?_append, if_pos before, ih]
+    simp at before; rw [List.getElem?_append, ite_eq_left before, ih]
 
 theorem boundedTerm (names : Names) (r : Nat → Nat) (e : Expr) :
     (term names r e).bvarBound = e.lbr := by

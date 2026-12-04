@@ -17,7 +17,7 @@ theorem lookupLevel {xs : List Level} {i : Nat} {u : Level} (h : LGet xs i u) :
   | lget_last p x i len => simp at len; subst i; simp
   | lget_prev p x tail i before entry ih =>
     simp at before
-    rw [List.getElem?_append, if_pos before, ih]
+    rw [List.getElem?_append, ite_eq_left before, ih]
 
 theorem offsetValue {u b : Level} {k : Nat} (h : LOffset u b k) :
     value ρ u = value ρ b + k := by

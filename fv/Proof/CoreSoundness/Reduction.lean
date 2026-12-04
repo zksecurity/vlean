@@ -24,7 +24,7 @@ private theorem evalView (e : ConLeche.Expr) (σ ρ : Nat → V) :
 
 private theorem wdView (e : ConLeche.Expr) (σ ρ : Nat → V) :
     WellDenoted M φ σ ρ (atAssignment φ e) ↔ WellDenoted M φ σ ρ e := by
-  induction e generalizing ρ <;> simp_all [atAssignment, WellDenoted, evalView, ConLeche.Sem.eval]
+  induction e generalizing ρ <;> simp_all [atAssignment, WellDenoted, evalView]
 
 private theorem instanceSem {e out : Expr} {us : List Level} (n : Names) (r : Nat → Nat)
     (ps : List ConLeche.Name) (nd : ps.Nodup) (len : us.length = ps.length) (h : LInstS e us out)
