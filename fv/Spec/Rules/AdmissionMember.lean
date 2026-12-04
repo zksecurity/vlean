@@ -24,12 +24,12 @@ structure MemberPublication where
   ctorIndex : Cell
   axioms : Cell
   isPrivate : Cell
-  block : Digest
-  interfaces : Digest
-  bound : Digest
-  info : Digest
-  address : Digest
-  core : Digest
+  block : Value
+  interfaces : Value
+  bound : Value
+  info : Value
+  address : Value
+  core : Value
 
 -- rule/inductive.rs Rule::publish_inductive_member
 structure MemberPublication.Checks (m : MemberPublication) (s : Store) (j : Inputs s) : Prop where
@@ -37,14 +37,14 @@ structure MemberPublication.Checks (m : MemberPublication) (s : Store) (j : Inpu
   noValue : (s.slot m.slot).hasValue = 0
   slotAxioms : s.stored .axiomSet (s.slot m.slot).axioms
   expectedAxioms : s.stored .axiomSet m.axioms
-  sameAxioms : (s.axiomSet (s.slot m.slot).axioms).digest = (s.axiomSet m.axioms).digest
+  sameAxioms : (s.axiomSet (s.slot m.slot).axioms).members = (s.axiomSet m.axioms).members
   privacy : j.read (.slotPrivate m.slot m.isPrivate)
   interfaceRoot : m.isPrivate = 0 → j.read (.interfaceRoot m.rank m.interfaces)
-  bound : m.bound = s.tagged .blockInterface [] [m.block, m.interfaces]
-  address : m.address = s.tagged .addrMember [m.role, m.memberIndex, m.ctorIndex]
+  bound : m.bound = Value.record .blockInterface [] [m.block, m.interfaces]
+  address : m.address = Value.record .addrMember [m.role, m.memberIndex, m.ctorIndex]
     [if m.isPrivate = 1 then m.block else m.bound]
   slotAddress : m.address = (s.slot m.slot).address
-  core : m.core = s.tagged .core [] [m.address, m.info, (s.axiomSet (s.slot m.slot).axioms).digest]
+  core : m.core = Value.record .core [] [m.address, m.info, Value.axioms (s.axiomSet (s.slot m.slot).axioms).members]
 
 -- rule/inductive.rs Rule::publish_inductive_member
 def MemberPublication.outputs (m : MemberPublication) (s : Store) : List Publication := [
