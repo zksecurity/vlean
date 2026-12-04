@@ -5,7 +5,7 @@ Naturals and Booleans have no universe parameters. The semantic witness uses
 the same slots as the source reductions. The primitive class order follows
 crates/vlean-hash/src/reserved.rs.
 -/
-import Spec.Core.Examples
+import Spec.CoreExamples.Examples
 set_option autoImplicit false
 namespace VLean.Core.Examples
 

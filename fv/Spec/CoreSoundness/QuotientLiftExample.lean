@@ -5,7 +5,7 @@ The remaining slots map to Eq.
 The first two have type facts with the positional templates of the pinned basis.
 In the source context P : Prop, p : P, the representative is Prop itself.
 -/
-import Spec.Core.QuotientExamples
+import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.Translation
 import ConLeche.Kernel.Basis.Names
 set_option autoImplicit false

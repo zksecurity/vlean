@@ -1,6 +1,6 @@
 {
-  "challenge_module": "Spec.Core.Challenge",
-  "solution_module": "Proof.Core.Solution",
+  "challenge_module": "Spec.CoreExamples.Challenge",
+  "solution_module": "Proof.CoreExamples.Solution",
   "theorem_names": [
     "VLean.Core.Examples.betaIdentity",
     "VLean.Core.Examples.deltaProp",

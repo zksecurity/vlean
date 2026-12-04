@@ -21,13 +21,13 @@ equality evidence variants. Oversize literals cannot be checked in any source en
 Separate examples exercise the projection, structure and iota transcriptions with local
 declaration facts, independently of semantic correctness.
 -/
-import Spec.Core.StandaloneExamples
-import Spec.Core.QuotientExamples
+import Spec.CoreExamples.StandaloneExamples
+import Spec.CoreExamples.QuotientExamples
 import Spec.Rules.StructureRows
 
-import Spec.Core.NaturalExamples
-import Spec.Core.Examples
-import Spec.Core.StringExamples
+import Spec.CoreExamples.NaturalExamples
+import Spec.CoreExamples.Examples
+import Spec.CoreExamples.StringExamples
 
 set_option autoImplicit false
 

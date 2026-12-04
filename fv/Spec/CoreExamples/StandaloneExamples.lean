@@ -3,7 +3,7 @@ Smoke-test inputs for the standalone projection, structure and iota rows.
 Slot 9 is the constructor of family 10. Slot 8 supplies a recursor rule
 with one field. These local declaration facts do not assert admission.
 -/
-import Spec.Core.Examples
+import Spec.CoreExamples.Examples
 import Spec.Rules.RecursorRows
 set_option autoImplicit false
 namespace VLean.Core.Examples

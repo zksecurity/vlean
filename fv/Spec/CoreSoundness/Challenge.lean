@@ -125,14 +125,14 @@ rule/projection.rs,rule/structure.rs,rule/quotient.rs,rule/product.rs,rule/power
 store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs,quotient.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
 -/
-import Spec.Core.QuotientLiftExample
-import Spec.Core.NaturalExamples
-import Spec.Core.QuotientExamples
+import Spec.CoreSoundness.QuotientLiftExample
+import Spec.CoreExamples.NaturalExamples
+import Spec.CoreExamples.QuotientExamples
 import Spec.Rules.RecursorRows
 import Spec.Rules.StructureRows
 import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
-import Spec.CoreSoundness.UniverseSubstitution
+import Spec.CoreSoundness.LevelEvaluation
 import Spec.CoreSoundness.Reindexing
 
 set_option autoImplicit false
