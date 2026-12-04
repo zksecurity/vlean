@@ -33,11 +33,11 @@ namespace VLean.AdmissionSoundness
 open VLean.AdmissionRules VLean.CoreSoundness
 
 theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inputs s)
-    (reserved : Digest → Option Digest) (buses : StoreBuses) (slots : List Cell)
+    (reserved : ConLeche.Name → Option Value) (buses : StoreBuses) (slots : List Cell)
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
-    (_unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
+    (_unpinned : ∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i)
     (_noImports : NoJudgmentImports s j) (bridge : CoreMessages s j slots)
-    (a : Digest → List Nat → V) (axiomsOk : RealizesAxioms V s slots a) :
+    (a : Value → List Nat → V) (axiomsOk : RealizesAxioms V s slots a) :
     ∃ (env : ConLeche.Env) (names : Names),
       env = target s slots ∧ names = slotNames ∧
       (∃ m : ConLeche.Model.EnvModel V env, Interprets V s slots a m.M ∧
@@ -51,45 +51,45 @@ theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inpu
   exact publishedMember m hi vals len
 
 theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inputs s)
-    (reserved : Digest → Option Digest) (buses : StoreBuses) (slots : List Cell)
+    (reserved : ConLeche.Name → Option Value) (buses : StoreBuses) (slots : List Cell)
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
-    (_unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
-    (_noImports : NoJudgmentImports s j) (member : Digest → Digest → Prop)
-    (sets : AxiomSets s j buses member) (locality : LocalCoreMessages s j slots member)
-    (root : Cell) (admitted : root ∈ slots) (a : Digest → List Nat → V)
-    (axiomsOk : LocalRealizers V s (dependencySlice s member slots root) member root a) :
-    let ks := dependencySlice s member slots root
+    (_unpinned : ∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i)
+    (_noImports : NoJudgmentImports s j)
+    (locality : LocalCoreMessages s j slots)
+    (root : Cell) (admitted : root ∈ slots) (a : Value → List Nat → V)
+    (axiomsOk : LocalRealizers V s (dependencySlice s slots root) root a) :
+    let ks := dependencySlice s slots root
     root ∈ ks ∧ Recursive.Agreements (source s ks) Core.RecursorRows.emptyDeclarations slotNames (target s ks) ∧
     ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M ∧
       ∀ vals : List Nat, vals.length = (s.slot root).u.val →
         ConLeche.SetTheory.Mem (m.M (slotNames.constant root.val) vals)
           (ConLeche.Sem.eval m.M (ConLeche.Level.assign (formals s root) vals)
             ConLeche.σ₀ ConLeche.ρ₀ (template s root (s.slot root).ty)) := by
-  obtain ⟨hi,m,interp⟩ := localModel valid trace sets locality admitted axiomsOk
+  obtain ⟨hi,m,interp⟩ := localModel valid trace locality admitted axiomsOk
   exact ⟨hi,pointAgreements _ _ slotNames rfl,m,interp,publishedMember m hi⟩
 
 theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (s : Store) (j : Inputs s) (reserved : Digest → Option Digest) (buses : StoreBuses)
-      (slots : List Cell) (a : Digest → List Nat → V) (member : Digest → Digest → Prop),
+    ∃ (s : Store) (j : Inputs s) (reserved : ConLeche.Name → Option Value) (buses : StoreBuses)
+      (slots : List Cell) (a : Value → List Nat → V),
       s.Valid j reserved buses ∧ PointTrace s j slots ∧
-      (∀ i ∈ slots, unpinnedAddress (s.slot i).address) ∧ NoJudgmentImports s j ∧
+      (∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      AxiomSets s j buses member ∧ LocalCoreMessages s j slots member ∧
-      (∀ root ∈ slots, LocalRealizers V s (dependencySlice s member slots root) member root a) ∧
+      LocalCoreMessages s j slots ∧
+      (∀ root ∈ slots, LocalRealizers V s (dependencySlice s slots root) root a) ∧
       (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
-        ¬member (slotSet s root) (s.slot outside).address ∧ (∃ x, member (slotSet s root) x) ∧
-        ∃ other : Digest → List Nat → V,
-          LocalRealizers V s (dependencySlice s member slots root) member root other ∧
+        (s.slot outside).address ∉ slotSet s root ∧ (∃ x, x ∈ slotSet s root) ∧
+        ∃ other : Value → List Nat → V,
+          LocalRealizers V s (dependencySlice s slots root) root other ∧
           ¬RealizesAxioms V s slots other) ∧ ConversionExample s j slots := by
   refine ⟨Conversion.store,Conversion.inputs,(fun _ => none),Conversion.buses,Conversion.slots,
-    Conversion.valuation V,Conversion.member,Conversion.valid,Conversion.trace,
+    Conversion.valuation V,Conversion.valid,Conversion.trace,
     Conversion.unpinned,Conversion.noImports,Conversion.messages,
     prefixReferences Conversion.valid Conversion.trace Conversion.messages,Conversion.realizes V,
-    Conversion.sets,Conversion.locality,Conversion.everyRoot V,?_,Conversion.conversions⟩
-  refine ⟨2,by decide,3,by decide,rfl,?_,⟨VLean.AdmissionRules.Examples.label 11,?_⟩,
+    Conversion.locality,Conversion.everyRoot V,?_,Conversion.conversions⟩
+  refine ⟨2,by decide,3,by decide,rfl,?_,⟨(Conversion.slot 1).address,?_⟩,
     (fun _ _ => ConLeche.SetTheory.empty),(Conversion.separate V).1,(Conversion.separate V).2⟩
-  · change ¬(_ ∈ Conversion.members _); decide
-  · change _ ∈ Conversion.members _; decide
+  · decide
+  · decide
 
 open QuotientPackage in
 theorem quotientTemplates (names : Names) (eq quot mk : Nat)
@@ -102,9 +102,9 @@ theorem quotientTemplates (names : Names) (eq quot mk : Nat)
 open QuotientPackage in
 theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.Env)
     (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
-    (names : Names) (order : List Part) (hash : Expr → Digest) (addrHash : AddressPreimage → Digest)
-    (reserved : Digest → Option Digest) (buses : StoreBuses)
-    (trace : CheckedPackage s j eq slot names base order hash addrHash reserved buses) :
+    (names : Names) (order : List Part)
+    (reserved : ConLeche.Name → Option Value) (buses : StoreBuses)
+    (trace : CheckedPackage s j eq slot names base order reserved buses) :
     ∃ m' : ConLeche.Model.EnvModel V (prefixEnv base order),
       ConLeche.Sem.AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
       ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
@@ -121,10 +121,10 @@ theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.E
 open QuotientPackage in
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
-      (base : ConLeche.Env) (hash : Expr → Digest) (addrHash : AddressPreimage → Digest)
-      (reserved : Digest → Option Digest) (buses : StoreBuses),
+      (base : ConLeche.Env)
+      (reserved : ConLeche.Name → Option Value) (buses : StoreBuses),
       Nonempty (ConLeche.Model.EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
-      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] hash addrHash reserved buses := by
+      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] reserved buses := by
   exact QuotientPackage.Example.rankedExample V
 
 end VLean.AdmissionSoundness
