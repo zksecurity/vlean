@@ -5,15 +5,14 @@ It takes trace membership as a parameter. It does not check that the producers a
 consumers of each message balance over the whole trace.
 
 These files describe circuit rows using field elements, raw identifiers and ranks
-kept as data. Term.lean, Reduction.lean and Typing.lean describe decoded terms and
+kept as data. Term.lean, Recursive.lean and RecursiveRecursor.lean describe decoded terms and
 their derivations. The core sees admission only through published facts such as
 ConstType and ConstValue and through slot observations. It reads them through
 Environment.constType, Environment.constValue and the other Environment fields.
 The soundness theorem in Spec/CoreSoundness assumes EnvironmentAgreement with a
 model. It does not derive that agreement from these rows. The exampleInputs definition in
-Spec/AdmissionExamples/Inputs.lean uses the transcribed VLean.Core.Check, Infer,
-Red and DefEq. The soundness theorem uses the same Red and strengthened versions
-of Check, Infer and DefEq.
+Spec/AdmissionExamples/Inputs.lean uses the four transcribed VLean.Core.Circuit judgments.
+The soundness theorem uses their strengthened interpretation in VLean.CoreSoundness.Checked.
 
 Reading the rows as circuit observations assumes validated store tables, faithful
 decoding, the circuit's hash functions and pins, and matching lookups across the

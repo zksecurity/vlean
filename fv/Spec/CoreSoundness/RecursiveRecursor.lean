@@ -13,9 +13,6 @@ open VLean.Core.Recursive (Fact Derivation BaseRow)
 def etaArity (ds : ProjectionRows.Declarations) (c : Nat) (us : List Level) : Prop :=
   us.length = ds.universeCount c
 
-abbrev EtaStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  StructureRows.EtaMajorWith (etaArity ds) ds (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
-
 -- The installed rule's level and parameter comparands are the arguments of the major
 -- binder in the recursor type, at the declared universe arity, after supplying the prefix, indices and major.
 -- This identifies declaration syntax, including the pins on a nested recursor rule.
@@ -163,8 +160,4 @@ abbrev Red (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.
 abbrev Check (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Check (CoreSoundness.Recursive.Full s ds)
 abbrev Infer (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Infer (CoreSoundness.Recursive.Full s ds)
 abbrev DefEq (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.DefEq (CoreSoundness.Recursive.Full s ds)
-abbrev Normal (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Normal (CoreSoundness.Recursive.Full s ds)
-abbrev Stuck (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Stuck (CoreSoundness.Recursive.Full s ds)
-abbrev NatSafe (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.NatSafe (CoreSoundness.Recursive.Full s ds)
-abbrev StringExpansion (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.StringExpansion (CoreSoundness.Recursive.Full s ds)
 end VLean.CoreSoundness.Checked

@@ -231,12 +231,12 @@ Count distinct Rust rule names by traversing predicates and inductive constructo
 premises starting at the statement of soundness. Count shared rows once and respect
 the quotient, projection and structure kind indices. BaseRow contributes 34 Red, 14 DefEq and ten each of
 Check and Infer. The other semantic rows are four projection rules, two structure
-comparisons, five iota rules and two quotient reductions. The level comparison
-theorem is independent of models. Admission uses geq; the core relations do not. The standalone telescope, substitution, finite
+comparisons, five iota rules and two quotient reductions. Level comparison holds
+independently of the model. Admission uses geq; the core relations do not. The standalone telescope, substitution, finite
 list and level theorems below retain their original hypotheses. Their rows are
 counted as premises when they only occur as inputs in soundness. In particular
 the three stuck-recursor guards do not assert absence of a possible reduction.
-EtaData is a side condition. Both proof cursor rows can now participate in
+EtaData is a side condition. Both proof cursor rows participate in
 semantic typing, as illustrated by andEliminationWitness.
 
 Admission is unproved here: the theorem assumes EnvironmentAgreement rather than

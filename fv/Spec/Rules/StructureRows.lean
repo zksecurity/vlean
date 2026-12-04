@@ -73,6 +73,4 @@ inductive EqualityWith (headCondition : HeadCondition) (unitCondition : Expr →
       (checkedUnit : unitCondition b other)
       (output : DefEqOutput a b strict mode) : EqualityWith headCondition unitCondition env ds eq infer red normal .unit a b mode
 
-abbrev Equality := EqualityWith (fun _ _ _ _ => True) (fun _ _ => True)
-
 end VLean.Core.StructureRows
