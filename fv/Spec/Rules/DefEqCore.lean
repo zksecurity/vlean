@@ -9,8 +9,8 @@ Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c:
   crates/vlean-circuit/src/store.rs: expression_air, composite, level_air, nat_primitive_class
   crates/vlean-hash/src/reserved.rs: NAT_SUCC_CLASS, nat_primitive_addresses
 
-Assume validated store payloads, with identifiers corresponding one to one to
-terms, levels and arrays as in Term. Lean binders for store fields range over
+Assume validated store payloads. Distinct identifiers may denote the same term,
+level or array. Each retained rule includes its circuit derivations after decoding. Lean binders for store fields range over
 their decoded values. Constructor patterns substitute fields fixed by node
 lookups; singleton lists stand for the nil and snoc rows checked by singleton.
 Ranks are dropped because inductive derivations are finite. The other buses
@@ -50,7 +50,7 @@ def positiveLiteral : Expr → Prop
 
 -- rule/guard.rs Rule::safe_premise can consume extra evidence when need is false.
 def safePremise (natSafe : Expr → Expr → Prop) (s safe : Expr) (need : Prop) : Prop :=
-  (need → s ≠ safe) ∧ (s = safe ∨ natSafe s safe)
+  natSafe s safe ∨ (s = safe ∧ ¬ need)
 
 -- rule/guard.rs Rule::congruence_sides, in lookup order.
 def congruenceSides (env : ConstEnv) (natSafe : Expr → Expr → Prop)
@@ -66,9 +66,9 @@ def congruenceSides (env : ConstEnv) (natSafe : Expr → Expr → Prop)
 
 -- rule/guard.rs Rule::reduction_sides with Rule::other_side and Rule::safe_premise.
 def reductionSides (env : ConstEnv) (red infer natSafe : Expr → Expr → Prop)
-    (normal : Expr → Nat → Prop) (a a' b full safe p s sortL : Expr)
-    (l : Level) (strict proof : Bool) : Prop :=
-  let atEnd := a' = b
+    (normal : Expr → Nat → Prop) (a b full safe p s sortL : Expr)
+    (l : Level) (strict proof present : Bool) : Prop :=
+  let atEnd := present = false
   let inspectFull := atEnd ∧ proof = false
   let k := primitiveClass env full
   let offset := k = 15 ∧ positiveLiteral a
@@ -110,17 +110,19 @@ inductive DefEq (env : ConstEnv) (red infer : Expr → Expr → Prop)
       (output : DefEqOutput a b strict mode) :
       DefEq env red infer lnorm levelEqArray inst spine shape normal natSafe a b mode
   -- rule.rs Rule::equality("red"), Rule::defeq_optional, Rule::defeq_conclusion
-  | defeq_red (a a' b : Expr) (strict mode : Bool)
+  | defeq_red (a a' b : Expr) (strict mode present : Bool)
       (step : red a a')
-      (tail : a' ≠ b → DefEq env red infer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
-      (terminal : a' = b → shape b)
+      (tail : present = true → DefEq env red infer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
+      (atEnd : present = false → a' = b)
+      (terminal : present = false → shape b)
       (output : DefEqOutput a b strict mode) :
       DefEq env red infer lnorm levelEqArray inst spine shape normal natSafe a b mode
   -- rule.rs Rule::equality("red-ev"); rule/guard.rs Rule::reduction_sides
-  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof : Bool)
+  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof present : Bool)
       (step : red a a')
-      (tail : a' ≠ b → DefEq env red infer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
-      (sides : reductionSides env red infer natSafe normal a a' b full safe p s sortL l strict proof)
+      (tail : present = true → DefEq env red infer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
+      (atEnd : present = false → a' = b)
+      (sides : reductionSides env red infer natSafe normal a b full safe p s sortL l strict proof present)
       (output : DefEqOutput a b strict mode) :
       DefEq env red infer lnorm levelEqArray inst spine shape normal natSafe a b mode
   -- rule.rs Rule::equality("app"), Rule::defeq_optional, Rule::defeq_conclusion

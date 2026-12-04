@@ -5,8 +5,8 @@ All catalog rows of these judgments are included. Imported Leq facts (including
 nonzero offsets) from judgment.rs opening are outside the batch-free scope. No external judgment parameters.
 Rust paths below are relative to crates/vlean-circuit/src.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-As in Term, assume validated rows, injective decoding and ranged arithmetic.
-Injectivity is an additional modeling assumption. The store permits duplicate payloads.
+Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
+same payload. Each retained rule includes its circuit derivations after decoding.
 LevelEqArray and Leq erase ranks for finite derivations. The normalization, domination,
 order-list and sign lookups are unranked structural facts. Lists are in prefix-to-last order.
 -/

@@ -12,13 +12,12 @@ the Lean relations may be larger on malformed terms and unavailable slots.
 Omitted: check-nat, check-string, check-proj, infer-nat, infer-string, infer-proj,
 defeq-proj, defeq-delta-nat, defeq-struct, defeq-unit, defeq-string. Omitting rows
 only removes derivations. Optional recursive premises are enabled by unequal IDs.
-For red and red-ev, equating duplicate payloads with distinct identifiers could
-change which terminal guard is required. The model covers the injective interpretation.
+For red and red-ev, present records the tail lookup even when distinct IDs decode equally.
 Imported Check, Infer and DefEq facts from judgment.rs opening are outside scope.
 Equal IDs disable the lookup entirely. Mode false accepts either row strictness.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-As in Term, assume validated rows, injective decoding and ranged arithmetic.
-Injectivity is an additional modeling assumption. The store permits duplicate payloads.
+Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
+same payload. Each retained rule includes its circuit derivations after decoding.
 Ranks are erased for finite derivations. Lists are in prefix-to-last order.
 -/
 
@@ -108,24 +107,26 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (output : DefEqOutput a b strict mode) :
       DefEq env a b mode
   -- rule.rs Rule::equality("red"), Rule::defeq_optional, Rule::defeq_conclusion
-  | defeq_red (a a' b : Expr) (strict mode : Bool)
+  | defeq_red (a a' b : Expr) (strict mode present : Bool)
       (step : Red env a a')
-      (tail : a' ≠ b → DefEq env a' b strict)
-      (terminal : a' = b → Shape env b)
+      (tail : present = true → DefEq env a' b strict)
+      (atEnd : present = false → a' = b)
+      (terminal : present = false → Shape env b)
       (output : DefEqOutput a b strict mode) :
       DefEq env a b mode
   -- rule.rs Rule::equality("red-ev"); rule/guard.rs Rule::reduction_sides
-  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof : Bool)
+  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof present : Bool)
       (step : Red env a a')
-      (tail : a' ≠ b → DefEq env a' b strict)
-      (terminalProof : proof = true → a' = b)
-      (unusedFull : ¬(a' = b ∧ proof = false) → full = b)
+      (tail : present = true → DefEq env a' b strict)
+      (atEnd : present = false → a' = b)
+      (terminalProof : proof = true → present = false)
+      (unusedFull : ¬(present = false ∧ proof = false) → full = b)
       (toFull : b = full ∨ Red env b full)
       (safety : safePremise (NatSafe env) full safe
-        (a' = b ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
+        (present = false ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
           ¬(primitiveClass env.observations full = 15 ∧ positiveLiteral a) ∧
           (strict = true ∨ full.fvb = 0)))
-      (fullNormal : a' = b ∧ proof = false ∧ primitiveClass env.observations full = 0 →
+      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env.observations full = 0 →
         Normal env full 2)
       (proofNormal : proof = true → Normal env b 1)
       (proofType : proof = true → Infer env b p)
