@@ -150,8 +150,12 @@ fn every_kernel_compression_lookup_sends_the_digest_minus_its_left_input() {
     for (air, key) in vk.inner.per_air.iter().enumerate() {
         let name = circuit.air_name(air).unwrap().to_owned();
         let dag = &key.symbolic_constraints;
-        // Bus 1 is the stock permutation bus. Only the Poseidon2 table may touch it.
-        let permute = dag.interactions.iter().filter(|p| p.bus_index == 1).count();
+        // Only the Poseidon2 table may touch the stock permutation bus.
+        let permute = dag
+            .interactions
+            .iter()
+            .filter(|p| p.bus_index == crate::air::Bus::Permute.index())
+            .count();
         let ports = compress_ports(dag);
         if name == "poseidon2" {
             assert_eq!((permute, ports.len()), (1, 1));
