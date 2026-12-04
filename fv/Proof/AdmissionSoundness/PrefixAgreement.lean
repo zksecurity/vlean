@@ -57,4 +57,18 @@ theorem growPrefixAgreements {src : Environment} {ds : RecursorRows.Declarations
     rw [old r (scope.recData _ _ _ _ rd)] at hr
     exact ag.recursorK r p i q np rd rk cv ik rules hr
 
+
+-- Every stored template binds its own level parameters. Free universe names
+-- are therefore immaterial to the nine declaration agreements.
+theorem prefixFormals {src : Environment} {ds : RecursorRows.Declarations}
+    {n : Names} {E : ConLeche.Env} (ag : Recursive.Agreements src ds n E)
+    (ps : List ConLeche.Name) : Recursive.Agreements src ds (declarationNames n ps) E :=
+  ⟨⟨ag.environment.primitiveLookup, ag.environment.boolCtorLookup, ag.environment.natCtorLookup,
+    ag.environment.stringLookup, ag.environment.stringHead, ag.environment.natLookup,
+    ag.environment.typeLookup, ag.environment.definitionLookup⟩,
+    ⟨ag.projection.tableLookup⟩, ag.projectionBodies, ⟨ag.structureEta.etaFlag⟩,
+    ⟨ag.recursor.recLookup, ag.recursor.ctorLookup, ag.recursor.familyLookup, ag.recursor.itemLookup⟩,
+    ⟨ag.recursorDomain.domain⟩, ag.recursorK,
+    ⟨ag.quotientLift.liftLookup, ag.quotientLift.mkLookup⟩, ⟨ag.quotientInd.indLookup⟩⟩
+
 end VLean.AdmissionSoundness

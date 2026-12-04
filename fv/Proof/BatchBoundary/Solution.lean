@@ -6,16 +6,20 @@ import Proof.BatchBoundary.PointIdentity
 set_option autoImplicit false
 namespace VLean.AdmissionRules.Boundary
 
+private def rawRows (cols : Columns) (b : Buses) (ins outs : List Occurrence) (st : Statement) : Prop :=
+  Imports b ins ∧ st.imports = ins.map Occurrence.core ∧ Exports b outs st.exports ∧
+  ∀ id v, Occurrence.declaration id v ∈ ins → ∃ o, ImportOpening cols id o v
+
 theorem importPublications (cols : Columns) (b : Buses) (ins outs : List Occurrence)
-    (st : Statement) (rows : Rows cols b ins outs st) (id : Cell) (v : Value)
+    (st : Statement) (rows : rawRows cols b ins outs st) (id : Cell) (v : Value)
     (used : Occurrence.declaration id v ∈ ins) :
     v ∈ st.imports ∧ b.verifiedImport id v ∧
     ∃ (s : Slot) (o : Opening), cols.slot id = some s ∧ s.rank = 0 ∧ s.kind = o.fields.kind ∧
       cols.members s.setId = some o.axioms ∧ o.fields.check s o.type o.axioms ∧
       v = o.core s ∧ Binding cols s o ∧
-      (∀ u ty r, Published id s o (.constType id u ty r) →
+      (∀ u ty r, PublishedFact id s o (.constType id u ty r) →
         r = 0 ∧ u = s.u ∧ cols.expression ty = some o.type) ∧
-      (∀ body r, Published id s o (.constValue id body r) →
+      (∀ body r, PublishedFact id s o (.constValue id body r) →
         r = 0 ∧ ∃ val, o.fields = .definition val ∧ cols.expression body = some val) := by
   obtain ⟨index,hx⟩ := List.mem_iff_getElem?.mp used
   have observed := rows.1.2 index _ hx
@@ -50,7 +54,7 @@ private theorem treeReads {b : Buses} {start : Nat} {xs : List Occurrence} {t : 
 
 
 theorem exportPublications (cols : Columns) (b : Buses) (ins outs : List Occurrence)
-    (st : Statement) (rows : Rows cols b ins outs st) :
+    (st : Statement) (rows : rawRows cols b ins outs st) :
     st.exports.leaves = outs.map Occurrence.core ∧
     ∀ x ∈ outs, ∀ id v, x = .declaration id v → b.declarationExport id ∧ b.exportCore id v := by
   rcases rows.2.2.1.2 with ⟨rfl,empty⟩ | tree
