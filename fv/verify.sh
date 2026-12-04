@@ -39,7 +39,7 @@ while pending:
         dep = Path(line).resolve()
         if dep.is_relative_to(root / "Proof"):
             sys.exit(f"{source} imports {dep}")
-        if dep.is_relative_to(root) and not dep.is_relative_to(root / ".lake"):
+        if dep.is_relative_to(root) and not dep.is_relative_to(root / ".lake/packages"):
             pending.append(dep)
 PYTHON
 
