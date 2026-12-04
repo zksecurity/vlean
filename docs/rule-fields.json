@@ -5159,7 +5159,9 @@
         "args": "expression_array",
         "nil": "expression_array",
         "d": "natural",
-        "strict": "natural"
+        "strict": "natural",
+        "U": "expression",
+        "V": "expression"
       },
       "ranked": true,
       "conclusion": "DefEq(a,b,strict)",
@@ -5176,6 +5178,27 @@
           "optional_equal": [
             "s_prime",
             "t_prime"
+          ]
+        },
+        {
+          "fact": "Check(s_prime,U)",
+          "optional_equal": [
+            "s_prime",
+            "t_prime"
+          ]
+        },
+        {
+          "fact": "Check(t_prime,V)",
+          "optional_equal": [
+            "s_prime",
+            "t_prime"
+          ]
+        },
+        {
+          "fact": "DefEq(U,V,0)",
+          "optional_equal": [
+            "U",
+            "V"
           ]
         }
       ]
@@ -5268,7 +5291,9 @@
         "args": "expression_array",
         "nil": "expression_array",
         "d": "natural",
-        "strict": "natural"
+        "strict": "natural",
+        "U": "expression",
+        "V": "expression"
       },
       "ranked": true,
       "conclusion": "DefEq(a,f,strict)",
@@ -5301,6 +5326,17 @@
         {
           "fact": "Normal(f,2)",
           "optional_equal": null
+        },
+        {
+          "fact": "Check(s_prime,U)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(U,V,0)",
+          "optional_equal": [
+            "U",
+            "V"
+          ]
         }
       ]
     },
@@ -5570,7 +5606,8 @@
         "params": "expression_array",
         "c": "slot",
         "k": "slot",
-        "strict": "natural"
+        "strict": "natural",
+        "check_lambda": "natural"
       },
       "ranked": true,
       "conclusion": "DefEq(a,b,strict)",
@@ -5612,6 +5649,11 @@
         {
           "fact": "Normal(b,2)",
           "optional_equal": null
+        },
+        {
+          "fact": "Check(b,B)",
+          "optional_equal": null,
+          "present_if": "check_lambda"
         }
       ]
     },

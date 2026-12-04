@@ -1370,7 +1370,18 @@ impl Rule<'_> {
                 let args = self.fresh("z", self.n("A"), &[a.clone(), b.clone()]);
                 self.inst(self.n("s"), args.clone(), self.n("s_prime"));
                 self.inst(self.n("t"), args, self.n("t_prime"));
-                self.defeq_optional(1, self.n("s_prime"), self.n("t_prime"), strict.clone());
+                let different =
+                    self.defeq_optional(1, self.n("s_prime"), self.n("t_prime"), strict.clone());
+                if form == "lam" {
+                    self.premise_when(
+                        2,
+                        Bus::Check,
+                        [self.n("s_prime"), self.n("U")],
+                        different.clone(),
+                    );
+                    self.premise_when(3, Bus::Check, [self.n("t_prime"), self.n("V")], different);
+                    self.defeq_optional(4, self.n("U"), self.n("V"), c(0));
+                }
             }
             "sort" => {
                 let (u, v) = (self.n("u"), self.n("v"));
@@ -1413,7 +1424,10 @@ impl Rule<'_> {
                 self.defeq_optional(2, self.n("A"), self.n("A_prime"), strict.clone());
                 let args = self.fresh("z", self.n("A"), &[a.clone(), b.clone()]);
                 self.ex(self.n("y"), APP, &[b.clone(), self.n("z")]);
-                self.inst(self.n("s"), args, self.n("s_prime"));
+                self.inst(self.n("s"), args.clone(), self.n("s_prime"));
+                self.inst(self.n("B"), args, self.n("V"));
+                self.premise(5, Bus::Check, [self.n("s_prime"), self.n("U")]);
+                self.defeq_optional(6, self.n("U"), self.n("V"), c(0));
                 self.defeq_optional(3, self.n("s_prime"), self.n("y"), strict.clone());
                 // `try_eta_expansion` runs on the result of the full `whnf_core`.
                 self.premise(4, Bus::Normal, [b.clone(), c(2)]);
@@ -1459,6 +1473,14 @@ impl Rule<'_> {
                 self.premise(2, Bus::IndData, [ind, np.clone(), c(0), c(1), c(0)]);
                 self.premise(3, Bus::CtorData, [ctor, np, c(0)]);
                 self.premise(4, Bus::Infer, [b.clone(), other.clone()]);
+                let kind = expression(&mut self.s, &self.g, b.clone()).kind;
+                let ty_kind = expression(&mut self.s, &self.g, other.clone()).kind;
+                let lam = self.s.is_zero(&self.g, kind - c(LAM));
+                let pi = self.s.is_zero(&self.g, ty_kind - c(PI));
+                let check_lambda = self.s.and(lam, pi);
+                self.eq(self.n("check_lambda"), check_lambda.clone());
+                let gate = self.s.and(self.g.clone(), check_lambda);
+                self.premise_when(8, Bus::Check, [b.clone(), other.clone()], gate);
                 self.defeq_optional(5, reduced, other, strict.clone());
                 self.premise(6, Bus::Normal, [a.clone(), c(2)]);
                 self.premise(7, Bus::Normal, [b.clone(), c(2)]);

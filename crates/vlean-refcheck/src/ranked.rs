@@ -1419,6 +1419,19 @@ impl Replay<'_, '_> {
                 self.premise(3, Fact::CtorData(ctor, np, 0))?;
                 self.premise(4, Infer(b, n("B")))?;
                 self.optional_eq(5, n("T"), n("B"), strict)?;
+                let check_lambda =
+                    matches!(self.stores.expressions.get(b)?.node, ExprNode::Lam { .. })
+                        && matches!(
+                            self.stores.expressions.get(n("B"))?.node,
+                            ExprNode::Pi { .. }
+                        );
+                require(
+                    n("check_lambda") == u64::from(check_lambda),
+                    "incorrect unit typing guard",
+                )?;
+                if check_lambda {
+                    self.premise(8, Fact::Check(b, n("B")))?;
+                }
                 self.premise(6, Fact::Normal(a, 2))?;
                 self.premise(7, Fact::Normal(b, 2))?;
             }
@@ -1475,6 +1488,13 @@ impl Replay<'_, '_> {
                 self.inst(n("s"), args, n("s_prime"))?;
                 self.inst(n("t"), args, n("t_prime"))?;
                 self.optional_eq(1, n("s_prime"), n("t_prime"), strict)?;
+                if rule == "defeq-lam" {
+                    if n("s_prime") != n("t_prime") {
+                        self.premise(2, Fact::Check(n("s_prime"), n("U")))?;
+                        self.premise(3, Fact::Check(n("t_prime"), n("V")))?;
+                    }
+                    self.optional_eq(4, n("U"), n("V"), 0)?;
+                }
             }
             "defeq-sort" => {
                 let (u, v) = (n("u"), n("v"));
@@ -1543,6 +1563,9 @@ impl Replay<'_, '_> {
                 )?;
                 self.inst(n("s"), args, n("s_prime"))?;
                 self.optional_eq(3, n("s_prime"), n("y"), strict)?;
+                self.premise(5, Fact::Check(n("s_prime"), n("U")))?;
+                self.inst(n("B"), args, n("V"))?;
+                self.optional_eq(6, n("U"), n("V"), 0)?;
                 // `try_eta_expansion` runs on the result of the full `whnf_core`.
                 self.premise(4, Fact::Normal(b, 2))?;
             }
