@@ -4,18 +4,27 @@ Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Rust sources in crates/vlean-circuit/src include air.rs (range, lt, le, provide,
 provide_once), rule.rs (build, premise_when, optional, defeq_optional), store.rs
 (expression_air, level_air, array_air, slot_air), axiom.rs (set), judgment.rs
-and boundary.rs. Hash tags and the quotient pins come from crates/vlean-hash/src.
+and boundary.rs. Rust field maps come from vlean-cert/src/schema.rs loading
+docs/rule-fields.json. lib.rs installs the 16-bit and 12-bit RangeAir tables
+from vlean-spike/src/kernel/airs.rs. Hash tags and the quotient pins come from crates/vlean-hash/src.
 Assume validated store tables and faithful decoders for expression and universe IDs.
 Raw rows retain child IDs and scope attributes. Decode and the store observations
-must describe the same rows. The digest type represents an eight-limb value.
+must describe the same rows, with constant and projection slots decoded by Cell.val.
+Store.successor witnesses the actual next valid row or the end of its ordered table. The digest type represents an eight-limb value.
 Tagged hashes, compression and reserved pins are supplied by the interpretation.
-The tagged observation includes the circuit's header encoding and zero padding.
+An interpretation of tagged must start by compressing the zero digest with the
+tag and zero-padded scalar header, then fold compress over the payload in order.
+Trailing zero scalars do not distinguish headers. emptyAxioms denotes the hash
+of the empty axiom set. No injectivity of tagged or compress is assumed.
 
 Each row consumes trace membership in individual messages and offers all of its
 enabled outputs together. An enabled free provider can serve multiple lookups.
-A fixed provider contributes once. A global trace interpretation must balance
+A fixed provider contributes its boolean enable bit. A global trace interpretation must balance
 multiplicities, check ordered neighbors, instantiate the hash observations and
 validate the other AIRs, including internal direct constructor and interface folds.
+A complete trace must bind every enabled lookup to its bus, payload and count.
+Fixed-only buses balance exact counts under the trace-size bound. Treating
+individual reads as propositions does not itself enforce the multiset equation.
 In particular ExprHash membership relies on the hash AIRs for closedness under
 free variables, and FamilyName membership relies on a sorted (block,name) table.
 In particular, lookup membership is simultaneous. Requiring a finite derivation
@@ -263,7 +272,7 @@ inductive Fact where
       (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
       (shadowRecs publicRecs u count nminors isRec large privateRank hidden first axioms : Cell)
       (root : Digest)
-      (rank i nctors index : Cell)
+      (rank i completedRules offset : Cell)
       (rules : Digest)
   | nestedMaps
       (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
@@ -340,6 +349,12 @@ structure Publication where
   multiplicity : Multiplicity
   fact : Fact
 
+-- air.rs Spec::provide and Spec::provide_once, on a valid row.
+def Publication.allowsCount (p : Publication) (count : Cell) : Prop :=
+  match p.multiplicity with
+  | .free => (1 - p.enabled) * count = 0
+  | .fixed => IsBit p.enabled ∧ count = p.enabled
+
 structure Inputs (s : Store) where
   available : Fact → Prop
   check : Expr → Expr → Prop
@@ -383,6 +398,7 @@ def Inputs.meaning {s : Store} (j : Inputs s) : Fact → Prop
   | .closeLam x0 x1 x2 => (CloseLam j.abs) (s.term x0) (s.terms x1) (s.term x2)
   | .closePi x0 x1 x2 => (ClosePi j.abs) (s.term x0) (s.terms x1) (s.term x2)
 
+  -- Current admission lookups have zero offsets. Batch judgment imports are omitted.
   | .leq small 0 large 0 _ => Leq (s.decodeLevel small) (s.decodeLevel large)
   | .slotPrivate slot p => p = (if s.privateSlot slot then 1 else 0)
   | .range x => x.val < 2 ^ 16
