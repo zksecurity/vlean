@@ -501,3 +501,120 @@ fn a_proposition_cannot_supply_a_positive_or_nonzero_former() {
         assert!(error.to_string().contains(reason), "{name}: {error}");
     }
 }
+
+#[test]
+fn the_projection_and_eta_constructor_must_have_the_family_universe_arity() {
+    use vlean_cert::{ArrayNode, ExprNode, LevelArray, LevelNode, Row, RuleInstance};
+    let n = |r: &RuleInstance, k: &str| match r.fields[k] {
+        Field::Integer(v) => v,
+        _ => unreachable!(),
+    };
+    for (name, rule, reason) in [
+        (
+            "computedProjection",
+            "red-proj",
+            "projection constructor ordinal or arity differs",
+        ),
+        (
+            "computedFromPackage",
+            "eta-major",
+            "eta major universe arity differs",
+        ),
+    ] {
+        let mut cert = certificate(INDUCTIVES, name);
+        let mut row = cert.rules.iter().find(|r| r.rule == rule).unwrap().clone();
+        let k = n(&row, "k");
+        let head = n(&row, "head");
+        let ExprNode::Const { levels, .. } = cert.stores.expressions.rows[head as usize].node.node
+        else {
+            panic!("expected a constructor")
+        };
+        let zero = cert
+            .stores
+            .levels
+            .rows
+            .iter()
+            .find(|r| r.node.node == LevelNode::Zero)
+            .unwrap()
+            .seq;
+        let arrays = &mut cert.stores.level_arrays;
+        let original = &arrays.rows[levels as usize].node;
+        let wrong = arrays.rows.len() as u64;
+        arrays.rows.push(Row {
+            seq: wrong,
+            tag: 0,
+            node: LevelArray {
+                node: ArrayNode::Snoc {
+                    prefix: levels,
+                    entry: zero,
+                },
+                len: original.len + 1,
+                lpb: original.lpb,
+            },
+        });
+        let clone_expr = |cert: &mut Certificate, id: u64, node: ExprNode| {
+            let exprs = &mut cert.stores.expressions;
+            let mut r = exprs.rows[id as usize].clone();
+            r.seq = exprs.rows.len() as u64;
+            r.node.node = node;
+            let result = r.seq;
+            exprs.rows.push(r);
+            result
+        };
+        let h = clone_expr(
+            &mut cert,
+            head,
+            ExprNode::Const {
+                slot: k,
+                levels: wrong,
+            },
+        );
+        row.fields.insert("head".into(), Field::Integer(h));
+        if rule == "eta-major" {
+            // Give the altered constructor its real spine so that the arity check
+            // is reached after constructor membership and the two data lookups.
+            let mut cursor = n(&row, "b");
+            let mut spine = vec![];
+            while cursor != head {
+                let step = cert
+                    .rules
+                    .iter()
+                    .find(|r| r.rule == "spine-app" && n(r, "e") == cursor && n(r, "h") == head)
+                    .unwrap()
+                    .clone();
+                cursor = n(&step, "f");
+                spine.push(step);
+            }
+            let mut start = cert
+                .rules
+                .iter()
+                .find(|r| r.rule == "spine-head" && n(r, "e") == head)
+                .unwrap()
+                .clone();
+            start.fields.insert("e".into(), Field::Integer(h));
+            cert.rules.push(start);
+            let mut f = h;
+            for mut step in spine.into_iter().rev() {
+                let e = clone_expr(
+                    &mut cert,
+                    n(&step, "e"),
+                    ExprNode::App {
+                        function: f,
+                        argument: n(&step, "a"),
+                    },
+                );
+                for (field, val) in [("e", e), ("f", f), ("h", h)] {
+                    step.fields.insert(field.into(), Field::Integer(val));
+                }
+                cert.rules.push(step);
+                f = e;
+            }
+            row.fields.insert("us".into(), Field::Integer(wrong));
+            row.fields.insert("b".into(), Field::Integer(f));
+        }
+        vlean_refcheck::check(&cert).unwrap();
+        cert.rules.push(row);
+        let error = vlean_refcheck::check(&cert).unwrap_err();
+        assert!(error.to_string().contains(reason), "{rule}: {error}");
+    }
+}
