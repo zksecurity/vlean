@@ -1,4 +1,4 @@
-import Proof.CoreSoundness.QuotientLift
+import Proof.CoreSoundness.LiftReduction
 import Proof.CoreSoundness.DivisionWitness
 import Proof.CoreSoundness.Quotient
 import Proof.CoreSoundness.QuotientWitness
@@ -167,6 +167,15 @@ theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
   obtain ⟨a, _, rfl⟩ := quotClass_surj majorType
   simpa [quotClass] using ConLeche.Model.quotLiftV_fired carrierType relationType codomainType fnType invariant checked
 
+-- Replacing the representative with p : P satisfies the new check at universe zero.
+theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
+      QuotientLiftAgreement Examples.Lift.source Examples.Lift.names ∧
+      LiftReduction Examples.Lift.source Examples.Lift.checkedCall
+        (.app Examples.Lift.fn Examples.Lift.proofArg) := by
+  exact QuotientLift.checkedWitness V
+
 theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
@@ -187,8 +196,16 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
-    Claims V source names env m φ r := by
+    Claims V source names env m φ r ∧
+      (QuotientLiftAgreement source names → ∀ e out, LiftReduction source e out →
+        Scoped r.available e → ConLeche.Model.Rules.RedSem m.M φ r.depth
+          (term names r.index e) (term names r.index out)) ∧
+      (QuotientIndAgreement source names → ∀ e out,
+        QuotientRows.Reduction source (Red source) (DefEq source) .ind e out →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
+  refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
+    fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h⟩
   exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,
@@ -199,7 +216,7 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
     (facts : EnvironmentAgreement source names env) (depth : Nat) :
     Claims V source names env m φ
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
-  exact soundness V source names env m φ facts _
+  exact (soundness V source names env m φ facts _).1
 
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
