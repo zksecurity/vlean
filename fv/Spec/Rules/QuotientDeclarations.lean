@@ -31,7 +31,6 @@ def template (eq quot mk : Nat) : Part → Expr
       (pi (pi (b 2) (app (b 1) (app (app (app (.const mk [.param 0]) (b 3)) (b 2)) (b 0))))
         (pi (q quot 3 2) (app (b 2) (b 0)))))
 
-def eqName : ConLeche.Name := .str .anonymous "Eq"
 def memberName : Part → ConLeche.Name
   | .former => .str .anonymous "Quot"
   | .ctor => .str (.str .anonymous "Quot") "mk"
@@ -41,7 +40,3 @@ def memberName : Part → ConLeche.Name
 def eqType : Expr := pi su (pi (b 0) (pi (b 1) prop))
 
 end VLean.Core.Admission.QuotientPackage
-
-namespace VLean.AdmissionSoundness.QuotientPackage
-export VLean.Core.Admission.QuotientPackage (Part template memberName eqType eqName)
-end VLean.AdmissionSoundness.QuotientPackage
