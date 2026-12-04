@@ -57,7 +57,7 @@ fn main() -> Result<()> {
                 .map(|slot| slot.bus_index)
         })
         .collect();
-    let l = link.pk.get_vk();
+    let l = link.proving_key().get_vk();
     let j0 = first.proving_key().get_vk();
     let j = recursive.proving_key().get_vk();
     let report = json!({

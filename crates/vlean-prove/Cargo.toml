@@ -18,7 +18,6 @@ openvm-stark-sdk = { workspace = true, features = ["cpu-backend", "parallel"] }
 openvm-cpu-backend = { workspace = true, features = ["parallel"] }
 openvm-recursion-circuit = { workspace = true, features = ["parallel"] }
 openvm-continuations = { workspace = true, features = ["parallel"] }
-openvm-verify-stark-host = { workspace = true }
 p3-field.workspace = true
 p3-matrix.workspace = true
 eyre.workspace = true

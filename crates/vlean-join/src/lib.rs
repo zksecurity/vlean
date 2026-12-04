@@ -179,7 +179,7 @@ pub fn generate_keys() -> Result<(JoinKey, JoinKey)> {
     let kernel = Arc::new(k);
     let link_key = LinkKey::new(kernel.clone())?;
     let pin = link_key.kernel_pin();
-    let link = link_key.pk.get_vk();
+    let link = link_key.proving_key().get_vk();
     drop(link_key);
     let params = internal_params_with_100_bits_security();
     check_param_compatibility(&kernel.inner.params, &link.inner.params, &params);
@@ -326,7 +326,10 @@ pub fn expected_keys(
             && pin.vk_pre_hash == first.kernel.vk_pre_hash,
         "link kernel pin"
     );
-    ensure!(link.pk.vk_pre_hash == first.child.pre_hash, "link pre-hash");
+    ensure!(
+        link.proving_key().vk_pre_hash == first.child.pre_hash,
+        "link pre-hash"
+    );
     generated_pins(first, recursive)
 }
 

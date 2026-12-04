@@ -368,9 +368,9 @@ fn generated_key_inventory_matches_section_10_10() {
         (77, 18, 3),
         (76, 7, 62),
     ];
-    assert_eq!(link.pk.per_air.len(), expected.len());
+    assert_eq!(link.proving_key().per_air.len(), expected.len());
     let mut total = (0, 0, 0);
-    for (id, (a, expected)) in link.pk.per_air.iter().zip(expected).enumerate() {
+    for (id, (a, expected)) in link.proving_key().per_air.iter().zip(expected).enumerate() {
         let v = &a.vk;
         let d = &v.symbolic_constraints;
         let actual = (
@@ -402,5 +402,5 @@ fn generated_key_inventory_matches_section_10_10() {
         }
     }
     assert_eq!(total, (1994, 638, 2655));
-    assert!(link.soundness_bits >= 100.);
+    assert!(link.soundness_bits() >= 100.);
 }

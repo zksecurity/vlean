@@ -133,7 +133,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
         &trusted_vk,
         &proof,
         pin,
-        link.pk.get_vk().pre_hash,
+        link.proving_key().get_vk().pre_hash,
         context,
         subject,
     )?;
@@ -160,7 +160,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
         &trusted_vk,
         &bad,
         pin,
-        link.pk.get_vk().pre_hash,
+        link.proving_key().get_vk().pre_hash,
         context,
         subject
     )
@@ -227,7 +227,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
                 &trusted_vk,
                 &proof,
                 pin,
-                link.pk.get_vk().pre_hash,
+                link.proving_key().get_vk().pre_hash,
                 before,
                 after,
             )?;
@@ -316,7 +316,7 @@ fn trusted_keys() -> Result<(MultiStarkVerifyingKey<SC>, VkCommit<F>)> {
             .commitment,
         vk_pre_hash: expected_k.pre_hash,
     };
-    let trusted_vk = LinkProver::new(expected_k)?.pk.get_vk();
+    let trusted_vk = LinkProver::new(expected_k)?.proving_key().get_vk();
     Ok((trusted_vk, pin))
 }
 
@@ -384,7 +384,7 @@ fn measure_link() -> Result<()> {
         .per_trace
         .iter()
         .map(|(i, t)| {
-            let air = &link.pk.per_air[*i];
+            let air = &link.proving_key().per_air[*i];
             let a = &air.vk;
             dimensions.push((a.params.width.common_main, t.height().ilog2() as usize));
             let m = &t.common_main;
@@ -414,20 +414,20 @@ fn measure_link() -> Result<()> {
         })
         .collect();
     dimensions.sort_by_key(|(_, h)| std::cmp::Reverse(*h));
-    let params = &link.pk.params;
+    let params = &link.proving_key().params;
     let common =
         StackedLayout::new(params.l_skip, params.log_stacked_height(), dimensions)?.width();
     let start = Instant::now();
     let proof = link
-        .engine
-        .prove(&link.device_pk, ctx)
+        .engine()
+        .prove(link.device_pk(), ctx)
         .map_err(|e| eyre::eyre!("{e:?}"))?;
     let elapsed = start.elapsed().as_secs_f64();
     standalone(
         &trusted_vk,
         &proof,
         pin,
-        link.pk.get_vk().pre_hash,
+        link.proving_key().get_vk().pre_hash,
         context,
         subject,
     )?;
@@ -448,7 +448,7 @@ fn measure_link() -> Result<()> {
         "stacked_width":proof.stacking_proof.stacking_openings.iter().map(Vec::len).sum::<usize>(),
         "cached_dag_rows_from_vk":dag_rows, "load_before_prove":load_before.trim(),
         "load_end":fs::read_to_string("/proc/loadavg")?.trim(),
-        "vk_soundness_bits":link.soundness_bits,
+        "vk_soundness_bits":link.soundness_bits(),
     });
     fs::write(path, serde_json::to_vec_pretty(&report)?)?;
     Ok(())

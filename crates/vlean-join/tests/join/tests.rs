@@ -662,7 +662,7 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     let pk = builder.generate_pk()?;
     let vk = pk.get_vk();
     let other = LinkProver::new(Arc::new(vk.clone()))?;
-    assert_eq!(other.pk.vk_pre_hash, first.child().pre_hash);
+    assert_eq!(other.proving_key().vk_pre_hash, first.child().pre_hash);
     assert_ne!(
         other.kernel_pin().cached_commit,
         first.kernel().cached_commit

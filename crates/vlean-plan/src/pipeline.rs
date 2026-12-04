@@ -340,7 +340,7 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
     let vk = Arc::new(vk);
     let l = vlean_prove::LinkProver::new(vk.clone())?;
-    let l_vk = l.pk.get_vk();
+    let l_vk = l.proving_key().get_vk();
     let pin = l.kernel_pin();
     let roots = [digest(b.before)?, digest(b.after)?].concat();
     ensure_proof(

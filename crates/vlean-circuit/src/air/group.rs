@@ -267,7 +267,13 @@ fn padding_row(spec: &Spec) -> Vec<F> {
             })
         };
         let value = match column {
-            Column::Input(_) | Column::Record(..) | Column::Mult => F::ZERO,
+            Column::Input(_) | Column::Mult => F::ZERO,
+            Column::Record(_, id, _) => {
+                // No record exists, but the identifier must still be computable from the
+                // columns before it.
+                let _ = eval(id);
+                F::ZERO
+            }
             Column::Product(x, y) => eval(x) * eval(y),
             Column::Zero(x) => F::from_bool(eval(x) == F::ZERO),
             Column::Inverse(x) => eval(x).try_inverse().unwrap_or(F::ZERO),

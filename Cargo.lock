@@ -2653,7 +2653,6 @@ dependencies = [
  "openvm-recursion-circuit",
  "openvm-stark-backend",
  "openvm-stark-sdk",
- "openvm-verify-stark-host",
  "p3-field",
  "p3-matrix",
  "rustc-hash",

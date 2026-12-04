@@ -27,9 +27,9 @@ fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
 
 /// A leaf-preset prover for the link key of a trusted K verifying key.
 pub struct LinkProver {
-    pub key: LinkKey,
-    pub engine: Engine,
-    pub device_pk: DeviceMultiStarkProvingKey<PB>,
+    key: LinkKey,
+    engine: Engine,
+    device_pk: DeviceMultiStarkProvingKey<PB>,
 }
 
 impl std::ops::Deref for LinkProver {
@@ -45,12 +45,18 @@ impl LinkProver {
     }
     pub fn from_key(key: LinkKey) -> Self {
         let engine = Engine::new(leaf_params_with_100_bits_security());
-        let device_pk = engine.device().transport_pk_to_device(&key.pk);
+        let device_pk = engine.device().transport_pk_to_device(key.proving_key());
         Self {
             key,
             engine,
             device_pk,
         }
+    }
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+    pub fn device_pk(&self) -> &DeviceMultiStarkProvingKey<PB> {
+        &self.device_pk
     }
     pub fn proving_ctx(
         &self,
@@ -112,7 +118,7 @@ impl LinkProver {
         for (i, t) in &ctx.per_trace {
             ensure!(t.height() <= 1 << 21, "AIR {i} exceeds leaf height limit");
         }
-        for constraint in &key.pk.trace_height_constraints {
+        for constraint in &key.proving_key().trace_height_constraints {
             let sum: u64 = ctx
                 .per_trace
                 .iter()
@@ -123,13 +129,13 @@ impl LinkProver {
                 "link interaction-height limit"
             );
         }
-        let params = &key.pk.params;
+        let params = &key.proving_key().params;
         let mut common: Vec<_> = ctx
             .per_trace
             .iter()
             .map(|(i, t)| {
                 (
-                    key.pk.per_air[*i].vk.params.width.common_main,
+                    key.proving_key().per_air[*i].vk.params.width.common_main,
                     t.height().ilog2() as usize,
                 )
             })

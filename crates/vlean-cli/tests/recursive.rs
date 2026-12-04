@@ -463,7 +463,7 @@ fn check_resume(run: PathBuf) -> Result<()> {
         let (_, k) = vlean_circuit::KernelCircuit::new().keygen(&e);
         let l = vlean_prove::LinkProver::new(std::sync::Arc::new(k))?;
         let last = Proof::<SC>::decode_from_bytes_using_vk(
-            &l.pk.get_vk().inner,
+            &l.proving_key().get_vk().inner,
             &fs::read(run.join(format!("links/{last}.proof")))?,
         )?;
         drop(l);

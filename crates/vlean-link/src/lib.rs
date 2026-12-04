@@ -41,8 +41,8 @@ pub struct Level {
 /// The leaf-preset link circuit specialized to a trusted K verifying key.
 pub struct LinkKey {
     circuit: AggCircuit,
-    pub pk: MultiStarkProvingKey<SC>,
-    pub soundness_bits: f64,
+    pk: MultiStarkProvingKey<SC>,
+    soundness_bits: f64,
     kernel: Arc<MultiStarkVerifyingKey<SC>>,
     cache: CommittedTraceData<PB>,
 }
@@ -188,6 +188,12 @@ impl LinkKey {
             kernel,
             cache,
         })
+    }
+    pub fn proving_key(&self) -> &MultiStarkProvingKey<SC> {
+        &self.pk
+    }
+    pub fn soundness_bits(&self) -> f64 {
+        self.soundness_bits
     }
     pub fn circuit(&self) -> &AggCircuit {
         &self.circuit
