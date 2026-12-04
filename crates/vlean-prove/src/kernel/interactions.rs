@@ -14,7 +14,9 @@ use openvm_stark_backend::{
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::{dense::RowMajorMatrix, Matrix};
 
-use crate::{F, SC};
+use vlean_hash::F;
+
+use vlean_circuit::SC;
 
 #[derive(Clone, Debug)]
 pub struct Trace {
@@ -63,7 +65,7 @@ fn eval_node(
                 offset: 1,
             } => next[var.index],
             Entry::Public => pvs[var.index],
-            e => panic!("unsupported entry in spike AIR: {e:?}"),
+            e => panic!("unsupported entry in AIR: {e:?}"),
         },
         SymbolicExpressionNode::IsFirstRow => F::from_bool(is_first),
         SymbolicExpressionNode::IsLastRow => F::from_bool(is_last),
@@ -305,5 +307,22 @@ pub fn assign_multiplicities_where(
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Dependent kernel AIRs append rows in this API's message order.
+    #[test]
+    fn bus_messages_follow_canonical_limb_order() {
+        let mut counts = LookupCounts::default();
+        for limbs in [[5, 0], [1, 8], [0, 7], [1, 3]] {
+            counts.insert((4, limbs.map(F::from_u32).to_vec()), F::ONE);
+        }
+        counts.insert((2, vec![F::ZERO]), F::ONE);
+        let ordered = [[0, 7], [1, 3], [1, 8], [5, 0]].map(|limbs| limbs.map(F::from_u32).to_vec());
+        assert_eq!(messages_on_bus(&counts, 4), ordered);
     }
 }

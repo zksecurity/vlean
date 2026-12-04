@@ -10,7 +10,7 @@ use vlean_circuit::{
     air::Bus,
     store::{APP, LAM, PI},
 };
-use vlean_spike::interactions::eval_all;
+use vlean_prove::kernel::interactions::eval_all;
 
 #[test]
 fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {

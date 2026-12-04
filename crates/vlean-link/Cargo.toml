@@ -21,7 +21,6 @@ eyre = { workspace = true }
 
 vlean-hash = { path = "../vlean-hash" }
 vlean-circuit = { path = "../vlean-circuit" }
-vlean-spike = { path = "../vlean-spike" }
 
 [dev-dependencies]
 vlean-prove = { path = "../vlean-prove" }

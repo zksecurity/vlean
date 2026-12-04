@@ -1,5 +1,6 @@
 use super::*;
 use vlean_hash as h;
+use vlean_plan::Plan;
 
 fn exported_address(dir: &Path, export: &Path, name: &str) -> Result<String> {
     Ok(invoke(
@@ -53,17 +54,51 @@ impl Driver<'_> {
             "{action} {fixture} {extra:?}: {}: {err}",
             out.status
         );
-        let json = if out.stdout.is_empty() {
+        let mut json: Value = if out.stdout.is_empty() {
             Value::Null
         } else {
             serde_json::from_slice(&out.stdout)?
         };
+        if action == "prove" && !json.is_null() {
+            let timing = json.as_object_mut().unwrap().remove("timing").unwrap();
+            assert!(timing["seconds"].as_f64().unwrap() > 0.0);
+            assert_eq!(
+                timing["batches"].as_u64().unwrap() as usize,
+                json["batches"].as_array().unwrap().len()
+            );
+            if code == 0 {
+                assert!(
+                    timing["estimated_singleton_rows_per_second"]
+                        .as_f64()
+                        .unwrap()
+                        > 0.0
+                );
+            }
+        }
         Ok((json, err))
     }
 }
 pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
+    // Keep the independent, axiom-free theorem in the final branch and the
+    // axiom-bearing claim in the base so the claim tests exercise both sides.
+    let mut export = rows(&root.join("tests/lean/PhaseA.ndjson"))?;
+    let id = export
+        .iter()
+        .find(|row| row["str"]["pre"] == 0 && row["str"]["str"] == "idProof")
+        .and_then(|row| row["in"].as_u64())
+        .expect("idProof name");
+    let theorem = export
+        .iter()
+        .position(|row| row["thm"]["name"] == id)
+        .expect("idProof declaration");
+    let theorem = export.remove(theorem);
+    export.push(theorem);
+    let fixtures = dir.join("tests/lean");
+    fs::create_dir_all(&fixtures)?;
+    let input = fixtures.join("PhaseA.ndjson");
+    save_rows(&input, &export)?;
     let driver = Driver {
-        root,
+        root: dir,
         dir,
         binary: bin,
     };
@@ -80,7 +115,7 @@ pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
     let human = Command::new(bin)
         .current_dir(dir)
         .arg("plan")
-        .arg(root.join("tests/lean/PhaseA.ndjson"))
+        .arg(&input)
         .args([
             "--work-dir",
             "empty.work",
@@ -123,8 +158,11 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         &["-o", "base.vlean"],
         0,
     )?;
+    // Keep the extension at J0 so both aggregation associations exercise
+    // the lift of a single-batch child.
+    let ext_rows = 4096;
     let ext = ["--initial", "base.vlean", "-o", "ext.vlean"];
-    let (x, _) = d.command("prove", "PhaseA", "ext.work", 256, &ext, 0)?;
+    let (x, _) = d.command("prove", "PhaseA", "ext.work", ext_rows, &ext, 0)?;
     assert_eq!(x["before"], base["after"]);
     assert_eq!(x["skipped"], json!(["baseP", "baseProof"]));
     let publication = rows(&dir.join("ext.vlean"))?;
@@ -138,7 +176,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         "prove",
         "PhaseA",
         "ext.work",
-        257,
+        ext_rows + 1,
         &[
             "--partial",
             "--initial",
@@ -194,7 +232,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         "prove",
         "PhaseA",
         "ext.work",
-        256,
+        ext_rows,
         &["--initial", "base.work/after.vlist", "-o", "list.vlean"],
         0,
     )?;
@@ -220,12 +258,12 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
         .find(|path| path.extension().is_some_and(|e| e == "bin"))
         .unwrap();
     fs::rename(&cert, cert.with_extension("interrupted"))?;
-    let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", 256, &ext, 0)?;
+    let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", ext_rows, &ext, 0)?;
     assert_eq!(repaired, x);
     assert!(trace.contains("\"created\":true") && cert.is_file());
     for (rows, extra) in [
-        (257, ext.as_slice()),
-        (256, ["-o", "unexpected.vlean"].as_slice()),
+        (ext_rows + 1, ext.as_slice()),
+        (ext_rows, ["-o", "unexpected.vlean"].as_slice()),
     ] {
         let (value, err) = d.command("prove", "PhaseA", "ext.work", rows, extra, 1)?;
         assert!(value.is_null() && err.contains("different"));
@@ -324,10 +362,7 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
     assert_eq!(partial, planned);
     let excl = partial["excluded"].as_array().unwrap();
     assert!(excl.iter().any(|u| u["unit"] == "OfNat"
-        && u["reason"]
-            .as_str()
-            .unwrap()
-            .starts_with("row budget exceeded")));
+        && u["reason"] == "certificate needs 587 rows within a 500-row budget"));
     assert!(excl.iter().any(|u| u["unit"] == "hiddenLiteral"
         && u["reason"].as_str().unwrap().starts_with("dependency: ")));
     let kept = rows(&dir.join("partial.vlean"))?;
@@ -457,9 +492,172 @@ pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
 }
 
 #[test]
+fn rejected_recording_excludes_its_dependents() -> Result<()> {
+    support::in_scratch(|dir| {
+        let fixture = include_str!("../../../../tests/lean/PhaseA.ndjson");
+        let input = dir.join("bad-proof.ndjson");
+        let mut export = fixture.replace(
+            r#""name":10,"type":9,"value":18"#,
+            r#""name":10,"type":9,"value":1"#,
+        );
+        assert_ne!(export, fixture);
+        export.push_str(concat!(
+            r#"{"in":16,"str":{"pre":0,"str":"badChild"}}"#,
+            "\n",
+            r#"{"const":{"name":10,"us":[]},"ie":23}"#,
+            "\n",
+            r#"{"thm":{"all":[16],"levelParams":[],"name":16,"type":9,"value":23}}"#,
+            "\n",
+        ));
+        fs::write(&input, export)?;
+        let command = |action: &str, extra: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_vlean"))
+                .current_dir(&dir)
+                .env("VLEAN_PLAN_WORKERS", "4")
+                .arg(action)
+                .arg(&input)
+                .args([
+                    "--rows",
+                    "380",
+                    "--memory-mib",
+                    "4096",
+                    "--work-dir",
+                    "work",
+                    "--json",
+                ])
+                .args(extra)
+                .output()
+        };
+        let output = command("plan", &[])?;
+        ensure!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: Value = serde_json::from_slice(&output.stdout)?;
+        assert!(report["covered"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("useAxiom")));
+        let excluded = report["excluded"].as_array().unwrap();
+        assert!(excluded.iter().any(|entry| {
+            entry["unit"] == "idProof"
+                && entry["reason"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("kernel-reject: native-rejection")
+        }));
+        assert!(excluded.iter().any(|entry| {
+            entry["unit"] == "badChild" && entry["reason"] == "dependency: idProof"
+        }));
+        let output = command("prove", &["-o", "strict.vlean"])?;
+        assert_eq!(output.status.code(), Some(1));
+        assert!(!dir.join("strict.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn reproducible_kernel_failure_and_interrupted_isolation() -> Result<()> {
     support::in_scratch(check_kernel_failure)
 }
+
+#[test]
+fn queue_prefers_operational_failure_and_orders_witness_failures() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    support::in_scratch(|dir| {
+        let export = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let bin = env!("CARGO_BIN_EXE_vlean");
+        let wrapper = dir.join("systemd-run");
+        fs::write(
+            &wrapper,
+            r#"#!/bin/sh
+for arg do stage=$last; last=$arg; done
+case "$stage:$last" in
+    kernel:0)
+        i=0
+        until [ -e "$HIGH_FINISHED" ] || [ "$i" -ge 120 ]; do
+            i=$((i + 1))
+            sleep .05
+        done
+        sleep .5
+        echo "lower job failed" >&2
+        exit "$LOWER_STATUS"
+        ;;
+    kernel:*)
+        touch "$HIGH_FINISHED"
+        echo "higher job failed" >&2
+        exit 71
+        ;;
+esac
+exec "$SYSTEMD_RUN" "$@"
+"#,
+        )?;
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+        let search = std::env::var_os("PATH").unwrap();
+        let real = std::env::split_paths(&search)
+            .map(|path| path.join("systemd-run"))
+            .find(|path| path.is_file())
+            .unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(dir.clone()).chain(std::env::split_paths(&search)),
+        )?;
+        let invoke = |action: &str, work: &str, lower: &str| {
+            let mut cmd = Command::new("timeout");
+            cmd.current_dir(&dir)
+                .args(["--kill-after=5s", "180", bin, action])
+                .arg(&export)
+                .args(["--rows", "65", "--memory-mib", "4096", "--work-dir", work])
+                .env("SYSTEMD_RUN", &real)
+                .env("PATH", &path)
+                .env("HIGH_FINISHED", dir.join(format!("{work}.high")))
+                .env("LOWER_STATUS", lower)
+                .env("VLEAN_MACHINE_MEMORY_MIB", "8192")
+                .env("VLEAN_JOBS", "2")
+                .env("VLEAN_CPU_SLOTS", "4")
+                .env("VLEAN_KERNEL_THREADS", "2")
+                .env("RAYON_NUM_THREADS", "4");
+            if action == "prove" {
+                cmd.args(["--partial", "-o", "result.vlean"]);
+            }
+            cmd.output()
+        };
+        for (lower, work) in [("75", "operational.work"), ("71", "witness.work")] {
+            let planned = invoke("plan", work, lower)?;
+            ensure!(
+                planned.status.success(),
+                "{}",
+                String::from_utf8_lossy(&planned.stderr)
+            );
+            let result = invoke("prove", work, lower)?;
+            let stderr = String::from_utf8(result.stderr)?;
+            assert_eq!(result.status.code(), Some(1), "{stderr}");
+            let failures: Vec<Value> = stderr
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(|event| event["event"] == "job_finish" && event["stage"] == "kernel")
+                .collect();
+            assert!(
+                failures.len() >= 2 && failures[0]["index"].as_u64().unwrap() > 0,
+                "{stderr}"
+            );
+            assert_eq!(failures.last().unwrap()["index"], 0, "{stderr}");
+            let expected = if lower == "75" {
+                "kernel worker 0 failed"
+            } else {
+                "K rejected the witness for batch 0"
+            };
+            assert!(
+                stderr.contains(expected) && stderr.contains("lower job failed"),
+                "{stderr}"
+            );
+            assert!(!dir.join(work).join("recovery.json").exists(), "{stderr}");
+            assert!(!dir.join("result.vlean").exists());
+        }
+        Ok(())
+    })
+}
+
 fn check_kernel_failure(dir: PathBuf) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -478,10 +676,18 @@ done
 if [ "$stage" = kernel ]; then
     echo "$last" >> "$KERNEL_LOG"
     if [ -e "$SIGNAL" ]; then kill -TERM $$; fi
+    if [ -e "$TRANSIENT" ] && [ "$(wc -l < "$KERNEL_LOG")" -gt 1 ]; then
+        exec "$SYSTEMD_RUN" "$@"
+    fi
+    if [ -e "$CHANGED" ] && [ "$(wc -l < "$KERNEL_LOG")" -gt 1 ]; then
+        echo "different witness diagnostic" >&2
+        exit 71
+    fi
     echo "witness failed" >&2
     if [ -e "$INTERRUPT" ] && [ "$(wc -l < "$KERNEL_LOG")" -eq 3 ]; then exit 75; fi
     exit 71
 fi
+if [ "$stage" = recover-plan ] && [ -e "$PLAN_INTERRUPT" ]; then exit 75; fi
 exec "$SYSTEMD_RUN" "$@"
 "#,
     )?;
@@ -501,6 +707,9 @@ exec "$SYSTEMD_RUN" "$@"
             .env("KERNEL_LOG", dir.join(log))
             .env("INTERRUPT", dir.join("interrupt"))
             .env("SIGNAL", dir.join("signal"))
+            .env("PLAN_INTERRUPT", dir.join("interrupt-planner"))
+            .env("TRANSIENT", dir.join("transient"))
+            .env("CHANGED", dir.join("changed"))
             .arg(action)
             .arg(root.join("tests/lean/PhaseBase.ndjson"))
             .args(["--work-dir", work, "--json", "--memory-mib", "4096"]);
@@ -557,7 +766,49 @@ exec "$SYSTEMD_RUN" "$@"
         .any(|x| x["unit"] == "baseProof" && x["reason"] == "dependency: baseP"));
     let state: Value = serde_json::from_slice(&fs::read(dir.join("resume/plan.sha256"))?)?;
     assert_eq!(state["recovery"]["isolated"].as_array().unwrap().len(), 2);
+
+    fs::write(dir.join("interrupt-planner"), "")?;
+    let interrupted = call("prove", "resume-planner", "planner.log")?;
+    assert_eq!(interrupted.status.code(), Some(1));
+    assert!(interrupted.stdout.is_empty());
+    assert!(dir.join("resume-planner/recovery.json").exists());
+    fs::rename(
+        dir.join("interrupt-planner"),
+        dir.join("planner-interrupted"),
+    )?;
+    let resumed = call("prove", "resume-planner", "planner.log")?;
+    assert_eq!(resumed.status.code(), Some(1));
+    let first = String::from_utf8_lossy(&resumed.stderr)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|event| event["event"] == "job_start");
+    assert_eq!(first.unwrap()["stage"], "recover-plan");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&resumed.stdout)?["batches"],
+        json!([])
+    );
     assert!(!dir.join("unexpected.vlean").exists());
+    fs::write(dir.join("changed"), "")?;
+    let changed = call("prove", "changed.work", "changed.log")?;
+    assert_eq!(changed.status.code(), Some(1));
+    assert!(String::from_utf8(changed.stderr)?.contains("K failure did not reproduce"));
+    assert!(!dir.join("changed.work/recovery.json").exists());
+    fs::rename(dir.join("changed"), dir.join("changed.done"))?;
+
+    fs::write(dir.join("transient"), "")?;
+    let transient = call("prove", "transient.work", "transient.log")?;
+    ensure!(
+        transient.status.success(),
+        "{}",
+        String::from_utf8_lossy(&transient.stderr)
+    );
+    assert!(!dir.join("transient.work/recovery.json").exists());
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(
+            fs::read(dir.join("transient.work").join(file))?,
+            fs::read(dir.join("pinned").join(file))?
+        );
+    }
     Ok(())
 }
 
@@ -692,7 +943,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     // All three single-batch publications finish at J0. The nested joins lift
     // SECOND on the left association and FIRST on the right association.
     for name in ["base.work", "ext.work", "third.work"] {
-        let p: Plan = serde_json::from_slice(&fs::read(d.dir.join(name).join("plan.json"))?)?;
+        let p: Plan = vlean_plan::pipeline::read_plan(&d.dir.join(name))?;
         assert_eq!(p.nodes.last().unwrap().layer, 1);
     }
     assert!(run(
@@ -1040,6 +1291,111 @@ fn kill_worker(dir: &Path, args: &[&str], stage: &[u8]) -> Result<()> {
 }
 
 #[test]
+fn interrupt_stops_the_named_scope_after_reaping() -> Result<()> {
+    use std::{
+        os::unix::fs::PermissionsExt,
+        process::Stdio,
+        thread,
+        time::{Duration, Instant},
+    };
+    support::in_scratch(|dir| {
+        let run = dir.join("systemd-run");
+        let control = dir.join("systemctl");
+        fs::write(
+            &run,
+            r#"#!/bin/sh
+while [ "$1" != --unit ]; do [ "$#" -gt 1 ] || exit 99; shift; done
+printf '%s %s\n' "$$" "$2" > "$SCOPE_LAUNCH"
+exec sleep 30
+"#,
+        )?;
+        fs::write(
+            &control,
+            r#"#!/bin/sh
+read -r launcher unit < "$SCOPE_LAUNCH"
+if kill -0 "$launcher" 2>/dev/null; then state=live; else state=reaped; fi
+printf '%s\n' "$*" "$state" > "$SCOPE_STOP"
+exit 5
+"#,
+        )?;
+        for shim in [run, control] {
+            fs::set_permissions(shim, fs::Permissions::from_mode(0o700))?;
+        }
+        let path = std::env::join_paths(
+            std::iter::once(dir.clone()).chain(
+                std::env::var_os("PATH")
+                    .iter()
+                    .flat_map(std::env::split_paths),
+            ),
+        )?;
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        for (command, signal) in [("prove", "TERM"), ("plan", "INT")] {
+            let launch = dir.join(format!("{command}.launch"));
+            let stop = dir.join(format!("{command}.stop"));
+            let diagnostics = dir.join(format!("{command}.stderr"));
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_vlean"));
+            cmd.current_dir(&dir)
+                .arg(command)
+                .arg(&input)
+                .args(["--work-dir", command])
+                .env("PATH", &path)
+                .env("SCOPE_LAUNCH", &launch)
+                .env("SCOPE_STOP", &stop)
+                .env_remove("VLEAN_WORKER_SLICE")
+                .stdout(Stdio::null())
+                .stderr(fs::File::create(&diagnostics)?);
+            if command == "prove" {
+                cmd.args(["-o", "proof.vlean"]);
+            }
+            let mut parent = cmd.spawn()?;
+            let check = (|| -> Result<()> {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while fs::read_to_string(&launch).map_or(true, |s| !s.ends_with('\n')) {
+                    ensure!(
+                        parent.try_wait()?.is_none() && Instant::now() < deadline,
+                        "{command} did not launch its scope: {}",
+                        fs::read_to_string(&diagnostics)?
+                    );
+                    thread::sleep(Duration::from_millis(10));
+                }
+                let launched = fs::read_to_string(&launch)?;
+                let unit = launched.split_whitespace().nth(1).unwrap();
+                ensure!(
+                    Command::new("kill")
+                        .args(["-s", signal, &parent.id().to_string()])
+                        .status()?
+                        .success(),
+                    "signal vlean"
+                );
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let status = loop {
+                    if let Some(status) = parent.try_wait()? {
+                        break status;
+                    }
+                    ensure!(Instant::now() < deadline, "{command} did not shut down");
+                    thread::sleep(Duration::from_millis(10));
+                };
+                assert_eq!(status.code(), Some(1));
+                assert!(fs::read_to_string(diagnostics)?.contains("proof run interrupted"));
+                assert_eq!(
+                    fs::read_to_string(stop)?,
+                    format!("stop --no-ask-password -- {unit}\nreaped\n")
+                );
+                fs::File::open(dir.join(command).join("run.lock"))?.try_lock()?;
+                Ok(())
+            })();
+            if check.is_err() {
+                let _ = parent.kill();
+                let _ = parent.wait();
+            }
+            check?;
+        }
+        assert!(!dir.join("proof.vlean").exists());
+        Ok(())
+    })
+}
+
+#[test]
 fn invalid_worker_counts_fail_before_creating_a_work_directory() -> Result<()> {
     support::in_scratch(|dir| {
         let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
@@ -1079,35 +1435,52 @@ fn invalid_worker_counts_fail_before_creating_a_work_directory() -> Result<()> {
 }
 
 #[test]
-fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
+fn damaged_job_files_require_refreshing_the_pinned_plan() -> Result<()> {
+    support::in_scratch(|dir| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let d = Driver {
+            binary: Path::new(env!("CARGO_BIN_EXE_vlean")),
+            root: &root,
+            dir: &dir,
+        };
+        let work = dir.join("repair-jobs");
+        let (expected, _) = d.command("plan", "PhaseA", "repair-jobs", 65, &[], 0)?;
+        let index = fs::read(work.join("plan.json"))?;
+        let plan: Value = serde_json::from_slice(&index)?;
+        let job = work
+            .join("jobs")
+            .join(plan["jobs"]["batches"][0].as_str().unwrap());
+        let original = fs::read(&job)?;
+        fs::write(&job, b"damaged")?;
+        let (_, diagnostics) = d.command(
+            "prove",
+            "PhaseA",
+            "repair-jobs",
+            65,
+            &["-o", "damaged.vlean"],
+            1,
+        )?;
+        assert!(diagnostics.contains("checksums differ"), "{diagnostics}");
+        assert!(!dir.join("damaged.vlean").exists());
+
+        let (replanned, _) = d.command("plan", "PhaseA", "repair-jobs", 65, &[], 0)?;
+        assert_eq!(replanned, expected);
+        assert_eq!(fs::read(work.join("plan.json"))?, index);
+        assert_eq!(fs::read(job)?, original);
+        Ok(())
+    })
+}
+
+#[test]
+fn parallel_plans_match_the_serial_plan() -> Result<()> {
     support::in_scratch(|dir| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let export = root.join("tests/lean/PhaseA.ndjson");
-        // Both serial oracles pin the current hash and K trace costs.
-        let ordinary: (&[u8], &[u8]) = (
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-plan.json"),
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-legacy-stdout.json"),
-        );
-        let cut: (&[u8], &[u8]) = (
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-cut-legacy-plan.json"),
-            include_bytes!("../../../vlean-plan/tests/data/phase-a-cut-legacy-stdout.json"),
-        );
-        for (rows, chunk, oracle) in [
-            ("65", "0", Some(ordinary)),
-            ("65", "1000", Some(ordinary)),
-            ("65", "45", None),
-            ("12", "0", Some(cut)),
-        ] {
-            let manifest = oracle
-                .map(|(plan, _)| -> Result<_> {
-                    Ok(serde_json::to_vec(
-                        &serde_json::from_slice::<Plan>(plan)?.manifest,
-                    )?)
-                })
-                .transpose()?;
+        for rows in ["65", "12"] {
             let mut baseline = None;
-            for workers in [1, 2, 4, 8, 16, 0] {
-                let work = dir.join(format!("{rows}-{chunk}-{workers}"));
+            for workers in [Some(1), Some(2), Some(4), Some(8), Some(16), None] {
+                let label = workers.map_or_else(|| "default".into(), |n| n.to_string());
+                let work = dir.join(format!("{rows}-{label}"));
                 let mut command = Command::new("timeout");
                 command
                     .args(["--kill-after=5s", "180"])
@@ -1116,66 +1489,94 @@ fn parallel_plans_match_the_serial_and_main_oracles() -> Result<()> {
                     .arg(&export)
                     .arg("--work-dir")
                     .arg(&work)
-                    .args(["--rows", rows, "--chunk-rows", chunk, "--json"])
-                    .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000");
-                if workers == 0 {
-                    command.env_remove("VLEAN_PLAN_WORKERS");
-                } else {
+                    .args(["--rows", rows, "--json"]);
+                if let Some(workers) = workers {
                     command.env("VLEAN_PLAN_WORKERS", workers.to_string());
+                } else {
+                    command.env_remove("VLEAN_PLAN_WORKERS");
                 }
                 let output = command.output()?;
                 let stderr = String::from_utf8_lossy(&output.stderr);
-                ensure!(
-                    output.status.success(),
-                    "{rows}/{chunk}/{workers}: {stderr}"
-                );
-                let timing: Value = serde_json::from_str(
-                    stderr
-                        .lines()
-                        .find(|line| line.starts_with("{\"event\":\"plan_timing\""))
-                        .ok_or_else(|| eyre::eyre!("missing scoped planner timing: {stderr}"))?,
-                )?;
-                if workers > 1 {
+                ensure!(output.status.success(), "{rows}/{label}: {stderr}");
+                let timing: Value = stderr
+                    .lines()
+                    .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                    .find(|value| value["event"] == "plan_timing")
+                    .ok_or_else(|| eyre::eyre!("missing scoped planner timing: {stderr}"))?;
+                if workers != Some(1)
+                    && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)
+                {
                     assert!(
-                        timing["singleton_queue"]["used"].as_u64().unwrap() > 0,
+                        timing["planning"]["worker_count"].as_u64().unwrap() > 1,
                         "{stderr}"
                     );
-                    if rows == "12" {
-                        assert!(
-                            timing["oversized_cut_queue"]["used"].as_u64().unwrap() > 0,
-                            "{stderr}"
-                        );
-                    }
-                    if chunk == "45" {
-                        assert!(
-                            timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
-                            "{stderr}"
-                        );
-                    }
+                }
+                if rows == "12" {
+                    assert!(timing["planning"]["cuts"].as_u64().unwrap() > 0, "{stderr}");
+                    let elapsed = |field: &Value| {
+                        field["secs"].as_u64().unwrap() + field["nanos"].as_u64().unwrap()
+                    };
+                    assert!(
+                        elapsed(&timing["planning"]["worker"]["cut"]) > 0,
+                        "cut did not run in a recorder: {stderr}"
+                    );
+                    assert_eq!(
+                        elapsed(&timing["planning"]["cut"]),
+                        0,
+                        "coordinator performed the cut: {stderr}"
+                    );
                 }
                 let artifacts = [
                     fs::read(work.join("plan.json"))?,
                     fs::read(work.join("manifest.json"))?,
                     output.stdout,
                 ];
-                if let Some((legacy, legacy_stdout)) = oracle {
-                    assert!(
-                        artifacts[0] == legacy,
-                        "{rows}/{chunk}/{workers} changed main's plan"
-                    );
-                    assert_eq!(Some(&artifacts[1]), manifest.as_ref());
-                    assert_eq!(artifacts[2], legacy_stdout);
-                }
                 if let Some(expected) = &baseline {
-                    ensure!(
-                        expected == &artifacts,
-                        "{rows}/{chunk}/{workers} changed output"
-                    );
+                    ensure!(expected == &artifacts, "{rows}/{label} changed output");
                 } else {
                     baseline = Some(artifacts);
                 }
             }
         }
+        Ok(())
+    })
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn partial_workflow_does_not_stamp_recording_oom() -> Result<()> {
+    support::in_scratch(|dir| {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let work = dir.join("oom.work");
+        let publication = dir.join("partial.vlean");
+        // Fail the first recorder and its isolated retry before any batch is
+        // offered to the proof scheduler.
+        let out = Command::new("timeout")
+            .current_dir(&dir)
+            .arg("30")
+            .arg(env!("CARGO_BIN_EXE_vlean"))
+            .arg("prove")
+            .arg(input)
+            .args(["--partial", "--rows", "250000", "--memory-mib", "4096"])
+            .arg("--work-dir")
+            .arg(&work)
+            .arg("-o")
+            .arg(&publication)
+            .env("VLEAN_RECORD_MEMORY_MIB", "128")
+            .env("VLEAN_PLAN_WORKERS", "1")
+            .env(
+                "VLEAN_PLAN_TEST_WORKER_FAULT",
+                "batch:0:kill,batch-retry:0:oom",
+            )
+            .output()?;
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("recording-memory:"), "{stderr}");
+        assert!(!stderr.contains("\"stage\":\"kernel\""), "{stderr}");
+        for file in ["plan.json", "plan.sha256", "after.vlist", "recovery.json"] {
+            assert!(!work.join(file).exists(), "unexpected {file}");
+        }
+        assert!(!publication.exists());
         Ok(())
     })
 }

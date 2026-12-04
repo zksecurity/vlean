@@ -4,7 +4,8 @@ use super::*;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use std::{array::from_fn, sync::OnceLock};
-use vlean_spike::{interactions::eval_all, F};
+use vlean_hash::F;
+use vlean_prove::kernel::interactions::eval_all;
 
 fn keys() -> &'static (JoinKey, JoinKey) {
     static KEYS: OnceLock<(JoinKey, JoinKey)> = OnceLock::new();
@@ -59,7 +60,7 @@ fn check_compression(key: &Vk, consumer_air: usize) {
         );
         let mut row = chip.generate_trace(vec![input]).values;
         row.extend([F::ZERO, F::ONE]); // one compression, zero permutation lookups
-        let values = vlean_spike::interactions::eval_all(
+        let values = vlean_prove::kernel::interactions::eval_all(
             &dag.constraints.nodes,
             &row,
             &row,
@@ -641,9 +642,10 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     ));
     let mut airs = vlean_circuit::KernelCircuit::new().airs();
     // A wider range table changes its terminal constant and preserves the frame.
-    airs[0] = Arc::new(vlean_spike::kernel::airs::RangeAir {
+    airs[0] = Arc::new(vlean_circuit::RangeAir {
         bits: 17,
-        bus: vlean_spike::kernel::bus::RANGE,
+        // The 16-bit range bus of the kernel circuit.
+        bus: 0,
     });
     let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
     for (i, air) in airs.into_iter().enumerate() {
@@ -691,7 +693,7 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     for i in (1 << 16)..(1 << 17) {
         range.values.extend([F::from_usize(i), F::ZERO]);
     }
-    let k = vlean_spike::kernel::circuit::prove(&engine, &pk, &traces)?;
+    let k = vlean_prove::prove(&engine, &pk, &traces)?;
     let empty = vlean_hash::empty();
     let l = other.prove(
         &k,

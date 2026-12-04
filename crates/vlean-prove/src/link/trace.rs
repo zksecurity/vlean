@@ -5,9 +5,10 @@ use openvm_stark_backend::prover::AirProvingContext;
 use p3_field::{Field, PrimeCharacteristicRing};
 use p3_matrix::dense::RowMajorMatrix;
 use std::{array::from_fn, borrow::BorrowMut};
+use vlean_circuit::SC;
+use vlean_hash::F;
 use vlean_hash::{tag, Digest, ZERO};
 use vlean_link::{air::*, Level};
-use vlean_spike::{F, SC};
 
 #[derive(Clone, Debug)]
 /// One occurrence in the kernel import fold. Duplicate cores keep their own paths.

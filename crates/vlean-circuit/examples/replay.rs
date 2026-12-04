@@ -15,10 +15,10 @@ use openvm_stark_backend::{
 };
 use p3_matrix::Matrix;
 use vlean_cert::{Certificate, Format};
+use vlean_circuit::{Engine, SC};
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_hash::{self as hash, Digest, F};
-use vlean_prove::KernelTraces;
-use vlean_spike::{kernel::circuit::proving_ctx, Engine, SC};
+use vlean_prove::{proving_ctx, KernelTraces};
 
 fn hex(digest: Digest) -> String {
     hash::to_u32s(&digest)

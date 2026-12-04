@@ -6,7 +6,7 @@ pub mod air;
 mod root;
 use air::{ItemAir, KeyAir, StatementAir};
 use eyre::{ensure, Result};
-use openvm_continuations::circuit::inner::{bus::PvsAirConsistencyBus, VerifierCircuitType};
+use openvm_continuations::circuit::inner::bus::PvsAirConsistencyBus;
 use openvm_cpu_backend::CpuBackend;
 use openvm_recursion_circuit::system::{
     check_param_compatibility, AggregationSubCircuit, VerifierConfig, VerifierTraceGen,
@@ -30,16 +30,23 @@ pub mod prehashed {
     pub use super::root::{Assumption, PrehashedOpening};
 }
 use std::sync::Arc;
-use vlean_link::LinkKey;
-use vlean_spike::{agg::ExpectedKeys, F};
-use vlean_spike::{
-    agg::{AggCircuit, SubCircuit},
-    Engine, SC,
-};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
+use vlean_link::{layer_airs, LinkKey, SubCircuit};
 pub type Vk = MultiStarkVerifyingKey<SC>;
 type PB = CpuBackend<SC>;
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub
+}
+
+/// Expected constants of the final verifier: the verifying-key commitments of K, link, the first
+/// join layer, and the recursive join layer.
+#[derive(Clone, Copy, Debug)]
+pub struct ExpectedKeys {
+    pub kernel: VkCommit<F>,
+    pub link: VkCommit<F>,
+    pub join_for_link: VkCommit<F>,
+    pub join_recursive: VkCommit<F>,
 }
 /// Constructed only by the private builder through deterministic paired key generation.
 pub struct JoinKey {
@@ -55,28 +62,20 @@ pub struct JoinKey {
     soundness_bits: f64,
 }
 pub fn join_airs(sub: &Arc<SubCircuit>, flag: u8) -> Vec<openvm_stark_backend::AirRef<SC>> {
-    let circuit = AggCircuit {
-        sub: sub.clone(),
-        verifier_type: if flag == 1 {
-            VerifierCircuitType::InternalForLeaf
-        } else {
-            VerifierCircuitType::InternalRecursive
-        },
-    };
-    let mut airs = circuit.airs();
     let stock = sub.bus_inventory();
     let consistency = PvsAirConsistencyBus::new(sub.next_bus_idx());
-    airs[0] = Arc::new(KeyAir {
+    let head = Arc::new(KeyAir {
         stock: stock.clone(),
         consistency,
         flag,
     });
-    airs[1] = Arc::new(StatementAir {
+    let statement = Arc::new(StatementAir {
         stock: stock.clone(),
         consistency,
         double: PermutationCheckBus::new(sub.next_bus_idx() + 4),
         item: PermutationCheckBus::new(sub.next_bus_idx() + 5),
     });
+    let mut airs = layer_airs(sub, head, statement);
     airs.extend([
         vlean_link::double_path_air(sub),
         vlean_link::path_air(sub),
@@ -315,11 +314,7 @@ impl JoinKey {
 }
 
 /// Commit the four trusted keys with the engines that consume their DAGs.
-pub fn expected_keys(
-    link: &LinkKey,
-    first: &JoinKey,
-    recursive: &JoinKey,
-) -> Result<vlean_spike::agg::ExpectedKeys> {
+pub fn expected_keys(link: &LinkKey, first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> {
     let pin = link.kernel_pin();
     ensure!(
         pin.cached_commit == first.kernel.cached_commit

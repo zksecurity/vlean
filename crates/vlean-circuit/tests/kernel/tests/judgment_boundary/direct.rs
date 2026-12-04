@@ -5,15 +5,14 @@ use super::*;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
 use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
 use vlean_circuit::air::{Bus, Spec};
-use vlean_prove::kernel::SpecWitness;
+use vlean_prove::kernel::interactions::eval_all;
 use vlean_prove::kernel::{Inputs, Records};
-use vlean_spike::interactions::eval_all;
 
 type Dag = SymbolicConstraintsDag<F>;
 
 fn program<'a>(
     circuit: &KernelCircuit,
-    vk: &'a MultiStarkVerifyingKey<vlean_spike::SC>,
+    vk: &'a MultiStarkVerifyingKey<vlean_circuit::SC>,
     spec: &Spec,
 ) -> &'a Dag {
     let index = (0..vk.inner.per_air.len())

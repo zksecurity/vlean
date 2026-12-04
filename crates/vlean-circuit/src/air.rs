@@ -23,8 +23,9 @@ pub use group::Label;
 #[repr(u16)]
 pub enum Bus {
     Range,
-    // Bus 1 is the spike Poseidon2 AIR's unused permutation bus.
-    Compress = 2,
+    /// The Poseidon2 table's permutation bus. No kernel AIR looks it up.
+    Permute,
+    Compress,
     Expr,
     Level,
     ExprArray,
@@ -37,9 +38,6 @@ pub enum Bus {
     LInst,
     LInstL,
     LInstA,
-    /// Unused since the level case split was removed; kept so later bus indices stay put.
-    #[allow(dead_code)]
-    LSubst,
     Spine,
     Zero,
     Pos,

@@ -5,6 +5,7 @@
 //! the column layout through the accessors of [`air::Spec`], [`air::Group`] and [`KernelCircuit`].
 pub mod air;
 pub mod axiom;
+mod base_airs;
 pub mod boundary;
 pub mod groups;
 mod hash_air;
@@ -26,10 +27,14 @@ use openvm_stark_backend::{
     AirRef, StarkEngine,
 };
 use vlean_hash::F;
-use vlean_spike::{
-    kernel::airs::{kernel_poseidon2_air, RangeAir},
-    Engine, SC,
-};
+
+pub use base_airs::RangeAir;
+pub use openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2Config as SC;
+
+/// The CPU engine of [`SC`] with the duplex-sponge transcript.
+pub type Engine = openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2CpuEngine<
+    openvm_stark_sdk::config::baby_bear_poseidon2::DuplexSponge,
+>;
 
 use air::{Bus, Group, Spec};
 
@@ -164,7 +169,9 @@ impl KernelCircuit {
             }),
         ];
         airs.extend(self.tables.iter().map(Table::air));
-        airs.push(Arc::new(kernel_poseidon2_air(self.poseidon.air.clone())));
+        airs.push(Arc::new(base_airs::poseidon2_air(
+            self.poseidon.air.clone(),
+        )));
         airs
     }
 

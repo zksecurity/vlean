@@ -9,12 +9,14 @@ use vlean_refcheck::CheckedOpening;
 pub struct Materialized {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub certificate: Option<vlean_cert::Certificate>,
+    #[serde(skip)]
+    pub(crate) archive: Option<String>,
     pub cost: Cost,
     pub logical_batch: usize,
     pub imports: Vec<Occurrence>,
     pub exports: Vec<Occurrence>,
 }
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Occurrence {
     Declaration {
@@ -198,34 +200,23 @@ fn pruning_jobs(
     Ok(jobs)
 }
 
-pub(super) fn refine(
-    p: Plan,
-    groups: BTreeMap<usize, Vec<Piece>>,
-    prune_rows: usize,
-) -> Result<Plan> {
-    refine_checked(
-        p,
-        groups
-            .into_iter()
-            .map(|(id, pieces)| {
-                (
-                    id,
-                    pieces
-                        .into_iter()
-                        .map(|p| (Some(p.certificate), p.checked, p.cost))
-                        .collect(),
-                )
-            })
-            .collect(),
-        prune_rows,
-    )
+pub(super) struct CheckedPiece {
+    pub certificate: Option<vlean_cert::Certificate>,
+    pub archive: Option<String>,
+    pub checked: vlean_refcheck::CheckedBatch,
+    pub cost: Cost,
 }
 
-pub(super) type CheckedPiece = (
-    Option<vlean_cert::Certificate>,
-    vlean_refcheck::CheckedBatch,
-    Cost,
-);
+impl From<Piece> for CheckedPiece {
+    fn from(piece: Piece) -> Self {
+        Self {
+            certificate: Some(piece.certificate),
+            archive: None,
+            checked: piece.checked,
+            cost: piece.cost,
+        }
+    }
+}
 
 pub(super) fn refine_checked(
     mut p: Plan,
@@ -240,16 +231,57 @@ pub(super) fn refine_checked(
         return Ok(p);
     }
     p.nodes.clear();
-    let mut ends = vec![];
     let logical = std::mem::take(&mut p.batches);
-    let mut prefix = Arena::default();
-    let initial = prefix.before(&p.manifest)?;
-    let mut declared = vec![];
+    let mut refinement = Refinement::new(&p.manifest, prune_rows)?;
     for (index, batch) in logical.into_iter().enumerate() {
+        let pieces = groups.remove(&batch.indices[0]);
+        refinement.push(&mut p, index, batch, pieces)?;
+    }
+    ensure!(groups.is_empty(), "unscheduled split declaration");
+    refinement.finish(&mut p);
+    Ok(p)
+}
+
+pub(super) struct Refinement {
+    prefix: Arena,
+    initial: usize,
+    declared: Vec<usize>,
+    ends: Vec<usize>,
+    prune_rows: usize,
+}
+
+impl Refinement {
+    pub(super) fn new(manifest: &Manifest, prune_rows: usize) -> Result<Self> {
+        ensure!(
+            (1..=1 << 19).contains(&prune_rows),
+            "prune row limit must fit the internal preset"
+        );
+        let mut prefix = Arena::default();
+        let initial = prefix.before(manifest)?;
+        Ok(Self {
+            prefix,
+            initial,
+            declared: Vec::new(),
+            ends: Vec::new(),
+            prune_rows,
+        })
+    }
+
+    pub(super) fn push(
+        &mut self,
+        p: &mut Plan,
+        index: usize,
+        batch: Batch,
+        pieces: Option<Vec<CheckedPiece>>,
+    ) -> Result<()> {
+        let prefix = &mut self.prefix;
+        let declared = &mut self.declared;
+        let initial = self.initial;
+        let prune_rows = self.prune_rows;
         let before = if declared.is_empty() {
             initial
         } else {
-            let lib = prefix.canonical(&declared);
+            let lib = prefix.canonical(declared);
             if prefix.nodes[initial].digest == h::empty() {
                 lib
             } else {
@@ -257,7 +289,7 @@ pub(super) fn refine_checked(
             }
         };
         ensure!(prefix.words(before) == batch.before, "logical prefix");
-        if let Some(pieces) = groups.remove(&batch.indices[0]) {
+        if let Some(pieces) = pieces {
             ensure!(
                 batch.indices.len() == 1,
                 "piece admission shares logical batch"
@@ -272,7 +304,13 @@ pub(super) fn refine_checked(
                 after_root: batch.before,
             };
             let mut chosen = vec![];
-            for (certificate, c, cost) in pieces {
+            for CheckedPiece {
+                certificate,
+                archive,
+                checked: c,
+                cost,
+            } in pieces
+            {
                 let id = p.batches.len() + chosen.len();
                 let entries = c
                     .export_openings
@@ -297,11 +335,14 @@ pub(super) fn refine_checked(
                     imports: c.imports.iter().map(select::core).collect(),
                     rows: cost.rows,
                     estimate_mib: Budget::padded_mib(cost.padded_cells),
+                    kernel_shape: cost.shape(),
+                    extended_recording: false,
                 });
                 p.pieces.insert(
                     id,
                     Materialized {
                         certificate,
+                        archive,
                         cost,
                         logical_batch: index,
                         imports: occurrences(&c.import_openings, &c.imports),
@@ -313,7 +354,7 @@ pub(super) fn refine_checked(
             let mut a = Arena::default();
             let mixed = a.read(&segment.manifest)?;
             let has_base = batch.before != h::to_u32s(&h::empty());
-            let left = retained(&prefix, before, &batch.anchor_path, batch.append)?;
+            let left = retained(prefix, before, &batch.anchor_path, batch.append)?;
             let mut items = vec![];
             for id in left {
                 let mut path = prefix.path(id, before)?;
@@ -373,9 +414,9 @@ pub(super) fn refine_checked(
                 p.nodes[end].after = after;
                 p.prunes.insert(end, prune);
             }
-            ends.push(end);
+            self.ends.push(end);
         } else {
-            ends.push(p.nodes.len());
+            self.ends.push(p.nodes.len());
             p.nodes.push(ProofNode {
                 layer: 0,
                 batch: Some(p.batches.len()),
@@ -386,12 +427,18 @@ pub(super) fn refine_checked(
             p.batches.push(batch);
         }
         declared.push(prefix.batch(&p.manifest.batches[index])?);
+        Ok(())
     }
-    if ends.len() > 1 {
-        compose(&mut p.nodes, &ends);
+
+    pub(super) fn finish(self, p: &mut Plan) {
+        if self.ends.len() > 1 {
+            compose(&mut p.nodes, &self.ends);
+        } else if let [end] = self.ends.as_slice() {
+            if p.nodes[*end].layer == 0 {
+                join(&mut p.nodes, self.ends);
+            }
+        }
     }
-    ensure!(groups.is_empty(), "unscheduled split declaration");
-    Ok(p)
 }
 
 fn fold(mut value: h::Digest, path: &[Step]) -> Result<h::Digest> {

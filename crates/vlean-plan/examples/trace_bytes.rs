@@ -8,7 +8,7 @@ use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeField32;
 use vlean_cert::{Certificate, Format};
-use vlean_spike::Engine;
+use vlean_circuit::Engine;
 
 fn main() -> Result<()> {
     let cert = std::env::args_os()

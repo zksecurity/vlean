@@ -5,9 +5,16 @@
 pub mod air;
 use air::*;
 use eyre::{ensure, Result};
-use openvm_continuations::circuit::inner::{bus::PvsAirConsistencyBus, VerifierCircuitType};
+use openvm_continuations::circuit::inner::{
+    bus::PvsAirConsistencyBus,
+    unset::UnsetPvsAir,
+    verifier::{VerifierDeferralConfig, VerifierPvsAir},
+    VerifierCircuitType,
+};
 use openvm_cpu_backend::CpuBackend;
-use openvm_recursion_circuit::system::{AggregationSubCircuit, VerifierConfig, VerifierTraceGen};
+use openvm_recursion_circuit::system::{
+    AggregationSubCircuit, VerifierConfig, VerifierSubCircuit, VerifierTraceGen,
+};
 use openvm_stark_backend::{
     interaction::PermutationCheckBus,
     keygen::{
@@ -20,13 +27,30 @@ use openvm_stark_backend::{
 use openvm_stark_sdk::config::leaf_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
 use std::sync::Arc;
-use vlean_hash::Digest;
-use vlean_spike::{
-    agg::{AggCircuit, SubCircuit},
-    Engine, F, SC,
-};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::{Digest, F};
 
 type PB = CpuBackend<SC>;
+
+/// The recursion verifier of an aggregation layer whose nodes have at most two children.
+pub type SubCircuit = VerifierSubCircuit<2>;
+
+/// The AIRs of an aggregation layer: `head` at index 0, `statement` at 1, the stock
+/// `UnsetPvsAir` at 2, then the AIRs of `sub`. `VerifierPvsAir` hardcodes its own index 0 and
+/// the index 3 of the child's constraint-evaluation AIR, so exactly three AIRs precede `sub`.
+pub fn layer_airs(sub: &SubCircuit, head: AirRef<SC>, statement: AirRef<SC>) -> Vec<AirRef<SC>> {
+    let unset: AirRef<SC> = Arc::new(UnsetPvsAir {
+        public_values_bus: sub.bus_inventory().public_values_bus,
+        pvs_air_consistency_bus: PvsAirConsistencyBus::new(sub.next_bus_idx()),
+        air_idx: 0,
+        num_pvs: 0,
+        def_flag: 0,
+    });
+    [head, statement, unset]
+        .into_iter()
+        .chain(sub.airs::<SC>())
+        .collect()
+}
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub
 }
@@ -40,7 +64,7 @@ pub struct Level {
 
 /// The leaf-preset link circuit specialized to a trusted K verifying key.
 pub struct LinkKey {
-    circuit: AggCircuit,
+    sub: Arc<SubCircuit>,
     pk: MultiStarkProvingKey<SC>,
     soundness_bits: f64,
     kernel: Arc<MultiStarkVerifyingKey<SC>>,
@@ -72,10 +96,19 @@ pub fn double_path_air(sub: &SubCircuit) -> AirRef<SC> {
     Arc::new(DoubleAir(buses(sub)))
 }
 
-pub fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
-    let buses = buses(&circuit.sub);
-    let mut airs = circuit.airs();
-    airs[1] = Arc::new(StatementAir(buses));
+pub fn airs(sub: &SubCircuit) -> Vec<AirRef<SC>> {
+    let buses = buses(sub);
+    let stock = sub.bus_inventory();
+    let head = Arc::new(VerifierPvsAir {
+        public_values_bus: stock.public_values_bus,
+        cached_commit_bus: stock.cached_commit_bus,
+        pre_hash_bus: stock.pre_hash_bus,
+        range_bus: stock.range_checker_bus,
+        pvs_air_consistency_bus: buses.consistency,
+        deferral_config: VerifierDeferralConfig::Disabled,
+        verifier_type: VerifierCircuitType::Leaf,
+    });
+    let mut airs = layer_airs(sub, head, Arc::new(StatementAir(buses)));
     let boundary: [AirRef<SC>; 5] = [
         Arc::new(ImportAir(buses)),
         Arc::new(PathAir(buses)),
@@ -121,12 +154,9 @@ impl LinkKey {
         );
         let engine = Engine::new(leaf_params_with_100_bits_security());
         let cache = generator(&sub).commit_child_vk(&engine, &kernel);
-        let circuit = AggCircuit {
-            sub: Arc::new(sub),
-            verifier_type: VerifierCircuitType::Leaf,
-        };
+        let sub = Arc::new(sub);
         let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());
-        let tables = airs(&circuit);
+        let tables = airs(&sub);
         ensure!(tables.len() == 47, "unexpected recursion AIR inventory");
         for (i, a) in tables.into_iter().enumerate() {
             if i < 42 {
@@ -182,7 +212,7 @@ impl LinkKey {
             "link key falls below the 100-bit target"
         );
         Ok(Self {
-            circuit,
+            sub,
             pk,
             soundness_bits,
             kernel,
@@ -195,8 +225,8 @@ impl LinkKey {
     pub fn soundness_bits(&self) -> f64 {
         self.soundness_bits
     }
-    pub fn circuit(&self) -> &AggCircuit {
-        &self.circuit
+    pub fn sub(&self) -> &Arc<SubCircuit> {
+        &self.sub
     }
     /// The K verifying key this link verifies.
     pub fn kernel(&self) -> &Arc<MultiStarkVerifyingKey<SC>> {

@@ -886,7 +886,7 @@ fn fixpoint(
             let rows = &trace.matrix.values;
             for i in 0..height {
                 let next = (i + 1) % height;
-                let values = vlean_spike::interactions::eval_all(
+                let values = vlean_prove::kernel::interactions::eval_all(
                     &dag.constraints.nodes,
                     &rows[i * width..(i + 1) * width],
                     &rows[next * width..(next + 1) * width],

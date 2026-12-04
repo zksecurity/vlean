@@ -817,8 +817,8 @@ fn string_expand_needs_the_whole_list_and_literal_check() {
 #[test]
 fn literal_hash_checks_unicode_scalar_boundaries() {
     use p3_field::PrimeField32;
+    use vlean_prove::kernel::interactions::eval_all;
     use vlean_prove::kernel::{Inputs, Records};
-    use vlean_spike::interactions::eval_all;
 
     let m = Mutations::new();
     let (air, _) = m.circuit.locate("literal-hash").unwrap();

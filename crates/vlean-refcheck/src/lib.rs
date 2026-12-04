@@ -80,7 +80,7 @@ fn natural(value: u64) -> Result<u64> {
 /// Widest rank accepted by the shared certificate intake.
 pub const DEFAULT_RANK_BITS: u32 = vlean_cert::width::INTEGER_LIMIT.ilog2();
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Core {
     pub address: Digest,
     pub info: Digest,
@@ -88,7 +88,7 @@ pub struct Core {
 }
 
 /// Typed witness at an import-chain or export-tree index of the checked certificate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CheckedOpening {
     Declaration {
         slot: vlean_cert::Id,
@@ -100,7 +100,7 @@ pub enum CheckedOpening {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CheckedBatch {
     /// Cores in the certificate's import-chain order.
     pub imports: Vec<Core>,

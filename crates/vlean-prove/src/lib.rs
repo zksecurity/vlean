@@ -7,5 +7,5 @@ pub mod kernel;
 pub mod link;
 
 pub use join::{Item, JoinProver, Mode};
-pub use kernel::{repack_stores, KernelTraces};
+pub use kernel::{prove, prove_owned, proving_ctx, repack_stores, KernelTraces};
 pub use link::{Boundary, Level, LinkProver, Opening};

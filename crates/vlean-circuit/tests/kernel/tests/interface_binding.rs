@@ -3,7 +3,7 @@
 use super::{emit, nested::Mutations, nested::NESTED, F, INDUCTIVES};
 use p3_field::{PrimeCharacteristicRing, PrimeField64};
 use std::collections::{BTreeMap, HashMap};
-use vlean_spike::interactions::{eval_all, Traces};
+use vlean_prove::kernel::interactions::{eval_all, Traces};
 
 const INTERFACE_AIRS: &[&str] = &[
     "inductive-interfaces",

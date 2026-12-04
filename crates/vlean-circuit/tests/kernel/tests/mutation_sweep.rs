@@ -5,7 +5,7 @@ use super::{emit, nested::Mutations, rule_rows, BATCHES, F};
 use p3_field::PrimeCharacteristicRing;
 use std::collections::HashMap;
 use vlean_circuit::store::{APP, CONST, FVAR, LAM, PI};
-use vlean_spike::interactions::{eval_all, Traces};
+use vlean_prove::kernel::interactions::{eval_all, Traces};
 
 fn maximum_tied(row: &[F], col: usize) -> bool {
     let limb = (col - 143) / 4;

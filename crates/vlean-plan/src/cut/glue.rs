@@ -181,12 +181,18 @@ fn add<T>(s: &mut Store<T>, seq: Id, node: T) {
 }
 
 pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
+    let c = assemble_glued(pieces)?;
+    check(&c)?;
+    Ok(c)
+}
+
+pub(crate) fn assemble_glued(pieces: &[&Certificate]) -> Result<Certificate> {
     super::check_import_agreement(pieces.iter().copied())?;
     let mut world = StoresToMerge::default();
     let mut slots: HashMap<(Digest, Digest, Digest), (Key, usize)> = HashMap::new();
     let mut providers = HashMap::new();
     let mut rank_base = 0;
-    let mut rules = vec![];
+    let mut remaps = Vec::with_capacity(pieces.len());
     let mut imports: Vec<(usize, Import)> = vec![];
     let mut exports = vec![];
     for (i, c) in pieces.iter().enumerate() {
@@ -253,28 +259,20 @@ pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
                 assumed.push((opening, rank));
             }
         }
-        for (r, e) in c.rules.iter().zip(edges) {
-            let mut r = r.clone();
-            r.rank = r.rank.map(|x| x + rank_base);
-            for (name, value) in &mut r.fields {
-                if name.starts_with("premise_") && name.ends_with("_rank") {
-                    if let Field::Integer(rank) = value {
-                        if *rank > 0 {
-                            *rank += rank_base;
-                        }
-                    }
-                }
-            }
+        // Store only the changes that cannot be computed from the piece's
+        // rank base. Cloning the rule fields now retains a second whole
+        // derivation throughout store numbering.
+        let mut patches = vec![];
+        for (row, e) in edges.into_iter().enumerate() {
             for (idx, opening) in e.assumptions {
                 let (_, rank) = assumed
                     .iter()
                     .find(|(j, _)| *j == opening)
                     .ok_or_eyre("missing assumption at junction")?;
-                r.fields
-                    .insert(format!("premise_{idx}_rank"), Field::Integer(*rank));
+                patches.push((row, idx, *rank));
             }
-            rules.push((i, r));
         }
+        remaps.push((rank_base, patches));
         let boundary = c.boundary.as_ref().ok_or_eyre("expected piece boundary")?;
         for (e, core) in boundary.exports.iter().zip(&b.exports) {
             match e {
@@ -292,6 +290,8 @@ pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
         }
         rank_base += c.rules.iter().filter_map(|r| r.rank).max().unwrap_or(0);
     }
+    drop(slots);
+    drop(providers);
     let ids = world.numbering()?;
     let mut c = Certificate {
         stores: Stores {
@@ -302,19 +302,20 @@ pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
             axiom_sets: vec![],
         },
         slots: empty(),
-        rules: vec![],
+        rules: Vec::with_capacity(pieces.iter().map(|piece| piece.rules.len()).sum()),
         imports: vec![],
         exports: exports.iter().map(|k| ids[k]).collect(),
         boundary: None,
     };
     let mut rows: Vec<_> = world
         .data
-        .iter()
-        .filter(|(k, _)| !world.parents.contains_key(k))
+        .keys()
+        .copied()
+        .filter(|k| !world.parents.contains_key(k))
         .collect();
-    rows.sort_unstable_by_key(|(k, _)| (k.1, ids[k]));
-    for (&k, node) in rows {
-        let mut node = node.clone();
+    rows.sort_unstable_by_key(|k| (k.1, ids[k]));
+    for k in rows {
+        let mut node = world.data.remove(&k).unwrap();
         node.visit(|t, id| *id = ids[&(k.0, t, *id)]);
         let seq = ids[&k];
         match node {
@@ -329,28 +330,47 @@ pub fn glue(pieces: &[&Certificate]) -> Result<Certificate> {
             }
         }
     }
+    drop(world);
     for (i, mut d) in imports {
         d.slot = ids[&(i, Table::Slot, d.slot)];
         c.imports.push(d);
     }
-    for (i, mut r) in rules {
-        for (name, t) in &catalog().rule(&r.rule).unwrap().fields {
-            let t = match t {
-                FieldType::Expression => Table::Expr,
-                FieldType::Level => Table::Level,
-                FieldType::ExpressionArray => Table::Ea,
-                FieldType::LevelArray => Table::La,
-                FieldType::Slot => Table::Slot,
-                FieldType::AxiomSet => Table::Ax,
-                _ => continue,
-            };
-            if let Field::Integer(id) = r.fields.get_mut(name).unwrap() {
-                *id = ids[&(i, t, *id)];
+    for (i, (piece, (rank_base, patches))) in pieces.iter().zip(remaps).enumerate() {
+        let mut patches = patches.into_iter().peekable();
+        for (row, r) in piece.rules.iter().enumerate() {
+            let mut r = r.clone();
+            r.rank = r.rank.map(|x| x + rank_base);
+            for (name, value) in &mut r.fields {
+                if name.starts_with("premise_") && name.ends_with("_rank") {
+                    if let Field::Integer(rank) = value {
+                        if *rank > 0 {
+                            *rank += rank_base;
+                        }
+                    }
+                }
             }
+            while patches.peek().is_some_and(|p| p.0 == row) {
+                let (_, idx, rank) = patches.next().unwrap();
+                r.fields
+                    .insert(format!("premise_{idx}_rank"), Field::Integer(rank));
+            }
+            for (name, t) in &catalog().rule(&r.rule).unwrap().fields {
+                let t = match t {
+                    FieldType::Expression => Table::Expr,
+                    FieldType::Level => Table::Level,
+                    FieldType::ExpressionArray => Table::Ea,
+                    FieldType::LevelArray => Table::La,
+                    FieldType::Slot => Table::Slot,
+                    FieldType::AxiomSet => Table::Ax,
+                    _ => continue,
+                };
+                if let Field::Integer(id) = r.fields.get_mut(name).unwrap() {
+                    *id = ids[&(i, t, *id)];
+                }
+            }
+            c.rules.push(r);
         }
-        c.rules.push(r);
     }
     ensure!(c.exports.len() == 1, "glue needs one admitted declaration");
-    check(&c)?;
     Ok(c)
 }

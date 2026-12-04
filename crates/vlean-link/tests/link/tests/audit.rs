@@ -3,7 +3,7 @@
 use super::*;
 use p3_field::PrimeField32;
 use std::array::from_fn;
-use vlean_spike::interactions::eval_all;
+use vlean_prove::kernel::interactions::eval_all;
 
 type Message = (u16, u32, u32, Vec<u32>);
 #[derive(Default)]

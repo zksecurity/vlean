@@ -6,9 +6,9 @@ use openvm_stark_backend::{
 };
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use vlean_circuit::air::{Bus, Spec};
+use vlean_hash::F;
 use vlean_prove::kernel::SpecWitness;
-use vlean_prove::kernel::{Inputs, Records};
-use vlean_spike::{interactions::eval_all, F};
+use vlean_prove::kernel::{interactions::eval_all, Inputs, Records};
 
 fn program(spec: &Spec) -> SymbolicConstraintsDag<F> {
     let width = TraceWidth {

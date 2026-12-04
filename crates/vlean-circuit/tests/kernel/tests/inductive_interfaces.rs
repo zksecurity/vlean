@@ -85,7 +85,7 @@ fn fixed_address_rejects_alternate_recursor_interfaces() {
         let (traces, counts) =
             vlean_prove::kernel::witness::build(&circuit, &mismatched, &vk).unwrap();
         assert!(
-            !vlean_spike::interactions::messages_on_bus(
+            !vlean_prove::kernel::interactions::messages_on_bus(
                 &counts,
                 vlean_circuit::air::Bus::InterfaceFold.index()
             )
@@ -185,7 +185,7 @@ fn public_inductive_roots_cannot_share_an_admission_rank() {
         })
         .unwrap();
     assert!(
-        !vlean_spike::interactions::messages_on_bus(
+        !vlean_prove::kernel::interactions::messages_on_bus(
             &missing,
             vlean_circuit::air::Bus::Range12.index()
         )

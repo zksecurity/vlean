@@ -1,8 +1,8 @@
 use super::*;
 use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
-use vlean_prove::KernelTraces;
-use vlean_spike::{kernel::circuit::prove, Engine};
+use vlean_circuit::Engine;
+use vlean_prove::{prove, KernelTraces};
 
 fn index(src: &Source, name: &str) -> usize {
     src.decls

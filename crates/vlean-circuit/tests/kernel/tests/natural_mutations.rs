@@ -208,8 +208,10 @@ fn binary_literal_certificate() -> Certificate {
 fn literal_typing_and_reductions_at_the_word_boundary() {
     use p3_matrix::dense::RowMajorMatrix;
     use vlean_circuit::air::Bus;
+    use vlean_prove::kernel::interactions::{
+        assign_multiplicities, collect_lookups, eval_all, Trace,
+    };
     use vlean_prove::kernel::{Inputs, Records};
-    use vlean_spike::interactions::{assign_multiplicities, collect_lookups, eval_all, Trace};
     let m = nested::Mutations::new();
     let (air, _) = m.circuit.locate("literal-hash").unwrap();
     let vlean_circuit::Table::Single(header) = &m.circuit.tables()[air - 2] else {

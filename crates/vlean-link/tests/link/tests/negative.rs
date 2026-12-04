@@ -659,7 +659,7 @@ mod feed_forward;
 mod local;
 
 pub(super) fn check_proof_count(link: &LinkProver, child: &Proof<SC>, boundary: &Boundary<'_>) {
-    let tables = airs(link.circuit());
+    let tables = airs(link.sub());
     let stock = |proofs: &[Proof<SC>]| {
         verifier::generate_proving_ctx(proofs, ProofsType::Vm, true, link.kernel_pin(), false)
             .air_proving_ctx
@@ -669,7 +669,7 @@ pub(super) fn check_proof_count(link: &LinkProver, child: &Proof<SC>, boundary: 
         airs: tables[..2].to_vec(),
         traces: vec![stock(std::slice::from_ref(child)), stmt],
     };
-    let bus = link.circuit().sub.next_bus_idx();
+    let bus = link.sub().next_bus_idx();
     f.balances(Some(bus));
     // A locally valid two-child prefix supplies an unrequested index 1.
     f.traces[0] = stock(&[child.clone(), child.clone()]);

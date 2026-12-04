@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 vlean-cert = { path = "../vlean-cert" }
 vlean-hash = { path = "../vlean-hash" }
-vlean-spike = { path = "../vlean-spike" }
 vlean-circuit = { path = "../vlean-circuit" }
 vlean-link = { path = "../vlean-link" }
 vlean-join = { path = "../vlean-join" }

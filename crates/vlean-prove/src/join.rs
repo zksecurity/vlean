@@ -14,13 +14,14 @@ use openvm_stark_sdk::config::baby_bear_poseidon2::default_duplex_sponge_recorde
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::dense::RowMajorMatrix;
 use std::borrow::BorrowMut;
+use vlean_circuit::{Engine, SC};
 use vlean_hash::Digest;
+use vlean_hash::F;
 use vlean_join::{
     air::{ItemRow, KeyRow, StatementRow},
     JoinKey,
 };
-use vlean_link::Level;
-use vlean_spike::{agg::SubCircuit, Engine, F, SC};
+use vlean_link::{Level, SubCircuit};
 type PB = CpuBackend<SC>;
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub
@@ -113,6 +114,7 @@ impl ItemTree {
 pub trait JoinProver {
     fn proving_ctx(&self, children: &[Proof<SC>], mode: Mode<'_>) -> Result<ProvingContext<PB>>;
     fn prove(&self, children: &[Proof<SC>], mode: Mode<'_>) -> Result<Proof<SC>>;
+    fn prove_ctx(&self, ctx: ProvingContext<PB>) -> Result<Proof<SC>>;
 }
 
 impl JoinProver for JoinKey {
@@ -261,6 +263,10 @@ impl JoinProver for JoinKey {
     }
     fn prove(&self, children: &[Proof<SC>], mode: Mode<'_>) -> Result<Proof<SC>> {
         let ctx = self.proving_ctx(children, mode)?;
+        self.prove_ctx(ctx)
+    }
+
+    fn prove_ctx(&self, ctx: ProvingContext<PB>) -> Result<Proof<SC>> {
         let pk = self.proving_key();
         let engine = Engine::new(pk.params.clone());
         engine

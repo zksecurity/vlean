@@ -2481,7 +2481,6 @@ dependencies = [
  "vlean-import",
  "vlean-prove",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
@@ -2505,7 +2504,6 @@ dependencies = [
  "vlean-plan",
  "vlean-prove",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-verify",
 ]
 
@@ -2522,7 +2520,6 @@ dependencies = [
  "vlean-import",
  "vlean-prove",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
@@ -2581,7 +2578,6 @@ dependencies = [
  "vlean-link",
  "vlean-prove",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
@@ -2609,7 +2605,6 @@ dependencies = [
  "vlean-import",
  "vlean-prove",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
@@ -2617,6 +2612,7 @@ dependencies = [
 name = "vlean-plan"
 version = "0.0.0"
 dependencies = [
+ "bincode",
  "eyre",
  "libc",
  "libtest-mimic",
@@ -2637,7 +2633,6 @@ dependencies = [
  "vlean-link",
  "vlean-prove",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
  "vlean-verify",
  "zstd",
@@ -2661,7 +2656,6 @@ dependencies = [
  "vlean-hash",
  "vlean-join",
  "vlean-link",
- "vlean-spike",
 ]
 
 [[package]]
@@ -2670,40 +2664,11 @@ version = "0.0.0"
 dependencies = [
  "p3-field",
  "rustc-hash",
+ "serde",
  "vlean-cert",
  "vlean-hash",
  "vlean-import",
  "vlean-trace",
-]
-
-[[package]]
-name = "vlean-spike"
-version = "0.0.0"
-dependencies = [
- "bincode",
- "eyre",
- "itertools 0.14.0",
- "openvm-circuit-primitives",
- "openvm-continuations",
- "openvm-cpu-backend",
- "openvm-poseidon2-air",
- "openvm-recursion-circuit",
- "openvm-recursion-circuit-derive",
- "openvm-stark-backend",
- "openvm-stark-sdk",
- "openvm-verify-stark-host",
- "p3-air",
- "p3-baby-bear",
- "p3-field",
- "p3-matrix",
- "rustc-hash",
- "serde_json",
- "tracing",
- "vlean-cert",
- "vlean-circuit",
- "vlean-hash",
- "vlean-prove",
- "vlean-refcheck",
 ]
 
 [[package]]
@@ -2735,11 +2700,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "vlean-circuit",
  "vlean-export",
  "vlean-hash",
  "vlean-import",
  "vlean-join",
- "vlean-spike",
  "vlean-trace",
 ]
 

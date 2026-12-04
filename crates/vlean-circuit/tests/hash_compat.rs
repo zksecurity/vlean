@@ -2,7 +2,7 @@
 
 use openvm_stark_sdk::config::baby_bear_poseidon2::poseidon2_compress_with_capacity;
 use p3_field::PrimeCharacteristicRing;
-use vlean_spike::F;
+use vlean_hash::F;
 
 #[test]
 fn feed_forward_compression_matches_stock_permutation() {

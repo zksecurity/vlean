@@ -21,10 +21,11 @@ use openvm_stark_backend::{
 };
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::dense::RowMajorMatrix;
-use vlean_spike::{
-    interactions::{eval_all, Trace, Traces},
-    kernel::circuit::proving_ctx,
-    Engine, F, SC,
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
+use vlean_prove::{
+    kernel::interactions::{eval_all, Trace, Traces},
+    proving_ctx,
 };
 
 use super::{emit, engine, panic_message, INDUCTIVES};
@@ -197,7 +198,7 @@ fn kernel_key_is_accepted_by_the_recursion_verifier() {
         ]
     );
     // Panics on a key the recursion circuit cannot verify.
-    vlean_spike::agg::SubCircuit::new(Arc::new(vk));
+    openvm_recursion_circuit::system::VerifierSubCircuit::<2>::new(Arc::new(vk));
 }
 
 fn refusal(members: Vec<Spec>) -> String {
@@ -811,7 +812,7 @@ fn a_row_of_one_member_cannot_send_another_members_messages() {
     fixture.set(air, r, &row);
     // Refill multiplicities as an honest prover would; b's providers are not eligible here.
     let traces = &mut fixture.traces;
-    let mut counts = vlean_spike::interactions::collect_lookups(&fixture.vk, traces);
+    let mut counts = vlean_prove::kernel::interactions::collect_lookups(&fixture.vk, traces);
     vlean_prove::kernel::witness::assign_multiplicities(
         &fixture.circuit,
         &fixture.vk,

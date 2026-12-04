@@ -112,7 +112,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     let k = vlean_circuit::KernelCircuit::new();
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let (pk, vk) = k.keygen(&engine);
-    let kproof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&cert, &vk)?)?;
+    let kproof = vlean_prove::prove(&engine, &pk, &k.traces(&cert, &vk)?)?;
     let (openings, context, qs) = make_openings(&checked, 0);
     if names == ["idAlias"] {
         assert_eq!(openings.len(), 1);
@@ -485,3 +485,4 @@ fn singleton_import_at_depth_zero() {
 mod audit;
 mod child_air_limit;
 mod negative;
+mod recursion_keys;

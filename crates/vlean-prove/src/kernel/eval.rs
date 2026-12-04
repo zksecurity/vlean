@@ -25,6 +25,17 @@ pub trait SpecWitness {
         last: bool,
     ) -> Vec<F>;
 
+    #[allow(clippy::too_many_arguments)]
+    fn witness_into(
+        &self,
+        input: &Inputs,
+        next_input: &Inputs,
+        records: &Records,
+        public: &[F],
+        last: bool,
+        values: &mut [F],
+    );
+
     fn provider_enabled(&self, k: usize, row: &[F]) -> bool;
 }
 
@@ -37,13 +48,27 @@ impl SpecWitness for Spec {
         public: &[F],
         last: bool,
     ) -> Vec<F> {
+        let mut values = F::zero_vec(self.width());
+        self.witness_into(input, next_input, records, public, last, &mut values);
+        values
+    }
+
+    fn witness_into(
+        &self,
+        input: &Inputs,
+        next_input: &Inputs,
+        records: &Records,
+        public: &[F],
+        last: bool,
+        values: &mut [F],
+    ) {
         let columns = self.columns();
-        let mut values = Vec::with_capacity(columns.len());
+        debug_assert_eq!(values.len(), columns.len());
         let mut last_hash = None;
-        for col in columns {
+        for (index, col) in columns.iter().enumerate() {
             let eval = |e: &E| {
                 e.eval(|cell| match cell {
-                    Cell::Local(i) => values[i],
+                    Cell::Local(i) => values[..index][i],
                     Cell::Public(i) => public[i],
                     Cell::Next(i) => {
                         if let Column::Input(name) = &columns[i] {
@@ -87,9 +112,8 @@ impl SpecWitness for Spec {
                 }
                 Column::Mult => F::ZERO,
             };
-            values.push(value);
+            values[index] = value;
         }
-        values
     }
 
     fn provider_enabled(&self, k: usize, row: &[F]) -> bool {
@@ -102,14 +126,22 @@ pub trait GroupWitness {
     /// the member's auxiliary products.
     fn place(&self, member: usize, values: &[F]) -> Vec<F>;
 
+    /// Place a member into a zero-initialized group row.
+    fn place_into(&self, member: usize, values: &[F], row: &mut [F]);
+
     fn provider_enabled(&self, k: usize, row: &[F]) -> bool;
 }
 
 impl GroupWitness for Group {
     fn place(&self, member: usize, values: &[F]) -> Vec<F> {
+        let mut row = F::zero_vec(self.width());
+        self.place_into(member, values, &mut row);
+        row
+    }
+
+    fn place_into(&self, member: usize, values: &[F], row: &mut [F]) {
         let columns = self.member_columns(member);
         assert_eq!(values.len(), columns.len());
-        let mut row = vec![F::ZERO; self.width()];
         for (&column, &value) in columns.iter().zip(values) {
             row[column] = value;
         }
@@ -123,7 +155,6 @@ impl GroupWitness for Group {
             };
             row[base + j] = get(left) * get(right);
         }
-        row
     }
 
     fn provider_enabled(&self, k: usize, row: &[F]) -> bool {

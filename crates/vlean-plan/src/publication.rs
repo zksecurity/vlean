@@ -1,6 +1,7 @@
 //! Apply a join to publications, carrying the expanded entry tree to the result.
 use crate::{
     pipeline::{levels, proof, publish},
+    timing::Job,
     tree::{AfterItem, Arena},
     Entry, Manifest, Token,
 };
@@ -8,10 +9,10 @@ use eyre::{ensure, OptionExt, Result, WrapErr};
 use openvm_stark_backend::{codec::Encode, proof::Proof};
 use p3_field::PrimeField32;
 use std::{collections::HashMap, fs, io::Write, path::Path};
+use vlean_circuit::SC;
 use vlean_hash as h;
 use vlean_join::{prehashed::Assumption, Before};
 use vlean_prove::{Item, JoinProver, Mode};
-use vlean_spike::SC;
 
 struct Input {
     manifest: Manifest,
@@ -506,13 +507,14 @@ pub fn aggregate(
     assemble()
 }
 
-pub(crate) fn aggregate_worker(run: &Path) -> Result<bool> {
-    let (first, recursive) = vlean_join::generate_keys()?;
+pub(crate) fn aggregate_worker(run: &Path, timings: &Job) -> Result<bool> {
+    let (first, recursive) = timings.measure("keygen", vlean_join::generate_keys)?;
     let vk = first.proving_key().get_vk();
     let mut children = Vec::new();
     for name in ["first.proof", "second.proof"] {
         children.push(
-            proof(&vk, &run.join(name))
+            timings
+                .measure("input_read", || proof(&vk, &run.join(name)))
                 .wrap_err_with(|| format!("read {}", run.join(name).display()))?,
         );
     }
@@ -523,14 +525,21 @@ pub(crate) fn aggregate_worker(run: &Path) -> Result<bool> {
             .ok_or_eyre("missing child layer")?
             .as_canonical_u32())
     };
+    let prove = |children: &[Proof<SC>]| {
+        let ctx = timings.measure("trace", || {
+            recursive.proving_ctx(children, Mode::Replace(&[]))
+        })?;
+        timings.measure("prove", || recursive.prove_ctx(ctx))
+    };
     if flag(&children[0])? != flag(&children[1])? {
         let lower = usize::from(flag(&children[1])? == 1);
-        children[lower] =
-            recursive.prove(std::slice::from_ref(&children[lower]), Mode::Replace(&[]))?;
+        children[lower] = prove(std::slice::from_ref(&children[lower]))?;
     }
-    let joined = recursive.prove(&children, Mode::Replace(&[]))?;
-    publish(&run.join("aggregate.proof"), |w| {
-        Ok(w.write_all(&joined.encode_to_vec()?)?)
+    let joined = prove(&children)?;
+    timings.measure("output_write", || {
+        publish(&run.join("aggregate.proof"), |w| {
+            Ok(w.write_all(&joined.encode_to_vec()?)?)
+        })
     })?;
     Ok(true)
 }

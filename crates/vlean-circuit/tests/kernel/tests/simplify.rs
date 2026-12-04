@@ -3,13 +3,13 @@
 //! in both the reference checker and the AIR debugger.
 
 use vlean_cert::{Certificate, Field, Level, LevelNode, Row, RuleInstance};
+use vlean_prove::proving_ctx;
 use vlean_prove::KernelTraces;
-use vlean_spike::kernel::circuit::proving_ctx;
 
 use super::{emit, engine, reject_trace};
 use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, StarkEngine};
 use vlean_circuit::KernelCircuit;
-use vlean_spike::{Engine, SC};
+use vlean_circuit::{Engine, SC};
 
 const NESTED: &str = include_str!("../../../../../tests/lean/NestedAdmission.ndjson");
 

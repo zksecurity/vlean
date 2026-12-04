@@ -16,9 +16,11 @@ use openvm_stark_sdk::config::{
 };
 use std::sync::Arc;
 pub use trace::{double_path_trace, item_paths, traces, Boundary, Opening, Requests};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
 use vlean_link::air::Statement;
+use vlean_link::SubCircuit;
 pub use vlean_link::{Level, LinkKey};
-use vlean_spike::{agg::SubCircuit, Engine, F, SC};
 
 type PB = CpuBackend<SC>;
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
@@ -93,7 +95,7 @@ impl LinkProver {
             required_heights: None,
             final_transcript_state: None,
         };
-        let sub = generator(&key.circuit().sub)
+        let sub = generator(key.sub())
             .generate_proving_ctxs(
                 key.kernel(),
                 CachedTraceCtx::PcsData(cache.clone()),
@@ -158,6 +160,10 @@ impl LinkProver {
     }
     pub fn prove(&self, proof: &Proof<SC>, boundary: &Boundary<'_>) -> Result<Proof<SC>> {
         let ctx = self.proving_ctx(proof, boundary)?;
+        self.prove_ctx(ctx)
+    }
+
+    pub fn prove_ctx(&self, ctx: ProvingContext<PB>) -> Result<Proof<SC>> {
         self.engine
             .prove(&self.device_pk, ctx)
             .map_err(|e| eyre::eyre!("link proof: {e:?}"))

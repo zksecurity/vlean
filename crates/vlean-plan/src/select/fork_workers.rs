@@ -1,4 +1,4 @@
-use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use eyre::{ensure, eyre, Result, WrapErr};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     fs,
@@ -50,12 +50,81 @@ impl WorkerUsage {
     }
 }
 
+pub(super) fn peak_rss_mib() -> u64 {
+    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } == 0 {
+        (usage.ru_maxrss as u64).div_ceil(1024)
+    } else {
+        0
+    }
+}
+
+/// A diagnostic-only page shared with one exclusive recorder.
+pub(super) struct SharedProgress(std::ptr::NonNull<Progress>);
+
+#[derive(Default)]
+pub(super) struct Progress {
+    pub(super) rows: std::sync::atomic::AtomicUsize,
+    pub(super) phase: std::sync::atomic::AtomicUsize,
+    pub(super) scope_peaks: [std::sync::atomic::AtomicU64; 8],
+}
+
+// The mapping stays live through the worker's exit and contains only atomics.
+unsafe impl Sync for SharedProgress {}
+
+impl SharedProgress {
+    pub(super) fn new() -> Result<Self> {
+        let map = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                std::mem::size_of::<Progress>(),
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        if map == libc::MAP_FAILED {
+            return Err(io::Error::last_os_error()).wrap_err("map recorder progress");
+        }
+        let ptr = std::ptr::NonNull::new(map.cast::<Progress>()).expect("non-null mapping");
+        unsafe { ptr.as_ptr().write(Progress::default()) };
+        Ok(Self(ptr))
+    }
+
+    pub(super) fn get(&self) -> &Progress {
+        unsafe { self.0.as_ref() }
+    }
+}
+
+impl Drop for SharedProgress {
+    fn drop(&mut self) {
+        unsafe { libc::munmap(self.0.as_ptr().cast(), std::mem::size_of::<Progress>()) };
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Request {
+    pub(super) index: usize,
+    pub(super) units: Vec<usize>,
+    #[cfg(debug_assertions)]
+    pub(super) refill: bool,
+}
+
+impl Request {
+    pub(super) fn new(index: usize, units: Vec<usize>) -> Self {
+        Self {
+            index,
+            units,
+            #[cfg(debug_assertions)]
+            refill: false,
+        }
+    }
+}
+
 pub(super) trait IndexedReply: DeserializeOwned + Serialize + Send + 'static {
     fn index(&self) -> usize;
-
-    fn terminal(&self) -> bool {
-        true
-    }
+    fn retire_worker(&self) -> bool;
 }
 
 pub(super) fn send(socket: &UnixStream, value: &impl Serialize) -> Result<()> {
@@ -73,9 +142,23 @@ pub(super) fn receive<T: DeserializeOwned>(
         return Ok(None);
     }
     let mut size = [0; 8];
-    socket.read_exact(&mut size)?;
+    if let Err(error) = socket.read_exact(&mut size) {
+        return Err(if error.kind() == io::ErrorKind::UnexpectedEof {
+            WorkerEof.into()
+        } else {
+            error.into()
+        });
+    }
     let mut frame = socket.take(u64::from_le_bytes(size));
-    let value = T::deserialize(&mut serde_json::Deserializer::from_reader(&mut frame))?;
+    let value = T::deserialize(&mut serde_json::Deserializer::from_reader(&mut frame)).map_err(
+        |error| {
+            if error.is_eof() && frame.limit() != 0 {
+                eyre::Report::from(WorkerEof)
+            } else {
+                error.into()
+            }
+        },
+    )?;
     ensure!(
         frame.limit() == 0,
         "worker frame length does not match its payload"
@@ -87,7 +170,8 @@ fn serve<R: IndexedReply>(
     _label: &'static str,
     parent: libc::pid_t,
     socket: UnixStream,
-    run: &mut (impl FnMut(usize, &UnixStream) -> Result<R> + Send),
+    threads: usize,
+    run: &mut (impl FnMut(Request) -> Result<R> + Send),
 ) -> Result<()> {
     // Linux clears the parent-death signal on fork. Check for a racing exit.
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
@@ -102,31 +186,71 @@ fn serve<R: IndexedReply>(
     };
     unsafe { libc::setrlimit(libc::RLIMIT_CORE, &no_core) };
     super::on_planner_stack(|| {
-        // The child's Rayon work runs on this thread and its fixed stack.
         rayon::ThreadPoolBuilder::new()
-            .num_threads(1)
+            .stack_size(super::PLANNER_STACK)
+            .num_threads(threads)
             .use_current_thread()
             .build_global()?;
         let mut socket = BufReader::new(socket);
         #[cfg(debug_assertions)]
         let fault = std::env::var("VLEAN_PLAN_TEST_WORKER_FAULT").ok();
-        while let Some(index) = receive::<usize>(&mut socket)? {
+        while let Some(request) = receive::<Request>(&mut socket)? {
             #[cfg(debug_assertions)]
-            if let Some((job, signal)) = fault.as_deref().and_then(|spec| spec.rsplit_once(':')) {
-                if job == format!("{_label}:{index}") {
-                    let signal = match signal {
-                        "stop" => libc::SIGSTOP,
-                        "kill" => libc::SIGKILL,
-                        "malformed" => {
-                            send(socket.get_ref(), &serde_json::json!({"unexpected": true}))?;
-                            return Ok(());
+            if let Some((_, signal)) = fault.as_deref().and_then(|spec| {
+                spec.split(',')
+                    .filter_map(|item| item.rsplit_once(':'))
+                    .find(|(job, _)| {
+                        *job == format!("{_label}:{}", request.index)
+                            || *job == "refill:*" && _label == "batch" && request.refill
+                    })
+            }) {
+                let signal = match signal {
+                    "stop" => libc::SIGSTOP,
+                    "kill" => libc::SIGKILL,
+                    "oom" => {
+                        // Only the lease fixture's small, swap-free scope
+                        // can exercise an actual memcg kill. The increased
+                        // limit lets the same request succeed on retry.
+                        let scope = crate::pipeline::scope_directory()?;
+                        let cap: u64 = std::fs::read_to_string(scope.join("memory.max"))?
+                            .trim()
+                            .parse()?;
+                        eyre::ensure!(
+                            std::fs::read_to_string(scope.join("memory.swap.max"))?.trim() == "0",
+                            "recorder OOM fixture requires a swap-free scope"
+                        );
+                        if cap <= 128 << 20 {
+                            let mut pages = vec![0u8; 160 << 20];
+                            for page in pages.chunks_mut(4096) {
+                                unsafe { std::ptr::write_volatile(page.as_mut_ptr(), 1) };
+                            }
+                            eyre::bail!("recorder exceeded the expected OOM fixture limit");
                         }
-                        _ => return Err(eyre!("unknown test worker signal")),
-                    };
+                        0
+                    }
+                    "malformed" => {
+                        send(socket.get_ref(), &serde_json::json!({"unexpected": true}))?;
+                        return Ok(());
+                    }
+                    _ => return Err(eyre!("unknown test worker signal")),
+                };
+                if signal != 0 {
                     unsafe { libc::raise(signal) };
                 }
             }
-            send(socket.get_ref(), &run(index, socket.get_ref())?)?;
+            let reply = run(request)?;
+            #[cfg(target_env = "gnu")]
+            unsafe {
+                // Freed certificates and traces must release their pages
+                // between jobs in the shared planning memory scope.
+                libc::malloc_trim(0);
+            }
+            send(socket.get_ref(), &reply)?;
+            if reply.retire_worker() {
+                // A failed recording may have left its source environment
+                // inconsistent. Never run another request on that source.
+                break;
+            }
         }
         Ok(())
     })
@@ -134,22 +258,31 @@ fn serve<R: IndexedReply>(
 
 pub(super) struct Job {
     pub(super) index: usize,
-    pub(super) start: Instant,
+    pub(super) reserved_mib: u64,
 }
+
+#[derive(Debug)]
+pub(super) struct WorkerEof;
+impl std::fmt::Display for WorkerEof {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("worker exited without a reply")
+    }
+}
+impl std::error::Error for WorkerEof {}
 
 pub(super) struct Completion<R> {
     pub(super) slot: usize,
     pub(super) index: usize,
-    pub(super) end: Instant,
     pub(super) reply: Result<R>,
 }
 
 pub(super) struct Worker {
     pub(super) pid: Option<libc::pid_t>,
     pub(super) socket: UnixStream,
-    pub(super) dispatch: Option<Sender<usize>>,
+    pub(super) dispatch: Option<Sender<Request>>,
     pub(super) bridge: Option<JoinHandle<()>>,
     pub(super) job: Option<Job>,
+    pub(super) retired: bool,
 }
 
 impl Worker {
@@ -160,6 +293,7 @@ impl Worker {
             dispatch: None,
             bridge: None,
             job: None,
+            retired: false,
         }
     }
 
@@ -169,40 +303,28 @@ impl Worker {
         slot: usize,
         complete: Sender<Completion<R>>,
     ) -> Result<()> {
-        let (dispatch, tasks) = mpsc::channel();
+        let (dispatch, tasks) = mpsc::channel::<Request>();
         let mut socket = BufReader::new(self.socket.try_clone()?);
         let worker = self
             .pid
             .map_or_else(|| format!("slot {slot}"), |pid| pid.to_string());
         self.bridge = Some(thread::Builder::new().spawn(move || {
-            for index in tasks {
+            for request in tasks {
+                let index = request.index;
                 let mut exchange = || -> Result<()> {
-                    send(socket.get_ref(), &index).wrap_err("sending request")?;
-                    let mut progress = false;
-                    loop {
-                        let reply: R =
-                            receive(&mut socket)?.ok_or_eyre("worker exited without a reply")?;
-                        ensure!(
-                            reply.index() == index,
-                            "returned unit {} instead of {index}",
-                            reply.index()
-                        );
-                        let terminal = reply.terminal();
-                        ensure!(terminal || !progress, "duplicate worker progress frame");
-                        if complete
-                            .send(Completion {
-                                slot,
-                                index,
-                                end: Instant::now(),
-                                reply: Ok(reply),
-                            })
-                            .is_err()
-                            || terminal
-                        {
-                            return Ok(());
-                        }
-                        progress = true;
-                    }
+                    send(socket.get_ref(), &request).wrap_err("sending request")?;
+                    let reply: R = receive(&mut socket)?.ok_or(WorkerEof)?;
+                    ensure!(
+                        reply.index() == index,
+                        "returned batch {} instead of {index}",
+                        reply.index()
+                    );
+                    let _ = complete.send(Completion {
+                        slot,
+                        index,
+                        reply: Ok(reply),
+                    });
+                    Ok(())
                 };
                 let exchange =
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut exchange))
@@ -212,7 +334,6 @@ impl Worker {
                     let _ = complete.send(Completion {
                         slot,
                         index,
-                        end: Instant::now(),
                         reply: Err(error),
                     });
                     break;
@@ -254,17 +375,33 @@ impl Worker {
         self.dispatch.take();
     }
 
-    pub(super) fn reap(&mut self) {
+    pub(super) fn try_reap_status(&mut self) -> Option<i32> {
+        let pid = self.pid?;
+        let mut status = 0;
+        loop {
+            let result = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+            if result == pid {
+                self.pid = None;
+                return Some(status);
+            }
+            if result >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return None;
+            }
+        }
+    }
+
+    pub(super) fn reap(&mut self) -> Option<i32> {
         if let Some(bridge) = self.bridge.take() {
             let _ = bridge.join();
         }
-        if let Some(pid) = self.pid.take() {
-            loop {
-                if unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } >= 0
-                    || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted
-                {
-                    break;
-                }
+        let pid = self.pid.take()?;
+        let mut status = 0;
+        loop {
+            if unsafe { libc::waitpid(pid, &mut status, 0) } >= 0 {
+                return Some(status);
+            }
+            if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return None;
             }
         }
     }
@@ -280,15 +417,8 @@ impl<R: IndexedReply> ProcessPool<R> {
     pub(super) fn start(
         label: &'static str,
         count: usize,
-        mut run: impl FnMut(usize) -> Result<R> + Send,
-    ) -> Result<Self> {
-        Self::start_streaming(label, count, |index, _| run(index))
-    }
-
-    pub(super) fn start_streaming(
-        label: &'static str,
-        count: usize,
-        mut run: impl FnMut(usize, &UnixStream) -> Result<R> + Send,
+        threads: usize,
+        mut run: impl FnMut(Request) -> Result<R> + Send,
     ) -> Result<Self> {
         ensure!(single_threaded(), "cannot verify a single-threaded loader");
         // Retain wait statuses even when the launcher ignored SIGCHLD.
@@ -313,10 +443,13 @@ impl<R: IndexedReply> ProcessPool<R> {
                 // the planner. Required job errors are reported over the socket.
                 if let Ok(sink) = fs::OpenOptions::new().write(true).open("/dev/null") {
                     use std::os::fd::AsRawFd;
-                    unsafe { libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO) };
+                    unsafe {
+                        libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO);
+                        libc::dup2(sink.as_raw_fd(), libc::STDOUT_FILENO);
+                    }
                 }
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    serve(label, parent, child, &mut run)
+                    serve(label, parent, child, threads, &mut run)
                 }));
                 if let Ok(Err(err)) = &result {
                     let _ = writeln!(io::stderr().lock(), "{label} worker: {err:#}");
@@ -337,85 +470,6 @@ impl<R: IndexedReply> ProcessPool<R> {
         }
         Ok(pool)
     }
-
-    /// Dispatch one terminal reply per job. Retire and reap a failed writer
-    /// before letting the caller discard its staging directory.
-    pub(super) fn run_jobs(
-        mut self,
-        mut jobs: impl Iterator<Item = usize>,
-        mut accept: impl FnMut(usize, R) -> Result<()>,
-        mut failed: impl FnMut(usize, eyre::Report, usize),
-    ) -> Result<()> {
-        let label = self.label;
-        let mut active = 0;
-        let mut live = self.workers.len();
-        let mut retire = |worker: &mut Worker, index, error| {
-            worker.terminate();
-            worker.reap();
-            live -= 1;
-            failed(index, error, live);
-        };
-        let mut submit = |worker: &mut Worker| {
-            let Some(index) = jobs.next() else {
-                return Ok(false);
-            };
-            worker
-                .dispatch
-                .as_ref()
-                .ok_or_else(|| (index, eyre!("{label} worker unavailable")))?
-                .send(index)
-                .map_err(|error| (index, eyre!("{label} worker dispatch failed: {error}")))?;
-            worker.job = Some(Job {
-                index,
-                start: Instant::now(),
-            });
-            Ok(true)
-        };
-        for worker in &mut self.workers {
-            match submit(worker) {
-                Ok(sent) => active += usize::from(sent),
-                Err((index, error)) => retire(worker, index, error),
-            }
-        }
-        while active > 0 {
-            let event = match self.wait(|_| true) {
-                Ok(PoolEvent::Reply(event)) => event,
-                Ok(PoolEvent::Stopped { slot, index }) => self.stopped(slot, index),
-                Ok(PoolEvent::Idle) => continue,
-                Err(error) => {
-                    for worker in &mut self.workers {
-                        if let Some(job) = worker.job.take() {
-                            retire(
-                                worker,
-                                job.index,
-                                eyre!("{label} worker disconnected: {error}"),
-                            );
-                        }
-                    }
-                    break;
-                }
-            };
-            let worker = &mut self.workers[event.slot];
-            // A stopped worker may have had a terminal frame in flight.
-            if worker.job.is_none() && worker.dispatch.is_none() {
-                continue;
-            }
-            let index = event.index;
-            ensure!(
-                worker.job.take().is_some_and(|job| job.index == index),
-                "unexpected completion for {label} job {index}"
-            );
-            active -= 1;
-            match event.reply.and_then(|reply| accept(index, reply)) {
-                Ok(()) => match submit(worker) {
-                    Ok(sent) => active += usize::from(sent),
-                    Err((index, error)) => retire(worker, index, error),
-                },
-                Err(error) => retire(worker, index, error),
-            }
-        }
-        Ok(())
-    }
 }
 
 pub(super) enum PoolEvent<R> {
@@ -429,7 +483,6 @@ impl<R> ProcessPool<R> {
         Completion {
             slot,
             index,
-            end: Instant::now(),
             reply: Err(eyre!("{} worker stopped during job {index}", self.label)),
         }
     }
@@ -493,19 +546,6 @@ pub(super) fn wait_for_coordinator_threads() -> bool {
     }
 }
 
-pub(super) fn private_memory_mib() -> Result<u64> {
-    let rollup = fs::read_to_string("/proc/self/smaps_rollup")?;
-    let private_kib = |name| -> Result<u64> {
-        Ok(rollup
-            .lines()
-            .find_map(|line| line.strip_prefix(name))
-            .and_then(|value| value.trim().strip_suffix(" kB"))
-            .ok_or_eyre("missing private memory in /proc/self/smaps_rollup")?
-            .parse()?)
-    };
-    Ok((private_kib("Private_Clean:")? + private_kib("Private_Dirty:")?).div_ceil(1024))
-}
-
 pub(super) fn memory_headroom_mib() -> Result<u64> {
     // Fixed admission budget for small integration fixtures.
     #[cfg(debug_assertions)]
@@ -553,4 +593,32 @@ pub(super) fn memory_headroom_mib() -> Result<u64> {
         }
     }
     Ok(available_mib)
+}
+
+pub(super) fn storage_headroom(path: &Path) -> Option<u64> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0 {
+        Some(stat.f_bavail.saturating_mul(stat.f_frsize))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_recorder_frames_preserve_worker_exit_status() -> Result<()> {
+        for bytes in [&[1][..], &[4, 0, 0, 0, 0, 0, 0, 0, b'{'][..]] {
+            let (local, mut child) = UnixStream::pair()?;
+            child.write_all(bytes)?;
+            drop(child);
+            let error = receive::<serde_json::Value>(&mut BufReader::new(local)).unwrap_err();
+            assert!(error.is::<WorkerEof>(), "{error:#}");
+        }
+        Ok(())
+    }
 }

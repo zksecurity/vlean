@@ -1,10 +1,15 @@
 //! Locked, content-bound planning and publication from a Lean export.
+pub use crate::timing::RunTimings;
 use crate::{
-    pipeline, publication, tree::Arena, Budget, Entry, Manifest, Plan, Token, WorkerLimit,
+    pipeline::{self, StoredPlan},
+    publication,
+    timing::Job,
+    Budget, Entry, Manifest, Token, WorkerLimit,
 };
 use eyre::{ensure, Result, WrapErr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::time::Instant;
 use std::{
     fs,
     io::{self, BufReader},
@@ -16,7 +21,7 @@ use vlean_verify::{
     Export,
 };
 
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 struct Binding {
     software: String,
     export: String,
@@ -24,7 +29,7 @@ struct Binding {
     rows: u64,
     memory_mib: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    chunk_rows: Option<u64>,
+    record_rows: Option<u64>,
 }
 struct ExportInput {
     file: fs::File,
@@ -43,9 +48,6 @@ fn checksum(path: &Path) -> Result<String> {
     let mut hash = Sha256::new();
     io::copy(&mut wire::open_input(path)?, &mut hash).wrap_err_with(|| format!("read {path:?}"))?;
     Ok(format!("{:x}", hash.finalize()))
-}
-fn stamp(path: &Path) -> Result<String> {
-    io::read_to_string(wire::open_input(path)?).wrap_err_with(|| format!("read {path:?}"))
 }
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     Ok(serde_json::from_reader(BufReader::new(wire::open_input(
@@ -92,18 +94,23 @@ fn base_manifest(doc: &Document) -> Result<Manifest> {
         subtrees: vec![],
     })
 }
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 struct Recovery {
     isolated: std::collections::HashSet<usize>,
     failed: std::collections::HashMap<usize, String>,
 }
 #[derive(Deserialize, Serialize)]
 struct PlanStamp {
-    records: String,
     plan: String,
     recovery: Recovery,
 }
-/// Prepare the export coverage or save the ordered plan in its memory scope.
+
+#[derive(Deserialize, Serialize)]
+struct PendingRecovery {
+    binding: Binding,
+    recovery: Recovery,
+}
+/// Save the ordered plan in its memory scope.
 ///
 /// # Safety
 ///
@@ -114,54 +121,60 @@ pub unsafe fn prepare_worker(
     run: &Path,
     stage: &str,
     workers: Option<WorkerLimit>,
+    scope_mib: u64,
 ) -> Result<()> {
-    let config: Binding = read(&run.join("binding.json"))?;
-    pipeline::check_scope(&pipeline::scope_directory()?, config.memory_mib)?;
-    let budget = Budget {
-        rows: config.rows,
-        memory_mib: config.memory_mib,
-    };
-    let doc = Document::load(&run.join("initial.vlist"))?;
-    let base = base_manifest(&doc)?;
-    let records = run.join("records.ndjson");
-    match stage {
-        "record" => {
-            let mut a = Arena::default();
-            a.read(&base)?;
-            let cores = a.entries.keys().map(h::to_u32s).collect();
-            vlean_coverage::record(input, &run.join("units.ndjson"), &records, 1 << 20, &cores)?;
-        }
-        "plan" | "recover-plan" => {
-            let recovery: Recovery = if stage == "recover-plan" {
-                read(&run.join("recovery.json"))?
-            } else {
-                Recovery::default()
-            };
-            let records = crate::records(&[records])?;
-            let selection = crate::Selection {
-                chunk_rows: config.chunk_rows,
-                isolated: recovery.isolated,
-                failed: recovery.failed,
-                ..Default::default()
-            };
-            // The workflow supervisor holds the run lock through the scoped worker.
-            let (_, timings) = unsafe {
-                crate::select::plan_selected_locked(
-                    input,
-                    run,
-                    &records,
-                    budget,
-                    crate::Mode::Strict,
-                    Some(&base),
-                    &selection,
-                    workers,
-                )
-            }?;
-            timings.report_to_stderr();
-        }
-        _ => eyre::bail!("unknown preparation worker"),
-    }
-    Ok(())
+    let timings = Job::start();
+    let scope = pipeline::scope_directory()?;
+    let result = (|| {
+        ensure!(
+            workers.is_some(),
+            "planning requires an isolated recorder and a usable supervisor stack"
+        );
+        let config: Binding = timings.measure("input_read", || read(&run.join("binding.json")))?;
+        ensure!(scope_mib > 0, "invalid planning scope budget");
+        pipeline::check_scope(&scope, scope_mib)?;
+        let budget = Budget {
+            rows: config.rows,
+            memory_mib: config.memory_mib,
+        };
+        let doc = timings.measure("input_read", || Document::load(&run.join("initial.vlist")))?;
+        let base = base_manifest(&doc)?;
+        let recovery: Recovery = match stage {
+            "recover-plan" => {
+                let pending: PendingRecovery = read(&run.join("recovery.json"))?;
+                ensure!(
+                    pending.binding == config,
+                    "recovery checkpoint has a different plan binding"
+                );
+                pending.recovery
+            }
+            "plan" => Recovery::default(),
+            _ => eyre::bail!("unknown preparation worker"),
+        };
+        let selection = crate::Selection {
+            isolated: recovery.isolated,
+            failed: recovery.failed,
+            record_rows: config.record_rows,
+            ..Default::default()
+        };
+        // The workflow supervisor holds the run lock through the scoped worker.
+        let (_, measured) = timings.measure("planning", || unsafe {
+            crate::select::plan_selected_locked(
+                input,
+                run,
+                &crate::Coverage::default(),
+                budget,
+                crate::Mode::Strict,
+                Some(&base),
+                &selection,
+                workers,
+            )
+        })?;
+        measured.report_to_stderr();
+        Ok(())
+    })();
+    timings.report(stage, 0, result.as_ref().ok().map(|_| true), &scope);
+    result
 }
 #[derive(Serialize)]
 pub struct Report<'a> {
@@ -177,18 +190,40 @@ struct BatchReport<'a> {
     rows: u64,
     memory_mib: u64,
 }
-pub fn report(p: &Plan) -> Report<'_> {
-    Report {
-        before: h::from_u32s(p.manifest.before_root).into(),
-        after: h::from_u32s(p.manifest.after_root).into(),
-        inventory: &p.inventory,
-        batches: p
-            .batches
+pub fn report(p: &crate::Plan) -> Report<'_> {
+    report_parts(
+        &p.manifest,
+        &p.inventory,
+        p.batches
             .iter()
-            .map(|b| BatchReport {
-                members: &b.units,
-                rows: b.rows,
-                memory_mib: b.estimate_mib,
+            .map(|b| (b.units.as_slice(), b.rows, b.estimate_mib)),
+    )
+}
+
+pub fn stored_report(p: &StoredPlan) -> Report<'_> {
+    report_parts(
+        &p.manifest,
+        &p.inventory,
+        p.batches
+            .iter()
+            .map(|b| (b.units.as_slice(), b.rows, b.estimate_mib)),
+    )
+}
+
+fn report_parts<'a>(
+    manifest: &Manifest,
+    inventory: &'a crate::Inventory,
+    batches: impl Iterator<Item = (&'a [String], u64, u64)>,
+) -> Report<'a> {
+    Report {
+        before: h::from_u32s(manifest.before_root).into(),
+        after: h::from_u32s(manifest.after_root).into(),
+        inventory,
+        batches: batches
+            .map(|(members, rows, memory_mib)| BatchReport {
+                members,
+                rows,
+                memory_mib,
             })
             .collect(),
     }
@@ -198,7 +233,7 @@ pub struct Request<'a> {
     pub initial: Option<&'a Path>,
     pub bases: &'a [PathBuf],
     pub budget: Budget,
-    pub chunk_rows: Option<u64>,
+    pub record_rows: Option<u64>,
     pub work: &'a Path,
     pub output: Option<&'a Path>,
     pub partial: bool,
@@ -237,6 +272,7 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
                         | "plan.sha256"
                         | "plan.previous"
                         | "manifest.json"
+                        | "jobs"
                         | "recovery.json"
                         | "final.proof"
                         | "certificates"
@@ -252,13 +288,31 @@ fn check_output(work: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 /// Return the completed plan and whether the requested operation succeeded.
-pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
+pub fn run(req: Request<'_>) -> Result<(StoredPlan, bool)> {
+    run_timed(req).map(|(plan, accepted, _)| (plan, accepted))
+}
+
+pub fn run_timed(req: Request<'_>) -> Result<(StoredPlan, bool, RunTimings)> {
+    let start = Instant::now();
+    let mut timings = RunTimings::default();
+    let (plan, accepted) = run_inner(req, &mut timings)?;
+    timings.seconds = start.elapsed().as_secs_f64();
+    timings.packed_rows = plan.batches.iter().map(|b| b.rows).sum();
+    timings.units = plan.inventory.covered.len();
+    timings.batches = plan.batches.len();
+    timings.estimated_singleton_rows_per_second =
+        timings.estimated_singleton_rows as f64 / timings.seconds;
+    Ok((plan, accepted, timings))
+}
+
+fn run_inner(req: Request<'_>, timings: &mut RunTimings) -> Result<(StoredPlan, bool)> {
+    let start = Instant::now();
     let Request {
         input,
         initial,
         bases,
         budget,
-        chunk_rows,
+        record_rows,
         work,
         output,
         partial,
@@ -275,8 +329,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         file: wire::open_input(input)?,
         hash: Sha256::new(),
     };
-    // Release the parsed tables before the memory-limited recording and planning workers run.
-    Export::read(BufReader::new(&mut source))
+    let export = Export::read(BufReader::new(&mut source))
         .wrap_err_with(|| format!("read {}", input.display()))?;
     let export_hash = format!("{:x}", source.hash.finalize());
     fs::create_dir_all(work).wrap_err_with(|| format!("create {work:?}"))?;
@@ -291,7 +344,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         initial: base.after,
         rows: budget.rows,
         memory_mib: budget.memory_mib,
-        chunk_rows: Some(chunk_rows.unwrap_or_else(|| budget.rows.saturating_mul(11))),
+        record_rows,
     };
     let after = work.join("after.vlist");
     let pinned = output.is_some() && after.try_exists()?;
@@ -309,8 +362,8 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             (binding.rows != previous.rows, "row budget"),
             (binding.memory_mib != previous.memory_mib, "memory budget"),
             (
-                binding.chunk_rows != previous.chunk_rows,
-                "packing chunk row limit",
+                binding.record_rows != previous.record_rows,
+                "--record-rows limit",
             ),
         ]
         .into_iter()
@@ -324,12 +377,9 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             fs::rename(&after, work.join("previous-after.vlist"))?;
             eprintln!("Replaced pinned plan {after:?}; previous layout is in previous-after.vlist");
         }
-        // Invalidating both stamps before installing the new binding survives interruption.
-        for stage in ["record", "plan"] {
-            let stamp = work.join(format!("{stage}.sha256"));
-            if stamp.try_exists()? {
-                fs::rename(&stamp, stamp.with_extension("previous"))?;
-            }
+        let stamp = work.join("plan.sha256");
+        if stamp.try_exists()? {
+            fs::rename(&stamp, stamp.with_extension("previous"))?;
         }
         write(&binding_path, &binding)?;
     }
@@ -352,50 +402,79 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
             "export changed during snapshot"
         );
     }
-    let original_input = input;
     let input = snapshot.as_path();
     let scopes = pipeline::Scopes::new(&exe, input, work, &lock)?;
-    let records = work.join("records.ndjson");
-    let record_stamp = work.join("record.sha256");
-    let recorded = checksum(&records).ok();
-    if !same || recorded.is_none() || recorded != stamp(&record_stamp).ok() {
-        scopes
-            .launch("record", 0, budget.memory_mib, None, None)
-            .wrap_err_with(|| format!("record export {original_input:?}"))?;
-        pipeline::publish(&record_stamp, |w| {
-            Ok(io::Write::write_all(w, checksum(&records)?.as_bytes())?)
-        })?;
-    }
-    let records_hash = checksum(&records)?;
+    timings.add("startup", start);
+    let stage_start = Instant::now();
     let plan_file = work.join("plan.json");
     let stamp_path = work.join("plan.sha256");
-    let stamp = read::<PlanStamp>(&stamp_path).ok();
-    let valid = same
-        && stamp.as_ref().is_some_and(|s| {
-            s.records == records_hash && checksum(&plan_file).ok().as_ref() == Some(&s.plan)
-        });
+    let cached = same.then(|| -> Result<PlanStamp> {
+        let stamp = read::<PlanStamp>(&stamp_path)
+            .wrap_err_with(|| format!("read plan checksum {stamp_path:?}"))?;
+        ensure!(
+            checksum(&plan_file)? == stamp.plan,
+            "plan index checksum differs"
+        );
+        pipeline::load(work)?.check_job_files(work)?;
+        Ok(stamp)
+    });
     let save_state = |recovery: &Recovery| -> Result<()> {
         write(
             &stamp_path,
             &PlanStamp {
-                records: records_hash.clone(),
                 plan: checksum(&plan_file)?,
                 recovery: recovery.clone(),
             },
         )
     };
     let mut recovery = Recovery::default();
-    if valid {
-        recovery = stamp.unwrap().recovery;
-    } else {
-        ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
-        scopes.launch("plan", 0, budget.memory_mib, None, None)?;
-        save_state(&recovery)?;
+    let mut streamed = None;
+    let recover_path = work.join("recovery.json");
+    let pending = (same && partial && !pinned && output.is_some())
+        .then(|| read::<PendingRecovery>(&recover_path).ok())
+        .flatten()
+        .filter(|pending| pending.binding == binding)
+        .map(|pending| pending.recovery);
+    match cached {
+        Some(Ok(stamp)) if pending.as_ref().is_none_or(|want| want == &stamp.recovery) => {
+            recovery = stamp.recovery
+        }
+        cached => {
+            ensure!(!pinned, "pinned plan {plan_file:?} is absent or its checksums differ; repeat plan or choose another --work-dir");
+            if let Some(Err(error)) = cached {
+                eprintln!("Replanning {plan_file:?}: {error:#}");
+            }
+            if output.is_some() {
+                let stage = if let Some(pending) = pending {
+                    recovery = pending;
+                    "recover-plan"
+                } else {
+                    "plan"
+                };
+                streamed =
+                    Some(
+                        scopes.schedule(None, Some(stage), budget, partial, timings, || {
+                            save_state(&recovery)
+                        })?,
+                    );
+            } else {
+                scopes.launch("plan", 0, scopes.recording_mib()?, None, None)?;
+                timings.add("plan", stage_start);
+                save_state(&recovery)?;
+            }
+        }
     }
-    let export = Export::read(BufReader::new(wire::open_input(input)?))
-        .wrap_err_with(|| format!("read {}", original_input.display()))?;
+    let mut stage_start = Instant::now();
     loop {
-        let p = pipeline::load(work)?;
+        scopes.check_interrupted()?;
+        let (p, proof_result) = if let Some((p, result)) = streamed.take() {
+            (
+                p.ok_or_else(|| eyre::eyre!("planner did not finish"))?,
+                Some(result),
+            )
+        } else {
+            (pipeline::load(work)?, None)
+        };
         ensure!(
             p.assumed.is_empty() && base.after.digest() == h::from_u32s(p.manifest.before_root),
             "initial root {} differs from strict plan {} or contains assumed entries",
@@ -422,9 +501,20 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
         }
         if let Some(out) = output {
             if p.batches.is_empty() || (!clean && !partial) {
+                timings.estimated_singleton_rows = p.estimated_singleton_rows;
                 return Ok((p, false));
             }
-            if let Err(error) = scopes.execute() {
+            timings.add("publication_setup", stage_start);
+            let proof_result = match proof_result {
+                Some(result) => result,
+                None => {
+                    scopes
+                        .schedule(Some(&p), None, budget, partial, timings, || Ok(()))?
+                        .1
+                }
+            };
+            if let Err(error) = proof_result {
+                let recovery_start = Instant::now();
                 let Some(&pipeline::KernelFailure(i)) = error.downcast_ref() else {
                     return Err(error);
                 };
@@ -440,36 +530,57 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                     return Err(error);
                 }
                 let indices = &p.batches[i].indices;
-                if indices.len() == 1 {
-                    // A fresh retry of the isolated witness must fail in K too. Signals,
-                    // cgroup failures and I/O never qualify as declaration failures.
-                    match scopes.launch(
-                        "kernel",
-                        i,
-                        budget.memory_mib,
-                        Some(p.batches[i].estimate_mib),
-                        None,
-                    ) {
-                        Ok(()) => continue,
-                        Err(e) if e.is::<pipeline::KernelFailure>() => {
-                            ensure!(
-                                recovery
-                                    .failed
-                                    .insert(indices[0], format!("{e:#}"))
-                                    .is_none(),
-                                "failed unit was selected again"
-                            );
-                        }
-                        Err(e) => return Err(e),
+                // Confirm a K failure in a fresh worker before changing any
+                // plan boundary. An operational failure or a different K
+                // diagnostic does not establish a declaration failure.
+                let reproduced = match scopes.retry_kernel(&p, i) {
+                    Ok(()) => {
+                        timings.add("kernel_retry", recovery_start);
+                        stage_start = Instant::now();
+                        continue;
                     }
+                    Err(retry) if retry.is::<pipeline::KernelFailure>() => {
+                        ensure!(
+                            error.chain().nth(1).map(ToString::to_string)
+                                == retry.chain().nth(1).map(ToString::to_string),
+                            "K failure did not reproduce for batch {i}: {error:#}; retry: {retry:#}"
+                        );
+                        retry
+                    }
+                    Err(retry) => return Err(retry),
+                };
+                timings.add("kernel_retry", recovery_start);
+                if indices.len() == 1 {
+                    ensure!(
+                        recovery
+                            .failed
+                            .insert(indices[0], format!("{reproduced:#}"))
+                            .is_none(),
+                        "failed unit was selected again"
+                    );
                 } else {
                     recovery.isolated.extend(indices);
                 }
-                write(&work.join("recovery.json"), &recovery)?;
-                scopes.launch("recover-plan", 0, budget.memory_mib, None, None)?;
-                save_state(&recovery)?;
+                write(
+                    &recover_path,
+                    &PendingRecovery {
+                        binding: binding.clone(),
+                        recovery: recovery.clone(),
+                    },
+                )?;
+                streamed = Some(scopes.schedule(
+                    None,
+                    Some("recover-plan"),
+                    budget,
+                    partial,
+                    timings,
+                    || save_state(&recovery),
+                )?);
+                stage_start = Instant::now();
                 continue;
             }
+            let stage_start = Instant::now();
+            scopes.check_interrupted()?;
             // Publish last: an error must preserve an existing -o file.
             if !pinned {
                 if let Some(list) = list {
@@ -482,9 +593,30 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
                 &export,
                 out,
             )?;
+            timings.add("publication", stage_start);
         } else if let Some(list) = list {
             list.save(&after)?;
         }
+        timings.estimated_singleton_rows = p.estimated_singleton_rows;
         return Ok((p, true));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absent_record_limit_preserves_legacy_binding_bytes() -> Result<()> {
+        let before = format!(
+            r#"{{"software":"exe","export":"input","initial":{},"rows":12,"memory_mib":10240}}"#,
+            serde_json::to_string(&Hex::empty())?
+        );
+        let mut binding: Binding = serde_json::from_str(&before)?;
+        assert_eq!(serde_json::to_string(&binding)?, before);
+        binding.record_rows = Some(34);
+        let with_limit = serde_json::to_string(&binding)?;
+        assert!(with_limit.ends_with(r#","record_rows":34}"#));
+        Ok(())
     }
 }

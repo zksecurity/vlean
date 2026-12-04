@@ -4,7 +4,7 @@
 use super::*;
 use p3_matrix::Matrix;
 use std::collections::{BTreeMap, BTreeSet};
-use vlean_spike::interactions::{eval_all, LookupCounts};
+use vlean_prove::kernel::interactions::{eval_all, LookupCounts};
 
 fn boundary_air(name: &str) -> bool {
     name.starts_with("open-expression-")
@@ -22,7 +22,7 @@ fn boundary_air(name: &str) -> bool {
 
 pub(super) fn report(
     circuit: &KernelCircuit,
-    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_circuit::SC>,
     traces: &Traces,
     case: &str,
 ) {
@@ -93,7 +93,7 @@ pub(super) fn report(
 /// Keep a concrete rejected witness for each previously unseen residual.
 pub(super) fn probe_cells(
     circuit: &KernelCircuit,
-    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_circuit::SC>,
     traces: &mut Traces,
 ) {
     if std::env::var_os("VLEAN_BOUNDARY_CELL_PROBES").is_none() {

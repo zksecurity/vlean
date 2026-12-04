@@ -5,8 +5,8 @@
 
 use openvm_stark_backend::{soundness::SoundnessCalculator, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use vlean_circuit::Engine;
 use vlean_circuit::KernelCircuit;
-use vlean_spike::Engine;
 
 fn main() {
     let engine = Engine::new(app_params_with_100_bits_security(24));

@@ -38,9 +38,11 @@ use vlean_prove::KernelTraces;
 use openvm_stark_backend::{test_utils::test_system_params_small, StarkEngine};
 use p3_field::PrimeCharacteristicRing;
 use vlean_cert::{Certificate, ExprNode, Field, Level, LevelNode, Row, RuleInstance, SlotKind};
+use vlean_circuit::Engine;
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_hash as hash;
-use vlean_spike::{interactions::Traces, kernel::circuit::proving_ctx, Engine, F};
+use vlean_hash::F;
+use vlean_prove::{kernel::interactions::Traces, proving_ctx};
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
     env,
@@ -435,6 +437,50 @@ fn expected_exports<'a>(
             expected.remove(&name).expect("selected export by name")
         })
         .collect()
+}
+
+#[test]
+fn measured_shape_matches_full_traces() {
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let mut generated = [false; 4];
+    for &(label, source, names) in BATCHES {
+        let cert = emit(source, names);
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        let mut cells = 0;
+        let mut lifted = 0u64;
+        for (i, (trace, key)) in traces.iter().zip(&vk.inner.per_air).enumerate() {
+            let Some(trace) = trace else { continue };
+            let m = &trace.matrix;
+            cells += m.values.len() as u64;
+            let h = m.values.len() / m.width;
+            lifted += (h.max(1 << vk.inner.params.l_skip) * key.num_interactions()) as u64;
+            for (seen, name) in generated.iter_mut().zip([
+                "abstraction-scope",
+                "axiom-union",
+                "axiom-subset",
+                "poseidon2",
+            ]) {
+                *seen |= circuit.air_name(i) == Some(name);
+            }
+        }
+        assert_eq!(
+            circuit.measure_shape_owned(cert, &vk).unwrap(),
+            (cells, (lifted + 1).next_power_of_two()),
+            "{label}",
+        );
+    }
+    assert_eq!(generated, [true; 4], "exercise all generated table kinds");
+}
+
+#[test]
+fn streamed_lookups_match_full_matrices() {
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    for &(label, source, names) in BATCHES {
+        vlean_prove::kernel::witness::check_streamed_lookups(&circuit, emit(source, names), &vk)
+            .unwrap_or_else(|e| panic!("{label}: {e}"));
+    }
 }
 
 #[test]
@@ -1888,8 +1934,8 @@ fn iota_requires_the_authenticated_rule_at_its_position() {
 #[test]
 fn imported_rule_chain_rejects_an_unused_branch() {
     use vlean_circuit::air::Bus;
+    use vlean_prove::kernel::interactions::collect_lookups;
     use vlean_prove::kernel::witness::assign_multiplicities;
-    use vlean_spike::interactions::collect_lookups;
 
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -3807,8 +3853,8 @@ fn constructor_fold_requires_every_bound_position() {
 #[test]
 fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
     use vlean_circuit::air::Bus;
+    use vlean_prove::kernel::interactions::collect_lookups;
     use vlean_prove::kernel::witness::assign_multiplicities;
-    use vlean_spike::interactions::collect_lookups;
 
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -4132,7 +4178,7 @@ fn certificate_identifier_widths_agree_before_repacking() {
 #[test]
 fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
     use p3_matrix::dense::RowMajorMatrix;
-    use vlean_spike::interactions::Trace;
+    use vlean_prove::kernel::interactions::Trace;
 
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
@@ -4182,8 +4228,8 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
 fn only_the_terminal_level_list_row_receives_the_hash_count() {
     use p3_matrix::dense::RowMajorMatrix;
     use vlean_circuit::air::Bus;
+    use vlean_prove::kernel::interactions::Trace;
     use vlean_prove::kernel::{Inputs, Records};
-    use vlean_spike::interactions::Trace;
 
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());

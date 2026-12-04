@@ -20,13 +20,11 @@ use vlean_cert::{
     ArrayNode, Certificate, ExprNode, ExpressionArray, Field, Fields, Row, RuleInstance, SlotKind,
     SlotRole,
 };
+use vlean_circuit::{Engine, SC};
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_hash as hash;
-use vlean_spike::{
-    interactions::Traces,
-    kernel::circuit::{prove, proving_ctx},
-    Engine, F, SC,
-};
+use vlean_hash::F;
+use vlean_prove::{kernel::interactions::Traces, prove, proving_ctx};
 
 use super::{
     emit, emit_with_importer, engine, expected_exports, number, panic_message, reject_trace,
@@ -249,7 +247,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut residuals = Vec::new();
     for row in rows {
         let next = (row + 1) % height;
-        let values = vlean_spike::interactions::eval_all(
+        let values = vlean_prove::kernel::interactions::eval_all(
             &dag.nodes,
             &trace.matrix.values[row * width..(row + 1) * width],
             &trace.matrix.values[next * width..(next + 1) * width],

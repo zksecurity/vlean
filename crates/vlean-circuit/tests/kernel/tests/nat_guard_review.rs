@@ -625,11 +625,11 @@ enum Effect {
 
 fn cell_effects(
     m: &Mutations,
-    traces: &vlean_spike::interactions::Traces,
+    traces: &vlean_prove::kernel::interactions::Traces,
     air: usize,
     r: usize,
 ) -> Vec<(usize, Effect)> {
-    use vlean_spike::interactions::eval_all;
+    use vlean_prove::kernel::interactions::eval_all;
     let trace = traces[air].as_ref().unwrap();
     let width = trace.matrix.width;
     let height = trace.matrix.values.len() / width;

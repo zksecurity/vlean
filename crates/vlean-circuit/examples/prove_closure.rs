@@ -5,9 +5,9 @@ use std::{fs::File, io::Cursor};
 use eyre::{ensure, ContextCompat, Result};
 use openvm_stark_backend::{codec::Encode, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use vlean_circuit::Engine;
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
-use vlean_prove::KernelTraces;
-use vlean_spike::{kernel::circuit::prove, Engine};
+use vlean_prove::{prove, KernelTraces};
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
     env,

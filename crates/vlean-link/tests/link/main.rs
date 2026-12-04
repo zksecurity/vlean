@@ -25,14 +25,14 @@ use openvm_stark_sdk::config::{
 };
 use openvm_verify_stark_host::pvs::VkCommit;
 use std::sync::Arc;
-use vlean_link::{air::*, airs, buses, double_path_air, path_air, Level, LinkKey};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
+use vlean_link::{
+    air::*, airs, buses, double_path_air, layer_airs, path_air, Level, LinkKey, SubCircuit,
+};
 use vlean_prove::{
     link::{double_path_trace, item_paths, Boundary, LinkProver, Opening, Requests},
     KernelTraces,
-};
-use vlean_spike::{
-    agg::{AggCircuit, SubCircuit},
-    Engine, F, SC,
 };
 
 type PB = CpuBackend<SC>;

@@ -159,6 +159,10 @@ enum Command {
     },
     #[command(hide = true)]
     Worker {
+        #[arg(long)]
+        memory_mib: Option<u64>,
+        #[arg(long)]
+        job: Vec<String>,
         input: PathBuf,
         run: PathBuf,
         stage: String,
@@ -179,10 +183,10 @@ struct Planning {
     /// Maximum rule rows per physical K batch.
     #[arg(long,default_value_t=250000,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     rows: u64,
-    /// Cumulative singleton rule rows per packing chunk (default 11 times --rows, 0 to disable).
-    #[arg(long, value_name = "N")]
-    chunk_rows: Option<u64>,
-    /// Memory limit for recording and K workers in MiB.
+    /// Optional per-unit live recording row limit. Larger units are excluded.
+    #[arg(long, value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
+    record_rows: Option<u64>,
+    /// Memory limit and plan fit for K workers in MiB.
     #[arg(long,default_value_t=10240,value_parser=clap::value_parser!(u64).range(1..),value_name="N")]
     memory_mib: u64,
     /// Locked directory created beside the export by default (EXPORT.work). A clean plan pins its target root in after.vlist.
@@ -210,6 +214,14 @@ fn main() -> ExitCode {
         if let Err(e) = vlean_plan::pipeline::attach_worker() {
             eprintln!("error: {e:#}");
             return 2.into();
+        }
+        match vlean_plan::pipeline::supervise_worker() {
+            Ok(Some(code)) => return code.into(),
+            Ok(None) => {}
+            Err(error) => {
+                eprintln!("worker supervisor: {error:#}");
+                return 1.into();
+            }
         }
     }
     let (prereq, verify) = match &cli.command {
@@ -291,10 +303,8 @@ fn main() -> ExitCode {
     // Prover and recorder code still walks kernel terms recursively.
     let workers = match &cli.command {
         Command::Worker { stage, .. } if matches!(stage.as_str(), "plan" | "recover-plan") => {
-            WorkerLimit::from_env().map(|limit| {
-                Some(limit)
-                    .filter(|limit| limit.requested > 1 && limit.supervisor_stack_is_usable())
-            })
+            WorkerLimit::from_env()
+                .map(|limit| Some(limit).filter(|limit| limit.supervisor_stack_is_usable()))
         }
         _ => Ok(None),
     };
@@ -354,6 +364,8 @@ fn main() -> ExitCode {
             }
             if e.is::<vlean_plan::pipeline::KernelFailure>() && worker {
                 vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
+            } else if e.is::<vlean_plan::pipeline::CertificateFailure>() && worker {
+                vlean_plan::pipeline::CERTIFICATE_FAILURE_EXIT.into()
             } else if startup {
                 2.into()
             } else {
@@ -460,13 +472,30 @@ fn run(cli: Cli, workers: Option<WorkerLimit>) -> Result<()> {
             run,
             stage,
             index,
+            memory_mib,
+            job,
         } => {
-            if matches!(stage.as_str(), "record" | "plan" | "recover-plan") {
+            if matches!(stage.as_str(), "plan" | "recover-plan") {
                 // SAFETY: A parallel scoped planning worker runs on its main
                 // thread and has started no other threads.
-                unsafe { vlean_plan::workflow::prepare_worker(&input, &run, &stage, workers) }?;
+                unsafe {
+                    vlean_plan::workflow::prepare_worker(
+                        &input,
+                        &run,
+                        &stage,
+                        workers,
+                        memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
+                    )
+                }?;
             } else {
-                vlean_plan::pipeline::timed_worker(&input, &run, &stage, index)?;
+                vlean_plan::pipeline::timed_worker(
+                    &input,
+                    &run,
+                    &stage,
+                    index,
+                    memory_mib.ok_or_else(|| eyre::eyre!("missing worker memory budget"))?,
+                    &job,
+                )?;
             }
         }
         Command::Hash {
@@ -568,19 +597,36 @@ fn planning(p: Planning, output: Option<PathBuf>, partial: bool, json: bool) -> 
         memory_mib: p.memory_mib,
     };
     budget.validate().wrap_err(vlean_cli::StartupError)?;
-    let (plan, accepted) = vlean_plan::workflow::run(vlean_plan::workflow::Request {
-        input: &p.export,
-        initial: p.initial.as_deref(),
-        bases: &p.base,
-        budget,
-        chunk_rows: p.chunk_rows,
-        work: &work,
-        output: output.as_deref(),
-        partial,
-    })?;
-    let report = vlean_plan::workflow::report(&plan);
+    let (plan, accepted, timings) =
+        vlean_plan::workflow::run_timed(vlean_plan::workflow::Request {
+            input: &p.export,
+            initial: p.initial.as_deref(),
+            bases: &p.base,
+            budget,
+            record_rows: p.record_rows,
+            work: &work,
+            output: output.as_deref(),
+            partial,
+        })?;
+    let report = vlean_plan::workflow::stored_report(&plan);
     if json {
-        println!("{}", serde_json::to_string(&report)?);
+        if output.is_some() {
+            #[derive(serde::Serialize)]
+            struct ProveReport<'a> {
+                #[serde(flatten)]
+                plan: vlean_plan::workflow::Report<'a>,
+                timing: vlean_plan::workflow::RunTimings,
+            }
+            println!(
+                "{}",
+                serde_json::to_string(&ProveReport {
+                    plan: report,
+                    timing: timings
+                })?
+            );
+        } else {
+            println!("{}", serde_json::to_string(&report)?);
+        }
     } else {
         println!("Before: {}\nAfter: {}", report.before, report.after);
         println!(

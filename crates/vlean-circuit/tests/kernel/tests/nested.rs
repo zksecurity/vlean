@@ -172,7 +172,7 @@ pub(super) enum Expect {
 pub(super) struct Mutations {
     pub(super) circuit: KernelCircuit,
     pub(super) engine: Engine,
-    pub(super) vk: openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    pub(super) vk: openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_circuit::SC>,
 }
 
 impl Mutations {
@@ -247,7 +247,7 @@ impl Mutations {
             let rows = &trace.matrix.values;
             for i in 0..height {
                 let next = (i + 1) % height;
-                let values = vlean_spike::interactions::eval_all(
+                let values = vlean_prove::kernel::interactions::eval_all(
                     nodes,
                     &rows[i * width..(i + 1) * width],
                     &rows[next * width..(next + 1) * width],
@@ -939,7 +939,7 @@ fn nested_member_names_are_unique_in_the_name_table() {
 #[test]
 fn rose_box_uses_a_sealed_nested_address() {
     use openvm_stark_sdk::config::app_params_with_100_bits_security;
-    use vlean_spike::kernel::circuit::prove;
+    use vlean_prove::prove;
 
     let input = [
         NESTED,
@@ -1060,7 +1060,7 @@ fn nested_rules_range_check_the_selected_members_rank() {
                         g.place(i, &witness(&g.members()[i]))
                     }
                 };
-                let values = vlean_spike::interactions::eval_all(
+                let values = vlean_prove::kernel::interactions::eval_all(
                     &dag.constraints.nodes,
                     &row,
                     &row,

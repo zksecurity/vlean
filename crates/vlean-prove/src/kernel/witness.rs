@@ -1,16 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::{
+    interactions::{self, Trace, Traces},
+    lookup_eval::{self, LookupPlan},
+};
 use eyre::{ensure, eyre, Result, WrapErr};
-use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
+use openvm_stark_backend::{
+    calculate_n_logup, keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*,
+};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::dense::RowMajorMatrix;
 use rustc_hash::{FxHashMap, FxHashSet};
 use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Id, LevelNode, SlotKind, SlotRole};
+use vlean_circuit::SC;
 use vlean_hash::{self as hash, Digest, F};
-use vlean_spike::{
-    interactions::{self, Trace, Traces},
-    SC,
-};
 
 use vlean_circuit::{
     air::{Bus, Group, Spec},
@@ -1275,6 +1278,112 @@ impl Witness {
         Ok(())
     }
 
+    fn generated_tables(
+        &mut self,
+        cert: &Certificate,
+        counts: &mut interactions::LookupCounts,
+        mut refresh: impl FnMut(&Self, &[&str], &mut interactions::LookupCounts),
+    ) -> Result<()> {
+        let messages = |counts: &interactions::LookupCounts, bus: Bus| {
+            interactions::messages_on_bus(counts, bus.index())
+        };
+        self.scopes(cert, messages(counts, Bus::AbstractionScope))?;
+        self.unions(messages(counts, Bus::AxiomUnion));
+        refresh(self, &["abstraction-scope", "axiom-union"], counts);
+        self.subsets(messages(counts, Bus::AxiomSubset))?;
+        refresh(self, &["axiom-subset"], counts);
+        Ok(())
+    }
+
+    fn group_rows(&self, group: &Group) -> usize {
+        group
+            .members()
+            .iter()
+            .map(|member| self.rows.get(&member.name).map_or(0, Vec::len))
+            .sum()
+    }
+
+    fn padded_height(&self, table: &Table) -> Option<usize> {
+        match table {
+            Table::Single(spec) => Some(height(self.rows.get(&spec.name)?.len())),
+            Table::Group(group) => {
+                let rows = self.group_rows(group);
+                (rows != 0).then(|| height(rows))
+            }
+        }
+    }
+
+    fn count_shape_lookups(
+        &self,
+        table: &Table,
+        plan: &LookupPlan<'_>,
+    ) -> interactions::LookupCounts {
+        let Some(h) = self.padded_height(table) else {
+            return interactions::LookupCounts::default();
+        };
+        let empty = Inputs::default();
+        match table {
+            Table::Single(spec) => {
+                let rows = &self.rows[&spec.name];
+                let public = self.public.get(&spec.name).map_or(&[][..], Vec::as_slice);
+                // Regular padding is the same at every position. The last row may
+                // have a different witness, even if it is also padding.
+                let padding = (rows.len() + 1 < h)
+                    .then(|| spec.witness(&empty, &empty, &self.records, public, false));
+                plan.count_generated(h, spec.width(), public, || {
+                    |i: usize, out: &mut [F]| {
+                        if let Some(pad) = padding.as_ref().filter(|_| i >= rows.len() && i + 1 < h)
+                        {
+                            out.copy_from_slice(pad);
+                        } else {
+                            spec.witness_into(
+                                rows.get(i).unwrap_or(&empty),
+                                rows.get(i + 1).unwrap_or(&empty),
+                                &self.records,
+                                public,
+                                i + 1 == h,
+                                out,
+                            );
+                        }
+                    }
+                })
+            }
+            Table::Group(group) => {
+                let mut end = 0;
+                let mut max_width = 0;
+                let members: Vec<_> = group
+                    .members()
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, member)| {
+                        let rows = self.rows.get(&member.name)?;
+                        if rows.is_empty() {
+                            return None;
+                        }
+                        end += rows.len();
+                        max_width = max_width.max(member.width());
+                        Some((end, i, member, rows))
+                    })
+                    .collect();
+                plan.count_generated(h, group.width(), &[], || {
+                    let mut local = F::zero_vec(max_width);
+                    let members = &members;
+                    let empty = &empty;
+                    move |i: usize, out: &mut [F]| {
+                        out.fill(F::ZERO);
+                        let k = members.partition_point(|(end, ..)| *end <= i);
+                        if let Some(&(end, member_idx, member, rows)) = members.get(k) {
+                            let row = &rows[i - (end - rows.len())];
+                            let local = &mut local[..member.width()];
+                            member.witness_into(row, empty, &self.records, &[], false, local);
+                            group.place_into(member_idx, local, out);
+                        }
+                    }
+                })
+            }
+        }
+    }
+
     fn trace(&self, spec: &Spec) -> Option<Trace> {
         let rows = self.rows.get(&spec.name)?;
         let public_values = self.public.get(&spec.name).cloned().unwrap_or_default();
@@ -1361,9 +1470,47 @@ pub fn empty_import_row(previous: Digest) -> Inputs {
     row
 }
 
+/// Check the streamed lookup counts against the counts of the built tables. For tests.
+pub fn check_streamed_lookups(
+    circuit: &KernelCircuit,
+    certificate: Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+) -> Result<()> {
+    let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
+    let check = |witness: &Witness, i: usize, table: &Table, counts: &mut _| {
+        let Some(plan) = LookupPlan::new(&vk.inner.per_air[i + 2].symbolic_constraints, |_| true)
+        else {
+            return;
+        };
+        let actual = witness.count_shape_lookups(table, &plan);
+        let mut reference = interactions::LookupCounts::default();
+        if let Some(trace) = witness.table_trace(table) {
+            interactions::count_table(vk, i + 2, &trace, &mut reference);
+        }
+        assert_eq!(actual, reference, "{} lookup messages", table.name());
+        *counts = lookup_eval::merge_counts(std::mem::take(counts), actual);
+    };
+    let mut counts = interactions::LookupCounts::default();
+    for (i, table) in circuit.tables().iter().enumerate() {
+        check(&witness, i, table, &mut counts);
+    }
+    witness.generated_tables(&cert, &mut counts, |witness, names, counts| {
+        for (i, table) in circuit.tables().iter().enumerate() {
+            if names.contains(&table.name()) {
+                check(witness, i, table, counts);
+            }
+        }
+    })
+}
+
 fn height(n: usize) -> usize {
     n.max(2).next_power_of_two()
 }
+
+const RANGES: [(usize, u32); 2] = [
+    (vlean_circuit::RANGE16_AIR, 16),
+    (vlean_circuit::RANGE12_AIR, 12),
+];
 
 fn range_trace(bits: u32) -> Trace {
     let mut values = F::zero_vec(2 * (1 << bits));
@@ -1376,16 +1523,21 @@ fn range_trace(bits: u32) -> Trace {
     }
 }
 
-fn poseidon_trace(circuit: &KernelCircuit, entries: Vec<Vec<F>>) -> Option<Trace> {
-    if entries.is_empty() {
-        return None;
-    }
+fn poseidon_inputs(entries: Vec<Vec<F>>) -> Vec<[F; 16]> {
     let mut inputs: Vec<[F; 16]> = entries
         .iter()
         .map(|e| e[..16].try_into().unwrap())
         .collect();
     inputs.sort_unstable_by_key(|input| input.map(|limb| limb.as_canonical_u32()));
     inputs.dedup();
+    inputs
+}
+
+fn poseidon_trace(circuit: &KernelCircuit, entries: Vec<Vec<F>>) -> Option<Trace> {
+    let mut inputs = poseidon_inputs(entries);
+    if inputs.is_empty() {
+        return None;
+    }
     inputs.resize(height(inputs.len()), [F::ZERO; 16]);
     let computed = circuit.poseidon().generate_trace(inputs);
     let stride = computed.width + 2;
@@ -1398,6 +1550,90 @@ fn poseidon_trace(circuit: &KernelCircuit, entries: Vec<Vec<F>>) -> Option<Trace
         matrix: RowMajorMatrix::new(values, stride),
         public_values: vec![],
     })
+}
+
+fn prepare(certificate: Certificate, log: &mut impl FnMut(&str)) -> Result<(Certificate, Witness)> {
+    let cert = normalize::certificate(certificate)?;
+    log("normalize");
+    let hashes = Hashes::build(&cert)?;
+    log("hashes");
+    let mut witness = Witness::default();
+    let singletons = witness.axiom_sets(&cert, &hashes)?;
+    witness.stores(&cert, &hashes)?;
+    log("stores");
+    witness.rules(&cert, &singletons, &hashes)?;
+    witness.boundaries(&cert, &hashes)?;
+    log("rules");
+    Ok((cert, witness))
+}
+
+pub fn measure_shape(
+    circuit: &KernelCircuit,
+    certificate: Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+) -> Result<(u64, u64)> {
+    let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
+    let buses = [
+        Bus::AbstractionScope,
+        Bus::AxiomUnion,
+        Bus::AxiomSubset,
+        Bus::Compress,
+    ]
+    .map(Bus::index);
+    let plans: Vec<_> = vk
+        .inner
+        .per_air
+        .iter()
+        .map(|air| LookupPlan::new(&air.symbolic_constraints, |bus| buses.contains(&bus)))
+        .collect();
+    let mut counts = circuit
+        .tables()
+        .par_iter()
+        .enumerate()
+        .filter_map(|(i, table)| Some(witness.count_shape_lookups(table, plans[i + 2].as_ref()?)))
+        .reduce(
+            interactions::LookupCounts::default,
+            lookup_eval::merge_counts,
+        );
+    witness.generated_tables(&cert, &mut counts, |witness, names, counts| {
+        for (i, table) in circuit.tables().iter().enumerate() {
+            if names.contains(&table.name()) {
+                if let Some(plan) = &plans[i + 2] {
+                    let more = witness.count_shape_lookups(table, plan);
+                    *counts = lookup_eval::merge_counts(std::mem::take(counts), more);
+                }
+            }
+        }
+    })?;
+    let mut cells = 0;
+    let mut interactions = 0;
+    let l_skip = vk.inner.params.l_skip;
+    let mut account = |i: usize, h: usize| {
+        let air = &vk.inner.per_air[i];
+        cells += (h as u64) * (air.params.width.common_main as u64);
+        interactions += (h.max(1 << l_skip) as u64) * (air.num_interactions() as u64);
+    };
+    for (air, bits) in RANGES {
+        account(air, 1 << bits);
+    }
+    for (i, table) in circuit.tables().iter().enumerate() {
+        if let Some(h) = witness.padded_height(table) {
+            account(i + 2, h);
+        }
+    }
+    let inputs = poseidon_inputs(interactions::messages_on_bus(
+        &counts,
+        Bus::Compress.index(),
+    ));
+    if !inputs.is_empty() {
+        account(circuit.tables().len() + 2, height(inputs.len()));
+    }
+    let leaves = if interactions == 0 {
+        0
+    } else {
+        1 << (l_skip + calculate_n_logup(l_skip, interactions))
+    };
+    Ok((cells, leaves))
 }
 
 /// The traces and the lookups left without a provider. For tests.
@@ -1425,13 +1661,7 @@ pub fn build_with_owned(
     vk: &MultiStarkVerifyingKey<SC>,
     edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
 ) -> Result<(Traces, interactions::LookupCounts)> {
-    let cert = normalize::certificate(certificate)?;
-    let hashes = Hashes::build(&cert)?;
-    let mut witness = Witness::default();
-    let singletons = witness.axiom_sets(&cert, &hashes)?;
-    witness.stores(&cert, &hashes)?;
-    witness.rules(&cert, &singletons, &hashes)?;
-    witness.boundaries(&cert, &hashes)?;
+    let (cert, mut witness) = prepare(certificate, &mut |_| ())?;
     edit(&mut witness.rows, &mut witness.records, &mut witness.public);
 
     let mut traces = witness.collect(circuit);
@@ -1439,34 +1669,30 @@ pub fn build_with_owned(
     let messages = |counts: &interactions::LookupCounts, bus: Bus| {
         interactions::messages_on_bus(counts, bus.index())
     };
-    let mut refresh =
-        |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
-            // Generated tables start absent. The test edit hook can seed one, in which
-            // case replace its old contribution by recounting the current matrices.
-            let mut replaced = false;
-            for (i, table) in circuit.tables().iter().enumerate() {
-                if names.contains(&table.name()) {
-                    let air = i + 2;
-                    replaced |= traces[air].is_some();
-                    traces[air] = witness.table_trace(table);
-                    if !replaced {
-                        if let Some(trace) = &traces[air] {
-                            interactions::count_table(vk, air, trace, counts);
-                        }
+    let refresh = |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
+        // Generated tables start absent. The test edit hook can seed one, in which
+        // case replace its old contribution by recounting the current matrices.
+        let mut replaced = false;
+        for (i, table) in circuit.tables().iter().enumerate() {
+            if names.contains(&table.name()) {
+                let air = i + 2;
+                replaced |= traces[air].is_some();
+                traces[air] = witness.table_trace(table);
+                if !replaced {
+                    if let Some(trace) = &traces[air] {
+                        interactions::count_table(vk, air, trace, counts);
                     }
                 }
             }
-            if replaced {
-                *counts = interactions::collect_lookups(vk, &traces);
-            }
-        };
-    witness.scopes(&cert, messages(&counts, Bus::AbstractionScope))?;
-    witness.unions(messages(&counts, Bus::AxiomUnion));
-    refresh(&witness, &["abstraction-scope", "axiom-union"], &mut counts);
-    witness.subsets(messages(&counts, Bus::AxiomSubset))?;
-    refresh(&witness, &["axiom-subset"], &mut counts);
-    traces[vlean_circuit::RANGE16_AIR] = Some(range_trace(16));
-    traces[vlean_circuit::RANGE12_AIR] = Some(range_trace(12));
+        }
+        if replaced {
+            *counts = interactions::collect_lookups(vk, &traces);
+        }
+    };
+    witness.generated_tables(&cert, &mut counts, refresh)?;
+    for (air, bits) in RANGES {
+        traces[air] = Some(range_trace(bits));
+    }
     *traces.last_mut().unwrap() = poseidon_trace(circuit, messages(&counts, Bus::Compress));
     assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);

@@ -16,16 +16,14 @@ use openvm_stark_backend::{
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
 use std::sync::Arc;
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
 use vlean_join::{
     air::{ItemAir, KeyAir, StatementAir},
     prehashed::{Assumption, PrehashedOpening},
     *,
 };
-use vlean_link::LinkKey;
+use vlean_link::{layer_airs, LinkKey, SubCircuit};
 use vlean_prove::{Item, JoinProver, KernelTraces, LinkProver, Mode};
-use vlean_spike::{
-    agg::{AggCircuit, ExpectedKeys, SubCircuit},
-    Engine, F, SC,
-};
 
 mod tests;
