@@ -65,6 +65,8 @@ require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathse
 
 configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
 require(configs, "No comparator challenges found")
+require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),
+        "Expected trusted source directories under Spec/")
 pending = list(Path("Spec").rglob("*.lean"))
 modules = {".".join(p.with_suffix("").parts): p for p in pending}
 for path, cfg in configs.items():
@@ -93,6 +95,8 @@ while pending:
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True,
                                       env={**os.environ, "LEAN_SRC_PATH": src_path})
     pending.extend(Path(line) for line in imports.splitlines())
+
+subprocess.run(["lake", "build", "Spec"], check=True)
 
 # Read theorem constants owned by the compiled challenge module, including private
 # declarations. Lean supplies their fully qualified names regardless of source layout.
