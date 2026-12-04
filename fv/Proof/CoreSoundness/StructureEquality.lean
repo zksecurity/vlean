@@ -46,7 +46,7 @@ theorem inferFamily (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (w 
   · obtain ⟨wf,eq⟩ := Y σ (ok.of_subset lt) wt.1 wt.2.ne_pt
     exact IORelN.of_mem ⟨wf,eq ▸ wt.2⟩ (eq ▸ mem)
 
-private theorem unitSem (m : EnvModel V env) {T : ConLeche.Name} {tbl : ConLeche.ProjTable}
+theorem unitSem (m : EnvModel V env) {T : ConLeche.Name} {tbl : ConLeche.ProjTable}
     {us : List ConLeche.Level} {f : ConLeche.Expr} {d : Nat}
     (sp : f.getAppFn = .const T us) (found : env.findTable? T = some tbl)
     (len : f.getAppArgs.length = tbl.numParams) (arity : us.length = tbl.levelParams.length)

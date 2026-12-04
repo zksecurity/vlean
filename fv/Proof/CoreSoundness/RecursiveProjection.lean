@@ -113,6 +113,10 @@ theorem restriction {s : Environment} {ds : ProjectionRows.Declarations} {f : Fa
     apply Derivation.step inputs _ ih
     cases row with
     | base r => exact .base (baseRestriction r)
+    | structureEq r =>
+      cases r with
+      | defeq_struct => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_struct <;> assumption
+      | defeq_unit => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_unit <;> assumption
     | reduce r =>
       cases r with
       | red_proj c i x major out step field closed =>

@@ -1,4 +1,4 @@
-import Proof.CoreSoundness.RecursiveTyping
+import Proof.CoreSoundness.RecursiveStructure
 import Proof.CoreSoundness.RecursiveReduction
 
 set_option autoImplicit false
@@ -70,26 +70,6 @@ private theorem reduceProjection (pa : ProjectionAgreement ds n env)
     exact Red.trans_sound (Red.projArg_sound (Red.trans_sound ((optR lit).value w sc)
       (Red.trans_sound convert ((optR step).value w (closed _))))) (ProjectionProof.field m pa _ _ _ _ _ _ field)
 
-private theorem atFamily {g : Grade} (w : World) {ty f x : Expr} {c : Nat} {us : List Level} {ps : List Expr}
-    (ht : InferSem m.M φ g w.depth (term n w.index x) (term n w.index ty))
-    (scope : Scoped w.available ty) (step : Reduced m n φ ty f) (sp : Spine f (.const c us) ps) :
-    InferSem m.M φ g w.depth (term n w.index x) (term n w.index f) := by
-  have hd := (spineAgreement n w.index _ _ _ sp).1
-  have rigidTy (a b : ConLeche.Expr) : term n w.index ty ≠ .forallE a b := by
-    intro h
-    exact not_forallE_of_getAppFn hd a b (step.pi h ▸ h)
-  cases g <;> intro fx <;> obtain ⟨ft,st,X⟩ := ht fx <;> obtain ⟨ff,sf,Y⟩ := step.value w scope ft <;>
-    refine ⟨ff,LeavesSub.trans sf st,?_⟩
-  · intro σ ok
-    obtain ⟨dx,dt,mem⟩ := X σ ok
-    obtain ⟨df,eq⟩ := Y σ (ok.of_subset st) dt.1 dt.2.ne_pt
-    exact ⟨dx,⟨df,eq ▸ dt.2⟩,eq ▸ mem⟩
-  · intro σ ok wd
-    rcases (X σ ok wd).1.of_not_forallE rigidTy with p | ⟨wt,mem⟩
-    · rw [p]; exact IORelN.pt
-    · obtain ⟨wf,eq⟩ := Y σ (ok.of_subset st) wt.1 wt.2.ne_pt
-      exact IORelN.of_mem ⟨wf,eq ▸ wt.2⟩ (eq ▸ mem)
-
 private theorem typeProjection {g : Grade} {typing : Expr → Expr → Prop} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env)
     (ih : ∀ {f}, facts f → Motive m n φ f)
@@ -116,11 +96,15 @@ private theorem typeProjection {g : Grade} {typing : Expr → Expr → Prop} (m 
 
 theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env)
-    {f : Fact} (proof : Provable s ds f) : Motive m n φ f := by
+    (st : StructureAgreement ds n env) {f : Fact} (proof : Provable s ds f) : Motive m n φ f := by
   induction proof with
   | step inputs row premises ih =>
     cases row with
     | base r => exact base m ag (fun h => ih _ h) r
+    | structureEq h =>
+      cases h with
+      | defeq_struct => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_struct <;> assumption
+      | defeq_unit => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_unit <;> assumption
     | reduce r =>
       cases r with
       | red_proj => apply reduceProjection pa (fun h => ih _ h); apply ProjectionStep.red_proj <;> assumption
@@ -129,11 +113,11 @@ theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     | infer_proj _ _ _ _ row _ => exact typeProjection m ag pa ba (fun h => ih _ h) (fun h => ih (.infer _ _) h) row
 
 theorem claims (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env) (r : Reindexing) :
+    (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env) (st : StructureAgreement ds n env) (r : Reindexing) :
     Claims V s ds n env m φ r := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
-  exact ⟨fun _ _ h => (sound m ag pa ba h).value w,
-    fun _ _ _ h => sound m ag pa ba h w, fun _ _ h sc => ((sound m ag pa ba h).2 w sc).1,
-    fun _ _ h sc => ((sound m ag pa ba h).2 w sc).1⟩
+  exact ⟨fun _ _ h => (sound m ag pa ba st h).value w,
+    fun _ _ _ h => sound m ag pa ba st h w, fun _ _ h sc => ((sound m ag pa ba st h).2 w sc).1,
+    fun _ _ h sc => ((sound m ag pa ba st h).2 w sc).1⟩
 
 end VLean.CoreSoundness.Recursive

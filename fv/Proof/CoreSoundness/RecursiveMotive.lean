@@ -87,4 +87,24 @@ theorem piType {g : Grade} {o ts tt : Expr} {d : Nat} {u v uv : Level}
   rw [← oa]
   exact hb.2 v bs vz
 
+theorem atFamily {g : Grade} (w : World) {ty f x : Expr} {c : Nat} {us : List Level} {ps : List Expr}
+    (ht : InferSem m.M φ g w.depth (term n w.index x) (term n w.index ty))
+    (scope : Scoped w.available ty) (step : Reduced m n φ ty f) (sp : Spine f (.const c us) ps) :
+    InferSem m.M φ g w.depth (term n w.index x) (term n w.index f) := by
+  have hd := (spineAgreement n w.index _ _ _ sp).1
+  have rigidTy (a b : ConLeche.Expr) : term n w.index ty ≠ .forallE a b := by
+    intro h
+    exact not_forallE_of_getAppFn hd a b (step.pi h ▸ h)
+  cases g <;> intro fx <;> obtain ⟨ft,st,X⟩ := ht fx <;> obtain ⟨ff,sf,Y⟩ := step.value w scope ft <;>
+    refine ⟨ff,LeavesSub.trans sf st,?_⟩
+  · intro σ ok
+    obtain ⟨dx,dt,mem⟩ := X σ ok
+    obtain ⟨df,eq⟩ := Y σ (ok.of_subset st) dt.1 dt.2.ne_pt
+    exact ⟨dx,⟨df,eq ▸ dt.2⟩,eq ▸ mem⟩
+  · intro σ ok wd
+    rcases (X σ ok wd).1.of_not_forallE rigidTy with p | ⟨wt,mem⟩
+    · rw [p]; exact IORelN.pt
+    · obtain ⟨wf,eq⟩ := Y σ (ok.of_subset st) wt.1 wt.2.ne_pt
+      exact IORelN.of_mem ⟨wf,eq ▸ wt.2⟩ (eq ▸ mem)
+
 end VLean.CoreSoundness.Recursive

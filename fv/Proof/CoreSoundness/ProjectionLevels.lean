@@ -106,4 +106,22 @@ theorem transfer {g : ConLeche.Rules.Grade} {d : Nat} {n : ConLeche.Name} {i : N
     · rw [pt]; exact IORelN.pt
     · exact IORelN.of_mem ((semEq σ _).2.mp dt) ((semEq σ _).1 ▸ mem)
 
+theorem viewApps (f : ConLeche.Expr) (xs : List ConLeche.Expr) :
+    view φ (f.mkAppN xs) = (view φ f).mkAppN (xs.map (view φ)) := by
+  induction xs generalizing f with
+  | nil => rfl
+  | cons x xs ih => exact ih (.app f x)
+
+theorem compareLeft {a a' b : ConLeche.Expr} {d : Nat} (same : view φ a = view φ a')
+    (h : DefEqSem M φ d a' b) : DefEqSem M φ d a b := by
+  intro fa fb σ oka okb wa wb na nb
+  have fr := (frame (φ := φ) a d).mpr fa
+  rw [same] at fr
+  have ls := (leaves (φ := φ) a).symm.trans ((congrArg ConLeche.Expr.fvarLeaves same).trans (leaves a'))
+  have ev := (value (φ := φ) (M := M) a σ ConLeche.ρ₀).symm.trans (same ▸ value a' σ _)
+  have wd := (denoted (φ := φ) a σ ConLeche.ρ₀).mpr wa
+  rw [same] at wd
+  exact ev.trans (h ((frame a' d).mp fr) fb σ (fun l hl => oka l (ls ▸ hl)) okb
+    ((denoted _ _ _).mp wd) wb (ev ▸ na) nb)
+
 end VLean.CoreSoundness.ProjectionLevels

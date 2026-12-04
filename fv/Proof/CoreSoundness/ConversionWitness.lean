@@ -1,4 +1,5 @@
 import Proof.CoreSoundness.RecursiveSound
+import Proof.CoreSoundness.RecursiveEmbedding
 import Proof.CoreSoundness.StructureModel
 
 set_option autoImplicit false
@@ -37,5 +38,31 @@ theorem compareArguments {a b t : Expr} (k : Nat) (conv : Provable s ds (.defeq 
     .shape_other _ _ [x] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) trivial
   exact baseStep (.defeq_app _ _ _ _ true true (fun ne => (ne rfl).elim) (fun _ => conv)
     (shape a) (shape b) ⟨by simp [Expr.lbr,cl.1],by simp [Expr.lbr,cl.2],.inr rfl⟩)
+
+theorem structureStep {a b : Expr} {i : Bool} (h : StructureEquality s ds a b i) :
+    Provable s ds (.defeq a b i) := by
+  let bs : ∀ {f}, BaseRow s binderConditions (Provable s ds) f → Provable s ds f := @baseStep s ds
+  have cmp {x y : Expr} {j : Bool} := @embedDefEq s (Provable s ds) @bs x y j
+  have fs {k : Nat} {t : Expr} {exact : Bool} {fields : List Expr}
+      (h : StructureRows.EtaFields (DefEq s) k t exact fields) :
+      StructureRows.EtaFields (Core.Recursive.DefEq (Provable s ds)) k t exact fields := by
+    induction h with
+    | eta_fields_nil => exact .eta_fields_nil
+    | eta_fields_snoc p v _ same field prev => exact .eta_fields_snoc p v prev same (fun ne => cmp (field ne))
+  have refl {j : Bool} (xs : List Expr) : ParameterPairs (fun x y => Provable s ds (.defeq x y j)) xs xs := by
+    induction xs with
+    | nil => exact .nil
+    | cons x xs ih => exact .cons (fun h => (h rfl).elim) ih
+  apply derive
+  apply Row.structureEq
+  cases h with
+  | defeq_struct ta tb fam c k us ps fields strict _ hd ctor ia ib ty fe na nb step sp ar out =>
+    exact .defeq_struct a b ta tb fam c k us ps fields strict i hd ctor
+      (embedInfer @bs ia) (embedInfer @bs ib) (fun ne => cmp (ty ne)) (fs fe) (embedNormal @bs na)
+      (embedNormal @bs nb) (step.imp_right (embedRed @bs)) us ps sp ar (.inl rfl) (refl ps) out
+  | defeq_unit ty fam ot c k q us ps strict _ lh rh ar sp ord ia step ind cd ib types na nb typed out =>
+    exact .defeq_unit a b ty fam ot c k q us ps strict i lh rh ar sp ord (embedInfer @bs ia)
+      (step.imp_right (embedRed @bs)) ind cd (embedInfer @bs ib) (fun ne => cmp (types ne))
+      (embedNormal @bs na) (embedNormal @bs nb) (fun a b => embedCheck @bs (typed a b)) out
 
 end VLean.CoreSoundness.Recursive
