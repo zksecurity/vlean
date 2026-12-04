@@ -147,6 +147,9 @@ impl Row<'_> {
     fn get(&self, key: &str) -> u64 {
         self.0.iter().find(|f| f.0 == key).unwrap().1
     }
+    fn slot(&self, key: &str) -> N {
+        self.get(key) as N
+    }
     fn expr(&self, key: &str) -> E {
         self.get(key) as E
     }
@@ -402,7 +405,7 @@ impl Recording {
         let (head, _) = self.record_spine(tc, family)?;
         let (c, vs) = levels(tc, head)?;
         require(
-            c == w.expr("c") && vs.len() == info(tc, c)?.lparams.len(),
+            c == w.slot("c") && vs.len() == info(tc, c)?.lparams.len(),
             "structure family or arity",
         )?;
         let (_, us) = levels(tc, w.expr("head"))?;
@@ -419,7 +422,7 @@ impl Recording {
         )
     }
     fn projection_reduction(&self, tc: &TypeChecker<'_>, w: &Row<'_>, s: &mut Sample) -> R<()> {
-        let family = info(tc, w.expr("c"))?;
+        let family = info(tc, w.slot("c"))?;
         let (_, us) = levels(tc, w.expr("head"))?;
         self.constant_fact_rank(&family)?;
         let ConstKind::Induct {
@@ -436,7 +439,7 @@ impl Recording {
         s.stage = "constructor metadata";
         require(
             num_params as u64 == w.get("np")
-                && ctors.as_slice() == [w.expr("k")]
+                && ctors.as_slice() == [w.slot("k")]
                 && w.get("j") == 0,
             "projection constructor ordinal or parameter arity",
         )?;
@@ -483,8 +486,8 @@ impl Recording {
         w: &Row<'_>,
         s: &mut Sample,
     ) -> R<()> {
-        let c = info(tc, w.expr("c"))?;
-        let k = info(tc, w.expr("k"))?;
+        let c = info(tc, w.slot("c"))?;
+        let k = info(tc, w.slot("k"))?;
         let (_, us) = levels(tc, w.expr("head"))?;
         s.stage = "zero indices";
         require(w.get("indices") == 0, "indexed projection family")?;
@@ -521,8 +524,8 @@ impl Recording {
         eager: bool,
         s: &mut Sample,
     ) -> R<()> {
-        let r = info(tc, w.expr("r"))?;
-        let k = info(tc, w.expr("k"))?;
+        let r = info(tc, w.slot("r"))?;
+        let k = info(tc, w.slot("k"))?;
         let before = self.array_items(w.get("before_major"));
         let prefix = self.array_items(w.get("ctor_prefix"));
         let fields = self.array_items(w.get("fields"));
@@ -614,8 +617,25 @@ impl Recording {
     }
 }
 fn head_text(tc: &TypeChecker<'_>, e: E) -> String {
-    match tc.env.store.node(tc.env.store.app_fn(e)) {
+    let store = &tc.env.store;
+    let label = |expr| match store.node(store.app_fn(expr)) {
         ExprNode::Const(c, _) => tc.env.name_string(c),
-        h => format!("{h:?}"),
+        ExprNode::Proj(c, j, _) => format!("{}.proj[{j}]", tc.env.name_string(c)),
+        ExprNode::Lam(..) => "fun".into(),
+        ExprNode::Pi(..) => "Pi".into(),
+        ExprNode::Let(..) => "let".into(),
+        ExprNode::NatLit(..) => "numeral".into(),
+        ExprNode::StrLit(..) => "string".into(),
+        node => format!("{node:?}"),
+    };
+    let mut text = label(e);
+    let args = store.app_args(e);
+    for arg in args.iter().take(3) {
+        text.push(' ');
+        text.push_str(&label(*arg));
     }
+    if args.len() > 3 {
+        text.push_str(" …");
+    }
+    text
 }
