@@ -34,9 +34,10 @@ structure MemberPublication.Checks (m : MemberPublication) (s : Store) (j : Inpu
   rank : (s.slot m.slot).rank = m.rank
   noValue : (s.slot m.slot).hasValue = 0
   slotAxioms : s.stored .axiomSet (s.slot m.slot).axioms
+  expectedAxioms : s.stored .axiomSet m.axioms
   sameAxioms : (s.axiomSet (s.slot m.slot).axioms).digest = (s.axiomSet m.axioms).digest
   privacy : j.read (.slotPrivate m.slot m.isPrivate)
-  interfaceRoot : (1 - m.isPrivate) = 1 → j.read (.interfaceRoot m.rank m.interfaces)
+  interfaceRoot : m.isPrivate = 0 → j.read (.interfaceRoot m.rank m.interfaces)
   bound : m.bound = s.tagged .blockInterface [] [m.block, m.interfaces]
   address : m.address = s.tagged .addrMember [m.role, m.memberIndex, m.ctorIndex]
     [if m.isPrivate = 1 then m.block else m.bound]

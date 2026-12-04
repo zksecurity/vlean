@@ -224,11 +224,11 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (nextBlockSpec : Digest)
       (infoRecHash : Digest)
       (nameStrHash : Digest)
-      (recursorInterfaceRoot : Digest)
+      (recursorBound : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
       (infoIndHash : Digest)
-      (inductiveInterfaceRoot : Digest)
+      (inductiveBound : Digest)
       (inductiveAddress : Digest)
       (inductiveCore : Digest)
       (blockContext : NestedBlockContext)
@@ -306,7 +306,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       recursorMember = {
         slot := r, rank := rank, role := 2, memberIndex := i, ctorIndex := 0, axioms := ax,
         isPrivate := recursorPrivate, block := root, interfaces := interfaces,
-        bound := recursorInterfaceRoot, info := rules, address := recursorAddress, core := recursorCore
+        bound := recursorBound, info := rules, address := recursorAddress, core := recursorCore
       } →
       recursorMember.Checks s j →
       j.read (.slotPrivate c 0) →
@@ -324,7 +324,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       inductiveMember = {
         slot := c, rank := rank, role := 0, memberIndex := i, ctorIndex := 0, axioms := ax,
         isPrivate := inductivePrivate, block := root, interfaces := interfaces,
-        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+        bound := inductiveBound, info := infoIndHash, address := inductiveAddress, core := inductiveCore
       } →
       inductiveMember.Checks s j →
       NestedPublish s j (
@@ -353,7 +353,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (root spec recursorTypeDigest rules interfaces : Digest)
       (infoRecHash : Digest)
       (nameStrHash : Digest)
-      (recursorInterfaceRoot : Digest)
+      (recursorBound : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
       (blockContext : NestedBlockContext)
@@ -435,7 +435,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       recursorMember = {
         slot := r, rank := rank, role := 2, memberIndex := i, ctorIndex := 0, axioms := ax,
         isPrivate := recursorPrivate, block := root, interfaces := interfaces,
-        bound := recursorInterfaceRoot, info := rules, address := recursorAddress, core := recursorCore
+        bound := recursorBound, info := rules, address := recursorAddress, core := recursorCore
       } →
       recursorMember.Checks s j →
       NestedPublish s j (
@@ -459,7 +459,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (recRuleHash : Digest)
       (nextRules : Digest)
       (infoCtorHash : Digest)
-      (constructorInterfaceRoot : Digest)
+      (constructorBound : Digest)
       (constructorAddress : Digest)
       (constructorCore : Digest)
       (blockContext : NestedBlockContext)
@@ -538,7 +538,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       constructorMember = {
         slot := k, rank := rank, role := 1, memberIndex := i, ctorIndex := ctorIndex, axioms := ax,
         isPrivate := constructorPrivate, block := root, interfaces := interfaces,
-        bound := constructorInterfaceRoot, info := infoCtorHash, address := constructorAddress, core := constructorCore
+        bound := constructorBound, info := infoCtorHash, address := constructorAddress, core := constructorCore
       } →
       constructorMember.Checks s j →
       NestedPublish s j (

@@ -179,7 +179,6 @@ inductive DirectAdmission (s : Store) (j : Inputs s) (inputs : DirectInputs) : L
       infoCtorHash = s.tagged .infoCtor [(s.slot ctor).u, 0, 0] [(s.slot ctor).name, ctorTypeDigest] →
       j.read (.slotPrivate ctor 0) →
       -- publish_inductive_member
-      s.stored .axiomSet 0 →
       member = {
         slot := ctor, rank := rank, role := 1, memberIndex := 0, ctorIndex := ctorIndex, axioms := 0,
         isPrivate := ctorPrivate, block := block, interfaces := interfaces, bound := blockInterfaceHash,
@@ -327,7 +326,6 @@ inductive DirectAdmission (s : Store) (j : Inputs s) (inputs : DirectInputs) : L
       infoCtorHash = s.tagged .infoCtor [(s.slot ctor).u, 0, 1] [(s.slot ctor).name, ctorTypeDigest] →
       j.read (.slotPrivate ctor 0) →
       -- publish_inductive_member
-      s.stored .axiomSet 0 →
       member = {
         slot := ctor, rank := rank, role := 1, memberIndex := 0, ctorIndex := ctorIndex, axioms := 0,
         isPrivate := ctorPrivate, block := block, interfaces := interfaces, bound := blockInterfaceHash,
@@ -461,7 +459,6 @@ inductive DirectAdmission (s : Store) (j : Inputs s) (inputs : DirectInputs) : L
       infoCtorHash = s.tagged .infoCtor [(s.slot ctor).u, 0, 1] [(s.slot ctor).name, ctorTypeDigest] →
       j.read (.slotPrivate ctor 0) →
       -- publish_inductive_member
-      s.stored .axiomSet 0 →
       member = {
         slot := ctor, rank := rank, role := 1, memberIndex := 0, ctorIndex := ctorIndex, axioms := 0,
         isPrivate := ctorPrivate, block := block, interfaces := interfaces, bound := blockInterfaceHash,

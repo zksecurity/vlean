@@ -310,7 +310,7 @@ structure FamilyContext where
   axioms : Cell
   ready : Cell
   rank : Cell
-  indices : Cell
+  indexCount : Cell
   root : Digest
 
 structure FamilyGroupContext where

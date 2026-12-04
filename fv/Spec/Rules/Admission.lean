@@ -233,10 +233,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (infoRecHash : Digest)
       (addrBlockHash : Digest)
       (infoIndHash : Digest)
-      (inductiveInterfaceRoot : Digest)
+      (inductiveBound : Digest)
       (inductiveAddress : Digest)
       (inductiveCore : Digest)
-      (recursorInterfaceRoot : Digest)
+      (recursorBound : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
       (motive result major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell)
@@ -278,6 +278,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.level motiveLevel).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
+      -- check_recursor_type
       (s.expr recS).kind = 2 →
       Lt28 premise0Rank rank →
       j.read (.check (s.slot r).ty recS premise0Rank) →
@@ -285,6 +286,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.stored .expr result →
       (s.expr result).kind = 6 →
       (s.expr result).x = major →
+      -- recursor_result and motive_application
       app = (s.expr result).y →
       s.stored .expr app →
       (s.expr app).kind = 4 →
@@ -302,20 +304,18 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       infoRecHash = s.tagged .infoRec [(s.slot r).u, 0, 0, 1, 0, 0, 0] [(s.slot r).name, recursorTypeDigest] →
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [indSpecHash] →
       infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, 0, 0] [(s.slot c).name, inductiveTypeDigest] →
-      s.stored .axiomSet 0 →
       -- publish_inductive_member
       inductiveMember = {
         slot := c, rank := rank, role := 0, memberIndex := 0, ctorIndex := 0, axioms := 0,
         isPrivate := inductivePrivate, block := addrBlockHash, interfaces := interfaces,
-        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+        bound := inductiveBound, info := infoIndHash, address := inductiveAddress, core := inductiveCore
       } →
       inductiveMember.Checks s j →
-      s.stored .axiomSet 0 →
       -- publish_inductive_member
       recursorMember = {
         slot := r, rank := rank, role := 2, memberIndex := 0, ctorIndex := 0, axioms := 0,
         isPrivate := recursorPrivate, block := addrBlockHash, interfaces := interfaces,
-        bound := recursorInterfaceRoot, info := infoRecHash, address := recursorAddress, core := recursorCore
+        bound := recursorBound, info := infoRecHash, address := recursorAddress, core := recursorCore
       } →
       recursorMember.Checks s j →
       Admission s j (
@@ -343,10 +343,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (nameStrHash : Digest)
       (addrBlockHash : Digest)
       (infoIndHash : Digest)
-      (inductiveInterfaceRoot : Digest)
+      (inductiveBound : Digest)
       (inductiveAddress : Digest)
       (inductiveCore : Digest)
-      (recursorInterfaceRoot : Digest)
+      (recursorBound : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
       (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell)
@@ -392,6 +392,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.level motiveLevel).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
+      -- check_recursor_type
       (s.expr recS).kind = 2 →
       Lt28 premise0Rank rank →
       j.read (.check (s.slot r).ty recS premise0Rank) →
@@ -408,6 +409,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.stored .expr result →
       (s.expr result).kind = 6 →
       (s.expr result).x = major →
+      -- recursor_result and motive_application
       app = (s.expr result).y →
       s.stored .expr app →
       (s.expr app).kind = 4 →
@@ -426,20 +428,18 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
       infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name,
           inductiveTypeDigest] →
-      s.stored .axiomSet 0 →
       -- publish_inductive_member
       inductiveMember = {
         slot := c, rank := rank, role := 0, memberIndex := 0, ctorIndex := 0, axioms := 0,
         isPrivate := inductivePrivate, block := addrBlockHash, interfaces := interfaces,
-        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+        bound := inductiveBound, info := infoIndHash, address := inductiveAddress, core := inductiveCore
       } →
       inductiveMember.Checks s j →
-      s.stored .axiomSet 0 →
       -- publish_inductive_member
       recursorMember = {
         slot := r, rank := rank, role := 2, memberIndex := 0, ctorIndex := 0, axioms := 0,
         isPrivate := recursorPrivate, block := addrBlockHash, interfaces := interfaces,
-        bound := recursorInterfaceRoot, info := ruleChain, address := recursorAddress, core := recursorCore
+        bound := recursorBound, info := ruleChain, address := recursorAddress, core := recursorCore
       } →
       recursorMember.Checks s j →
       Admission s j (
@@ -470,10 +470,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (nameStrHash : Digest)
       (addrBlockHash : Digest)
       (infoIndHash : Digest)
-      (inductiveInterfaceRoot : Digest)
+      (inductiveBound : Digest)
       (inductiveAddress : Digest)
       (inductiveCore : Digest)
-      (recursorInterfaceRoot : Digest)
+      (recursorBound : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
       (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell)
@@ -519,6 +519,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.level motiveLevel).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
+      -- check_recursor_type
       (s.expr recS).kind = 2 →
       Lt28 premise0Rank rank →
       j.read (.check (s.slot r).ty recS premise0Rank) →
@@ -535,6 +536,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.stored .expr result →
       (s.expr result).kind = 6 →
       (s.expr result).x = major →
+      -- recursor_result and motive_application
       app = (s.expr result).y →
       s.stored .expr app →
       (s.expr app).kind = 4 →
@@ -553,20 +555,18 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
       infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name,
           inductiveTypeDigest] →
-      s.stored .axiomSet 0 →
       -- publish_inductive_member
       inductiveMember = {
         slot := c, rank := rank, role := 0, memberIndex := 0, ctorIndex := 0, axioms := 0,
         isPrivate := inductivePrivate, block := addrBlockHash, interfaces := interfaces,
-        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+        bound := inductiveBound, info := infoIndHash, address := inductiveAddress, core := inductiveCore
       } →
       inductiveMember.Checks s j →
-      s.stored .axiomSet 0 →
       -- publish_inductive_member
       recursorMember = {
         slot := r, rank := rank, role := 2, memberIndex := 0, ctorIndex := 0, axioms := 0,
         isPrivate := recursorPrivate, block := addrBlockHash, interfaces := interfaces,
-        bound := recursorInterfaceRoot, info := ruleChain, address := recursorAddress, core := recursorCore
+        bound := recursorBound, info := ruleChain, address := recursorAddress, core := recursorCore
       } →
       recursorMember.Checks s j →
       Admission s j (
@@ -655,7 +655,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .fixed, .nestedOuter sealContext 0 0 0 addrBlockHash⟩,
         ⟨1, .free, .blockDone block first rank 1⟩]
 
-  -- rule.rs admission_spans ("span")
+  -- rule.rs admission_spans ("admission-span")
   | admission_span
       (staged first last owner hasNext nextFirst : Cell) :
       IsBit staged →
@@ -717,10 +717,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (indSpecHash : Digest)
       (infoRecHash : Digest)
       (infoIndHash : Digest)
-      (inductiveInterfaceRoot : Digest)
+      (inductiveBound : Digest)
       (inductiveAddress : Digest)
       (inductiveCore : Digest)
-      (recursorInterfaceRoot : Digest)
+      (recursorBound : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
       (family : FamilyContext)
@@ -732,7 +732,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         motives := motives, ind := c, recursor := r, i := i, offset := offset, ctors := ctors,
         minors := minors, rhses := rhses, indConst := indConst, motive := motive,
         recApplied := recApplied, recConst := recConst, level := l, large := large, axioms := ax,
-        ready := ready, rank := rank, indices := (s.exprArray indices).len, root := root
+        ready := ready, rank := rank, indexCount := (s.exprArray indices).len, root := root
       } →
       group = {
         block := block, recEntries := recEntries, params := params, shifted := shifted, pre := pre,
@@ -841,6 +841,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.closePi conclusion majorArgs recBody) →
       j.read (.closePi recBody pre (s.slot r).ty) →
       j.read (.apps recConst pre recApplied) →
+      -- check_recursor_type
       (s.expr recS).kind = 2 →
       Lt28 premise2Rank rank →
       j.read (.check (s.slot r).ty recS premise2Rank) →
@@ -864,7 +865,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       inductiveMember = {
         slot := c, rank := rank, role := 0, memberIndex := i, ctorIndex := 0, axioms := ax,
         isPrivate := inductivePrivate, block := root, interfaces := interfaces,
-        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+        bound := inductiveBound, info := infoIndHash, address := inductiveAddress, core := inductiveCore
       } →
       inductiveMember.Checks s j →
       -- publish_family_member and family_expression_axioms
@@ -875,7 +876,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       recursorMember = {
         slot := r, rank := rank, role := 2, memberIndex := i, ctorIndex := 0, axioms := ax,
         isPrivate := recursorPrivate, block := root, interfaces := interfaces,
-        bound := recursorInterfaceRoot, info := ruleChain, address := recursorAddress, core := recursorCore
+        bound := recursorBound, info := ruleChain, address := recursorAddress, core := recursorCore
       } →
       recursorMember.Checks s j →
       Admission s j (
