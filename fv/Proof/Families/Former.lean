@@ -14,7 +14,7 @@ private theorem levelsDefined (names : Names) (ps : List ConLeche.Name) (u : Lev
     have hi : i < ps.length := by omega
     simp [declarationNames, List.getElem?_eq_getElem hi]
 
-private theorem templateLevels (names : Names) (ps : List ConLeche.Name) (e : Expr) (h : exprLpb e ≤ ps.length) :
+theorem templateLevels (names : Names) (ps : List ConLeche.Name) (e : Expr) (h : exprLpb e ≤ ps.length) :
     (term (declarationNames names ps) id e).allLevelParamsDefined ps = true := by
   induction e <;> simp_all [term, exprLpb, ConLeche.Expr.allLevelParamsDefined, Nat.max_le, levelsDefined]
   case const c us =>

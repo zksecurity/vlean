@@ -1,5 +1,6 @@
 import Proof.Families.TelescopeModel
 import Proof.Families.VisibleFormer
+import Proof.Families.FormalLevels
 import ConLeche.Semantics.EvalGen
 
 set_option autoImplicit false
@@ -73,11 +74,24 @@ theorem agreementsAtFormals {Γ : Context} {n : Names} {E : ConLeche.Env}
     ⟨ag.recursorDomain.domain⟩,ag.recursorK,⟨ag.quotientLift.liftLookup,ag.quotientLift.mkLookup⟩,
     ⟨ag.quotientInd.indLookup⟩⟩
 
+def preparedFormer (b : Block) (n : Names) (t : Expr) (xs : List Expr) (w : Level) : ConLeche.Expr :=
+  let ps := familyFormals b.numUniverses
+  let ns := declarationNames n b.recFormals
+  let original := term (declarationNames n ps) id t
+  formalTerm ps (if (ConLeche.formerResSort original).isSome then original else
+    ConLeche.closeTelescope (binderDomains ns emptyWorld xs) 0 (.sort (level ns w)))
+
+def preparedLevel (b : Block) (n : Names) (w : Level) : ConLeche.Level :=
+  formalLevel (familyFormals b.numUniverses) (level (declarationNames n b.recFormals) w)
+
 -- The two premises formerly supplied by the block reader (exposed Pi
 -- telescope and semantic equality to the declared former) follow from
 -- the staged term rule, including when a cursor reduces before opening.
 theorem PlainMember.installFormer {roles annotations Γ b member}
     (family : PlainMember roles annotations Γ b member) (closed : Closed b.numUniverses member.former.type)
+    {shifted terminal : Expr} {params pd : List Expr} {w : Level}
+    (np : params.length = b.numParams) (subst : LInst member.former.type (universes b.numUniverses b.large.toNat) shifted)
+    (opening : Opens annotations Γ false 0 shifted params pd terminal) (endSort : Reduces Γ terminal (.sort w))
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env)
     (fresh : env.find? (n.constant member.former.index) = none)
@@ -87,8 +101,9 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
     (divmod : n.constant member.former.index ∉ ConLeche.natDivModNames)
     (off : OffBase env m.M) (cover : LfpCover m []) :
     let cv := member.former.translate n (familyFormals b.numUniverses)
-    ∃ (normalized : ConLeche.Expr) (result : ConLeche.Level) (domains : List ConLeche.Expr),
-      normalized.stripPis b.numParams = some (domains,.sort result) ∧
+    let normalized := preparedFormer b n member.former.type params w
+    let result := preparedLevel b n w
+    ∃ domains, normalized.stripPis b.numParams = some (domains,.sort result) ∧
       (∀ φ, evalS m.M φ cv.type = evalS m.M φ normalized) ∧
       (ConLeche.formerDefHeaded cv = false → cv.type = normalized) ∧
       let p := singleBlock b member n normalized result
@@ -97,8 +112,8 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
       ∃ m' : EnvModel V E, AgreeOn env m.M m'.M ∧ OffBase E m'.M ∧
         LfpCover m' [cv.name] ∧ m'.M cv.name = (BlockData.ofRun m.M p [[]]).formerLeaf 0 ∧
         E.find? cv.name = some (.indInfo cv caps) ∧ m'.lfpBlocks = m.lfpBlocks := by
-  intro cv
-  obtain ⟨w,params,pd,minors,md,k,shifted,endTy,erase,np,_,subst,opening,endSort,_⟩ := family.shape
+  intro cv normalized result
+  let ps := familyFormals b.numUniverses
   let ns := declarationNames n b.recFormals
   let norm := ConLeche.closeTelescope (binderDomains ns emptyWorld params) 0 (.sort (level ns w))
   have instEq : term ns id shifted = cv.type := translatedShift b n id subst
@@ -129,11 +144,23 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
     · rfl
     · exact ev φ
   obtain ⟨doms,hdoms⟩ := selectedSpine
-  refine ⟨selected,level ns w,doms,hdoms,selectedEval,declared,?_⟩
-  apply VLean.Core.Families.installFormer family closed (singleBlock b member n selected (level ns w)) [[]]
+  have bounded : cv.type.allLevelParamsDefined ps = true :=
+    templateLevels n ps _ (by simpa [ps,familyFormals] using closed.2.2)
+  have read (φ) : evalS m.M φ cv.type = evalS m.M φ normalized := by
+    change _ = evalS _ _ (formalTerm ps selected)
+    rw [show evalS m.M φ (formalTerm ps selected) = evalS m.M (restrictLv ps φ) selected from formalTerm_eval ..,
+      ← selectedEval]
+    exact eval_congr_φ (fun p hp => by simp [restrictLv,hp]) _ bounded
+  have raw (h : ConLeche.formerDefHeaded cv = false) : cv.type = normalized := by
+    change cv.type = formalTerm ps selected
+    rw [← declared h,formalTerm_id ps cv.type bounded]
+  have spine := formalTerm_spine hdoms ps
+  refine ⟨_,spine,read,raw,?_⟩
+  apply VLean.Core.Families.installFormer family closed (singleBlock b member n normalized result) [[]]
     (Nat.zero_lt_succ 0) n cv rfl (by change (familyFormals _).length = _; simp [familyFormals])
-    rfl doms (level ns w) _ (fun _ => rfl) m selectedEval (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
-  change selected.stripPis (b.numParams + member.numIndices) = _
-  simpa only [family.indexFree,Nat.add_zero] using hdoms
+    rfl (doms.map (formalTerm ps)) result _ (fun _ => rfl) m read (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
+  change normalized.stripPis (b.numParams + member.numIndices) = _
+  rw [family.indexFree,Nat.add_zero]
+  exact spine
 
 end VLean.Core.Families
