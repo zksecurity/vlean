@@ -24,7 +24,7 @@ theorem closePiEq {abs} {e out : Expr} {xs : List Expr}
 
 -- Abs's hit uses the entire annotated variable. Reopening its result
 -- therefore recovers even the annotations needed to apply core soundness.
-private theorem reopenAbs (n : Names) (index : Nat → Nat) {e b : Expr} {xs : List Expr} {d k : Nat}
+theorem reopenAbs (n : Names) (index : Nat → Nat) {e b : Expr} {xs : List Expr} {d k : Nat}
     (row : Abs e xs d k b) (x : Expr) (one : xs = [x]) (bound : e.lbr ≤ k) :
     (term n index b).instantiate1 (term n index x) k = term n index e := by
   induction row with

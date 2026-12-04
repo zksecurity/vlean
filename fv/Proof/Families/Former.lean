@@ -14,7 +14,7 @@ private theorem levelsDefined (names : Names) (ps : List ConLeche.Name) (u : Lev
     have hi : i < ps.length := by omega
     simp [declarationNames, List.getElem?_eq_getElem hi]
 
-private theorem templateLevels (names : Names) (ps : List ConLeche.Name) (e : Expr) (h : exprLpb e ≤ ps.length) :
+theorem templateLevels (names : Names) (ps : List ConLeche.Name) (e : Expr) (h : exprLpb e ≤ ps.length) :
     (term (declarationNames names ps) id e).allLevelParamsDefined ps = true := by
   induction e <;> simp_all [term, exprLpb, ConLeche.Expr.allLevelParamsDefined, Nat.max_le, levelsDefined]
   case const c us =>
@@ -52,7 +52,7 @@ theorem installFormer {b : Block} {member : Member} {roles : Roles} {Γ : Contex
     let E := env.consC (.indInfo cv caps)
     ∃ m' : EnvModel V E, AgreeOn env m.M m'.M ∧ OffBase E m'.M ∧
       LfpCover m' [cv.name] ∧ m'.M cv.name = (BlockData.ofRun m.M p indexSorts).formerLeaf 0 ∧
-      E.find? cv.name = some (.indInfo cv caps) := by
+      E.find? cv.name = some (.indInfo cv caps) ∧ m'.lfpBlocks = m.lfpBlocks := by
   let caps := ConLeche.blockCapsAt p 0 b.recursive
   let c := ConLeche.ConstantInfo.indInfo cv caps
   change env.find? c.name = none at fresh
@@ -110,7 +110,7 @@ theorem installFormer {b : Block} {member : Member} {roles : Roles} {Γ : Contex
     (reduceOpsS_cons_fresh m.laws.reduce_ops fresh agree (Or.inl (fun _ h => nomatch h)))
     (ownedLawsS_fresh m fresh wf op divmod nr) (consTransport.lfp m fresh wf agree)
   have head : m'.M cv.name = L := by rw [hM]; apply MWith_self
-  refine ⟨m',by rw [hM]; exact agree,by rw [hM]; exact offBase_MWith off L,?_,head,ConLeche.Env.find?_cons_self _ _⟩
+  refine ⟨m',by rw [hM]; exact agree,by rw [hM]; exact offBase_MWith off L,?_,head,ConLeche.Env.find?_cons_self _ _,hB⟩
   apply cover.cons fresh hB (fun _ hn => nomatch hn) (fun _ _ _ => Or.inr List.mem_cons_self)
     (fun n hn => Or.inr (List.mem_singleton.mp hn))
   intro _ _ _ _ h
