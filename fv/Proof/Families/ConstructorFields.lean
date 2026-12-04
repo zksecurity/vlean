@@ -8,7 +8,7 @@ namespace VLean.Core.Families
 open CoreSoundness ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 open ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-private theorem formedShift {Γ : Context} {b : Block} {t s : Expr}
+theorem formedShift {Γ : Context} {b : Block} {t s : Expr}
     (closed : Closed b.numUniverses t) (h : ∃ u, HasSort Γ t u)
     (shift : LInst t (universes b.numUniverses b.large.toNat) s)
     (n : Names) {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)

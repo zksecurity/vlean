@@ -33,7 +33,7 @@ private theorem openedSort {Γ : Context} {ann : Nat → Option Nat} {raw : Bool
       obtain ⟨count,levelEq⟩ := ih (piTailSubst next inst) endSort
       exact ⟨congrArg Nat.succ count,levelEq⟩
 
-private theorem visibleSpine (n : Names) (t : Expr)
+theorem visibleSpine (n : Names) (t : Expr)
     (visible : (ConLeche.formerResSort (term n id t)).isSome) : FormerSpine t := by
   induction t with
   | sort l => exact ⟨0,l,.pi_tail_nil _⟩
