@@ -8,3 +8,8 @@ globs = ["Spec.+"]
 [[lean_lib]]
 name = "Proof"
 globs = ["Proof.+"]
+
+[[require]]
+name = "con-leche"
+git = "https://github.com/leanprover/con-leche"
+rev = "f619b39396be03e2a51ee96aa9ff20f9df6f3b78"
