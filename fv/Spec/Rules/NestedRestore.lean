@@ -22,7 +22,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionRules
 
 inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop where
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-plain")
+  -- rule/nested/restore.rs Rule::nested_restore("plain")
   | nested_restore_plain
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (rank : Cell)
@@ -45,7 +45,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-alias")
+  -- rule/nested/restore.rs Rule::nested_restore("alias")
   | nested_restore_alias
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (i src to old new rank : Cell)
@@ -77,7 +77,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-type")
+  -- rule/nested/restore.rs Rule::nested_restore("type")
   | nested_restore_type
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (i head entry recipe instantiated tail app aux all leading rest reversed rank : Cell)
@@ -113,7 +113,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-ctor")
+  -- rule/nested/restore.rs Rule::nested_restore("ctor")
   | nested_restore_ctor
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (i head entry recipe instantiated tail app aux all leading rest external source container : Cell)
@@ -159,7 +159,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-app")
+  -- rule/nested/restore.rs Rule::nested_restore("app")
   | nested_restore_app
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (x xNew y yNew head headSlot all rank premise0Rank premise1Rank : Cell)
@@ -195,7 +195,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-lam")
+  -- rule/nested/restore.rs Rule::nested_restore("lam")
   | nested_restore_lam
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (x xNew y yNew rank premise0Rank premise1Rank : Cell)
@@ -226,7 +226,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-pi")
+  -- rule/nested/restore.rs Rule::nested_restore("pi")
   | nested_restore_pi
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (x xNew y yNew rank premise0Rank premise1Rank : Cell)
@@ -257,7 +257,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-let")
+  -- rule/nested/restore.rs Rule::nested_restore("let")
   | nested_restore_let
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (x xNew y yNew z zNew rank premise0Rank premise1Rank premise2Rank : Cell)
@@ -293,7 +293,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-proj")
+  -- rule/nested/restore.rs Rule::nested_restore("proj")
   | nested_restore_proj
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (x xNew owner i rank premise0Rank : Cell)
@@ -325,7 +325,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestore restore params
             e out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-rec")
+  -- rule/nested/restore.rs Rule::nested_restore("rec")
   | nested_restore_rec
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (body restored np rank premise0Rank : Cell)
@@ -352,7 +352,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestored restore np e
             out rank⟩]
 
-  -- rule/nested/restore.rs Rule::nested_restore ("restore-rule")
+  -- rule/nested/restore.rs Rule::nested_restore("rule")
   | nested_restore_rule
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (body restored np rank premise0Rank : Cell)
@@ -379,7 +379,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRestored restore np e
             out rank⟩]
 
-  -- rule/nested/map.rs Rule::nested_map ("map-seal")
+  -- rule/nested/map.rs Rule::nested_map() for "nested-map-seal"
   | nested_map_seal
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases targets : Cell)
       (auxTypes auxCtors ctorSources shadowRecs publicRecs originalTypes originalCtors : Cell)
@@ -440,7 +440,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedRestore s j [
         ⟨1, .free, .nestedMaps maps rank⟩]
 
-  -- rule/nested/map.rs Rule::nested_check_templates ("template-nil")
+  -- rule/nested/map.rs Rule::nested_check_templates(false) for "nested-template-nil"
   | nested_template_nil
       (templates hidden rank : Cell) :
       s.allStored .exprArray [templates, hidden] →
@@ -450,7 +450,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedRestore s j [
         ⟨1, .free, .nestedTemplatesChecked templates hidden rank⟩]
 
-  -- rule/nested/map.rs Rule::nested_check_templates ("template-snoc")
+  -- rule/nested/map.rs Rule::nested_check_templates(true) for "nested-template-snoc"
   | nested_template_snoc
       (templates pre recipe ty hidden rank premise0Rank premise1Rank : Cell) :
       s.allStored .exprArray [templates, pre, hidden] →
@@ -469,7 +469,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedRestore s j [
         ⟨1, .free, .nestedTemplatesChecked templates hidden rank⟩]
 
-  -- rule/nested/recursor.rs Rule::nested_recursor ("recursor-type")
+  -- rule/nested/recursor.rs Rule::nested_recursor(false) for "nested-recursor-type"
   | nested_recursor_type
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases targets : Cell)
       (auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u count : Cell)
@@ -540,7 +540,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedRestore s j [
         ⟨1, .free, .nestedRecType maps i r ni nctors rank⟩]
 
-  -- rule/nested/recursor.rs Rule::nested_recursor ("recursor-rule")
+  -- rule/nested/recursor.rs Rule::nested_recursor(true) for "nested-recursor-rule"
   | nested_recursor_rule
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases targets : Cell)
       (auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u count : Cell)

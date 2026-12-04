@@ -29,7 +29,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionRules
 
 inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop where
-  -- interface.rs fold (root, "inductive-interfaces")
+  -- interface.rs fold(true) for "inductive-interfaces"
   | inductive_interfaces
       (total admission hasNext nextAdmission role i ctorIndex : Cell)
       (interfaces : Digest)
@@ -46,7 +46,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
         ⟨1, .fixed, .interfaceFold admission total 0 0 0 0 memberInterfacesHash⟩,
         ⟨1, .free, .interfaceRoot admission interfaces⟩]
 
-  -- rule/inductive.rs Rule::recursor_check ("rule")
+  -- rule/inductive.rs Rule::recursor_check(false) for "recursor-rule"
   | recursor_rule
       (recConst recApplied major atIndices lhs rhs rhsShifted rhsTail reduct expected actual pre : Cell)
       (indices binders reversed rank premise0Rank premise1Rank premise2Rank : Cell) :
@@ -73,7 +73,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .recursorRuleCheck recConst pre indices major binders rhs rank⟩]
 
-  -- rule/inductive.rs Rule::recursor_check ("direct-rule")
+  -- rule/inductive.rs Rule::recursor_check(true) for "recursor-direct-rule"
   | recursor_direct_rule
       (recConst entry rhs rhsOpen major pre fields binders indices count nfields rank : Cell) :
       s.allStored .expr [recConst, entry, rhs, rhsOpen, major] →
@@ -93,7 +93,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .directRuleCheck recConst entry rhs count nfields rank⟩]
 
-  -- rule.rs Rule::ctor_parent ("parent")
+  -- rule.rs Rule::ctor_parent() for "ctor-parent"
   | ctor_parent
       (c k i ctorIndex inductivePrivate : Cell)
       (root : Digest)
@@ -113,7 +113,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .ctorOf k c ctorIndex⟩]
 
-  -- rule/nested.rs Rule::block_type ("type")
+  -- rule/nested.rs Rule::block_type() for "block-type"
   | block_type
       (c u params count i : Cell)
       (root interfaces : Digest)
@@ -134,7 +134,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .blockType root u params count i c⟩]
 
-  -- rule/nested/group.rs Rule::template_absent ("absent-nil")
+  -- rule/nested/group.rs Rule::template_absent(false) for "template-absent-nil"
   | template_absent_nil
       (templates nparams : Cell)
       (D : Digest) :
@@ -143,7 +143,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .templateAbsent templates nparams 0 D⟩]
 
-  -- rule/nested/group.rs Rule::template_absent ("absent-step")
+  -- rule/nested/group.rs Rule::template_absent(true) for "template-absent-step"
   | template_absent_step
       (templates nparams i entry tail : Cell)
       (D entryDigest : Digest) :
@@ -159,7 +159,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .templateAbsent templates nparams (i + 1) D⟩]
 
-  -- rule/inductive.rs Rule::ctor_field ("field")
+  -- rule/inductive.rs Rule::ctor_field() for "ctor-field"
   | ctor_field
       (c k A selfId block S sortA lA lI rank premise0Rank premise1Rank premise2Rank : Cell) :
       s.allStored .slot [c, k] →
@@ -196,7 +196,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .ctorField c k A rank⟩]
 
-  -- rule.rs Rule::telescope ("tele-nil")
+  -- rule.rs Rule::telescope(true) for "open-tele-nil"
   | open_tele_nil
       (t xs raw block params domains rank : Cell) :
       s.allStored .expr [t] →
@@ -213,7 +213,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .openTele t block params raw xs domains t rank⟩]
 
-  -- rule.rs Rule::telescope ("tele-snoc")
+  -- rule.rs Rule::telescope(false) for "open-tele-snoc"
   | open_tele_snoc
       (t p xs cursor pi A X body x d nil args result raw block params shared domains : Cell)
       (previousDomains stripped rank premise0Rank premise1Rank premise2Rank : Cell) :
@@ -264,7 +264,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .openTele t block params raw xs domains result rank⟩]
 
-  -- rule/family.rs Rule::family_fields ("fields-nil")
+  -- rule/family.rs Rule::family_fields("fields-nil")
   | family_fields_nil
       (block fields l resultIndices domains rank : Cell) :
       s.allStored .exprArray [block, fields, resultIndices, domains] →
@@ -276,7 +276,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyFields block fields domains resultIndices l 1 rank⟩]
 
-  -- rule/family.rs Rule::family_fields ("fields-prop")
+  -- rule/family.rs Rule::family_fields("fields-prop")
   | family_fields_prop
       (block p fields x A S sortId l fieldLevel resultIndices visible erasable prefixErasable : Cell)
       (domains previousDomains rank premise0Rank premise1Rank premise2Rank : Cell) :
@@ -309,7 +309,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyFields block fields domains resultIndices l erasable rank⟩]
 
-  -- rule/family.rs Rule::family_fields ("fields-snoc")
+  -- rule/family.rs Rule::family_fields("fields-snoc")
   | family_fields_snoc
       (block p fields x A S sortId l fieldLevel resultIndices visible erasable prefixErasable : Cell)
       (domains previousDomains rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell) :
@@ -343,7 +343,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyFields block fields domains resultIndices l erasable rank⟩]
 
-  -- rule/family.rs Rule::family_constructor ("ctor")
+  -- rule/family.rs Rule::family_constructor() for "family-ctor"
   | family_ctor
       (c r ax block params indConst motive recApplied pre shifted l k S sortId kShifted : Cell)
       (ctorConst fields fullFields result resultIndices fullResultIndices constructor atResult : Cell)
@@ -419,7 +419,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.indApp result block i shifted params nidx) →
       Lt28 premise2Rank rank →
       j.read (.familyFields block fields domains resultIndices l erasable premise2Rank) →
-      -- family_minor
+      -- rule/family.rs Rule::family_minor
       (s.expr minor).kind = 1 →
       (s.expr minor).y = minorTy →
       j.read (.localsAfter fields (s.exprArray pre).fvb) →
@@ -440,7 +440,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.apps minor fields rhsBody) →
       j.read (.apps rhsBody calls rhsTail) →
       j.read (.closeLam rhsTail rhsBinders rhs) →
-      -- before_recursor_checks
+      -- rule/family.rs Rule::before_recursor_checks
       Le28 premise0Rank ready →
       Le28 premise1Rank ready →
       Le28 premise2Rank ready →
@@ -465,11 +465,11 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.exprHash (s.slot k).ty constructorTypeDigest) →
       infoCtorHash = s.tagged .infoCtor [(s.slot k).u, (s.exprArray params).len, (s.exprArray fields).len] [(s.slot
           k).name, constructorTypeDigest] →
-      -- publish_family_member and family_expression_axioms
+      -- rule/family.rs Rule::publish_family_member and rule/family.rs Rule::family_expression_axioms
       s.stored .expr (s.slot k).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot k).ty).axioms 0) →
       j.read (.familyName block k (s.slot k).name) →
-      -- publish_inductive_member
+      -- rule/inductive.rs Rule::publish_inductive_member
       constructorMember = {
         slot := k, rank := rank, role := 1, memberIndex := i, ctorIndex := ctorIndex, axioms := ax,
         isPrivate := constructorPrivate, block := root, interfaces := interfaces,
@@ -493,7 +493,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
         ⟨1, .free, .ctorData k (s.exprArray params).len (s.exprArray fields).len rank⟩] ++
         constructorMember.outputs s)
 
-  -- rule/family.rs Rule::family_hyps ("hyps-nil")
+  -- rule/family.rs Rule::family_hyps("hyps-nil")
   | family_hyps_nil
       (block params fields hyps calls minDepth recEntries pre motives shifted domains rank : Cell) :
       s.allStored .exprArray [block, params, fields, hyps, calls, recEntries, pre, motives, domains] →
@@ -508,7 +508,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 0 rank⟩]
 
-  -- rule/family.rs Rule::family_hyps ("hyps-plain")
+  -- rule/family.rs Rule::family_hyps("hyps-plain")
   | family_hyps_plain
       (block params fields hyps calls minDepth previousFields x recEntries pre motives shifted : Cell)
       (priorRec domains previousDomains domain rank premise0Rank : Cell) :
@@ -536,7 +536,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls
             priorRec rank⟩]
 
-  -- rule/family.rs Rule::family_hyps ("hyps-rec")
+  -- rule/family.rs Rule::family_hyps("hyps-rec")
   | family_hyps_rec
       (block params fields hyps calls minDepth previousFields x previousHyps previousCalls args : Cell)
       (recursiveIndices fullRecursiveIndices h hypTy recurCall domain terminal argument : Cell)
@@ -602,7 +602,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 1 rank⟩]
 
-  -- rule/family.rs Rule::family_hyps ("hyps-erased")
+  -- rule/family.rs Rule::family_hyps("hyps-erased")
   | family_hyps_erased
       (block params fields hyps calls minDepth previousFields x recEntries pre motives shifted : Cell)
       (priorRec args nil domain cursor terminal domains previousDomains argumentDomains rank : Cell)
@@ -639,7 +639,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 1 rank⟩]
 
-  -- rule/nested/map.rs Rule::scope_clear ("clear")
+  -- rule/nested/map.rs Rule::scope_clear() for "scope-clear"
   | scope_clear
       (e hidden : Cell) :
       s.allStored .expr [e] →
