@@ -1,129 +1,88 @@
 /-
-For each set theory V and modeled environment, soundness relates the transcribed Red
-and strengthened Check, Infer and DefEq judgments to con-leche's set model. The pinned
-library supplies no SetTheory instance. Both soundness and noUniversalProof are
-relative to a supplied instance. The pinned syntax, substitution, evaluation and model definitions are trusted.
-The translation imports kernel syntax. Both Model/Rules/Motive.lean and Model/Rules/IORel.lean
-bring Rules/Rel.lean into the source import closure. The four conclusions
-use the semantic claims RedSem, DefEqSem, InferSemFull
-and InferSemIO over Expr.eval, including its piV and lamV interpretations of binders.
+For any set theory V and any con-leche environment with a model, assume the circuit's
+declaration facts agree with the model's environment. Every Red, DefEq, Check or Infer
+fact derived by the strengthened core then satisfies con-leche's semantic claim on
+the translated terms at every compatible depth and reindexing.
 
-Each claim assumes Frame for the subject (both subjects for equality). storeFrame
-establishes this antecedent for a store-scoped, bound-variable-closed subject under
-every permitted reindexing. FvarsOk asks that each variable's value belong to the value
-of its well-denoted type annotation. At a valuation satisfying this condition:
-* Red preserves frame and introduces no free-variable leaf (LeavesSub). If its subject
-  is WellDenoted and its value differs from pt, the reduct is WellDenoted with equal value.
-* DefEq gives equal values when both terms are WellDenoted and neither value is pt.
-  Proofs denote this point, so the equality conclusion is silent on proof values.
-  It still compares propositions themselves as types.
-* Check establishes WellDenoted for the subject, WellDenotedTy for the type, and
-  membership of the subject's value in the type's value. The type satisfies Frame
-  and adds no free-variable leaf.
-* Infer has the same frame and leaf conclusions. Given WellDenoted for the subject,
-  it gives the io-grade IORelN at its type. IORel includes the proof point, membership,
-  and a hereditary function clause (IOHered). Infer alone does not establish membership.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
+The rules decode validated store identifiers into terms. Distinct identifiers may decode alike.
 
-The lookup hypothesis uses Env.find?. All type providers for a slot must agree on
-the arity and translated type of its declaration, whose universe names are distinct.
-Agreement is global. Admission of a typed Nat slot requires the Nat, zero and succ
-declarations. Admission of a typed String slot requires the entire literal package:
-Nat, zero, succ, String, String.ofList, List, nil, cons, Char and Char.ofNat.
-The circuit typing rows check only the literal's own pinned address and type fact.
-Consequently these obligations also apply to unrelated derivations in that environment.
-Keeping one agreement for the four mutually dependent judgments avoids inspecting
-a derivation to compute the set of declarations on which it depends.
-Typed constructor pins identify zero, succ and the Bool result names. The class of a
-typed binary primitive fixes its authenticated operation name. ConstType gives storedness,
-so Model.NatStep supplies the operation and head laws at that name. Literal typing uses
-the constructor kinds supplied by the model's basis pin. The list, character and
-String.ofList heads must match their package names when their slot types are supplied.
-Irrespective of slot kind, a value paired with a type from the same provider at class
-zero and with the eliminator off must belong to a definition. A binary primitive at
-arity zero with matching providers must also be a definition, for either eliminator flag. All such translated
-bodies must agree. EnvModel includes EnvWF, the constant typing and definition laws const_ty and defn,
-EnvLaws and LfpOk for the recorded blocks. Their dependency closure
-includes opaque or extern hash internals (mixHash, natBigHash, String.hash and the
-platform word size), which the comparator checks for identity across both sides.
+What the four claims say
+Each claim assumes Frame for the subject (both sides for DefEq). Its value clause
+assumes FvarsOk: each free variable belongs to the value of its well-denoted annotation.
+* Red preserves Frame and introduces no free-variable leaf (LeavesSub). If its subject
+  is WellDenoted and its value differs from the proof point pt, the reduct is
+  WellDenoted and has the same value.
+* DefEq gives equal values when both terms are WellDenoted and both values differ
+  from pt. This is silent on proofs themselves and still compares propositions as types.
+* Check gives full typing: the subject is WellDenoted, its type is WellDenotedTy,
+  and the subject's value belongs to the value of the type. The type satisfies Frame
+  and introduces no free-variable leaf.
+* Infer has the same frame and leaf conclusions. If the subject is WellDenoted, its
+  value satisfies the io-grade relation IORelN at the type. This relation admits the
+  proof point and hereditary function behavior (IOHered) as well as membership.
+  An Infer fact alone does not establish membership.
 
-levelNormalization preserves a level's value at every assignment.
-levelComparison gives the corresponding inequality of evaluated levels.
-levelArrayEquality gives pointwise equality of the evaluated arrays.
-instantiateUniverses compares simplifying substitution with declaration-local named
-substitution only after evaluating every level at the given assignment.
-instantiate identifies term substitution with instantiateList.
-abstractBinder identifies singleton abstraction with abstract1 at the supplied cutoff.
-abstractBinders identifies bulk abstraction with abstractRange in store list order.
-applicationSpine recovers both the head and the ordered arguments.
-instantiateUniversesPlain gives exact syntactic agreement for ordinary universe substitution.
-projectionCursor follows the constructor telescope through the supplied arguments.
-projectionResult identifies the domain of the residual pi. These two structural facts
-use open inference and reduction buses. Projection typing and reduction are outside Claims.
-exactEtaFields identifies the ordered list of projections in an exact eta expansion.
-etaFieldValues compares the value of each supplied field to its projection, under the
-model conditions in DefEqListSem. etaMajorConstructor recovers the fabricated head
-and arguments, the inductive shape and the constructor arity. Structure and unit-like equality are outside Claims.
-recursorApplication proves that the iota RHS is universe-instantiated and applied
-to the recursor prefix, constructor fields and tail, in that order. It does not assert
-that firing the recursor preserves denotation. RecData and SlotPrivate in the closed
-fragment only test whether a recursor is partially applied. The stuck and partial quotient
-guards recognize eliminators by slot kind. quotientIndSound covers one
-Quot.ind reduction with closed-core premises; the standalone row does not enlarge Red.
-The Quot.ind redex always denotes the proof point, so its conditional equality of
-values is vacuous. The reduct satisfies the frame and leaf conclusions. The named, typed Quot.ind pin must map to the basis name Quot.ind.
-quotientIndWitness installs Eq and the required quotient declarations in one model and fires an untyped reduction row.
-quotientLiftCounterexample proves that the untyped Quot.lift row can fire in a
-modeled environment while RedSem fails. At universe zero, Quot.mk denotes the proof
-point even on an out-of-domain argument. In context P : Prop, p : P, the representative
-is Prop itself. The coherence argument is p, whose value satisfies the invariance law.
-With P valued at the true proposition, the lift denotes that proposition
-and its proposed reduct denotes the empty set. A full check of the representative
-against P rejects this input even with conversion in either mode. quotientLiftAtProp
-is an equation on model values at universe zero: the lift at any member of the
-quotient equals the function at any member of the carrier. Soundness of a strengthened
-source row remains open at every universe.
+Assumptions
+EnvironmentAgreement has eight fields. Its literal-package obligations are global:
+a typed Nat, Nat.succ or String slot imposes its obligation even on unrelated derivations.
+* primitiveLookup maps each typed binary primitive of class 1–14 to its pinned name.
+* boolCtorLookup maps typed Bool constructor pins to Bool.false or Bool.true.
+* natCtorLookup maps typed constructor pins to Nat.zero or Nat.succ. A typed successor
+  also requires the stored Nat, Nat.zero and Nat.succ package.
+* stringLookup maps a typed String pin to String and requires all ten literal declarations:
+  Nat, Nat.zero, Nat.succ, String, String.ofList, List, List.nil, List.cons, Char and Char.ofNat.
+* stringHead identifies the pinned package heads when a provider supplies the slot's own type.
+* natLookup maps a typed Nat pin to Nat and requires the stored Nat package.
+* typeLookup requires Env.find? to return the declared arity and translated type, with
+  distinct universe formals. Every type provider for a slot must agree on both.
+* definitionLookup requires a definition with the translated body for matching type
+  and value providers, irrespective of slot kind, at class zero with the eliminator off
+  or at binary classes 1–14 with arity zero. All eligible bodies must agree.
 
-modelWitness supplies one definition and a model with a delta step, a check of the
-identity lambda, inference for the constant, equality of lambdas with different open
-bodies, and a checked store-scoped free variable at depth one. noModelUniversalConstant
-excludes a modeled declaration of type ∀ P : Prop, P, whose interpretation would
-require a member of the empty set. noUniversalProof rules out checking a closed term
-at that type. naturalLiteralWitness installs the Nat basis and witnesses both typing
-grades, zero expansion and successor packing. The witness supplies RulesInputs at every
-universe assignment; soundness itself takes no RulesInputs hypothesis. stringLiteralWitness
-adds seven axioms with trivial values to the Nat basis, and checks and expands a Unicode
-literal. All strings have the same value in this witness. It demonstrates joint
-satisfiability of the lookup hypotheses. Admission of the inductive String/List package
-is a separate obligation.
+The circuit does not check the six premises marked `-- added:` today. For differing
+opened lambda bodies they require full typing of each body and equality of their types
+when those differ. Eta requires full typing of its opened body, opening the expected
+Pi codomain and comparing the resulting types when they differ. Restriction proves
+that every strengthened derivation is a transcribed derivation.
+The free-variable map preserves strict order on available indices and maps them below
+the target depth. Store-scoped terms have closed variable annotations whose free
+indices precede their owner. With top-level bound-variable closure, storeFrame proves Frame.
+The library supplies no SetTheory instance. All model results are relative to the supplied
+V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
 
-Catalog coverage of the 373 unique rule names. The first class counts rows reachable from Claims.
-A derivation example alone does not count as a general theorem about its row.
-The link from literal word-count guards to literal.rs is by inspection.
+Catalog coverage
+Class                                      Rows   Families
+Covered by soundness                        175   Core typing, equality, reduction, strings, substitution, level operations and limb arithmetic.
+Auxiliary theorem only                       35   Leq, plain universe substitution, projection cursors/results, eta fields/data/major and Quot.ind.
+Refuted as transcribed, needs a typing premise 1   Quot.lift reduction.
+Transcribed core rows, no correctness theorem  23   Zero, Pos, LevelParams, projection typing/reduction, structure/unit equality, iota and stuck recursors.
+Transcribed at row level, no soundness theorem 135   Admission, inductive families, nested declarations and their supporting rows.
+Not transcribed                                4   digest, ldigest, bldigest and ladigest.
 
-Class | Rows | Rule families
-Soundness | 175 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including all sixteen limb arithmetic rules. The 14 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
-Auxiliary theorem only | 36 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind, and the counterexample for Quot.lift.
-Transcribed, no theorem | 23 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota and stuck recursors.
-Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
+Counts are maintained by hand. To reproduce them, match constructor names to the 373
+unique rule names in docs/rule-fields.json (hyphens become underscores). Follow the
+judgments reachable from the four in Claims, then classify the remaining rows by the
+auxiliary and negative theorems below and by the standalone rule files. Count each
+row once. Examples of individual derivations do not establish correctness for a row.
+The 175 include fourteen guard rows admitted but not interpreted by the claims and
+seven LLt rows used as order side conditions.
 
-The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.
-primitiveOperationWitness jointly satisfies the soundness hypotheses with source
-derivations for carry addition, successor packing, a false comparison and a delta
-fallback. The model stores Bool, false, true and Nat.beq as axioms, with distinct
-Boolean values. Nat.add is a definition whose body is the axiom plusImpl, interpreted
-as addition. Both operations satisfy their model equations. The source supplies
-matching providers for the fallback, but gives no type fact for the helper slot.
-The semantic consequences of these source derivations follow by applying soundness.
+Admission is unproved here: the theorem assumes EnvironmentAgreement rather than
+deriving it from the row-level admission rules. Batch imports and hashing are outside
+the claim. In particular, literal lengths and word counts rely on the inspected store.
 
-Index maps preserve strict order on available indices and map them below model depth.
-A fresh source binder can map to that depth. Red is reused, so its restriction is the identity.
-The circuit uses identifiers that may repeat where these rules use terms. The marked
-additional typing premises are proposed circuit checks. Admission, batch imports and
-families omitted in Spec.Rules are outside this claim. The Rust link is by inspection
-of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/natural.rs,rule/string.rs,rule/order.rs,rule/simplify.rs,
-rule/projection.rs,rule/structure.rs,rule/quotient.rs,rule/product.rs,rule/power.rs,rule/shift.rs,
-store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs,quotient.rs} and crates/vlean-cert/src/lib.rs.
-fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
+Trusted files outside fv/
+The Spec.Rules headers identify the inspected items in crates/vlean-circuit/src
+(rule.rs, rule/*.rs, store.rs, literal.rs and air.rs), crates/vlean-hash/src and
+crates/vlean-cert/src/lib.rs. The pinned con-leche revision is
+f619b39396be03e2a51ee96aa9ff20f9df6f3b78. The trusted imports include Kernel.Expr,
+Kernel.Basis.Names, Model.Rules.Motive and Model.Rules.Inputs, with Expr.eval,
+piV, lamV, IORel and EnvModel (EnvWF, const_ty, defn, EnvLaws and LfpOk).
+Rules/Rel.lean enters the import closure through Motive.lean and IORel.lean; the
+statements use semantic claims, with no rule derivations from that file. Opaque
+or extern hash internals include mixHash, natBigHash, String.hash and the platform
+word size. The comparator checks their identity across challenge and solution.
 -/
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
@@ -141,20 +100,24 @@ namespace VLean.CoreSoundness
 
 open VLean.Core
 
+-- Normalization preserves a level's value at every assignment.
 theorem levelNormalization (names : Names) (φ : ConLeche.Name → Nat) (u v : Level)
     (h : LNorm u v) : (level names u).eval φ = (level names v).eval φ := by
   sorry
 
+-- Comparison implies the corresponding inequality of evaluated levels.
 theorem levelComparison (names : Names) (φ : ConLeche.Name → Nat) (u v : Level)
     (h : Leq u v) : (level names u).eval φ ≤ (level names v).eval φ := by
   sorry
 
+-- Array equality gives pointwise equality of evaluated levels.
 theorem levelArrayEquality (names : Names) (φ : ConLeche.Name → Nat) (us vs : List Level)
     (h : LevelEqArray us vs) :
     (us.map (level names)).map (ConLeche.Level.eval φ) =
       (vs.map (level names)).map (ConLeche.Level.eval φ) := by
   sorry
 
+-- Simplifying substitution agrees with declaration-local named substitution after level evaluation.
 theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
     (ps : List ConLeche.Name) (us : List Level) (nodup : ps.Nodup) (arity : us.length = ps.length)
     (e out : Expr) (h : LInstS e us out) :
@@ -163,26 +126,31 @@ theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
         (us.map (level names))) := by
   sorry
 
+-- Inst agrees with instantiateList at the indicated cutoff.
 theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
     (k : Nat) (h : Inst e xs k out) : term names index out =
       (term names index e).instantiateList (xs.map (term names index)) k := by
   sorry
 
+-- Singleton abstraction agrees with abstract1.
 theorem abstractBinder (names : Names) (d k : Nat) (e a out : Expr)
     (h : Abs e [.fvar d a] d k out) (bound : out.fvb ≤ d) :
     term names id out = (term names id e).abstract1 d k := by
   sorry
 
+-- Bulk abstraction agrees with abstractRange in store list order.
 theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Expr)
     (h : Abs e xs d k out) (bound : out.fvb ≤ d) :
     term names id out = (term names id e).abstractRange d xs.length k := by
   sorry
 
+-- Spine recovers the head and the arguments in application order.
 theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
     (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
       (term names index e).getAppArgs = xs.map (term names index) := by
   sorry
 
+-- Ordinary universe substitution agrees syntactically with con-leche.
 theorem instantiateUniversesPlain (names : Names) (index : Nat → Nat) (params : List ConLeche.Name)
     (us : List Level) (distinct : params.Nodup) (arity : us.length = params.length)
     (e out : Expr) (h : LInst e us out) :
@@ -190,12 +158,14 @@ theorem instantiateUniversesPlain (names : Names) (index : Nat → Nat) (params 
       (term (declarationNames names params) id e).instantiateLevelParams params (us.map (level names)) := by
   sorry
 
+-- An open cursor peels the constructor telescope through the supplied arguments.
 theorem projectionCursor (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
     (c np : Nat) (x t : Expr) (prop : Bool) (args : List Expr) (out : Expr)
     (h : ProjectionRows.Cursor infer red c x np prop t args out) :
     ConLeche.piResidual (term names index t) (args.map (term names index)) = some (term names index out) := by
   sorry
 
+-- The projection result is the domain of the residual Pi.
 theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
     (c np : Nat) (x family t out : Expr) (args : List Expr)
     (h : ProjectionRows.Result infer red c x family t args np out) :
@@ -203,11 +173,13 @@ theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr
       some (.forallE (term names index out) b) := by
   sorry
 
+-- Exact eta fields are the ordered projections of the major.
 theorem exactEtaFields (names : Names) (index : Nat → Nat) (eq : Expr → Expr → Bool → Prop)
     (c : Nat) (a : Expr) (fields : List Expr) (h : StructureRows.EtaFields eq c a true fields) :
     fields.map (term names index) = ConLeche.etaProjs (names.constant c) (term names index a) fields.length := by
   sorry
 
+-- Under DefEqListSem each field has the value of its projection.
 theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing)
@@ -218,6 +190,7 @@ theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment
       (ConLeche.etaProjs (names.constant c) (term names r.index a) fields.length) := by
   sorry
 
+-- Recover the fabricated head, its arguments and its declaration counts.
 theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : ProjectionRows.Declarations)
     (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
     (h : StructureRows.EtaMajor ds eq infer red a b) :
@@ -227,6 +200,7 @@ theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : Projecti
         (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) := by
   sorry
 
+-- Fire instantiates the RHS and applies the prefix, fields and tail. Iota correctness is open.
 theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche.Name → Nat)
     (ds : RecursorRows.Declarations) (w : RecursorRows.Row) (out : Expr)
     (params : List ConLeche.Name) (distinct : params.Nodup) (arity : w.levels.length = params.length)
@@ -238,6 +212,8 @@ theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche
         ((w.prefix ++ w.fields ++ w.tail).map (term names index))) := by
   sorry
 
+-- The redex always denotes the proof point. Its value equality is vacuous; the content is
+-- frame and free-variable preservation.
 theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (pin : QuotientIndAgreement source names)
@@ -246,6 +222,7 @@ theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environme
     ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) := by
   sorry
 
+-- Install Eq and the required quotient declarations together and fire the induction row.
 theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.quotEnv names env ∧ QuotientIndAgreement Examples.quotEnv names ∧
@@ -254,6 +231,7 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
         Examples.quotIndCall (.app Examples.identity Examples.typeSort) := by
   sorry
 
+-- Red is reused directly. Erasing the six extra premises recovers transcribed typing and equality.
 theorem restriction (env : Environment) :
     (∀ a b, Red env a b → Core.Red env a b) ∧
     (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
@@ -261,12 +239,14 @@ theorem restriction (env : Environment) :
     (∀ a t, Infer env a t → Core.Infer env a t) := by
   sorry
 
+-- Types and reducts preserve availability and the order of variables in annotations.
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Red env e t → Scoped available e → Scoped available t) ∧
     (∀ e t, Check env e t → Scoped available e → Scoped available t) ∧
     (∀ e t, Infer env e t → Scoped available e → Scoped available t) := by
   sorry
 
+-- Reindexing the source terms preserves the four judgments.
 theorem reindexDerivations (env : Environment) (r : Reindexing) :
     (∀ a b, Red env a b → Red env (reindex r.index a) (reindex r.index b)) ∧
     (∀ a b mode, DefEq env a b mode → Scoped r.available a → Scoped r.available b →
@@ -276,6 +256,8 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
   sorry
 
 open ConLeche.SetTheory ConLeche.SetModel in
+-- At quotient universe zero, a lift at any class agrees with the function at any carrier member.
+-- Soundness of a strengthened source red-quot-lift row remains open at every universe.
 theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
     (carrier relation codomain fn coherence major representative : V)
     (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
@@ -286,6 +268,12 @@ theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
       app fn representative := by
   sorry
 
+-- At universe zero the untyped lift row violates RedSem. Its redex is ill-typed in Lean:
+-- the representative Prop lies outside the carrier P, and p : P has the wrong coherence type.
+-- The third conjunct excludes a representative check with conversion in either mode using the
+-- strengthened Check and DefEq. Soundness for this row needs a typing premise on the representative
+-- or equivalent evidence. This is a counterexample to untyped reduction, not a derivation
+-- of a false closed typing judgment by the circuit.
 theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
@@ -316,6 +304,7 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
   sorry
 
+-- One model supports delta, inference, a typed lambda, unequal opened bodies and an open checked term.
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
@@ -328,6 +317,9 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
   sorry
 
+-- The model stores Nat.beq and the Bool declarations as axioms, which con-leche's checker
+-- would not admit at those names. It distinguishes the Boolean values and witnesses binary
+-- classes 1 and 8 only. Nat.add unfolds to a helper interpreted as addition.
 theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.primitiveEnv names env ∧ EnvironmentAgreement Examples.fallbackEnv names env ∧
@@ -340,6 +332,7 @@ theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
       Red Examples.primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
   by sorry
 
+-- The installed Nat basis supports both typing grades, zero expansion and successor packing.
 theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement source names env ∧
@@ -348,6 +341,8 @@ theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
       Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
   sorry
 
+-- Seven axioms with trivial values extend the Nat basis. All strings denote the same value;
+-- the witness checks package lookup, typing and expansion without certifying inductive admission.
 theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement source names env ∧
@@ -356,12 +351,14 @@ theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
       ∃ arg, DefEq source (.strLit "λ") (.app (.const 1 []) arg) true := by
   sorry
 
+-- A declaration of type ∀ P : Prop, P would require a member of the empty set.
 theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConLeche.Env)
     (name : ConLeche.Name) (ci : ConLeche.ConstantInfo) (found : env.find? name = some ci)
     (type : ci.toConstantVal.type = .forallE (.sort .zero) (.bvar 0)) :
     ¬Nonempty (ConLeche.Model.EnvModel V env) := by
   sorry
 
+-- The strengthened core cannot check a closed term at ∀ P : Prop, P in a modeled environment.
 theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
     (facts : EnvironmentAgreement source names env) (e : Expr)
