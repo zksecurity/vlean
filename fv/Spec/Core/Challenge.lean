@@ -1,3 +1,4 @@
+import Spec.Rules.StructureRows
 /-
 The examples include reflexive lambda comparison and terminal non-strict beta reduction.
 Usability smoke tests for the closed rules on concrete payloads and available declarations.
@@ -152,6 +153,13 @@ theorem compareFreeProjection :
   sorry
 
 theorem cheapProjection : Normal natEnv (.proj 2 3 (.const 7 [])) 1 := by
+  sorry
+
+theorem oneEtaField : StructureRows.EtaFields (DefEq env) 3 (.fvar 0 propSort) true
+    [.proj 3 0 (.fvar 0 propSort)] := by
+  sorry
+
+theorem universeEtaData : StructureRows.EtaData (Infer env) (Red env) propSort := by
   sorry
 
 end VLean.Core.Examples

@@ -34,7 +34,9 @@
     "VLean.Core.Examples.inferUnicodeString",
     "VLean.Core.Examples.instantiateProjection",
     "VLean.Core.Examples.compareFreeProjection",
-    "VLean.Core.Examples.cheapProjection"
+    "VLean.Core.Examples.cheapProjection",
+    "VLean.Core.Examples.oneEtaField",
+    "VLean.Core.Examples.universeEtaData"
   ],
   "permitted_axioms": [
     "propext",

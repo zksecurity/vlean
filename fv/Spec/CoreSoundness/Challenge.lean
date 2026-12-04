@@ -1,3 +1,4 @@
+import Spec.Rules.StructureRows
 /-
 For each set theory V and modeled environment, soundness relates the transcribed Red
 and strengthened Check, Infer and DefEq judgments to con-leche's set model. The pinned
@@ -49,6 +50,10 @@ instantiateUniversesPlain gives exact syntactic agreement for ordinary universe 
 projectionCursor follows the constructor telescope through the supplied arguments.
 projectionResult identifies the domain of the residual pi. These two structural facts
 use open inference and reduction buses. Projection typing and reduction are outside Claims.
+exactEtaFields identifies the ordered list of projections in an exact eta expansion.
+etaFieldValues compares the value of each supplied field to its projection, under the
+model conditions in DefEqListSem. etaMajorConstructor recovers the fabricated head
+and arguments. Structure and unit-like equality are outside Claims.
 
 modelWitness supplies one definition and a model with a delta step, a check of the
 identity lambda, inference for the constant, equality of lambdas with different open
@@ -140,6 +145,29 @@ theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr
     (h : ProjectionRows.Result infer red c x family t args np out) :
     ∃ b, ConLeche.piResidual (term names index t) (args.map (term names index)) =
       some (.forallE (term names index out) b) := by
+  sorry
+
+theorem exactEtaFields (names : Names) (index : Nat → Nat) (eq : Expr → Expr → Bool → Prop)
+    (c : Nat) (a : Expr) (fields : List Expr) (h : StructureRows.EtaFields eq c a true fields) :
+    fields.map (term names index) = ConLeche.etaProjs (names.constant c) (term names index a) fields.length := by
+  sorry
+
+theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
+    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (facts : EnvironmentAgreement source names env) (r : Reindexing)
+    (c : Nat) (a : Expr) (strictFields : Bool) (fields : List Expr)
+    (h : StructureRows.EtaFields (DefEq source) c a strictFields fields)
+    (subject : Scoped r.available a) (fieldScope : ∀ f ∈ fields, Scoped r.available f) :
+    ConLeche.Model.Rules.DefEqListSem m.M φ r.depth (fields.map (term names r.index))
+      (ConLeche.etaProjs (names.constant c) (term names r.index a) fields.length) := by
+  sorry
+
+theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : ProjectionRows.Declarations)
+    (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
+    (h : StructureRows.EtaMajor ds eq infer red a b) :
+    ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
+      term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
+        (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) := by
   sorry
 
 theorem restriction (env : Environment) :

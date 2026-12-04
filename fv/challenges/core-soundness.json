@@ -23,7 +23,10 @@
     "VLean.CoreSoundness.stringLiteralWitness",
     "VLean.CoreSoundness.instantiateUniversesPlain",
     "VLean.CoreSoundness.projectionCursor",
-    "VLean.CoreSoundness.projectionResult"
+    "VLean.CoreSoundness.projectionResult",
+    "VLean.CoreSoundness.exactEtaFields",
+    "VLean.CoreSoundness.etaFieldValues",
+    "VLean.CoreSoundness.etaMajorConstructor"
   ],
   "permitted_axioms": [
     "propext",
