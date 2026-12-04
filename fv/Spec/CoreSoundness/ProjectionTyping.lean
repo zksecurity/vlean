@@ -36,10 +36,33 @@ def ProjectionTypeRow (s : Environment) (ds : ProjectionRows.Declarations)
     -- added: certify the raw family former has a result sort whose stored zero flag is false.
     s.constType c us.length ft p ∧ PiTail ft count (.sort u) ∧ u.isZero = false
 
+-- Parameters and earlier fields are consumed by the ordinary ProjResult cursor.
+def ProjectionTypeWith (s : Environment) (ds : ProjectionRows.Declarations)
+    (typing infer red : Expr → Expr → Prop)
+    (instanceCheck : Expr → List Level → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
+  ∃ (ty family ctorTy shifted ft : Expr) (k nf q rf p count : Nat) (us : List Level)
+    (params fields : List Expr) (u : Level), us.length = ds.universeCount c ∧ i < nf ∧
+    ds.ctorOf k c 0 ∧
+    -- added: the index list in this family spine is empty.
+    Spine family (.const c us) params ∧ fields.length = i ∧
+    LInstS ctorTy us shifted ∧ typing x ty ∧ (ty = family ∨ red ty family) ∧
+    -- added: the family is unindexed, as required by the projection table.
+    ds.indData c params.length 0 1 rf ∧ ds.ctorData k params.length nf q ∧
+    s.constType k us.length ctorTy q ∧
+    ProjectionRows.Result infer red c x family shifted (params ++ fields) params.length out ∧
+    instanceCheck ctorTy us shifted ∧
+    -- added: certify the raw family former has a result sort whose stored zero flag is false.
+    s.constType c us.length ft p ∧ PiTail ft count (.sort u) ∧ u.isZero = false
+
+-- Universe simplification in LInstS is valid throughout the constructor telescope.
+def ProjectionType (s : Environment) (ds : ProjectionRows.Declarations)
+    (typing infer red : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
+  ProjectionTypeWith s ds typing infer red (fun _ _ _ => True) c i x out
+
 inductive ProjectionTyping (s : Environment) (ds : ProjectionRows.Declarations) : Bool → Expr → Expr → Prop where
-  | check_proj (c i : Nat) (x out : Expr) (row : ProjectionTypeRow s ds (Check s) c i x out)
+  | check_proj (c i : Nat) (x out : Expr) (row : ProjectionType s ds (Check s) (Infer s) (Red s) c i x out)
       (closed : closedPair (.proj c i x) out) : ProjectionTyping s ds true (.proj c i x) out
-  | infer_proj (c i : Nat) (x out : Expr) (row : ProjectionTypeRow s ds (Infer s) c i x out)
+  | infer_proj (c i : Nat) (x out : Expr) (row : ProjectionType s ds (Infer s) (Infer s) (Red s) c i x out)
       (closed : closedPair (.proj c i x) out) : ProjectionTyping s ds false (.proj c i x) out
 
 end VLean.CoreSoundness

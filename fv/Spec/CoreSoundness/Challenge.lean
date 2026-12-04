@@ -68,7 +68,7 @@ The final-step constructors mark circuit changes with `-- added:`. Quot.lift che
 the representative against the eliminator carrier unless the first universe is certified
 positive. Projection reduction checks the constructor ordinal, family shape and both
 arities. Projection typing covers unindexed families whose raw result sort has its
-zero flag clear. The simplified constructor instance must also be its plain instance. Structure eta
+zero flag clear. Constructor universe instantiation may simplify max and imax anywhere in the field telescope. Structure eta
 matches the inferred family, parameters and universe arity. Unit equality checks a
 right-hand lambda at a syntactic Pi type. Ordinary, successor, string and eta iota
 check constructor data, recursor telescope depth and positivity of the raw family
