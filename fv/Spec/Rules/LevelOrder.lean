@@ -7,7 +7,8 @@ Rust paths below are relative to crates/vlean-circuit/src.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 As in Term, assume validated rows, injective decoding and ranged arithmetic.
 Injectivity is an additional modeling assumption. The store permits duplicate payloads.
-Ranks are erased for finite derivations. Lists are in prefix-to-last order.
+LevelEqArray and Leq erase ranks for finite derivations. The normalization, domination,
+order-list and sign lookups are unranked structural facts. Lists are in prefix-to-last order.
 -/
 
 import Spec.Rules.LevelConstruction

@@ -5,7 +5,8 @@ Rust paths below are relative to crates/vlean-circuit/src. max_by in air.rs sele
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 As in Term, assume validated rows, injective decoding and ranged arithmetic.
 Injectivity is an additional modeling assumption. The store permits duplicate payloads.
-These structural rules are unranked. Lists are in prefix-to-last order.
+These structural rules are unranked. Lookup and substitution recurse on array prefixes
+or level children. The simplifying constructors call order and offset in earlier families. Lists are in prefix-to-last order.
 -/
 
 import Spec.Rules.Term
