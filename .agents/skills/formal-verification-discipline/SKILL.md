@@ -21,7 +21,7 @@ fv/                               one Lake project; lean-toolchain and lake-mani
   Proof/<Property>/*.lean         untrusted  lemmas and proofs
   Proof/<Property>/Solution.lean  untrusted  the same theorems under the same names, proved
   challenges/<property>.json      trusted    comparator configuration
-  verify.sh                       trusted    runs every check in this document; CI runs it
+  verify.py                       trusted    runs every check in this document; CI runs it
 ```
 
 `Spec` and `Proof` are separate `lean_lib`s on the toolchain the rest of the repository uses.
@@ -53,7 +53,7 @@ Comparator accepts when every named theorem in the solution has the challenge's 
 - `permitted_axioms` is those three and nothing else. This is also what rejects `sorry` and `native_decide`.
 - No `definition_names`: a definition hole lets the solver choose what gets proved.
 - One kernel is enough. Do not add `--paranoid` or `external_kernels`.
-- The sandbox needs `bwrap`. Where it is missing, `--inadvisably-no-sandbox` is fine for iterating locally; it never appears in `verify.sh` or CI.
+- The sandbox needs `bwrap`. Where it is missing, `--inadvisably-no-sandbox` is fine for iterating locally; it never appears in the verify script or CI.
 - This is Lean's `lake comparator`. `vlean comparator` checks vlean claims and is itself code under verification.
 
 ## Writing the trusted part
@@ -95,9 +95,9 @@ Never weaken the claim to get to green: adding a hypothesis, narrowing a model, 
 
 Commit trusted and untrusted changes separately, and list every trusted change with its reason in the pull request description. Reviewers read those and skip the proofs.
 
-## `verify.sh`
+## The verify script
 
-The single entry point, for CI and for people:
+The single entry point, for CI and for people. One file in one language: a shell script while it only chains commands, a script in another language (here `fv/verify.py`) once it needs real logic. No shell wrapper around an embedded program.
 
 1. Fail if any file under `Spec/` imports a `Proof` module.
 2. Run `lake comparator --config` on every file in `challenges/`.
