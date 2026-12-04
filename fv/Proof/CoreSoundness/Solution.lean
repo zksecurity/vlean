@@ -1,4 +1,5 @@
 import Proof.CoreSoundness.Derivations
+import Proof.CoreSoundness.ReindexDerivations
 import Proof.CoreSoundness.Restriction
 import Proof.CoreSoundness.Witness
 
@@ -22,6 +23,22 @@ theorem levelArrayEquality (names : Names) (φ : ConLeche.Name → Nat) (us vs :
       (vs.map (level names)).map (ConLeche.Level.eval φ) := by
   simpa only [List.map_map, Function.comp_def, readLevel] using arrayValue (fun i => φ (names.levelParam i)) h
 
+theorem scopePreservation (env : Environment) (available : Nat → Prop) :
+    (∀ e t, Red env e t → Scoped available e → Scoped available t) ∧
+    (∀ e t, Check env e t → Scoped available e → Scoped available t) ∧
+    (∀ e t, Infer env e t → Scoped available e → Scoped available t) := by
+  exact ⟨fun _ _ h => redScope h, fun _ _ h => checkScope h available, fun _ _ h => inferScope h available⟩
+
+theorem reindexDerivations (env : Environment) (r : Reindexing) :
+    (∀ a b, Red env a b → Red env (reindex r.index a) (reindex r.index b)) ∧
+    (∀ a b mode, DefEq env a b mode → Scoped r.available a → Scoped r.available b →
+      DefEq env (reindex r.index a) (reindex r.index b) mode) ∧
+    (∀ a t, Check env a t → Scoped r.available a → Check env (reindex r.index a) (reindex r.index t)) ∧
+    (∀ a t, Infer env a t → Scoped r.available a → Infer env (reindex r.index a) (reindex r.index t)) := by
+  let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
+  exact ⟨fun _ _ => Renaming.red r.index, fun _ _ _ h => Renaming.mapEq h w,
+    fun _ _ h => Renaming.mapCheck h w, fun _ _ h => Renaming.mapInfer h w⟩
+
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
@@ -41,9 +58,11 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
 
 theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
-    (facts : EnvironmentAgreement source names env) (e : Expr) (closed : e.lbr = 0)
+    (facts : EnvironmentAgreement source names env) (e : Expr)
     (noFree : e.fvb = 0) : ¬Check source e (.pi (.sort .zero) (.bvar 0)) := by
   intro derivation
+  have closed : e.lbr = 0 := by
+    cases derivation <;> first | exact (by assumption : closedPair _ _).1 | rfl
   let φ : ConLeche.Name → Nat := fun _ => 0
   let tr := term names id e
   have sc : Scoped (fun i => i < 0) e := closedScope e noFree

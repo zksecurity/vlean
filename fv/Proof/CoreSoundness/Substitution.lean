@@ -95,6 +95,42 @@ theorem abstractBinder (names : Names) (d k : Nat) (e a out : Expr)
     term names id out = (term names id e).abstract1 d k :=
   abstractMapped names h id bound (fun _ lt => Nat.ne_of_lt lt)
 
+private theorem scopeEntry {xs : List Expr} {d j i : Nat} {t : Expr} (sc : AbstractionScope xs d)
+    (entry : xs[j]? = some (.fvar i t)) : d ≤ i ∧ i + j + 1 = d + xs.length := by
+  induction sc generalizing j with
+  | nil => simp at entry
+  | snoc p base a _ ih =>
+    rw [List.getElem?_append] at entry
+    split at entry
+    · have h := ih entry
+      simp only [List.length_append, List.length_cons, List.length_nil] <;> omega
+    · obtain ⟨inRange,_⟩ := List.getElem?_eq_some_iff.mp entry
+      simp only [List.length_cons, List.length_nil] at inRange
+      have off : j - p.length = 0 := by omega
+      simp [off] at entry
+      obtain ⟨rfl,rfl⟩ := entry
+      simp; omega
+
+private theorem rangeSkip (names : Names) (d k cursor : Nat) (e : Expr) (b : e.fvb ≤ d) :
+    (term names id e).abstractRange d k cursor = term names id e := by
+  induction e generalizing cursor <;> simp_all [term, ConLeche.Expr.abstractRange, Expr.fvb, Nat.max_le]
+  case fvar i _ _ => omega
+
+theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Expr)
+    (h : Abs e xs d k out) (bound : out.fvb ≤ d) :
+    term names id out = (term names id e).abstractRange d xs.length k := by
+  induction h with
+  | abs_skip e xs d k _ b => exact (rangeSkip _ _ _ _ e b).symm
+  | abs_hit i j t xs d k sc ent =>
+    have ⟨lo, idx⟩ := scopeEntry sc (lookupExpr ent)
+    have hi : i < d + xs.length := by omega
+    simp [term,ConLeche.Expr.abstractRange,lo,hi]
+    omega
+  | abs_keep i t xs d k _ =>
+    have lt : i < d := bound
+    simp [term,ConLeche.Expr.abstractRange,Nat.not_le_of_lt lt]
+  | _ => simp_all [term,ConLeche.Expr.abstractRange,Expr.fvb,Nat.max_le]
+
 theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
     (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
       (term names index e).getAppArgs = xs.map (term names index) := by
