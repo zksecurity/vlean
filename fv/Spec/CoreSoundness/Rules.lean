@@ -87,24 +87,26 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (output : DefEqOutput a b strict mode) :
       DefEq env a b mode
   -- rule.rs Rule::equality("red"), Rule::defeq_optional, Rule::defeq_conclusion
-  | defeq_red (a a' b : Expr) (strict mode : Bool)
+  | defeq_red (a a' b : Expr) (strict mode present : Bool)
       (step : Red env a a')
-      (tail : a' ≠ b → DefEq env a' b strict)
-      (terminal : a' = b → Shape env b)
+      (tail : present = true → DefEq env a' b strict)
+      (atEnd : present = false → a' = b)
+      (terminal : present = false → Shape env b)
       (output : DefEqOutput a b strict mode) :
       DefEq env a b mode
   -- rule.rs Rule::equality("red-ev"); rule/guard.rs Rule::reduction_sides
-  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof : Bool)
+  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof present : Bool)
       (step : Red env a a')
-      (tail : a' ≠ b → DefEq env a' b strict)
-      (terminalProof : proof = true → a' = b)
-      (unusedFull : ¬(a' = b ∧ proof = false) → full = b)
+      (tail : present = true → DefEq env a' b strict)
+      (atEnd : present = false → a' = b)
+      (terminalProof : proof = true → present = false)
+      (unusedFull : ¬(present = false ∧ proof = false) → full = b)
       (toFull : b = full ∨ Red env b full)
       (safety : safePremise (NatSafe env) full safe
-        (a' = b ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
+        (present = false ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
           ¬(primitiveClass env.observations full = 15 ∧ positiveLiteral a) ∧
           (strict = true ∨ full.fvb = 0)))
-      (fullNormal : a' = b ∧ proof = false ∧ primitiveClass env.observations full = 0 →
+      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env.observations full = 0 →
         Normal env full 2)
       (proofNormal : proof = true → Normal env b 1)
       (proofType : proof = true → Infer env b p)
