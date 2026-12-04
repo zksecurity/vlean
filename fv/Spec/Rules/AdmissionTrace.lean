@@ -36,9 +36,10 @@ judgments erase derivation height and retain their usual decoded arities. A full
 soundness theorem must connect ranked membership to derivations at the cited ranks.
 Batch imports and the independent hashing rules are outside these definitions.
 
-Inputs supplies Check, Infer, Red and DefEq, and the complete substitution
-relations (Inst, Abs, LInst and LInstS), since the existing substitution file
-omits their projection constructors. Other decoded structural and level premises
+Inputs supplies Check, Infer, Red and DefEq. Its substitution fields default to
+Inst, Abs, LInst and LInstS from Spec.Rules.Substitution, including their
+projection constructors. Keeping the fields explicit preserves the statements
+for arbitrary interpretations of the lookup buses. Other structural and level premises
 use Spec.Rules directly. The validated store and the address match count and
 earlier-inner observations have the meanings given in InductiveStructural.
 
@@ -487,10 +488,10 @@ structure Inputs (s : Store) where
   infer : Expr → Expr → Prop
   red : Expr → Expr → Prop
   defEq : Expr → Expr → Bool → Prop
-  inst : Expr → List Expr → Nat → Expr → Prop
-  abs : Expr → List Expr → Nat → Nat → Expr → Prop
-  linst : Expr → List Level → Expr → Prop
-  linstS : Expr → List Level → Expr → Prop
+  inst : Expr → List Expr → Nat → Expr → Prop := Inst
+  abs : Expr → List Expr → Nat → Nat → Expr → Prop := Abs
+  linst : Expr → List Level → Expr → Prop := LInst
+  linstS : Expr → List Level → Expr → Prop := LInstS
 
 -- Membership retains the exact IDs and rank. These are the decoded judgments
 -- attached to lookups for which a term-level transcription is available.

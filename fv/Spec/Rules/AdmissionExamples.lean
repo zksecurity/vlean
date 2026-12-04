@@ -132,9 +132,5 @@ def exampleInputs : Inputs exampleStore where
   infer := Infer exampleEnvironment
   red := Red exampleEnvironment
   defEq := VLean.Core.DefEq exampleEnvironment
-  inst := Inst
-  abs := Abs
-  linst := LInst
-  linstS := LInstS
 
 end VLean.AdmissionRules.Examples
