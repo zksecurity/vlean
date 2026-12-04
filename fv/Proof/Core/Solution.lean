@@ -261,4 +261,10 @@ theorem terminalBeta : DefEq env (.app identity propSort) propSort false := by
     (fun _ => .normal_shape _ _ (Or.inr rfl) sortShape) (by simp) (by simp) (by simp)
     (fun _ => rfl) (Or.inl rfl) (by simp) (by simp) ⟨rfl,rfl,Or.inl rfl⟩
 
+theorem checkTwoLimbNatural : Check natEnv (.natLit 16777216) (.const 0 []) :=
+  .check_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem inferZeroLiteral : Infer natEnv (.natLit 0) (.const 0 []) :=
+  .infer_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
 end VLean.Core.Examples

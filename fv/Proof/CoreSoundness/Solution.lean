@@ -3,6 +3,7 @@ import Proof.CoreSoundness.Derivations
 import Proof.CoreSoundness.ReindexDerivations
 import Proof.CoreSoundness.Restriction
 import Proof.CoreSoundness.Witness
+import Proof.CoreSoundness.LiteralWitness
 
 set_option autoImplicit false
 
@@ -108,6 +109,13 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       Check source (.fvar 0 (.sort .zero)) (.sort .zero) ∧
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) :=
   witnessDerivations V
+
+theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement source names env ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) :=
+  LiteralWitness.modelWithLiterals V
 
 theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConLeche.Env)
     (name : ConLeche.Name) (ci : ConLeche.ConstantInfo) (found : env.find? name = some ci)

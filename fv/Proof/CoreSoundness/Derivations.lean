@@ -1,4 +1,6 @@
 import Proof.CoreSoundness.EqualityKit
+import ConLeche.Model.Env.BasisPinned
+import ConLeche.Model.Rules.InferSoundG
 
 set_option autoImplicit false
 
@@ -31,6 +33,13 @@ private theorem tail (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a
 mutual
 theorem checkSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Check s e t) : Typed m s n φ .full e t := by
   match h with
+  | .check_nat lit c _ t _ pin decl _ =>
+    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+    apply ordinary ag rfl
+    intro w _
+    have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
+      (ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
+    simpa only [term, List.map_nil, name] using sem.toSem (g := .full)
   | .check_fvar _ _ _ =>
     exact ordinary ag rfl fun w s => Infer.fvar_sound (w.below _ s.1)
   | .check_sort _ _ => exact ordinary ag rfl fun _ _ => Infer.sort_sound
@@ -62,6 +71,13 @@ termination_by structural h
 
 theorem inferSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Infer s e t) : Typed m s n φ .io e t := by
   match h with
+  | .infer_nat lit c _ t _ pin decl _ =>
+    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+    apply ordinary ag rfl
+    intro w _
+    have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
+      (ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
+    simpa only [term, List.map_nil, name] using sem.toSem (g := .io)
   | .infer_fvar _ _ _ =>
     exact ordinary ag rfl fun w s => (Infer.fvar_sound (w.below _ s.1)).toIO
   | .infer_sort _ _ => exact ordinary ag rfl fun _ _ => Infer.sort_sound.toIO

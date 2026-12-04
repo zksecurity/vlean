@@ -8,6 +8,7 @@ open VLean.Core
 
 macro "eraseRules" : tactic =>
   `(tactic| first
+    | (intros; apply Core.Check.check_nat <;> assumption)
     | (intros; apply Core.Check.check_fvar <;> assumption)
     | (intros; apply Core.Check.check_sort <;> assumption)
     | (intros; apply Core.Check.check_const <;> assumption)
@@ -16,6 +17,7 @@ macro "eraseRules" : tactic =>
     | (intros; apply Core.Check.check_lam <;> assumption)
     | (intros; apply Core.Check.check_pi <;> assumption)
     | (intros; apply Core.Check.check_let <;> assumption)
+    | (intros; apply Core.Infer.infer_nat <;> assumption)
     | (intros; apply Core.Infer.infer_fvar <;> assumption)
     | (intros; apply Core.Infer.infer_sort <;> assumption)
     | (intros; apply Core.Infer.infer_const <;> assumption)
