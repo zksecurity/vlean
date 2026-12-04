@@ -1,3 +1,6 @@
+import Proof.CoreSoundness.PairWitness
+import Proof.CoreSoundness.PairValue
+import Proof.CoreSoundness.StringRowsWitness
 import Proof.CoreSoundness.GuardConversion
 import Proof.CoreSoundness.QuotientConversion
 import Proof.CoreSoundness.AndModel
@@ -7,7 +10,7 @@ import Proof.CoreSoundness.RecursiveSound
 import Proof.CoreSoundness.EtaWitness
 import Proof.CoreSoundness.KWitness
 import Proof.CoreSoundness.ProjectionTyping
-import Spec.CoreSoundness.Support
+import Spec.CoreSoundness.LevelEvaluation
 import Proof.CoreSoundness.RecursorGuard
 import Proof.CoreSoundness.Iota
 import Proof.CoreSoundness.IotaWitness
@@ -322,7 +325,7 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
   exact ⟨StructureModel.source,_,StructureModel.names,StructureModel.target,StructureModel.modeled V,
     StructureModel.agrees,StructureModel.projectionFacts,StructureModel.structureFacts,StructureModel.compares⟩
 
--- The installed field body supports both grades of projection typing of a structure variable.
+-- A checked application consumes a projection reduction through conversion.
 theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (ds : ProjectionRows.Declarations) (n : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
@@ -356,6 +359,50 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
     (.shape_other a a [] (.spine_head _ (fun _ _ h => nomatch h)) trivial) ⟨rfl,rfl⟩
   have lifted := Recursive.compareArguments (t := .pi t (.sort (.succ .zero))) 1 cmp ⟨rfl,rfl⟩
   exact ⟨step,(fun h => nomatch h),lifted,by simp [StoreScoped,Expr.lbr,Expr.fvb],Recursive.checkConversion 2 lifted ⟨rfl,rfl⟩⟩
+
+-- One declaration stream supplies data projections, structure eta and both string reductions.
+-- The two projected proposition values distinguish the constructor applications in the chosen model.
+theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env)
+      (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement s n env ∧ ProjectionAgreement ds.toDeclarations n env ∧
+      ProjectionBodiesAgree ds.toDeclarations n env ∧ StructureAgreement ds.toDeclarations n env ∧
+      RecursorAgreement s ds n env ∧ Recursive.RecursorDomainAgreement s ds n env ∧
+      RecursorKAgreement s ds n env ∧ QuotientLiftAgreement s n ∧ QuotientIndAgreement s n ∧
+      (∀ nm ∈ [ConLeche.natName,ConLeche.eqName,ConLeche.listName,ConLeche.charName,
+        ConLeche.stringName,n.constant 9,n.constant 10], (env.find? nm).isSome = true) ∧
+      n.constant 0 = ConLeche.stringName ∧ n.constant 1 = ConLeche.stringOfListName ∧
+      n.constant 8 = ConLeche.stringName.str "rec" ∧
+      let prop := Expr.sort .zero
+      let pp := Expr.app (.app (.const 9 []) prop) prop
+      let x := Expr.fvar 0 pp
+      let y := Expr.fvar 1 (.app (.app (.const 9 []) pp) prop)
+      let ctor := [prop,prop,.proj 9 0 x,.proj 9 1 x].foldl Expr.app (.const 10 [])
+      let field := Expr.app (.const 7 [.zero]) (.const 4 [])
+      let chars := Examples.charCons 'λ' Examples.charNil
+      let stringCall := [Expr.lam (.const 0 []) field,Expr.lam field (.bvar 0),.strLit "λ"].foldl Expr.app
+        (.const 8 [.succ .zero])
+      StoreScoped (fun i => i < 2) x ∧ StoreScoped (fun i => i < 2) y ∧
+      StoreScoped (fun i => i < 2) (.lam pp (.proj 9 1 (.bvar 0))) ∧
+      Recursive.Full s ds (.check (.proj 9 1 x) prop) ∧
+      Recursive.Full s ds (.check (.proj 9 0 (.proj 9 0 y)) prop) ∧
+      Recursive.Full s ds (.check (.lam pp (.proj 9 1 (.bvar 0))) (.pi pp prop)) ∧
+      Recursive.Full s ds (.defeq x ctor true) ∧ Recursive.Full s ds (.red (.proj 0 0 (.strLit "λ")) chars) ∧
+      Recursive.Full s ds (.red stringCall chars) ∧
+      let U := (ConLeche.SetTheory.univ 0 : V)
+      ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.unitSet] ≠
+        ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.empty] := by
+  obtain ⟨m⟩ := DataWitness.modeled V
+  refine ⟨_,_,_,_,m,DataWitness.agrees,DataWitness.projectionFacts,DataWitness.bodiesAgree,
+    DataWitness.structureFacts,DataWitness.recFacts,DataWitness.domainFacts,DataWitness.kFacts,
+    DataWitness.liftFacts,DataWitness.indFacts,?_,rfl,rfl,rfl,by simp [StoreScoped,Expr.lbr,Expr.fvb],
+    by simp [StoreScoped,Expr.lbr,Expr.fvb],by simp [StoreScoped],
+    DataWitness.secondField,DataWitness.nestedProjection,
+    DataWitness.underLambda,DataWitness.compares,DataWitness.stringFieldRed,DataWitness.stringComputes,
+    DataWitness.distinctPairs m⟩
+  intro nm hn
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hn
+  rcases hn with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 -- And.rec eliminates into Type, the result is Prop itself, and the second proof field projects.
 theorem andEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -434,6 +481,7 @@ theorem structureConversionWitness (V : Type _) [ConLeche.SetTheory V] :
   exact ⟨(fun h => nomatch h),step,by simp [StoreScoped,Expr.lbr,Expr.fvb],
     Recursive.checkConversion 2 (Recursive.compareArguments (t := .pi (.const 10 []) (.sort (.succ .zero))) 1 step ⟨rfl,rfl⟩) ⟨rfl,rfl⟩⟩
 
+-- The installed field body supports both grades of projection typing of a structure variable.
 theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
@@ -587,6 +635,40 @@ theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environme
   let tr := term names id e
   have sc : Scoped (fun i => i < 0) e := closedScope e noFree
   have sem := (soundnessAtDepth V source names env m φ facts 0).2.2.1 _ _ derivation sc
+  obtain ⟨frame, leaves⟩ := closedFrame names id 0 e noFree closed
+  have placed : ConLeche.Sem.FvarsOk m.M φ ConLeche.σ₀ tr := by
+    intro l hl
+    have := leaves (.sort .zero) l hl
+    simp [ConLeche.Expr.fvarLeaves] at this
+  have mem := ((sem frame).2.2 ConLeche.σ₀ placed).2.2
+  change _ ∈ˢ ConLeche.SetModel.piV (univ 0) (fun x : V => x) at mem
+  exact not_mem_empty _ (ConLeche.SetModel.app_mem_piV mem (empty_mem_univ 0))
+
+-- No closed term proves every proposition, even with all recursive rows available.
+theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
+    (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
+    (facts : EnvironmentAgreement source names env) (pa : ProjectionAgreement ds.toDeclarations names env)
+    (ba : ProjectionBodiesAgree ds.toDeclarations names env) (st : StructureAgreement ds.toDeclarations names env)
+    (ra : RecursorAgreement source ds names env) (da : Recursive.RecursorDomainAgreement source ds names env)
+    (ka : RecursorKAgreement source ds names env) (ql : QuotientLiftAgreement source names)
+    (qi : QuotientIndAgreement source names) (e : Expr) (noFree : e.fvb = 0) :
+    ¬ Recursive.Full source ds (.check e (.pi (.sort .zero) (.bvar 0))) := by
+  intro derivation
+  have closed : e.lbr = 0 := by
+    cases derivation with
+    | step _ row _ =>
+      cases row with
+      | core row =>
+        cases row with
+        | check_proj _ _ _ _ _ cl => exact cl.1
+        | base step => cases step <;> first | exact (by assumption : closedPair _ _).1 | rfl
+        | structureEq step => cases step
+        | reduce step => cases step
+  let φ : ConLeche.Name → Nat := fun _ => 0
+  let tr := term names id e
+  have sc : Scoped (fun i => i < 0) e := closedScope e noFree
+  let r : Reindexing := ⟨fun i => i < 0,id,0,fun _ h => h,fun _ _ _ _ h => h⟩
+  have sem := ((soundness V source names env m φ facts r).1 ds pa ba st ra da ka ql qi).2.2.1 _ _ derivation sc
   obtain ⟨frame, leaves⟩ := closedFrame names id 0 e noFree closed
   have placed : ConLeche.Sem.FvarsOk m.M φ ConLeche.σ₀ tr := by
     intro l hl
