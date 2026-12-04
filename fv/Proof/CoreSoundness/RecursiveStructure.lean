@@ -27,13 +27,13 @@ theorem comparedValues {compare : Expr → Expr → Prop} (ih : ∀ a b, compare
 
 theorem structureValue (m : EnvModel V env) (pa : ProjectionAgreement ds n env)
     (st : StructureAgreement ds n env) (ih : ∀ {f}, facts f → Motive m n φ f)
-    {a b : Expr} {mode : Bool} (h : StructureStep s ds facts a b mode) :
+    {a b : Expr} {mode : Bool} {kind : StructureRows.EqualityKind} (h : StructureStep s ds facts kind a b mode) :
     Related m n φ a b := by
   intro w sa sb
   have optR {x y : Expr} (step : x = y ∨ Core.Recursive.Red facts x y) : Reduced m n φ x y :=
     Reduced.orEq (red := Core.Recursive.Red facts) (fun h => ih (f := .red _ _) h) step
   cases h with
-  | defeq_struct ta tb c k us ps fs strict mode head ctor ia ib types fields na nb checked out =>
+  | defeq_struct _ _ ta tb c k us ps fs strict mode head ctor ia ib types fields na nb checked out =>
     obtain ⟨fam,vs,qs,step,sp,ar,levels,pairs⟩ := checked
     obtain ⟨bs,ord,ind,q,data⟩ := ctor
     obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord data
@@ -76,7 +76,7 @@ theorem structureValue (m : EnvModel V env) (pa : ProjectionAgreement ds n env)
     · simp [lp,uEq,ar]
     · simpa [args,fa,pEq,List.map_append,tr] using params
     · simpa [args,pEq,fEq,List.map_append,tr,r] using vals
-  | defeq_unit ty fam other c k q us ps strict mode lh rh ar sp ord ia step ind data ib types na nb typed out =>
+  | defeq_unit _ _ ty fam other c k q us ps strict mode lh rh ar sp ord ia step ind data ib types na nb typed out =>
     obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord data
     obtain ⟨fh,fa⟩ := spineAgreement n w.index _ _ _ sp
     have unit : UnitLikeSem m.M φ w.depth (term n w.index fam) := StructureProof.unitSem m fh found

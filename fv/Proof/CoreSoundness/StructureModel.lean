@@ -191,7 +191,7 @@ theorem projectionFacts : ProjectionAgreement rowDeclarations.toDeclarations nam
   rintro _ _ _ _ _ _ _ ⟨rfl,rfl,_⟩ ⟨_,rfl,rfl,_⟩
   exact ⟨table,rfl,rfl,rfl,rfl,rfl⟩
 
-theorem projects : ProjectionReduction source rowDeclarations.toDeclarations
+theorem projects : ProjectionReduction source rowDeclarations.toDeclarations .field
     (.proj 10 0 (.app (.const 9 []) (.fvar 0 (.pi propSort (.pi (.bvar 0) (.bvar 1))))))
     (.fvar 0 (.pi propSort (.pi (.bvar 0) (.bvar 1)))) := by
   apply ProjectionReduction.red_proj (step := Or.inl rfl)
@@ -209,7 +209,7 @@ theorem structureFacts : StructureAgreement rowDeclarations.toDeclarations names
   cases h
   rfl
 
-theorem compares : StructureEquality source rowDeclarations.toDeclarations
+theorem compares : StructureEquality source rowDeclarations.toDeclarations .struct
     (.fvar 0 (.const 10 [])) (.app (.const 9 []) (.proj 10 0 (.fvar 0 (.const 10 [])))) true := by
   let ty := VLean.Expr.const 10 []
   let a := VLean.Expr.fvar 0 ty

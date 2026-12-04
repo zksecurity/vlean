@@ -375,7 +375,7 @@ theorem comparePrimitiveApplications :
     (by simp) (by simp) ⟨.inl evidence,.inl evidence,(fun h => nomatch h),(fun h => nomatch h)⟩ ⟨rfl,rfl,.inr rfl⟩
 
 theorem projectFirstField :
-    ProjectionRows.Reduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv)
+    ProjectionRows.Reduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv) .field
       (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
   by
   apply ProjectionRows.ReductionWith.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
@@ -446,7 +446,7 @@ theorem compareReducedPrimitive :
     (.inl rfl) (by simp) (by simp) ⟨rfl,rfl,.inr rfl⟩
 
 theorem compareUnitVariables :
-    StructureRows.Equality rowEnv unitDeclarations (DefEq rowEnv) (Infer rowEnv) (Red rowEnv) (Normal rowEnv)
+    StructureRows.Equality rowEnv unitDeclarations (DefEq rowEnv) (Infer rowEnv) (Red rowEnv) (Normal rowEnv) .unit
       (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true :=
   by
   let ty := Expr.const 10 []

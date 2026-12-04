@@ -54,7 +54,7 @@ private theorem fieldScope {c i : Nat} {a b : Expr} (row : ProjectionField ds c 
 
 private theorem reduceProjection (pa : ProjectionAgreement ds n env)
     (ih : ∀ {f}, facts f → Motive m n φ f) {a b : Expr}
-    (h : ProjectionStep ds facts a b) : Reduced m n φ a b := by
+    {kind : ProjectionRows.ReductionKind} (h : ProjectionStep ds facts kind a b) : Reduced m n φ a b := by
   have optR {x y : Expr} (step : x = y ∨ Core.Recursive.Red facts x y) : Reduced m n φ x y :=
     Reduced.orEq (red := Core.Recursive.Red facts) (fun h => ih (f := .red _ _) h) step
   cases h with

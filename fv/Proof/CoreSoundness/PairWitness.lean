@@ -87,7 +87,7 @@ private theorem applyType {f x a b : Expr} (t : J (.infer f (.pi a b))) (cx : x.
     J (.infer (.app f x) (openOne x 0 b)) :=
   baseFull (.infer_app _ _ _ a b _ t (.inl rfl) (openInst b x 0 cx cb) closed)
 
-theorem compares : J (.defeq x eta true) := by
+theorem pairRoot : Recursive.UsesStructure Large.source Large.tables .struct x eta true := by
   have k := baseFull (s := Large.source) (ds := Large.tables) (.infer_const 10 0 1 [] mkType mkType rfl
     (.inr ⟨rfl,.inr (.inr ⟨rfl,rfl,rfl⟩)⟩) (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
   have app1 := applyType (x := prop) k rfl (by decide) ⟨rfl,rfl⟩
@@ -96,9 +96,7 @@ theorem compares : J (.defeq x eta true) := by
   have app4 := applyType (x := .proj 9 1 x) app3 rfl (by decide) ⟨rfl,rfl⟩
   have hd : Spine x x [] := .spine_head _ (fun _ _ h => nomatch h)
   have ctor := IotaWitness.spine 10 [] [prop,prop,.proj 9 0 x,.proj 9 1 x]
-  apply deriveFull
-  apply Core.Recursive.FullRowWith.core
-  apply Core.Recursive.RowWith.structureEq
+  refine ⟨J,?_,fun _ h => h⟩
   apply StructureRows.EqualityWith.defeq_struct _ _ pp pp 9 10 [] [prop,prop] [.proj 9 0 x,.proj 9 1 x] true true
   · exact ⟨x,[],hd,trivial⟩
   · exact ⟨ctor,⟨rfl,.inr ⟨rfl,rfl⟩⟩,⟨rfl,rfl,rfl,.inr ⟨rfl,rfl⟩⟩,1,⟨rfl,.inr ⟨rfl,rfl,rfl⟩⟩⟩
@@ -112,5 +110,9 @@ theorem compares : J (.defeq x eta true) := by
   · exact ⟨pp,[],[prop,prop],.inl rfl,IotaWitness.spine 9 [] [prop,prop],rfl,.inl rfl,
       .cons (fun h => (h rfl).elim) (.cons (fun h => (h rfl).elim) .nil)⟩
   · exact ⟨rfl,rfl,.inr rfl⟩
+
+theorem compares : J (.defeq x eta true) := by
+  obtain ⟨inputs,row,der⟩ := pairRoot
+  exact .step inputs (.core (.structureEq row)) der
 
 end VLean.CoreSoundness.DataWitness

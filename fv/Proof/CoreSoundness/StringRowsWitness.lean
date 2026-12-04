@@ -22,15 +22,17 @@ theorem expands : J (.expansion "λ" expanded) := by
   exact baseFull (.string_expand _ _ _ 1 1 chars1 ⟨rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩
     (baseFull (.check_string _ 0 1 _ rfl (.inl ⟨by decide,rfl,rfl,rfl⟩) literalSlots ⟨rfl,rfl⟩)))
 
-theorem stringFieldRed : J (.red (.proj 0 0 (.strLit "λ")) chars) := by
-  apply deriveFull
-  apply Core.Recursive.FullRowWith.core
-  apply Core.Recursive.RowWith.reduce
+theorem stringFieldRoot : Recursive.UsesProjection Large.source Large.tables .string (.proj 0 0 (.strLit "λ")) chars := by
+  refine ⟨J,?_,fun _ h => h⟩
   apply ProjectionRows.ReductionWith.red_proj_string _ _ _ expanded expanded _ "λ" (.inl rfl) expands (.inl rfl)
   · apply fieldView.mpr
     exact ⟨1,0,1,1,0,[],[chars],⟨rfl,.inl ⟨rfl,rfl,rfl⟩⟩,by decide,⟨rfl,.inl ⟨rfl,rfl⟩⟩,
       IotaWitness.spine 1 [] [chars],getOfLookup rfl,⟨rfl,rfl,rfl,.inl ⟨rfl,rfl⟩⟩,rfl,rfl⟩
   · exact ⟨rfl,rfl⟩
+
+theorem stringFieldRed : J (.red (.proj 0 0 (.strLit "λ")) chars) := by
+  obtain ⟨inputs,row,der⟩ := stringFieldRoot
+  exact .step inputs (.core (.reduce row)) der
 
 private def one := Level.succ .zero
 def stringPrefix := [Expr.lam (.const 0 []) stringField,Expr.lam stringField (.bvar 0)]
@@ -39,9 +41,8 @@ def stringResult := (stringPrefix ++ [chars]).foldl Expr.app (stringRhs one)
 private def stringRow : RecursorRows.Row := ⟨8,1,1,0,[one],[],stringPrefix,[],[],.strLit "λ",expanded,[],
   [chars],stringRhs (.param 0),stringRhs one⟩
 
-theorem stringIota : J (.red stringCall stringResult) := by
-  apply deriveFull
-  apply Core.Recursive.FullRowWith.iota
+theorem stringIotaRoot : Recursive.UsesIota Large.source Large.tables .string stringCall stringResult := by
+  refine ⟨J,?_,fun _ h => h⟩
   apply RecursorRows.ReductionWith.red_iota_string _ _ expanded "λ" stringRow
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact .inl rfl
@@ -58,6 +59,10 @@ theorem stringIota : J (.red stringCall stringResult) := by
       .inl ⟨by decide,rfl,rfl,rfl⟩,.pi_tail_nil _,.lp_succ _⟩
     repeat' first | apply PiTail.pi_tail_step | exact .pi_tail_nil _
   · exact ⟨rfl,rfl⟩
+
+theorem stringIota : J (.red stringCall stringResult) := by
+  obtain ⟨inputs,row,der⟩ := stringIotaRoot
+  exact .step inputs (.iota row) der
 
 theorem stringComputes : J (.red stringCall chars) :=
   baseFull (.red_trans _ _ _ stringIota (Recursive.betaChainRow (k := 3) rfl rfl) ⟨rfl,rfl⟩)

@@ -157,9 +157,12 @@ theorem partialRecursor : Circuit.Normal recEnv rowDeclarations (.const 8 []) 2 
 theorem partialAppliedRecursor : Circuit.Normal recEnv rowDeclarations (.app (.const 8 []) propSort) 1 :=
   rawFullOfLegacy BaseExamples.partialAppliedRecursor
 
-theorem reduceQuotientInd : Circuit.Red quotEnv rowDeclarations quotIndCall (.app identity typeSort) :=
+theorem reduceQuotientInd : Circuit.Red quotEnv rowDeclarations quotIndCall (.app identity typeSort) ∧
+    Recursive.Rooted (Recursive.FullRow quotEnv rowDeclarations) (fun inputs =>
+      QuotientRows.Reduction quotEnv (Recursive.Red inputs) (Recursive.DefEq inputs) .ind quotIndCall (.app identity typeSort)) :=
   by
-  exact .step (legacy false quotEnv) (.ind BaseExamples.reduceQuotientInd) (fun _ => rawFullOfLegacy)
+  exact ⟨.step (legacy false quotEnv) (.ind BaseExamples.reduceQuotientInd) (fun _ => rawFullOfLegacy),
+    legacy false quotEnv,BaseExamples.reduceQuotientInd,fun _ => rawFullOfLegacy⟩
 
 theorem partialQuotientInd : Circuit.Normal quotEnv rowDeclarations (.const 0 [.zero]) 1 :=
   rawFullOfLegacy BaseExamples.partialQuotientInd
@@ -200,15 +203,25 @@ theorem comparePrimitiveApplications :
       (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) true :=
   rawFullOfLegacy BaseExamples.comparePrimitiveApplications
 
-theorem projectFirstField : Circuit.Red rowEnv rowDeclarations (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
+theorem projectFirstField : Circuit.Red rowEnv rowDeclarations (.proj 10 0 (.app (.const 9 []) propSort)) propSort ∧
+    Recursive.ProjectionRoot rowEnv rowDeclarations (fun _ => Recursive.transcribedFull) .field
+      (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
   by
-  exact .step (legacy false rowEnv) (.core (.reduce BaseExamples.projectFirstField)) (fun _ => rawFullOfLegacy)
+  exact ⟨.step (legacy false rowEnv) (.core (.reduce BaseExamples.projectFirstField)) (fun _ => rawFullOfLegacy),
+    legacy false rowEnv,BaseExamples.projectFirstField,fun _ => rawFullOfLegacy⟩
 
 theorem fireSingleRecursorItem : Circuit.Red rowEnv rowDeclarations
-    (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort) :=
+    (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort) ∧
+    Recursive.Rooted (Recursive.FullRow rowEnv rowDeclarations) (fun inputs =>
+      RecursorRows.ReductionAt rowEnv rowDeclarations (Recursive.iotaBuses rowDeclarations inputs (fun _ _ => True)) .ordinary
+        (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort)) :=
   by
-  apply Recursive.Derivation.step (Recursive.Full rowEnv rowDeclarations) _ (fun _ h => h)
-  apply Recursive.FullRowWith.iota
+  suffices root : Recursive.Rooted (Recursive.FullRow rowEnv rowDeclarations) (fun inputs =>
+      RecursorRows.ReductionAt rowEnv rowDeclarations (Recursive.iotaBuses rowDeclarations inputs (fun _ _ => True)) .ordinary
+        (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort)) by
+    obtain ⟨inputs,row,der⟩ := root
+    exact ⟨.step inputs (.iota row) der,inputs,row,der⟩
+  refine ⟨Recursive.Full rowEnv rowDeclarations,?_,fun _ h => h⟩
   let major := Expr.app (.const 9 []) propSort
   let w : RecursorRows.Row := ⟨8,9,2,0,[],[],[typeSort],[],[],major,major,[],[propSort],identity,identity⟩
   apply RecursorRows.ReductionWith.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
@@ -234,8 +247,11 @@ theorem compareReducedPrimitive :
   rawFullOfLegacy BaseExamples.compareReducedPrimitive
 
 theorem compareUnitVariables : Circuit.DefEq rowEnv { rowDeclarations with toDeclarations := unitDeclarations }
-    (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true :=
+    (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true ∧
+    Recursive.StructureRoot rowEnv { rowDeclarations with toDeclarations := unitDeclarations }
+      (fun _ => Recursive.transcribedFull) .unit (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true :=
   by
-  exact .step (legacy false rowEnv) (.core (.structureEq BaseExamples.compareUnitVariables)) (fun _ => rawFullOfLegacy)
+  exact ⟨.step (legacy false rowEnv) (.core (.structureEq BaseExamples.compareUnitVariables)) (fun _ => rawFullOfLegacy),
+    legacy false rowEnv,BaseExamples.compareUnitVariables,fun _ => rawFullOfLegacy⟩
 
 end VLean.Core.Examples

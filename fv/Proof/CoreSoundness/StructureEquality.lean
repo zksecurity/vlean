@@ -71,11 +71,11 @@ theorem unitSem (m : EnvModel V env) {T : ConLeche.Name} {tbl : ConLeche.ProjTab
 
 theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (pa : ProjectionAgreement ds n env)
     (st : StructureAgreement ds n env) (r : Reindexing) {a b : Expr} {mode : Bool}
-    (h : StructureEquality s ds a b mode) (sa : Scoped r.available a) (sb : Scoped r.available b) :
+    {kind : StructureRows.EqualityKind} (h : StructureEquality s ds kind a b mode) (sa : Scoped r.available a) (sb : Scoped r.available b) :
     DefEqSem m.M φ r.depth (term n r.index a) (term n r.index b) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   cases h with
-  | defeq_struct ta tb fam c k us ps fs strict mode head ctor ia ib types fields na nb step sp ar out =>
+  | defeq_struct _ _ ta tb fam c k us ps fs strict mode head ctor ia ib types fields na nb step sp ar out =>
     obtain ⟨bs,ord,ind,q,data⟩ := ctor
     obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord data
     obtain ⟨⟨cv,caps,hc,lp⟩,_⟩ := (m.laws.tower_ok φ).table _ _ found
@@ -93,7 +93,7 @@ theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (pa : Pro
     · simp [lp,uEq,ar]
     · simpa [w,ba,fa,pEq,List.map_append] using (listRefl (ps.map (term n r.index)))
     · simpa [ba,pEq,fEq,List.map_append] using vals
-  | defeq_unit ty fam other c k q us ps strict mode lh rh ar sp ord ia step ind data ib types na nb typed out =>
+  | defeq_unit _ _ ty fam other c k q us ps strict mode lh rh ar sp ord ia step ind data ib types na nb typed out =>
     obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord data
     obtain ⟨fh,fa⟩ := spineAgreement n r.index _ _ _ sp
     have unit : UnitLikeSem m.M φ r.depth (term n r.index fam) := unitSem m fh found

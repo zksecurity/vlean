@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyEquivalence
 import Proof.CoreSoundness.LargeElimination
 import Proof.CoreSoundness.PrefixModel
 import Proof.CoreSoundness.FamilyEmbedding
@@ -260,9 +261,10 @@ theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
       let u := Expr.const 0 []
       let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
       StoreScoped (fun i => i < 1) call ∧ Recursive.UsesIota source ds .eta call out ∧ call ≠ out ∧
-      Recursive.Full source ds (.red call out) ∧ Recursive.Full source ds (.defeq (.fvar 0 u) (.fvar 1 u) true) := by
+      Recursive.Full source ds (.red call out) ∧ Recursive.UsesStructure source ds .unit (.fvar 0 u) (.fvar 1 u) true ∧
+      Recursive.Full source ds (.defeq (.fvar 0 u) (.fvar 1 u) true) := by
   exact ⟨_,_,_,_,_,EtaWitness.modeled V,EtaWitness.allAgreements,EtaWitness.callScope,Recursive.etaUsage EtaWitness.fires,
-    (fun h => nomatch h),Recursive.etaFires EtaWitness.fires,Recursive.ofProjectionStructure (Recursive.structureStep EtaWitness.unitEquality)⟩
+    (fun h => nomatch h),Recursive.etaFires EtaWitness.fires,Recursive.structureRoot EtaWitness.unitEquality,Recursive.ofProjectionStructure (Recursive.structureStep EtaWitness.unitEquality)⟩
 
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
 theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -315,9 +317,10 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
       let a : Expr := .fvar 0 (.const 10 [])
+      Recursive.UsesStructure source ds .struct a (.app (.const 9 []) (.proj 10 0 a)) true ∧
       Recursive.Full source ds (.defeq a (.app (.const 9 []) (.proj 10 0 a)) true) := by
   refine ⟨StructureModel.source,StructureModel.tables,StructureModel.names,StructureModel.target,StructureModel.modeled V,StructureModel.allAgreements,?_⟩
-  exact Recursive.ofProjectionStructure (Recursive.structureStep StructureModel.compares)
+  exact ⟨Recursive.structureRoot StructureModel.compares,Recursive.ofProjectionStructure (Recursive.structureStep StructureModel.compares)⟩
 
 -- A checked application consumes a projection reduction through conversion.
 theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -384,7 +387,10 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
       Recursive.Full s ds (.check (.proj 9 1 x) prop) ∧
       Recursive.Full s ds (.check (.proj 9 0 (.proj 9 0 y)) prop) ∧
       Recursive.Full s ds (.check (.lam pp (.proj 9 1 (.bvar 0))) (.pi pp prop)) ∧
-      Recursive.Full s ds (.defeq x ctor true) ∧ Recursive.Full s ds (.red (.proj 0 0 (.strLit "λ")) chars) ∧
+      Recursive.UsesStructure s ds .struct x ctor true ∧ Recursive.Full s ds (.defeq x ctor true) ∧
+      Recursive.UsesProjection s ds .string (.proj 0 0 (.strLit "λ")) chars ∧
+      Recursive.Full s ds (.red (.proj 0 0 (.strLit "λ")) chars) ∧
+      (∃ out, Recursive.UsesIota s ds .string stringCall out) ∧
       Recursive.Full s ds (.red stringCall chars) ∧
       let u := Level.succ .zero
       let v := Level.succ u
@@ -414,7 +420,7 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
     by simp [StoreScoped,Expr.lbr,Expr.fvb],by simp [StoreScoped],
     by simp [StoreScoped,Expr.lbr,Expr.fvb],by simp [StoreScoped],by simp [StoreScoped],
     DataWitness.secondField,DataWitness.nestedProjection,
-    DataWitness.underLambda,DataWitness.compares,DataWitness.stringFieldRed,DataWitness.stringComputes,
+    DataWitness.underLambda,DataWitness.pairRoot,DataWitness.compares,DataWitness.stringFieldRoot,DataWitness.stringFieldRed,⟨_,DataWitness.stringIotaRoot⟩,DataWitness.stringComputes,
     DataWitness.Large.accComputes,DataWitness.Large.classComputes,by simp [StoreScoped,Expr.lbr,Expr.fvb],by simp [StoreScoped,Expr.lbr,Expr.fvb],
     DataWitness.Large.checkUsing rfl DataWitness.Large.accComputes,DataWitness.Large.checkUsing rfl DataWitness.Large.classComputes,
     DataWitness.distinctPairs m⟩
@@ -535,18 +541,20 @@ theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
       ∀ full : Bool, let f := Expr.proj 10 0 (.fvar 0 (.const 10 []))
       let t := Expr.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))
+      Recursive.UsesProjectionTyping source ds full 10 0 (.fvar 0 (.const 10 [])) t ∧
       Recursive.Full source ds (if full then .check f t else .infer f t) := by
   refine ⟨StructureModel.source,StructureModel.tables,StructureModel.names,StructureModel.target,StructureModel.modeled V,StructureModel.allAgreements,?_⟩
-  intro full; exact Recursive.projectTypes (StructureModel.typesProjection full)
+  intro full; exact ⟨Recursive.typeRoot (StructureModel.typesProjection full),Recursive.projectTypes (StructureModel.typesProjection full)⟩
 
 -- A modeled one-field structure projects the argument of its constructor.
 theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
       let x : Expr := .fvar 0 (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1)))
+      Recursive.UsesProjection source ds .field (.proj 10 0 (.app (.const 9 []) x)) x ∧
       Recursive.Full source ds (.red (.proj 10 0 (.app (.const 9 []) x)) x) := by
   refine ⟨StructureModel.source,StructureModel.tables,StructureModel.names,StructureModel.target,StructureModel.modeled V,StructureModel.allAgreements,?_⟩
-  exact Recursive.projectFires StructureModel.projects
+  exact ⟨Recursive.projectRoot StructureModel.projects,Recursive.projectFires StructureModel.projects⟩
 
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)

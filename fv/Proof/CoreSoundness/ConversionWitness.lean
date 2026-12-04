@@ -39,8 +39,8 @@ theorem compareArguments {a b t : Expr} (k : Nat) (conv : Provable s ds (.defeq 
   exact baseStep (.defeq_app _ _ _ _ true true (fun ne => (ne rfl).elim) (fun _ => conv)
     (shape a) (shape b) ⟨by simp [Expr.lbr,cl.1],by simp [Expr.lbr,cl.2],.inr rfl⟩)
 
-theorem structureStep {a b : Expr} {i : Bool} (h : StructureEquality s ds a b i) :
-    Provable s ds (.defeq a b i) := by
+theorem structureLast {a b : Expr} {i : Bool} {kind : StructureRows.EqualityKind}
+    (h : StructureEquality s ds kind a b i) : StructureStep s ds (Provable s ds) kind a b i := by
   let bs : ∀ {f}, BaseRow s checkedBase (Provable s ds) f → Provable s ds f := @baseStep s ds
   have cmp {x y : Expr} {j : Bool} := @embedDefEq s (Provable s ds) @bs x y j
   have fs {k : Nat} {t : Expr} {exact : Bool} {fields : List Expr}
@@ -53,16 +53,18 @@ theorem structureStep {a b : Expr} {i : Bool} (h : StructureEquality s ds a b i)
     induction xs with
     | nil => exact .nil
     | cons x xs ih => exact .cons (fun h => (h rfl).elim) ih
-  apply derive
-  apply Core.Recursive.RowWith.structureEq
   cases h with
-  | defeq_struct ta tb fam c k us ps fields strict _ hd ctor ia ib ty fe na nb step sp ar out =>
+  | defeq_struct _ _ ta tb fam c k us ps fields strict _ hd ctor ia ib ty fe na nb step sp ar out =>
     exact .defeq_struct a b ta tb c k us ps fields strict i hd ctor
       (embedInfer @bs ia) (embedInfer @bs ib) (fun ne => cmp (ty ne)) (fs fe) (embedNormal @bs na)
       (embedNormal @bs nb) ⟨fam,us,ps,step.imp_right (embedRed @bs),sp,ar,.inl rfl,refl ps⟩ out
-  | defeq_unit ty fam ot c k q us ps strict _ lh rh ar sp ord ia step ind cd ib types na nb typed out =>
+  | defeq_unit _ _ ty fam ot c k q us ps strict _ lh rh ar sp ord ia step ind cd ib types na nb typed out =>
     exact .defeq_unit a b ty fam ot c k q us ps strict i lh rh ar sp ord (embedInfer @bs ia)
       (step.imp_right (embedRed @bs)) ind cd (embedInfer @bs ib) (fun ne => cmp (types ne))
       (embedNormal @bs na) (embedNormal @bs nb) (fun a b => embedCheck @bs (typed a b)) out
+
+theorem structureStep {a b : Expr} {i : Bool} {kind : StructureRows.EqualityKind}
+    (h : StructureEquality s ds kind a b i) : Provable s ds (.defeq a b i) :=
+  derive (.structureEq (structureLast h))
 
 end VLean.CoreSoundness.Recursive

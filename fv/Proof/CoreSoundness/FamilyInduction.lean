@@ -26,14 +26,14 @@ theorem fieldView {ds : ProjectionRows.Declarations} {c i : Nat} {e t : Expr} :
   · rintro ⟨k,p,f,q,flag,us,args,cd,lt,co,sp,g,ind,len,ar⟩
     exact ⟨k,p,f,0,q,us,args,cd,lt,co,sp,g,rfl,⟨flag,ind⟩,len,ar⟩
 
-inductive ProjectionReduction (s : Environment) (ds : ProjectionRows.Declarations) : Expr → Expr → Prop where
+inductive ProjectionReduction (s : Environment) (ds : ProjectionRows.Declarations) : ProjectionRows.ReductionKind → Expr → Expr → Prop where
   | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ Red s x major)
       (row : ProjectionField ds c i major out) (closed : closedPair (.proj c i x) out) :
-      ProjectionReduction s ds (.proj c i x) out
+      ProjectionReduction s ds .field (.proj c i x) out
   | red_proj_string (c i : Nat) (x expanded major out : Expr) (str : String)
       (literal : x = .strLit str ∨ Red s x (.strLit str)) (expand : StringExpansion s str expanded)
       (step : expanded = major ∨ Red s expanded major) (row : ProjectionField ds c i major out)
-      (closed : closedPair (.proj c i x) out) : ProjectionReduction s ds (.proj c i x) out
+      (closed : closedPair (.proj c i x) out) : ProjectionReduction s ds .string (.proj c i x) out
 
 
 inductive ProjectionTyping (s : Environment) (ds : ProjectionRows.Declarations) : Bool → Expr → Expr → Prop where
@@ -64,7 +64,7 @@ inductive IotaReduction (s : Environment) (ds : RecursorRows.Declarations) : Exp
       (data : IotaData s ds w) (closed : closedPair e out) : IotaReduction s ds e out
 
 
-inductive StructureEquality (env : Environment) (ds : ProjectionRows.Declarations) : Expr → Expr → Bool → Prop where
+inductive StructureEquality (env : Environment) (ds : ProjectionRows.Declarations) : StructureRows.EqualityKind → Expr → Expr → Bool → Prop where
   -- rule.rs Rule::equality("struct"), rule/structure.rs Rule::structure_equality
   | defeq_struct (a b ta tb family : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
       (strict mode : Bool) (head : DeltaFree env a) (constructor : Constructor ds b ind k us params fields)
@@ -76,7 +76,7 @@ inductive StructureEquality (env : Environment) (ds : ProjectionRows.Declaration
       (familyHead : Spine family (.const ind us) params)
       -- added: check the family slot's universe arity.
       (arity : us.length = ds.universeCount ind)
-      (output : DefEqOutput a b strict mode) : StructureEquality env ds a b mode
+      (output : DefEqOutput a b strict mode) : StructureEquality env ds .struct a b mode
   -- rule.rs Rule::equality("unit"), delta_free, defeq_optional, defeq_conclusion
   | defeq_unit (a b ty family other : Expr) (ind k q : Nat) (us : List Level) (params : List Expr)
       (strict mode : Bool) (leftHead : DeltaFree env a) (rightHead : DeltaFree env b)
@@ -87,7 +87,7 @@ inductive StructureEquality (env : Environment) (ds : ProjectionRows.Declaration
       (leftNormal : Normal env a 2) (rightNormal : Normal env b 2)
       -- added: a lambda at a Pi type needs full typing for unit comparison.
       (typedLambda : b.isLam = true → other.isPi = true → Check env b other)
-      (output : DefEqOutput a b strict mode) : StructureEquality env ds a b mode
+      (output : DefEqOutput a b strict mode) : StructureEquality env ds .unit a b mode
 
 
 inductive LiftReduction (source : Environment) : Expr → Expr → Prop where

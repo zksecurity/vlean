@@ -35,11 +35,26 @@ theorem quotientIndFires {e t : Expr} (h : QuotientRows.Reduction s (Red s) (Def
     Full s ds (.red e t) :=
   .step (legacy true s) (.ind h) (fun _ x => fullLegacy x)
 
-theorem projectFires {a b : Expr} (h : ProjectionReduction s ds.toDeclarations a b) : Full s ds (.red a b) := by
-  refine .step (legacy true s) (.core (.reduce ?_)) (fun _ x => fullLegacy x)
+theorem projectRoot {a b : Expr} {kind : ProjectionRows.ReductionKind}
+    (h : ProjectionReduction s ds.toDeclarations kind a b) : UsesProjection s ds kind a b := by
+  refine ⟨legacy true s,?_,fun _ x => fullLegacy x⟩
   cases h
   case red_proj => apply ProjectionRows.ReductionWith.red_proj <;> assumption
   case red_proj_string => apply ProjectionRows.ReductionWith.red_proj_string <;> assumption
+
+theorem projectFires {a b : Expr} {kind : ProjectionRows.ReductionKind}
+    (h : ProjectionReduction s ds.toDeclarations kind a b) : Full s ds (.red a b) := by
+  obtain ⟨inputs,row,der⟩ := projectRoot h
+  exact .step inputs (.core (.reduce row)) der
+
+theorem structureRoot {a b : Expr} {mode : Bool} {kind : StructureRows.EqualityKind}
+    (h : StructureEquality s ds.toDeclarations kind a b mode) : UsesStructure s ds kind a b mode :=
+  ⟨Provable s ds.toDeclarations,structureLast h,fun _ x => ofProjectionStructure x⟩
+
+theorem typeRoot {full : Bool} {c i : Nat} {x t : Expr}
+    (h : ProjectionTyping s ds.toDeclarations full (.proj c i x) t) : UsesProjectionTyping s ds full c i x t := by
+  refine ⟨legacy true s,?_,fun _ x => fullLegacy x⟩
+  cases h <;> exact ⟨by assumption,by assumption⟩
 
 theorem projectTypes {full : Bool} {a b : Expr} (h : ProjectionTyping s ds.toDeclarations full a b) :
     Full s ds (if full then .check a b else .infer a b) := by

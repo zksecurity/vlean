@@ -43,7 +43,7 @@ theorem field (m : EnvModel V env) (ag : ProjectionAgreement ds n env)
     simpa [ConLeche.ProjTable.entry,pEq,fEq] using strip
 
 theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (pa : ProjectionAgreement ds n env) (w : World) {e out : Expr} (h : ProjectionReduction s ds e out) :
+    (pa : ProjectionAgreement ds n env) (w : World) {e out : Expr} {kind : ProjectionRows.ReductionKind} (h : ProjectionReduction s ds kind e out) :
     RedSem m.M φ w.depth (term n w.index e) (term n w.index out) := by
   cases h with
   | red_proj c i x major out step row =>
