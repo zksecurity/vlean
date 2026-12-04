@@ -101,7 +101,7 @@ import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
-import Spec.Rules.RecursorRows
+import Spec.CoreSoundness.Recursor
 import Spec.Rules.StructureRows
 import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
@@ -318,6 +318,19 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) := by
   sorry
 
+-- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
+theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      RecursorAgreement source ds names env ∧ names.constant 3 = ConLeche.natName.str "rec" ∧
+      names.constant 1 = ConLeche.natZeroName ∧
+      let nat := Expr.const 0 []
+      let zero := Expr.const 1 []
+      let call := [Expr.lam nat nat, zero, Expr.lam nat (.lam nat (.bvar 0)), zero].foldl
+        Expr.app (.const 3 [.succ .zero])
+      IotaReduction source ds call out ∧ call ≠ out := by
+  sorry
+
 -- The same installed table supports comparing a variable with its constructor at its projection.
 theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -351,7 +364,9 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
       (∀ ds, ProjectionAgreement ds names env → StructureAgreement ds names env →
         ∀ a b mode, StructureEquality source ds a b mode → Scoped r.available a → Scoped r.available b →
-        ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) := by
+        ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
+      (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   sorry
 
 -- Use the identity map when all available indices are below depth.
