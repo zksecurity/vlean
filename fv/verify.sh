@@ -17,10 +17,18 @@ import sys
 import tomllib
 
 root = Path.cwd()
-libraries = tomllib.loads(Path("lakefile.toml").read_text()).get("lean_lib", [])
-if sorted(lib["name"] for lib in libraries) != ["Proof", "Spec"]:
-    sys.exit("Expected exactly the Spec and Proof libraries")
+package = tomllib.loads(Path("lakefile.toml").read_text())
+libraries = [{"name": n, "globs": [n + ".+"]} for n in ("Proof", "Spec")]
+if package.get("srcDir", ".") != ".":
+    sys.exit("Expected the package source directory to be the project root")
+if sorted(package.get("lean_lib", []), key=lambda lib: lib["name"]) != libraries:
+    sys.exit("Unexpected Lean library configuration")
+dependency = {"name": "con-leche", "git": "https://github.com/leanprover/con-leche",
+              "rev": "f619b39396be03e2a51ee96aa9ff20f9df6f3b78"}
+if package.get("require") != [dependency]:
+    sys.exit("Expected the pinned con-leche dependency")
 
+toolchain = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip()).resolve()
 pending = list(Path("Spec").rglob("*.lean"))
 for config in sys.argv[1:]:
     module = json.loads(Path(config).read_text())["challenge_module"]
@@ -28,19 +36,22 @@ for config in sys.argv[1:]:
         sys.exit(f"{config}: challenge_module must start with Spec.")
     pending.append(Path(*module.split(".")).with_suffix(".lean"))
 
+if any(not p.resolve().is_relative_to(root / "Spec") for p in pending):
+    sys.exit("Expected trusted sources under Spec/")
+
 seen = set()
 while pending:
     source = pending.pop().resolve()
     if source in seen:
         continue
     seen.add(source)
+    if source.is_relative_to(toolchain / "src/lean"):
+        continue
+    if not (source.is_relative_to(root / "Spec") or
+            source.is_relative_to(root / ".lake/packages/con-leche")):
+        sys.exit(f"Untrusted source in import closure: {source}")
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True)
-    for line in imports.splitlines():
-        dep = Path(line).resolve()
-        if dep == root / "Proof.lean" or dep.is_relative_to(root / "Proof"):
-            sys.exit(f"{source} imports {dep}")
-        if dep.is_relative_to(root) and not dep.is_relative_to(root / ".lake/packages"):
-            pending.append(dep)
+    pending.extend(Path(line) for line in imports.splitlines())
 PYTHON
 
 for config in "${configs[@]}"; do
