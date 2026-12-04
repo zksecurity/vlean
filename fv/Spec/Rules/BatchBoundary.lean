@@ -1,11 +1,17 @@
 /-
 Decoded boundary AIRs from crates/vlean-circuit/src/boundary.rs at 389aed5b.
 One live row is represented by its inputs, enabled lookups and publications.
-Comparisons use full values. The enclosing trace supplies store validity, bus
-balance and ordered occurrences. A boundary slot observes the address column
+The correspondence is by inspection. There is no CI comparison with Rust.
+These raw columns support individual opening examples. The store-linked rows
+below read the admission store and its buses. Comparisons use full values.
+The enclosing trace supplies store validity, bus balance and ordered occurrences. A boundary slot observes the address column
 directly: an imported opaque or family member does not open its address here.
 -/
-import Spec.Rules.AdmissionTrace
+import Spec.Rules.Admission
+import Spec.Rules.AdmissionStore
+import Spec.Rules.AdmissionDirect
+import Spec.Rules.InductiveFamily
+import Spec.Rules.NestedPublish
 set_option autoImplicit false
 
 namespace VLean.AdmissionRules.Boundary
@@ -90,17 +96,29 @@ def ImportOpening (cols : Columns) (id : Cell) (o : Opening) (core : Value) : Pr
     cols.members slot.setId = some o.axioms ∧ o.fields.check slot o.type o.axioms ∧
     core = o.core slot ∧ Binding cols slot o
 
-inductive Published (id : Cell) (s : Slot) (o : Opening) : Fact → Prop where
-  | address : Published id s o (.address id s.address)
-  | type (enabled : o.bindType = true) : Published id s o (.constType id s.u s.typeId 0)
-  | body (enabled : o.bindValue = true) : Published id s o (.constValue id s.valueId 0)
-  | former (p i n r) (fields : o.fields = .inductiveSlot p i n r) : Published id s o (.indData id p i n r 0)
-  | ctor (p f) (fields : o.fields = .ctor p f) : Published id s o (.ctorData id p f 0)
+inductive PublishedFact (id : Cell) (s : Slot) (o : Opening) : Fact → Prop where
+  | address : PublishedFact id s o (.address id s.address)
+  | type (enabled : o.bindType = true) : PublishedFact id s o (.constType id s.u s.typeId 0)
+  | body (enabled : o.bindValue = true) : PublishedFact id s o (.constValue id s.valueId 0)
+  | former (p i n r) (fields : o.fields = .inductiveSlot p i n r) : PublishedFact id s o (.indData id p i n r 0)
+  | ctor (p f) (fields : o.fields = .ctor p f) : PublishedFact id s o (.ctorData id p f 0)
   | recData (p i m b k n rules) (fields : o.fields = .recursor p i m b k n rules) :
-      Published id s o (.recData id (p + m + b) i 0)
-  | recK (p i m b n rules) (fields : o.fields = .recursor p i m b 1 n rules) : Published id s o (.recK id p 0)
+      PublishedFact id s o (.recData id (p + m + b) i 0)
+  | recK (p i m b n rules) (fields : o.fields = .recursor p i m b 1 n rules) : PublishedFact id s o (.recK id p 0)
   | item (p i m b k n rules j v) (fields : o.fields = .recursor p i m b k n rules)
-      (atIndex : rules[j.val]? = some v) : Published id s o (.recItem id j v)
+      (atIndex : rules[j.val]? = some v) : PublishedFact id s o (.recItem id j v)
+
+abbrev Published := PublishedFact
+
+inductive Message where
+  | fact (payload : Fact)
+  | imported (id : Cell)
+  | verifiedImport (id : Cell) (core : Value)
+
+inductive PublishedMessage (id : Cell) (s : Slot) (o : Opening) : Message → Prop where
+  | fact {f : Fact} (row : PublishedFact id s o f) : PublishedMessage id s o (.fact f)
+  | imported : PublishedMessage id s o (.imported id)
+  | verified : PublishedMessage id s o (.verifiedImport id (o.core s))
 
 -- imports_air and export_leaf select different occurrence buses. The judgment
 -- import position counts down, whereas an export's position counts up from zero.
@@ -159,5 +177,71 @@ def Tree.leaves : Tree → List Value
   | .empty => []
   | .leaf v => [v]
   | .branch l r => l.leaves ++ r.leaves
+
+def slotView (s : Store) (i : Cell) : Slot :=
+  let c := s.slot i
+  { kind := c.kind, name := c.name, u := c.u, address := c.address, rank := c.rank,
+    typeId := c.ty, valueId := c.value, hasValue := c.hasValue, setId := c.axioms }
+
+noncomputable def storeColumns (s : Store) : Columns :=
+  letI := Classical.propDecidable
+  { slot := fun i => if s.stored .slot i then some (slotView s i) else none
+    expression := fun e => if s.stored .expr e then some (s.termValue e) else none
+    members := fun l => if s.stored .axiomSet l then some (s.axiomSet l).members else none }
+
+/-- Remaining boundary buses are outside Inputs. Declaration import occurrences
+come from rank-zero slots. Imported is a separate publication of the opening. -/
+structure Ports where
+  opened : Cell → Value → Opening → Prop
+  verified : Cell → Value → Prop
+  judgmentImport : Cell → Value → Prop
+  judgmentExport : Cell → Value → Prop
+
+def storeBuses (s : Store) (j : Inputs s) (b : StoreBuses) (ports : Ports) : Buses where
+  declarationImport i := s.stored .slot i ∧ (s.slot i).rank = 0
+  verifiedImport := ports.verified
+  declarationExport := b.exportOccurrence
+  exportCore i v := j.available (.exportCore i v)
+  judgmentImport := ports.judgmentImport
+  judgmentExport := ports.judgmentExport
+
+def OnBus (s : Store) (j : Inputs s) (b : StoreBuses) (ports : Ports) : Message → Prop
+  | .fact f => j.available f
+  | .imported i => b.imported i
+  | .verifiedImport i v => ports.verified i v
+
+/-- Each ExportCore provider is a declaration admission or the common member
+publication of a direct, family or nested admission (rule/inductive.rs:341).
+The quotient providers use their fixed package cores (rule/quotient.rs:44). -/
+def ExportProvider (s : Store) (j : Inputs s) (id : Cell) (v : Value) : Prop :=
+  ∃ outs, ⟨1,.free,.exportCore id v⟩ ∈ outs ∧
+    (Admission s j outs ∨ (∃ inputs, DirectAdmission s j inputs outs) ∨
+      InductiveFamily s j outs ∨ NestedPublish s j outs)
+
+-- Rank-bearing facts read at rank zero and the two unranked lookups on an
+-- imported slot. RecItem comes from a RecChain consumed by the REC opening.
+-- Its attribution to an imported slot relies on the direct, family and nested
+-- admission contexts that connect other item providers to local recursors.
+def importOwner : Fact → Option Cell
+  | .constType i _ _ 0 | .constValue i _ 0 | .indData i _ _ _ _ 0
+  | .ctorData i _ _ 0 | .recData i _ _ 0 | .recK i _ 0
+  | .address i _ | .recItem i _ _ => some i
+  | _ => none
+
+/-- The witness supplies the actual enabled opening. Provider provenance is
+the part of trace bus balance needed for these lookups. -/
+structure StoreRows (s : Store) (j : Inputs s) (b : StoreBuses) (ports : Ports)
+    (ins outs : List Occurrence) (st : Statement) : Prop where
+  imports : Imports (storeBuses s j b ports) ins
+  values : st.imports = ins.map Occurrence.core
+  exports : Exports (storeBuses s j b ports) outs st.exports
+  opening : ∀ i v, Occurrence.declaration i v ∈ ins → ∃ o, ports.opened i v o
+  openingRow : ∀ i v o, ports.opened i v o →
+    Occurrence.declaration i v ∈ ins ∧ ImportOpening (storeColumns s) i o v ∧
+    ∀ msg, PublishedMessage i (slotView s i) o msg → OnBus s j b ports msg
+  importOrigin : ∀ i, b.imported i → ∃ v, Occurrence.declaration i v ∈ ins
+  factOrigin : ∀ f i, importOwner f = some i → (s.slot i).rank = 0 → j.available f →
+    ∃ v o, ports.opened i v o ∧ PublishedMessage i (slotView s i) o (.fact f)
+  exportOrigin : ∀ i v, j.available (.exportCore i v) → ExportProvider s j i v
 
 end VLean.AdmissionRules.Boundary
