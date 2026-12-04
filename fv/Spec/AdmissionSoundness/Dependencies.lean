@@ -39,36 +39,8 @@ def Included (member : Digest → Digest → Prop) (a b : Digest) : Prop :=
 
 noncomputable def dependencySlice (s : Store) (member : Digest → Digest → Prop)
     (slots : List Cell) (root : Cell) : List Cell :=
-  slots.filter fun i => @decide (Included member (slotSet s i) (slotSet s root)) (Classical.propDecidable _)
-
--- added: each Check, Infer, Red and DefEq provider carries the ID of its
--- proof's axiom set. Distinct providers of a fact may have different sets.
--- At a point admission read AxiomUnion(slot.axioms, slot.axioms, proofSet, 0)
--- alongside the existing judgment lookup.
-def supportedInputs (s : Store) (j : Inputs s) (support : Fact → Cell → Prop) (i : Cell) : Inputs s :=
-  { j with available := fun f => j.available f ∧ match f with
-      | .check .. | .infer .. | .red .. | .defEq .. =>
-        ∃ set, support f set ∧ j.available (.axiomUnion (s.slot i).axioms (s.slot i).axioms set 0)
-      | _ => True }
-
--- The same proof can be replayed whenever the earlier providers whose axiom
--- sets it needs are present. This is a syntactic bridge, quantified over
--- arbitrary subsets of the real slots. Its derivations have no model premise.
-def SupportedCoreMessages (s : Store) (j : Inputs s) (slots : List Cell)
-    (member : Digest → Digest → Prop) (support : Fact → Cell → Prop) : Prop :=
-  ∀ prior : List Cell, prior.Sublist slots → ∀ f set, j.available f → support f set →
-    (let reads := fun r : Cell => ∀ i ∈ slots, (s.slot i).rank.val < r.val →
-      Included member (slotSet s i) (s.axiomSet set).digest → i ∈ prior
-     match f with
-     | .check e t r => reads r → Ranged r ∧ CoreSoundness.Check (source s prior) (s.term e) (s.term t)
-     | .infer e t r => reads r → Ranged r ∧ CoreSoundness.Infer (source s prior) (s.term e) (s.term t)
-     | .red e t r => reads r → Ranged r ∧ Core.Red (source s prior) (s.term e) (s.term t)
-     | .defEq e t mode r => reads r → Ranged r ∧
-         CoreSoundness.DefEq (source s prior) (s.term e) (s.term t) (mode == 1)
-     | _ => True)
-
-def SupportedRows (s : Store) (j : Inputs s) (slots : List Cell) (support : Fact → Cell → Prop) : Prop :=
-  ∀ i ∈ slots, ∃ core, Admission s (supportedInputs s j support i) (publications s i core)
+  slots.filter fun i =>
+    @decide (Included member (slotSet s i) (slotSet s root)) (Classical.propDecidable _)
 
 -- Replaying one enabled core read at the consuming declaration's set. The
 -- prefix may contain other slots; it must contain every earlier slot whose
