@@ -86,7 +86,7 @@ structure EnvironmentAgreement (source : Environment) (names : Names) (env : Con
       (term (declarationNames names cv.levelParams) id v) hint)
 
 -- A type fact used at the pinned Quot.ind slot identifies the basis name.
--- Only the separate quotient reduction theorem requires this admission fact.
+-- A Quot.ind reduction uses this admission fact to identify its eliminator slot.
 structure QuotientIndAgreement (source : Environment) (names : Names) : Prop where
   indLookup : ∀ (c p : Nat), source.kind c = .quotIndSlot → source.quotAddress c = some .ind →
     source.constType c 1 (source.slotType c) p → names.constant c = ConLeche.quotIndName

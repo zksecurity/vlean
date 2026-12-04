@@ -11,7 +11,9 @@ unindexed test uses 1 - recursive; IndData producers supply a Boolean flag.
 RecData is in Environment for the closed partial-recursor guard. Only the standalone
 K and stuck-recursor rows query recK, so it lives in Declarations.
 Reduction contains the partial-recursor guard. CoreSoundness covers the five strengthened
-final iota rows, the Fire result, and neutral heads and major positions for the three stuck rows.
+final iota rows and the Fire result. Its recursive judgments currently exclude these five reductions
+and three guards internally. The standalone guard facts identify a constant head and its major
+position. They do not establish that the call has no reduction.
 -/
 import Spec.Rules.ProjectionRows
 

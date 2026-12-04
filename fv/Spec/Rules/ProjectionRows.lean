@@ -9,7 +9,7 @@ Declaration and recursive buses are inputs. Provider equality preserves a requir
 shared rank. Optional reads allow equality after decoding distinct identifiers.
 Reduction covers the projection guards, Substitution the four projection substitution
 rows and Typing the congruence row. CoreSoundness covers the cursor and result,
-and final projection typing and reduction under the conditions in its Challenge.
+and places both projection typing grades and reductions on the recursive buses.
 -/
 import Spec.Rules.Typing
 set_option autoImplicit false

@@ -7,7 +7,8 @@ Assume validated slot addresses, level arities and prefix-ordered arrays. Recurs
 bus facts are parameters. Lift takes two universes, induction and mk take one each.
 Reduction contains the quotient guards. Neither reduction here belongs to closed Red.
 CoreSoundness covers a final Quot.ind or strengthened Quot.lift. Its modeled
-counterexample refutes the original Quot.lift row.
+counterexample refutes the original Quot.lift row. The recursive theorem excludes derivations
+using either quotient reduction internally.
 -/
 import Spec.Rules.Typing
 set_option autoImplicit false

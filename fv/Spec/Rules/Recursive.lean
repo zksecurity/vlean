@@ -725,6 +725,10 @@ inductive Row (env : Environment) (ds : ProjectionRows.Declarations) (inputs : F
   | base {f : Fact} (rule : BaseRow env transcribedBinders inputs f) : Row env ds inputs f
   | projection {f : Fact} (rule : ProjectionRow env ds inputs f) : Row env ds inputs f
 
+  | structureEq {a b : Expr} {mode : Bool}
+      (rule : StructureRows.Equality env ds (DefEq inputs) (Infer inputs) (Red inputs) (Normal inputs) a b mode) :
+      Row env ds inputs (.defeq a b mode)
+
 abbrev Provable (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (Row env ds)
 
 end VLean.Core.Recursive

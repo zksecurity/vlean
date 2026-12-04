@@ -1,4 +1,4 @@
-import Spec.Rules.Recursive
+import Spec.CoreSoundness.RecursiveStructure
 import Spec.CoreSoundness.ProjectionTyping
 
 set_option autoImplicit false
@@ -34,6 +34,7 @@ inductive ProjectionStep (ds : ProjectionRows.Declarations) (facts : Fact → Pr
 
 inductive Row (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : Fact → Prop where
   | base {f : Fact} (rule : BaseRow env binderConditions facts f) : Row env ds facts f
+  | structureEq {f : Fact} (rule : StructureStep env ds facts f) : Row env ds facts f
   | reduce {f : Fact} (rule : ProjectionStep ds facts f) : Row env ds facts f
   | check_proj (c i : Nat) (x out : Expr)
       (row : ProjectionType env ds (Core.Recursive.Check facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts) c i x out)

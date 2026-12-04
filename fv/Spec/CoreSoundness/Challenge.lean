@@ -5,10 +5,11 @@ assignment φ and every reindexing r, each Red, DefEq, Check or Infer fact whose
 subjects are Scoped in r.available satisfies con-leche's semantic claim on the
 translated terms. Recursive.Claims uses a single inductive tree of bus facts. Each
 node supplies a circuit row and smaller derivations for its input facts. Both projection
-typing grades and both projection reductions can occur anywhere in such a tree, including
-a conversion inside Check. The previous core claim and its final-step corollaries have
-their original weaker environment requirements. Structure/unit comparison, the five
-iota reductions and the two quotient reductions currently have only final-step semantics.
+typing grades, both projection reductions, and structure and unit comparisons can occur
+anywhere in such a tree, including a conversion inside Check. The previous core claim and its final-step corollaries have
+their original weaker environment requirements. The five iota reductions and the two quotient reductions currently have only final-step semantics.
+Recursive Claims covers derivations that use none of those seven reductions or the three
+stuck-recursor rows internally.
 The three stuck
 recursor conclusions identify neutral heads and the installed major position. Their recursive buses
 are parameters. Quot.ind, projection reduction and ordinary/successor/string iota hold
@@ -56,8 +57,8 @@ a typed Nat, Nat.succ or String slot imposes its obligation even on unrelated de
   or at binary classes 1–14 with arity zero. All eligible bodies must agree.
 
 Family-specific agreements are hypotheses on the corresponding conclusions only.
-QuotientIndAgreement and QuotientLiftAgreement identify the eliminator and constructor
-pins. ProjectionAgreement identifies the installed table and its arities. Projection
+QuotientIndAgreement identifies the Quot.ind slot. QuotientLiftAgreement identifies
+both the Quot.lift and Quot.mk slots. ProjectionAgreement identifies the installed table and its arities. Projection
 typing also requires ProjectionBodiesAgree, identifying each installed projection body
 with its constructor field domain. StructureAgreement identifies the installed eta flag.
 RecursorAgreement identifies recursor and constructor lookups, the owning family,
@@ -71,7 +72,7 @@ positive. Projection reduction checks the constructor ordinal, family shape and 
 arities. Projection typing covers unindexed families with a syntactic former sort. When its
 zero flag is set, the selected field and every earlier dependent field must be
 propositions at the constructor telescope’s own variables. Constructor universe instantiation may simplify max and imax anywhere in the field telescope. Structure eta
-matches the inferred family, parameters and universe arity. Unit equality checks a
+compares the two inferred family instances using level equality and pairwise parameter conversion. Unit equality checks a
 right-hand lambda at a syntactic Pi type. Ordinary, successor, string and eta iota
 check constructor data, recursor telescope depth and positivity of the raw family
 former. Eta fabrication checks the family universe arity. K iota checks constructor
@@ -83,7 +84,10 @@ The mutual typing and equality rules have six premises marked `-- added:` today.
 opened lambda bodies they require full typing of each body and definitional equality of their types
 when those differ. Eta requires full typing of its opened body, opening the expected
 Pi codomain and comparing the resulting types when they differ. The restriction theorem
-maps strengthened mutual-core derivations to the transcribed judgments.
+maps each strengthened judgment to its transcribed counterpart. Lambda comparison can
+require two full body checks and a type comparison for each differing pair. Eta can
+require a full body check even for fun x => f x against f. Proving unconditional equality
+for two syntactic lambdas could avoid repeated checks at outer lambda binders.
 The free-variable map preserves strict order on available indices and maps them below
 the target depth. Store-scoped terms have closed variable annotations whose free
 indices precede their owner. With top-level bound-variable closure, storeFrame proves Frame.
@@ -92,10 +96,10 @@ V. Soundness takes no RulesInputs hypothesis: the model provides the stored-oper
 
 Catalog coverage
 Class                                          Rows   Scope
-Recursive core and its premises                 203   Original 175, four projection rows, six cursor/result rows, sixteen plain level/term instantiations and two PiTail rows.
-Additional final semantic rows                    9   Two quotient reductions, structure and unit equality, five iota rows.
+Recursive core and its premises                 207   Previous 203, structure and unit equality, and both eta field-list rows.
+Additional final semantic rows                    7   Two quotient reductions and five iota rows.
 Additional stuck recursor rows                    3   Neutral head and installed major position.
-Additional support rows                          21   Remaining universe and structure/recursor support rows.
+Additional support rows                          19   Remaining universe and structure/recursor support rows.
 Total reachable from soundness                  236
 Transcribed outside soundness                   133   Admission, inductive families, nested declarations and supporting rows.
 Untranscribed                                     4   digest, ldigest, bldigest and ladigest.
@@ -440,7 +444,7 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (ds : ProjectionRows.Declarations) (n : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
-      ProjectionAgreement ds n env ∧ ProjectionBodiesAgree ds n env ∧
+      ProjectionAgreement ds n env ∧ ProjectionBodiesAgree ds n env ∧ StructureAgreement ds n env ∧
       let t := Expr.pi (.sort .zero) (.pi (.bvar 0) (.bvar 1))
       let a := Expr.fvar 0 t
       let x := Expr.proj 10 0 (.app (.const 9 []) a)
@@ -452,6 +456,20 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 4) (.app fn arg) ∧
       Recursive.Provable s ds (.check (.app fn arg) (.sort .zero)) := by
   sorry
+
+-- An application checks its argument by comparing a structure variable with its eta expansion.
+theorem structureConversionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : ProjectionRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds n env ∧ ProjectionBodiesAgree ds n env ∧ StructureAgreement ds n env ∧
+      let a := Expr.fvar 0 (.const 10 [])
+      let b := Expr.app (.const 9 []) (.proj 10 0 a)
+      let f := Expr.fvar 1 (.pi (.const 10 []) (.sort (.succ .zero)))
+      let arg := Expr.fvar 2 (.app f a)
+      let fn := Expr.fvar 3 (.pi (.app f b) (.sort .zero))
+      a ≠ b ∧ Recursive.Provable s ds (.defeq a b true) ∧
+      StoreScoped (fun i => i < 4) (.app fn arg) ∧
+      Recursive.Provable s ds (.check (.app fn arg) (.sort .zero)) := by sorry
 
 theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -475,7 +493,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
     (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
-      Recursive.Claims V source ds names env m φ r) ∧
+      StructureAgreement ds names env → Recursive.Claims V source ds names env m φ r) ∧
     Claims V source names env m φ r ∧
       (QuotientLiftAgreement source names → ∀ e out, LiftReduction source e out →
         Scoped r.available e → ConLeche.Model.Rules.RedSem m.M φ r.depth

@@ -6,8 +6,8 @@ Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 Declaration lookups and recursive judgments are parameters. Fields decode in prefix
 order. Required and optional identifier equalities compare decoded terms: exact
 field comparison allows different identifiers for the same projection.
-The mutual equality judgment is in Typing. CoreSoundness covers the eta helpers and
-final strengthened structure and unit-like comparisons under table and eta agreement.
+Core.Recursive.Row places these comparisons on the shared DefEq bus. The strengthened
+structure and unit rules can occur inside typing derivations under the agreements in CoreSoundness.
 -/
 import Spec.Rules.ProjectionRows
 set_option autoImplicit false
