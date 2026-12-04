@@ -16,6 +16,8 @@ enabled outputs together. An enabled free provider can serve multiple lookups.
 A fixed provider contributes once. A global trace interpretation must balance
 multiplicities, check ordered neighbors, instantiate the hash observations and
 validate the other AIRs, including internal direct constructor and interface folds.
+In particular ExprHash membership relies on the hash AIRs for closedness under
+free variables, and FamilyName membership relies on a sorted (block,name) table.
 In particular, lookup membership is simultaneous. Requiring a finite derivation
 through every unranked lookup would lose staged declarations that read their seal.
 Ranks on the wire identify providers and stage boundaries. The external typing
@@ -57,6 +59,9 @@ inductive OrderedTable where
 inductive HashTag where
   | addrAxiom | addrBlock | addrDef | addrMember | addrOpaque | addrThm | blockInterface | core | indSpec | infoAxiom | infoCtor | infoDef | infoInd | infoOpaque | infoRec | infoThm | memberInterfaces | nameStr | recRule
 
+-- store.rs expression_air. Tags 0..10 select bvar(index), fvar(depth,type),
+-- sort(level), const(slot,levels), app(fn,arg), lam(domain,body), pi(domain,body),
+-- let(type,value,body), proj(owner,index,target), natural literal or string literal.
 structure ExprRow where
   kind : Cell
   x : Cell
@@ -90,6 +95,9 @@ structure LevelArrayRow where
   len : Cell
   lpb : Cell
 
+-- store.rs slot_air. Kinds 0..3 select axiom, definition, theorem and opaque.
+-- Kinds 4..6 select inductive, constructor and recursor. Kinds 7..10 are Quot,
+-- Quot.mk, Quot.lift and Quot.ind.
 structure SlotRow where
   kind : Cell
   u : Cell
@@ -113,7 +121,7 @@ structure Store where
   decodeLevel : Cell → Level
   terms : Cell → List Expr
   universes : Cell → List Level
-  privateSlot : Cell → Cell
+  privateSlot : Cell → Bool
   annotationCount : Nat → Nat → Nat
   earlierInner : Expr → Expr → Prop
   tagged : HashTag → List Cell → List Digest → Digest
@@ -376,7 +384,7 @@ def Inputs.meaning {s : Store} (j : Inputs s) : Fact → Prop
   | .closePi x0 x1 x2 => (ClosePi j.abs) (s.term x0) (s.terms x1) (s.term x2)
 
   | .leq small 0 large 0 _ => Leq (s.decodeLevel small) (s.decodeLevel large)
-  | .slotPrivate slot p => s.privateSlot slot = p
+  | .slotPrivate slot p => p = (if s.privateSlot slot then 1 else 0)
   | .range x => x.val < 2 ^ 16
   | _ => True
 
