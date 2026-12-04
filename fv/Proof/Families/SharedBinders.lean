@@ -92,7 +92,7 @@ theorem Opens.sharedLocals {ann : Nat → Option Nat} {raw : Bool} {t z : Expr} 
     have push := pi.openBody m ag x cv fresh.2 scope.2.2.1 inst
     exact ⟨x,fun v hv => ih (push.2 v hv) rfl⟩
 
-private theorem Opens.rawSpine {ann : Nat → Option Nat} {shared : Nat} {t z : Expr} {xs ds : List Expr}
+theorem Opens.rawSpine {ann : Nat → Option Nat} {shared : Nat} {t z : Expr} {xs ds : List Expr}
     (h : Opens ann Γ true shared t xs ds z) (n : Names) (index : Nat → Nat) :
     ((term n index t).stripPis xs.length).isSome = true := by
   induction h with

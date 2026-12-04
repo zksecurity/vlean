@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open CoreSoundness ConLeche.Sem ConLeche.Model ConLeche.SetTheory ConLeche.SetModel
 
-private def outside : World := ⟨fun _ => False,id,0,fun _ h => h.elim,fun _ _ h => h.elim⟩
+def emptyWorld : World := ⟨fun _ => False,id,0,fun _ h => h.elim,fun _ _ h => h.elim⟩
 
 private theorem stripSortAbstract {k : Nat} {e : ConLeche.Expr} {ds : List ConLeche.Expr}
     {u : ConLeche.Level} (st : e.stripPis k = some (ds,.sort u)) (d i : Nat) :
@@ -39,30 +39,30 @@ theorem normalizedFormer {annotations : Nat → Option Nat} {Γ : Context}
     {E : ConLeche.Env} (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E)
     (closed : t.fvb = 0 ∧ t.lbr = 0)
     (formation : ∀ φ, WellDenotedTy m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id t)) :
-    let normalized := ConLeche.closeTelescope (binderDomains n outside xs) 0 (.sort (level n u))
+    let normalized := ConLeche.closeTelescope (binderDomains n emptyWorld xs) 0 (.sort (level n u))
     (∃ ps, normalized.stripPis xs.length = some (ps,.sort (level n u))) ∧
     ∀ φ, evalS m.M φ (term n id t) = evalS m.M φ normalized := by
   dsimp only
   constructor
-  · rw [← h.binderCount n outside]
+  · rw [← h.binderCount n emptyWorld]
     exact normalizedSpine _ _ _
   · intro φ
     obtain ⟨fr,leaves⟩ := closedFrame n id 0 t closed.1 closed.2
-    have sc := closedScope (P := outside.available) t closed.1
+    have sc := closedScope (P := emptyWorld.available) t closed.1
     have fit : FvarsOk m.M φ ConLeche.σ₀ (term n id t) := by
       intro l hl
       have empty := leaves (.sort .zero) l hl
       simp [ConLeche.Expr.fvarLeaves] at empty
-    have eq := h.formerValue terminal m ag φ outside ConLeche.σ₀ sc fr fit (formation φ)
+    have eq := h.formerValue terminal m ag φ emptyWorld ConLeche.σ₀ sc fr fit (formation φ)
     refine eq.trans ?_
     symm
     apply eval_closeTelescope
     apply closeOk_closeTelescope_of_scoped _ (ConLeche.ScB.sort _ _)
     intro k a mem
-    have f := h.domainFrames m ag outside sc fr k a mem
+    have f := h.domainFrames m ag emptyWorld sc fr k a mem
     exact ⟨f.1,f.2.1⟩
 
-private theorem sameBinders {Γ : Context} {n : Names} {E : ConLeche.Env}
+theorem agreementsAtFormals {Γ : Context} {n : Names} {E : ConLeche.Env}
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E) (ps : List ConLeche.Name) :
     CoreSoundness.Recursive.Agreements Γ.1 Γ.2 (declarationNames n ps) E :=
   ⟨⟨ag.environment.primitiveLookup,ag.environment.boolCtorLookup,ag.environment.natCtorLookup,
@@ -99,15 +99,15 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
   intro cv
   obtain ⟨w,params,pd,minors,md,k,shifted,endTy,erase,np,_,subst,opening,endSort,_⟩ := family.shape
   let ns := declarationNames n b.recFormals
-  let norm := ConLeche.closeTelescope (binderDomains ns outside params) 0 (.sort (level ns w))
+  let norm := ConLeche.closeTelescope (binderDomains ns emptyWorld params) 0 (.sort (level ns w))
   have instEq : term ns id shifted = cv.type := translatedShift b n id subst
   have shiftBounds {e e' : Expr} {us : List Level} (h : LInst e us e') :
       e'.fvb = e.fvb ∧ e'.lbr = e.lbr := by
     induction h <;> simp_all [Expr.lbr,Expr.fvb]
   have cb := shiftBounds subst
   obtain ⟨_,formed⟩ := family.formed
-  have checked := formed.closedDenotation m (sameBinders (Γ := Γ) ag (familyFormals b.numUniverses)) closed
-  obtain ⟨⟨ds,st⟩,ev⟩ := normalizedFormer opening endSort ns m (sameBinders (Γ := Γ) ag b.recFormals)
+  have checked := formed.closedDenotation m (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) closed
+  obtain ⟨⟨ds,st⟩,ev⟩ := normalizedFormer opening endSort ns m (agreementsAtFormals (Γ := Γ) ag b.recFormals)
     ⟨cb.1.trans closed.1,cb.2.trans closed.2.1⟩ (fun φ => instEq.symm ▸ checked φ)
   change norm.stripPis params.length = _ at st
   rw [np] at st
@@ -115,7 +115,7 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
   refine ⟨norm,level ns w,ds,st,ev,?_⟩
   apply VLean.Core.Families.installFormer family closed (singleBlock b member n norm (level ns w)) [[]]
     (Nat.zero_lt_succ 0) n cv rfl (by change (familyFormals _).length = _; simp [familyFormals])
-    rfl ds (level ns w) _ (fun _ => rfl) m ev (sameBinders (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
+    rfl ds (level ns w) _ (fun _ => rfl) m ev (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
   change norm.stripPis (b.numParams + member.numIndices) = _
   simpa only [family.indexFree,Nat.add_zero] using st
 

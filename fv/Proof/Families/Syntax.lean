@@ -28,6 +28,8 @@ structure ConstructorSyntax (p : ConLeche.BlockShape) (c k : Nat) where
   crest : (blkCrest p c k).stripPis (blkCtor p c k).2 = some
     (ds,ConLeche.Expr.fvar (p.nP+c) (.sort .zero))
   domainsBelow : ∀ a ∈ ds, a.fvarsBelow p.nP
+  openedFields : ∃ B endTy, ConLeche.instPisWith (ConLeche.nestPhs p.nP) (blkCtor p c k).1.type = some B ∧
+    B.stripPis (blkCtor p c k).2 = some (ds,endTy)
   storedResult : ∃ bs, (blkCtor p c k).1.type.stripPis (p.nP + (blkCtor p c k).2) = some
     (bs,ConLeche.Expr.mkAppN (.const (p.memberNames.getD c .anonymous) (p.lps.map .param))
       (ConLeche.structPsAt (blkCtor p c k).2 p.nP))
@@ -67,7 +69,7 @@ theorem PlainMember.constructorSyntax {b : Block} {m : Member} {roles : Roles} {
       induction e <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]
     exact noFree _ (closed c (List.getElem_mem ..)).1
   refine ⟨⟨raw,canon,absent,idx,by simpa [ConLeche.Expr.mkAppN] using cres,
-    rawBelow (wscoped_instPisWith_phs noVar ho).fvarsBelow hr,bs,?_⟩⟩
+    rawBelow (wscoped_instPisWith_phs noVar ho).fvarsBelow hr,⟨B,_,ho,hr⟩,bs,?_⟩⟩
   simpa [atCtor,lps,members,List.getD,nP] using spine
 
 end VLean.Core.Families
