@@ -13,6 +13,8 @@ naturals. Expr describes node payloads; its type alone does not certify store
 membership, widths, the inductive owner of a projection, or the scope of an
 fvar's type. The scope attributes below are those of valid rows.
 Literal values decode the base-2^24 digits and Unicode scalars respectively.
+Assume canonical natural digits: count is nonzero exactly for a positive value.
+A rule that tests count in the expression row need not itself open the digest.
 Derivations are finite, so ranks are dropped. Link by inspection only;
 there is currently no CI check of correspondence with Rust.
 -/
