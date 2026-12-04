@@ -1,6 +1,7 @@
 import Proof.AdmissionSoundness.PublicationScope
 import Proof.AdmissionSoundness.ConversionWitness
 import Spec.Rules.BatchBoundary
+import Proof.BatchBoundary.PointIdentity
 
 set_option autoImplicit false
 namespace VLean.AdmissionRules.Boundary
@@ -145,5 +146,19 @@ theorem incompatibleBaseWitness (V : Type _) [ConLeche.SetTheory V] :
           rw [foundSlot (s := Conversion.store) kept]; rfl)) []
     rw [← atAlias,alias,baseP] at q
     exact not_mem_empty _ q
+
+open VLean.AdmissionSoundness in
+theorem pointRecordReuse (addresses : List Value)
+    (s t : Store) (j : Inputs s) (k : Inputs t) (i h : Cell) (v w : Value)
+    (one : Admission s j (publications s i v)) (two : Admission t k (publications t h w))
+    (point : (s.slot i).kind.val ≤ 3) (otherPoint : (t.slot h).kind.val ≤ 3)
+    (same : (s.slot i).address = (t.slot h).address) :
+    (∀ a ∈ addresses, ∀ b ∈ addresses, addressName addresses a = addressName addresses b → a = b) ∧
+    (s.slot i).kind = (t.slot h).kind ∧
+    batchRecord s (addressName addresses) i = batchRecord t (addressName addresses) h ∧
+    ((s.slot i).kind = 1 ∨ (s.slot i).kind = 3 →
+      batchTemplate s (addressName addresses) i (s.slot i).value =
+      batchTemplate t (addressName addresses) h (t.slot h).value) := by
+  exact ⟨addressNameInjective addresses, samePointRecord _ one two point otherPoint same⟩
 
 end VLean.AdmissionRules.Boundary
