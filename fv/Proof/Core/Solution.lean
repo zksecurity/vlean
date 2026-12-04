@@ -1,3 +1,4 @@
+import Spec.Rules.StructureRows
 import Spec.Core.Examples
 import Spec.Core.StringExamples
 
@@ -303,5 +304,12 @@ theorem cheapProjection : Normal natEnv (.proj 2 3 (.const 7 [])) 1 := by
     .shape_const _ _ _ _ sp rfl (by simp) (by simp)
   exact .normal_proj _ _ _ _ _ _ _ (.spine_head _ (fun _ _ h => nomatch h))
     (.normal_shape _ _ (Or.inl rfl) shape) sp (by intro eq; cases eq)
+
+theorem oneEtaField : StructureRows.EtaFields (DefEq env) 3 (.fvar 0 propSort) true
+    [.proj 3 0 (.fvar 0 propSort)] :=
+  .eta_fields_snoc [] _ .eta_fields_nil (fun _ => rfl) (fun ne => (ne rfl).elim)
+
+theorem universeEtaData : StructureRows.EtaData (Infer env) (Red env) propSort :=
+  .eta_data _ ⟨typeSort, .succ .zero, .infer_sort _ ⟨rfl,rfl⟩, Or.inl rfl, rfl⟩
 
 end VLean.Core.Examples

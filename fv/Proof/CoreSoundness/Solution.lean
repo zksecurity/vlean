@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.Structure
 import Proof.CoreSoundness.Projection
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations
@@ -74,6 +75,29 @@ theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr
     ∃ b, ConLeche.piResidual (term names index t) (args.map (term names index)) =
       some (.forallE (term names index out) b) :=
   resultResidual names index h
+
+theorem exactEtaFields (names : Names) (index : Nat → Nat) (eq : Expr → Expr → Bool → Prop)
+    (c : Nat) (a : Expr) (fields : List Expr) (h : StructureRows.EtaFields eq c a true fields) :
+    fields.map (term names index) = ConLeche.etaProjs (names.constant c) (term names index a) fields.length :=
+  StructureProof.exactFields names index h
+
+theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
+    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (facts : EnvironmentAgreement source names env) (r : Reindexing)
+    (c : Nat) (a : Expr) (strictFields : Bool) (fields : List Expr)
+    (h : StructureRows.EtaFields (DefEq source) c a strictFields fields)
+    (subject : Scoped r.available a) (fieldScope : ∀ f ∈ fields, Scoped r.available f) :
+    ConLeche.Model.Rules.DefEqListSem m.M φ r.depth (fields.map (term names r.index))
+      (ConLeche.etaProjs (names.constant c) (term names r.index a) fields.length) :=
+  StructureProof.fieldValues m φ facts r h subject fieldScope
+
+theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : ProjectionRows.Declarations)
+    (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
+    (h : StructureRows.EtaMajor ds eq infer red a b) :
+    ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
+      term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
+        (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) :=
+  StructureProof.majorConstructor names index h
 
 theorem restriction (env : Environment) :
     (∀ a b, Red env a b → Core.Red env a b) ∧
