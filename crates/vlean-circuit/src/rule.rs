@@ -970,6 +970,22 @@ impl Rule<'_> {
         );
     }
 
+    fn literal_member(
+        &mut self,
+        field: &str,
+        address: vlean_hash::Digest,
+        arity: u32,
+        premise: usize,
+    ) {
+        let id = self.n(field);
+        self.need(
+            Bus::Address,
+            std::iter::once(id.clone()).chain(address.map(E::constant)),
+        );
+        let ty = slot(&mut self.s, &self.g, id.clone()).ty;
+        self.premise(premise, Bus::ConstType, [id, c(arity), ty]);
+    }
+
     fn typing(&mut self, checking: bool, form: &str) {
         let bus = if checking { Bus::Check } else { Bus::Infer };
         let e = self.n("e");
@@ -1089,6 +1105,19 @@ impl Rule<'_> {
                     std::iter::once(id.clone()).chain(address.map(E::constant)),
                 );
                 self.premise(0, Bus::ConstType, [id, c(0), ty]);
+                self.literal_member("nat_zero", vlean_hash::nat_constructor_address(false), 0, 1);
+                self.literal_member("nat_succ", vlean_hash::nat_constructor_address(true), 0, 2);
+                if form == "string" {
+                    self.literal_member(
+                        "string_of_list",
+                        vlean_hash::string_of_list_address(),
+                        0,
+                        3,
+                    );
+                    self.literal_member("list_nil", vlean_hash::list_nil_address(), 1, 4);
+                    self.literal_member("list_cons", vlean_hash::list_cons_address(), 1, 5);
+                    self.literal_member("char_of_nat", vlean_hash::char_of_nat_address(), 0, 6);
+                }
                 out
             }
             _ => unreachable!(),

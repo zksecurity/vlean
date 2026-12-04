@@ -1269,8 +1269,9 @@ Open question 7 covers what remains to be confirmed here.
   The literal header and each overflow chunk publish the scalar together with its
   position and expression identifier. Equality, iota and projection are the
   three consumers of the ranked expansion fact (section 11.14).
-- **Primitive identities.** K pins 25 primitive addresses. Literal typing uses `Nat` and
-  `String`; constructor and predicate results use `Nat.zero`, `Nat.succ`,
+- **Primitive identities.** K pins 25 primitive addresses. Literal typing reads the former and the types of `Nat.zero` and `Nat.succ`.
+  String literal typing also reads the types of `String.ofList`, `List.nil`, `List.cons` and
+  `Char.ofNat`. Constructor and predicate results use `Nat.zero`, `Nat.succ`,
   `Bool.true`, and `Bool.false`. Binary reductions pin `Nat.add`, `Nat.ble`,
   `Nat.beq`, `Nat.sub`, `Nat.mul`, `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.pow`,
   `Nat.land`, `Nat.lor`, `Nat.xor`, `Nat.shiftLeft`, and `Nat.shiftRight`.
@@ -3642,7 +3643,7 @@ Three certificate conditions are stricter than kernel evaluation. The general `r
 charges the word budget even for base zero or one; the separate `red-nat-pow-base` rule covers
 these bases. The general `red-nat-shift-left` rule also charges its shift budget for a zero value;
 `red-nat-shift-left-zero` covers zero at every shift count. For forward successor, `red-nat-succ-lit` requires a zero-endpoint carry chain of
-exactly `max(len(pred), 1, len(result))` steps, where the kernel computes the successor directly.
+exactly `max(len(pred), 1, len(result))` steps and reads the pinned zero constructor’s type, where the kernel computes the successor directly.
 
 **Argued.** Each operand reduces, by lower-rank `Red` premises, to a term that its literal also
 reduces to: the literal itself, `Nat.zero` or the successor of the preceding literal. This is

@@ -1,6 +1,23 @@
 use super::*;
 use crate::env::ConstKind;
 impl Recording {
+    pub(super) fn literal_member(
+        &self,
+        tc: &TypeChecker<'_>,
+        member: Option<N>,
+        field: &'static str,
+        index: usize,
+        fields: &mut Vec<(&'static str, u64)>,
+        premises: &mut Vec<(usize, u64)>,
+    ) -> R<()> {
+        let info = member.and_then(|id| tc.env.get(id)).ok_or_else(|| {
+            KernelError::not_applicable(format!("missing literal package member {field}"))
+        })?;
+        fields.push((field, info.name.into()));
+        premises.push((index, self.constant_fact_rank(info)?));
+        Ok(())
+    }
+
     pub fn infer(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
         self.atomic(|r| {
             let query = Query::Type(e, infer_only);
@@ -239,6 +256,22 @@ impl Recording {
                 }
                 ps.push((0, self.constant_fact_rank(info)?));
                 let declaration_type = info.ty;
+                let p = &tc.env.prims;
+                self.literal_member(tc, p.nat_zero, "nat_zero", 1, &mut fs, &mut ps)?;
+                self.literal_member(tc, p.nat_succ, "nat_succ", 2, &mut fs, &mut ps)?;
+                if form == "string" {
+                    self.literal_member(
+                        tc,
+                        p.string_of_list,
+                        "string_of_list",
+                        3,
+                        &mut fs,
+                        &mut ps,
+                    )?;
+                    self.literal_member(tc, p.list_nil, "list_nil", 4, &mut fs, &mut ps)?;
+                    self.literal_member(tc, p.list_cons, "list_cons", 5, &mut fs, &mut ps)?;
+                    self.literal_member(tc, p.char_of_nat, "char_of_nat", 6, &mut fs, &mut ps)?;
+                }
                 let ty = tc.env.store.cnst(id, &[]);
                 fs.extend([
                     ("c", id as u64),

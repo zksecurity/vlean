@@ -131,6 +131,9 @@ impl Rule<'_> {
                 .chain(vlean_hash::nat_constructor_address(successor).map(E::constant)),
         );
         self.premise(0, Bus::ConstType, [id, c(0), ty]);
+        if forward {
+            self.literal_member("nat_zero", vlean_hash::nat_constructor_address(false), 0, 3);
+        }
         out
     }
 

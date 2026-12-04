@@ -1503,13 +1503,43 @@
         "T": "expression",
         "t": "expression",
         "c": "slot",
-        "us": "level_array"
+        "us": "level_array",
+        "nat_zero": "slot",
+        "nat_succ": "slot",
+        "string_of_list": "slot",
+        "list_nil": "slot",
+        "list_cons": "slot",
+        "char_of_nat": "slot"
       },
       "ranked": true,
       "conclusion": "Check(e,T)",
       "premises": [
         {
           "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_zero)=(0,Slot[nat_zero].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_succ)=(0,Slot[nat_succ].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(string_of_list)=(0,Slot[string_of_list].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(list_nil)=(1,Slot[list_nil].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(list_cons)=(1,Slot[list_cons].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(char_of_nat)=(0,Slot[char_of_nat].type)",
           "optional_equal": null
         }
       ]
@@ -1521,13 +1551,23 @@
         "T": "expression",
         "t": "expression",
         "c": "slot",
-        "us": "level_array"
+        "us": "level_array",
+        "nat_zero": "slot",
+        "nat_succ": "slot"
       },
       "ranked": true,
       "conclusion": "Check(e,T)",
       "premises": [
         {
           "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_zero)=(0,Slot[nat_zero].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_succ)=(0,Slot[nat_succ].type)",
           "optional_equal": null
         }
       ]
@@ -1797,13 +1837,43 @@
         "T": "expression",
         "t": "expression",
         "c": "slot",
-        "us": "level_array"
+        "us": "level_array",
+        "nat_zero": "slot",
+        "nat_succ": "slot",
+        "string_of_list": "slot",
+        "list_nil": "slot",
+        "list_cons": "slot",
+        "char_of_nat": "slot"
       },
       "ranked": true,
       "conclusion": "Infer(e,T)",
       "premises": [
         {
           "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_zero)=(0,Slot[nat_zero].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_succ)=(0,Slot[nat_succ].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(string_of_list)=(0,Slot[string_of_list].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(list_nil)=(1,Slot[list_nil].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(list_cons)=(1,Slot[list_cons].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(char_of_nat)=(0,Slot[char_of_nat].type)",
           "optional_equal": null
         }
       ]
@@ -1815,13 +1885,23 @@
         "T": "expression",
         "t": "expression",
         "c": "slot",
-        "us": "level_array"
+        "us": "level_array",
+        "nat_zero": "slot",
+        "nat_succ": "slot"
       },
       "ranked": true,
       "conclusion": "Infer(e,T)",
       "premises": [
         {
           "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_zero)=(0,Slot[nat_zero].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(nat_succ)=(0,Slot[nat_succ].type)",
           "optional_equal": null
         }
       ]
@@ -2465,7 +2545,8 @@
         "a": "expression",
         "t": "expression",
         "c": "slot",
-        "a_whnf": "expression"
+        "a_whnf": "expression",
+        "nat_zero": "slot"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -2487,6 +2568,10 @@
             "pred",
             "a_whnf"
           ]
+        },
+        {
+          "fact": "ConstType(nat_zero)=(0,Slot[nat_zero].type)",
+          "optional_equal": null
         }
       ]
     },

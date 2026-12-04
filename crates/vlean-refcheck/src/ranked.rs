@@ -896,6 +896,25 @@ impl Replay<'_, '_> {
         Ok(Leq(u, 0, v, 0))
     }
 
+    fn literal_member(
+        &self,
+        hashes: &mut Digests<'_>,
+        field: &str,
+        address: hash::Digest,
+        arity: u64,
+        premise: usize,
+    ) -> Result<()> {
+        let id = self.n(field);
+        require(
+            hashes.address(self.stores, id)? == address,
+            "incorrect literal package member",
+        )?;
+        self.premise(
+            premise,
+            Fact::ConstType(id, arity, self.stores.slots.get(id)?.ty),
+        )
+    }
+
     fn typing(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
         use Fact::{Check, ConstType, Infer};
         let n = |field| self.n(field);
@@ -1066,6 +1085,32 @@ impl Replay<'_, '_> {
                     "incorrect primitive literal type",
                 )?;
                 self.premise(0, Fact::ConstType(slot, 0, n("t")))?;
+                self.literal_member(
+                    hashes,
+                    "nat_zero",
+                    hash::nat_constructor_address(false),
+                    0,
+                    1,
+                )?;
+                self.literal_member(
+                    hashes,
+                    "nat_succ",
+                    hash::nat_constructor_address(true),
+                    0,
+                    2,
+                )?;
+                if form == "string" {
+                    self.literal_member(
+                        hashes,
+                        "string_of_list",
+                        hash::string_of_list_address(),
+                        0,
+                        3,
+                    )?;
+                    self.literal_member(hashes, "list_nil", hash::list_nil_address(), 1, 4)?;
+                    self.literal_member(hashes, "list_cons", hash::list_cons_address(), 1, 5)?;
+                    self.literal_member(hashes, "char_of_nat", hash::char_of_nat_address(), 0, 6)?;
+                }
                 self.expr("T", ExprNode::Const { slot, levels })?;
                 n("T")
             }

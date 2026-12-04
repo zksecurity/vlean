@@ -57,6 +57,15 @@ impl Replay<'_, '_> {
             "expected pinned Nat constructor",
         )?;
         self.premise(0, Fact::ConstType(id, 0, ty))?;
+        if forward {
+            self.literal_member(
+                hashes,
+                "nat_zero",
+                hash::nat_constructor_address(false),
+                0,
+                3,
+            )?;
+        }
         Ok(out)
     }
 
