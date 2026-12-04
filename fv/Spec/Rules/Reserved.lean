@@ -4,7 +4,7 @@ con-leche parser erases display names of binders. Universe parameters are compar
 here retain the helpers unfolded by ConLeche.Kernel.NatOpPins in its
 conversion tests.
 
-A prior index has a canonical name only after its whole declaration matched.
+A prior index has a canonical name only after its declaration identity matched.
 Inside a block, local references resolve to the selected block member. -/
 import Spec.Rules.QuotientAdmission
 import ConLeche.Frontend.ExportC
@@ -13,9 +13,6 @@ set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
 open CoreSoundness Families
 abbrev History := Nat → Option ConLeche.Name
-
-private def spelling (s : String) : ConLeche.Name :=
-  (s.splitOn ".").foldl .str .anonymous
 
 def protectedNames : List ConLeche.Name :=
   let root := ConLeche.Name.str .anonymous
@@ -26,6 +23,15 @@ def protectedNames : List ConLeche.Name :=
      ConLeche.eqName, ConLeche.eagerReduceName, root "optParam", root "autoParam",
      root "outParam", root "semiOutParam", ConLeche.quotName, ConLeche.quotMkName,
      ConLeche.quotLiftName, ConLeche.quotIndName]
+
+/-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
+The telescope strips argument zero only at that exact arity (rule/family.rs:78–112). -/
+def annotations (h : History) (i : Nat) : Option Nat := do
+  let n ← h i
+  let root := ConLeche.Name.str .anonymous
+  if n = root "optParam" ∨ n = root "autoParam" then some 2
+  else if n = root "outParam" ∨ n = root "semiOutParam" then some 1
+  else none
 
 private def records (s : String) : List ConLeche.Declaration :=
   match ConLeche.Frontend.parseExportD s with
@@ -54,30 +60,28 @@ def pointMatches (h : History) (d : Point) : Bool :=
     ty cv && namedTerm h cv.levelParams v == rhs
   | _, _ => false
 
-private def recursiveFormers := ["Acc","Lean.Name","Lean.Syntax","List","Nat","Nat.le","Nat.le.below"].map spelling
-
-private def entryMatches (h : History) (b : Block) (e : Entry) (ci : ConLeche.ConstantInfo) : Bool := Id.run do
-  unless matchesType h e.constant e.universes ci.toConstantVal do return false
-  let i := match e.position with | .former i | .ctor i _ | .recursor i => i
-  let some m := b.members[i]? | return false
-  match e.position, ci with
-  | .former _, .indInfo .. => return b.recursive == recursiveFormers.contains m.former.name
-  | .ctor _ j, .ctorInfo _ np nf parent =>
-    let some c := m.ctors[j]? | return false
-    return parent == m.former.name && np == b.numParams && nf == c.numFields
-  | .recursor _, .recInfo cv major pre k rs =>
-    return pre == b.recPrefix && major == pre + m.numIndices && k == m.isK &&
-      rs.length == m.ctors.length && (rs.zip m.ctors).all (fun (r,c) =>
-        r.ctor == c.name && r.nfields == c.numFields && r.rhs == namedTerm h cv.levelParams c.rhs)
-  | _, _ => return false
-
+/-- The block identity in vlean-hash/src/lib.rs:368–403 consists of its
+universe and parameter counts, ordered formers, and each former's ordered
+constructors. Former and constructor records supply their names and terms.
+A member's position selects its role and ordinals. Admission checks the
+recursor type and its equations separately. -/
 def blockMatches (h : History) (b : Block) : Bool := Id.run do
   let some first := b.members.head? | return false
   let some (.indDecl cs np) := record first.former.name | return false
-  let localNames := fun i => ((b.entries.find? fun e => e.constant.index == i).map
+  let formers := cs.filterMap fun ci => match ci with
+    | .indInfo cv _ => some cv
+    | _ => none
+  let ctors := cs.filterMap fun ci => match ci with
+    | .ctorInfo cv _ _ parent => some (parent, cv)
+    | _ => none
+  let localNames := fun i => ((b.formers.find? fun e => e.constant.index == i).map
     (·.constant.name)).orElse fun _ => h i
-  return np == b.numParams && cs.length == b.entries.length &&
-    (b.entries.zip cs).all (fun (e,ci) => entryMatches localNames b e ci)
+  return np == b.numParams && formers.length == b.members.length &&
+    (b.members.zip formers).all (fun (m,cv) =>
+      let ks := ctors.filter fun c => c.1 == cv.name
+      matchesType localNames m.former b.numUniverses cv &&
+        ks.length == m.ctors.length && (m.ctors.zip ks).all (fun (c,entry) =>
+          matchesType localNames c.toConstant b.numUniverses entry.2))
 
 def roles (h : History) : Roles := fun b pos => do
   let e ← match pos with
