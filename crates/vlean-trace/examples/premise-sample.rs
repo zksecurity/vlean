@@ -1,4 +1,5 @@
 //! Measure a time-limited prefix or a named selection in export order.
+//! Optional `--first N` fixes the prefix length. Optional `--rows N` bounds one admission.
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     env,
@@ -47,7 +48,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .next()
         .ok_or("expected time budget in seconds")?
         .parse()?;
-    let mut wanted: BTreeSet<_> = args.collect();
+    let mut wanted = BTreeSet::new();
+    let mut first = usize::MAX;
+    let mut max_rows = usize::MAX;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--first" => first = args.next().ok_or("expected unit count")?.parse()?,
+            "--rows" => max_rows = args.next().ok_or("expected row count")?.parse()?,
+            _ => {
+                wanted.insert(arg);
+            }
+        }
+    }
     let prefix = wanted.is_empty();
     let start = Instant::now();
     let (mut env, decls, mut source) = kernel::load_with_import(BufReader::new(File::open(path)?))?;
@@ -68,7 +80,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut attempts = 0;
             let mut success = 0;
             for decl in decls {
-                if start.elapsed() >= Duration::from_secs(seconds) || (!prefix && wanted.is_empty())
+                if start.elapsed() >= Duration::from_secs(seconds)
+                    || attempts == first
+                    || (!prefix && wanted.is_empty())
                 {
                     break;
                 }
@@ -85,7 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if select {
                     let name = env.name_string(members[0].name);
                     attempts += 1;
-                    match emit_unit(&mut env, &mut boundary, &decl, 50_000) {
+                    match emit_unit(&mut env, &mut boundary, &decl, max_rows) {
                         Ok(cert) => {
                             success += 1;
                             if prefix {
