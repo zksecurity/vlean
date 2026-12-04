@@ -30,7 +30,8 @@
     "VLean.CoreSoundness.recursorApplication",
     "VLean.CoreSoundness.quotientIndSound",
     "VLean.CoreSoundness.quotientIndWitness",
-    "VLean.CoreSoundness.primitiveOperationWitness"
+    "VLean.CoreSoundness.primitiveOperationWitness",
+    "VLean.CoreSoundness.quotientLiftCounterexample"
   ],
   "permitted_axioms": [
     "propext",

@@ -72,7 +72,11 @@ Quot.ind reduction with closed-core premises; the standalone row does not enlarg
 The Quot.ind redex always denotes the proof point, so its conditional equality of
 values is vacuous. The reduct satisfies the frame and leaf conclusions. The named, typed Quot.ind pin must map to the basis name Quot.ind.
 quotientIndWitness installs Eq and the required quotient declarations in one model and fires an untyped reduction row.
-Quot.lift reduction remains outside the semantic results.
+quotientLiftCounterexample proves that the untyped Quot.lift row can fire in a
+modeled environment while RedSem fails. In context P : Prop, p : P, the representative
+is Prop itself. With P valued at the true proposition, the lift denotes that proposition
+and its proposed reduct denotes the empty set. A full check of the representative
+against P rejects this input. The soundness of a strengthened lift row is open.
 
 modelWitness supplies one definition and a model with a delta step, a check of the
 identity lambda, inference for the constant, equality of lambdas with different open
@@ -92,8 +96,8 @@ The link from literal word-count guards to literal.rs is by inspection.
 
 Class | Rows | Rule families
 Soundness | 175 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including all sixteen limb arithmetic rules. The 14 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
-Auxiliary theorem only | 35 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind.
-Transcribed, no correctness theorem | 24 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, and Quot.lift.
+Auxiliary theorem only | 36 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind, and the counterexample for Quot.lift.
+Transcribed, no theorem | 23 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota and stuck recursors.
 Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
 
 The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.
@@ -115,6 +119,7 @@ rule/projection.rs,rule/structure.rs,rule/quotient.rs,rule/product.rs,rule/power
 store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs,quotient.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
 -/
+import Spec.Core.QuotientLiftExample
 import Spec.Core.NaturalExamples
 import Spec.Core.QuotientExamples
 import Spec.Rules.RecursorRows
@@ -263,6 +268,17 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
     (∀ a t, Check env a t → Scoped r.available a → Check env (reindex r.index a) (reindex r.index t)) ∧
     (∀ a t, Infer env a t → Scoped r.available a → Infer env (reindex r.index a) (reindex r.index t)) := by
   sorry
+
+theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
+      StoreScoped (fun i => i < 2) Examples.Lift.call ∧
+      (¬Check Examples.Lift.source Examples.propSort Examples.Lift.carrier) ∧
+      QuotientRows.Reduction Examples.Lift.source (Red Examples.Lift.source)
+        (DefEq Examples.Lift.source) .lift Examples.Lift.call Examples.Lift.reduct ∧
+      ¬ConLeche.Model.Rules.RedSem m.M (fun _ => 0) 2
+        (term Examples.Lift.names id Examples.Lift.call) (term Examples.Lift.names id Examples.Lift.reduct) :=
+  by sorry
 
 theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
