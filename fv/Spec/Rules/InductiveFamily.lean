@@ -6,10 +6,21 @@ AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
 described in AdmissionTrace. Typing judgments are independent relation parameters.
 Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
 lookup provenance. Outputs list gated free and fixed-multiplicity publications.
-FamilyFields and FamilyHyps feed family-ctor. FamilyChain, RecItem, CtorData and the
-interface and member publications complete the corresponding constructor step. Recursor
-checks feed direct and family admission. BlockType, ScopeClear and TemplateAbsent
-support nested translation.
+The compiled field-type map in docs/rule-fields.json supplies Rule::build's initial
+record and range checks. Its display conclusions and premise descriptions are
+outside the interpretation. The four hash rules and batch imports are omitted.
+InterfaceFold serves the interface fold, and InterfaceRoot serves public member
+publication. CtorOf feeds iota, projections, structures and nested copying.
+BlockType and TemplateAbsent support nested copying and expansion. ScopeClear
+serves nested template, recursor and public member checks. OpenTele serves type
+and constructor formation. FamilyFields and FamilyHyps serve family-ctor.
+CtorField and DirectRuleCheck serve the internal direct constructor AIRs.
+RecursorRuleCheck feeds the direct and family constructor checks.
+Family-ctor advances FamilyChain and publishes NestedStageSlot for staging.
+Its InterfaceRule, InterfaceFields and InterfaceCoordinate serve interface AIRs.
+RecItem, PrivateRecItem and CtorData serve iota, nested restoration and structural
+checks. Its Address, ExportCore, Admitted and ConstType serve address-sensitive
+rules, boundary exports, slot validation and constant typing respectively.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -23,11 +34,11 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (total admission hasNext nextAdmission role i ctorIndex : Cell)
       (interfaces : Digest)
       (memberInterfacesHash : Digest) :
-      memberInterfacesHash = s.tagged .memberInterfaces [total] [] →
       Ranged total →
       Ranged admission →
       (hasNext = 1 → Lt28 admission nextAdmission) →
       j.read (.interfaceAdmission admission) →
+      memberInterfacesHash = s.tagged .memberInterfaces [total] [] →
       j.read (.interfaceFold admission total total role i ctorIndex interfaces) →
       IsBit hasNext →
       s.successor .interfaces admission hasNext nextAdmission →
@@ -88,16 +99,16 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (root : Digest)
       (addrMemberHash : Digest)
       (addrMemberHash2 : Digest) :
-      addrMemberHash = s.tagged .addrMember [0, i, 0] [root] →
-      addrMemberHash2 = s.tagged .addrMember [1, i, ctorIndex] [root] →
       s.allStored .slot [c, k] →
       Ranged i →
       Ranged ctorIndex →
       j.read (.slotPrivate c slotPrivateOfSlot) →
       j.read (.slotPrivate k slotPrivateOfSlot) →
       (s.slot c).kind = 4 →
+      addrMemberHash = s.tagged .addrMember [0, i, 0] [root] →
       j.read (.address c addrMemberHash) →
       (s.slot k).kind = 5 →
+      addrMemberHash2 = s.tagged .addrMember [1, i, ctorIndex] [root] →
       j.read (.address k addrMemberHash2) →
       InductiveFamily s j [
         ⟨1, .free, .ctorOf k c ctorIndex⟩]
@@ -108,8 +119,6 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (root interfaces : Digest)
       (blockInterfaceHash : Digest)
       (addrMemberHash : Digest) :
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [0, i, 0] [blockInterfaceHash] →
       s.allStored .slot [c] →
       Ranged u →
       Ranged params →
@@ -119,6 +128,8 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       Lt28 i count →
       (s.slot c).kind = 4 →
       (s.slot c).u = u →
+      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash = s.tagged .addrMember [0, i, 0] [blockInterfaceHash] →
       j.read (.address c addrMemberHash) →
       InductiveFamily s j [
         ⟨1, .free, .blockType root u params count i c⟩]
@@ -152,19 +163,21 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
   | ctor_field
       (c k A selfId block S sortA lA lI rank premise0Rank premise1Rank premise2Rank : Cell) :
       s.allStored .slot [c, k] →
-      s.allStored .expr [A, selfId, S, sortA, (s.slot c).ty] →
+      s.allStored .expr [A, selfId, S, sortA] →
       s.allStored .exprArray [block] →
       s.allStored .level [lA, lI] →
-      s.allStored .axiomSet [(s.expr A).axioms] →
+      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       (s.slot c).kind = 4 →
+      s.stored .expr (s.slot c).ty →
       (s.expr (s.slot c).ty).kind = 2 →
       (s.expr (s.slot c).ty).x = lI →
       j.read (.pos lI) →
       (s.expr A).lbr = 0 →
       (s.expr A).fvb = 0 →
       Le28 (s.expr A).lpb (s.slot c).u →
+      s.stored .axiomSet (s.expr A).axioms →
       (s.axiomSet (s.expr A).axioms).digest = s.emptyAxioms →
       (s.expr selfId).kind = 3 →
       (s.expr selfId).x = c →
@@ -281,19 +294,13 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (blockInterfaceHash : Digest)
       (addrMemberHash : Digest)
       (coreHash : Digest) :
-      chainHash = s.compress specChain (s.slot k).name →
-      chainHash2 = s.compress chainHash ctorBlock →
-      recRuleHash = s.tagged .recRule [(s.exprArray fields).len] [(s.slot k).address, exprHashWitness] →
-      chainHash3 = s.compress ruleChain recRuleHash →
-      infoCtorHash = s.tagged .infoCtor [(s.slot k).u, (s.exprArray params).len, (s.exprArray fields).len] [(s.slot k).name, exprHashWitness2] →
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [1, i, ctorIndex] [(if slotPrivateOfSlot2 = 1 then root else blockInterfaceHash)] →
-      coreHash = s.tagged .core [] [addrMemberHash, infoCtorHash, (s.axiomSet (s.slot k).axioms).digest] →
       s.allStored .slot [c, r, k] →
-      s.allStored .axiomSet [ax, (s.slot k).axioms] →
-      s.allStored .exprArray [block, params, pre, fields, fullFields, resultIndices, fullResultIndices, hyps, calls, minorBinders, rhsBinders, ctors, minors, rhses, recEntries, motives, paramDomains, domains, fullDomains] →
-      s.allStored .expr [indConst, motive, recApplied, S, sortId, kShifted, ctorConst, result, constructor, atResult, minorResult, minorTy, minor, rhsBody, rhsTail, rhs, ctorEntry, recConst, (s.slot k).ty] →
-      s.allStored .levelArray [shifted, (s.expr ctorEntry).y] →
+      s.allStored .axiomSet [ax] →
+      s.allStored .exprArray [block, params, pre, fields, fullFields, resultIndices, fullResultIndices, hyps, calls,
+          minorBinders, rhsBinders, ctors, minors, rhses, recEntries, motives, paramDomains, domains, fullDomains] →
+      s.allStored .expr [indConst, motive, recApplied, S, sortId, kShifted, ctorConst, result, constructor,
+          atResult, minorResult, minorTy, minor, rhsBody, rhsTail, rhs, ctorEntry, recConst] →
+      s.allStored .levelArray [shifted] →
       s.allStored .level [l] →
       Ranged erasable →
       Ranged ctorIndex →
@@ -310,12 +317,14 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.slotPrivate c slotPrivateOfSlot) →
       j.read (.slotPrivate k slotPrivateOfSlot) →
       ((1 - slotPrivateOfSlot) = 1 → j.read (.exprPrivate rhs 0)) →
-      j.read (.familyContext block recEntries params shifted pre motives c r i offset ctors minors rhses indConst motive recApplied recConst l large ax ready rank nidx root) →
+      j.read (.familyContext block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
+          motive recApplied recConst l large ax ready rank nidx root) →
       j.read (.get ctors ctorIndex ctorEntry) →
       j.read (.get rhses ctorIndex rhs) →
       j.read (.get minors (offset + ctorIndex) minor) →
       (s.expr ctorEntry).kind = 3 →
       (s.expr ctorEntry).x = k →
+      s.stored .levelArray (s.expr ctorEntry).y →
       (s.levelArray (s.expr ctorEntry).y).len = 0 →
       (s.expr sortId).kind = 2 →
       Lt28 premise0Rank rank →
@@ -349,7 +358,8 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.closePi minorResult minorBinders minorTy) →
       j.read (.localsAfter hyps (max (s.exprArray fields).fvb (s.exprArray pre).fvb)) →
       Lt28 premise4Rank rank →
-      j.read (.familyHyps block recEntries params shifted pre motives (max (s.exprArray fields).fvb (s.exprArray pre).fvb) fields domains hyps calls isRec premise4Rank) →
+      j.read (.familyHyps block recEntries params shifted pre motives (max (s.exprArray fields).fvb (s.exprArray
+          pre).fvb) fields domains hyps calls isRec premise4Rank) →
       j.read (.concat pre fields rhsBinders) →
       j.read (.apps minor fields rhsBody) →
       j.read (.apps rhsBody calls rhsTail) →
@@ -363,29 +373,47 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       IsBit prevRecursive →
       IsBit prevErasable →
       IsBit prevNullary →
-      j.read (.familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst motive recApplied recConst l large ax ready rank nidx root ctorIndex previousMemberAxioms prevRecursive prevErasable prevNullary specChain ruleChain) →
+      j.read (.familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
+          motive recApplied recConst l large ax ready rank nidx root ctorIndex previousMemberAxioms prevRecursive
+          prevErasable prevNullary specChain ruleChain) →
       j.read (.blockHash block (s.slot k).ty ctorBlock) →
+      chainHash = s.compress specChain (s.slot k).name →
+      chainHash2 = s.compress chainHash ctorBlock →
       j.read (.exprHash rhs exprHashWitness) →
       j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
+      recRuleHash = s.tagged .recRule [(s.exprArray fields).len] [(s.slot k).address, exprHashWitness] →
+      chainHash3 = s.compress ruleChain recRuleHash →
       IsBit isRec →
       j.read (.blockAxioms block (s.slot k).ty typeAxioms) →
       j.read (.axiomUnion memberAxioms previousMemberAxioms typeAxioms 0) →
       j.read (.exprHash (s.slot k).ty exprHashWitness2) →
+      infoCtorHash = s.tagged .infoCtor [(s.slot k).u, (s.exprArray params).len, (s.exprArray fields).len] [(s.slot
+          k).name, exprHashWitness2] →
+      s.stored .expr (s.slot k).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot k).ty).axioms 0) →
       j.read (.familyName block k (s.slot k).name) →
       (s.slot k).rank = rank →
       (s.slot k).hasValue = 0 →
+      s.stored .axiomSet (s.slot k).axioms →
       (s.axiomSet (s.slot k).axioms).digest = (s.axiomSet ax).digest →
       j.read (.slotPrivate k slotPrivateOfSlot2) →
       ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash = s.tagged .addrMember [1, i, ctorIndex] [(if slotPrivateOfSlot2 = 1 then root else
+          blockInterfaceHash)] →
       addrMemberHash = (s.slot k).address →
+      coreHash = s.tagged .core [] [addrMemberHash, infoCtorHash, (s.axiomSet (s.slot k).axioms).digest] →
       InductiveFamily s j [
         ⟨1, .free, .nestedStageSlot block k ready rank⟩,
         ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceRule rank r ctorIndex k (s.exprArray fields).len rhs⟩,
-        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank k 1 i ctorIndex (s.slot k).u (s.exprArray params).len (s.exprArray fields).len 0 0 0 0⟩,
+        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank k 1 i ctorIndex (s.slot k).u (s.exprArray
+            params).len (s.exprArray fields).len 0 0 0 0⟩,
         ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
         ⟨slotPrivateOfSlot, .free, .privateRecItem r ctorIndex k (s.exprArray fields).len rhs rank⟩,
-        ⟨1, .free, .familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst motive recApplied recConst l large ax ready rank nidx root (ctorIndex + 1) memberAxioms (bitOr prevRecursive isRec) (prevErasable * erasable) (prevNullary * (bit ((s.exprArray fields).len = 0))) chainHash2 chainHash3⟩,
+        ⟨1, .free, .familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
+            motive recApplied recConst l large ax ready rank nidx root (ctorIndex + 1) memberAxioms (bitOr
+            prevRecursive isRec) (prevErasable * erasable) (prevNullary * (bit ((s.exprArray fields).len = 0)))
+            chainHash2 chainHash3⟩,
         ⟨1, .free, .ctorData k (s.exprArray params).len (s.exprArray fields).len rank⟩,
         ⟨(1 - slotPrivateOfSlot2), .free, .interfaceCoordinate rank k 1 i ctorIndex⟩,
         ⟨1, .free, .address k addrMemberHash⟩,
@@ -412,7 +440,8 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
   | family_hyps_plain
       (block params fields hyps calls minDepth previousFields x recEntries pre motives shifted : Cell)
       (priorRec domains previousDomains domain rank premise0Rank : Cell) :
-      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, recEntries, pre, motives, domains, previousDomains] →
+      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, recEntries, pre, motives, domains,
+          previousDomains] →
       s.allStored .expr [x, domain] →
       s.allStored .levelArray [shifted] →
       Ranged minDepth →
@@ -429,9 +458,11 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       IsBit priorRec →
       j.read (.occurs domain block 0) →
       Lt28 premise0Rank rank →
-      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains hyps calls priorRec premise0Rank) →
+      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains hyps
+          calls priorRec premise0Rank) →
       InductiveFamily s j [
-        ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls priorRec rank⟩]
+        ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls
+            priorRec rank⟩]
 
   -- rule/family.rs Rule::family_hyps
   | family_hyps_rec
@@ -440,8 +471,11 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (motiveAtIx hypBody recAtIx callBody recEntries pre motives shifted indConst motive : Cell)
       (recApplied nidx target priorRec nil cursor domains previousDomains argumentDomains rank : Cell)
       (premise1Rank premise2Rank premise0Rank : Cell) :
-      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, previousHyps, previousCalls, args, recursiveIndices, fullRecursiveIndices, recEntries, pre, motives, nil, domains, previousDomains, argumentDomains] →
-      s.allStored .expr [x, h, hypTy, recurCall, domain, terminal, argument, motiveAtIx, hypBody, recAtIx, callBody, indConst, motive, recApplied, cursor] →
+      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, previousHyps, previousCalls, args,
+          recursiveIndices, fullRecursiveIndices, recEntries, pre, motives, nil, domains, previousDomains,
+          argumentDomains] →
+      s.allStored .expr [x, h, hypTy, recurCall, domain, terminal, argument, motiveAtIx, hypBody, recAtIx, callBody,
+          indConst, motive, recApplied, cursor] →
       s.allStored .levelArray [shifted] →
       Ranged minDepth →
       Ranged nidx →
@@ -491,7 +525,8 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (s.expr callBody).y = argument →
       j.read (.closeLam callBody args recurCall) →
       Lt28 premise0Rank rank →
-      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains previousHyps previousCalls priorRec premise0Rank) →
+      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains
+          previousHyps previousCalls priorRec premise0Rank) →
       InductiveFamily s j [
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 1 rank⟩]
 
@@ -506,6 +541,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       IsBit raw →
       (s.exprArray xs).snoc = 0 →
       (s.exprArray domains).snoc = 0 →
+      (s.expr t).lbr = 0 →
       (s.expr t).lbr = 0 →
       InductiveFamily s j [
         ⟨1, .free, .openTele t block params raw xs domains t rank⟩]
@@ -566,7 +602,8 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (block params fields hyps calls minDepth previousFields x recEntries pre motives shifted : Cell)
       (priorRec args nil domain cursor terminal domains previousDomains argumentDomains rank : Cell)
       (premise1Rank premise2Rank premise0Rank : Cell) :
-      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, recEntries, pre, motives, args, nil, domains, previousDomains, argumentDomains] →
+      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, recEntries, pre, motives, args,
+          nil, domains, previousDomains, argumentDomains] →
       s.allStored .expr [x, domain, cursor, terminal] →
       s.allStored .levelArray [shifted] →
       Ranged minDepth →
@@ -592,7 +629,8 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.arrayOccurs argumentDomains block 0) →
       j.read (.occurs terminal block 0) →
       Lt28 premise0Rank rank →
-      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains hyps calls priorRec premise0Rank) →
+      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains hyps
+          calls priorRec premise0Rank) →
       InductiveFamily s j [
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 1 rank⟩]
 

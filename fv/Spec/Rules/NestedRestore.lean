@@ -6,9 +6,15 @@ AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
 described in AdmissionTrace. Typing judgments are independent relation parameters.
 Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
 lookup provenance. Outputs list gated free and fixed-multiplicity publications.
-NestedMaps binds the compiled block to restoration maps and private family metadata.
-NestedRestored, NestedRecType and NestedRecRule feed publication rows.
-NestedTemplatesChecked feeds map sealing.
+The compiled field-type map in docs/rule-fields.json supplies Rule::build's initial
+record and range checks. Its display conclusions and premise descriptions are
+outside the interpretation. The four hash rules and batch imports are omitted.
+NestedRestore supplies recursive restoration and recursor body restoration.
+NestedRestored is consumed by both recursor checks. NestedMaps binds the
+compiled block to the private family seal and restoration arrays, and serves
+adm-nested-block and both recursor checks. NestedTemplatesChecked supplies its
+fold and adm-nested-block. NestedRecType feeds nested-publish-type and -aux.
+NestedRecRule feeds nested-publish-ctor and -rule.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -31,7 +37,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.occurs e auxCtors 0) →
       e = out →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_alias
@@ -56,13 +63,15 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr out).x = new →
       (s.expr out).y = (s.expr e).y →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_type
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (i head entry recipe instantiated tail app aux all leading rest reversed rank : Cell) :
-      s.allStored .exprArray [aliases, targets, auxTypes, templates, auxCtors, ctorSources, ctorRecipes, params, all, leading, rest, reversed] →
+      s.allStored .exprArray [aliases, targets, auxTypes, templates, auxCtors, ctorSources, ctorRecipes, params,
+          all, leading, rest, reversed] →
       s.allStored .levelArray [shifted] →
       s.allStored .expr [e, out, head, entry, recipe, instantiated, tail, app] →
       s.allStored .slot [aux] →
@@ -84,14 +93,16 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.inst tail reversed 0 app) →
       j.read (.apps app rest out) →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_ctor
       (aliases targets auxTypes templates auxCtors ctorSources ctorRecipes params shifted e out : Cell)
       (i head entry recipe instantiated tail app aux all leading rest external source container : Cell)
       (ctorHead applied args reversed rank : Cell) :
-      s.allStored .exprArray [aliases, targets, auxTypes, templates, auxCtors, ctorSources, ctorRecipes, params, all, leading, rest, args, reversed] →
+      s.allStored .exprArray [aliases, targets, auxTypes, templates, auxCtors, ctorSources, ctorRecipes, params,
+          all, leading, rest, args, reversed] →
       s.allStored .levelArray [shifted] →
       s.allStored .expr [e, out, head, entry, recipe, instantiated, tail, app, source, container, ctorHead, applied] →
       s.allStored .slot [aux, external] →
@@ -122,7 +133,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.apps ctorHead args applied) →
       j.read (.apps applied rest out) →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_app
@@ -139,9 +151,11 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       ((s.expr head).kind = 3 → j.read (.indMember headSlot auxTypes 0)) →
       ((s.expr head).kind = 3 → j.read (.indMember headSlot auxCtors 0)) →
       Lt28 premise0Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x xNew premise0Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x
+          xNew premise0Rank) →
       Lt28 premise1Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y yNew premise1Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y
+          yNew premise1Rank) →
       (s.expr e).kind = 4 →
       (s.expr e).x = x →
       (s.expr e).y = y →
@@ -149,7 +163,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr out).x = xNew →
       (s.expr out).y = yNew →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_lam
@@ -161,9 +176,11 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x xNew premise0Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x
+          xNew premise0Rank) →
       Lt28 premise1Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y yNew premise1Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y
+          yNew premise1Rank) →
       (s.expr e).kind = 5 →
       (s.expr e).x = x →
       (s.expr e).y = y →
@@ -171,7 +188,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr out).x = xNew →
       (s.expr out).y = yNew →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_pi
@@ -183,9 +201,11 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x xNew premise0Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x
+          xNew premise0Rank) →
       Lt28 premise1Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y yNew premise1Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y
+          yNew premise1Rank) →
       (s.expr e).kind = 6 →
       (s.expr e).x = x →
       (s.expr e).y = y →
@@ -193,7 +213,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr out).x = xNew →
       (s.expr out).y = yNew →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_let
@@ -205,11 +226,14 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x xNew premise0Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x
+          xNew premise0Rank) →
       Lt28 premise1Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y yNew premise1Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params y
+          yNew premise1Rank) →
       Lt28 premise2Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params z zNew premise2Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params z
+          zNew premise2Rank) →
       (s.expr e).kind = 7 →
       (s.expr e).x = x →
       (s.expr e).y = y →
@@ -219,7 +243,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr out).y = yNew →
       (s.expr out).z = zNew →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_proj
@@ -233,7 +258,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x xNew premise0Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params x
+          xNew premise0Rank) →
       (s.expr e).kind = 8 →
       (s.expr e).x = owner →
       (s.expr e).y = i →
@@ -243,7 +269,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr out).y = i →
       (s.expr out).z = xNew →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params e out rank⟩]
+        ⟨1, .free, .nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params
+            e out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_rec
@@ -260,9 +287,11 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.closePi body params e) →
       j.read (.closePi restored params out) →
       Lt28 premise0Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params body restored premise0Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params body
+          restored premise0Rank) →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np e out rank⟩]
+        ⟨1, .free, .nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np e
+            out rank⟩]
 
   -- rule/nested/restore.rs Rule::nested_restore
   | nested_restore_rule
@@ -279,9 +308,11 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.closeLam body params e) →
       j.read (.closeLam restored params out) →
       Lt28 premise0Rank rank →
-      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params body restored premise0Rank) →
+      j.read (.nestedRestore aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted params body
+          restored premise0Rank) →
       NestedRestore s j [
-        ⟨1, .free, .nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np e out rank⟩]
+        ⟨1, .free, .nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np e
+            out rank⟩]
 
   -- rule/nested/map.rs Rule::nested_map
   | nested_map_seal
@@ -289,7 +320,9 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (auxTypes auxCtors ctorSources shadowRecs publicRecs originalTypes originalCtors : Cell)
       (originalShadow originalPublic levels shifted np u count nminors isRec large auxNames : Cell)
       (hidden rank premise0Rank premise1Rank : Cell) :
-      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, originalTypes, originalCtors, originalShadow, originalPublic, auxNames, hidden] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
+          aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, originalTypes, originalCtors,
+          originalShadow, originalPublic, auxNames, hidden] →
       s.allStored .levelArray [levels, shifted] →
       Ranged np →
       Ranged u →
@@ -300,7 +333,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedCompiled block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes premise0Rank) →
+      j.read (.nestedCompiled block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+          premise0Rank) →
       Lt28 premise1Rank rank →
       j.read (.familySeal shadows shadowRecs u np count nminors isRec large 1 premise1Rank) →
       ctorSources = sourceCtors →
@@ -321,7 +355,9 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.concat auxTypes auxCtors auxNames) →
       j.read (.concat aliases auxNames hidden) →
       NestedRestore s j [
-        ⟨1, .free, .nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large premise1Rank hidden rank⟩]
+        ⟨1, .free, .nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
+            count nminors isRec large premise1Rank hidden rank⟩]
 
   -- rule/nested/map.rs Rule::nested_check_templates
   | nested_template_nil
@@ -358,10 +394,11 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u count : Cell)
       (nminors isRec large privateRank i ni nctors parent old r shadowTypeEntry oldEntry : Cell)
       (recEntry oldTy rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell) :
-      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
+          aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
       s.allStored .levelArray [levels, shifted] →
       s.allStored .slot [parent, old, r] →
-      s.allStored .expr [shadowTypeEntry, oldEntry, recEntry, oldTy, (s.slot r).ty] →
+      s.allStored .expr [shadowTypeEntry, oldEntry, recEntry, oldTy] →
       Ranged np →
       Ranged u →
       Ranged count →
@@ -375,7 +412,9 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden premise0Rank) →
+      j.read (.nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
+          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
+          isRec large privateRank hidden premise0Rank) →
       j.read (.get shadows i shadowTypeEntry) →
       (s.expr shadowTypeEntry).kind = 3 →
       (s.expr shadowTypeEntry).x = parent →
@@ -394,13 +433,17 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.constType old (u + large) oldTy premise2Rank) →
       premise2Rank = privateRank →
       Lt28 premise3Rank rank →
-      j.read (.nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np oldTy (s.slot r).ty premise3Rank) →
+      j.read (.nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np oldTy
+          (s.slot r).ty premise3Rank) →
+      s.stored .expr (s.slot r).ty →
       (s.expr (s.slot r).ty).lbr = 0 →
       (s.expr (s.slot r).ty).fvb = 0 →
       Le28 (s.expr (s.slot r).ty).lpb (u + large) →
       j.read (.scopeClear (s.slot r).ty hidden) →
       NestedRestore s j [
-        ⟨1, .free, .nestedRecType block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden i r ni nctors rank⟩]
+        ⟨1, .free, .nestedRecType block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
+            count nminors isRec large privateRank hidden i r ni nctors rank⟩]
 
   -- rule/nested/recursor.rs Rule::nested_recursor
   | nested_recursor_rule
@@ -411,8 +454,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (sourceEntry rank premise0Rank premise1Rank premise2Rank premise3Rank premise4Rank : Cell)
       (addressWitness exprHashWitness : Digest)
       (recRuleHash : Digest) :
-      recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
-      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
+          aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
       s.allStored .levelArray [levels, shifted] →
       s.allStored .slot [parent, old, r, k, source] →
       s.allStored .expr [shadowTypeEntry, oldEntry, recEntry, ctorEntry, rhs, oldRhs, sourceEntry] →
@@ -434,7 +477,9 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden premise0Rank) →
+      j.read (.nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
+          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
+          isRec large privateRank hidden premise0Rank) →
       j.read (.get shadows i shadowTypeEntry) →
       (s.expr shadowTypeEntry).kind = 3 →
       (s.expr shadowTypeEntry).x = parent →
@@ -451,7 +496,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       premise1Rank = privateRank →
       Lt28 ctorIndex nctors →
       Lt28 premise2Rank rank →
-      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i before offset shadowOffset premise2Rank) →
+      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i before
+          offset shadowOffset premise2Rank) →
       j.read (.ctorOf k parent ctorIndex) →
       j.read (.get shadowCtors (shadowOffset + ctorIndex) ctorEntry) →
       (s.expr ctorEntry).kind = 3 →
@@ -462,20 +508,25 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.privateRecItem old ctorIndex k nfields oldRhs privateRank) →
       j.read (.address k addressWitness) →
       j.read (.exprHash oldRhs exprHashWitness) →
+      recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
       j.read (.recItem old ctorIndex recRuleHash) →
       Lt28 premise4Rank rank →
-      j.read (.nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np oldRhs rhs premise4Rank) →
+      j.read (.nestedRestored aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted np oldRhs
+          rhs premise4Rank) →
       j.read (.scopeClear rhs hidden) →
       (s.expr rhs).lbr = 0 →
       (s.expr rhs).fvb = 0 →
       Le28 (s.expr rhs).lpb (u + large) →
       (i < (s.exprArray block).len → j.read (.get publicCtors (shadowOffset + ctorIndex) sourceEntry)) →
       (¬ (i < (s.exprArray block).len) → Le28 (s.exprArray publicCtors).len shadowOffset) →
-      (¬ (i < (s.exprArray block).len) → j.read (.get sourceCtors ((shadowOffset + ctorIndex) - (s.exprArray publicCtors).len) sourceEntry)) →
+      (¬ (i < (s.exprArray block).len) → j.read (.get sourceCtors ((shadowOffset + ctorIndex) - (s.exprArray
+          publicCtors).len) sourceEntry)) →
       (s.expr sourceEntry).kind = 3 →
       (s.expr sourceEntry).x = source →
       (s.slot source).kind = 5 →
       NestedRestore s j [
-        ⟨1, .free, .nestedRecRule block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden i r ctorIndex source nfields rhs rank⟩]
+        ⟨1, .free, .nestedRecRule block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
+            count nminors isRec large privateRank hidden i r ctorIndex source nfields rhs rank⟩]
 
 end VLean.AdmissionRules

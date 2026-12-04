@@ -6,13 +6,23 @@ AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
 described in AdmissionTrace. Typing judgments are independent relation parameters.
 Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
 lookup provenance. Outputs list gated free and fixed-multiplicity publications.
-Address and ExportCore serve hash and boundary AIRs. Admitted serves slot_air. ConstType
-feeds typing, reduction and declaration checks. ConstValue feeds delta reduction.
-IndData, RecData and RecK serve projection, iota and guards. InterfaceAdmission,
-InterfaceCoordinate and InterfaceFields serve interface::fold/member. FamilyContext,
-FamilyTarget, FamilyGroup and chain states link family rows. FamilySeal feeds nested-
-map-seal. BlockDone and NestedStageSlot authorize staging. DirectBlock feeds the
-internal direct constructor AIRs.
+The compiled field-type map in docs/rule-fields.json supplies Rule::build's initial
+record and range checks. Its display conclusions and premise descriptions are
+outside the interpretation. The four hash rules and batch imports are omitted.
+Point and staged rows consume AdmissionSpan. The family and nested seals publish
+BlockDone for adm-family-type. That stage publishes FamilyType for adm-family
+and nested-publish-type. NestedStageSlot serves nested-stage. DirectBlock is
+consumed by the internal direct constructor AIRs. FamilyContext serves family-ctor
+and FamilyTarget serves family-hyps-rec. FamilyChain and FamilyGroupChain
+connect the constructor, member and group folds. FamilyGroup serves adm-family.
+FamilySeal serves nested-map-seal. PrivateFamilyUse and NestedOuter are consumed
+by adm-nested-block, and NestedOuter also by public nested member rows.
+The admission rows publish Address for address-sensitive rules and ExportCore
+for boundary export. Slot validation consumes Admitted. ConstType feeds typing,
+reduction and declaration checks, and ConstValue feeds delta reduction. IndData,
+RecData and RecK serve the projection, reduction and guard families. Interface
+folds and member rows consume InterfaceAdmission, InterfaceCoordinate and
+InterfaceFields. Slot kind and privacy are store observations.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -28,13 +38,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (addrAxiomHash : Digest)
       (infoAxiomHash : Digest)
       (coreHash : Digest) :
-      addrAxiomHash = s.tagged .addrAxiom [(s.slot c).u] [(s.slot c).name, exprHashWitness] →
-      infoAxiomHash = s.tagged .infoAxiom [(s.slot c).u] [exprHashWitness] →
-      coreHash = s.tagged .core [] [addrAxiomHash, infoAxiomHash, (s.axiomSet (s.slot c).axioms).digest] →
       s.allStored .slot [c] →
-      s.allStored .expr [t, S, sortL, (s.slot c).ty] →
+      s.allStored .expr [t, S, sortL] →
       s.allStored .level [l] →
-      s.allStored .axiomSet [ax, (s.slot c).axioms] →
+      s.allStored .axiomSet [ax] →
       Ranged u →
       Ranged rank →
       Lt28 0 rank →
@@ -51,10 +58,15 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.check (s.slot c).ty S premise0Rank) →
       (S ≠ sortL → Lt28 premise1Rank rank) →
       (S ≠ sortL → j.read (.red S sortL premise1Rank)) →
+      s.stored .expr (s.slot c).ty →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
+      addrAxiomHash = s.tagged .addrAxiom [(s.slot c).u] [(s.slot c).name, exprHashWitness] →
+      infoAxiomHash = s.tagged .infoAxiom [(s.slot c).u] [exprHashWitness] →
       addrAxiomHash = (s.slot c).address →
       j.read (.axiomSingleton singleton addrAxiomHash) →
+      s.stored .axiomSet (s.slot c).axioms →
       j.read (.axiomUnion (s.slot c).axioms (s.expr (s.slot c).ty).axioms singleton 0) →
+      coreHash = s.tagged .core [] [addrAxiomHash, infoAxiomHash, (s.axiomSet (s.slot c).axioms).digest] →
       Admission s j [
         ⟨1, .free, .address c addrAxiomHash⟩,
         ⟨1, .free, .exportCore c coreHash⟩,
@@ -68,13 +80,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (addrDefHash : Digest)
       (infoDefHash : Digest)
       (coreHash : Digest) :
-      addrDefHash = s.tagged .addrDef [(s.slot c).u] [(s.slot c).name, exprHashWitness, exprHashWitness2] →
-      infoDefHash = s.tagged .infoDef [(s.slot c).u] [exprHashWitness, exprHashWitness2] →
-      coreHash = s.tagged .core [] [addrDefHash, infoDefHash, (s.axiomSet (s.slot c).axioms).digest] →
       s.allStored .slot [c] →
-      s.allStored .expr [t, S, sortL, v, V, (s.slot c).ty, (s.slot c).value] →
+      s.allStored .expr [t, S, sortL, v, V] →
       s.allStored .level [l] →
-      s.allStored .axiomSet [ax, (s.slot c).axioms] →
+      s.allStored .axiomSet [ax] →
       Ranged u →
       Ranged rank →
       Lt28 0 rank →
@@ -91,15 +100,21 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.check (s.slot c).ty S premise0Rank) →
       (S ≠ sortL → Lt28 premise1Rank rank) →
       (S ≠ sortL → j.read (.red S sortL premise1Rank)) →
+      s.stored .expr (s.slot c).ty →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
       j.read (.exprHash (s.slot c).value exprHashWitness2) →
+      addrDefHash = s.tagged .addrDef [(s.slot c).u] [(s.slot c).name, exprHashWitness, exprHashWitness2] →
+      infoDefHash = s.tagged .infoDef [(s.slot c).u] [exprHashWitness, exprHashWitness2] →
       addrDefHash = (s.slot c).address →
       (s.slot c).value = v →
       Lt28 premise2Rank rank →
       j.read (.check (s.slot c).value V premise2Rank) →
       (V ≠ (s.slot c).ty → Lt28 premise3Rank rank) →
       (V ≠ (s.slot c).ty → j.read (.defEq V (s.slot c).ty 0 premise3Rank)) →
+      s.stored .expr (s.slot c).value →
+      s.stored .axiomSet (s.slot c).axioms →
       j.read (.axiomUnion (s.slot c).axioms (s.expr (s.slot c).ty).axioms (s.expr (s.slot c).value).axioms 0) →
+      coreHash = s.tagged .core [] [addrDefHash, infoDefHash, (s.axiomSet (s.slot c).axioms).digest] →
       Admission s j [
         ⟨1, .free, .address c addrDefHash⟩,
         ⟨1, .free, .exportCore c coreHash⟩,
@@ -114,13 +129,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (addrThmHash : Digest)
       (infoThmHash : Digest)
       (coreHash : Digest) :
-      addrThmHash = s.tagged .addrThm [(s.slot c).u] [(s.slot c).name, exprHashWitness] →
-      infoThmHash = s.tagged .infoThm [(s.slot c).u] [exprHashWitness] →
-      coreHash = s.tagged .core [] [addrThmHash, infoThmHash, (s.axiomSet (s.slot c).axioms).digest] →
       s.allStored .slot [c] →
-      s.allStored .expr [t, S, sortL, v, V, (s.slot c).ty, (s.slot c).value] →
+      s.allStored .expr [t, S, sortL, v, V] →
       s.allStored .level [l] →
-      s.allStored .axiomSet [ax, (s.slot c).axioms] →
+      s.allStored .axiomSet [ax] →
       Ranged u →
       Ranged rank →
       Lt28 0 rank →
@@ -137,15 +149,21 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.check (s.slot c).ty S premise0Rank) →
       (S ≠ sortL → Lt28 premise1Rank rank) →
       (S ≠ sortL → j.read (.red S sortL premise1Rank)) →
+      s.stored .expr (s.slot c).ty →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
+      addrThmHash = s.tagged .addrThm [(s.slot c).u] [(s.slot c).name, exprHashWitness] →
+      infoThmHash = s.tagged .infoThm [(s.slot c).u] [exprHashWitness] →
       addrThmHash = (s.slot c).address →
       (s.slot c).value = v →
       Lt28 premise2Rank rank →
       j.read (.check (s.slot c).value V premise2Rank) →
       (V ≠ (s.slot c).ty → Lt28 premise3Rank rank) →
       (V ≠ (s.slot c).ty → j.read (.defEq V (s.slot c).ty 0 premise3Rank)) →
+      s.stored .expr (s.slot c).value →
       (s.level l).zero = 1 →
+      s.stored .axiomSet (s.slot c).axioms →
       j.read (.axiomUnion (s.slot c).axioms (s.expr (s.slot c).ty).axioms (s.expr (s.slot c).value).axioms 0) →
+      coreHash = s.tagged .core [] [addrThmHash, infoThmHash, (s.axiomSet (s.slot c).axioms).digest] →
       Admission s j [
         ⟨1, .free, .address c addrThmHash⟩,
         ⟨1, .free, .exportCore c coreHash⟩,
@@ -159,13 +177,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (addrOpaqueHash : Digest)
       (infoOpaqueHash : Digest)
       (coreHash : Digest) :
-      addrOpaqueHash = s.tagged .addrOpaque [(s.slot c).u] [(s.slot c).name, exprHashWitness, exprHashWitness2] →
-      infoOpaqueHash = s.tagged .infoOpaque [(s.slot c).u] [(s.slot c).name, exprHashWitness] →
-      coreHash = s.tagged .core [] [addrOpaqueHash, infoOpaqueHash, (s.axiomSet (s.slot c).axioms).digest] →
       s.allStored .slot [c] →
-      s.allStored .expr [t, S, sortL, v, V, (s.slot c).ty, (s.slot c).value] →
+      s.allStored .expr [t, S, sortL, v, V] →
       s.allStored .level [l] →
-      s.allStored .axiomSet [ax, (s.slot c).axioms] →
+      s.allStored .axiomSet [ax] →
       Ranged u →
       Ranged rank →
       Lt28 0 rank →
@@ -182,15 +197,21 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.check (s.slot c).ty S premise0Rank) →
       (S ≠ sortL → Lt28 premise1Rank rank) →
       (S ≠ sortL → j.read (.red S sortL premise1Rank)) →
+      s.stored .expr (s.slot c).ty →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
       j.read (.exprHash (s.slot c).value exprHashWitness2) →
+      addrOpaqueHash = s.tagged .addrOpaque [(s.slot c).u] [(s.slot c).name, exprHashWitness, exprHashWitness2] →
+      infoOpaqueHash = s.tagged .infoOpaque [(s.slot c).u] [(s.slot c).name, exprHashWitness] →
       addrOpaqueHash = (s.slot c).address →
       (s.slot c).value = v →
       Lt28 premise2Rank rank →
       j.read (.check (s.slot c).value V premise2Rank) →
       (V ≠ (s.slot c).ty → Lt28 premise3Rank rank) →
       (V ≠ (s.slot c).ty → j.read (.defEq V (s.slot c).ty 0 premise3Rank)) →
+      s.stored .expr (s.slot c).value →
+      s.stored .axiomSet (s.slot c).axioms →
       j.read (.axiomUnion (s.slot c).axioms (s.expr (s.slot c).ty).axioms (s.expr (s.slot c).value).axioms 0) →
+      coreHash = s.tagged .core [] [addrOpaqueHash, infoOpaqueHash, (s.axiomSet (s.slot c).axioms).digest] →
       Admission s j [
         ⟨1, .free, .address c addrOpaqueHash⟩,
         ⟨1, .free, .exportCore c coreHash⟩,
@@ -212,22 +233,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
       (coreHash2 : Digest) :
-      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
-      indSpecHash = s.tagged .indSpec [0] [(s.slot c).name, exprHashWitness] →
-      infoRecHash = s.tagged .infoRec [(s.slot r).u, 0, 0, 1, 0, 0, 0] [(s.slot r).name, exprHashWitness2] →
-      addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [indSpecHash] →
-      infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, 0, 0] [(s.slot c).name, exprHashWitness] →
-      blockInterfaceHash = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      addrMemberHash = s.tagged .addrMember [0, 0, 0] [(if slotPrivateOfSlot = 1 then addrBlockHash else blockInterfaceHash)] →
-      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
-      blockInterfaceHash2 = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      addrMemberHash2 = s.tagged .addrMember [2, 0, 0] [(if slotPrivateOfSlot2 = 1 then addrBlockHash else blockInterfaceHash2)] →
-      coreHash2 = s.tagged .core [] [addrMemberHash2, infoRecHash, (s.axiomSet (s.slot r).axioms).digest] →
       s.allStored .slot [c, r] →
-      s.allStored .expr [recS, (s.slot c).ty, (s.slot r).ty, (s.expr (s.slot r).ty).x, (s.expr (s.expr (s.slot r).ty).x).x, (s.expr (s.expr (s.slot r).ty).x).y, (s.expr (s.slot r).ty).y, (s.expr (s.expr (s.slot r).ty).y).y, (s.expr (s.expr (s.expr (s.slot r).ty).y).y).x, (s.expr (s.expr (s.expr (s.slot r).ty).y).y).y] →
-      s.allStored .levelArray [(s.expr (s.expr (s.expr (s.slot r).ty).x).x).y] →
-      s.allStored .level [(s.expr (s.expr (s.expr (s.slot r).ty).x).y).x] →
-      s.allStored .axiomSet [(s.slot c).axioms, 0, (s.slot r).axioms] →
+      s.allStored .expr [recS] →
+      s.allStored .levelArray [] →
+      s.allStored .level [] →
+      s.allStored .axiomSet [] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -237,41 +247,69 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.slot c).kind = 4 →
       (s.slot r).kind = 6 →
       (s.slot r).u = ((s.slot c).u + 1) →
+      s.stored .expr (s.slot c).ty →
       (s.expr (s.slot c).ty).kind = 2 →
+      s.stored .expr (s.slot r).ty →
       (s.expr (s.slot r).ty).kind = 6 →
+      s.stored .expr (s.expr (s.slot r).ty).x →
       (s.expr (s.expr (s.slot r).ty).x).kind = 6 →
+      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).x →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).x).kind = 3 →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).x).x = c →
+      s.stored .levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y →
       (s.levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y).len = (s.slot c).u →
       j.read (.levelParams (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y 1) →
+      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).y →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).y).kind = 2 →
+      s.stored .level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x →
       (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).kind = (0 + 1) →
       (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).x = 0 →
+      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
       Lt28 premise0Rank rank →
       j.read (.check (s.slot r).ty recS premise0Rank) →
+      s.stored .expr (s.expr (s.slot r).ty).y →
       (s.expr (s.expr (s.slot r).ty).y).kind = 6 →
       (s.expr (s.expr (s.slot r).ty).y).x = (s.expr (s.expr (s.slot r).ty).x).x →
+      s.stored .expr (s.expr (s.expr (s.slot r).ty).y).y →
       (s.expr (s.expr (s.expr (s.slot r).ty).y).y).kind = 4 →
+      s.stored .expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).x →
       (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).x).kind = 0 →
       (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).x).x = (0 + 1) →
+      s.stored .expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).y →
       (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).y).kind = 0 →
       (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).y).x = 0 →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
+      indSpecHash = s.tagged .indSpec [0] [(s.slot c).name, exprHashWitness] →
       j.read (.exprHash (s.slot r).ty exprHashWitness2) →
+      infoRecHash = s.tagged .infoRec [(s.slot r).u, 0, 0, 1, 0, 0, 0] [(s.slot r).name, exprHashWitness2] →
+      addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [indSpecHash] →
+      infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, 0, 0] [(s.slot c).name, exprHashWitness] →
       (s.slot c).rank = rank →
       (s.slot c).hasValue = 0 →
+      s.stored .axiomSet (s.slot c).axioms →
+      s.stored .axiomSet 0 →
       (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet 0).digest →
       j.read (.slotPrivate c slotPrivateOfSlot) →
       ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
+      addrMemberHash = s.tagged .addrMember [0, 0, 0] [(if slotPrivateOfSlot = 1 then addrBlockHash else
+          blockInterfaceHash)] →
       addrMemberHash = (s.slot c).address →
+      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
       (s.slot r).rank = rank →
       (s.slot r).hasValue = 0 →
+      s.stored .axiomSet (s.slot r).axioms →
+      s.stored .axiomSet 0 →
       (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet 0).digest →
       j.read (.slotPrivate r slotPrivateOfSlot2) →
       ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash2 = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
+      addrMemberHash2 = s.tagged .addrMember [2, 0, 0] [(if slotPrivateOfSlot2 = 1 then addrBlockHash else
+          blockInterfaceHash2)] →
       addrMemberHash2 = (s.slot r).address →
+      coreHash2 = s.tagged .core [] [addrMemberHash2, infoRecHash, (s.axiomSet (s.slot r).axioms).digest] →
       Admission s j [
         ⟨1, .free, .nestedStageSlot 0 c first rank⟩,
         ⟨1, .free, .nestedStageSlot 0 r first rank⟩,
@@ -306,21 +344,12 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
       (coreHash2 : Digest) :
-      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
-      addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
-      infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name, exprHashWitness] →
-      blockInterfaceHash = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      addrMemberHash = s.tagged .addrMember [0, 0, 0] [(if slotPrivateOfSlot = 1 then addrBlockHash else blockInterfaceHash)] →
-      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
-      blockInterfaceHash2 = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      addrMemberHash2 = s.tagged .addrMember [2, 0, 0] [(if slotPrivateOfSlot2 = 1 then addrBlockHash else blockInterfaceHash2)] →
-      coreHash2 = s.tagged .core [] [addrMemberHash2, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
-      s.allStored .levelArray [levels, (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y, (s.expr recId).y] →
-      s.allStored .expr [recId, recS, (s.slot c).ty, (s.slot r).ty, (s.expr (s.slot r).ty).x, (s.expr (s.expr (s.slot r).ty).x).x, (s.expr (s.expr (s.slot r).ty).x).y, result, (s.expr result).y, (s.expr (s.expr result).y).x, (s.expr (s.expr result).y).y] →
-      s.allStored .level [(s.expr (s.expr (s.expr (s.slot r).ty).x).y).x] →
-      s.allStored .axiomSet [(s.slot c).axioms, 0, (s.slot r).axioms] →
+      s.allStored .levelArray [levels] →
+      s.allStored .expr [recId, recS] →
+      s.allStored .level [] →
+      s.allStored .axiomSet [] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -332,53 +361,85 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.slot c).kind = 4 →
       (s.slot r).kind = 6 →
       (s.slot r).u = ((s.slot c).u + 1) →
+      s.stored .expr (s.slot c).ty →
       (s.expr (s.slot c).ty).kind = 2 →
+      s.stored .expr (s.slot r).ty →
       (s.expr (s.slot r).ty).kind = 6 →
+      s.stored .expr (s.expr (s.slot r).ty).x →
       (s.expr (s.expr (s.slot r).ty).x).kind = 6 →
+      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).x →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).x).kind = 3 →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).x).x = c →
+      s.stored .levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y →
       (s.levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y).len = (s.slot c).u →
       j.read (.levelParams (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y 1) →
+      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).y →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).y).kind = 2 →
+      s.stored .level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x →
       (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).kind = (0 + 1) →
       (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).x = 0 →
+      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
       Lt28 premise0Rank rank →
       j.read (.check (s.slot r).ty recS premise0Rank) →
+      s.stored .expr (s.slot c).ty →
+      (s.expr (s.slot c).ty).kind = 2 →
       j.read (.pos (s.expr (s.slot c).ty).x) →
       (s.levelArray levels).len = (s.slot c).u →
       j.read (.levelParams levels 0) →
       (s.expr recId).kind = 3 →
       (s.expr recId).x = r →
+      s.stored .levelArray (s.expr recId).y →
       (s.levelArray (s.expr recId).y).len = (s.slot r).u →
       j.read (.levelParams (s.expr recId).y 0) →
+      s.stored .expr result →
       (s.expr result).kind = 6 →
       (s.expr result).x = (s.expr (s.expr (s.slot r).ty).x).x →
+      s.stored .expr (s.expr result).y →
       (s.expr (s.expr result).y).kind = 4 →
+      s.stored .expr (s.expr (s.expr result).y).x →
       (s.expr (s.expr (s.expr result).y).x).kind = 0 →
       (s.expr (s.expr (s.expr result).y).x).x = ((s.exprArray ctors).len + 1) →
+      s.stored .expr (s.expr (s.expr result).y).y →
       (s.expr (s.expr (s.expr result).y).y).kind = 0 →
       (s.expr (s.expr (s.expr result).y).y).x = 0 →
       IsBit recursive →
-      j.read (.directPrefix c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 0 0 ctors rules result recursive specChain ruleChain) →
+      j.read (.directPrefix c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 0 0 ctors rules result
+          recursive specChain ruleChain) →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
+      addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
+      infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name,
+          exprHashWitness] →
       (s.slot c).rank = rank →
       (s.slot c).hasValue = 0 →
+      s.stored .axiomSet (s.slot c).axioms →
+      s.stored .axiomSet 0 →
       (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet 0).digest →
       j.read (.slotPrivate c slotPrivateOfSlot) →
       ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
+      addrMemberHash = s.tagged .addrMember [0, 0, 0] [(if slotPrivateOfSlot = 1 then addrBlockHash else
+          blockInterfaceHash)] →
       addrMemberHash = (s.slot c).address →
+      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
       (s.slot r).rank = rank →
       (s.slot r).hasValue = 0 →
+      s.stored .axiomSet (s.slot r).axioms →
+      s.stored .axiomSet 0 →
       (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet 0).digest →
       j.read (.slotPrivate r slotPrivateOfSlot2) →
       ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash2 = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
+      addrMemberHash2 = s.tagged .addrMember [2, 0, 0] [(if slotPrivateOfSlot2 = 1 then addrBlockHash else
+          blockInterfaceHash2)] →
       addrMemberHash2 = (s.slot r).address →
+      coreHash2 = s.tagged .core [] [addrMemberHash2, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
       Admission s j [
         ⟨1, .free, .nestedStageSlot ctors c first rank⟩,
         ⟨1, .free, .nestedStageSlot ctors r first rank⟩,
-        ⟨(1 - 0), .fixed, .interfaceFields rank r 2 0 0 (s.slot r).u 0 0 1 (s.exprArray ctors).len 0 (s.exprArray ctors).len⟩,
+        ⟨(1 - 0), .fixed, .interfaceFields rank r 2 0 0 (s.slot r).u 0 0 1 (s.exprArray ctors).len 0 (s.exprArray
+            ctors).len⟩,
         ⟨1, .fixed, .interfaceAdmission rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank c 0 0 0 (s.slot c).u 0 0 (s.exprArray ctors).len recursive 0 0⟩,
         ⟨1, .free, .indData c 0 0 (s.exprArray ctors).len recursive rank⟩,
@@ -410,21 +471,12 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
       (coreHash2 : Digest) :
-      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
-      addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
-      infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name, exprHashWitness] →
-      blockInterfaceHash = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      addrMemberHash = s.tagged .addrMember [0, 0, 0] [(if slotPrivateOfSlot = 1 then addrBlockHash else blockInterfaceHash)] →
-      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
-      blockInterfaceHash2 = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      addrMemberHash2 = s.tagged .addrMember [2, 0, 0] [(if slotPrivateOfSlot2 = 1 then addrBlockHash else blockInterfaceHash2)] →
-      coreHash2 = s.tagged .core [] [addrMemberHash2, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
-      s.allStored .levelArray [levels, (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y, (s.expr recId).y] →
-      s.allStored .expr [recId, recS, (s.slot c).ty, (s.slot r).ty, (s.expr (s.slot r).ty).x, (s.expr (s.expr (s.slot r).ty).x).x, (s.expr (s.expr (s.slot r).ty).x).y, result, (s.expr result).y, (s.expr (s.expr result).y).x, (s.expr (s.expr result).y).y] →
-      s.allStored .level [(s.expr (s.expr (s.expr (s.slot r).ty).x).y).x] →
-      s.allStored .axiomSet [(s.slot c).axioms, 0, (s.slot r).axioms] →
+      s.allStored .levelArray [levels] →
+      s.allStored .expr [recId, recS] →
+      s.allStored .level [] →
+      s.allStored .axiomSet [] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -436,53 +488,85 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.slot c).kind = 4 →
       (s.slot r).kind = 6 →
       (s.slot r).u = ((s.slot c).u + (bit ((s.exprArray ctors).len = 1))) →
+      s.stored .expr (s.slot c).ty →
       (s.expr (s.slot c).ty).kind = 2 →
+      s.stored .expr (s.slot r).ty →
       (s.expr (s.slot r).ty).kind = 6 →
+      s.stored .expr (s.expr (s.slot r).ty).x →
       (s.expr (s.expr (s.slot r).ty).x).kind = 6 →
+      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).x →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).x).kind = 3 →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).x).x = c →
+      s.stored .levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y →
       (s.levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y).len = (s.slot c).u →
       j.read (.levelParams (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y (bit ((s.exprArray ctors).len = 1))) →
+      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).y →
       (s.expr (s.expr (s.expr (s.slot r).ty).x).y).kind = 2 →
+      s.stored .level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x →
       (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).kind = (0 + ((bit ((s.exprArray ctors).len = 1)) * 1)) →
       (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).x = 0 →
+      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
       Lt28 premise0Rank rank →
       j.read (.check (s.slot r).ty recS premise0Rank) →
+      s.stored .expr (s.slot c).ty →
+      (s.expr (s.slot c).ty).kind = 2 →
       j.read (.zero (s.expr (s.slot c).ty).x) →
       (s.levelArray levels).len = (s.slot c).u →
       j.read (.levelParams levels 0) →
       (s.expr recId).kind = 3 →
       (s.expr recId).x = r →
+      s.stored .levelArray (s.expr recId).y →
       (s.levelArray (s.expr recId).y).len = (s.slot r).u →
       j.read (.levelParams (s.expr recId).y 0) →
+      s.stored .expr result →
       (s.expr result).kind = 6 →
       (s.expr result).x = (s.expr (s.expr (s.slot r).ty).x).x →
+      s.stored .expr (s.expr result).y →
       (s.expr (s.expr result).y).kind = 4 →
+      s.stored .expr (s.expr (s.expr result).y).x →
       (s.expr (s.expr (s.expr result).y).x).kind = 0 →
       (s.expr (s.expr (s.expr result).y).x).x = ((s.exprArray ctors).len + 1) →
+      s.stored .expr (s.expr (s.expr result).y).y →
       (s.expr (s.expr (s.expr result).y).y).kind = 0 →
       (s.expr (s.expr (s.expr result).y).y).x = 0 →
       IsBit recursive →
-      j.read (.directPrefix c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 1 ((bit ((s.exprArray ctors).len = 1)) * (1 - recursive)) ctors rules result recursive specChain ruleChain) →
+      j.read (.directPrefix c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 1 ((bit ((s.exprArray
+          ctors).len = 1)) * (1 - recursive)) ctors rules result recursive specChain ruleChain) →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
+      addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
+      infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name,
+          exprHashWitness] →
       (s.slot c).rank = rank →
       (s.slot c).hasValue = 0 →
+      s.stored .axiomSet (s.slot c).axioms →
+      s.stored .axiomSet 0 →
       (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet 0).digest →
       j.read (.slotPrivate c slotPrivateOfSlot) →
       ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
+      addrMemberHash = s.tagged .addrMember [0, 0, 0] [(if slotPrivateOfSlot = 1 then addrBlockHash else
+          blockInterfaceHash)] →
       addrMemberHash = (s.slot c).address →
+      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
       (s.slot r).rank = rank →
       (s.slot r).hasValue = 0 →
+      s.stored .axiomSet (s.slot r).axioms →
+      s.stored .axiomSet 0 →
       (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet 0).digest →
       j.read (.slotPrivate r slotPrivateOfSlot2) →
       ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash2 = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
+      addrMemberHash2 = s.tagged .addrMember [2, 0, 0] [(if slotPrivateOfSlot2 = 1 then addrBlockHash else
+          blockInterfaceHash2)] →
       addrMemberHash2 = (s.slot r).address →
+      coreHash2 = s.tagged .core [] [addrMemberHash2, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
       Admission s j [
         ⟨1, .free, .nestedStageSlot ctors c first rank⟩,
         ⟨1, .free, .nestedStageSlot ctors r first rank⟩,
-        ⟨(1 - 0), .fixed, .interfaceFields rank r 2 0 0 (s.slot r).u 0 0 1 (s.exprArray ctors).len ((bit ((s.exprArray ctors).len = 1)) * (1 - recursive)) (s.exprArray ctors).len⟩,
+        ⟨(1 - 0), .fixed, .interfaceFields rank r 2 0 0 (s.slot r).u 0 0 1 (s.exprArray ctors).len ((bit
+            ((s.exprArray ctors).len = 1)) * (1 - recursive)) (s.exprArray ctors).len⟩,
         ⟨1, .fixed, .interfaceAdmission rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank c 0 0 0 (s.slot c).u 0 0 (s.exprArray ctors).len recursive 0 0⟩,
         ⟨1, .free, .indData c 0 0 (s.exprArray ctors).len recursive rank⟩,
@@ -508,10 +592,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (premise2Rank : Cell)
       (root chain : Digest)
       (addrBlockHash : Digest) :
-      addrBlockHash = s.tagged .addrBlock [(s.levelArray levels).len, np, (s.exprArray block).len] [] →
-      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
+          aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
       s.allStored .levelArray [levels, shifted] →
-      s.allStored .axiomSet [ax, blockAxioms] →
+      s.allStored .axiomSet [ax] →
       j.read (.batchMode 0) →
       Ranged np →
       Ranged u →
@@ -527,18 +611,27 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.privateFamilyUse shadows privateRank) →
       Lt28 privateRank first →
       Lt28 premise0Rank rank →
-      j.read (.nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden premise0Rank) →
+      j.read (.nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
+          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
+          isRec large privateRank hidden premise0Rank) →
       Lt28 premise0Rank first →
       Lt28 premise1Rank rank →
-      j.read (.nestedRoot block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes root blockAxioms premise1Rank) →
+      j.read (.nestedRoot block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes root
+          blockAxioms premise1Rank) →
       Lt28 premise2Rank rank →
       j.read (.nestedTemplatesChecked templates hidden premise2Rank) →
+      s.stored .axiomSet blockAxioms →
       (s.axiomSet blockAxioms).digest = (s.axiomSet ax).digest →
+      addrBlockHash = s.tagged .addrBlock [(s.levelArray levels).len, np, (s.exprArray block).len] [] →
       chain = root →
-      j.read (.nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank count (s.exprArray publicCtors).len nminors chain) →
+      j.read (.nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
+          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
+          isRec large privateRank hidden first ax root rank count (s.exprArray publicCtors).len nminors chain) →
       Admission s j [
         ⟨1, .fixed, .interfaceAdmission rank⟩,
-        ⟨1, .fixed, .nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank 0 0 0 addrBlockHash⟩,
+        ⟨1, .fixed, .nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
+            count nminors isRec large privateRank hidden first ax root rank 0 0 0 addrBlockHash⟩,
         ⟨1, .free, .blockDone block first rank 1⟩]
 
   -- rule.rs admission_spans
@@ -564,7 +657,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.allStored .slot [c] →
       s.allStored .exprArray [block] →
       s.allStored .expr [S, sortId, entry] →
-      s.allStored .levelArray [(s.expr entry).y] →
+      s.allStored .levelArray [] →
       Ranged last →
       Ranged i →
       Ranged rank →
@@ -574,6 +667,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.get block i entry) →
       (s.expr entry).kind = 3 →
       (s.expr entry).x = c →
+      s.stored .levelArray (s.expr entry).y →
       (s.levelArray (s.expr entry).y).len = 0 →
       j.read (.admissionSpan 1 block rank last) →
       IsBit sealKind →
@@ -609,23 +703,14 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
       (coreHash2 : Digest) :
-      chainHash = s.compress groupSpec specChain →
-      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
-      indSpecHash = s.tagged .indSpec [(s.exprArray ctors).len] [(s.slot c).name, indBlock] →
-      infoRecHash = s.tagged .infoRec [(s.slot r).u, (s.exprArray params).len, (s.exprArray indices).len, (s.exprArray block).len, (s.exprArray minors).len, hasK, (s.exprArray ctors).len] [(s.slot r).name, exprHashWitness] →
-      infoIndHash = s.tagged .infoInd [(s.slot c).u, (s.exprArray params).len, (s.exprArray indices).len, (s.exprArray ctors).len, groupRecursive] [(s.slot c).name, exprHashWitness2] →
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [0, i, 0] [(if slotPrivateOfSlot2 = 1 then root else blockInterfaceHash)] →
-      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
-      blockInterfaceHash2 = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash2 = s.tagged .addrMember [2, i, 0] [(if slotPrivateOfSlot3 = 1 then root else blockInterfaceHash2)] →
-      coreHash2 = s.tagged .core [] [addrMemberHash2, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
       s.allStored .slot [c, r] →
-      s.allStored .axiomSet [ax, (s.slot c).axioms, (s.slot r).axioms] →
-      s.allStored .exprArray [block, params, indices, fullIndices, majorArgs, majorArray, pre, ctors, minors, rhses, recEntries, motives, sharedParams, domains] →
-      s.allStored .expr [tShifted, resultSort, indConst, majorType, major, motiveSort, motiveTail, motiveTy, motive, atMajor, conclusion, recBody, recConst, recApplied, indEntry, recEntry, terminal, recS, (s.slot c).ty, (s.slot r).ty] →
-      s.allStored .levelArray [shifted, recLevels, (s.expr indEntry).y, (s.expr recEntry).y] →
-      s.allStored .level [l, resultLevel, n, (s.expr motiveSort).x] →
+      s.allStored .axiomSet [ax] →
+      s.allStored .exprArray [block, params, indices, fullIndices, majorArgs, majorArray, pre, ctors, minors, rhses,
+          recEntries, motives, sharedParams, domains] →
+      s.allStored .expr [tShifted, resultSort, indConst, majorType, major, motiveSort, motiveTail, motiveTy, motive,
+          atMajor, conclusion, recBody, recConst, recApplied, indEntry, recEntry, terminal, recS] →
+      s.allStored .levelArray [shifted, recLevels] →
+      s.allStored .level [l, resultLevel, n] →
       Ranged first →
       Ranged hasK →
       Ranged large →
@@ -641,10 +726,12 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.get block i indEntry) →
       (s.expr indEntry).kind = 3 →
       (s.expr indEntry).x = c →
+      s.stored .levelArray (s.expr indEntry).y →
       (s.levelArray (s.expr indEntry).y).len = 0 →
       j.read (.get recEntries i recEntry) →
       (s.expr recEntry).kind = 3 →
       (s.expr recEntry).x = r →
+      s.stored .levelArray (s.expr recEntry).y →
       (s.levelArray (s.expr recEntry).y).len = 0 →
       j.read (.get motives i motive) →
       j.read (.familyType block c rank first) →
@@ -675,11 +762,16 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.slotPrivate c slotPrivateOfSlot) →
       j.read (.slotPrivate r slotPrivateOfSlot) →
       IsBit groupRecursive →
-      j.read (.familyGroup block recEntries params shifted pre motives minors l large ax first ready rank slotPrivateOfSlot root groupRecursive) →
-      j.read (.familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst motive recApplied recConst l large ax ready rank (s.exprArray indices).len root (s.exprArray ctors).len memberAxioms recursive erasable nullary specChain ruleChain) →
+      j.read (.familyGroup block recEntries params shifted pre motives minors l large ax first ready rank
+          slotPrivateOfSlot root groupRecursive) →
+      j.read (.familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
+          motive recApplied recConst l large ax ready rank (s.exprArray indices).len root (s.exprArray ctors).len
+          memberAxioms recursive erasable nullary specChain ruleChain) →
       IsBit groupPrevRecursive →
       IsBit groupPrevErasable →
-      j.read (.familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank slotPrivateOfSlot root i offset groupAxioms groupPrevRecursive groupPrevErasable groupSpec) →
+      j.read (.familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
+          slotPrivateOfSlot root i offset groupAxioms groupPrevRecursive groupPrevErasable groupSpec) →
+      chainHash = s.compress groupSpec specChain →
       j.read (.axiomUnion nextGroupAxioms groupAxioms memberAxioms 0) →
       hasK = ((s.level l).zero * ((nullary * (bit ((s.exprArray ctors).len = 1))) * (bit ((s.exprArray block).len = 1)))) →
       (s.expr recConst).kind = 3 →
@@ -697,6 +789,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.localsAfter indices (s.exprArray pre).fvb) →
       j.read (.apps indConst fullIndices majorType) →
       (s.expr motiveSort).kind = 2 →
+      s.stored .level (s.expr motiveSort).x →
       (s.level (s.expr motiveSort).x).kind = (0 + (large * 1)) →
       (s.level (s.expr motiveSort).x).x = 0 →
       (s.expr motiveTail).kind = 6 →
@@ -717,35 +810,61 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.expr recS).kind = 2 →
       Lt28 premise2Rank rank →
       j.read (.check (s.slot r).ty recS premise2Rank) →
+      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       j.read (.blockHash block (s.slot c).ty indBlock) →
+      indSpecHash = s.tagged .indSpec [(s.exprArray ctors).len] [(s.slot c).name, indBlock] →
       j.read (.exprHash (s.slot r).ty exprHashWitness) →
+      infoRecHash = s.tagged .infoRec [(s.slot r).u, (s.exprArray params).len, (s.exprArray indices).len,
+          (s.exprArray block).len, (s.exprArray minors).len, hasK, (s.exprArray ctors).len] [(s.slot r).name,
+          exprHashWitness] →
       j.read (.blockAxioms block (s.slot c).ty typeAxioms) →
       j.read (.exprHash (s.slot c).ty exprHashWitness2) →
+      infoIndHash = s.tagged .infoInd [(s.slot c).u, (s.exprArray params).len, (s.exprArray indices).len,
+          (s.exprArray ctors).len, groupRecursive] [(s.slot c).name, exprHashWitness2] →
+      s.stored .expr (s.slot c).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot c).ty).axioms 0) →
       j.read (.familyName block c (s.slot c).name) →
       (s.slot c).rank = rank →
       (s.slot c).hasValue = 0 →
+      s.stored .axiomSet (s.slot c).axioms →
       (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet ax).digest →
       j.read (.slotPrivate c slotPrivateOfSlot2) →
       ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash = s.tagged .addrMember [0, i, 0] [(if slotPrivateOfSlot2 = 1 then root else blockInterfaceHash)] →
       addrMemberHash = (s.slot c).address →
+      coreHash = s.tagged .core [] [addrMemberHash, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
+      s.stored .expr (s.slot r).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot r).ty).axioms 0) →
       j.read (.familyName block r (s.slot r).name) →
       (s.slot r).rank = rank →
       (s.slot r).hasValue = 0 →
+      s.stored .axiomSet (s.slot r).axioms →
       (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet ax).digest →
       j.read (.slotPrivate r slotPrivateOfSlot3) →
       ((1 - slotPrivateOfSlot3) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      blockInterfaceHash2 = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash2 = s.tagged .addrMember [2, i, 0] [(if slotPrivateOfSlot3 = 1 then root else blockInterfaceHash2)] →
       addrMemberHash2 = (s.slot r).address →
+      coreHash2 = s.tagged .core [] [addrMemberHash2, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
       Admission s j [
-        ⟨1, .fixed, .familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank slotPrivateOfSlot root (i + 1) (offset + (s.exprArray ctors).len) nextGroupAxioms (bitOr groupPrevRecursive recursive) (groupPrevErasable * erasable) chainHash⟩,
+        ⟨1, .fixed, .familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
+            slotPrivateOfSlot root (i + 1) (offset + (s.exprArray ctors).len) nextGroupAxioms (bitOr
+            groupPrevRecursive recursive) (groupPrevErasable * erasable) chainHash⟩,
         ⟨1, .free, .nestedStageSlot block r ready rank⟩,
-        ⟨1, .free, .familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst motive recApplied recConst l large ax ready rank (s.exprArray indices).len root 0 typeAxioms 0 1 1 indSpecHash infoRecHash⟩,
-        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank c 0 i 0 (s.slot c).u (s.exprArray params).len (s.exprArray indices).len (s.exprArray ctors).len groupRecursive 0 0⟩,
-        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u (s.exprArray params).len (s.exprArray indices).len (s.exprArray block).len (s.exprArray minors).len hasK (s.exprArray ctors).len⟩,
-        ⟨1, .free, .recData r (((s.exprArray params).len + (s.exprArray block).len) + (s.exprArray minors).len) (s.exprArray indices).len rank⟩,
-        ⟨1, .free, .indData c (s.exprArray params).len (s.exprArray indices).len (s.exprArray ctors).len groupRecursive rank⟩,
+        ⟨1, .free, .familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
+            motive recApplied recConst l large ax ready rank (s.exprArray indices).len root 0 typeAxioms 0 1 1
+            indSpecHash infoRecHash⟩,
+        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank c 0 i 0 (s.slot c).u (s.exprArray params).len
+            (s.exprArray indices).len (s.exprArray ctors).len groupRecursive 0 0⟩,
+        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u (s.exprArray params).len
+            (s.exprArray indices).len (s.exprArray block).len (s.exprArray minors).len hasK (s.exprArray
+            ctors).len⟩,
+        ⟨1, .free, .recData r (((s.exprArray params).len + (s.exprArray block).len) + (s.exprArray minors).len)
+            (s.exprArray indices).len rank⟩,
+        ⟨1, .free, .indData c (s.exprArray params).len (s.exprArray indices).len (s.exprArray ctors).len
+            groupRecursive rank⟩,
         ⟨hasK, .free, .recK r (s.exprArray params).len rank⟩,
         ⟨(1 - slotPrivateOfSlot2), .free, .interfaceCoordinate rank c 0 i 0⟩,
         ⟨1, .free, .address c addrMemberHash⟩,
@@ -757,8 +876,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .exportCore r coreHash2⟩,
         ⟨1, .free, .admitted r rank⟩,
         ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
-        ⟨1, .free, .familyContext block recEntries params shifted pre motives c r i offset ctors minors rhses indConst motive recApplied recConst l large ax ready rank (s.exprArray indices).len root⟩,
-        ⟨1, .free, .familyTarget block recEntries params shifted pre motives i indConst motive recApplied (s.exprArray indices).len⟩]
+        ⟨1, .free, .familyContext block recEntries params shifted pre motives c r i offset ctors minors rhses
+            indConst motive recApplied recConst l large ax ready rank (s.exprArray indices).len root⟩,
+        ⟨1, .free, .familyTarget block recEntries params shifted pre motives i indConst motive recApplied
+            (s.exprArray indices).len⟩]
 
   -- rule/family.rs Rule::family_block
   | adm_family_block
@@ -766,8 +887,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (ready rank isPrivate groupRecursive groupErasable groupAxioms : Cell)
       (groupSpec : Digest)
       (addrBlockHash : Digest) :
-      addrBlockHash = s.tagged .addrBlock [(s.levelArray shifted).len, (s.exprArray params).len, (s.exprArray block).len] [] →
-      s.allStored .axiomSet [ax, groupAxioms] →
+      s.allStored .axiomSet [ax] →
       s.allStored .exprArray [block, recEntries, params, motives, minors, pre, prefixWithMotives] →
       s.allStored .levelArray [shifted] →
       s.allStored .level [l] →
@@ -787,26 +907,37 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.localsAfter motives (s.exprArray params).fvb) →
       j.read (.concat prefixWithMotives minors pre) →
       j.read (.localsAfter minors (s.exprArray prefixWithMotives).fvb) →
+      addrBlockHash = s.tagged .addrBlock [(s.levelArray shifted).len, (s.exprArray params).len, (s.exprArray
+          block).len] [] →
       IsBit isPrivate →
       IsBit groupRecursive →
       IsBit groupErasable →
+      s.stored .axiomSet groupAxioms →
       (s.axiomSet groupAxioms).digest = (s.axiomSet ax).digest →
-      j.read (.familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank isPrivate groupSpec (s.exprArray block).len (s.exprArray minors).len groupAxioms groupRecursive groupErasable groupSpec) →
-      large = (bitOr (s.level l).positive ((bit ((s.exprArray block).len = 1)) * ((bit ((s.exprArray minors).len = 0)) + ((bit ((s.exprArray minors).len = 1)) * groupErasable)))) →
+      j.read (.familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
+          isPrivate groupSpec (s.exprArray block).len (s.exprArray minors).len groupAxioms groupRecursive
+          groupErasable groupSpec) →
+      large = (bitOr (s.level l).positive ((bit ((s.exprArray block).len = 1)) * ((bit ((s.exprArray minors).len =
+          0)) + ((bit ((s.exprArray minors).len = 1)) * groupErasable)))) →
       Admission s j [
         ⟨(1 - isPrivate), .fixed, .interfaceAdmission rank⟩,
         ⟨isPrivate, .fixed, .privateFamilyUse block rank⟩,
-        ⟨1, .fixed, .familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank isPrivate groupSpec 0 0 0 0 1 addrBlockHash⟩,
-        ⟨1, .free, .familyGroup block recEntries params shifted pre motives minors l large ax first ready rank isPrivate groupSpec groupRecursive⟩,
-        ⟨1, .free, .familySeal block recEntries (s.levelArray shifted).len (s.exprArray params).len (s.exprArray block).len (s.exprArray minors).len groupRecursive (bitOr (s.level l).positive ((bit ((s.exprArray block).len = 1)) * ((bit ((s.exprArray minors).len = 0)) + ((bit ((s.exprArray minors).len = 1)) * groupErasable)))) isPrivate rank⟩,
+        ⟨1, .fixed, .familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
+            isPrivate groupSpec 0 0 0 0 1 addrBlockHash⟩,
+        ⟨1, .free, .familyGroup block recEntries params shifted pre motives minors l large ax first ready rank
+            isPrivate groupSpec groupRecursive⟩,
+        ⟨1, .free, .familySeal block recEntries (s.levelArray shifted).len (s.exprArray params).len (s.exprArray
+            block).len (s.exprArray minors).len groupRecursive (bitOr (s.level l).positive ((bit ((s.exprArray
+            block).len = 1)) * ((bit ((s.exprArray minors).len = 0)) + ((bit ((s.exprArray minors).len = 1)) *
+            groupErasable)))) isPrivate rank⟩,
         ⟨1, .free, .blockDone block first rank 0⟩]
 
   -- rule/quotient.rs Rule::quotient_admission
   | adm_quot_type
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
-      s.allStored .expr [S, (s.slot c).ty] →
-      s.allStored .axiomSet [(s.slot c).axioms, (s.expr (s.slot c).ty).axioms] →
+      s.allStored .expr [S] →
+      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →
@@ -822,7 +953,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.exprHash (s.slot c).ty s.quot0Type) →
       Lt28 premise1Rank rank →
       j.read (.check (s.slot c).ty S premise1Rank) →
+      s.stored .expr (s.slot c).ty →
+      s.stored .axiomSet (s.slot c).axioms →
       (s.axiomSet (s.slot c).axioms).digest = s.emptyAxioms →
+      s.stored .axiomSet (s.expr (s.slot c).ty).axioms →
       (s.axiomSet (s.expr (s.slot c).ty).axioms).digest = s.emptyAxioms →
       (s.slot c).address = s.quot0Address →
       Admission s j [
@@ -835,8 +969,8 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
   | adm_quot_mk
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
-      s.allStored .expr [S, (s.slot c).ty] →
-      s.allStored .axiomSet [(s.slot c).axioms, (s.expr (s.slot c).ty).axioms] →
+      s.allStored .expr [S] →
+      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →
@@ -852,7 +986,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.exprHash (s.slot c).ty s.quot1Type) →
       Lt28 premise1Rank rank →
       j.read (.check (s.slot c).ty S premise1Rank) →
+      s.stored .expr (s.slot c).ty →
+      s.stored .axiomSet (s.slot c).axioms →
       (s.axiomSet (s.slot c).axioms).digest = s.emptyAxioms →
+      s.stored .axiomSet (s.expr (s.slot c).ty).axioms →
       (s.axiomSet (s.expr (s.slot c).ty).axioms).digest = s.emptyAxioms →
       (s.slot c).address = s.quot1Address →
       Admission s j [
@@ -865,8 +1002,8 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
   | adm_quot_lift
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
-      s.allStored .expr [S, (s.slot c).ty] →
-      s.allStored .axiomSet [(s.slot c).axioms, (s.expr (s.slot c).ty).axioms] →
+      s.allStored .expr [S] →
+      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →
@@ -882,7 +1019,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.exprHash (s.slot c).ty s.quot2Type) →
       Lt28 premise1Rank rank →
       j.read (.check (s.slot c).ty S premise1Rank) →
+      s.stored .expr (s.slot c).ty →
+      s.stored .axiomSet (s.slot c).axioms →
       (s.axiomSet (s.slot c).axioms).digest = s.emptyAxioms →
+      s.stored .axiomSet (s.expr (s.slot c).ty).axioms →
       (s.axiomSet (s.expr (s.slot c).ty).axioms).digest = s.emptyAxioms →
       (s.slot c).address = s.quot2Address →
       Admission s j [
@@ -895,8 +1035,8 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
   | adm_quot_ind
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
-      s.allStored .expr [S, (s.slot c).ty] →
-      s.allStored .axiomSet [(s.slot c).axioms, (s.expr (s.slot c).ty).axioms] →
+      s.allStored .expr [S] →
+      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →
@@ -912,7 +1052,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.exprHash (s.slot c).ty s.quot3Type) →
       Lt28 premise1Rank rank →
       j.read (.check (s.slot c).ty S premise1Rank) →
+      s.stored .expr (s.slot c).ty →
+      s.stored .axiomSet (s.slot c).axioms →
       (s.axiomSet (s.slot c).axioms).digest = s.emptyAxioms →
+      s.stored .axiomSet (s.expr (s.slot c).ty).axioms →
       (s.axiomSet (s.expr (s.slot c).ty).axioms).digest = s.emptyAxioms →
       (s.slot c).address = s.quot3Address →
       Admission s j [
