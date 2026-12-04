@@ -26,7 +26,7 @@ inductive StructureStep (env : Environment) (ds : ProjectionRows.Declarations) (
       -- added: kernel conversion compares equivalent universe instances, including reordered maxima.
       (levels : us = vs ∨ LevelEqArray us vs)
       -- added: compare the two parameter lists by conversion; honest instantiations need not be identical.
-      (arguments : ParameterPairs (fun x y => Core.Recursive.DefEq facts x y strict) params ps)
+      (arguments : ParameterPairs (fun x y => ∃ m, Core.Recursive.DefEq facts x y m) params ps)
       (output : DefEqOutput a b strict mode) : StructureStep env ds facts (.defeq a b mode)
   -- rule.rs Rule::equality("unit"), delta_free, defeq_optional, defeq_conclusion
   | defeq_unit (a b ty family other : Expr) (ind k q : Nat) (us : List Level) (params : List Expr)

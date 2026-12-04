@@ -126,7 +126,7 @@ inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Ex
       (fire : QuotientRows.Fire (Core.Recursive.Red inputs) w (w.first ++ [v]) 5 e out)
       -- added: a typed representative checks at its constructor carrier, already compared with the eliminator carrier.
       (representative : Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧
-        (t ≠ a → Core.Recursive.DefEq inputs t a true))
+        (t ≠ a → ∃ mode, Core.Recursive.DefEq inputs t a mode))
       (closed : closedPair e out) : LiftStep source inputs e out
 
 inductive FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Fact → Prop where

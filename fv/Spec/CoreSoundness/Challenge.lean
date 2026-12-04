@@ -84,14 +84,14 @@ check-string, infer-string      Read the same two Nat constructors. For String.o
 defeq-lam                       If s_prime differs from t_prime, Check(s_prime,U) and
                                 Check(t_prime,V). Both opened bodies of a well-typed comparison
                                 are typable in the context extended by z.
-defeq-lam                       Under the same guard, optional DefEq(U,V,strict). Homogeneous
+defeq-lam                       Under the same guard, optional DefEq(U,V,chosenMode). Homogeneous
                                 comparison supplies convertible types. Derivability of this
                                 extra algorithmic comparison for every kernel trace is unproved.
 defeq-eta                       Check(s_prime,U), even if s_prime is exactly y = f z. The
                                 lambda body is typable under the already opened binder.
 defeq-eta                       Inst(B,[z],0,V), using the codomain of P and the existing z.
                                 This is the type of the application after domain conversion.
-defeq-eta                       Optional DefEq(U,V,strict). As for defeq-lam, this requires
+defeq-eta                       Optional DefEq(U,V,chosenMode). As for defeq-lam, this requires
                                 a type conversion which the kernel need not record separately.
 red-proj, red-proj-string       Set j = 0 in CtorOf(k,c,j). Read us from the CONST head
                                 of major. Require len(us) = Slot[c].u and len(args) = np + nf.
@@ -118,7 +118,7 @@ check-proj, infer-proj          Either PiTail(ft,count,Sort l) with Level[l].zer
 defeq-struct                    Optional Red(A,family), Spine(family,Const(c,vs),ps) and
                                 len(vs) = Slot[c].u. Compare constructor-head levels us
                                 against vs by optional LevelEqArray and zip params with ps
-                                using equal lengths and optional DefEq at strict per entry.
+                                using equal lengths and optional DefEq with a mode chosen per entry.
                                 A typed constructor and its eta expansion have convertible
                                 family instances. No syntactic equality of parameters or
                                 normalized universe expressions is required.
@@ -159,14 +159,15 @@ red-iota-k                      Infer(major_type,S), optionally Red(S,Sort l), a
                                 Level[l].zero = 1. The kernel's K flag requires a predicate
                                 with result level normalizing to zero, which includes imax u 0.
 red-quot-lift                   Let u be the sole member of first. Require Pos(u) or
-                                Check(x,t) and optional DefEq(t,alpha,1), with the existing
+                                Check(x,t) and optional DefEq(t,alpha,chosenMode), with the existing
                                 Get(ctor_args,2,x) and Get(prefix,0,alpha). A typed Quot.mk
                                 representative belongs to its carrier, already compared with
                                 alpha. quotientLiftCounterexample refutes the unguarded row.
 
 Known restrictions
 * The projection rows require an unindexed family. The kernel accepts hand-built
-  projections on certain indexed one-constructor families. The elaborator emits
+  projections on indexed one-constructor families such as IndexedBox : Prop → Type
+  with mk (p : Prop) : IndexedBox p, whose field 0 reduces. The elaborator emits
   projection terms for structures.
 * A data projection can require reducing the declared family type. For example,
   with def MyType := Type and structure S : MyType where x : Nat; y : Nat,
@@ -178,15 +179,20 @@ Known restrictions
   to expose the terminal sort.
 
 Cost of the extra checks
-* defeq-lam can require two full body checks and a comparison per differing pair.
-  Unconditional semantic equality for two syntactic lambdas could avoid repeated
-  outer-binder checks. Derivability of the additional type comparison on every
-  honest trace has not been proved.
+On 19,635 Init certificates the recorder measured 181,266 firings. Extra rows
+were 2.85% of emitted rows overall. All measured premises succeeded on Init and
+on 2,250 fixture certificates. Focused examples forced regular mode for the
+iota certificate's three comparisons; every added comparison can choose its own
+mode. Existing row premises and output flags retain their circuit modes.
+* defeq-lam: 5,346 firings produced 861,383 extra rows and 128,073 of 128,440
+  additional uncached Check calls. 4,411 firings had equal binder domains and
+  1,242 had differing body types. Proving unconditional equality for two syntactic
+  lambdas could avoid repeated outer-binder checks.
 * defeq-eta checks the whole body, including f in fun x => f x.
-* The constructor certificate instantiates and walks two telescopes, and checks
-  every constructor argument, including proofs. The recorder takes ordinary iota
-  for a literal Eq.refl major. Emitting red-iota-k for eligible K recursors can
-  avoid those walks.
+* Ordinary iota used the positive-family route in 86,092 of 86,099 firings.
+  The constructor route instantiates and walks two telescopes, checking every
+  argument including proofs. The recorder emits ordinary iota for an Eq.refl
+  major. Using red-iota-k for eligible K recursors can avoid those walks.
 
 The free-variable map preserves strict order on available indices and maps them below
 the target depth. Store-scoped terms have closed variable annotations whose free
@@ -597,6 +603,32 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
       let U := (ConLeche.SetTheory.univ 0 : V)
       ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.unitSet] ≠
         ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.empty] := by sorry
+
+-- An indexed Acc constructor and its recursor have different index syntax. The
+-- two-argument primitive-delta row supplies their comparison only at regular mode.
+theorem regularIndexWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s ds n env ∧
+      n.constant 6 = ConLeche.natName ∧ n.constant 12 = ConLeche.Name.anonymous.str "Acc" ∧
+      n.constant 13 = (n.constant 12).str "intro" ∧ n.constant 14 = (n.constant 12).str "rec" ∧
+      n.constant 20 = ConLeche.natAddName ∧ s.natOpClass 20 = 1 ∧ s.constValue 20 (.const 21 []) 1 ∧
+      let nat := Expr.const 6 []
+      let x := Expr.fvar 0 nat
+      let y := Expr.fvar 1 nat
+      let left := [x,y].foldl Expr.app (.const 20 [])
+      let right := [x,y].foldl Expr.app (.const 21 [])
+      let u := Level.succ .zero
+      let relation := Expr.fvar 2 (.pi nat (.pi nat (.sort .zero)))
+      let fam := fun z => [nat,relation,z].foldl Expr.app (.const 12 [u])
+      let below := Expr.pi nat (.pi (.app (.app relation (.bvar 0)) left) (fam (.bvar 1)))
+      let major := [nat,relation,left,.fvar 3 below].foldl Expr.app (.const 13 [u])
+      left ≠ right ∧ Recursive.Full s ds (.defeq left right false) ∧
+      (∀ strict : Bool, ([x,y].length = 2 → strict = false) → ¬ DefEqOutput left right strict true) ∧
+      ∃ (motive minor out : Expr),
+        let call := [nat,relation,motive,minor,right,major].foldl Expr.app (.const 14 [.succ u,u])
+        let use := Expr.app (.fvar 5 (.pi (.sort .zero) (.sort .zero))) (.fvar 4 call)
+        Recursive.UsesIota s ds .ordinary call out ∧ Recursive.Full s ds (.red call (.sort .zero)) ∧
+        StoreScoped (fun i => i < 6) use ∧ Recursive.Full s ds (.check use (.sort .zero)) := by sorry
 
 -- And.rec eliminates into Type, the result is Prop itself, and the second proof field projects.
 theorem andEliminationWitness (V : Type _) [ConLeche.SetTheory V] :

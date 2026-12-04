@@ -31,6 +31,7 @@
     "VLean.CoreSoundness.structureConversionWitness",
     "VLean.CoreSoundness.recursorWitness",
     "VLean.CoreSoundness.dataStructureWitness",
+    "VLean.CoreSoundness.regularIndexWitness",
     "VLean.CoreSoundness.andEliminationWitness",
     "VLean.CoreSoundness.recursorConversionWitness",
     "VLean.CoreSoundness.recursorSuccessorWitness",

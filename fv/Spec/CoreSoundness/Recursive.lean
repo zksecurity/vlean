@@ -14,20 +14,20 @@ def binderConditions : VLean.Core.Recursive.BinderConditions where
   natural := NatSlots
   -- added: literal typing uses the installed heads of the string expansion.
   string := StringSlots
-  lam := fun inputs left right strict => ∃ u v,
+  lam := fun inputs left right _ => ∃ u v comparisonMode,
     -- added: the opened bodies of a well-typed lambda comparison have types.
     (left ≠ right → Core.Recursive.Check inputs left u) ∧
     -- added: both bodies are typed in the context extended by the shared variable.
     (left ≠ right → Core.Recursive.Check inputs right v) ∧
-    -- added: known restriction for heterogeneous comparisons without a common body type.
-    (left ≠ right → u ≠ v → Core.Recursive.DefEq inputs u v strict)
-  eta := fun inputs body codomain domain d strict => ∃ u expected,
+    -- added: homogeneous body types compare in an independently chosen mode.
+    (left ≠ right → u ≠ v → Core.Recursive.DefEq inputs u v comparisonMode)
+  eta := fun inputs body codomain domain d _ => ∃ u expected comparisonMode,
     -- added: the opened body of a well-typed lambda has a type.
     Core.Recursive.Check inputs body u ∧
     -- added: applying the function to the fresh variable instantiates its codomain.
     Inst codomain [.fvar d domain] 0 expected ∧
-    -- added: known restriction when the opened body and application have different types.
-    (u ≠ expected → Core.Recursive.DefEq inputs u expected strict)
+    -- added: the opened body type converts to the application type in an independently chosen mode.
+    (u ≠ expected → Core.Recursive.DefEq inputs u expected comparisonMode)
 
 inductive ProjectionStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : Fact → Prop where
   | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ Core.Recursive.Red facts x major)
