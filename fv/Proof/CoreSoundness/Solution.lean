@@ -1,3 +1,4 @@
+import Spec.CoreSoundness.Support
 import Proof.CoreSoundness.RecursorGuard
 import Proof.CoreSoundness.Iota
 import Proof.CoreSoundness.IotaWitness
@@ -264,17 +265,23 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
-      RecursorGuardClaims source names env r := by
+      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
-    fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r⟩
-  exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
+    fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r,?_⟩
+  · exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,
     fun _ _ h sc => (inferSem m facts h w sc).1⟩
+
+  · exact ⟨fun _ h => zeroEval names φ h, fun _ h => positiveEval names φ h,
+      fun _ _ h => parameterArray h, levelComparison names φ, instantiateUniversesPlain names r.index,
+      projectionCursor names r.index, projectionResult names r.index, exactEtaFields names r.index,
+      etaFieldValues V source names env m φ facts r, etaMajorConstructor names r.index,
+      recursorApplication names r.index φ⟩
 
 theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)

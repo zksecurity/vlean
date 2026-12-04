@@ -40,11 +40,6 @@ private theorem spineForm {e head : Expr} {args : List Expr} (s : Spine e head a
     e = args.foldl Expr.app head := by
   induction s <;> simp_all
 
-private theorem positive {u : Level} (h : Pos u) (n : Names) (φ : ConLeche.Name → Nat) :
-    0 < (level n u).eval φ := by
-  rw [readLevel]
-  induction h <;> simp_all [value] <;> (first | omega | (split <;> omega))
-
 open ConLeche.Model.Rules
 private theorem fireSound {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat} {d u v : Nat}
     {us vs : List ConLeche.Level} {A R B f h q A' R' x : ConLeche.Expr}
@@ -177,7 +172,7 @@ theorem sound {source : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMo
     ((opt fun ne => eqSem m ag (dr ne)) w scope.1.1.1.1.2 cscope.1.2)
   intro zero
   rcases rep with pos | ⟨a₀,t,get,check,conv⟩
-  · exact False.elim ((Nat.ne_of_gt (positive pos n φ)) zero)
+  · exact False.elim ((Nat.ne_of_gt (positiveEval n φ pos)) zero)
   · have same := lookupExpr get
     rw [pre] at same
     have : a = a₀ := by simpa using same
