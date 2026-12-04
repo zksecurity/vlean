@@ -182,6 +182,7 @@ private theorem slots {c : Nat} (h : c < 8) :
 
 private theorem agrees : EnvironmentAgreement Examples.stringEnv names target := by
   constructor
+  · intro _ _ _ _ address; cases address
   · intro c p t pin decl
     obtain ⟨lt, _, _, _⟩ := decl
     change c < 8 at lt

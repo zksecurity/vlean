@@ -94,6 +94,13 @@ theorem output {strict mode : Bool} (h : DefEqOutput a b strict mode) :
 
 theorem red (h : Red s e t) : Red s (reindex r e) (reindex r t) := by
   induction h with
+  | red_nat_zero x c p t empty pin decl cl => exact .red_nat_zero x c p t empty pin decl cl
+  | red_nat_succ x pred one c p t bd len unit nz sum pin decl cl =>
+    exact .red_nat_succ x pred one c p t bd len unit nz sum pin decl cl
+  | red_nat_succ_lit x pred one c p t a wa bd ap _ aeq lp _ leq len unit nz sum pin decl cl iha ihl =>
+    exact .red_nat_succ_lit x pred one c p t _ (reindex r wa) bd ap iha
+      (fun h => congrArg _ (aeq h)) lp ihl (fun h => congrArg (reindex r) (leq h))
+      len unit nz sum pin decl (pair r cl)
   | red_beta _ _ _ _ op cl => exact .red_beta _ _ _ _ (inst r op) (pair r cl)
   | red_zeta _ _ _ _ op cl => exact .red_zeta _ _ _ _ (inst r op) (pair r cl)
   | red_delta _ _ _ _ _ _ _ len cls elim val typ op cl =>

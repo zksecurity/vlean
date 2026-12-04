@@ -18,6 +18,9 @@ theorem universeClosed {us : List Level} (h : LInstS e us t) : t.fvb = 0 := by
 
 theorem redScope (h : Red env e t) (s : Scoped P e) : Scoped P t := by
   induction h with
+  | red_nat_zero => trivial
+  | red_nat_succ => exact ⟨trivial,trivial⟩
+  | red_nat_succ_lit => trivial
   | red_beta _ _ _ _ op _ => exact substScope op _ s.1.2 (by simpa using s.2)
   | red_zeta _ _ _ _ op _ => exact substScope op _ s.2.2 (by simpa using s.2.1)
   | red_delta _ _ _ _ _ _ _ _ _ _ _ _ op _ => exact closedScope _ (universeClosed op)

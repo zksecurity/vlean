@@ -1,3 +1,4 @@
+import Proof.Core.NaturalExamples
 import Proof.CoreSoundness.QuotientWitness
 import Spec.Rules.StructureRows
 import Spec.Core.Examples
@@ -328,5 +329,8 @@ theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq 
 theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 :=
   .normal_partial_quot _ _ _ _ [] false (Or.inl rfl)
     (.spine_head _ (fun _ _ h => nomatch h)) rfl (by decide)
+
+theorem reduceSuccessorLiteral : Red natConstructorEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
+  packSuccessor
 
 end VLean.Core.Examples

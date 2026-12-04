@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.Natural
 import Proof.CoreSoundness.Scope
 import Proof.CoreSoundness.UniverseSubstitution
 import ConLeche.Model.Rules.RedSound
@@ -67,6 +68,22 @@ theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMode
     (ag : EnvironmentAgreement s n env) (r : Nat → Nat) (d : Nat) {a b : Expr} (h : Red s a b) :
     RedSem m.M φ d (term n r a) (term n r b) := by
   induction h with
+  | red_nat_zero x c p t empty pin decl _ =>
+    have name := (ag.natCtorLookup c p t false pin decl).1
+    have zero := List.length_eq_zero_iff.mp empty
+    simpa [Primitive.Literal.expr,term,zero,Arithmetic.decode,name,ConLeche.natLitToConstructor]
+      using (Red.natLit_soundU (M := m.M) (φ := φ) (d := d) (n := 0)).cond
+  | red_nat_succ x pred one c p t _ len unit nz sum pin decl _ =>
+    have name := (ag.natCtorLookup c p t true pin decl).1
+    have value := Natural.sumOne len unit nz sum
+    simpa [Primitive.Literal.expr,term,value,name,ConLeche.natLitToConstructor]
+      using (Red.natLit_soundU (M := m.M) (φ := φ) (d := d) (n := Arithmetic.decode pred.digits + 1)).cond
+  | red_nat_succ_lit x pred one c p t a wa _ ap _ ae lp _ le len unit nz sum pin decl _ ia il =>
+    obtain ⟨name,stored⟩ := ag.natCtorLookup c p t true pin decl
+    have support := ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds (stored rfl)
+    have packed := Natural.succPacked m support (Natural.optional ap ia (fun h => congrArg _ (ae h)))
+      (Natural.optional lp il (fun h => congrArg (term n r) (le h)))
+    simpa [Primitive.Literal.expr,term,Natural.sumOne len unit nz sum,name] using packed
   | red_beta _ _ _ _ op _ => rw [instOne op]; exact Red.beta_sound
   | red_zeta _ _ _ _ op _ => rw [instOne op]; exact Red.zeta_sound
   | red_app _ _ _ _ _ ih => exact Red.appFn_sound ih

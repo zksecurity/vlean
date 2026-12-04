@@ -52,6 +52,7 @@ private def source : Environment where
   recData _ _ _ _ := False
   slotType _ := .sort .zero
   natAddress _ := false
+  natCtorAddress _ := none
   natOpClass := fun _ => 0
   eliminator := fun _ => false
   eagerReduce := fun _ => false
@@ -62,6 +63,7 @@ private def names : Names := ⟨fun i => .num .anonymous i, fun i => .num .anony
 
 private theorem agreement : EnvironmentAgreement source names target := by
   constructor
+  · intro _ _ _ _ address; cases address
   · intro _ _ _ h; contradiction
   · rintro _ _ _ _ ⟨h,_⟩; contradiction
   · intro _ _ _ h; contradiction
