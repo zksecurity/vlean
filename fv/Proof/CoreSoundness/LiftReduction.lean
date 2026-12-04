@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.Quotient
 import Spec.CoreSoundness.Quotient
 import Proof.CoreSoundness.QuotientLift

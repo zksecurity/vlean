@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.RecursorEta
+import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.StructureEquality
 import ConLeche.Model.Rules.IotaSound
 

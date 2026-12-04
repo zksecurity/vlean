@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.PrimitiveWitness
 
 set_option autoImplicit false
@@ -222,14 +223,14 @@ private theorem sevenDivTwo :
 theorem installed (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
       (slot provider : Nat) (ty : Expr),
-      EnvironmentAgreement source names env ∧ source.natOpClass slot = 4 ∧
+      Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧ source.natOpClass slot = 4 ∧
       source.constType slot 0 ty provider ∧ names.constant slot = ConLeche.natDivName ∧
       (env.find? ConLeche.natDivName).isSome = true ∧
       Red source (Primitive.app₂ slot (.natLit 7) (.natLit 2)) (.natLit 3) ∧
       ConLeche.SetTheory.app (ConLeche.SetTheory.app (m.M (names.constant slot) [])
         (ConLeche.SetTheory.vnat 7)) (ConLeche.SetTheory.vnat 2) = ConLeche.SetTheory.vnat 3 := by
   obtain ⟨m,v⟩ := modeled V
-  refine ⟨source,names,target,m,1,1,sourceType,agreement,rfl,⟨rfl,rfl,.inr ⟨rfl,rfl⟩⟩,
+  refine ⟨source,names,target,m,1,1,sourceType,emptyAgreement agreement (fun _ _ _ _ h => h.elim) (fun _ => rfl),rfl,⟨rfl,rfl,.inr ⟨rfl,rfl⟩⟩,
     rfl,rfl,sevenDivTwo,?_⟩
   change app (app (m.M ConLeche.natDivName []) (vnat 7)) (vnat 2) = vnat 3
   rw [v.div,applied]

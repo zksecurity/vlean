@@ -14,15 +14,15 @@ theorem restrictEta {a b : Expr} (h : EtaStep ds.toDeclarations inputs a b) :
   cases h
   apply StructureRows.EtaMajor.eta_major <;> assumption
 
-theorem restrictIota {a b : Expr} (h : IotaStep s ds inputs a b) :
+theorem restrictIota {a b : Expr} {k : IotaKind} (h : IotaStep s ds inputs k a b) :
     RecursorRows.Reduction s ds (Core.Recursive.buses ds inputs) a b := by
   cases h
   case red_iota => apply RecursorRows.Reduction.red_iota <;> assumption
   case red_iota_succ => apply RecursorRows.Reduction.red_iota_succ <;> assumption
   case red_iota_string => apply RecursorRows.Reduction.red_iota_string <;> assumption
   case red_iota_eta => apply RecursorRows.Reduction.red_iota_eta <;> first | assumption | (apply restrictEta; assumption)
-  case red_iota_k d pre pub ctor k first ty family c is it step eq ind ord head ni nil fire q cd rt tail recTy tele sort ip hp cl =>
-    exact .red_iota_k _ _ d pre pub ctor ⟨k,first,ty,family,c,is,it,step,eq,ind,ord,head,ni⟩ nil fire cl
+  case red_iota_k w pub ctor rk first ty family c is it step eq ind ord head ni nil q cd rt tail recTy tele sort ip hp pre fire cl =>
+    exact .red_iota_k _ _ w pre pub ctor ⟨rk,first,ty,family,c,is,it,step,eq,ind,ord,head,ni⟩ nil fire cl
 
 theorem fullRestriction {f : Fact} (h : Full s ds f) : Core.Recursive.Full s ds f := by
   induction h with
@@ -48,7 +48,7 @@ theorem fullSound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   | step inputs row premises ih =>
     cases row with
     | guard row =>
-      obtain ⟨_,_,_,⟨cl,_,_,_,_,_,_,sp,_⟩,_⟩ := RecursorProof.exposes row
+      obtain ⟨_,_,_,⟨cl,_,_,_,_,_,_,sp,_⟩⟩ := RecursorProof.exposes row
       exact fun r _ => neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
     | core row => exact soundRow m ag pa ba st row ih
     | lift row =>

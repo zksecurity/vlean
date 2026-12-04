@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.BaseInduction
 import Spec.CoreSoundness.Model
 
 set_option autoImplicit false

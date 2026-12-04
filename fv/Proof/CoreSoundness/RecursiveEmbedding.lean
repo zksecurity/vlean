@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.BaseInduction
 import Spec.CoreSoundness.Recursive
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Recursive

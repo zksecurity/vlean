@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.LiteralWitness
 import Spec.CoreExamples.StringExamples
 import ConLeche.SetModel.BasisTypesEq
@@ -206,14 +207,14 @@ private theorem agrees : EnvironmentAgreement Examples.stringEnv names target :=
 
 theorem stringPackage (V : Type _) [SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : EnvModel V env),
-      EnvironmentAgreement source names env ∧
+      Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, Rules.RulesInputs m φ) ∧
       Check source (.strLit "λ") (.const 0 []) ∧
       ∃ arg, DefEq source (.strLit "λ") (.app (.const 1 []) arg) true := by
   obtain ⟨m⟩ := modeled V
   have checked : Check Examples.stringEnv (.strLit "λ") (.const 0 []) :=
     .check_string _ 0 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
-  refine ⟨Examples.stringEnv, names, target, m.normalize, agrees,
+  refine ⟨Examples.stringEnv, names, target, m.normalize, emptyAgreement agrees (fun _ _ _ _ h => h.elim) (fun _ => rfl),
     rulesInputsS_of m.normalize m.normalize_offBase, checked, Examples.charCons 'λ' Examples.charNil, ?_⟩
   have chars : StringList Examples.stringEnv "λ" 1 Examples.charNil :=
     .string_list_nil _ 2 4 1 1 rfl ⟨rfl,by decide,rfl,rfl,rfl⟩ ⟨rfl,by decide,rfl,rfl,rfl⟩

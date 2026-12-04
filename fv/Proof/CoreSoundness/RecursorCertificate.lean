@@ -31,7 +31,7 @@ theorem plainScope {e t : Expr} {us : List Level} (h : LInst e us t) : t.fvb = 0
   induction h <;> simp_all [Expr.fvb]
 
 theorem certificates {t out : Expr} {xs : List Expr}
-    (h : PeelArgs (fun x a => ∃ t, Core.Recursive.Check facts x t ∧ (t ≠ a → Core.Recursive.DefEq facts t a true)) t xs out)
+    (h : PeelArgs (fun x a => ∃ t, Core.Recursive.Check facts x t ∧ (t ≠ a → ∃ mode, Core.Recursive.DefEq facts t a mode)) t xs out)
     (ih : ∀ {i}, facts i → Motive m n φ i) (w : World) (st : Scoped w.available t)
     (sx : ∀ x ∈ xs, Scoped w.available x) :
     CertsFSem m.M φ w.depth (term n w.index t) (xs.map (term n w.index)) := by
@@ -40,7 +40,7 @@ theorem certificates {t out : Expr} {xs : List Expr}
   | step a b next x out xs arg inst rest recur =>
     obtain ⟨ty,check,cmp⟩ := arg
     have scx := sx x (by simp)
-    apply CertsF.cert_sound ((ih check).2 w scx).1 ((opt fun ne => ih (cmp ne)) w ((ih check).1 _ scx) st.1)
+    apply CertsF.cert_sound ((ih check).2 w scx).1 ((opt fun ne => (cmp ne).elim (fun _ h => ih h)) w ((ih check).1 _ scx) st.1)
     rw [← instOne inst]
     exact recur (substScope inst _ st.2 (fun y hy => by simpa using List.mem_singleton.mp hy ▸ scx))
       (fun x hx => sx x (List.mem_cons_of_mem _ hx))
@@ -127,7 +127,7 @@ theorem fireCertified (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   have spre (x) (hx : x ∈ d.prefix ++ d.indices) := StructureProof.spineScope sp sc (List.mem_append_left _ (List.mem_append_left _ hx))
   have sargs (x) (hx : x ∈ d.ctorPrefix ++ d.fields) := StructureProof.spineScope ctor scm hx
   have sd := (peelScope rpeel (closedScope _ (plainScope ri)) spre).1
-  have params := parameterValues ih w pairs (fun _ hx => sargs _ (List.mem_append_left _ hx))
+  have params := comparedValues (compare := fun x y => ∃ k, facts (.defeq x y k)) (fun x y h => h.elim (fun k step => ih (i := .defeq x y k) step)) w pairs (fun _ hx => sargs _ (List.mem_append_left _ hx))
     (fun _ hx => StructureProof.spineScope dhead sd (List.mem_append_left _ hx))
   have recStep := Red.iota_app_sound (φ := φ) (e := call) (major := major) (usj := vs.map (level n)) (c3 := true) (residual := tr res) m
     (by simp [call,ConLeche.Expr.getAppFn_mkAppN,ConLeche.Expr.getAppFn]) rec (by simp [callArgs,preLen]) hlv (by
@@ -142,7 +142,7 @@ theorem fireCertified (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (fun _ diff => by
       obtain ⟨spres,count,rpairs⟩ := idx (by intro h; simp [h] at diff)
       have sr := peelScope cpeel (closedScope _ (plainScope ci)) sargs
-      have iv := parameterValues @ih w rpairs (fun _ hx => StructureProof.spineScope spres sr (List.mem_append_right _ hx))
+      have iv := comparedValues (compare := fun x y => ∃ k, facts (.defeq x y k)) (fun x y h => h.elim (fun k step => ih (i := .defeq x y k) step)) w rpairs (fun _ hx => StructureProof.spineScope spres sr (List.mem_append_right _ hx))
         (fun _ hx => spre _ (List.mem_append_right _ hx))
       rw [(spineAgreement n w.index _ _ _ spres).2,callArgs,← preLen,List.take_left]
       simpa [preArgs,tr,List.map_append,← count] using iv)

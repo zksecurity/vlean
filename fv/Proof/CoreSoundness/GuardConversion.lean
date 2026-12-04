@@ -8,7 +8,7 @@ open VLean.Core AndWitness
 def stuckCall := (params ++ [subj]).foldl Expr.app (.const 2 [u])
 def wrapped := Expr.app (.lam a stuckCall) l
 
-theorem stuck : Full source ds (.stuck stuckCall true) := deriveFull (.guard stuckOne)
+theorem stuck : Full source ds (.stuck stuckCall true) := deriveFull (.guard ⟨_,stuckOne⟩)
 theorem converts : Full source ds (.defeq wrapped stuckCall true) := by
   let J := Full source ds
   have step : J (.red wrapped stuckCall) :=

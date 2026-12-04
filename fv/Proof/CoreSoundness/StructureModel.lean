@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.Projection

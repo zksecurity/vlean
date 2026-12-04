@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.EtaFabrication
 import Spec.CoreSoundness.RecursorK
 import Proof.CoreSoundness.StructureEquality

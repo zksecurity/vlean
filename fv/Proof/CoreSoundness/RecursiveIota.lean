@@ -102,16 +102,16 @@ private theorem fireValue (m : EnvModel V env) (ag : EnvironmentAgreement s n en
 theorem iotaValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (ra : RecursorAgreement s ds n env) (da : RecursorDomainAgreement s ds n env) (ka : RecursorKAgreement s ds n env)
     (pa : ProjectionAgreement ds.toDeclarations n env) (st : StructureAgreement ds.toDeclarations n env)
-    (ih : ∀ {i}, facts i → Motive m n φ i) {e out : Expr} (h : IotaStep s ds facts e out) :
+    (ih : ∀ {i}, facts i → Motive m n φ i) {e out : Expr} {k : IotaKind} (h : IotaStep s ds facts k e out) :
     Reduced m n φ e out := by
   cases h with
-  | red_iota d pre step pub _ ctor fire data cl
-  | red_iota_succ _ d pre step pub _ _ ctor fire data cl =>
+  | @red_iota e out d pre step pub _ ctor fire data cl
+  | @red_iota_succ e out _ d pre step pub _ _ ctor fire data cl =>
     refine ⟨fun P sc => fireScope pre ctor fire sc ((optionalRed @ih step).scope _ (majorScope pre sc)),
       fun h => ((fixedCall (n := n) pre) h).elim,?_⟩
     exact fun w sc => fireValue m ag ra da @ih w d pre pub ctor fire data cl sc ((optionalRed @ih step).scope _ (majorScope pre sc))
       ((optionalRed @ih step).value w (majorScope pre sc))
-  | red_iota_string ex str d pre lit exp step pub ctor fire data cl =>
+  | @red_iota_string e out ex str d pre lit exp step pub ctor fire data cl =>
     have zero := (ih exp).1
     refine ⟨fun P sc => fireScope pre ctor fire sc ((optionalRed @ih step).scope _ (closedScope _ zero)),
       fun h => ((fixedCall (n := n) pre) h).elim,?_⟩
@@ -121,13 +121,13 @@ theorem iotaValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     exact fireValue m ag ra da @ih w d pre pub ctor fire data cl sc ((optionalRed @ih step).scope _ (closedScope _ zero))
       (Red.trans_sound ((optionalRed @ih lit).value w (majorScope pre sc))
         (Red.trans_sound cv ((optionalRed @ih step).value w (closedScope _ zero))))
-  | red_iota_eta eta d pre step exp _ pub ctor fire data cl =>
+  | @red_iota_eta e out eta d pre step exp _ pub ctor fire data cl =>
     have eh := etaValue pa st @ih exp
     refine ⟨fun P sc => fireScope pre ctor fire sc (eh.1 _ ((optionalRed @ih step).scope _ (majorScope pre sc))),
       fun h => ((fixedCall (n := n) pre) h).elim,?_⟩
     exact fun w sc => fireValue m ag ra da @ih w d pre pub ctor fire data cl sc (eh.1 _ ((optionalRed @ih step).scope _ (majorScope pre sc)))
       (Red.trans_sound ((optionalRed @ih step).value w (majorScope pre sc)) (eh.2 _ ((optionalRed @ih step).scope _ (majorScope pre sc))))
-  | red_iota_k d pre pub ctor k first ty family c is it step eq ind ord head ni nil fire q cd rt tail recTy tele
+  | @red_iota_k e out d pre pub ctor k first ty family c is it step eq ind ord head ni nil fire q cd rt tail recTy tele
       sort ip hp cl =>
     refine ⟨?_,fun h => ((fixedCall (n := n) pre) h).elim,?_⟩
     · intro P sc

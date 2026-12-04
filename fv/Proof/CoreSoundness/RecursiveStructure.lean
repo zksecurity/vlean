@@ -15,14 +15,14 @@ variable {facts : Fact → Prop} {ds : ProjectionRows.Declarations}
 theorem ParameterPairs.length_eq {eq : Expr → Expr → Prop} {ps qs : List Expr} (h : ParameterPairs eq ps qs) :
     ps.length = qs.length := by induction h <;> simp_all
 
-theorem parameterValues {mode : Bool} (ih : ∀ {f}, facts f → Motive m n φ f) (w : World)
-    {ps qs : List Expr} (pairs : ParameterPairs (fun x y => facts (.defeq x y mode)) ps qs)
+theorem comparedValues {compare : Expr → Expr → Prop} (ih : ∀ a b, compare a b → Related m n φ a b) (w : World)
+    {ps qs : List Expr} (pairs : ParameterPairs compare ps qs)
     (left : ∀ a ∈ ps, Scoped w.available a) (right : ∀ b ∈ qs, Scoped w.available b) :
     DefEqListSem m.M φ w.depth (ps.map (term n w.index)) (qs.map (term n w.index)) := by
   induction pairs with
   | nil => exact DefEqList.nil_sound
   | cons h _ rest =>
-    exact DefEqList.cons_sound ((opt fun ne => ih (h ne)) w (left _ (by simp)) (right _ (by simp)))
+    exact DefEqList.cons_sound ((opt fun ne => ih _ _ (h ne)) w (left _ (by simp)) (right _ (by simp)))
       (rest (fun a ha => left a (List.mem_cons_of_mem _ ha)) (fun b hb => right b (List.mem_cons_of_mem _ hb)))
 
 theorem structureValue (m : EnvModel V env) (pa : ProjectionAgreement ds n env)
@@ -44,7 +44,7 @@ theorem structureValue (m : EnvModel V env) (pa : ProjectionAgreement ds n env)
     let r : Reindexing := ⟨w.available,w.index,w.depth,w.below,w.ordered⟩
     have vals := StructureProof.fieldValuesWith m φ (fun {a b mode} h => ih (f := .defeq a b mode) h) r fields sa
       (fun x mem => StructureProof.spineScope bs sb (List.mem_append_right _ mem))
-    have params := parameterValues ih w pairs
+    have params := comparedValues (fun x y h => ih (f := .defeq x y strict) h) w pairs
       (fun x mem => StructureProof.spineScope bs sb (List.mem_append_left _ mem))
       (fun x mem => StructureProof.spineScope sp ((optR step).scope _ ((ih ia).1 _ sa)) mem)
     let tr := term n w.index

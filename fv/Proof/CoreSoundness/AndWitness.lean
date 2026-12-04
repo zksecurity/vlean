@@ -78,7 +78,7 @@ theorem structureFacts : StructureAgreement ds.toDeclarations names target := by
   change some ind = _ at h
   cases h; rfl
 
-private theorem unchanged {a v : ConLeche.Expr} {d : Nat} (h : a.looseBVarsBounded 0 = true) :
+theorem unchanged {a v : ConLeche.Expr} {d : Nat} (h : a.looseBVarsBounded 0 = true) :
     a.instantiate1 v d = a := ConLeche.Expr.instantiate1_eq_self (by
       rw [ConLeche.Expr.looseBVarsBounded_iff] at h ⊢; omega)
 
@@ -220,7 +220,7 @@ theorem secondProjection : Full source ds (.check (.proj 0 1 subj) b) := by
       · exact ⟨prop,.zero,baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,rfl⟩
   · exact ⟨rfl,rfl⟩
 
-theorem stuckOne : RecursorRows.Guard source ds (Core.Recursive.buses ds J)
+theorem stuckOne : RecursorRows.GuardAt source ds (Core.Recursive.buses ds J) .one
     ((params ++ [subj]).foldl Expr.app (.const 2 [u])) true := by
   exact .stuck_rec_one _ subj subj fam prop prop 2 0 2 0 1 2 3 0
     ⟨rfl,[u],_,params,[],[],3,IotaWitness.spine _ _ _,rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,.inl rfl⟩

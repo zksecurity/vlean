@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.BaseInduction
 import Proof.CoreSoundness.Substitution
 
 set_option autoImplicit false

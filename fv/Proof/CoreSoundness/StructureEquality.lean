@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyInduction
 import Spec.CoreSoundness.Structure
 import Proof.CoreSoundness.Structure
 import ConLeche.Verify.Inductives.ClassMatchRun

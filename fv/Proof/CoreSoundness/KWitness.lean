@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.RecursorConversion
 import Spec.CoreSoundness.RecursorK
 import Proof.CoreSoundness.IotaWitness
@@ -10,7 +11,7 @@ open VLean.Core ConLeche.Model
 
 private def prop := Expr.sort .zero
 private def one := Level.succ .zero
-private def val := Expr.pi prop (.pi (.bvar 0) (.bvar 1))
+def val := Expr.pi prop (.pi (.bvar 0) (.bvar 1))
 private def eqE (u : Level) (α a b : Expr) := Expr.app (.app (.app (.const 0 [u]) α) a) b
 private def reflE (u : Level) (α a : Expr) := Expr.app (.app (.const 1 [u]) α) a
 private def eqTy (u : Level) := Expr.pi (.sort u) (.pi (.bvar 0) (.pi (.bvar 1) prop))
@@ -21,8 +22,8 @@ private def rhs (u v : Level) := Expr.lam (.sort u) (.lam (.bvar 0) (.lam (motiv
 private def endTy := Expr.app (.app (.bvar 3) (.bvar 1)) (.bvar 0)
 private def recTy := Expr.pi (.sort (.param 1)) (.pi (.bvar 0) (.pi (motiveTy (.param 1) (.param 0))
   (.pi (minorTy (.param 1)) (.pi (.bvar 3) (.pi (eqE (.param 1) (.bvar 4) (.bvar 3) (.bvar 0)) endTy)))))
-private def args := [prop,val,Expr.lam prop (.lam (eqE one prop val (.bvar 0)) prop),val]
-private def family := eqE one prop val val
+def args := [prop,val,Expr.lam prop (.lam (eqE one prop val (.bvar 0)) prop),val]
+def family := eqE one prop val val
 private def major := Expr.fvar 0 family
 private def fab := reflE one prop val
 def call := (args ++ [val,major]).foldl Expr.app (.const 2 [one,one])
@@ -145,16 +146,17 @@ theorem callScope : StoreScoped (fun i => i < 1) call := by
   simp [call,args,major,family,val,prop,eqE,one,StoreScoped,Expr.lbr,Expr.fvb]
 
 -- The open proof blocks this K recursor's major; the opaque guard reads its genuine K flag.
-theorem opaqueGuard : Recursive.Full source ds (.stuck call true) := by
-  apply Recursive.deriveFull
-  apply Recursive.FullRow.guard
-  apply RecursorRows.Guard.stuck_rec_opaque _ major major major 2 2 3 [] true false
+theorem opaqueGuardAt : RecursorRows.GuardAt source ds (Core.Recursive.buses ds (Recursive.Full source ds)) .opaqueHead call true := by
+  apply RecursorRows.GuardAt.stuck_rec_opaque _ major major major 2 2 3 [] true false
   · exact ⟨rfl,[one,one],_,args,[val],[],3,IotaWitness.spine _ _ _,rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,.inl rfl⟩
   · exact fun _ => Recursive.baseFull (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h)))
   · exact fun _ => ⟨rfl,rfl,rfl⟩
   · exact fun h => nomatch h
   · exact .spine_head _ (fun _ _ h => nomatch h)
   · exact fun h => nomatch h
+
+theorem opaqueGuard : Recursive.Full source ds (.stuck call true) :=
+  Recursive.deriveFull (.guard ⟨_,opaqueGuardAt⟩)
 
 theorem arguments : ∃ (xs : List Expr) (ty out : Expr), xs.length = 5 ∧
     StoreScoped (fun i => i < 1) ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) ∧

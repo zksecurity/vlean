@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.BaseInduction
 import Proof.NatArithmetic.Solution
 import Spec.CoreExamples.NaturalExamples
 set_option autoImplicit false

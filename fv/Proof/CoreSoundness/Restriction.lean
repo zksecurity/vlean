@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Rules
+import Proof.CoreSoundness.BaseInduction
 
 set_option autoImplicit false
 

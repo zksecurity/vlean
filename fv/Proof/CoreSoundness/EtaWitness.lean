@@ -1,4 +1,5 @@
-import Spec.CoreSoundness.RecursorEta
+import Proof.CoreSoundness.AgreementConstruction
+import Proof.CoreSoundness.FamilyInduction
 import Proof.CoreSoundness.IotaWitness
 import ConLeche.Model.IndTier
 
@@ -132,5 +133,21 @@ theorem unitEquality : StructureEquality source ds.toDeclarations (.fvar 0 U) (.
     rfl (IotaWitness.spine 0 [] []) ⟨rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
     (.inl rfl) ⟨rfl,rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
     (by simp) (normal 0) (normal 1) (fun h => nomatch h) ⟨rfl,rfl,.inr rfl⟩
+
+theorem allAgreements : Recursive.Agreements source ds names target := by
+  refine ⟨agrees,projectionFacts,?_,structureFacts,recFacts,?_,?_,noLift (fun _ => rfl),noInd (fun _ => rfl)⟩
+  · rintro _ _ _ _ _ _ _ _ ⟨_,_,rfl,_⟩ _ _ _ _ _ _ _ _ i hi
+    omega
+  · constructor
+    rintro r k j nf rh c ord np fields q p i rank cv ik rules cc count rule ⟨rfl,rfl,rfl,rfl⟩
+      ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩ rec ck sel us args major dom body lvls ar len cl peel head
+    change some recDecl = _ at rec
+    change some ctor = _ at ck
+    cases rec; cases ck; cases sel
+    match args,len with
+    | [a,b],_ =>
+      change some (ConLeche.Expr.forallE (.const fn []) _) = some (.forallE dom body) at peel
+      cases peel; cases head; rfl
+  · rintro _ _ _ _ _ _ h; cases h
 
 end VLean.CoreSoundness.EtaWitness

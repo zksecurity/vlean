@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyInduction
 import Spec.CoreSoundness.Recursor
 import Proof.CoreSoundness.LiteralWitness
 
@@ -66,7 +67,7 @@ theorem recFacts : RecursorAgreement source ds names LiteralWitness.target := by
     change some ConLeche.natI = _ at fam
     cases ck; cases fam; rfl
 
-private def row : RecursorRows.Row :=
+def row : RecursorRows.Row :=
   ⟨3,1,2,0,[u],[],args,[],[],z,z,[],[],rhs (.param 0),rhs u⟩
 
 theorem spine (c : Nat) (us : List Level) (xs : List Expr) :
@@ -104,7 +105,7 @@ def buses : RecursorRows.Buses where
   etaMajor _ _ := False
   stringExpansion := StringExpansion source
 
-theorem stuck : RecursorRows.Guard source ds buses
+theorem stuck : RecursorRows.GuardAt source ds buses .many
     ((args ++ [Expr.fvar 0 nat]).foldl Expr.app (.const 3 [u])) true := by
   let x := Expr.fvar 0 nat
   exact .stuck_rec _ x x nat 3 0 0 0 2 1
@@ -156,7 +157,7 @@ theorem succFacts : RecursorAgreement succSource succDS names LiteralWitness.tar
 
 def x := Expr.fvar 0 nat
 def sx := Expr.app (.const 2 []) x
-private def sw : RecursorRows.Row := ⟨3,2,2,1,[u],[],args,[],[],sx,sx,[],[x],rhsSucc (.param 0),rhsSucc u⟩
+def sw : RecursorRows.Row := ⟨3,2,2,1,[u],[],args,[],[],sx,sx,[],[x],rhsSucc (.param 0),rhsSucc u⟩
 
 theorem successorFires : IotaReduction succSource succDS ((args ++ [sx]).foldl Expr.app (.const 3 [u]))
     (.app (args.foldl Expr.app (rhsSucc u)) x) := by

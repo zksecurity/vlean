@@ -149,4 +149,35 @@ theorem ofProjectionStructure {s : Environment} {ds : RecursorRows.Declarations}
   induction h with
   | step inputs row _ ih => exact .step inputs (.core row) ih
 
+theorem baseRed (s : Environment) : Core.Recursive.Red (Base s) = Red s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .red a b))
+
+theorem baseCheck (s : Environment) : Core.Recursive.Check (Base s) = Check s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .check a b))
+
+theorem baseInfer (s : Environment) : Core.Recursive.Infer (Base s) = Infer s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .infer a b))
+
+theorem baseDefEq (s : Environment) : Core.Recursive.DefEq (Base s) = DefEq s := by
+  funext a b i; exact propext (strengthenedBase_iff (f := .defeq a b i))
+
+theorem baseStuck (s : Environment) : Core.Recursive.Stuck (Base s) = Stuck s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .stuck a b))
+
+theorem baseNormal (s : Environment) : Core.Recursive.Normal (Base s) = Normal s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .normal a b))
+
+theorem baseNatSafe (s : Environment) : Core.Recursive.NatSafe (Base s) = NatSafe s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .natSafe a b))
+
+theorem baseStringExpansion (s : Environment) : Core.Recursive.StringExpansion (Base s) = StringExpansion s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .expansion a b))
+
+theorem rawFullOfLegacy {s : Environment} {ds : RecursorRows.Declarations} {f : Fact}
+    (h : legacy false s f) : Core.Recursive.Full s ds f := by
+  have b := transcribedBase_iff.mpr h
+  clear h
+  induction b with
+  | step inputs row premises ih => exact .step inputs (.core (.base row)) ih
+
 end VLean.CoreSoundness.Recursive

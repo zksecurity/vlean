@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.AgreementConstruction
+import Proof.CoreSoundness.BaseInduction
 import Spec.CoreSoundness.Model
 import Proof.CoreExamples.NaturalExamples
 import ConLeche.Model.BasisBlocks
@@ -20,7 +22,7 @@ theorem targetModel (V : Type _) [ConLeche.SetTheory V] :
 
 theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
-      EnvironmentAgreement source names env ∧
+      Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
       Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) ∧
       Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
@@ -28,7 +30,7 @@ theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
     | 1 => ConLeche.natZeroName | 2 => ConLeche.natSuccName | _ => ConLeche.natName,
     fun i => .num .anonymous i⟩
   obtain ⟨m, inputs⟩ := targetModel V
-  refine ⟨Examples.natConstructorEnv, names, target, m, ?_, inputs, ?_, ?_,
+  refine ⟨Examples.natConstructorEnv, names, target, m, emptyAgreement ?_ (fun _ _ _ _ h => h.elim) (fun _ => rfl), inputs, ?_, ?_,
     Examples.zeroConstructor, Examples.packSuccessor⟩
   · constructor
     · rintro c p t k cls pos hi ⟨lt,_,_,_⟩

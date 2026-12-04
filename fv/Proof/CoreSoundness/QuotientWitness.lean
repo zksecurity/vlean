@@ -1,5 +1,6 @@
+import Proof.CoreSoundness.BaseInduction
 import Spec.CoreExamples.QuotientExamples
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Quotient
 import ConLeche.Model.BasisQuot
 import ConLeche.Model.Fold
 import ConLeche.Model.Capstone
@@ -90,9 +91,11 @@ theorem callReduces (eq : Expr → Expr → Bool → Prop) :
 
 theorem witness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (names : Names) (env : ConLeche.Env) (m : EnvModel V env),
-      EnvironmentAgreement quotEnv names env ∧ QuotientIndAgreement quotEnv names ∧ (∀ φ : ConLeche.Name → Nat, Rules.RulesInputs m φ) ∧
+      EnvironmentAgreement quotEnv names env ∧ QuotientLiftAgreement quotEnv names ∧ QuotientIndAgreement quotEnv names ∧ (∀ φ : ConLeche.Name → Nat, Rules.RulesInputs m φ) ∧
       QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq quotEnv) .ind quotIndCall (.app identity typeSort) := by
   obtain ⟨m⟩ := modeled V
-  exact ⟨names,target,m.normalize,agrees,indPin,rulesInputsS_of m.normalize m.normalize_offBase,callReduces _⟩
+  refine ⟨names,target,m.normalize,agrees,?_,indPin,rulesInputsS_of m.normalize m.normalize_offBase,callReduces _⟩
+  constructor <;> rintro c q ⟨_,addr,lt,_,_,_⟩ <;> change c < 2 at lt
+  all_goals rcases (by omega : c = 0 ∨ c = 1) with rfl | rfl <;> first | rfl | cases addr
 
 end VLean.CoreSoundness.QuotientWitness
