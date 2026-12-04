@@ -3,7 +3,7 @@ import Proof.AdmissionSoundness.ProjectionGuard
 import Proof.AdmissionSoundness.FamilyTable
 import Proof.AdmissionSoundness.FieldParameters
 import Proof.AdmissionSoundness.LocalLayout
-import Proof.AdmissionSoundness.FamilyAssembly
+import Proof.AdmissionSoundness.FamilyUniverses
 import Proof.AdmissionSoundness.FamilyLayout
 import Proof.AdmissionSoundness.RecursorType
 import Proof.AdmissionSoundness.QuotientWitness
