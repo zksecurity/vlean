@@ -205,6 +205,40 @@ theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior fi
     cases k <;> dsimp only [QuotientEntry.quotKind] <;> decide
   · exact fun _ _ hit kept => historyNamesOnPrefix history suffix _ hit (List.mem_append_left _ kept)
 
+/-- Reusing a stored point consists of establishing its lookup agreements
+and the interpretation of its body or axiom at the new index. -/
+theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+    (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
+    (pinned : PinnedNames (.point d :: xs) n) (ag : Recursive.Agreements after.1 after.2 n s.env)
+    (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
+      s.model.M (n.constant d.index) vs = match d.value.body? with
+        | none => a d.index vs
+        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a base) := by
+  have old := s.interprets
+  refine ⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
+  · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
+  · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
+  · intro p hp
+    rcases List.mem_cons.mp hp with he | prev
+    · obtain rfl := Declaration.point.inj he
+      have typed : after.1.constType p.index p.universes p.type 0 := by
+        cases step; exact .inr ⟨rfl,rfl,rfl⟩
+      obtain ⟨ci,hit,len,_,ty⟩ := ag.environment.typeLookup _ _ _ _ typed
+      exact ⟨ci,hit,len,ty,value _ hit⟩
+    · exact old.2.2.2.2 p prev
+  · intro p hp w hw ps
+    rcases List.mem_cons.mp hp with he | prev
+    · obtain rfl := Declaration.point.inj he
+      cases step with
+      | admit _ _ _ _ _ formation =>
+        exact AdmissionSoundness.closedCheckResolves s.model (bindParameters s.agreements ps).environment
+          (formation w hw).2.choose_spec.1 (formation w hw).1.1
+    · exact s.references p prev w hw ps
+
+  · cases step
+    exact scopePublish s.scope (fun _ _ => rfl)
+
 /-- A stored definition with the authenticated type and value supplies the
 entire point case, including every interpretation assumed by later axioms.
 The auxiliary and current environments may use different models. -/
@@ -224,31 +258,10 @@ theorem HistoryModel.reusePoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after
   obtain ⟨ag,val⟩ := reuseMatchedDefinition earlier step s.model s.agreements body matched member
     fixture distinct bm emptyName names stored kept
   have found : s.env.find? (n.constant d.index) = some (.defnInfo cv rhs hint) := member ▸ kept.trans stored
-  have old := s.interprets
-  refine ⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
-  · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro p hp
-    rcases List.mem_cons.mp hp with he | prev
-    · obtain rfl := Declaration.point.inj he
-      have typed : after.1.constType p.index p.universes p.type 0 := by
-        cases step; exact .inr ⟨rfl,rfl,rfl⟩
-      obtain ⟨ci,hit,len,_,ty⟩ := ag.environment.typeLookup _ _ _ _ typed
-      have eq := Option.some.inj (hit.symm.trans found)
-      subst ci
-      exact ⟨_,found,len,ty,fun vs _ => by simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs⟩
-    · exact old.2.2.2.2 p prev
-  · intro p hp w hw ps
-    rcases List.mem_cons.mp hp with he | prev
-    · obtain rfl := Declaration.point.inj he
-      cases step with
-      | admit _ _ _ _ _ formation =>
-        exact AdmissionSoundness.closedCheckResolves s.model (bindParameters s.agreements ps).environment
-          (formation w hw).2.choose_spec.1 (formation w hw).1.1
-    · exact s.references p prev w hw ps
-
-  · cases step
-    exact scopePublish s.scope (fun _ _ => rfl)
+  apply s.reuse step pinned ag
+  intro ci hit vs _
+  obtain rfl := Option.some.inj (hit.symm.trans found)
+  simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
 
 /-- The family installer supplies its records, agreements and fixed-point
 coverage. Point and quotient predecessors are carried through its model
