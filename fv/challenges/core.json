@@ -1,0 +1,23 @@
+{
+  "challenge_module": "Spec.Core.Challenge",
+  "solution_module": "Proof.Core.Solution",
+  "theorem_names": [
+    "VLean.Core.Examples.betaIdentity",
+    "VLean.Core.Examples.deltaProp",
+    "VLean.Core.Examples.checkIdentity",
+    "VLean.Core.Examples.inferIdentityApp",
+    "VLean.Core.Examples.deltaEquality",
+    "VLean.Core.Examples.etaFunction",
+    "VLean.Core.Examples.binderEquality",
+    "VLean.Core.Examples.proofIrrelevance",
+    "VLean.Core.Examples.normalizeIMax",
+    "VLean.Core.Examples.constantLevels",
+    "VLean.Core.Examples.noOutOfBounds",
+    "VLean.Core.Examples.noSortReduction"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}
