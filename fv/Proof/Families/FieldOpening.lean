@@ -1,0 +1,193 @@
+import Proof.Families.Binders
+import ConLeche.Model.Inductives.ContFrameRead
+import ConLeche.Verify.TeleOpen
+
+set_option autoImplicit false
+namespace VLean.TermAdmission
+open ConLeche (Name)
+open ConLeche.Model
+
+private theorem eraseInstantiation (v : ConLeche.Expr) (e : ConLeche.Expr) (k : Nat) :
+    (e.instantiate1 v k).eraseFVarTys = e.eraseFVarTys.instantiate1 v.eraseFVarTys k := by
+  induction e generalizing k <;> simp_all [ConLeche.Expr.instantiate1,ConLeche.Expr.eraseFVarTys,ConLeche.Expr.replaceFVars]
+  case bvar i =>
+    by_cases h : i = k <;> by_cases lt : i > k <;> simp [h,lt,ConLeche.Expr.replaceFVars]
+
+private theorem eraseApplication (f : ConLeche.Expr) (xs : List ConLeche.Expr) :
+    (ConLeche.Expr.mkAppN f xs).eraseFVarTys = ConLeche.Expr.mkAppN f.eraseFVarTys (xs.map ConLeche.Expr.eraseFVarTys) := by
+  induction xs generalizing f with
+  | nil => rfl
+  | cons a xs ih => exact ih (.app f a)
+
+private theorem eraseClosed {e : ConLeche.Expr} (h : e.hasFvar = false) : e.eraseFVarTys = e := by
+  induction e <;> simp_all [ConLeche.Expr.hasFvar,ConLeche.Expr.eraseFVarTys,ConLeche.Expr.replaceFVars]
+
+-- Opening the original closed constructor at unannotated variables computes
+-- the same field domains and terminal, with every variable annotation erased.
+private theorem eraseOpening {as : List ConLeche.Expr} {e t : ConLeche.Expr} {ds : List ConLeche.Expr}
+    (op : ConLeche.instPisWith as e = some t) (dom : ConLeche.targetPiDomsWith as e = some ds) :
+    ConLeche.instPisWith (as.map ConLeche.Expr.eraseFVarTys) e.eraseFVarTys = some t.eraseFVarTys ∧
+    ConLeche.targetPiDomsWith (as.map ConLeche.Expr.eraseFVarTys) e.eraseFVarTys = some (ds.map ConLeche.Expr.eraseFVarTys) := by
+  induction as generalizing e ds with
+  | nil => simpa [ConLeche.instPisWith,ConLeche.targetPiDomsWith] using
+      And.intro (congrArg (some ∘ ConLeche.Expr.eraseFVarTys) (Option.some.inj op)) (congrArg (some ∘ List.map ConLeche.Expr.eraseFVarTys) (Option.some.inj dom))
+  | cons a as ih =>
+    cases e <;> try contradiction
+    case forallE d b =>
+      obtain ⟨ds',h,rfl⟩ := Option.map_eq_some_iff.mp dom
+      obtain ⟨hop,hds⟩ := ih op h
+      rw [eraseInstantiation] at hop hds
+      change _ ∧ Option.map (d.eraseFVarTys :: ·) _ = _
+      exact ⟨hop,congrArg (Option.map (d.eraseFVarTys :: ·)) hds⟩
+
+private theorem splitOpen {ps fs : List ConLeche.Expr} {e t : ConLeche.Expr} {pd fd : List ConLeche.Expr}
+    (lp : ps.length = pd.length) (op : ConLeche.instPisWith (ps ++ fs) e = some t)
+    (dom : ConLeche.targetPiDomsWith (ps ++ fs) e = some (pd ++ fd)) :
+    ∃ b, ConLeche.instPisWith ps e = some b ∧ ConLeche.instPisWith fs b = some t ∧
+      ConLeche.targetPiDomsWith fs b = some fd := by
+  induction ps generalizing e pd with
+  | nil =>
+    obtain rfl : pd = [] := List.length_eq_zero_iff.mp lp.symm
+    exact ⟨e,rfl,op,dom⟩
+  | cons x ps ih =>
+    cases pd with
+    | nil => contradiction
+    | cons a pd =>
+      cases e <;> try contradiction
+      case forallE d b =>
+        obtain ⟨ds,h,he⟩ := Option.map_eq_some_iff.mp dom
+        obtain ⟨rfl,rfl⟩ := List.cons.inj he
+        exact ih (by simpa using lp) op h
+
+-- A constant applied solely to earlier parameters cannot have been
+-- introduced by instantiating the new field variable.
+private def StableAt (d : Nat) (e : ConLeche.Expr) : Prop :=
+  ∀ (body ty : ConLeche.Expr) (k : Nat), body.instantiate1 (.fvar d ty) k = e → body = e
+
+private theorem spineStable (n : Name) (us : List ConLeche.Level) (p d : Nat) (le : p ≤ d) :
+    StableAt d (ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p)) := by
+  have const : StableAt d (.const n us) := by
+    intro body ty k h
+    cases body <;> simp_all [ConLeche.Expr.instantiate1]
+    case bvar i => by_cases hi : i = k <;> by_cases lt : i > k <;> simp_all
+  have var (i : Nat) (lt : i < d) : StableAt d (.fvar i (.sort .zero)) := by
+    intro body ty k h
+    cases body <;> simp_all [ConLeche.Expr.instantiate1]
+    case bvar j => by_cases hj : j = k <;> by_cases hlt : j > k <;> simp_all <;> omega
+  have app {a b : ConLeche.Expr} (ha : StableAt d a) (hb : StableAt d b) : StableAt d (.app a b) := by
+    intro body ty k h
+    cases body <;> simp_all [ConLeche.Expr.instantiate1]
+    case bvar i => by_cases hi : i = k <;> by_cases lt : i > k <;> simp_all
+    case app f x => exact ⟨ha _ _ _ h.1,hb _ _ _ h.2⟩
+  suffices ∀ xs : List ConLeche.Expr, (∀ x ∈ xs, StableAt d x) → ∀ f, StableAt d f → StableAt d (ConLeche.Expr.mkAppN f xs) by
+    apply this _ _ _ const
+    intro x hx
+    obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hx
+    exact var i (Nat.lt_of_lt_of_le (List.mem_range.mp hi) le)
+  intro xs
+  induction xs with
+  | nil => exact fun _ _ h => h
+  | cons a xs ih =>
+    intro h f hf
+    exact ih (fun x hx => h _ (List.mem_cons_of_mem _ hx)) _ (app hf (h _ List.mem_cons_self))
+
+private theorem stripFieldOpening {fs ds : List ConLeche.Expr} {e : ConLeche.Expr} {us : List ConLeche.Level} {n : Name}
+    {p : Nat} {names : List Name} (vars : ∀ x ∈ fs, ∃ d a, p ≤ d ∧ x = .fvar d a)
+    (op : ConLeche.instPisWith fs e = some (ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p)))
+    (dom : ConLeche.targetPiDomsWith fs e = some ds) (clear : ∀ a ∈ ds, a.nestOcc names 0 0 = false) :
+    ∃ raw, e.stripPis fs.length = some (raw,ConLeche.Expr.mkAppN (.const n us) (ConLeche.nestPhs p)) ∧
+      ∀ a ∈ raw, a.nestOcc names 0 0 = false := by
+  induction fs generalizing e ds with
+  | nil => exact ⟨[],congrArg (fun r => some ([],r)) (Option.some.inj op),by simp⟩
+  | cons x fs ih =>
+    obtain ⟨d,a,le,rfl⟩ := vars x List.mem_cons_self
+    cases e <;> try contradiction
+    case forallE D B =>
+      obtain ⟨tail,ht,rfl⟩ := Option.map_eq_some_iff.mp dom
+      obtain ⟨raw,h,hn⟩ := ih (fun z hz => vars _ (List.mem_cons_of_mem _ hz)) op ht
+        (fun z hz => clear z (List.mem_cons_of_mem _ hz))
+      have strip := ConLeche.Verify.stripPis_instantiate1_fvar_isSome_rev fs.length (e := B) 0 (by rw [h]; rfl)
+      obtain ⟨⟨bs,rest⟩,hr⟩ := Option.isSome_iff_exists.mp strip
+      have ⟨body,fields⟩ := ConLeche.Expr.stripPis_instantiate1_eq _ 0 hr h
+      have same := spineStable n us p d le rest a _ body.symm
+      refine ⟨D :: bs,by simp [ConLeche.Expr.stripPis,hr,same],?_⟩
+      intro A mem
+      rcases List.mem_cons.mp mem with rfl | m
+      · exact clear _ List.mem_cons_self
+      · obtain ⟨i,ix⟩ := List.getElem?_of_mem m
+        have len := ConLeche.Expr.stripPis_length _ hr
+        have len' := ConLeche.Expr.stripPis_length _ h
+        have lt : i < raw.length := by have := (List.getElem?_eq_some_iff.mp ix).1; omega
+        have hfield := fields i A raw[i] ix (List.getElem?_eq_getElem lt)
+        have absent := hn _ (List.getElem_mem lt)
+        rw [hfield] at absent
+        cases yes : A.nestOcc names 0 0 with
+        | false => rfl
+        | true => have bad := nestOcc_instantiate1_mono (v := .fvar d a) A (0+i) yes
+                  rw [absent] at bad; contradiction
+
+private theorem occursAfterErase (names : List Name) (e : ConLeche.Expr) :
+    e.eraseFVarTys.nestOcc names 0 0 = e.nestOcc names 0 0 := by
+  induction e <;> simp_all [ConLeche.Expr.eraseFVarTys,ConLeche.Expr.replaceFVars,ConLeche.Expr.nestOcc]
+
+open VLean.CoreSoundness
+-- Retain the same renumbering in the constructor opening and in the
+-- checked field domains. The free variables carry canonical annotations
+-- when con-leche opens the stored constructor.
+def FieldOpeningAt (n : Names) (index : Nat → Nat) (params fs fd : List VLean.Expr)
+    (B : ConLeche.Expr) : Prop :=
+  let tr := fun e => (term n index e).eraseFVarTys
+  (∀ i x, (params ++ fs)[i]? = some x → tr x = .fvar i (.sort .zero)) ∧
+  ConLeche.targetPiDomsWith (fs.map tr) B = some (fd.map tr)
+
+-- Read the field telescope after the canonical parameter opening used by
+-- nestCanonCrest. Only field variables are substituted after this point,
+-- so an index-free return cannot acquire a parameter or its family head here.
+theorem indexFreeOpening (n : Names) (params fs pd fd : List VLean.Expr)
+    (ordered : OrderedBinders (params ++ fs)) (lp : params.length = pd.length)
+    (T : ConLeche.Expr) (noFvars : T.hasFvar = false) (parent : Name) (us : List ConLeche.Level) (members : List Name)
+    (read : ∀ index : Nat → Nat, Function.Injective index →
+      let tr := term n index
+      ConLeche.instPisWith ((params ++ fs).map tr) T =
+        some (ConLeche.Expr.mkAppN (.const parent us) (params.map tr)) ∧
+      ConLeche.targetPiDomsWith ((params ++ fs).map tr) T = some ((pd ++ fd).map tr) ∧
+      ∀ a ∈ fd, (tr a).nestOcc members 0 0 = false) :
+    ∃ B raw, ConLeche.instPisWith (ConLeche.nestPhs params.length) T = some B ∧
+      B.stripPis fs.length = some (raw,ConLeche.Expr.mkAppN (.const parent us) (ConLeche.nestPhs params.length)) ∧
+      (∀ d ∈ raw, d.nestOcc members 0 0 = false) ∧
+      ∃ index, Function.Injective index ∧ FieldOpeningAt n index params fs fd B := by
+  obtain ⟨index,_,inj,_,loc⟩ := consecutiveBinders n ordered
+  let erase := fun x => (term n index x).eraseFVarTys
+  have vars (i : Nat) (x : VLean.Expr) (get : (params ++ fs)[i]? = some x) :
+      erase x = .fvar i (.sort .zero) := by
+    obtain ⟨k,a,rfl,h,_⟩ := loc i x get
+    change ConLeche.Expr.fvar (index k) (.sort .zero) = _
+    rw [h]
+  have pre : params.map erase = ConLeche.nestPhs params.length := by
+    apply List.ext_getElem
+    · simp [ConLeche.nestPhs]
+    · intro i hi _
+      have lt : i < params.length := by simpa using hi
+      simp only [List.getElem_map,ConLeche.nestPhs,List.getElem_range]
+      exact vars i _ (by rw [List.getElem?_append_left lt,List.getElem?_eq_getElem lt])
+  have later : ∀ x ∈ fs.map erase, ∃ d a, params.length ≤ d ∧ x = .fvar d a := by
+    intro x hx
+    obtain ⟨y,mem,rfl⟩ := List.mem_map.mp hx
+    obtain ⟨i,get⟩ := List.getElem?_of_mem mem
+    exact ⟨_,_,Nat.le_add_right _ _,vars (params.length+i) y (by rw [List.getElem?_append_right (by omega),Nat.add_sub_cancel_left]; exact get)⟩
+  obtain ⟨op,dom,clear⟩ := read index inj
+  obtain ⟨op,dom⟩ := eraseOpening op dom
+  rw [eraseClosed noFvars,eraseApplication,List.map_map,List.map_map] at op
+  rw [eraseClosed noFvars,List.map_map,List.map_map] at dom
+  change ConLeche.instPisWith ((params ++ fs).map erase) T =
+    some (ConLeche.Expr.mkAppN (.const parent us) (params.map erase)) at op
+  rw [List.map_append,pre] at op
+  change ConLeche.targetPiDomsWith ((params ++ fs).map erase) T = some ((pd ++ fd).map erase) at dom
+  simp only [List.map_append,pre] at dom
+  obtain ⟨B,hp,hf,hd⟩ := splitOpen (by simpa [ConLeche.nestPhs] using lp) op dom
+  obtain ⟨raw,h,absent⟩ := stripFieldOpening later hf hd (fun d hd => by
+    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hd
+    exact (occursAfterErase members _).trans (clear x hx))
+  exact ⟨B,raw,hp,by simpa using h,absent,index,inj,vars,hd⟩
+
+end VLean.TermAdmission

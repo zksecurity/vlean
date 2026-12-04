@@ -1,0 +1,17 @@
+{
+  "challenge_module": "Spec.TermAdmission.Challenge",
+  "solution_module": "Proof.TermAdmission.Solution",
+  "theorem_names": [
+    "VLean.TermAdmission.pointWitness",
+    "VLean.TermAdmission.ordinarySoundness",
+    "VLean.TermAdmission.pointSoundness",
+    "VLean.TermAdmission.outParamWitness",
+    "VLean.TermAdmission.quotientWitness",
+    "VLean.TermAdmission.familyWitness"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

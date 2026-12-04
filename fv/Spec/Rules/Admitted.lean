@@ -1,0 +1,60 @@
+/- A declaration history lists the newest step first. At any use, a reserved
+name is available exactly through a preceding declaration of the matching
+value. Rule order gives each type and body access to its predecessors. -/
+import Spec.Rules.Reserved
+
+set_option autoImplicit false
+namespace VLean.Core.Admission
+open Families (Context Block FamilyStep)
+open VLean.Core.Admission.QuotientPackage (memberName)
+
+inductive Declaration where
+  | point (d : Point)
+  | quotient (d : QuotientEntry)
+  | family (b : Block)
+
+def Declaration.constants : Declaration → List (Nat × ConLeche.Name)
+  | .point d => [(d.index,d.name)]
+  | .quotient d => [(d.index,memberName d.part)]
+  | .family b => b.entries.map fun e => (e.constant.index,e.constant.name)
+
+def canonical : List Declaration → Reserved.History
+  | [] => fun _ => none
+  | d :: prior =>
+    let h := canonical prior
+    let matched := match d with
+      | .point p => Reserved.pointMatches h p
+      | .quotient _ => true
+      | .family b => Reserved.blockMatches h b
+    fun i => match d.constants.lookup i with
+      | some n => if matched then some n else none
+      | none => h i
+
+def NewNames (prior : List Declaration) (d : Declaration) : Prop :=
+  ∀ c ∈ d.constants, ∀ prev ∈ prior, ∀ old ∈ prev.constants, c.2 ≠ old.2
+
+inductive Admits : List Declaration → Context → Prop
+  | empty : Admits [] empty
+  | point {prior before after d} (previous : Admits prior before)
+      (names : NewNames prior (.point d))
+      (step : PointStep (fun p => p.name ∈ Reserved.protectedNames →
+        Reserved.pointMatches (canonical prior) p = true) before d after) :
+      Admits (.point d :: prior) after
+  | quotient {prior before after d} (previous : Admits prior before)
+      (names : NewNames prior (.quotient d)) (step : QuotientStep (canonical prior) before d after) :
+      Admits (.quotient d :: prior) after
+  | family {prior before after b} (previous : Admits prior before)
+      (fresh : ∀ e ∈ b.entries, Fresh before e.constant.index)
+      (names : NewNames prior (.family b))
+      (authentic : ∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames →
+        Reserved.blockMatches (canonical prior) b = true)
+      (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after) :
+      Admits (.family b :: prior) after
+
+/-- A history of declarations reaching Γ. Keeping the history lets a realizer
+refer to the prefix before each of its axioms, including opaque predecessors. -/
+structure Admitted (Γ : Context) where
+  declarations : List Declaration
+  reaches : Admits declarations Γ
+
+end VLean.Core.Admission
