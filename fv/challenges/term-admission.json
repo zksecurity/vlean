@@ -2,7 +2,8 @@
   "challenge_module": "Spec.TermAdmission.Challenge",
   "solution_module": "Proof.TermAdmission.Solution",
   "theorem_names": [
-    "VLean.TermAdmission.pointWitness"
+    "VLean.TermAdmission.pointWitness",
+    "VLean.TermAdmission.ordinarySoundness"
   ],
   "permitted_axioms": [
     "propext",

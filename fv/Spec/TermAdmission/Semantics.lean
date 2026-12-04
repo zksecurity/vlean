@@ -37,7 +37,7 @@ given value, interprets every point body by its denotation and stores each
 declared type at its assigned name. Auxiliary declarations may also be present. -/
 def Interprets (V : Type _) [ConLeche.SetTheory V] (prior : List Declaration) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) (a : Nat → List Nat → V) : Prop :=
-  (∀ i name, canonical prior i = some name → n.constant i = name) ∧
+  (∀ i name, canonical prior i = some name → name ∈ Reserved.protectedNames → n.constant i = name) ∧
   (∀ i j, n.constant i = n.constant j → i = j) ∧
   (∀ b, Declaration.family b ∈ prior → StoresFamily n E b) ∧
   (∀ q, Declaration.quotient q ∈ prior → ∃ ci, E.find? (n.constant q.index) = some ci ∧
