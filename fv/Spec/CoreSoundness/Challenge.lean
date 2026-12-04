@@ -97,7 +97,7 @@ or extern hash internals include mixHash, natBigHash, String.hash and the platfo
 word size. The comparator checks their identity across challenge and solution.
 -/
 import Spec.CoreSoundness.Quotient
-import Spec.CoreSoundness.Projection
+import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
@@ -318,6 +318,15 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) := by
   sorry
 
+-- The same installed table supports comparing a variable with its constructor at its projection.
+theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds names env ∧ StructureAgreement ds names env ∧
+      let a : Expr := .fvar 0 (.const 10 [])
+      StructureEquality source ds a (.app (.const 9 []) (.proj 10 0 a)) true := by
+  sorry
+
 -- A modeled one-field structure projects the argument of its constructor.
 theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -339,7 +348,10 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         QuotientRows.Reduction source (Red source) (DefEq source) .ind e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
       (∀ ds, ProjectionAgreement ds names env → ∀ e out, ProjectionReduction source ds e out →
-        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, ProjectionAgreement ds names env → StructureAgreement ds names env →
+        ∀ a b mode, StructureEquality source ds a b mode → Scoped r.available a → Scoped r.available b →
+        ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) := by
   sorry
 
 -- Use the identity map when all available indices are below depth.

@@ -24,6 +24,7 @@
     "VLean.CoreSoundness.instantiateUniversesPlain",
     "VLean.CoreSoundness.projectionCursor",
     "VLean.CoreSoundness.projectionWitness",
+    "VLean.CoreSoundness.structureWitness",
     "VLean.CoreSoundness.projectionResult",
     "VLean.CoreSoundness.exactEtaFields",
     "VLean.CoreSoundness.etaFieldValues",
