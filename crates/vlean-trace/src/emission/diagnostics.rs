@@ -1,4 +1,7 @@
-//! Optional, transaction-local accounting of additional typing premises.
+//! Set `VLEAN_PREMISE_STATS=1` to print a JSON report for each materialized certificate.
+//! Use [`collect`] to aggregate multiple admissions. Each probe starts with the providers
+//! available just before its row, then rolls back both witness and arena allocations.
+//! Iota's regular variant changes only its three sets of optional expression comparisons.
 use super::*;
 use crate::env::{ConstInfo, ConstKind};
 use serde::Serialize;
@@ -185,7 +188,6 @@ impl Recording {
     ) -> R<u64> {
         let measured = self.diagnostics.enabled
             && self.diagnostics.work.is_none()
-            && self.counts.is_none()
             && matches!(
                 name,
                 "defeq-lam"
@@ -204,7 +206,8 @@ impl Recording {
                     | "red-proj-string"
                     | "red-quot-lift"
             );
-        let before = self.rules.len();
+        let row_count = |r: &Recording| r.counts.as_ref().map_or(r.rules.len(), |c| c.len());
+        let before = row_count(self);
         let mark = self.diagnostics.samples.len();
         if measured {
             let iota = name.starts_with("red-iota") && name != "red-iota-k";
@@ -224,6 +227,7 @@ impl Recording {
                     ..Default::default()
                 };
                 let row = Row(fields);
+                let peak = self.counts.as_ref().map(|c| c.peak_live_rows);
                 let cp = self.checkpoint();
                 let arena = tc.env.store.checkpoint();
                 let limit = self.row_limit.take();
@@ -234,7 +238,7 @@ impl Recording {
                     self.probe(tc, name, &row, eager, &mut sample)
                 });
                 sample.work = self.diagnostics.work.take().unwrap();
-                sample.work.retained_rows = self.rules.len() - before;
+                sample.work.retained_rows = row_count(self) - before;
                 if let Err(error) = result {
                     sample.operational = !error.is_not_applicable();
                     let decl = DECLARATION
@@ -252,12 +256,15 @@ impl Recording {
                 }
                 self.row_limit = limit;
                 self.rollback(cp);
+                if let (Some(c), Some(peak)) = (&mut self.counts, peak) {
+                    c.peak_live_rows = peak;
+                }
                 tc.env.store.discard_scratch(arena);
                 self.diagnostics.samples.push(sample);
             }
         }
         let rank = self.push_in_scope(name, fields, ps, true, 0, (Some(tc), source));
-        if measured && before == self.rules.len() {
+        if measured && before == row_count(self) {
             self.diagnostics.samples.truncate(mark);
         }
         rank

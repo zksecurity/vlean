@@ -359,9 +359,6 @@ impl Recording {
             counts.push(&event)?;
         } else {
             self.rules.push(event);
-            if let Some(work) = &mut self.diagnostics.work {
-                work.rows += 1;
-            }
             let live = self.rules.len();
             if live == 1 || live.is_multiple_of(4096) {
                 if let Some(counter) = LIVE_ROWS.get() {
@@ -370,6 +367,9 @@ impl Recording {
                         .fetch_max(live, std::sync::atomic::Ordering::Relaxed);
                 }
             }
+        }
+        if let Some(work) = &mut self.diagnostics.work {
+            work.rows += 1;
         }
         if let Some(fact) = fact {
             self.providers.insert(fact, rank.unwrap_or(0));
