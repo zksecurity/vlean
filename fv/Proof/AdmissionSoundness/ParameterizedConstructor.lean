@@ -38,7 +38,8 @@ theorem sealedConstructorType {s : Store} {j : Inputs s} {f : FamilyContext} {n 
         FitsS (d.fields φ c k (ys.take p.nP)
           (d.toLfp.holes φ (ys.take p.nP) (d.toLfp.carrier φ (ys.take p.nP)))) (ys.drop p.nP)) := by
   exact constructorDenotation hc hk
-    ⟨fields.ds,canonical,clear,emptyIndices,fields.crest,fields.domainsBelow,fields.storedResult⟩
+    ⟨fields.ds,canonical,clear,emptyIndices,fields.crest,fields.domainsBelow,
+      ⟨fields.B,_,fields.openParams,fields.raw⟩,fields.storedResult⟩
     noFvars isorts agree resolves lvLocal former params indexFree result domains small
 
 end VLean.AdmissionSoundness
