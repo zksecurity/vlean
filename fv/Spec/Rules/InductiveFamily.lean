@@ -293,7 +293,15 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (infoCtorHash : Digest)
       (blockInterfaceHash : Digest)
       (addrMemberHash : Digest)
-      (coreHash : Digest) :
+      (coreHash : Digest)
+      (family : FamilyContext) :
+      family = {
+        block := block, recEntries := recEntries, params := params, shifted := shifted, pre := pre,
+        motives := motives, ind := c, recursor := r, i := i, offset := offset, ctors := ctors,
+        minors := minors, rhses := rhses, indConst := indConst, motive := motive,
+        recApplied := recApplied, recConst := recConst, level := l, large := large, axioms := ax,
+        ready := ready, rank := rank, indices := nidx, root := root
+      } →
       s.allStored .slot [c, r, k] →
       s.allStored .axiomSet [ax] →
       s.allStored .exprArray [block, params, pre, fields, fullFields, resultIndices, fullResultIndices, hyps, calls,
@@ -317,8 +325,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.slotPrivate c slotPrivateOfSlot) →
       j.read (.slotPrivate k slotPrivateOfSlot) →
       ((1 - slotPrivateOfSlot) = 1 → j.read (.exprPrivate rhs 0)) →
-      j.read (.familyContext block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
-          motive recApplied recConst l large ax ready rank nidx root) →
+      j.read (.familyContext family) →
       j.read (.get ctors ctorIndex ctorEntry) →
       j.read (.get rhses ctorIndex rhs) →
       j.read (.get minors (offset + ctorIndex) minor) →
@@ -373,8 +380,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       IsBit prevRecursive →
       IsBit prevErasable →
       IsBit prevNullary →
-      j.read (.familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
-          motive recApplied recConst l large ax ready rank nidx root ctorIndex previousMemberAxioms prevRecursive
+      j.read (.familyChain family ctorIndex previousMemberAxioms prevRecursive
           prevErasable prevNullary specChain ruleChain) →
       j.read (.blockHash block (s.slot k).ty ctorBlock) →
       chainHash = s.compress specChain (s.slot k).name →
@@ -410,8 +416,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
             params).len (s.exprArray fields).len 0 0 0 0⟩,
         ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
         ⟨slotPrivateOfSlot, .free, .privateRecItem r ctorIndex k (s.exprArray fields).len rhs rank⟩,
-        ⟨1, .free, .familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
-            motive recApplied recConst l large ax ready rank nidx root (ctorIndex + 1) memberAxioms (bitOr
+        ⟨1, .free, .familyChain family (ctorIndex + 1) memberAxioms (bitOr
             prevRecursive isRec) (prevErasable * erasable) (prevNullary * (bit ((s.exprArray fields).len = 0)))
             chainHash2 chainHash3⟩,
         ⟨1, .free, .ctorData k (s.exprArray params).len (s.exprArray fields).len rank⟩,

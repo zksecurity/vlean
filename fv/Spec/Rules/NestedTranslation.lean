@@ -624,7 +624,13 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
   -- rule/nested/scan.rs Rule::nested_visit
   | nested_visit_nil
       (block shadows templates publicCtors levels np parent raw start offset original : Cell)
-      (shadowCtors sourceCtors ctorRecipes shadowOffset localSources recipe rank : Cell) :
+      (shadowCtors sourceCtors ctorRecipes shadowOffset localSources recipe rank : Cell)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, raw, shadowCtors, sourceCtors, ctorRecipes,
           localSources] →
       s.allStored .levelArray [levels] →
@@ -639,7 +645,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       Lt28 0 rank →
       IsBit original →
       NestedTranslation s j [
-        ⟨1, .free, .nestedVisit block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+        ⟨1, .free, .nestedVisit blockContext
             parent raw start offset original shadowOffset (localSources * (1 - original)) (recipe * (1 - original))
             0 start rank⟩]
 
@@ -648,7 +654,13 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       (block shadows templates publicCtors levels np parent raw start offset original k : Cell)
       (originalCtor params ty newTy body out entry ctorIndex before after u shadowCtors : Cell)
       (sourceCtors ctorRecipes shadowOffset localSources recipe privateEntry sourceEntry rank : Cell)
-      (premise0Rank premise1Rank premise2Rank : Cell) :
+      (premise0Rank premise1Rank premise2Rank : Cell)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, raw, params, shadowCtors, sourceCtors,
           ctorRecipes, localSources] →
       s.allStored .levelArray [levels] →
@@ -667,7 +679,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       Lt28 0 rank →
       IsBit original →
       Lt28 premise0Rank rank →
-      j.read (.nestedVisit block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes parent
+      j.read (.nestedVisit blockContext parent
           raw start offset original shadowOffset (localSources * (1 - original)) (recipe * (1 - original)) ctorIndex
           before premise0Rank) →
       Lt28 premise1Rank rank →
@@ -703,27 +715,39 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       ((1 - original) = 1 → j.read (.get sourceCtors ((shadowOffset - offset) + ctorIndex) sourceEntry)) →
       ((1 - original) = 1 → j.read (.get ctorRecipes ((shadowOffset - offset) + ctorIndex) recipe)) →
       NestedTranslation s j [
-        ⟨1, .free, .nestedVisit block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+        ⟨1, .free, .nestedVisit blockContext
             parent raw start offset original shadowOffset (localSources * (1 - original)) (recipe * (1 - original))
             (ctorIndex + 1) after rank⟩]
 
   -- rule/nested/scan.rs Rule::nested_scan
   | nested_scan_nil
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes rank : Cell) :
+      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes rank : Cell)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       Ranged np →
       Ranged rank →
       Lt28 0 rank →
       NestedTranslation s j [
-        ⟨1, .free, .nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes 0 0
+        ⟨1, .free, .nestedScan blockContext 0 0
             0 0 rank⟩]
 
   -- rule/nested/scan.rs Rule::nested_scan
   | nested_scan_original
       (block shadows templates publicCtors levels np parent raw entry i before after offset ni : Cell)
       (count isRec c originalEntry shadowCtors sourceCtors ctorRecipes shadowOffset rank : Cell)
-      (premise0Rank premise1Rank premise2Rank : Cell) :
+      (premise0Rank premise1Rank premise2Rank : Cell)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, raw, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       s.allStored .slot [parent, c] →
@@ -740,7 +764,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i before
+      j.read (.nestedScan blockContext i before
           offset shadowOffset premise0Rank) →
       j.read (.get shadows i entry) →
       (s.expr entry).kind = 3 →
@@ -749,7 +773,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       j.read (.indData parent np ni count isRec premise1Rank) →
       (s.exprArray raw).len = count →
       Lt28 premise2Rank rank →
-      j.read (.nestedVisit block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes parent
+      j.read (.nestedVisit blockContext parent
           raw before offset 1 shadowOffset 0 0 count after premise2Rank) →
       j.read (.get block i originalEntry) →
       (s.expr originalEntry).kind = 3 →
@@ -761,14 +785,20 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       (s.slot c).ty = (s.slot parent).ty →
       (s.slot c).u = (s.slot parent).u →
       NestedTranslation s j [
-        ⟨1, .free, .nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes (i
+        ⟨1, .free, .nestedScan blockContext (i
             + 1) after (offset + count) (shadowOffset + count) rank⟩]
 
   -- rule/nested/scan.rs Rule::nested_scan
   | nested_scan_aux
       (block shadows templates publicCtors levels np parent raw entry i before after offset ni : Cell)
       (count isRec recipe ctorSources shadowCtors sourceCtors ctorRecipes shadowOffset rank : Cell)
-      (premise0Rank premise1Rank premise2Rank premise3Rank : Cell) :
+      (premise0Rank premise1Rank premise2Rank premise3Rank : Cell)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, raw, ctorSources, shadowCtors, sourceCtors,
           ctorRecipes] →
       s.allStored .levelArray [levels] →
@@ -786,7 +816,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i before
+      j.read (.nestedScan blockContext i before
           offset shadowOffset premise0Rank) →
       j.read (.get shadows i entry) →
       (s.expr entry).kind = 3 →
@@ -795,7 +825,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       j.read (.indData parent np ni count isRec premise1Rank) →
       (s.exprArray raw).len = count →
       Lt28 premise2Rank rank →
-      j.read (.nestedVisit block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes parent
+      j.read (.nestedVisit blockContext parent
           raw before offset 0 shadowOffset ctorSources recipe count after premise2Rank) →
       Le28 (s.exprArray block).len i →
       Lt28 (i - (s.exprArray block).len) before →
@@ -803,13 +833,19 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       Lt28 premise3Rank rank →
       j.read (.nestedCtorList recipe raw ctorSources premise3Rank) →
       NestedTranslation s j [
-        ⟨1, .free, .nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes (i
+        ⟨1, .free, .nestedScan blockContext (i
             + 1) after offset (shadowOffset + count) rank⟩]
 
   -- rule/nested/scan.rs Rule::nested_scan
   | nested_scan_finish
       (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes rank : Cell)
-      (premise0Rank : Cell) :
+      (premise0Rank : Cell)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       Ranged np →
@@ -821,10 +857,10 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       Lt28 0 (s.exprArray templates).len →
       (s.exprArray shadows).len = ((s.exprArray block).len + (s.exprArray templates).len) →
       Lt28 premise0Rank rank →
-      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+      j.read (.nestedScan blockContext
           (s.exprArray shadows).len (s.exprArray templates).len (s.exprArray publicCtors).len (s.exprArray
           shadowCtors).len premise0Rank) →
       NestedTranslation s j [
-        ⟨1, .free, .nestedCompiled block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes rank⟩]
+        ⟨1, .free, .nestedCompiled blockContext rank⟩]
 
 end VLean.AdmissionRules

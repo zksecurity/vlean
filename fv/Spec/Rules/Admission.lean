@@ -591,7 +591,29 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (nminors isRec large privateRank first ax rank premise0Rank premise1Rank blockAxioms : Cell)
       (premise2Rank : Cell)
       (root chain : Digest)
-      (addrBlockHash : Digest) :
+      (addrBlockHash : Digest)
+      (blockContext : NestedBlockContext)
+      (restore : RestoreContext)
+      (maps : MapsContext)
+      (sealContext : NestedSealContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
+      restore = {
+        aliases := aliases, targets := targets, auxTypes := auxTypes,
+        restoreTemplates := templates, auxCtors := auxCtors, ctorSources := ctorSources,
+        restoreRecipes := ctorRecipes, shifted := shifted
+      } →
+      maps = {
+        blockContext := blockContext, restore := restore, shadowRecs := shadowRecs,
+        publicRecs := publicRecs, u := u, count := count, nminors := nminors, isRec := isRec,
+        large := large, privateRank := privateRank, hidden := hidden
+      } →
+      sealContext = {
+        maps := maps, first := first, axioms := ax, root := root, rank := rank
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
           aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
       s.allStored .levelArray [levels, shifted] →
@@ -611,12 +633,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.privateFamilyUse shadows privateRank) →
       Lt28 privateRank first →
       Lt28 premise0Rank rank →
-      j.read (.nestedMaps block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden premise0Rank) →
+      j.read (.nestedMaps maps premise0Rank) →
       Lt28 premise0Rank first →
       Lt28 premise1Rank rank →
-      j.read (.nestedRoot block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes root
+      j.read (.nestedRoot blockContext root
           blockAxioms premise1Rank) →
       Lt28 premise2Rank rank →
       j.read (.nestedTemplatesChecked templates hidden premise2Rank) →
@@ -624,14 +644,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.axiomSet blockAxioms).digest = (s.axiomSet ax).digest →
       addrBlockHash = s.tagged .addrBlock [(s.levelArray levels).len, np, (s.exprArray block).len] [] →
       chain = root →
-      j.read (.nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden first ax root rank count (s.exprArray publicCtors).len nminors chain) →
+      j.read (.nestedOuter sealContext count (s.exprArray publicCtors).len nminors chain) →
       Admission s j [
         ⟨1, .fixed, .interfaceAdmission rank⟩,
-        ⟨1, .fixed, .nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
-            count nminors isRec large privateRank hidden first ax root rank 0 0 0 addrBlockHash⟩,
+        ⟨1, .fixed, .nestedOuter sealContext 0 0 0 addrBlockHash⟩,
         ⟨1, .free, .blockDone block first rank 1⟩]
 
   -- rule.rs admission_spans
@@ -702,7 +718,21 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (coreHash : Digest)
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
-      (coreHash2 : Digest) :
+      (coreHash2 : Digest)
+      (family : FamilyContext)
+      (group : FamilyGroupContext) :
+      family = {
+        block := block, recEntries := recEntries, params := params, shifted := shifted, pre := pre,
+        motives := motives, ind := c, recursor := r, i := i, offset := offset, ctors := ctors,
+        minors := minors, rhses := rhses, indConst := indConst, motive := motive,
+        recApplied := recApplied, recConst := recConst, level := l, large := large, axioms := ax,
+        ready := ready, rank := rank, indices := (s.exprArray indices).len, root := root
+      } →
+      group = {
+        block := block, recEntries := recEntries, params := params, shifted := shifted, pre := pre,
+        motives := motives, minors := minors, level := l, large := large, axioms := ax,
+        first := first, ready := ready, rank := rank, isPrivate := slotPrivateOfSlot, root := root
+      } →
       s.allStored .slot [c, r] →
       s.allStored .axiomSet [ax] →
       s.allStored .exprArray [block, params, indices, fullIndices, majorArgs, majorArray, pre, ctors, minors, rhses,
@@ -762,15 +792,12 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.slotPrivate c slotPrivateOfSlot) →
       j.read (.slotPrivate r slotPrivateOfSlot) →
       IsBit groupRecursive →
-      j.read (.familyGroup block recEntries params shifted pre motives minors l large ax first ready rank
-          slotPrivateOfSlot root groupRecursive) →
-      j.read (.familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
-          motive recApplied recConst l large ax ready rank (s.exprArray indices).len root (s.exprArray ctors).len
+      j.read (.familyGroup group groupRecursive) →
+      j.read (.familyChain family (s.exprArray ctors).len
           memberAxioms recursive erasable nullary specChain ruleChain) →
       IsBit groupPrevRecursive →
       IsBit groupPrevErasable →
-      j.read (.familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
-          slotPrivateOfSlot root i offset groupAxioms groupPrevRecursive groupPrevErasable groupSpec) →
+      j.read (.familyGroupChain group i offset groupAxioms groupPrevRecursive groupPrevErasable groupSpec) →
       chainHash = s.compress groupSpec specChain →
       j.read (.axiomUnion nextGroupAxioms groupAxioms memberAxioms 0) →
       hasK = ((s.level l).zero * ((nullary * (bit ((s.exprArray ctors).len = 1))) * (bit ((s.exprArray block).len = 1)))) →
@@ -849,12 +876,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       addrMemberHash2 = (s.slot r).address →
       coreHash2 = s.tagged .core [] [addrMemberHash2, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
       Admission s j [
-        ⟨1, .fixed, .familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
-            slotPrivateOfSlot root (i + 1) (offset + (s.exprArray ctors).len) nextGroupAxioms (bitOr
+        ⟨1, .fixed, .familyGroupChain group (i + 1) (offset + (s.exprArray ctors).len) nextGroupAxioms (bitOr
             groupPrevRecursive recursive) (groupPrevErasable * erasable) chainHash⟩,
         ⟨1, .free, .nestedStageSlot block r ready rank⟩,
-        ⟨1, .free, .familyChain block recEntries params shifted pre motives c r i offset ctors minors rhses indConst
-            motive recApplied recConst l large ax ready rank (s.exprArray indices).len root 0 typeAxioms 0 1 1
+        ⟨1, .free, .familyChain family 0 typeAxioms 0 1 1
             indSpecHash infoRecHash⟩,
         ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank c 0 i 0 (s.slot c).u (s.exprArray params).len
             (s.exprArray indices).len (s.exprArray ctors).len groupRecursive 0 0⟩,
@@ -876,8 +901,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .exportCore r coreHash2⟩,
         ⟨1, .free, .admitted r rank⟩,
         ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
-        ⟨1, .free, .familyContext block recEntries params shifted pre motives c r i offset ctors minors rhses
-            indConst motive recApplied recConst l large ax ready rank (s.exprArray indices).len root⟩,
+        ⟨1, .free, .familyContext family⟩,
         ⟨1, .free, .familyTarget block recEntries params shifted pre motives i indConst motive recApplied
             (s.exprArray indices).len⟩]
 
@@ -886,7 +910,13 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (ax block recEntries params motives minors pre shifted l large first prefixWithMotives : Cell)
       (ready rank isPrivate groupRecursive groupErasable groupAxioms : Cell)
       (groupSpec : Digest)
-      (addrBlockHash : Digest) :
+      (addrBlockHash : Digest)
+      (group : FamilyGroupContext) :
+      group = {
+        block := block, recEntries := recEntries, params := params, shifted := shifted, pre := pre,
+        motives := motives, minors := minors, level := l, large := large, axioms := ax,
+        first := first, ready := ready, rank := rank, isPrivate := isPrivate, root := groupSpec
+      } →
       s.allStored .axiomSet [ax] →
       s.allStored .exprArray [block, recEntries, params, motives, minors, pre, prefixWithMotives] →
       s.allStored .levelArray [shifted] →
@@ -914,18 +944,15 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       IsBit groupErasable →
       s.stored .axiomSet groupAxioms →
       (s.axiomSet groupAxioms).digest = (s.axiomSet ax).digest →
-      j.read (.familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
-          isPrivate groupSpec (s.exprArray block).len (s.exprArray minors).len groupAxioms groupRecursive
+      j.read (.familyGroupChain group (s.exprArray block).len (s.exprArray minors).len groupAxioms groupRecursive
           groupErasable groupSpec) →
       large = (bitOr (s.level l).positive ((bit ((s.exprArray block).len = 1)) * ((bit ((s.exprArray minors).len =
           0)) + ((bit ((s.exprArray minors).len = 1)) * groupErasable)))) →
       Admission s j [
         ⟨(1 - isPrivate), .fixed, .interfaceAdmission rank⟩,
         ⟨isPrivate, .fixed, .privateFamilyUse block rank⟩,
-        ⟨1, .fixed, .familyGroupChain block recEntries params shifted pre motives minors l large ax first ready rank
-            isPrivate groupSpec 0 0 0 0 1 addrBlockHash⟩,
-        ⟨1, .free, .familyGroup block recEntries params shifted pre motives minors l large ax first ready rank
-            isPrivate groupSpec groupRecursive⟩,
+        ⟨1, .fixed, .familyGroupChain group 0 0 0 0 1 addrBlockHash⟩,
+        ⟨1, .free, .familyGroup group groupRecursive⟩,
         ⟨1, .free, .familySeal block recEntries (s.levelArray shifted).len (s.exprArray params).len (s.exprArray
             block).len (s.exprArray minors).len groupRecursive (bitOr (s.level l).positive ((bit ((s.exprArray
             block).len = 1)) * ((bit ((s.exprArray minors).len = 0)) + ((bit ((s.exprArray minors).len = 1)) *

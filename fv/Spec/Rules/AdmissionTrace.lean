@@ -164,6 +164,93 @@ structure Store where
 def Store.allStored (s : Store) (table : Table) (ids : List Cell) : Prop :=
   ∀ id ∈ ids, s.stored table id
 
+structure NestedBlockContext where
+  block : Cell
+  shadows : Cell
+  templates : Cell
+  publicCtors : Cell
+  levels : Cell
+  np : Cell
+  shadowCtors : Cell
+  sourceCtors : Cell
+  ctorRecipes : Cell
+
+structure RestoreContext where
+  aliases : Cell
+  targets : Cell
+  auxTypes : Cell
+  restoreTemplates : Cell
+  auxCtors : Cell
+  ctorSources : Cell
+  restoreRecipes : Cell
+  shifted : Cell
+
+-- The Rust map message concatenates the block and restore contexts. Its providers
+-- put templates and ctorRecipes into both positions. Keep the two wire positions
+-- independently addressable when interpreting an arbitrary lookup.
+structure MapsContext where
+  blockContext : NestedBlockContext
+  restore : RestoreContext
+  shadowRecs : Cell
+  publicRecs : Cell
+  u : Cell
+  count : Cell
+  nminors : Cell
+  isRec : Cell
+  large : Cell
+  privateRank : Cell
+  hidden : Cell
+
+structure NestedSealContext where
+  maps : MapsContext
+  first : Cell
+  axioms : Cell
+  root : Digest
+  rank : Cell
+
+structure FamilyContext where
+  block : Cell
+  recEntries : Cell
+  params : Cell
+  shifted : Cell
+  pre : Cell
+  motives : Cell
+  ind : Cell
+  recursor : Cell
+  i : Cell
+  offset : Cell
+  ctors : Cell
+  minors : Cell
+  rhses : Cell
+  indConst : Cell
+  motive : Cell
+  recApplied : Cell
+  recConst : Cell
+  level : Cell
+  large : Cell
+  axioms : Cell
+  ready : Cell
+  rank : Cell
+  indices : Cell
+  root : Digest
+
+structure FamilyGroupContext where
+  block : Cell
+  recEntries : Cell
+  params : Cell
+  shifted : Cell
+  pre : Cell
+  motives : Cell
+  minors : Cell
+  level : Cell
+  large : Cell
+  axioms : Cell
+  first : Cell
+  ready : Cell
+  rank : Cell
+  isPrivate : Cell
+  root : Digest
+
 -- Constructor arguments follow the bus wire order. A Digest occupies eight wires.
 inductive Fact where
   | address (slot : Cell) (address : Digest)
@@ -201,28 +288,11 @@ inductive Fact where
   | exportCore (slot : Cell) (core : Digest)
   | exprHash (expr : Cell) (digest : Digest)
   | exprPrivate (expr isPrivate : Cell)
-  | familyChain
-      (block recEntries params shifted pre motives ind recursor i offset ctors minors rhses : Cell)
-      (indConst motive recApplied recConst level large axioms ready rank indices : Cell)
-      (root : Digest)
-      (j memberAxioms recursive erasable nullary : Cell)
-      (spec rules : Digest)
-  | familyContext
-      (block recEntries params shifted pre motives ind recursor i offset ctors minors rhses : Cell)
-      (indConst motive recApplied recConst level large axioms ready rank indices : Cell)
-      (root : Digest)
+  | familyChain (context : FamilyContext) (j memberAxioms recursive erasable nullary : Cell) (spec rules : Digest)
+  | familyContext (context : FamilyContext)
   | familyFields (block fields domains resultIndices level erasable rank : Cell)
-  | familyGroup
-      (block recEntries params shifted pre motives minors level large axioms first ready : Cell)
-      (rank isPrivate : Cell)
-      (root : Digest)
-      (recursive : Cell)
-  | familyGroupChain
-      (block recEntries params shifted pre motives minors level large axioms first ready : Cell)
-      (rank isPrivate : Cell)
-      (root : Digest)
-      (i offset accumulated recursive erasable : Cell)
-      (spec : Digest)
+  | familyGroup (context : FamilyGroupContext) (recursive : Cell)
+  | familyGroupChain (context : FamilyGroupContext) (i offset accumulated recursive erasable : Cell) (spec : Digest)
   | familyHyps
       (block recEntries params shifted pre motives minDepth fields domains hyps calls : Cell)
       (recursive rank : Cell)
@@ -250,66 +320,24 @@ inductive Fact where
   | leq (small smallOffset large largeOffset rank : Cell)
   | levelParams (array start : Cell)
   | localsAfter (locals minDepth : Cell)
-  | nestedBlockSpec
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i : Cell)
-      (offset : Cell)
-      (spec : Digest)
-      (axioms rank : Cell)
-  | nestedCompiled
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (rank : Cell)
+  | nestedBlockSpec (context : NestedBlockContext) (i offset : Cell) (spec : Digest) (axioms rank : Cell)
+  | nestedCompiled (context : NestedBlockContext) (rank : Cell)
   | nestedCopy (parent source levels args params out rank : Cell)
   | nestedCtorCopies (parent levels args params raw ctors endIndex rank : Cell)
   | nestedCtorList (recipe raw ctors rank : Cell)
-  | nestedCtorSpec
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i : Cell)
-      (offset nctors j : Cell)
-      (spec : Digest)
-      (axioms rank : Cell)
+  | nestedCtorSpec (context : NestedBlockContext) (i offset nctors j : Cell) (spec : Digest) (axioms rank : Cell)
   | nestedExpand (block shadows templates params levels expr out before after rank : Cell)
-  | nestedInner
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
-      (shadowRecs publicRecs u count nminors isRec large privateRank hidden first axioms : Cell)
-      (root : Digest)
-      (rank i completedRules offset : Cell)
-      (rules : Digest)
-  | nestedMaps
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
-      (shadowRecs publicRecs u count nminors isRec large privateRank hidden rank : Cell)
+  | nestedInner (context : NestedSealContext) (i completedRules offset : Cell) (rules : Digest)
+  | nestedMaps (context : MapsContext) (rank : Cell)
   | nestedMiss (expr block rank : Cell)
   | nestedNameChild (parent child : Digest)
-  | nestedOuter
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
-      (shadowRecs publicRecs u count nminors isRec large privateRank hidden first axioms : Cell)
-      (root : Digest)
-      (rank i offset total : Cell)
-      (spec : Digest)
-  | nestedRecRule
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
-      (shadowRecs publicRecs u count nminors isRec large privateRank hidden i recursor j : Cell)
-      (source fields rhs rank : Cell)
-  | nestedRecType
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
-      (shadowRecs publicRecs u count nminors isRec large privateRank hidden i recursor : Cell)
-      (indices nctors rank : Cell)
-  | nestedRestore
-      (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
-      (params source result rank : Cell)
-  | nestedRestored
-      (aliases targets auxTypes restoreTemplates auxCtors ctorSources restoreRecipes shifted : Cell)
-      (nparams source result rank : Cell)
-  | nestedRoot
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (root : Digest)
-      (axioms rank : Cell)
-  | nestedScan
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i : Cell)
-      (cursor offset shadowOffset rank : Cell)
+  | nestedOuter (context : NestedSealContext) (i offset total : Cell) (spec : Digest)
+  | nestedRecRule (context : MapsContext) (i recursor j source fields rhs rank : Cell)
+  | nestedRecType (context : MapsContext) (i recursor indices nctors rank : Cell)
+  | nestedRestore (context : RestoreContext) (params source result rank : Cell)
+  | nestedRestored (context : RestoreContext) (nparams source result rank : Cell)
+  | nestedRoot (context : NestedBlockContext) (root : Digest) (axioms rank : Cell)
+  | nestedScan (context : NestedBlockContext) (i cursor offset shadowOffset rank : Cell)
   | nestedSelectedBlock (u np count i endIndex : Cell) (spec root : Digest)
   | nestedSelectedSpec (parent : Digest) (nctors j endIndex : Cell) (name spec : Digest)
   | nestedSite (expr block container levels args indices rank : Cell)
@@ -319,9 +347,7 @@ inductive Fact where
       (block shadows templates params args levels start u np count : Cell)
       (root : Digest)
       (endIndex rank : Cell)
-  | nestedVisit
-      (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes : Cell)
-      (parent raw start offset original shadowOffset sources recipe j cursor rank : Cell)
+  | nestedVisit (context : NestedBlockContext) (parent raw start offset original shadowOffset sources recipe j cursor rank : Cell)
   | occurs (expr block hit : Cell)
   | openTele (typeId block params raw locals domains opened rank : Cell)
   | piTail (expr count tail : Cell)

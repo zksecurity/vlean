@@ -28,7 +28,13 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
   -- rule/nested/publish.rs Rule::nested_spec
   | nested_spec_nil
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np rank : Cell)
-      (addrBlockHash : Digest) :
+      (addrBlockHash : Digest)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       Ranged np →
@@ -36,15 +42,20 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Lt28 0 rank →
       addrBlockHash = s.tagged .addrBlock [(s.levelArray levels).len, np, (s.exprArray block).len] [] →
       NestedPublish s j [
-        ⟨1, .free, .nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors
-            ctorRecipes 0 0 addrBlockHash 0 rank⟩]
+        ⟨1, .free, .nestedBlockSpec blockContext 0 0 addrBlockHash 0 rank⟩]
 
   -- rule/nested/publish.rs Rule::nested_spec
   | nested_spec_ctor_nil
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np i : Cell)
       (nctors offset parent member entry rank typeAxioms : Cell)
       (relative : Digest)
-      (indSpecHash : Digest) :
+      (indSpecHash : Digest)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       s.allStored .slot [parent, member] →
@@ -65,7 +76,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.slot member).kind = 4 →
       indSpecHash = s.tagged .indSpec [nctors] [(s.slot member).name, relative] →
       NestedPublish s j [
-        ⟨1, .free, .nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+        ⟨1, .free, .nestedCtorSpec blockContext
             i offset nctors 0 indSpecHash typeAxioms rank⟩]
 
   -- rule/nested/publish.rs Rule::nested_spec
@@ -75,7 +86,13 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (previousAxioms nextAxioms : Cell)
       (relative previous : Digest)
       (chainHash : Digest)
-      (chainHash2 : Digest) :
+      (chainHash2 : Digest)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       s.allStored .slot [parent, member] →
@@ -94,7 +111,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.blockHash block (s.slot member).ty relative) →
       j.read (.blockAxioms block (s.slot member).ty typeAxioms) →
       Lt28 premise0Rank rank →
-      j.read (.nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i
+      j.read (.nestedCtorSpec blockContext i
           offset nctors ctorIndex previous previousAxioms premise0Rank) →
       j.read (.get publicCtors (offset + ctorIndex) ctorEntry) →
       (s.expr ctorEntry).kind = 3 →
@@ -104,7 +121,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       chainHash = s.compress previous (s.slot member).name →
       chainHash2 = s.compress chainHash relative →
       NestedPublish s j [
-        ⟨1, .free, .nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+        ⟨1, .free, .nestedCtorSpec blockContext
             i offset nctors (ctorIndex + 1) chainHash2 nextAxioms rank⟩]
 
   -- rule/nested/publish.rs Rule::nested_spec
@@ -113,7 +130,13 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (offset nctors before after rank premise0Rank previousAxioms premise1Rank premise2Rank : Cell)
       (premise3Rank memberAxioms nextAxioms : Cell)
       (previous ctorSpec : Digest)
-      (chainHash : Digest) :
+      (chainHash : Digest)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       Ranged np →
@@ -126,41 +149,46 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Lt28 0 rank →
       Lt28 i (s.exprArray block).len →
       Lt28 premise0Rank rank →
-      j.read (.nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i
+      j.read (.nestedBlockSpec blockContext i
           offset previous previousAxioms premise0Rank) →
       Lt28 premise1Rank rank →
-      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i before
+      j.read (.nestedScan blockContext i before
           offset offset premise1Rank) →
       Lt28 premise2Rank rank →
-      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes (i + 1)
+      j.read (.nestedScan blockContext (i + 1)
           after (offset + nctors) (offset + nctors) premise2Rank) →
       Lt28 premise3Rank rank →
-      j.read (.nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i
+      j.read (.nestedCtorSpec blockContext i
           offset nctors nctors ctorSpec memberAxioms premise3Rank) →
       chainHash = s.compress previous ctorSpec →
       j.read (.axiomUnion nextAxioms previousAxioms memberAxioms 0) →
       NestedPublish s j [
-        ⟨1, .free, .nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors
-            ctorRecipes (i + 1) (offset + nctors) chainHash nextAxioms rank⟩]
+        ⟨1, .free, .nestedBlockSpec blockContext (i + 1) (offset + nctors) chainHash nextAxioms rank⟩]
 
   -- rule/nested/publish.rs Rule::nested_spec
   | nested_spec_root
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np rank : Cell)
       (premise0Rank premise1Rank blockAxioms : Cell)
-      (chain : Digest) :
+      (chain : Digest)
+      (blockContext : NestedBlockContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
       s.allStored .levelArray [levels] →
       Ranged np →
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedCompiled block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+      j.read (.nestedCompiled blockContext
           premise0Rank) →
       Lt28 premise1Rank rank →
-      j.read (.nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+      j.read (.nestedBlockSpec blockContext
           (s.exprArray block).len (s.exprArray publicCtors).len chain blockAxioms premise1Rank) →
       NestedPublish s j [
-        ⟨1, .free, .nestedRoot block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
+        ⟨1, .free, .nestedRoot blockContext
             chain blockAxioms rank⟩]
 
   -- rule/nested/publish.rs Rule::nested_stage
@@ -195,7 +223,29 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (infoIndHash : Digest)
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
-      (coreHash2 : Digest) :
+      (coreHash2 : Digest)
+      (blockContext : NestedBlockContext)
+      (restore : RestoreContext)
+      (maps : MapsContext)
+      (sealContext : NestedSealContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
+      restore = {
+        aliases := aliases, targets := targets, auxTypes := auxTypes,
+        restoreTemplates := templates, auxCtors := auxCtors, ctorSources := ctorSources,
+        restoreRecipes := ctorRecipes, shifted := shifted
+      } →
+      maps = {
+        blockContext := blockContext, restore := restore, shadowRecs := shadowRecs,
+        publicRecs := publicRecs, u := u, count := count, nminors := nminors, isRec := isRec,
+        large := large, privateRank := privateRank, hidden := hidden
+      } →
+      sealContext = {
+        maps := maps, first := first, axioms := ax, root := root, rank := rank
+      } →
       s.allStored .expr [S, entry] →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
           aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
@@ -224,14 +274,10 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       s.stored .levelArray (s.expr entry).y →
       (s.levelArray (s.expr entry).y).len = 0 →
       Lt28 premise0Rank rank →
-      j.read (.nestedRecType block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-          aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count
-          nminors isRec large privateRank hidden i r ni nctors premise0Rank) →
-      j.read (.nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden first ax root rank i offset total spec) →
+      j.read (.nestedRecType maps i r ni nctors premise0Rank) →
+      j.read (.nestedOuter sealContext i offset total spec) →
       Lt28 premise1Rank rank →
-      j.read (.nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i
+      j.read (.nestedCtorSpec blockContext i
           offset nctors nctors ctorSpec ctorAxioms premise1Rank) →
       chainHash = s.compress spec ctorSpec →
       j.read (.slotPrivate r 0) →
@@ -239,9 +285,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.check (s.slot r).ty S premise2Rank) →
       j.read (.exprHash (s.slot r).ty exprHashWitness) →
       infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, exprHashWitness] →
-      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden first ax root rank i nctors offset rules) →
+      j.read (.nestedInner sealContext i nctors offset rules) →
       Lt28 0 (s.slot c).rank →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
@@ -279,15 +323,11 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       addrMemberHash2 = (s.slot c).address →
       coreHash2 = s.tagged .core [] [addrMemberHash2, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
       NestedPublish s j [
-        ⟨1, .fixed, .nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
-            count nminors isRec large privateRank hidden first ax root rank (i + 1) (offset + nctors) (total +
+        ⟨1, .fixed, .nestedOuter sealContext (i + 1) (offset + nctors) (total +
             nctors) chainHash⟩,
         ⟨1, .free, .nestedStageSlot block r first rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u np ni count nminors 0 nctors⟩,
-        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
-            count nminors isRec large privateRank hidden first ax root rank i 0 offset infoRecHash⟩,
+        ⟨1, .fixed, .nestedInner sealContext i 0 offset infoRecHash⟩,
         ⟨1, .free, .recData r ((np + count) + nminors) ni rank⟩,
         ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank r 2 i 0⟩,
         ⟨1, .free, .address r addrMemberHash⟩,
@@ -313,7 +353,29 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (nameStrHash : Digest)
       (blockInterfaceHash : Digest)
       (addrMemberHash : Digest)
-      (coreHash : Digest) :
+      (coreHash : Digest)
+      (blockContext : NestedBlockContext)
+      (restore : RestoreContext)
+      (maps : MapsContext)
+      (sealContext : NestedSealContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
+      restore = {
+        aliases := aliases, targets := targets, auxTypes := auxTypes,
+        restoreTemplates := templates, auxCtors := auxCtors, ctorSources := ctorSources,
+        restoreRecipes := ctorRecipes, shifted := shifted
+      } →
+      maps = {
+        blockContext := blockContext, restore := restore, shadowRecs := shadowRecs,
+        publicRecs := publicRecs, u := u, count := count, nminors := nminors, isRec := isRec,
+        large := large, privateRank := privateRank, hidden := hidden
+      } →
+      sealContext = {
+        maps := maps, first := first, axioms := ax, root := root, rank := rank
+      } →
       s.allStored .expr [S, entry] →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
           aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
@@ -342,20 +404,14 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       s.stored .levelArray (s.expr entry).y →
       (s.levelArray (s.expr entry).y).len = 0 →
       Lt28 premise0Rank rank →
-      j.read (.nestedRecType block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-          aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count
-          nminors isRec large privateRank hidden i r ni nctors premise0Rank) →
-      j.read (.nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden first ax root rank i offset total spec) →
+      j.read (.nestedRecType maps i r ni nctors premise0Rank) →
+      j.read (.nestedOuter sealContext i offset total spec) →
       j.read (.slotPrivate r 0) →
       Lt28 premise1Rank rank →
       j.read (.check (s.slot r).ty S premise1Rank) →
       j.read (.exprHash (s.slot r).ty exprHashWitness) →
       infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, exprHashWitness] →
-      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden first ax root rank i nctors offset rules) →
+      j.read (.nestedInner sealContext i nctors offset rules) →
       Lt28 0 (s.slot c).rank →
       IsBit recTwoDigits →
       j.read (.range recTens) →
@@ -382,14 +438,10 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       addrMemberHash = (s.slot r).address →
       coreHash = s.tagged .core [] [addrMemberHash, rules, (s.axiomSet (s.slot r).axioms).digest] →
       NestedPublish s j [
-        ⟨1, .fixed, .nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
-            count nminors isRec large privateRank hidden first ax root rank (i + 1) offset (total + nctors) spec⟩,
+        ⟨1, .fixed, .nestedOuter sealContext (i + 1) offset (total + nctors) spec⟩,
         ⟨1, .free, .nestedStageSlot block r first rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u np ni count nminors 0 nctors⟩,
-        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
-            count nminors isRec large privateRank hidden first ax root rank i 0 offset infoRecHash⟩,
+        ⟨1, .fixed, .nestedInner sealContext i 0 offset infoRecHash⟩,
         ⟨1, .free, .recData r ((np + count) + nminors) ni rank⟩,
         ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank r 2 i 0⟩,
         ⟨1, .free, .address r addrMemberHash⟩,
@@ -409,7 +461,29 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (infoCtorHash : Digest)
       (blockInterfaceHash : Digest)
       (addrMemberHash : Digest)
-      (coreHash : Digest) :
+      (coreHash : Digest)
+      (blockContext : NestedBlockContext)
+      (restore : RestoreContext)
+      (maps : MapsContext)
+      (sealContext : NestedSealContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
+      restore = {
+        aliases := aliases, targets := targets, auxTypes := auxTypes,
+        restoreTemplates := templates, auxCtors := auxCtors, ctorSources := ctorSources,
+        restoreRecipes := ctorRecipes, shifted := shifted
+      } →
+      maps = {
+        blockContext := blockContext, restore := restore, shadowRecs := shadowRecs,
+        publicRecs := publicRecs, u := u, count := count, nminors := nminors, isRec := isRec,
+        large := large, privateRank := privateRank, hidden := hidden
+      } →
+      sealContext = {
+        maps := maps, first := first, axioms := ax, root := root, rank := rank
+      } →
       s.allStored .expr [S, ctorS, entry, rhs] →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
           aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
@@ -431,9 +505,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedRecRule block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-          aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count
-          nminors isRec large privateRank hidden i r ctorIndex k nfields rhs premise0Rank) →
+      j.read (.nestedRecRule maps i r ctorIndex k nfields rhs premise0Rank) →
       Lt28 i (s.exprArray block).len →
       j.read (.get publicCtors (offset + ctorIndex) entry) →
       (s.expr entry).kind = 3 →
@@ -447,9 +519,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.exprHash rhs exprHashWitness) →
       recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
       j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
-      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden first ax root rank i ctorIndex offset previous) →
+      j.read (.nestedInner sealContext i ctorIndex offset previous) →
       chainHash = s.compress previous recRuleHash →
       j.read (.slotPrivate k 0) →
       (s.slot k).kind = 5 →
@@ -476,9 +546,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedPublish s j [
         ⟨(1 - 0), .fixed, .interfaceRule rank r ctorIndex k nfields rhs⟩,
         ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
-        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
-            count nminors isRec large privateRank hidden first ax root rank i (ctorIndex + 1) offset chainHash⟩,
+        ⟨1, .fixed, .nestedInner sealContext i (ctorIndex + 1) offset chainHash⟩,
         ⟨1, .free, .nestedStageSlot block k first rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank k 1 i ctorIndex u np nfields 0 0 0 0⟩,
         ⟨1, .free, .ctorData k np nfields rank⟩,
@@ -496,7 +564,29 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (premise0Rank premise1Rank : Cell)
       (addressWitness exprHashWitness root previous : Digest)
       (recRuleHash : Digest)
-      (chainHash : Digest) :
+      (chainHash : Digest)
+      (blockContext : NestedBlockContext)
+      (restore : RestoreContext)
+      (maps : MapsContext)
+      (sealContext : NestedSealContext) :
+      blockContext = {
+        block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
+        levels := levels, np := np, shadowCtors := shadowCtors, sourceCtors := sourceCtors,
+        ctorRecipes := ctorRecipes
+      } →
+      restore = {
+        aliases := aliases, targets := targets, auxTypes := auxTypes,
+        restoreTemplates := templates, auxCtors := auxCtors, ctorSources := ctorSources,
+        restoreRecipes := ctorRecipes, shifted := shifted
+      } →
+      maps = {
+        blockContext := blockContext, restore := restore, shadowRecs := shadowRecs,
+        publicRecs := publicRecs, u := u, count := count, nminors := nminors, isRec := isRec,
+        large := large, privateRank := privateRank, hidden := hidden
+      } →
+      sealContext = {
+        maps := maps, first := first, axioms := ax, root := root, rank := rank
+      } →
       s.allStored .expr [S, rhs] →
       s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes,
           aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
@@ -518,9 +608,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Ranged rank →
       Lt28 0 rank →
       Lt28 premise0Rank rank →
-      j.read (.nestedRecRule block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-          aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count
-          nminors isRec large privateRank hidden i r ctorIndex k nfields rhs premise0Rank) →
+      j.read (.nestedRecRule maps i r ctorIndex k nfields rhs premise0Rank) →
       Le28 (s.exprArray block).len i →
       j.read (.address k addressWitness) →
       Lt28 premise1Rank rank →
@@ -529,15 +617,11 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.exprHash rhs exprHashWitness) →
       recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
       j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
-      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases
-          targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors
-          isRec large privateRank hidden first ax root rank i ctorIndex offset previous) →
+      j.read (.nestedInner sealContext i ctorIndex offset previous) →
       chainHash = s.compress previous recRuleHash →
       NestedPublish s j [
         ⟨(1 - 0), .fixed, .interfaceRule rank r ctorIndex k nfields rhs⟩,
         ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
-        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes
-            aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u
-            count nminors isRec large privateRank hidden first ax root rank i (ctorIndex + 1) offset chainHash⟩]
+        ⟨1, .fixed, .nestedInner sealContext i (ctorIndex + 1) offset chainHash⟩]
 
 end VLean.AdmissionRules
