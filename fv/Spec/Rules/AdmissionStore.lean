@@ -1,12 +1,10 @@
 /-
-Store and trace observations used by admission, family and nested rules.
-Rust store.rs expression_air, composite, level_air, array_air, slot_air and
-declaration_expr, axiom.rs set_air and prefix_air, air.rs sequence and rule providers cited below. Inspected at
-389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Store.Valid collects the consequences used on this side of the decoding boundary.
-It is an explicit hypothesis available to a later soundness theorem. No catalog
-constructor requires it. The reserved-name table parameter gives the full name
-digest to optional pinned address map from vlean-hash/src/reserved.rs reserved_names.
+Store.Valid records properties of validated store rows and the trace messages
+they use. The per-row conditions come from store.rs expression_air, composite,
+level_air, array_air, slot_air and declaration_expr, and axiom.rs set_air and
+prefix_air. The reserved-name parameter maps a full name digest to its optional
+pinned address in crates/vlean-hash/src/reserved.rs reserved_names.
+
 Trace availability refers to actual provided messages. Literal payloads are
 decoded by the external literal AIRs. Exact multiplicities, hashes and the
 construction of these observations from a completed circuit trace remain open.
@@ -23,6 +21,10 @@ function on those inputs, which Rust evaluates outside the lookup table.
 Public-name uniqueness follows from strict ordering in public-slot-names and
 exact balance with slot-store. The name-component and boundary derivations,
 primitive pin generation and global balance are external to this predicate.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
 

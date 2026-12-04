@@ -1,13 +1,10 @@
 /-
-Internal direct-constructor fold and sorted member-name tables, installed by
-KernelCircuit::with_groups via rule/inductive.rs admission_airs. Inspection
-pin 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-These six AIRs are outside the catalog. internal supplies rank checks to the
-three step rows. Its scalar inputs receive store checks only at actual record
-calls. The prefix start and steps feed the direct admission seal. DirectBlock
-is available at the same rank as the steps. The complete trace must bind every
-lookup to its producer, including both sorted name tables. Store.Valid is a
-separate hypothesis. The typing inputs are those in AdmissionTrace.
+The direct constructor fold and two sorted name tables. lib.rs
+KernelCircuit::with_groups installs all six AIRs through rule/inductive.rs
+admission_airs. They have no catalog entries. rule/inductive.rs internal checks the ranks
+of the three step rows. The prefix start and steps feed the direct admission
+seal. The steps read DirectBlock at the seal's rank. AdmissionTrace.lean describes
+the typing inputs and trace membership.
 
 DirectInputs supplies the four additional input buses on their raw wires.
 LamPrefix and BvarApp also carry their decoded structural judgments. selfDigest
@@ -24,6 +21,10 @@ The steps publish DirectPrefix, InterfaceRule, InterfaceFields, RecItem,
 NestedStageSlot, CtorData and the five outputs of publish_inductive_member.
 These feed direct admission, interface hashing, reduction, staging, slot checks,
 typing and exports. The direct fold uses raw identifier equality throughout.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionMember
 

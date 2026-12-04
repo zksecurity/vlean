@@ -1,14 +1,7 @@
 /-
 Nested copy, site classification, expansion, group, visit and scan rows.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Rust citations are relative to crates/vlean-circuit/src. Rule::build and the dedicated
-AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
-described in AdmissionTrace. Typing judgments are independent relation parameters.
-Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
-lookup provenance. Outputs list gated free and fixed-multiplicity publications.
-The compiled field-type map in docs/rule-fields.json supplies Rule::build's initial
-record and range checks. Its display conclusions and premise descriptions are
-outside the interpretation. The four hash rules and batch imports are omitted.
+AdmissionTrace.lean describes the row parameters, ranks, lookups and outputs.
+
 NestedCopy serves group and constructor copying. NestedMiss and NestedSite serve
 expression expansion. NestedExpand serves child expansion and constructor visits.
 NestedTypeGroup serves new template expansion and group steps. NestedCtorCopies
@@ -16,12 +9,14 @@ feeds its fold and its seal. NestedCtorList serves auxiliary scan steps.
 NestedVisit feeds the scan. NestedScan feeds subsequent scan steps, scan finish,
 recursor restoration and specification folding. NestedCompiled serves both
 nested-map-seal and nested-spec-root.
-Rust field names j, from and prefix are written ctorIndex, src and pre where present.
 BlockType, TemplateAbsent, NestedNameChild, NestedSelectedSpec,
 NestedSelectedBlock, ExprHash and IndData are trace membership only. Hashed
 expressions contain no free-variable node because the recursive hash AIRs
 have no FVAR case. Scope and positivity proofs must use these providers.
-Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
 

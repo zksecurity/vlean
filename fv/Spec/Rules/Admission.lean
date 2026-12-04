@@ -1,14 +1,7 @@
 /-
 Declaration and block admission, quotient admission and admission intervals.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Rust citations are relative to crates/vlean-circuit/src. Rule::build and the dedicated
-AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
-described in AdmissionTrace. Typing judgments are independent relation parameters.
-Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
-lookup provenance. Outputs list gated free and fixed-multiplicity publications.
-The compiled field-type map in docs/rule-fields.json supplies Rule::build's initial
-record and range checks. Its display conclusions and premise descriptions are
-outside the interpretation. The four hash rules and batch imports are omitted.
+AdmissionTrace.lean describes the row parameters, ranks, lookups and outputs.
+
 Point and staged rows consume AdmissionSpan. The family and nested seals publish
 BlockDone for adm-family-type. That stage publishes FamilyType for adm-family
 and nested-publish-type. NestedStageSlot serves nested-stage. DirectBlock is
@@ -23,12 +16,14 @@ reduction and declaration checks, and ConstValue feeds delta reduction. IndData,
 RecData and RecK serve the projection, reduction and guard families. Interface
 folds and member rows consume InterfaceAdmission, InterfaceCoordinate and
 InterfaceFields. Slot kind and privacy are store observations.
-Rust field names j, from and prefix are written ctorIndex, src and pre where present.
 The four quotient cores are independent pinned observations. The interpretation
 supplies the respective package core alongside its address, name and type pins.
 In the family fold, familyPrivate is the common visibility read at c and r.
 The member records use each slot's own SlotPrivate lookup.
-Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionMember
 

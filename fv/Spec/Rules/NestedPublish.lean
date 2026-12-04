@@ -1,14 +1,7 @@
 /-
 Nested outer specification, staging and member publication.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Rust citations are relative to crates/vlean-circuit/src. Rule::build and the dedicated
-AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
-described in AdmissionTrace. Typing judgments are independent relation parameters.
-Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
-lookup provenance. Outputs list gated free and fixed-multiplicity publications.
-The compiled field-type map in docs/rule-fields.json supplies Rule::build's initial
-record and range checks. Its display conclusions and premise descriptions are
-outside the interpretation. The four hash rules and batch imports are omitted.
+AdmissionTrace.lean describes the row parameters, ranks, lookups and outputs.
+
 NestedBlockSpec and NestedCtorSpec carry the paired axiom and digest folds.
 They feed the specification steps, root, and public type publication.
 NestedRoot feeds adm-nested-block. NestedOuter and NestedInner connect the seal,
@@ -17,13 +10,15 @@ Public slots supply Admitted to slot checks, ConstType to typing and staging,
 Address to address-sensitive rules and ExportCore to the boundary. InterfaceFields,
 InterfaceRule and InterfaceCoordinate feed public interface commitments. RecItem,
 IndData, RecData and CtorData feed iota, projections, guards and recursor checks.
-Rust field names j, from and prefix are written ctorIndex, src and pre where present.
 Publication rows share the seal's rank. The chain equations record steps back
 to the seal's start. Full sealing also uses exact balance of the fixed
 NestedOuter/NestedInner buses and collision resistance of the commitments.
 The row definitions have neither a global balance predicate nor a collision
 resistance hypothesis.
-Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionMember
 

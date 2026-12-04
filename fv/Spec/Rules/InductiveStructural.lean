@@ -1,27 +1,26 @@
 /-
-Structural judgments for inductive families and nested translation. Rust paths in
-constructor citations are relative to crates/vlean-circuit/src, inspected at
-389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Assume ranged validated store rows. Lists run from prefix to last. Slot numbers
-retain identity. A successful identifier hit implies equal payloads, and distinct
-identifiers may decode alike. These helpers consume no typing judgments.
-Unranked structural recursion follows array prefixes, expression
+Structural judgments for inductive families and nested translation. These helpers
+live in VLean.Core because they operate on decoded expressions and lists, like
+the core substitution rules. They assume validated, ranged store records.
+Lists run from prefix to last. Recursion follows array prefixes, expression
 children or decreasing counts. ClosePi and CloseLam take an abstraction relation.
-AdmissionTrace passes Inputs.abs, which defaults to the core Abs including abs_proj.
-The annotation address
-test counts matching (address, exact arity) pairs from
-crates/vlean-hash/src/reserved.rs binder_annotations. Its step
-also requires an earlier inner expression ID, witnessed by the store observation
-earlierInner. The observation is existential over identifiers decoding to the two terms.
-IndArgs is consumed by IndApp. LamPrefix and BvarApp serve the dedicated
-direct constructor fold. None needs a Fact constructor in the catalog row
-interface. AdmissionDirect reads the latter two on raw wires and decoded terms.
-Three identifier checks lose identity after decoding: lam_prefix_step shares
-a domain payload, contains_snoc permits an identifier miss on equal payloads,
-and annotation_step can witness earlierInner with another pair of identifiers
-decoding to the same terms. AdmissionStore gives concrete versions of the
-annotation count and earlierInner observations.
-Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
+AdmissionTrace passes Inputs.abs, which defaults to the core Abs.
+
+Slot numbers retain their identity. Distinct expression IDs can decode to the
+same term. Consequently lam_prefix_step shares the decoded domain, contains_snoc
+permits an identifier miss on equal terms, and annotation_step can witness the
+order of its two terms with another pair of identifiers. The annotation count
+matches both address and arity against crates/vlean-hash/src/reserved.rs
+binder_annotations. AdmissionStore.lean defines that count and the earlier-ID
+observation on a decoded store.
+
+IndApp uses IndArgs. The direct constructor fold uses LamPrefix and BvarApp
+through both raw lookups and decoded judgments in AdmissionDirect.lean. These
+three helpers do not need their own Fact constructors.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.Substitution
 

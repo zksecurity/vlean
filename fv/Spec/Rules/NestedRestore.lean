@@ -1,24 +1,19 @@
 /-
 Nested restoration, map sealing, template checks and recursor restoration.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Rust citations are relative to crates/vlean-circuit/src. Rule::build and the dedicated
-AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
-described in AdmissionTrace. Typing judgments are independent relation parameters.
-Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
-lookup provenance. Outputs list gated free and fixed-multiplicity publications.
-The compiled field-type map in docs/rule-fields.json supplies Rule::build's initial
-record and range checks. Its display conclusions and premise descriptions are
-outside the interpretation. The four hash rules and batch imports are omitted.
+AdmissionTrace.lean describes the row parameters, ranks, lookups and outputs.
+
 NestedRestore supplies recursive restoration and recursor body restoration.
 NestedRestored is consumed by both recursor checks. NestedMaps binds the
 compiled block to the private family seal and restoration arrays, and serves
 adm-nested-block and both recursor checks. NestedTemplatesChecked supplies its
 fold and adm-nested-block. NestedRecType feeds nested-publish-type and -aux.
 NestedRecRule feeds nested-publish-ctor and -rule.
-Rust field names j, from and prefix are written ctorIndex, src and pre where present.
 RestoreContext uses the eight arrays of nested_restore_context.
 The recursor rule reads oldRhsDigest from the ExprHash record for old_rhs.
-Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
 

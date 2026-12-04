@@ -1,12 +1,14 @@
 /-
-The member publication shared by direct, family and nested admission.
-Rust rule/inductive.rs Rule::publish_inductive_member and interface.rs bound_root,
-inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Store and Inputs supply the same records, independent typing judgments and trace
-observations as AdmissionTrace. The coordinate, admission and type carry the row rank. Address and
-core carry no rank. Visibility gates the coordinate and the interface lookup.
-The private branch ignores the bound digest, so its witness can always be
-chosen as the tagged hash even when the circuit disables that hash lookup. Store.Valid is a separate trace hypothesis.
+Checks and outputs shared by direct, family and nested member publication.
+See rule/inductive.rs Rule::publish_inductive_member and interface.rs bound_root.
+The interface coordinate, admission and type facts carry the row rank. The
+address and export core carry no rank. Only a public member reads the interface
+root and publishes a coordinate. A private member can take the tagged hash as
+its bound witness because the address calculation ignores that witness.
+
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
 
