@@ -60,6 +60,12 @@ allowed = {root, dep, dep / "tests", dep / "whitepaper", toolchain / "src/lean/l
 require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathsep)),
         "Unexpected directory in LEAN_SRC_PATH")
 
+# Comparator can read only the Lake project, including these copies of the export fixtures.
+for stem in ("NatArithmetic", "Step6String", "KernelNames", "QuotBase"):
+    fixture = Path("fixtures", stem + ".ndjson")
+    require(fixture.read_bytes() == (root.parent / "tests/lean" / fixture.name).read_bytes(),
+            f"{fixture}: differs from tests/lean/{fixture.name}")
+
 configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
 require(configs, "No comparator challenges found")
 require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),

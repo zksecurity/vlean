@@ -39,10 +39,10 @@ private def records (s : String) : List ConLeche.Declaration :=
   | .error _ => []
 
 private def library : List ConLeche.Declaration :=
-  records (include_str "../../../tests/lean/NatArithmetic.ndjson") ++
-  records (include_str "../../../tests/lean/Step6String.ndjson") ++
-  records (include_str "../../../tests/lean/KernelNames.ndjson") ++
-  records (include_str "../../../tests/lean/QuotBase.ndjson")
+  records (include_str "../../fixtures/NatArithmetic.ndjson") ++
+  records (include_str "../../fixtures/Step6String.ndjson") ++
+  records (include_str "../../fixtures/KernelNames.ndjson") ++
+  records (include_str "../../fixtures/QuotBase.ndjson")
 
 def record (name : ConLeche.Name) := library.find? fun d => d.names.contains name
 
