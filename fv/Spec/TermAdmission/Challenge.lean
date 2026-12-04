@@ -3,7 +3,8 @@ realizer of its axioms. The same model validates the full strengthened core
 relation and every published type. No closed subject checks at the literal
 type ∀ p : Prop, p. Ordinary names may be renamed by their indices. The
 admission relation authenticates protected names by their declaration values.
-The point theorems use the same history induction. The second includes the three
+ordinarySoundness and pointSoundness use the same history induction.
+pointSoundness includes the three
 annotation definitions optParam, outParam and semiOutParam, and eagerReduce with
 its reduction flag. Its witness admits
 outParam and a definition that uses it. The verifier compares the explicit
@@ -12,11 +13,12 @@ The ordinary point witness admits an axiom and a definition whose body reads it.
 family witness reaches a two-constructor enumeration from the empty context
 and publishes both recursor equations in constructor order.
 
-The rules were compared by inspection with rule.rs, rule/quotient.rs and
-store.rs in vlean-circuit at c192d6dd. The reserved spellings come from
+PointDeclarations, QuotientAdmission and Families state term judgments over the
+preceding context. Their Rust sources are rule.rs, rule/{quotient,inductive,family}.rs
+and the reserved-name checks in store.rs, inspected at c192d6dd. The reserved spellings come from
 vlean-hash/src/reserved_pins.rs. The declaration values come from the Lean
 4.36.0 exports NatArithmetic, Step6String, KernelNames and QuotBase under
-tests/lean. The verifier compares the sandbox copies under fv/fixtures byte for byte.
+tests/lean. verify.py checks the copies read by Reserved under fv/fixtures byte for byte.
 The quotient witness starts from a context that publishes the Eq type and
 identifies it as inductive. Its model stores con-leche's Eq and the four
 canonical quotient records. Each step checks its type in the preceding
@@ -67,7 +69,7 @@ theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
 
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
-    let decl (i : Nat) (k : AdmissionSoundness.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
+    let decl (i : Nat) (k : Core.Admission.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
     let known (count i : Nat) := ([ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName,
       ConLeche.quotLiftName].take count)[i]?
     ∃ (g₀ g₁ g₂ g₃ g₄ : Families.Context) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),

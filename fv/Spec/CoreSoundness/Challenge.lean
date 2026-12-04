@@ -192,8 +192,8 @@ Known restrictions
   supplies its data projection. This also affects eta iota when its constructor
   certificate uses such projections. Covering it requires a FormerSort walk and
   an agreement linking caps.nparams + caps.nIdx to the walk length. TowerTableLaw
-  does not supply that link. Admission's family-member OpenTele permits a reduction
-  to expose the terminal sort.
+  does not supply that link. In term admission, Families.PlainMember permits
+  a reduction from the opened former telescope's terminal term to its sort.
 
 Cost of the extra checks
 On 19,635 Init certificates the recorder measured 181,266 firings. Extra rows
@@ -224,7 +224,9 @@ computed type, reduct, natural-number safety result and string expansion. The
 validated expression and slot store, including privacy and address observations,
 is shared by the two derivations.
 
-For keep(c) meaning that c's exported set is included in a declaration's set:
+The following application of keep concerns the Rust circuit. Term admission
+does not model exported sets. Take keep(c) to mean that c's exported set is
+included in a declaration's set:
 * In an import-free point batch, the slot set contains the published type's and
   body's sets. An axiom adds its own address. Within one admitted inductive
   block, constructors and their family have the same set. Direct blocks check
@@ -272,31 +274,46 @@ literal and its reported type kept. pinLocalityWitness also exhibits a checked
 Nat literal on a slice that omits an unused, typed String pin. recursorLocalityWitness
 exhibits an ordinary iota step with the declarations of a second block removed.
 
-Catalog coverage
-Kind of conclusion in soundness                   Rows
-Semantic Red, DefEq, Check or Infer                  81   68 original rules plus 13 recursive projection, structure, iota and quotient rules.
-Premise only                                        142   Includes the four Pos rows, guards, telescope walks and expression operations.
-Reachable from soundness                            223
-Additional rows with independent level theorems      13   Three Zero and two LevelParams rows in universeSupport, eight geq rows in levelComparison.
-Transcribed outside these results                   133   Admission and declaration families and their supporting rows.
-Untranscribed                                         4   digest, ldigest, bldigest and ladigest.
-Catalog total                                       373
+Catalog coverage (373 distinct names in vlean_cert::schema::catalog)
+Core soundness, semantic conclusions                  81
+Core soundness, premises only                       142
+Independent level theorems                            13
+Point and quotient admission                           8
+Family telescope and annotation cases                  5
+Structural helpers used by family admission           17
+Other structural helpers stated in Lean               22
+Plain-family cases combined in FamilyStep             15
+Catalog rules with no Lean rule                       70
 
-Count distinct Rust rule names by traversing predicates and inductive constructor
-premises starting at the statement of soundness. Count shared rows once and respect
-the quotient, projection and structure kind indices. BaseRow contributes 34 Red, 14 DefEq and ten each of
-Check and Infer. The other semantic rows are four projection rules, two structure
-comparisons, five iota rules and two quotient reductions. Level comparison holds
-independently of the model. Admission uses geq; the core relations do not. The standalone telescope, substitution, finite
-list and level theorems below retain their original hypotheses. Their rows are
-counted as premises when they only occur as inputs in soundness. In particular
-the three stuck-recursor guards do not assert absence of a possible reduction.
-EtaData is a side condition. Both proof cursor rows participate in
-semantic typing, as illustrated by andEliminationWitness.
+The core accounts for 223 names reachable from soundness. BaseRow contributes
+34 Red, 14 DefEq and ten each of Check and Infer. Four projection rules, two
+structure comparisons, five iota rules and two quotient reductions give the
+other semantic conclusions. Shared premise rules count once. The additional
+13 are three Zero and two LevelParams cases in universeSupport and eight geq
+cases in levelComparison. Some of these also occur in family admission.
 
-Admission is unproved here: the theorem assumes EnvironmentAgreement rather than
-deriving it from the row-level admission rules. Batch imports and hashing are outside
-the claim. The Lean model leaves literal lengths and word counts unbounded except
+PointStep represents adm-{axiom,def,thm,opaque}; QuotientStep represents
+adm-quot-{type,mk,lift,ind}. Opens and Strips cover the two open-tele and three
+annotation cases. InductiveStructural states 41 catalog cases. PiTail's two
+cases already count in the core. Family admission uses 17 further cases from
+IndMember, Occurs, LocalsAfter, ClosePi, CloseLam and LamTail. The other 22
+belong to IndArgs, IndApp, Concat, Apps, LamPrefix, BvarApp, ArrayReverse,
+ArrayOccurs and Uniform. The existence of these helpers does not establish
+admission soundness for every block that uses them.
+
+For a single public, nonrecursive, unindexed family, PlainMember,
+PlainConstructor and published combine the term checks or outputs of
+adm-empty, adm-direct, adm-direct-prop, adm-family-type, adm-family, family-ctor,
+ctor-parent, ctor-field, the three family-fields cases, family-hyps-{nil,plain}
+and recursor-{rule,direct-rule}. These 15 names count the restricted term cases;
+there are no corresponding trace-row judgments. TermAdmission.Challenge
+witnesses two constructor equations. Its general soundness claims cover points.
+
+The 70 without a Lean rule are all 54 nested-* names, adm-nested-block,
+block-type, template-absent-{nil,step}, adm-family-block, family-hyps-{rec,erased},
+inductive-interfaces, admission-span, contains-{nil,snoc}, scope-clear and the
+four digest rules. This inventory counts catalog entries only, excluding
+noncatalog AIRs. Core soundness assumes the nine agreements. The Lean model leaves literal lengths and word counts unbounded except
 for the stated caps. Their range checks in literal.rs and store.rs are trusted by inspection.
 
 Trusted files outside fv/

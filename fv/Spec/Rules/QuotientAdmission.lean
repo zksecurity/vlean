@@ -7,7 +7,7 @@ set_option autoImplicit false
 namespace VLean.Core.Admission
 open VLean.CoreSoundness.Checked
 open VLean.Core.Families (Context)
-open VLean.AdmissionSoundness.QuotientPackage (Part template eqType)
+open VLean.Core.Admission.QuotientPackage (Part template eqType)
 
 structure QuotientEntry where
   index : Nat

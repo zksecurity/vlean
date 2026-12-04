@@ -6,7 +6,7 @@ import Spec.Rules.Reserved
 set_option autoImplicit false
 namespace VLean.Core.Admission
 open Families (Context Block FamilyStep)
-open VLean.AdmissionSoundness.QuotientPackage (memberName)
+open VLean.Core.Admission.QuotientPackage (memberName)
 
 inductive Declaration where
   | point (d : Point)

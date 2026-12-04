@@ -5,7 +5,7 @@ import Spec.Rules.Term
 import ConLeche.Kernel.Name
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness.QuotientPackage
+namespace VLean.Core.Admission.QuotientPackage
 
 -- Four circuit roles. Quot.sound is an axiom and has no quotient admission row.
 inductive Part where | former | ctor | lift | ind deriving DecidableEq
@@ -40,4 +40,8 @@ def memberName : Part → ConLeche.Name
 
 def eqType : Expr := pi su (pi (b 0) (pi (b 1) prop))
 
+end VLean.Core.Admission.QuotientPackage
+
+namespace VLean.AdmissionSoundness.QuotientPackage
+export VLean.Core.Admission.QuotientPackage (Part template memberName eqType eqName)
 end VLean.AdmissionSoundness.QuotientPackage
