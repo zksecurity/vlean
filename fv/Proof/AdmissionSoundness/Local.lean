@@ -7,7 +7,7 @@ namespace VLean.AdmissionSoundness
 open VLean.AdmissionRules VLean.CoreSoundness
 
 variable {V : Type _} [ConLeche.SetTheory V] {s : Store} {j : Inputs s} {b : StoreBuses}
-variable {slots : List Cell} {root i : Cell} {member : Digest → Digest → Prop} {support : Fact → Cell → Prop}
+variable {slots : List Cell} {root i : Cell} {member : Digest → Digest → Prop}
 variable {reserved : Digest → Option Digest} {a : Digest → List Nat → V}
 
 theorem publishedMember {ks : List Cell} (m : ConLeche.Model.EnvModel V (target s ks))
@@ -37,8 +37,7 @@ private theorem ownsAddress (sets : AxiomSets s j b member) {core : Digest}
     exact Or.inr (Or.inl ((sets.singleton _ _ ‹j.read (.axiomSingleton ..)›.1 _).mpr eqAddr.symm))
 
 theorem localModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
-    (sets : AxiomSets s j b member) (rows : SupportedRows s j slots support)
-    (bridge : SupportedCoreMessages s j slots member support) (admitted : root ∈ slots)
+    (sets : AxiomSets s j b member) (locality : LocalCoreMessages s j slots member) (admitted : root ∈ slots)
     (real : LocalRealizers V s (dependencySlice s member slots root) member root a) :
     let ks := dependencySlice s member slots root
     root ∈ ks ∧ ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M := by
@@ -60,22 +59,19 @@ theorem localModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
       exact ((readPoint (trace.ordinary i h) row).body kind).1
     · intro pre i prior parts
       have hi := (mem i).mp (by simp [parts])
-      obtain ⟨_,row⟩ := rows i hi.1
+      obtain ⟨_,row⟩ := locality i hi.1
       apply decodeReads (readPoint (trace.ordinary i hi.1) row) valid ((trace.slotsExact i).mpr hi.1)
         (trace.ranked.sublist sub) _ parts
       intro earlier r smaller complete
-      have enough (set : Cell) (bound : j.available (.axiomUnion (s.slot i).axioms
-          (s.slot i).axioms set 0)) :
-          ∀ k ∈ slots, (s.slot k).rank.val < r.val →
-          Included member (slotSet s k) (s.axiomSet set).digest → k ∈ earlier := by
+      have enough : ∀ k ∈ slots, (s.slot k).rank.val < r.val →
+          Included member (slotSet s k) (slotSet s i) → k ∈ earlier := by
         intro k hk lt within
-        apply complete k ((mem k).mpr ⟨hk,fun addr h => hi.2 addr
-          ((sets.union _ _ _ _ bound addr).mpr (Or.inr (Or.inl (within addr h))))⟩) lt
+        exact complete k ((mem k).mpr ⟨hk,fun addr h => hi.2 addr (within addr h)⟩) lt
       refine ⟨?_,?_,?_,?_⟩
       all_goals
         intros
-        obtain ⟨raw,set,hs,bound⟩ := ‹(supportedInputs ..).available _›
-        exact bridge earlier (smaller.trans sub) _ set raw hs (enough _ bound)
+        rename_i read
+        exact read.2 earlier (smaller.trans sub) enough
   exact ⟨(mem _).mpr ⟨admitted,fun _ => id⟩,
     modelOn valid batch (referencesOn valid batch.stored batch.checks) liftReal⟩
 

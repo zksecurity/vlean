@@ -14,19 +14,24 @@ private theorem meaning (f : Fact) (raw : available f) : inputs.meaning f := by
   case slotPrivate i p => exact raw.2
 
 private def observer (localSets : Bool) (i : Cell) :=
-  if localSets then supportedInputs store inputs supports i else inputs
+  if localSets then
+    { inputs with available := fun f => available f ∧ LocalRead store slots member (slotSet store i) f }
+  else inputs
 
-private def gate (i : Cell) (f : Fact) : Prop := match f with
-  | .check .. | .infer .. | .red .. | .defEq .. =>
-    available (.axiomUnion (slot i).axioms (slot i).axioms (support f) 0)
-  | _ => True
+private def gate (i : Cell) (f : Fact) : Prop :=
+  (readSlots f).flatMap (fun k => members (slotSet store k)) ⊆ members (slotSet store i)
 
 private theorem readFor (localSets : Bool) {i : Cell} {f : Fact} (raw : available f)
     (allowed : gate i f) : (observer localSets i).read f := by
   cases localSets
   · exact ⟨raw,meaning _ raw⟩
   · refine ⟨⟨raw,?_⟩,?_⟩
-    · cases f <;> first | trivial | exact ⟨_,rfl,allowed⟩
+    · intro prior _
+      have within (k : Cell) (used : k ∈ readSlots f) : Included member (slotSet store k) (slotSet store i) :=
+        fun x hx => allowed (List.mem_flatMap.mpr ⟨k,used,hx⟩)
+      have run := replay prior f raw
+      cases f <;> try trivial
+      all_goals exact fun keep => run fun k hk lt used => keep k hk lt (within k used)
     · cases f <;> exact meaning _ raw
 
 private theorem storedCons (t : Table) (i : Cell) (is : List Cell) :
@@ -43,7 +48,7 @@ local macro "checkPointWires" : tactic => `(tactic|
     | solve | simp only [storedCons,storedNil,and_true] <;> decide
     | decide
     | (intro h; exact (h rfl).elim)
-    | (intros; apply readFor <;> dsimp [available,gate,support,store,slot] <;> first | decide | trivial))
+    | (intros; apply readFor <;> dsimp [available,gate,readSlots,slotSet,store,slot] <;> first | decide | trivial))
 
 set_option maxHeartbeats 2500000 in
 private theorem rowsFor (localSets : Bool) (i : Cell) (hi : i ∈ slots) :
@@ -65,7 +70,7 @@ private theorem rowsFor (localSets : Bool) (i : Cell) (hi : i ∈ slots) :
   · apply Admission.adm_def 0 1 3 4 4 4 0 2 3 2 1 0 1 0 (label 43) (label 42) (label 10) (label 0) (label 10)
     checkPointWires
 
-theorem rows : SupportedRows store inputs slots supports := fun i hi => ⟨_,rowsFor true i hi⟩
+theorem locality : LocalCoreMessages store inputs slots member := fun i hi => ⟨_,rowsFor true i hi⟩
 
 theorem trace : PointTrace store inputs slots where
   slotsExact _ := Iff.rfl

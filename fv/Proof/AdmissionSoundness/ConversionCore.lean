@@ -42,13 +42,22 @@ private theorem convert {ks : List Cell} (alias : (2 : Cell) ∈ ks) :
     (fun _ => .shape_const _ 1 [] [] (.spine_head _ (fun _ _ h => nomatch h)) rfl
       (fun h => (h rfl).elim) (fun _ => by decide)) ⟨rfl,rfl,Or.inl rfl⟩
 
-abbrev supports (f : Fact) (set : Cell) : Prop := set = support f
+-- The actual declaration lookups used in the six-slot example’s derivations.
+def readSlots : Fact → List Cell
+  | .check e _ _ => match e.val with
+    | 5 => [0] | 6 => [1] | 7 => [2] | 8 => [3] | _ => []
+  | .red e _ _ => if e = 7 then [2] else [0]
+  | .defEq .. => [2]
+  | _ => []
 
-private theorem includedRefl (d : Digest) : Included member d d := fun _ => id
-
-theorem scopedMessages : SupportedCoreMessages store inputs slots member supports := by
-  intro ks _ f set raw eq
-  subst set
+theorem replay (ks : List Cell) (f : Fact) (raw : available f) :
+    let keep := fun r : Cell => ∀ k ∈ slots, (slot k).rank.val < r.val → k ∈ readSlots f → k ∈ ks
+    match f with
+    | .check e t r => keep r → Ranged r ∧ CoreSoundness.Check (source store ks) (expr e) (expr t)
+    | .infer e t r => keep r → Ranged r ∧ CoreSoundness.Infer (source store ks) (expr e) (expr t)
+    | .red e t r => keep r → Ranged r ∧ Red (source store ks) (expr e) (expr t)
+    | .defEq e t mode r => keep r → Ranged r ∧ CoreSoundness.DefEq (source store ks) (expr e) (expr t) (mode == 1)
+    | _ => True := by
   cases f <;> try trivial
   case check e t r =>
     change (_,_,_) ∈ _ at raw
@@ -56,31 +65,31 @@ theorem scopedMessages : SupportedCoreMessages store inputs slots member support
     rcases raw with h|h|h|h|h|h <;> obtain ⟨rfl,rfl,rfl⟩ := h <;> dsimp only <;> intro keep <;> refine ⟨by unfold Ranged; decide,?_⟩
     · exact .check_sort (.param 0) ⟨rfl,rfl⟩
     · exact .check_sort (.succ (.param 0)) ⟨rfl,rfl⟩
-    · exact universeCheck (keep 0 (by decide) (by decide) (includedRefl _))
-    · exact simpleCheck 1 (keep 1 (by decide) (by decide) (includedRefl _)) rfl rfl rfl rfl
-    · exact simpleCheck 2 (keep 2 (by decide) (by decide) (includedRefl _)) rfl rfl rfl rfl
-    · exact simpleCheck 3 (keep 3 (by decide) (by decide) (includedRefl _)) rfl rfl rfl rfl
+    · exact universeCheck (keep 0 (by decide) (by decide) (by decide))
+    · exact simpleCheck 1 (keep 1 (by decide) (by decide) (by decide)) rfl rfl rfl rfl
+    · exact simpleCheck 2 (keep 2 (by decide) (by decide) (by decide)) rfl rfl rfl rfl
+    · exact simpleCheck 3 (keep 3 (by decide) (by decide) (by decide)) rfl rfl rfl rfl
   case red e t r =>
     change (_,_,_) ∈ _ at raw
     simp only [List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at raw
     rcases raw with h|h <;> obtain ⟨rfl,rfl,rfl⟩ := h <;> dsimp only <;> intro keep <;> refine ⟨by unfold Ranged; decide,?_⟩
-    · exact deltaUniverse (keep 0 (by decide) (by decide) (includedRefl _))
-    · exact deltaAlias (keep 2 (by decide) (by decide) (includedRefl _))
+    · exact deltaUniverse (keep 0 (by decide) (by decide) (by decide))
+    · exact deltaAlias (keep 2 (by decide) (by decide) (by decide))
   case defEq e t mode r =>
     change (_,_,_,_) = (_,_,_,_) at raw
     obtain ⟨rfl,rfl,rfl,rfl⟩ := (by simpa only [Prod.mk.injEq] using raw :
       e = 7 ∧ t = 6 ∧ mode = 0 ∧ r = 8)
     dsimp only
     intro keep
-    exact ⟨by unfold Ranged; decide, convert (keep 2 (by decide) (by decide) (includedRefl _))⟩
+    exact ⟨by unfold Ranged; decide, convert (keep 2 (by decide) (by decide) (by decide))⟩
 
 theorem messages : CoreMessages store inputs slots := by
-  intro ks r sub all
+  intro ks r _ all
   refine ⟨?_,?_,?_,?_⟩
-  · intro e t h; exact scopedMessages ks sub (.check e t r) _ h rfl (fun i hi lt _ => all i hi lt)
+  · intro e t h; exact replay ks (.check e t r) h (fun i hi lt _ => all i hi lt)
   · intro e t h; exact h.elim
-  · intro e t h; exact scopedMessages ks sub (.red e t r) _ h rfl (fun i hi lt _ => all i hi lt)
-  · intro e t mode h; exact scopedMessages ks sub (.defEq e t mode r) _ h rfl (fun i hi lt _ => all i hi lt)
+  · intro e t h; exact replay ks (.red e t r) h (fun i hi lt _ => all i hi lt)
+  · intro e t mode h; exact replay ks (.defEq e t mode r) h (fun i hi lt _ => all i hi lt)
 
 theorem noImports : NoJudgmentImports store inputs := by
   refine ⟨?_,fun _ _ h => h.elim,?_,?_,fun _ _ _ _ h => h.elim⟩

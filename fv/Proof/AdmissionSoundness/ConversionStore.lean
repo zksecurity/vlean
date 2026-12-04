@@ -67,12 +67,6 @@ def store : Store := { exampleStore with
     | _ => label 0
   earlierInner := fun a b => ∃ i e, i ∈ ids .expr ∧ e ∈ ids .expr ∧ expr i = a ∧ expr e = b ∧ Lt28 i e }
 
-def support : Fact → Cell
-  | .check e _ _ => if e = 8 then 3 else if e = 6 ∨ e = 7 then 1 else 0
-  | .red e _ _ => if e = 7 then 1 else 0
-  | .defEq .. => 1
-  | _ => 0
-
 def available : Fact → Prop
   | .check e t r => (e,t,r) ∈ ([(2,3,1),(3,4,1),(5,1,3),(6,5,5),(7,5,7),(8,7,9)] : List (Cell × Cell × Cell))
   | .red e t r => (e,t,r) ∈ ([(5,0,3),(7,6,7)] : List (Cell × Cell × Cell))

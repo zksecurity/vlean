@@ -31,8 +31,7 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (_unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
     (_noImports : NoJudgmentImports s j) (member : Digest → Digest → Prop)
-    (sets : AxiomSets s j buses member) (support : Fact → Cell → Prop)
-    (rows : SupportedRows s j slots support) (bridge : SupportedCoreMessages s j slots member support)
+    (sets : AxiomSets s j buses member) (locality : LocalCoreMessages s j slots member)
     (root : Cell) (admitted : root ∈ slots) (a : Digest → List Nat → V)
     (axiomsOk : LocalRealizers V s (dependencySlice s member slots root) member root a) :
     let ks := dependencySlice s member slots root
@@ -42,17 +41,16 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
         ConLeche.SetTheory.Mem (m.M (slotNames.constant root.val) vals)
           (ConLeche.Sem.eval m.M (ConLeche.Level.assign (formals s root) vals)
             ConLeche.σ₀ ConLeche.ρ₀ (template s root (s.slot root).ty)) := by
-  obtain ⟨hi,m,interp⟩ := localModel valid trace sets rows bridge admitted axiomsOk
+  obtain ⟨hi,m,interp⟩ := localModel valid trace sets locality admitted axiomsOk
   exact ⟨hi,agrees _ _ slotNames rfl,m,interp,publishedMember m hi⟩
 
 theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Store) (j : Inputs s) (reserved : Digest → Option Digest) (buses : StoreBuses)
-      (slots : List Cell) (a : Digest → List Nat → V) (member : Digest → Digest → Prop)
-      (support : Fact → Cell → Prop), s.Valid j reserved buses ∧ PointTrace s j slots ∧
+      (slots : List Cell) (a : Digest → List Nat → V) (member : Digest → Digest → Prop),
+      s.Valid j reserved buses ∧ PointTrace s j slots ∧
       (∀ i ∈ slots, unpinnedAddress (s.slot i).address) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      AxiomSets s j buses member ∧ SupportedRows s j slots support ∧
-      SupportedCoreMessages s j slots member support ∧
+      AxiomSets s j buses member ∧ LocalCoreMessages s j slots member ∧
       (∀ root ∈ slots, LocalRealizers V s (dependencySlice s member slots root) member root a) ∧
       (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
         ¬member (slotSet s root) (s.slot outside).address ∧ (∃ x, member (slotSet s root) x) ∧
@@ -60,10 +58,10 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
           LocalRealizers V s (dependencySlice s member slots root) member root other ∧
           ¬RealizesAxioms V s slots other) ∧ ConversionExample s j slots := by
   refine ⟨Conversion.store,Conversion.inputs,(fun _ => none),Conversion.buses,Conversion.slots,
-    Conversion.valuation V,Conversion.member,Conversion.supports,Conversion.valid,Conversion.trace,
+    Conversion.valuation V,Conversion.member,Conversion.valid,Conversion.trace,
     Conversion.unpinned,Conversion.noImports,Conversion.messages,
     prefixReferences Conversion.valid Conversion.trace Conversion.messages,Conversion.realizes V,
-    Conversion.sets,Conversion.rows,Conversion.scopedMessages,Conversion.everyRoot V,?_,Conversion.conversions⟩
+    Conversion.sets,Conversion.locality,Conversion.everyRoot V,?_,Conversion.conversions⟩
   refine ⟨2,by decide,3,by decide,rfl,?_,⟨VLean.AdmissionRules.Examples.label 11,?_⟩,
     (fun _ _ => ConLeche.SetTheory.empty),(Conversion.separate V).1,(Conversion.separate V).2⟩
   · change ¬(_ ∈ Conversion.members _); decide
