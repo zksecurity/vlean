@@ -98,7 +98,7 @@ theorem CtorPosition.fieldFrame {s : Store} {j : Inputs s} {reserved buses} (v :
       ∀ d a, .fvar d a ∈ s.terms c.fields → frame d ∈ˢ eval M φ frame ρ (term ns id a) := by
   let ns := declarationNames n (familyRecFormals s f)
   let T := term (declarationNames n (formals s f.ind)) id (s.term (s.slot c.slot).ty)
-  obtain ⟨t,vs,ds,r,q,pd,fd,sub,row,loc,vars,doms,np⟩ := c.openedDomains
+  obtain ⟨t,vs,ds,r,q,pd,sub,row,loc,vars,doms,np⟩ := c.openedDomains
   have raw := (rawOpening v opens inst row ns id).2
   rw [atFamilyFormals v member pub n id (linst _ _ _ sub.2),vars] at raw
   have typed := rawFieldAnnotations v unpinned opens row

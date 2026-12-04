@@ -5,7 +5,7 @@ namespace VLean.AdmissionSoundness
 open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
-private theorem annotationBound {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+theorem annotationBound {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     {id : Cell} (mem : s.stored .expr id) {d a} (var : s.term id = .fvar d a) :
     a.lbr = 0 ∧ a.fvb ≤ d := by
   have shape := (v.expressions id mem).1
@@ -21,7 +21,7 @@ private theorem annotationBound {s : Store} {j : Inputs s} {reserved buses} (v :
   simp only [Le28,Ranged,Fin.val_sub] at le range
   omega
 
-private theorem storedEntry {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+theorem storedEntry {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (xs : Cell) (ok : s.stored .exprArray xs) {x : Expr} (mem : x ∈ s.terms xs) :
     ∃ id, s.stored .expr id ∧ s.term id = x := by
   obtain ⟨_,_,_,_,h | h⟩ := v.exprArrays xs ok
