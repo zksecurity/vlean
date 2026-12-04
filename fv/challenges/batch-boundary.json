@@ -1,0 +1,9 @@
+{
+  "challenge_module": "Spec.BatchBoundary.Challenge",
+  "solution_module": "Proof.BatchBoundary.Solution",
+  "theorem_names": ["VLean.AdmissionRules.Boundary.importPublications",
+    "VLean.AdmissionRules.Boundary.exportPublications",
+    "VLean.AdmissionRules.Boundary.importedSetWitness",
+    "VLean.AdmissionRules.Boundary.incompatibleBaseWitness"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
