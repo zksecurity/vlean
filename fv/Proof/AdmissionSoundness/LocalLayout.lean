@@ -69,7 +69,7 @@ private theorem lowerBound {xs d x} (h : LocalsAfter xs d) (hx : x ∈ xs) : d �
     · exact ih prev
     · obtain rfl := List.mem_singleton.mp last; exact lo
 
-private theorem OrderedBinders.join {xs ys} (a : OrderedBinders xs) (b : LocalsAfter ys (arrayFvb xs)) :
+theorem OrderedBinders.join {xs ys} (a : OrderedBinders xs) (b : LocalsAfter ys (arrayFvb xs)) :
     OrderedBinders (xs ++ ys) := by
   have c := orderedOfLocals b
   refine ⟨fun x h => (List.mem_append.mp h).elim (a.locals x) (c.locals x),?_⟩

@@ -39,6 +39,15 @@ structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat
   atMinor : (s.terms f.minors)[f.offset.val + idx]? = some (s.term minor)
   dataAt : (⟨1,.free,.ctorData slot (s.exprArray f.params).len (s.exprArray fields).len f.rank⟩ :
     Publication) ∈ pubs
+  calls : Cell
+  recursive : Cell
+  fieldsAfter : LocalsAfter (s.terms fields) (arrayFvb (s.terms f.pre))
+  noCalls : PlainHypsRows s j → recursive = 0 → s.terms calls = []
+  equation : (∀ a xs d k b, j.abs a xs d k b → Abs a xs d k b) →
+    ∀ names index, Function.Injective index → term names index (s.term rhs) =
+      closeAt names index (s.terms f.pre ++ s.terms fields)
+        (ConLeche.Expr.mkAppN (term names index (s.term minor))
+          ((s.terms fields ++ s.terms calls).map (term names index)))
   ruleAt : ∃ (ordinal : Cell) (hash : Digest), ordinal.val = idx ∧ (⟨1,.free,.recItem f.recursor ordinal hash⟩ :
     Publication) ∈ pubs
 
@@ -47,7 +56,8 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
     (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Digest}
     (read : j.available (.familyChain f n ax rec er nl spec rules)) (hn : 0 < n.val) :
     ∃ prev pax prec per pnl ps pr, n.val = prev.val + 1 ∧
-      j.available (.familyChain f prev pax prec per pnl ps pr) ∧ Nonempty (CtorPosition s j f prev.val) := by
+      j.available (.familyChain f prev pax prec per pnl ps pr) ∧
+      ∃ c : CtorPosition s j f prev.val, rec = 0 → prec = 0 ∧ c.recursive = 0 := by
   obtain ⟨pubs,ha | hf,out⟩ := providers _ _ _ _ _ _ _ _ read
   · cases ha <;> simp [MemberPublication.outputs] at out
     case adm_family =>
@@ -65,7 +75,7 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         (by rw [← el,‹(s.levelArray (s.expr ctorEntry).y).len = 0›]; rfl)
       refine ⟨ctorIndex,previousMemberAxioms,prevRecursive,prevErasable,prevNullary,specChain,ruleChain,
         nextVal (by assumption),‹j.read (.familyChain ..)›.1,
-        ⟨⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,?_⟩⟩⟩
+        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_⟩,?_⟩
       · rw [‹f = _›]
         simpa [stored.2.2,nil] using lookupExpr ‹j.read (.get ctors ctorIndex ctorEntry)›.2
       · rw [‹f = _›]
@@ -74,25 +84,46 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         have h := lookupExpr ‹j.read (.get minors (offset + ctorIndex) minor)›.2
         rwa [addVal ‹Ranged offset› ‹Ranged ctorIndex›] at h
       · simp [‹f = _›]
+      · have ordered := ‹j.read (.localsAfter fields (s.exprArray pre).fvb)›.2
+        rw [‹f = _›]
+        exact ((v.exprArrays pre (by apply ‹s.allStored .exprArray _›; simp)).2.2.2.1 ▸ ordered)
+      · intro rows zero
+        have h := ‹j.read (.familyHyps ..)›.1
+        rw [zero] at h
+        exact (plainHyps v rows h).2
+      · intro decode names index inj
+        rw [‹f = _›]
+        have h := closeEq decode ‹j.read (.closeLam rhsTail rhsBinders rhs)›.2 names index inj
+        rw [concatList ‹j.read (.concat pre fields rhsBinders)›.2,
+          appsEq ‹j.read (.apps rhsBody calls rhsTail)›.2,
+          appsEq ‹j.read (.apps minor fields rhsBody)›.2,← List.foldl_append,
+          RecursorProof.translateApps] at h
+        exact h
       · refine ⟨ctorIndex,recRuleHash,rfl,?_⟩
         simp [‹f = _›]
+      · intro zero
+        change bitOr prevRecursive isRec = 0 at zero
+        change prevRecursive = 0 ∧ isRec = 0
+        rcases ‹IsBit prevRecursive› with h | h <;> rcases ‹IsBit isRec› with k | k <;>
+          simp +decide [bitOr,h,k] at zero ⊢
 
 -- Every ordinal below the tail of the authenticated constructor fold has
 -- an actual family_ctor row carrying its slot, RHS, minor and CtorData.
 theorem ctorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Digest}
     (read : j.available (.familyChain f n ax rec er nl spec rules)) :
-    ∀ i < n.val, Nonempty (CtorPosition s j f i) := by
+    ∀ i < n.val, ∃ c : CtorPosition s j f i, rec = 0 → c.recursive = 0 := by
   generalize he : n.val = count
   induction count generalizing n ax rec er nl spec rules with
   | zero => omega
   | succ count ih =>
-    obtain ⟨p,_,_,_,_,_,_,hp,prev,pos⟩ := ctorPred v providers read (by omega)
+    obtain ⟨p,_,_,_,_,_,_,hp,prev,pos,flags⟩ := ctorPred v providers read (by omega)
     have h : p.val = count := by omega
     intro i hi
     by_cases last : i = p.val
-    · exact last ▸ pos
-    · exact ih prev h i (by omega)
+    · subst i; exact ⟨pos,fun zero => (flags zero).2⟩
+    · obtain ⟨c,hc⟩ := ih prev h i (by omega)
+      exact ⟨c,fun zero => hc (flags zero).1⟩
 
 -- Each member consumes the previous offset; its constructors occupy exactly
 -- the next contiguous interval in the group's minor array.
@@ -117,7 +148,9 @@ theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid 
     (groups : GroupProviders s j) (ctors : CtorProviders s j)
     {g : FamilyGroupContext} {n o ax rec er : Cell} {digest : Digest}
     (read : j.available (.familyGroupChain g n o ax rec er digest)) :
-    ∃ fs, fs.length = n.val ∧ MemberOrder s j g fs o.val := by
+    ∃ fs, fs.length = n.val ∧ MemberOrder s j g fs o.val ∧
+      (rec = 0 → ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length,
+        ∃ c : CtorPosition s j f i, c.recursive = 0) := by
   generalize he : n.val = count
   induction count using Nat.strongRecOn generalizing n o ax rec er digest with
   | ind count ih =>
@@ -126,26 +159,37 @@ theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid 
     cases row <;> simp [MemberPublication.outputs] at out
     case adm_family_block =>
       obtain ⟨_,rfl,rfl,_,_,_,_⟩ := out
-      exact ⟨[],he ▸ rfl,.nil⟩
+      exact ⟨[],he ▸ rfl,.nil,by simp⟩
     case adm_family =>
       expose_names
       obtain ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩ := out
       have step := nextVal ‹Ranged i›
-      obtain ⟨fs,len,ordered⟩ := ih i.val (by omega)
+      obtain ⟨fs,len,ordered,plain⟩ := ih i.val (by omega)
         ‹j.read (.familyGroupChain ..)›.1 rfl
       have ct := v.exprArrays ctors_1 (by apply ‹s.allStored .exprArray _›; simp)
       have endOffset := addVal ‹Ranged offset› ct.1
-      refine ⟨fs ++ [family],by simp [len,← he,step],?_⟩
-      rw [endOffset,ct.2.1]
       have hf := ‹family = _›
       have hg := ‹g = _›
       have countEq : family.ctors = ctors_1 := by rw [hf]
-      rw [← countEq]
-      apply MemberOrder.snoc ordered
-      refine ⟨by rw [hf,len],by rw [hf],by simp [hf,hg],by simp [hf,hg],
-        ⟨_,provider,by simp⟩,?_⟩
-      rw [countEq,← ct.2.1]
-      exact ctorPositions v ctors ‹j.read (.familyChain ..)›.1
+      have constructors := ctorPositions v ctors ‹j.read (.familyChain ..)›.1
+      refine ⟨fs ++ [family],by simp [len,← he,step],?_,?_⟩
+      · rw [endOffset,ct.2.1,← countEq]
+        apply MemberOrder.snoc ordered
+        refine ⟨by rw [hf,len],by rw [hf],by simp [hf,hg],by simp [hf,hg],
+          ⟨_,provider,by simp⟩,?_⟩
+        rw [countEq,← ct.2.1]
+        intro i hi
+        exact ⟨(ctorPositions v ctors ‹j.read (.familyChain ..)›.1 i hi).choose⟩
+      · intro flag f h i hi
+        have both : groupPrevRecursive = 0 ∧ recursive = 0 := by
+          rcases ‹IsBit groupPrevRecursive› with h | h <;> rcases ‹IsBit recursive› with k | k <;>
+            simp +decide [bitOr,h,k] at flag ⊢
+        rcases List.mem_append.mp h with early | last
+        · exact plain both.1 f early i hi
+        · obtain rfl := List.mem_singleton.mp last
+          rw [countEq,← ct.2.1] at hi
+          obtain ⟨c,hc⟩ := constructors i hi
+          exact ⟨c,hc both.2⟩
 
 set_option maxHeartbeats 2000000 in
 theorem sealedPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
@@ -160,7 +204,7 @@ theorem sealedPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid
   case adm_family_block =>
     expose_names
     obtain ⟨rfl,rfl⟩ := out
-    obtain ⟨fs,len,order⟩ := groupPositions v groups ctors ‹j.read (.familyGroupChain ..)›.1
+    obtain ⟨fs,len,order,_⟩ := groupPositions v groups ctors ‹j.read (.familyGroupChain ..)›.1
     subst g
     simp only
     have ar (a) (ha : a ∈ [block,recEntries,params,motives,minors,pre,prefixWithMotives]) :=
@@ -173,5 +217,24 @@ theorem sealedPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid
     rw [(ar prefixWithMotives (by simp)).2.2.2.1,pm] at mi
     exact ⟨fs,len.trans (ar block (by simp)).2.1,(ar minors (by simp)).2.1 ▸ order,
       (concatList ‹j.read (.concat prefixWithMotives minors pre)›.2).trans (by rw [pm]),m,mi⟩
+
+-- A zero flag on the sealed group rules out recursive calls at every
+-- constructor, through both bitOr folds and at the same authenticated RHS.
+set_option maxHeartbeats 2000000 in
+theorem sealedPlainPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    {g : FamilyGroupContext} {pubs : List Publication} (sealRow : Admission s j pubs)
+    (published : (⟨1,.free,.familyGroup g 0⟩ : Publication) ∈ pubs) :
+    ∃ fs, fs.length = (s.terms g.block).length ∧ MemberOrder s j g fs (s.terms g.minors).length ∧
+      ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length, ∃ c : CtorPosition s j f i, c.recursive = 0 := by
+  cases sealRow <;> simp [MemberPublication.outputs] at published
+  case adm_family_block =>
+    expose_names
+    obtain ⟨rfl,zero⟩ := published
+    obtain ⟨fs,len,order,flags⟩ := groupPositions v groups ctors ‹j.read (.familyGroupChain ..)›.1
+    rw [‹g = _›] at order ⊢
+    have ar (a) (ha : a ∈ [block,recEntries,params,motives,minors,pre,prefixWithMotives]) :=
+      v.exprArrays a (‹s.allStored .exprArray _› _ ha)
+    exact ⟨fs,len.trans (ar block (by simp)).2.1,(ar minors (by simp)).2.1 ▸ order,flags zero.symm⟩
 
 end VLean.AdmissionSoundness

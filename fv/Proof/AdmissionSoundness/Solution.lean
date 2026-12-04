@@ -1,6 +1,7 @@
 import Proof.AdmissionSoundness.ProjectionGuard
 import Proof.AdmissionSoundness.StructureTable
 import Proof.AdmissionSoundness.LocalLayout
+import Proof.AdmissionSoundness.FamilyEquation
 import Proof.AdmissionSoundness.FamilyLayout
 import Proof.AdmissionSoundness.RecursorType
 import Proof.AdmissionSoundness.QuotientWitness

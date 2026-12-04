@@ -61,7 +61,7 @@ theorem closeAt_generated (names : Names) (index : Nat → Nat) (xs : List Expr)
       simpa only [closeAt,List.foldr_cons,ConLeche.closeLams,id] using
         congrArg (fun e : ConLeche.Expr => ConLeche.Expr.lam (term names index a) (e.abstract1 start 0)) tail
 
-private theorem closeEq {abs} {e out : Expr} {xs : List Expr}
+theorem closeEq {abs} {e out : Expr} {xs : List Expr}
     (decode : ∀ a s d k b, abs a s d k b → Abs a s d k b)
     (row : CloseLam abs e xs out) (names : Names) (index : Nat → Nat)
     (inj : Function.Injective index) :
