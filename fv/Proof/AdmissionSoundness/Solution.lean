@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.FieldComparison
 import Proof.AdmissionSoundness.ReadFamily
 import Proof.AdmissionSoundness.ConversionWitness
 import Proof.AdmissionSoundness.ProjectionTable
