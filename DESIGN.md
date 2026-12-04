@@ -1750,8 +1750,9 @@ conditions. Only genuine imported declarations are needed.
 Take x = fvar(0,F(u)). Check-fvar supplies Check(x,F(u)). In the catalog's
 proj-result-data, the imported Infer supplies Sort u directly. A parameter's
 normalizes-to-zero flag is false. The constructor cursor consumes the one
-parameter and selects the first field, of type Sort u. Check-proj can
-therefore conclude Check(proj(Nonempty,0,x), Sort u). At u = 0 the context
+parameter and selects the first field, of type Sort u. Check-proj also
+requires ProjectionGuard. Nonempty's declared result is Prop and its selected
+constructor field has a data type, so neither guard route succeeds. At u = 0 the context
 x : Nonempty Prop is well-formed. This projection would extract a proposition
 from a proof. Its field type Prop has type Type, so the kernel rejects it
 (Lean v4.36.0 reports `(kernel) invalid projection` at u = 0).
@@ -1759,12 +1760,12 @@ The same distinction between “not identically zero” and “positive under
 this assignment” must be accounted for wherever a rule selects that branch.
 
 Decision 95 therefore defines judgment validity as derivability.
-The conditional piece may use the assumption. No derivation from the genuine
-Nonempty interface supplies this Infer: infer-app returns Prop, and infer-check
+The conditional piece may use the assumption for proj-result-data. No derivation
+from the genuine Nonempty interface supplies this Infer: infer-app returns Prop, and infer-check
 would require the impossible universal comparison u+1 ≤ 1. Consequently no
 chain from the empty root can discharge that leaf. The eta-data branch uses
-the same negative zero test and has the same resolution. Neither consuming
-rule distinguishes how its premise was supplied.
+the same negative zero test on the inferred sort. The validity requirement
+applies to judgment imports independently of the projection guard.
 
 #### 8.14.2 An unsplit reduction under universe specialization
 
@@ -1780,7 +1781,9 @@ Lean v4.36.0 accepts this definition and native replay accepts its
 certificate. Write e for the recursor application in the displayed type. With
 u symbolic, Infer on PUnit.{u} returns Sort u. Its level has zero flag false.
 EtaData holds, the field list is empty, and EtaMajor relates x to
-PUnit.unit.{u}. The recursor's ordinary rule for that constructor selects its
+PUnit.unit.{u}. Its declared result level u lacks a universal positivity witness.
+The constructor certificate opens the recursor type to PUnit.{u} and checks the
+nullary constructor with empty parameter and index lists. The rule selects its
 minor Nat, and eta-data, eta-major, red-iota-eta and red-trans at increasing
 ranks conclude Red(e, Nat). Every premise is local or comes from the genuine
 PUnit and other declaration interfaces.
