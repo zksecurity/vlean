@@ -1,3 +1,70 @@
+/-
+The proof of soundness follows the finite strengthened derivation. The
+projection and structure cases use the installed table and its field
+bodies. The general constructor certificate follows the generated recursor
+and constructor telescopes. The positive former gives a shorter case.
+The existing typing and equality rows then consume the same IORelN,
+denotation and frame facts as the base rules.
+
+The literal prefix witnesses use the Nat and String formers before
+their support declarations. The typing rule for a named constant does
+not consult the corresponding package of literal pins.
+
+Cost of the extra checks
+On 19,635 Init certificates the recorder measured 181,266 firings. Extra rows
+were 2.85% of emitted rows overall. All measured premises succeeded on Init and
+on 2,250 fixture certificates. Focused examples forced regular mode for the
+iota certificate's three comparisons; every added comparison can choose its own
+mode. Existing row premises and output flags retain their circuit modes.
+* defeq-lam: 5,346 firings produced 861,383 extra rows and 128,073 of 128,440
+  additional uncached Check calls. 4,411 firings had equal binder domains and
+  1,242 had differing body types. Proving unconditional equality for two syntactic
+  lambdas could avoid repeated outer-binder checks.
+* defeq-eta checks the whole body, including f in fun x => f x.
+* Ordinary iota used the positive-family route in 86,092 of 86,099 firings.
+  The constructor route instantiates and walks two telescopes, checking every
+  argument including proofs. The recorder emits ordinary iota for an Eq.refl
+  major. Using red-iota-k for eligible K recursors can avoid those walks.
+
+Required circuit change for pinLocality: check the empty set at the following
+implicit ConstType reads, using the slot already selected by the address lookup.
+* red-nat-zero and red-nat-succ: the output constructor. The Nat beq/ble rows:
+  the Bool result constructor.
+* check/infer-nat and check/infer-string: the result type pin. The strengthened
+  Nat typing rows additionally read zero and succ; the strengthened string rows
+  additionally read zero, succ, ofList, listNil, listCons and charOfNat.
+* string-expand: ofList. string-list-nil: listNil and charType. Each
+  string-list-cons step: listCons, charType and charOfNat.
+* red-nat-succ-lit: the strengthened packing check reads zero. Its explicit
+  successor head, the explicit ofList operand in defeq-string and ordinary reads
+  of a named constant already obtain their support from the operand.
+All these reads have arity zero except List.nil and List.cons at arity one.
+
+Catalog accounting. Core reachability counts shared premises once.
+The 81 semantic conclusions comprise 34 Red, 14 DefEq and ten each of
+Check and Infer from BaseRow, four projection rules, two structure comparisons,
+five iota rules and two quotient reductions. The 13 additional level cases are
+three Zero, two LevelParams and eight geq cases. Natural arithmetic's separate
+challenge overlaps core premise coverage.
+
+PointStep represents adm-{axiom,def,thm,opaque}. QuotientStep represents
+adm-quot-{type,mk,lift,ind}. The 37 names reached only through the family witness
+include five open-tele and annotation cases and 17 cases of IndMember, Occurs,
+LocalsAfter, ClosePi, CloseLam and LamTail. The other 15 plain-family term cases
+correspond to adm-empty, adm-direct, adm-direct-prop, adm-family-type, adm-family,
+family-ctor, ctor-parent, ctor-field, the three family-fields cases,
+family-hyps-{nil,plain} and recursor-{rule,direct-rule}. This count treats the
+combined term checks and publications as coverage only within FamilyStep's scope.
+The 22 structural cases beyond those and PiTail remain as Lean rules without a
+challenge reaching them. These are IndArgs, IndApp, Concat, Apps, LamPrefix,
+BvarApp, ArrayReverse, ArrayOccurs and Uniform.
+
+The 70 remaining names have no Lean rule. They are the 54 nested-* names,
+adm-nested-block, block-type, template-absent-{nil,step}, adm-family-block,
+family-hyps-{rec,erased}, inductive-interfaces, admission-span, contains-{nil,snoc},
+scope-clear, and digest, ldigest, bldigest and ladigest.
+
+-/
 import Proof.CoreSoundness.LocalDataWitness
 import Proof.CoreSoundness.LocalWitness
 import Proof.CoreSoundness.FamilyEquivalence
@@ -557,6 +624,29 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
       Recursive.Full source ds (.red (.proj 10 0 (.app (.const 9 []) x)) x) := by
   refine ⟨StructureModel.source,StructureModel.tables,StructureModel.names,StructureModel.target,StructureModel.modeled V,StructureModel.allAgreements,?_⟩
   exact ⟨Recursive.projectRoot StructureModel.projects,Recursive.projectFires StructureModel.projects⟩
+
+-- One installed structure supports field reduction, both typing grades and eta.
+theorem projectionStructureWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
+      let t := Expr.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))
+      let a := Expr.fvar 0 (.const 10 [])
+      let x := Expr.fvar 0 t
+      let p := Expr.proj 10 0 a
+      let b := Expr.app (.const 9 []) p
+      Recursive.UsesProjection source ds .field (.proj 10 0 (.app (.const 9 []) x)) x ∧
+      Recursive.Full source ds (.red (.proj 10 0 (.app (.const 9 []) x)) x) ∧
+      (∀ full : Bool, Recursive.UsesProjectionTyping source ds full 10 0 a t ∧
+        Recursive.Full source ds (if full then .check p t else .infer p t)) ∧
+      Recursive.UsesStructure source ds .struct a b true ∧ Recursive.Full source ds (.defeq a b true) := by
+  refine ⟨StructureModel.source,StructureModel.tables,StructureModel.names,StructureModel.target,
+    StructureModel.modeled V,StructureModel.allAgreements,?_⟩
+  dsimp only
+  exact ⟨Recursive.projectRoot StructureModel.projects,Recursive.projectFires StructureModel.projects,
+    fun full => ⟨Recursive.typeRoot (StructureModel.typesProjection full),
+      Recursive.projectTypes (StructureModel.typesProjection full)⟩,
+    Recursive.structureRoot StructureModel.compares,
+    Recursive.ofProjectionStructure (Recursive.structureStep StructureModel.compares)⟩
 
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
