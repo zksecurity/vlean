@@ -1,0 +1,10 @@
+name = "vlean-fv"
+defaultTargets = ["Spec", "Proof"]
+
+[[lean_lib]]
+name = "Spec"
+globs = ["Spec.+"]
+
+[[lean_lib]]
+name = "Proof"
+globs = ["Proof.+"]
