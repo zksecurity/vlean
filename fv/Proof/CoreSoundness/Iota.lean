@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.EtaFabrication
 import Spec.CoreSoundness.RecursorK
 import Proof.CoreSoundness.StructureEquality
 import Spec.CoreSoundness.Recursor
@@ -184,5 +185,16 @@ theorem kSound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
       · exact (arg x mem).2 l leaf
     · intro σ ok wd nonpt
       exact False.elim (nonpt (prop ft σ _ (ok.of_subset lt) (X σ ok wd).1))
+
+theorem etaSound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
+    (ra : RecursorAgreement s ds n env) (pa : ProjectionAgreement ds.toDeclarations n env)
+    (sa : StructureAgreement ds.toDeclarations n env) (w : World) {e out : Expr}
+    (h : IotaEtaReduction s ds e out) (scope : Scoped w.available e) :
+    RedSem m.M φ w.depth (term n w.index e) (term n w.index out) := by
+  cases h with
+  | red_iota_eta eta row pre step exp _ pub ctor fire data cl =>
+    have sc := StructureProof.spineScope pre.2.2.1 scope (show row.major ∈ _ by simp)
+    exact run m ag ra w row pre pub ctor fire (dataInputs data) cl
+      (Red.trans_sound (redOr ag w step) (EtaProof.sound m ag pa sa w exp (reduceScope step sc)))
 
 end VLean.CoreSoundness.RecursorProof

@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.EtaWitness
 import Proof.CoreSoundness.KWitness
 import Proof.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.Support
@@ -215,6 +216,18 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
   obtain ⟨m,_⟩ := LiteralWitness.targetModel V
   exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,rfl,IotaWitness.stuck⟩
 
+-- An installed structure recursor fires on the eta expansion of an open variable.
+theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds.toDeclarations names env ∧ StructureAgreement ds.toDeclarations names env ∧
+      RecursorAgreement source ds names env ∧
+      let u := Expr.const 0 []
+      let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
+      StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out := by
+  exact ⟨_,_,_,_,_,EtaWitness.modeled V,EtaWitness.agrees,EtaWitness.projectionFacts,
+    EtaWitness.structureFacts,EtaWitness.recFacts,EtaWitness.callScope,EtaWitness.fires,fun h => nomatch h⟩
+
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
 theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
@@ -297,6 +310,10 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
           (term names r.index e) (term names r.index out)) ∧
       (∀ ds, RecursorAgreement source ds names env → RecursorKAgreement source ds names env →
         ∀ e out, IotaKReduction source ds e out → Scoped r.available e →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, RecursorAgreement source ds names env → ProjectionAgreement ds.toDeclarations names env →
+        StructureAgreement ds.toDeclarations names env → ∀ e out, IotaEtaReduction source ds e out →
+        Scoped r.available e →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
@@ -305,7 +322,8 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
     fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r,?_,
     fun _ pa ba _ _ _ h => ProjectionProof.typing m facts pa ba w h,
-    fun _ ra ka _ _ h => RecursorProof.kSound m facts ra ka w h⟩
+    fun _ ra ka _ _ h => RecursorProof.kSound m facts ra ka w h,
+    fun _ ra pa sa _ _ h => RecursorProof.etaSound m facts ra pa sa w h⟩
   · exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,
