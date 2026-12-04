@@ -3,7 +3,7 @@ Concrete inputs for row-local smoke tests of Rule::admission in
 crates/vlean-circuit/src/rule.rs, inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 Link by inspection only. Slot 0 declares an axiom of type Sort 0, and slot 1
 defines Sort 0 at type Sort 1. IDs 5 and 13 both decode to Sort 1.
-The second value check returns 13, enabling DefEq against declared type ID 5. Check, Infer, Red and DefEq use the core relations.
+The definition's value check returns 13, enabling DefEq against declared type ID 5. Check, Infer, Red and DefEq use the core relations.
 Small digest labels stand for observed hashes. Only the displayed store rows and
 incoming messages are available. The examples exercise neither hashing nor a
 complete batch trace. Unread quotient pins and values of the total store functions
