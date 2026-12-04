@@ -1,5 +1,8 @@
 import Proof.AdmissionSoundness.MotiveTyping
+import Proof.AdmissionSoundness.RecursorDomain
 import ConLeche.Model.Inductives.GenRecFinal
+import ConLeche.Model.Inductives.GenExtraRows
+import ConLeche.Model.RuleEqsSound
 
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness
@@ -97,6 +100,62 @@ theorem plainRecursorSplit {E : ConLeche.Env} (m : EnvModel V E)
     have lg := hgs.2.1.length_eq
     calc fs = List.replicate (D.nF 0 j) pt := List.eq_replicate_iff.mpr ⟨lf,erased j i fs hfs⟩
          _ = gs := (List.eq_replicate_iff.mpr ⟨lg,erased j i gs hgs⟩).symm
+
+-- The result equation is read off the body of the published type. The same
+-- recorded fixed point supplies the graph leaf and its telescope.
+theorem plainRecursorTyped {E : ConLeche.Env} (m : EnvModel V E)
+    (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
+    (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat)
+    (split : (plainRecursorFamily m D recorded member ψ type ℓ).Split)
+    {ds : List ConLeche.Expr}
+    (result : type.stripPis (D.nP+1+D.nctors 0+1) =
+      some (ds,.app (.bvar (D.nP+1+D.nctors 0-D.nP)) (.bvar 0))) :
+    ((plainRecursorFamily m D recorded member ψ type ℓ).fam split).leaf 0 ∈ˢ evalS m.M ψ type := by
+  let G := plainRecursorFamily m D recorded member ψ type ℓ
+  apply recLeaf_const_ty (G.fam split) (c := 0) (by decide)
+  · rw [result]; rfl
+  · exact TeleEq.refl _
+  · intro as fit
+    let pre := D.nP+1+D.nctors 0
+    have len : as.length = pre+1 := fit.length_eq
+    have shorter : as.dropLast.length = pre := by simp [len]
+    have hn : D.nP < pre := by dsimp [pre]; omega
+    rw [piBody_of_stripPis _ _ result,eval_app,eval_bvar,eval_bvar]
+    change app ((as.dropLast.take pre).getD D.nP empty) (as.getLastD pt) = _
+    rw [List.take_of_length_le (Nat.le_of_eq shorter)]
+    congr 1
+    · have h := pushList_rev as ConLeche.ρ₀ len D.nP (by omega)
+      rw [show pre+1-1-D.nP = pre-D.nP by omega] at h
+      rw [h]
+      have h' := fit.eq_dropLast
+      have idx : as[D.nP]? = some as[D.nP] := by simp [show D.nP < as.length by omega]
+      conv at idx => lhs; rw [h',List.getElem?_append_left (by omega)]
+      simp [List.getD_eq_getElem?_getD,idx]
+    · have h := pushList_rev as ConLeche.ρ₀ len pre (by omega)
+      rw [show pre+1-1-pre = 0 by omega] at h
+      rw [h]
+      have h' := fit.eq_dropLast
+      have idx : as[pre]? = some as[pre] := by simp [show pre < as.length by omega]
+      conv at idx => lhs; rw [h',List.getElem?_append_right (by omega),shorter,Nat.sub_self]
+      exact Option.some.inj idx
+
+open VLean.AdmissionRules VLean.Core VLean.CoreSoundness in
+theorem publishedRecursorTyped {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    (decode : ∀ a xs d k b, j.abs a xs d k b → Abs a xs d k b)
+    {g : FamilyGroupContext} {rec : Cell} {pubs : List Publication} (sealRow : Admission s j pubs)
+    (out : (⟨1,.free,.familyGroup g rec⟩ : Publication) ∈ pubs)
+    {f : FamilyContext} {o : Nat} (pos : MemberPosition s j g 0 o f)
+    (unindexed : f.indexCount.val = 0) (n : Names) {E : ConLeche.Env} (m : EnvModel V E)
+    (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
+    (params : (s.terms f.params).length = D.nP) (pre : (s.terms f.pre).length = D.nP+1+D.nctors 0)
+    (ψ : Name → Nat) (ℓ : Nat)
+    (split : (plainRecursorFamily m D recorded member ψ (familyRecType s n f) ℓ).Split) :
+    ((plainRecursorFamily m D recorded member ψ (familyRecType s n f) ℓ).fam split).leaf 0 ∈ˢ
+      evalS m.M ψ (familyRecType s n f) := by
+  obtain ⟨_,ds,result⟩ := publishedRecursorResult v groups ctors decode sealRow out pos unindexed n
+  rw [params,pre] at result
+  exact plainRecursorTyped m D recorded member ψ _ ℓ split result
 
 -- Firing the sealed equation at the recorded constructor computes its minor
 -- on precisely the stored fields. The argument works at both carrier grades.
