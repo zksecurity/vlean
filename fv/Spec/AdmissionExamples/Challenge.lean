@@ -2,7 +2,7 @@
 Row-local admission smoke tests for a concrete axiom, definition and application
 spine. Rust link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c,
 crates/vlean-circuit/src/rule.rs Rule::{admission,construction}. Store and
-hash observations are the fixtures in Spec.Rules.AdmissionExamples. Comparator
+hash observations are defined in Spec.Rules.AdmissionExamples. Comparator
 checks the solutions against these statements. No trusted external exporters.
 -/
 import Spec.Rules.AdmissionExamples

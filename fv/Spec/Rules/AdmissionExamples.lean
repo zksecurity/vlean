@@ -2,10 +2,13 @@
 Concrete inputs for row-local smoke tests of Rule::admission in
 crates/vlean-circuit/src/rule.rs, inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 Link by inspection only. Slot 0 declares an axiom of type Sort 0, and slot 1
-defines Sort 0 at type Sort 1. Check, Infer, Red and DefEq use the core relations.
+defines Sort 0 at type Sort 1. IDs 5 and 13 both decode to Sort 1.
+The second value check returns 13, enabling DefEq against declared type ID 5. Check, Infer, Red and DefEq use the core relations.
 Small digest labels stand for observed hashes. Only the displayed store rows and
 incoming messages are available. The examples exercise neither hashing nor a
-complete batch trace. The total decoder has dummy values outside the stored IDs.
+complete batch trace. Unread quotient pins and values of the total store functions
+outside their domains are dummy labels. The pre-admission environment has no
+available constants.
 -/
 import Spec.Rules.Admission
 import Spec.Rules.Typing
@@ -21,11 +24,11 @@ def label (n : Cell) : Digest := Vector.replicate 8 n
 def exampleLevel (id : Cell) : Level :=
   if id = 0 then .zero else if id = 1 then .succ .zero else .succ (.succ .zero)
 
-def sortLevelId (id : Cell) : Cell := if id = 1 then 0 else if id = 5 then 1 else 2
+def sortLevelId (id : Cell) : Cell := if id = 1 then 0 else if id = 5 ∨ id = 13 then 1 else 2
 
 def exampleStore : Store where
   stored table id := match table with
-    | .expr => id = 1 ∨ id = 5 ∨ id = 9
+    | .expr => id = 1 ∨ id = 5 ∨ id = 9 ∨ id = 13
     | .level => id = 0 ∨ id = 1 ∨ id = 2
     | .axiomSet | .slot => id = 0 ∨ id = 1
     | _ => False
@@ -37,12 +40,13 @@ def exampleStore : Store where
   privateSlot _ := false
   annotationCount _ _ := 0
   earlierInner _ _ := False
-  tagged tag _ payload := match tag with
-    | .addrAxiom => label 10
-    | .addrDef => label 11
-    | .infoAxiom => label 12
-    | .infoDef => label 13
-    | .core => if payload.head? = some (label 10) then label 14 else label 15
+  tagged tag scalars payload := match tag with
+    | .addrAxiom => if scalars = [0] ∧ payload = [label 20, label 30] then label 10 else label 0
+    | .addrDef => if scalars = [0] ∧ payload = [label 21, label 31, label 30] then label 11 else label 0
+    | .infoAxiom => if scalars = [0] ∧ payload = [label 30] then label 12 else label 0
+    | .infoDef => if scalars = [0] ∧ payload = [label 31, label 30] then label 13 else label 0
+    | .core => if scalars = [] ∧ payload = [label 10, label 12, label 22] then label 14
+      else if scalars = [] ∧ payload = [label 11, label 13, label 0] then label 15 else label 0
     | _ => label 0
   compress _ _ := label 0
   expr id := ⟨2, sortLevelId id, 0, 0, 0, 0, 0, 0⟩
@@ -83,7 +87,7 @@ def exampleEnvironment : Environment where
 def exampleInputs : Inputs exampleStore where
   available fact := fact ∈ [
     .admissionSpan 0 0 2 2, .admissionSpan 0 0 3 3,
-    .check 1 5 1, .check 5 9 1, .exprHash 1 (label 30), .exprHash 5 (label 31),
+    .check 1 13 1, .check 5 9 1, .defEq 13 5 0 2, .exprHash 1 (label 30), .exprHash 5 (label 31),
     .axiomSingleton 1 (label 10), .axiomUnion 1 0 1 0, .axiomUnion 0 0 0 0]
   check := Check exampleEnvironment
   infer := Infer exampleEnvironment
