@@ -123,4 +123,14 @@ theorem fires : IotaEtaReduction source ds ((args ++ [major]).foldl Expr.app (.c
 theorem callScope : StoreScoped (fun i => i < 1) ((args ++ [major]).foldl Expr.app (.const 2 [one])) := by
   simp [args,major,unit,U,StoreScoped,Expr.lbr,Expr.fvb]
 
+theorem unitEquality : StructureEquality source ds.toDeclarations (.fvar 0 U) (.fvar 1 U) true := by
+  have head (i : Nat) : Spine (.fvar i U) (.fvar i U) [] := .spine_head _ (fun _ _ h => nomatch h)
+  have noDelta (i : Nat) : StructureRows.DeltaFree source (.fvar i U) := ⟨_,[],head i,trivial⟩
+  have normal (i : Nat) : Normal source (.fvar i U) 2 :=
+    .normal_stuck _ _ true (.inr rfl) (.stuck_fvar _ _ _ [] rfl (head i))
+  exact .defeq_unit _ _ U U U 0 1 3 [] [] true true (noDelta 0) (noDelta 1)
+    rfl (IotaWitness.spine 0 [] []) ⟨rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
+    (.inl rfl) ⟨rfl,rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
+    (by simp) (normal 0) (normal 1) (fun h => nomatch h) ⟨rfl,rfl,.inr rfl⟩
+
 end VLean.CoreSoundness.EtaWitness

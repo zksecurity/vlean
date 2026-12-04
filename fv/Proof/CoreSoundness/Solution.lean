@@ -177,13 +177,14 @@ theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
   obtain ⟨a, _, rfl⟩ := quotClass_surj majorType
   simpa [quotClass] using ConLeche.Model.quotLiftV_fired carrierType relationType codomainType fnType invariant checked
 
--- Replacing the representative with p : P satisfies the new check at universe zero.
+-- One model supports the representative check at zero and the positivity branch at successor zero.
 theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+    ∃ (env : ConLeche.Env) (_m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
       QuotientLiftAgreement Examples.Lift.source Examples.Lift.names ∧
       LiftReduction Examples.Lift.source Examples.Lift.checkedCall
-        (.app Examples.Lift.fn Examples.Lift.proofArg) := by
+        (.app Examples.Lift.fn Examples.Lift.proofArg) ∧
+      LiftReduction Examples.Lift.source Examples.Lift.positiveCall Examples.Lift.reduct := by
   exact QuotientLift.checkedWitness V
 
 theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
@@ -209,12 +210,13 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
       (buses : RecursorRows.Buses), Nonempty (ConLeche.Model.EnvModel V env) ∧
       EnvironmentAgreement source names env ∧ RecursorAgreement source ds names env ∧
       buses.stuck = Stuck source ∧ buses.infer = Infer source ∧ buses.red = Red source ∧
+      names.constant 0 = ConLeche.natName ∧ names.constant 3 = ConLeche.natName.str "rec" ∧
       let nat := Expr.const 0 []
       let call := [Expr.lam nat nat, .const 1 [], Expr.lam nat (.lam nat (.bvar 0)), .fvar 0 nat].foldl
         Expr.app (.const 3 [.succ .zero])
       RecursorRows.Guard source ds buses call true := by
   obtain ⟨m,_⟩ := LiteralWitness.targetModel V
-  exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,rfl,IotaWitness.stuck⟩
+  exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,rfl,rfl,rfl,IotaWitness.stuck⟩
 
 -- An installed structure recursor fires on the eta expansion of an open variable.
 theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -224,9 +226,11 @@ theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorAgreement source ds names env ∧
       let u := Expr.const 0 []
       let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
-      StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out := by
+      StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out ∧
+      StructureEquality source ds.toDeclarations (.fvar 0 u) (.fvar 1 u) true := by
   exact ⟨_,_,_,_,_,EtaWitness.modeled V,EtaWitness.agrees,EtaWitness.projectionFacts,
-    EtaWitness.structureFacts,EtaWitness.recFacts,EtaWitness.callScope,EtaWitness.fires,fun h => nomatch h⟩
+    EtaWitness.structureFacts,EtaWitness.recFacts,EtaWitness.callScope,EtaWitness.fires,(fun h => nomatch h),
+    EtaWitness.unitEquality⟩
 
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
 theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -256,6 +260,21 @@ theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
   exact ⟨IotaWitness.source,IotaWitness.ds,IotaWitness.names,LiteralWitness.target,_,⟨m⟩,
     IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,IotaWitness.fires,fun h => nomatch h⟩
 
+-- At the installed successor, the nonliteral major must use the NatSafe branch.
+theorem recursorSuccessorWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      RecursorAgreement source ds names env ∧ names.constant 3 = ConLeche.natName.str "rec" ∧
+      names.constant 2 = ConLeche.natSuccName ∧ source.natOpClass 2 = 15 ∧
+      let nat := Expr.const 0 []
+      let major := Expr.app (.const 2 []) (.fvar 0 nat)
+      let call := [Expr.lam nat nat,.const 1 [],Expr.lam nat (.lam nat (.bvar 0)),major].foldl
+        Expr.app (.const 3 [.succ .zero])
+      IotaReduction source ds call out ∧ call ≠ out := by
+  obtain ⟨m,_⟩ := LiteralWitness.targetModel V
+  exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.succAgrees,IotaWitness.succFacts,rfl,rfl,rfl,
+    IotaWitness.successorFires,fun h => nomatch h⟩
+
 -- The same installed table supports comparing a variable with its constructor at its projection.
 theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -266,12 +285,12 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
   exact ⟨StructureModel.source,_,StructureModel.names,StructureModel.target,StructureModel.modeled V,
     StructureModel.agrees,StructureModel.projectionFacts,StructureModel.structureFacts,StructureModel.compares⟩
 
--- The installed field body also supports full projection typing of a structure variable.
+-- The installed field body supports both grades of projection typing of a structure variable.
 theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
       ProjectionAgreement ds names env ∧ ProjectionBodiesAgree ds names env ∧
-      ProjectionTyping source ds true (.proj 10 0 (.fvar 0 (.const 10 [])))
+      ∀ full, ProjectionTyping source ds full (.proj 10 0 (.fvar 0 (.const 10 [])))
         (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))) := by
   exact ⟨_,_,_,_,StructureModel.modeled V,StructureModel.agrees,StructureModel.projectionFacts,
     StructureModel.bodiesAgree,StructureModel.typesProjection⟩

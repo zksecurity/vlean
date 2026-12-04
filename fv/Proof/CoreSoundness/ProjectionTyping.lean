@@ -11,6 +11,22 @@ open ConLeche.Rules (Grade)
 variable {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
 variable {ds : ProjectionRows.Declarations} {φ : ConLeche.Name → Nat}
 
+-- The circuit's store flag and con-leche agree even on a raw universe parameter.
+private theorem zeroFlag (n : Names) (u : Level) :
+    (level n u).isAlwaysZero = u.isZero := by
+  induction u with
+  | zero | param | succ => rfl
+  | imax a b _ ih => exact ih
+  | max a b ha hb =>
+    simp only [level,Level.isZero,ConLeche.Level.isAlwaysZero,ConLeche.Level.zeronessOf] at *
+    rw [← ha,← hb]
+    cases (level n a).zeronessOf with
+    | never => rfl
+    | ifAllZero xs =>
+      cases (level n b).zeronessOf with
+      | never => cases xs <;> rfl
+      | ifAllZero ys => cases xs <;> cases ys <;> rfl
+
 private theorem cursorFields {a b : Expr → Expr → Prop} {c np : Nat} {x t o : Expr}
     {flag : Bool} {args : List Expr} (h : ProjectionRows.Cursor a b c x np flag t args o)
     (n : Names) (r : Nat → Nat) :
@@ -71,7 +87,7 @@ private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvMo
     refine Or.inl ⟨cf,caps,level (declarationNames n cf.levelParams) u,?_,?_,?_⟩
     · simpa only [ConLeche.ProjTable.entry,(ConLeche.Env.findTable?_mem found).2.1] using hf
     · rw [ftEq]; exact RecursorProof.resultSort tail _
-    · simp [ConLeche.Level.isAlwaysZero,RecursorProof.neverZero pos]
+    · exact (zeroFlag _ u).trans pos
   have proj := Infer.proj_soundG m fam Red.refl_sound (fun _ => .refl) head ent
     (by simp [args,ConLeche.ProjTable.entry,pEq]) (by simp [ConLeche.ProjTable.entry,uEq,arity]) hg
   have fields : fs.map (term n w.index) = ConLeche.etaProjs (n.constant c) (term n w.index x) i := by

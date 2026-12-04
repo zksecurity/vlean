@@ -14,6 +14,24 @@ open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 variable {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
 variable {ds : RecursorRows.Declarations} {φ : ConLeche.Name → Nat}
 
+-- Admission can discharge the last part of itemLookup by comparing declaration arities.
+theorem comparandArity_iff (m : EnvModel V env) {r k t : ConLeche.Name}
+    {cv cc cf : ConLeche.ConstantVal} {mi rp np nf : Nat} {isK : Bool}
+    {rules : List ConLeche.RecRule} {rl : ConLeche.RecRule}
+    (rec : env.find? r = some (.recInfo cv mi rp isK rules))
+    (sel : rules.find? (fun v => v.ctor == k) = some rl)
+    (ctor : env.find? k = some (.ctorInfo cc np nf t)) :
+    (∀ us args, (ConLeche.recFireComparands rl np cv.levelParams us cc.levelParams args rp).1.length =
+      cf.levelParams.length) ↔ cc.levelParams.length = cf.levelParams.length := by
+  have name : rl.ctor = k := by simpa using List.find?_some sel
+  have fit := (m.laws.rec_rules (fun _ => 0) r cv mi rp isK rules rec rl (List.mem_of_find?_eq_some sel)).2.2.2.1
+  have ar := fit cc np nf t (name ▸ ctor)
+  constructor
+  · intro h
+    simpa [ConLeche.recFireComparands_fst_length,ar] using h [] []
+  · intro h us args
+    rw [ConLeche.recFireComparands_fst_length,ar,h]
+
 private theorem pis {e t : Expr} {k : Nat} (h : PiTail e k t) (n : Names) :
     ((term n id e).peelPis k).isSome = true := by
   induction h <;> simp_all [term,ConLeche.Expr.peelPis]

@@ -245,19 +245,22 @@ theorem bodiesAgree : ProjectionBodiesAgree rowDeclarations.toDeclarations names
   cases residual
   exact ConLeche.Expr.instantiateList_eq_self (by decide : fieldType.looseBVarsBounded 0 = true)
 
-theorem typesProjection : ProjectionTyping source rowDeclarations.toDeclarations true
+theorem typesProjection (full : Bool) : ProjectionTyping source rowDeclarations.toDeclarations full
     (.proj 10 0 (.fvar 0 (.const 10 []))) (.pi propSort (.pi (.bvar 0) (.bvar 1))) := by
   let f := VLean.Expr.pi propSort (.pi (.bvar 0) (.bvar 1))
   let t := VLean.Expr.const 10 []
   let kt := VLean.Expr.pi f t
   have st : Infer source t typeSort := .infer_const 10 0 2 [] typeSort typeSort rfl
     ⟨rfl,rfl,.inl ⟨rfl,rfl⟩⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩
-  apply ProjectionTyping.check_proj
-  · exact ⟨t,t,kt,kt,typeSort,9,1,2,0,2,0,[],[],[],.succ .zero,rfl,by decide,⟨rfl,rfl,rfl⟩,
-      .spine_head _ (fun _ _ h => nomatch h),rfl,.linsts_skip _ _ rfl rfl,.check_fvar _ _ ⟨rfl,rfl⟩,
+  have row {typing : VLean.Expr → VLean.Expr → Prop} (ht : typing (.fvar 0 t) t) :
+      ProjectionTypeRow source rowDeclarations.toDeclarations typing 10 0 (.fvar 0 t) f := by
+    exact ⟨t,t,kt,kt,typeSort,9,1,2,0,2,0,[],[],[],.succ .zero,rfl,by decide,⟨rfl,rfl,rfl⟩,
+      .spine_head _ (fun _ _ h => nomatch h),rfl,.linsts_skip _ _ rfl rfl,ht,
       .inl rfl,⟨rfl,rfl,rfl,rfl,rfl⟩,⟨rfl,rfl,rfl,rfl⟩,⟨rfl,rfl,.inr ⟨rfl,rfl⟩⟩,
       .proj_result_data _ _ ⟨typeSort,.succ .zero,st,.inl rfl,rfl⟩ .proj_cursor_nil,
-      .linst_skip _ _ rfl rfl,⟨rfl,rfl,.inl ⟨rfl,rfl⟩⟩,.pi_tail_nil _,.lp_succ _⟩
-  · exact ⟨rfl,rfl⟩
+      .linst_skip _ _ rfl rfl,⟨rfl,rfl,.inl ⟨rfl,rfl⟩⟩,.pi_tail_nil _,rfl⟩
+  cases full with
+  | false => exact .infer_proj _ _ _ _ (row (.infer_fvar _ _ ⟨rfl,rfl⟩)) ⟨rfl,rfl⟩
+  | true => exact .check_proj _ _ _ _ (row (.check_fvar _ _ ⟨rfl,rfl⟩)) ⟨rfl,rfl⟩
 
 end VLean.CoreSoundness.StructureModel

@@ -113,4 +113,72 @@ theorem stuck : RecursorRows.Guard source ds buses
     ⟨nat,[],[],.infer_fvar _ _ ⟨rfl,rfl⟩,.inl rfl,spine 0 [] [],rfl,rfl,⟨rfl,rfl,rfl,rfl,rfl⟩⟩
     (by decide)
 
+-- Exercise the guarded successor branch at Nat.succ x for an open x : Nat.
+private def rhsSucc (u : Level) := Expr.lam (motiveTy u) (.lam zTy (.lam sTy (.lam nat
+  (.app (.app (.bvar 1) (.bvar 0))
+    ([Expr.bvar 3,.bvar 2,.bvar 1,.bvar 0].foldl Expr.app (.const 3 [u]))))))
+
+def succSource : Environment := { source with
+  natOpClass := fun k => if k = 2 then 15 else 0
+  kind := fun c => if c = 2 then .ctorSlot else source.kind c }
+
+def succDS : RecursorRows.Declarations := { ds with
+  ctorOf := fun k c j => k = 2 ∧ c = 0 ∧ j = 1
+  ctorData := fun k np nf q => k = 2 ∧ np = 0 ∧ nf = 1 ∧ q = 2
+  recItem := fun r j f k body => r = 3 ∧ j = 1 ∧ f = 1 ∧ k = 2 ∧ body = rhsSucc (.param 0) }
+
+theorem succAgrees : EnvironmentAgreement succSource names LiteralWitness.target := by
+  constructor
+  · intro c _ _ k cls lo hi
+    change (if c = 2 then 15 else 0) = k at cls
+    split at cls <;> omega
+  · exact agrees.boolCtorLookup
+  · exact agrees.natCtorLookup
+  · exact agrees.stringLookup
+  · exact agrees.stringHead
+  · exact agrees.natLookup
+  · exact agrees.typeLookup
+  · intro _ _ _ _ _ _ h; contradiction
+
+theorem succFacts : RecursorAgreement succSource succDS names LiteralWitness.target := by
+  constructor
+  · rintro _ _ _ _ _ ⟨rfl,rfl,rfl,rfl⟩; exact ⟨_,_,_,rfl⟩
+  · rintro _ _ _ _ _ _ _ ⟨rfl,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩; exact ⟨_,_,rfl⟩
+  · rintro _ _ _ ⟨rfl,rfl,rfl⟩; exact ⟨_,_,rfl⟩
+  · rintro _ _ _ _ _ cv mi rp ik rs ⟨rfl,rfl,rfl,rfl,rfl⟩ found
+    change some ConLeche.natRecA = _ at found
+    cases found
+    refine ⟨_,rfl,rfl,rfl,?_⟩
+    rintro _ _ cc np nf cf caps ⟨_,rfl,rfl⟩ ck fam us xs
+    change some ConLeche.natSuccA = _ at ck
+    change some ConLeche.natI = _ at fam
+    cases ck; cases fam; rfl
+
+private def x := Expr.fvar 0 nat
+private def sx := Expr.app (.const 2 []) x
+private def sw : RecursorRows.Row := ⟨3,2,2,1,[u],[],args,[],[],sx,sx,[],[x],rhsSucc (.param 0),rhsSucc u⟩
+
+theorem successorFires : IotaReduction succSource succDS ((args ++ [sx]).foldl Expr.app (.const 3 [u]))
+    (.app (args.foldl Expr.app (rhsSucc u)) x) := by
+  apply IotaReduction.red_iota_succ _ _ x sw
+  · exact ⟨rfl,rfl,spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
+  · exact .inl rfl
+  · exact ⟨rfl,rfl,rfl,rfl⟩
+  · rfl
+  · apply NatSafe.nat_safe_stuck (.const 2 []) x _ ⟨rfl,rfl⟩
+    exact .stuck_succ 2 x x true rfl rfl rfl false (fun h => nomatch h) (fun _ => rfl)
+      (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h)))
+  · exact spine 2 [] [x]
+  · refine ⟨rfl,rfl,by decide,⟨rfl,rfl,rfl,rfl,rfl⟩,?_,rfl⟩
+    change LInstS (rhsSucc (.param 0)) [u] (rhsSucc u)
+    repeat' first | exact .linsts_skip _ _ rfl rfl | apply LInstS.linsts_lam _ _ _ _ _ rfl
+                  | apply LInstS.linsts_pi _ _ _ _ _ rfl | apply LInstS.linsts_app _ _ _ _ _ rfl
+                  | exact .linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ _ rfl))
+                  | exact .linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _)
+                      (.linstls_param _ _ _ (.lget_last [] _ _ rfl)))
+  · refine ⟨0,1,2,0,2,0,rt,.app (.bvar 3) (.bvar 0),Examples.typeSort,u,⟨rfl,rfl,rfl⟩,⟨rfl,rfl,rfl,rfl⟩,
+      ⟨rfl,.inl ⟨rfl,rfl,rfl⟩⟩,?_,⟨rfl,.inr ⟨rfl,rfl,rfl⟩⟩,.pi_tail_nil _,.lp_succ _⟩
+    repeat' first | apply PiTail.pi_tail_step | exact .pi_tail_nil _
+  · exact ⟨rfl,rfl⟩
+
 end VLean.CoreSoundness.IotaWitness
