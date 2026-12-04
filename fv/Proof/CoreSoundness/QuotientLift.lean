@@ -1,6 +1,7 @@
 import Spec.Core.QuotientLiftExample
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Frame
+import Proof.CoreSoundness.Derivations
 set_option autoImplicit false
 namespace VLean.CoreSoundness.QuotientLift
 open VLean.Core VLean.Core.Examples ConLeche.SetTheory ConLeche.SetModel ConLeche.Model ConLeche.Sem
@@ -159,16 +160,41 @@ private theorem fails {V : Type _} [ConLeche.SetTheory V] (m : EnvModel V target
   have wrong := ((sem frame).2.2 σ placement wcall (vcall ▸ aty.ne_pt)).2
   exact unitSet_ne_empty (vcall.symm.trans (wrong.trans vout))
 
+private theorem representativeRejected {V : Type _} [ConLeche.SetTheory V] (m : EnvModel V target)
+    (t : Expr) (mode : Bool) (checked : Check source propSort t) :
+    ¬(t = carrier ∨ DefEq source t carrier mode) := by
+  change Check source (.sort .zero) t at checked
+  cases checked
+  rintro (impossible | eq)
+  · cases impossible
+  · let w : World := ⟨fun i => i < 2,id,2,fun _ h => h,fun _ _ _ _ h => h⟩
+    let r : Reindexing := ⟨w.available,w.index,w.depth,w.below,w.ordered⟩
+    let φ : ConLeche.Name → Nat := fun _ => 0
+    have sc : Scoped w.available carrier := ⟨by decide,by decide,trivial⟩
+    have sem := eqSem (φ := φ) m agrees eq w trivial sc
+    have fsort := frameOfValidStore names r typeSort trivial rfl
+    have fcarrier := frameOfValidStore names r carrier ⟨by decide,rfl,by decide,trivial⟩ rfl
+    let σ : Nat → V := fun _ => unitSet
+    have place₁ : FvarsOk m.M φ σ (term names id typeSort) := by
+      intro l h
+      simp [typeSort,term,ConLeche.Expr.fvarLeaves] at h
+    have place₂ : FvarsOk m.M φ σ (term names id carrier) := by
+      intro l h
+      simp [carrier,propSort,term,ConLeche.Expr.fvarLeaves] at h
+      subst l
+      exact ⟨unitSet_mem_univ 0,trivial,IsTy_univ 0⟩
+    have bad : (univ 1 : V) = unitSet :=
+      sem fsort fcarrier σ place₁ place₂ trivial trivial (IsTy_univ 1).ne_pt
+        (IsTy_of_mem_univ (unitSet_mem_univ 0)).ne_pt
+    exact pt_ne_empty (mem_unitSet_iff.mp (bad ▸ (empty_mem_univ (V := V) 1))).symm
+
 theorem counterexample (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (m : EnvModel V env),
       EnvironmentAgreement source names env ∧ StoreScoped (fun i => i < 2) call ∧
-      (¬Check source propSort carrier) ∧
+      (∀ t mode, Check source propSort t → ¬(t = carrier ∨ DefEq source t carrier mode)) ∧
       QuotientRows.Reduction source (Red source) (DefEq source) .lift call reduct ∧
       ¬Rules.RedSem m.M (fun _ => 0) 2 (term names id call) (term names id reduct) := by
   obtain ⟨m⟩ := modeled V
-  refine ⟨target,m,agrees,valid,?_,fires,fails m⟩
-  intro checked
-  change Check source (.sort .zero) (.fvar 0 propSort) at checked
-  cases checked
+  exact ⟨target,m,agrees,valid,representativeRejected m,fires,fails m⟩
 
 end VLean.CoreSoundness.QuotientLift

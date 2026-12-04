@@ -155,11 +155,24 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
   exact ⟨fun _ _ => Renaming.red r.index, fun _ _ _ h => Renaming.mapEq h w,
     fun _ _ h => Renaming.mapCheck h w, fun _ _ h => Renaming.mapInfer h w⟩
 
+open ConLeche.SetTheory ConLeche.SetModel in
+theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
+    (carrier relation codomain fn coherence major representative : V)
+    (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
+    (codomainType : codomain ∈ˢ (univ v : V)) (fnType : fn ∈ˢ piV carrier (fun _ => codomain))
+    (invariant : coherence ∈ˢ quotInvSpace V carrier relation fn)
+    (majorType : major ∈ˢ quotSet 0 carrier relation) (checked : representative ∈ˢ carrier) :
+    appList (quotLiftV V 0 v) [carrier, relation, codomain, fn, coherence, major] =
+      app fn representative := by
+  obtain ⟨a, _, rfl⟩ := quotClass_surj majorType
+  simpa [quotClass] using ConLeche.Model.quotLiftV_fired carrierType relationType codomainType fnType invariant checked
+
 theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
       StoreScoped (fun i => i < 2) Examples.Lift.call ∧
-      (¬Check Examples.Lift.source Examples.propSort Examples.Lift.carrier) ∧
+      (∀ t mode, Check Examples.Lift.source Examples.propSort t →
+        ¬(t = Examples.Lift.carrier ∨ DefEq Examples.Lift.source t Examples.Lift.carrier mode)) ∧
       QuotientRows.Reduction Examples.Lift.source (Red Examples.Lift.source)
         (DefEq Examples.Lift.source) .lift Examples.Lift.call Examples.Lift.reduct ∧
       ¬ConLeche.Model.Rules.RedSem m.M (fun _ => 0) 2
