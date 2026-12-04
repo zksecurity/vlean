@@ -560,3 +560,62 @@ fn tracing_checks_reserved_addresses_in_the_selected_closure() {
         .to_string()
         .contains("reserved kernel name"));
 }
+
+#[test]
+fn premise_measurements_preserve_fixture_certificates() {
+    use vlean_trace::certificate::emit_unit;
+    use vlean_trace::emission::diagnostics;
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+    let mut inputs = std::fs::read_dir(fixtures)
+        .unwrap()
+        .map(|p| p.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|s| s == "ndjson"))
+        .collect::<Vec<_>>();
+    inputs.sort();
+    let ((success, count), report) = diagnostics::collect(true, || {
+        let mut success = 0;
+        let mut count = 0;
+        for path in inputs {
+            let text = std::fs::read_to_string(&path).unwrap();
+            let (mut baseline, units, mut b) = load(&text);
+            let (mut measured, _, mut m) = load(&text);
+            for unit in units {
+                let (off, _) =
+                    diagnostics::collect(false, || emit_unit(&mut baseline, &mut b, &unit, 50_000));
+                let on = emit_unit(&mut measured, &mut m, &unit, 50_000);
+                count += 1;
+                match (off, on) {
+                    (Ok(a), Ok(b)) => {
+                        assert_eq!(a, b, "{}", path.display());
+                        success += 1;
+                    }
+                    (Err((a, x)), Err((b, y))) => {
+                        assert_eq!((a.0, x), (b.0, y), "{}", path.display())
+                    }
+                    (a, b) => panic!(
+                        "{} mismatched success: {:?} {:?}",
+                        path.display(),
+                        a.err(),
+                        b.err()
+                    ),
+                }
+                let members = match unit {
+                    Declaration::Simple(c) => vec![c],
+                    Declaration::Inductive { types, ctors, recs } => {
+                        types.into_iter().chain(ctors).chain(recs).collect()
+                    }
+                };
+                for c in members {
+                    baseline.add(c.clone());
+                    measured.add(c);
+                }
+            }
+        }
+        (success, count)
+    });
+    assert!(report.emitted > 0 && !report.rules.is_empty());
+    println!(
+        "{}",
+        serde_json::json!({"attempts":count,"certificates":success,"measurements":report})
+    );
+}
