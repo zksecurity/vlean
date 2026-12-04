@@ -87,6 +87,10 @@ impl Replay<'_, '_> {
             self.structure_constructor(b, 2)? == levels,
             "eta expansion universe instance mismatch",
         )?;
+        require(
+            self.stores.level_arrays.get(levels)?.len == self.stores.slots.get(ind)?.u,
+            "eta major universe arity differs",
+        )?;
         self.expr("family_head", ExprNode::Const { slot: ind, levels })?;
         self.structural
             .premise(StructuralFact::Spine(family, head, params))?;

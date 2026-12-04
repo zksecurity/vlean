@@ -182,6 +182,23 @@ impl Replay<'_, '_> {
                 && matches!(self.stores.expressions.get(head)?.node, ExprNode::Const { slot, .. } if slot == ctor),
             "projection reduction has the wrong field or constructor",
         )?;
+        let ExprNode::Const { levels, .. } = self.stores.expressions.get(head)?.node else {
+            return Err(Error("missing projection constructor".into()));
+        };
+        require(
+            position == 0
+                && self.stores.level_arrays.get(levels)?.len == self.stores.slots.get(ind)?.u
+                && self.stores.expression_arrays.get(args)?.len == np + nf,
+            "projection constructor ordinal or arity differs",
+        )?;
+        self.premise(
+            if self.row.rule == "red-proj-string" {
+                4
+            } else {
+                2
+            },
+            Fact::IndData(ind, [np, 0, 1, n("rec")]),
+        )?;
         self.structural.premise(CtorOf(ctor, ind, position))?;
         self.structural.premise(Spine(major, head, args))?;
         self.structural

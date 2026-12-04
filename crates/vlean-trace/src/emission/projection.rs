@@ -245,7 +245,7 @@ impl Recording {
         };
         let major = string.as_ref().map_or(major, |s| s.ctor);
         let head = tc.env.store.app_fn(major);
-        let ExprNode::Const(ctor, _) = tc.env.store.node(head) else {
+        let ExprNode::Const(ctor, levels) = tc.env.store.node(head) else {
             return Self::unsupported("projection subject has no constructor head")
                 .map_err(|e| e.with_refusal(stuck));
         };
@@ -267,11 +267,41 @@ impl Recording {
                 "projection constructor has a different parent or field count",
             );
         }
+        let family = tc
+            .env
+            .get(ind)
+            .ok_or_else(|| KernelError::not_applicable("missing projection family"))?;
+        let ConstKind::Induct {
+            num_indices,
+            ctors,
+            is_rec,
+            num_params: family_params,
+            ..
+        } = &family.kind
+        else {
+            return Self::unsupported("expected inductive projection family");
+        };
+        if *num_indices != 0 {
+            return Self::unsupported("indexed projection family");
+        }
+        if cidx != 0
+            || ctors.as_slice() != [ctor]
+            || *family_params != num_params
+            || tc.env.store.llist(levels).len() != family.lparams.len()
+            || tc.env.store.app_num_args(major) != (num_params + num_fields) as usize
+        {
+            return Self::unsupported("projection constructor ordinal or arity differs");
+        }
+        let rec = *is_rec;
+        let family_rank = self.constant_fact_rank(family)?;
         let index = num_params as usize + i as usize;
         let Some(&out) = tc.env.store.app_args(major).get(index) else {
             return Self::unsupported("projection constructor is missing the selected field");
         };
-        let mut premises = vec![(1, self.constant_fact_rank(k)?)];
+        let mut premises = vec![
+            (1, self.constant_fact_rank(k)?),
+            (if string.is_some() { 4 } else { 2 }, family_rank),
+        ];
         let (_, args) = self.record_spine(tc, major)?;
         self.get_expr(tc, args, index, out)?;
         let mut row = vec![
@@ -285,6 +315,7 @@ impl Recording {
             ("k", ctor as u64),
             ("i", i.into()),
             ("j", cidx.into()),
+            ("rec", rec.into()),
             ("np", num_params.into()),
             ("nf", num_fields.into()),
         ];

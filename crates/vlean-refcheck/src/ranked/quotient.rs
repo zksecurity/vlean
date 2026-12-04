@@ -88,6 +88,18 @@ impl Replay<'_, '_> {
             self.stores.level_arrays.get(n("first"))?.len == 1,
             "quotient needs one carrier universe",
         )?;
+        if lift {
+            if n("check_rep") == 1 {
+                self.premise(6, Fact::Check(n("x"), n("rep_type")))?;
+            } else {
+                let ArrayNode::Snoc { entry, .. } = self.stores.level_arrays.get(n("first"))?.node
+                else {
+                    return Err(Error("missing carrier universe".into()));
+                };
+                self.structural.premise(StructuralFact::Pos(entry))?;
+            }
+            self.optional_eq(7, n("rep_type"), n("alpha"), 0)?;
+        }
         if n("first") != n("vs") {
             self.premise(5, Fact::LevelArraysEqual(n("first"), n("vs")))?;
         }

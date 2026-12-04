@@ -266,36 +266,43 @@ impl Recording {
         self.get_expr(tc, ctor_args, 2, x)?;
         let fx = tc.env.store.app(f, x);
         let out = self.apps(tc, fx, rest)?;
-        let rank = self.probe_and_push(
-            tc,
-            name,
-            &[
-                ("c", info.name as u64),
-                ("k", k as u64),
-                ("e", e as u64),
-                ("e_prime", out as u64),
-                ("head", head as u64),
-                ("ctor_head", ctor as u64),
-                ("major", major as u64),
-                ("mk", mk as u64),
-                ("first", first),
-                ("vs", vs),
-                ("alpha", args[0] as u64),
-                ("ctor_alpha", elements[0] as u64),
-                ("relation", args[1] as u64),
-                ("ctor_relation", elements[1] as u64),
-                ("function", f as u64),
-                ("x", x as u64),
-                ("fx", fx as u64),
-                ("args", all),
-                ("prefix", prefix),
-                ("through", through),
-                ("tail", tail),
-                ("ctor_args", ctor_args),
-            ],
-            &ps,
-            None,
-        )?;
+        let mut row = vec![
+            ("c", info.name as u64),
+            ("k", k as u64),
+            ("e", e as u64),
+            ("e_prime", out as u64),
+            ("head", head as u64),
+            ("ctor_head", ctor as u64),
+            ("major", major as u64),
+            ("mk", mk as u64),
+            ("first", first),
+            ("vs", vs),
+            ("alpha", args[0] as u64),
+            ("ctor_alpha", elements[0] as u64),
+            ("relation", args[1] as u64),
+            ("ctor_relation", elements[1] as u64),
+            ("function", f as u64),
+            ("x", x as u64),
+            ("fx", fx as u64),
+            ("args", all),
+            ("prefix", prefix),
+            ("through", through),
+            ("tail", tail),
+            ("ctor_args", ctor_args),
+        ];
+        if kind == QuotKind::Lift {
+            let positive = self.sign(tc, u, true)?;
+            let ty = if positive {
+                args[0]
+            } else {
+                let (ty, rank) = self.infer(tc, x, false)?;
+                ps.push((6, rank));
+                self.compare_types(tc, ty, args[0], 7, &mut ps)?;
+                ty
+            };
+            row.extend([("check_rep", u64::from(!positive)), ("rep_type", ty.into())]);
+        }
+        let rank = self.probe_and_push(tc, name, &row, &ps, None)?;
         Ok((out, rank))
     }
 

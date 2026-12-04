@@ -140,7 +140,20 @@ impl Rule<'_> {
         ]
         .map(|name| self.n(name));
         self.ex(e, PROJ, &[id.clone(), index.clone(), target.clone()]);
-        self.ex(head.clone(), CONST, std::slice::from_ref(&ctor));
+        let [_, levels, _] = self
+            .ex(head.clone(), CONST, std::slice::from_ref(&ctor))
+            .fields;
+        let [_, _, _, arity, _] = self.la(levels);
+        let family = slot(&mut self.s, &self.g, id.clone());
+        self.eq(arity, family.u);
+        self.eq(j.clone(), c(0));
+        let [_, _, _, count, ..] = self.ea(args.clone());
+        self.eq(count, np.clone() + nf.clone());
+        self.premise(
+            if string { 4 } else { 2 },
+            Bus::IndData,
+            [id.clone(), np.clone(), c(0), c(1), self.n("rec")],
+        );
         if string {
             self.string_major(target, major.clone(), 0, 2);
         } else {

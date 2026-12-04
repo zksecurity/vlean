@@ -75,7 +75,15 @@ impl Rule<'_> {
             );
             self.premise(i, Bus::ConstType, [id, c(member.universes as u32), s.ty]);
         }
-        let [_, _, _, len, _] = self.la(self.n("first"));
+        let [_, _, u, len, _] = self.la(self.n("first"));
+        if lift {
+            let check = self.s.flag(&self.g, "check_rep");
+            let active = self.s.and(self.g.clone(), check);
+            self.s
+                .lookup(Bus::Pos, [u], self.g.clone() - active.clone());
+            self.premise_when(6, Bus::Check, [self.n("x"), self.n("rep_type")], active);
+            self.defeq_optional(7, self.n("rep_type"), self.n("alpha"), c(0));
+        }
         self.eq(len, c(1));
         self.optional(5, Bus::LevelEqArray, self.n("first"), self.n("vs"));
         for (position, left, right) in

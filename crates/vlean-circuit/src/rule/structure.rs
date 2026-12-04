@@ -69,6 +69,9 @@ impl Rule<'_> {
         ]
         .map(|name| self.n(name));
         let ctor_levels = self.structure_constructor(b.clone(), 2);
+        let [_, _, _, count, _] = self.la(levels.clone());
+        let arity = slot(&mut self.s, &self.g, id.clone()).u;
+        self.eq(count, arity);
         self.eq(levels.clone(), ctor_levels);
         self.ex(head.clone(), CONST, &[id.clone(), levels]);
         self.need(Bus::Spine, [family.clone(), head, params]);

@@ -142,7 +142,7 @@ impl Recording {
 
     /// The non-eager bus also accepts every strict provider. This comparison is
     /// independent of the mode of the judgment that requested it.
-    fn compare_types(
+    pub(super) fn compare_types(
         &mut self,
         tc: &mut TypeChecker<'_>,
         left: E,

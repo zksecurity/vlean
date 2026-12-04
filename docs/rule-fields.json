@@ -4474,7 +4474,8 @@
         "i": "natural",
         "j": "natural",
         "np": "natural",
-        "nf": "natural"
+        "nf": "natural",
+        "rec": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4488,6 +4489,10 @@
         },
         {
           "fact": "CtorData(k,np,nf)",
+          "optional_equal": null
+        },
+        {
+          "fact": "IndData(c,np,0,1,rec)",
           "optional_equal": null
         }
       ]
@@ -9045,7 +9050,9 @@
         "relation": "expression",
         "ctor_relation": "expression",
         "first": "level_array",
-        "vs": "level_array"
+        "vs": "level_array",
+        "check_rep": "natural",
+        "rep_type": "expression"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -9082,6 +9089,18 @@
           "optional_equal": [
             "first",
             "vs"
+          ]
+        },
+        {
+          "fact": "Check(x,rep_type)",
+          "optional_equal": null,
+          "present_if": "check_rep"
+        },
+        {
+          "fact": "DefEq(rep_type,alpha,0)",
+          "optional_equal": [
+            "rep_type",
+            "alpha"
           ]
         }
       ]
@@ -9278,7 +9297,8 @@
         "np": "natural",
         "nf": "natural",
         "s": "expression",
-        "expanded": "expression"
+        "expanded": "expression",
+        "rec": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -9304,6 +9324,10 @@
             "expanded",
             "major"
           ]
+        },
+        {
+          "fact": "IndData(c,np,0,1,rec)",
+          "optional_equal": null
         }
       ]
     },

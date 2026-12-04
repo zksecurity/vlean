@@ -162,6 +162,13 @@ impl Recording {
             return Self::unsupported("structure major has no inductive type head");
         };
         let us = tc.env.store.llist(levels).to_vec();
+        if tc
+            .env
+            .get(ind)
+            .is_none_or(|family| family.lparams.len() != us.len())
+        {
+            return Self::unsupported("eta major universe arity differs");
+        }
         // The native inference cache and the recording may choose different
         // representatives of convertible parameters or levels. Build the
         // constructor from the family that this certificate actually derives.
