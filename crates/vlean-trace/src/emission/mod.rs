@@ -61,6 +61,7 @@ impl From<bool> for Reduction {
 
 mod judgments;
 use judgments::{Judgments, Query};
+pub mod diagnostics;
 mod levels;
 mod natural;
 mod nested;
@@ -166,6 +167,7 @@ pub(crate) fn observe_live_rows(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
+    pub(crate) diagnostics: diagnostics::Diagnostics,
     rules: Vec<RecordedRule>,
     pub(crate) counts: Option<Box<count::Counts>>,
     row_limit: Option<usize>,
@@ -357,6 +359,9 @@ impl Recording {
             counts.push(&event)?;
         } else {
             self.rules.push(event);
+            if let Some(work) = &mut self.diagnostics.work {
+                work.rows += 1;
+            }
             let live = self.rules.len();
             if live == 1 || live.is_multiple_of(4096) {
                 if let Some(counter) = LIVE_ROWS.get() {
@@ -484,6 +489,7 @@ impl Recording {
 impl Default for Recording {
     fn default() -> Self {
         Self {
+            diagnostics: diagnostics::Diagnostics::new(),
             rules: Vec::new(),
             counts: None,
             row_limit: None,

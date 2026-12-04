@@ -13,6 +13,7 @@ pub(super) enum Undo {
 
 pub(crate) struct Checkpoint {
     providers: ([usize; 3], usize, usize),
+    samples: usize,
     openings: usize,
     judgments: usize,
     rules: usize,
@@ -38,6 +39,7 @@ impl Recording {
     pub(crate) fn checkpoint(&mut self) -> Checkpoint {
         let cp = Checkpoint {
             providers: self.providers.mark(),
+            samples: self.diagnostics.samples.len(),
             openings: self.opening_witnesses.len(),
             judgments: self.judgments.as_ref().map_or(0, Judgments::len),
             rules: self.rules.len(),
@@ -126,6 +128,7 @@ impl Recording {
         self.providers.rollback(cp.providers);
         self.opening_witnesses.truncate(cp.openings);
         self.rules.truncate(cp.rules);
+        self.diagnostics.samples.truncate(cp.samples);
         if let Some(mark) = cp.counted {
             self.counts.as_mut().unwrap().rollback(mark);
         }
