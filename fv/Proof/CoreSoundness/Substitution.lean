@@ -1,11 +1,11 @@
 import Spec.CoreSoundness.Model
-import Proof.DefEqInclusion.Binders
+import Proof.CoreSoundness.Binders
 
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 theorem lookupExpr {xs : List Expr} {i : Nat} {e : Expr} (h : Get xs i e) :
     xs[i]? = some e := by

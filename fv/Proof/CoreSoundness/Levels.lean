@@ -1,10 +1,10 @@
-import Spec.DefEqInclusion.Translation
+import Spec.CoreSoundness.Translation
 import Spec.Rules.LevelOrder
 
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 -- Universe parameters in the circuit are positional. At a use site the assignment
 -- at position i is the ambient assignment at the name chosen for that position.

@@ -5,7 +5,7 @@ import ConLeche.Verify.Level
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 private theorem paramValue (names : Names) (φ : ConLeche.Name → Nat) (ps : List ConLeche.Name)
     (us : List Level) (nd : ps.Nodup) (len : us.length = ps.length) (i : Nat) (u : Level)

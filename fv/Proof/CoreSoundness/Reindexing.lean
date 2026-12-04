@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness
 namespace Renaming
 
-open VLean.Core VLean.Inclusion
+open VLean.Core
 variable {s : Environment} {e t a b : Expr} {i d k : Nat} {xs : List Expr}
 variable (r : Nat → Nat)
 

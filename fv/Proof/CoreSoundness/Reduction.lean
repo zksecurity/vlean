@@ -7,7 +7,7 @@ set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
+open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 open ConLeche (ρ₀)
 
 variable {V : Type _} [ConLeche.SetTheory V] {M : ConLeche.Name → List Nat → V}

@@ -4,7 +4,7 @@ import ConLeche.Model.Fold
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.SetTheory ConLeche.Sem
+open VLean.Core ConLeche.Model ConLeche.SetTheory ConLeche.Sem
 
 private def cv : ConLeche.ConstantVal :=
   ⟨.num .anonymous 0, [], .sort (.succ .zero)⟩

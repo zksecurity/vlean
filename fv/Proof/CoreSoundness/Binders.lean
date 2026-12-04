@@ -1,10 +1,10 @@
-import Spec.DefEqInclusion.Agreement
+import Spec.CoreSoundness.Model
 
 set_option autoImplicit false
 
-namespace VLean.Inclusion
+namespace VLean.CoreSoundness
 
-variable {p : Buses} {names : Names} {env : ConLeche.Env}
+variable {names : Names}
 variable {r : Nat → Nat} {k d : Nat}
 
 theorem scopedBound {P : Nat → Prop} (e : Expr) (s : Scoped P e)
@@ -50,58 +50,9 @@ theorem scopedBind (w : World) (e : Expr) (s : Scoped w.available e) (h : e.fvb 
   clear h
   induction e <;> simp_all [Scoped, World.bind]
 
-private def targetBound : ConLeche.Expr → Nat
-  | .fvar i _ => i+1
-  | .app a b | .lam a b | .forallE a b => max (targetBound a) (targetBound b)
-  | .letE t v b => max (targetBound t) (max (targetBound v) (targetBound b))
-  | .proj _ _ t => targetBound t
-  | _ => 0
-
-private def targetScoped (P : Nat → Prop) : ConLeche.Expr → Prop
-  | .fvar i t => P i ∧ targetBound t ≤ i ∧ targetScoped P t
-  | .app a b | .lam a b | .forallE a b => targetScoped P a ∧ targetScoped P b
-  | .letE t v b => targetScoped P t ∧ targetScoped P v ∧ targetScoped P b
-  | .proj _ _ t => targetScoped P t
-  | _ => True
-
-private theorem targetBoundTerm (e : Expr) : targetBound (term names id e) = e.fvb := by
-  induction e <;> simp_all [term, targetBound, Expr.fvb]
-
-private theorem targetScopedTerm (P : Nat → Prop) (e : Expr) :
-    targetScoped P (term names id e) ↔ Scoped P e := by
-  induction e <;> simp_all [Scoped, targetScoped, term, targetBoundTerm]
-
-private theorem targetScopedInst {P : Nat → Prop} (b x : ConLeche.Expr) (offset : Nat)
-    (sb : targetScoped P b) (sx : targetScoped P x) :
-    targetScoped P (b.instantiate1 x offset) := by
-  induction b generalizing offset <;> simp_all [ConLeche.Expr.instantiate1, targetScoped]
-  case bvar => split <;> first | exact sx | split <;> trivial
-
-theorem openScope (ag : Agreement p names env) (P : Nat → Prop) (b x o : Expr)
-    (op : p.inst b [x] 0 o) (sb : Scoped P b) (sx : Scoped P x) : Scoped P o := by
-  apply (targetScopedTerm (names := names) P o).mp
-  rw [ag.opening id _ _ _ op]
-  exact targetScopedInst _ _ _ ((targetScopedTerm P b).mpr sb) ((targetScopedTerm P x).mpr sx)
-
-theorem opened (w : World) (ag : Agreement p names env) {b a o : Expr}
-    (hi : p.inst b [.fvar d a] 0 o)
-    (sb : Scoped w.available b) (sa : Scoped w.available a) (fb : b.fvb ≤ d) (fa : a.fvb ≤ d) :
-    term names (w.bind d).index o =
-      (term names w.index b).instantiate1 (.fvar w.depth (term names w.index a)) ∧
-    Scoped (w.bind d).available o := by
-  constructor
-  · rw [ag.opening _ _ _ _ hi]
-    simp [World.bind, term, termExtend b sb fb, termExtend a sa fa, extend]
-  · apply openScope ag _ _ _ _ hi (scopedBind w b sb fb)
-    exact ⟨Or.inr rfl, fa, scopedBind w a sa fa⟩
-
-private theorem zeroSimplify (n : Names) (u : Level) (h : u.isZero = true) :
-    (level n u).simplify = .zero := by
-  induction u <;> simp_all [Level.isZero, level, ConLeche.Level.simplify, ConLeche.Level.combining]
-
-theorem equivZero (n : Names) (u : Level) (h : u.isZero = true) :
-    (level n u).isEquiv .zero = some true := by
-  simp [ConLeche.Level.isEquiv, zeroSimplify n u h, ConLeche.Level.simplify]
+def etaHead : Expr → Bool
+  | .lam .. | .letE .. => false
+  | _ => true
 
 theorem neutral {f h : Expr} (n : Names) (r : Nat → Nat)
     (hd : (term n r f).getAppFn = term n r h) (guard : etaHead h = true)
@@ -113,4 +64,4 @@ theorem neutral {f h : Expr} (n : Names) (r : Nat → Nat)
   rw [hd]
   cases h <;> simp_all [etaHead, term]
 
-end VLean.Inclusion
+end VLean.CoreSoundness

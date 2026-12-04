@@ -3,7 +3,7 @@ import Proof.CoreSoundness.Substitution
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 variable {env : Environment} {P Q : Nat → Prop} {e t : Expr}
 

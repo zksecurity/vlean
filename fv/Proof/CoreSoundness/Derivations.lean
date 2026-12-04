@@ -3,7 +3,7 @@ import Proof.CoreSoundness.EqualityKit
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.Model.Rules
+open VLean.Core ConLeche.Model ConLeche.Model.Rules
 open ConLeche.Sem (eval_sort eval_const)
 
 variable {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {s : Environment}

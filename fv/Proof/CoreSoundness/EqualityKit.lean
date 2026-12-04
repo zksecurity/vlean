@@ -4,7 +4,7 @@ set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.Model.Rules
+open VLean.Core ConLeche.Model ConLeche.Model.Rules
 
 private theorem emptySpine {e h : Expr} (sp : Spine e h []) : e = h := by
   generalize he : ([] : List Expr) = xs at sp

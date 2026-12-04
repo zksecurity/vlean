@@ -3,7 +3,7 @@ import Proof.CoreSoundness.Reindexing
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness.Renaming
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 variable {s : Environment}
 
