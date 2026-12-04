@@ -1,13 +1,21 @@
+import Proof.CoreSoundness.Quotient
+import Proof.CoreSoundness.QuotientWitness
+import Proof.CoreSoundness.Recursor
+import Proof.CoreSoundness.Structure
+import Proof.CoreSoundness.Projection
+import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations
 import Proof.CoreSoundness.ReindexDerivations
 import Proof.CoreSoundness.Restriction
 import Proof.CoreSoundness.Witness
+import Proof.CoreSoundness.LiteralWitness
+import Proof.CoreSoundness.StringWitness
 
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion ConLeche.SetTheory
+open VLean.Core ConLeche.SetTheory
 
 theorem levelNormalization (names : Names) (φ : ConLeche.Name → Nat) (u v : Level)
     (h : LNorm u v) : (level names u).eval φ = (level names v).eval φ := by
@@ -22,6 +30,112 @@ theorem levelArrayEquality (names : Names) (φ : ConLeche.Name → Nat) (us vs :
     (us.map (level names)).map (ConLeche.Level.eval φ) =
       (vs.map (level names)).map (ConLeche.Level.eval φ) := by
   simpa only [List.map_map, Function.comp_def, readLevel] using arrayValue (fun i => φ (names.levelParam i)) h
+
+theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
+    (ps : List ConLeche.Name) (us : List Level) (nodup : ps.Nodup) (arity : us.length = ps.length)
+    (e out : Expr) (h : LInstS e us out) :
+    atAssignment φ (term names id out) =
+      atAssignment φ ((term (declarationNames names ps) id e).instantiateLevelParams ps
+        (us.map (level names))) :=
+  universeAgreement names φ ps us nodup arity e out h
+
+theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
+    (k : Nat) (h : Inst e xs k out) : term names index out =
+      (term names index e).instantiateList (xs.map (term names index)) k :=
+  substitutionAgreement names index e out xs k h
+
+theorem abstractBinder (names : Names) (d k : Nat) (e a out : Expr)
+    (h : Abs e [.fvar d a] d k out) (bound : out.fvb ≤ d) :
+    term names id out = (term names id e).abstract1 d k :=
+  singletonAbstraction names d k e a out h bound
+
+theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Expr)
+    (h : Abs e xs d k out) (bound : out.fvb ≤ d) :
+    term names id out = (term names id e).abstractRange d xs.length k :=
+  rangeAbstraction names d k e out xs h bound
+
+theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
+    (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
+      (term names index e).getAppArgs = xs.map (term names index) :=
+  spineAgreement names index e head xs h
+
+theorem instantiateUniversesPlain (names : Names) (index : Nat → Nat) (params : List ConLeche.Name)
+    (us : List Level) (distinct : params.Nodup) (arity : us.length = params.length)
+    (e out : Expr) (h : LInst e us out) :
+    term names index out =
+      (term (declarationNames names params) id e).instantiateLevelParams params (us.map (level names)) :=
+  plainView names index params us distinct arity h
+
+theorem projectionCursor (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
+    (c np : Nat) (x t : Expr) (prop : Bool) (args : List Expr) (out : Expr)
+    (h : ProjectionRows.Cursor infer red c x np prop t args out) :
+    ConLeche.piResidual (term names index t) (args.map (term names index)) = some (term names index out) :=
+  cursorResidual names index h
+
+theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
+    (c np : Nat) (x family t out : Expr) (args : List Expr)
+    (h : ProjectionRows.Result infer red c x family t args np out) :
+    ∃ b, ConLeche.piResidual (term names index t) (args.map (term names index)) =
+      some (.forallE (term names index out) b) :=
+  resultResidual names index h
+
+theorem exactEtaFields (names : Names) (index : Nat → Nat) (eq : Expr → Expr → Bool → Prop)
+    (c : Nat) (a : Expr) (fields : List Expr) (h : StructureRows.EtaFields eq c a true fields) :
+    fields.map (term names index) = ConLeche.etaProjs (names.constant c) (term names index a) fields.length :=
+  StructureProof.exactFields names index h
+
+theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
+    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (facts : EnvironmentAgreement source names env) (r : Reindexing)
+    (c : Nat) (a : Expr) (exactFields : Bool) (fields : List Expr)
+    (h : StructureRows.EtaFields (DefEq source) c a exactFields fields)
+    (subject : Scoped r.available a) (fieldScope : ∀ f ∈ fields, Scoped r.available f) :
+    ConLeche.Model.Rules.DefEqListSem m.M φ r.depth (fields.map (term names r.index))
+      (ConLeche.etaProjs (names.constant c) (term names r.index a) fields.length) :=
+  StructureProof.fieldValues m φ facts r h subject fieldScope
+
+theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : ProjectionRows.Declarations)
+    (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
+    (h : StructureRows.EtaMajor ds eq infer red a b) :
+    ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
+      ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
+      term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
+        (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) :=
+  StructureProof.majorConstructor names index h
+
+theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche.Name → Nat)
+    (ds : RecursorRows.Declarations) (w : RecursorRows.Row) (out : Expr)
+    (params : List ConLeche.Name) (distinct : params.Nodup) (arity : w.levels.length = params.length)
+    (h : RecursorRows.Fire ds w out) :
+    atAssignment φ (term names index out) =
+      atAssignment φ (ConLeche.Expr.mkAppN
+        ((term (declarationNames names params) id w.rhs).instantiateLevelParams params
+          (w.levels.map (level names)))
+        ((w.prefix ++ w.fields ++ w.tail).map (term names index))) :=
+  RecursorProof.application names index φ ds w out params distinct arity h
+
+theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
+    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (facts : EnvironmentAgreement source names env) (pin : QuotientIndAgreement source names)
+    (index : Nat → Nat) (depth : Nat) (e out : Expr)
+    (h : QuotientRows.Reduction source (Red source) (DefEq source) .ind e out) :
+    ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) :=
+  QuotientProof.indSound m φ facts pin index depth h
+
+theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.quotEnv names env ∧ QuotientIndAgreement Examples.quotEnv names ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      QuotientRows.Reduction Examples.quotEnv (Red Examples.quotEnv) (DefEq Examples.quotEnv) .ind
+        Examples.quotIndCall (.app Examples.identity Examples.typeSort) :=
+  QuotientWitness.witness V
+
+theorem restriction (env : Environment) :
+    (∀ a b, Red env a b → Core.Red env a b) ∧
+    (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
+    (∀ a t, Check env a t → Core.Check env a t) ∧
+    (∀ a t, Infer env a t → Core.Infer env a t) :=
+  eraseCertificates env
 
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Red env e t → Scoped available e → Scoped available t) ∧
@@ -39,6 +153,11 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
   exact ⟨fun _ _ => Renaming.red r.index, fun _ _ _ h => Renaming.mapEq h w,
     fun _ _ h => Renaming.mapCheck h w, fun _ _ h => Renaming.mapInfer h w⟩
 
+theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
+    (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
+    ConLeche.Sem.Frame r.depth (term names r.index e) :=
+  frameOfValidStore names r e valid closed
+
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
@@ -55,6 +174,44 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
     Claims V source names env m φ
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
   exact soundness V source names env m φ facts _
+
+theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      Red source (.const 0 []) (.sort .zero) ∧
+      Check source (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
+      Infer source (.const 0 []) (.sort (.succ .zero)) ∧
+      DefEq source (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
+        (.lam (.sort .zero) (.bvar 0)) true ∧
+      Check source (.fvar 0 (.sort .zero)) (.sort .zero) ∧
+      StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) :=
+  witnessDerivations V
+
+theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement source names env ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) :=
+  LiteralWitness.modelWithLiterals V
+
+theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement source names env ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      Check source (.strLit "λ") (.const 0 []) ∧
+      ∃ arg, DefEq source (.strLit "λ") (.app (.const 1 []) arg) true :=
+  StringWitness.stringPackage V
+
+theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConLeche.Env)
+    (name : ConLeche.Name) (ci : ConLeche.ConstantInfo) (found : env.find? name = some ci)
+    (type : ci.toConstantVal.type = .forallE (.sort .zero) (.bvar 0)) :
+    ¬Nonempty (ConLeche.Model.EnvModel V env) := by
+  rintro ⟨m⟩
+  let vals := ci.toConstantVal.levelParams.map (fun _ => 0)
+  have h := (m.const_ty name ci found vals (by simp [vals])).2
+  rw [type] at h
+  change _ ∈ˢ ConLeche.SetModel.piV (univ 0) (fun x : V => x) at h
+  exact not_mem_empty _ (ConLeche.SetModel.app_mem_piV h (empty_mem_univ 0))
 
 theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)

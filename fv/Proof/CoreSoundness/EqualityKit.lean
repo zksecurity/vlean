@@ -4,7 +4,7 @@ set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.Model.Rules
+open VLean.Core ConLeche.Model ConLeche.Model.Rules
 
 private theorem emptySpine {e h : Expr} (sp : Spine e h []) : e = h := by
   generalize he : ([] : List Expr) = xs at sp
@@ -13,15 +13,25 @@ private theorem emptySpine {e h : Expr} (sp : Spine e h []) : e = h := by
 theorem neutralNormal {s : Environment} {e : Expr} (n : Names) (r : Nat → Nat)
     (norm : Normal s e 2) (nl : e.isLam = false) (cl : e.lbr = 0) : (term n r e).ioNeutral = true := by
   cases norm with
-  | normal_stuck _ _ st =>
+  | normal_partial_quot =>
+    exact neutral n r (spineAgreement n r _ (.const _ _) _ (by assumption)).1 rfl cl
+  | normal_partial_rec =>
+    exact neutral n r (spineAgreement n r _ (.const _ _) _ (by assumption)).1 rfl cl
+  | normal_stuck =>
+    rename_i flag st mode
     cases st with
-    | stuck_fvar _ _ _ _ sp | stuck_const _ _ _ _ sp _ =>
-      exact neutral n r (applicationSpine n r _ _ _ sp).1 rfl cl
-  | normal_shape _ sh =>
+    | stuck_quot =>
+      exact neutral n r (spineAgreement n r _ (.const _ _) _ (by assumption)).1 rfl cl
+    | stuck_proj _ _ _ _ _ _ _ sp _ _ =>
+      exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
+    | stuck_fvar _ _ _ _ _ sp | stuck_const _ _ _ _ _ sp _ =>
+      exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
+  | normal_shape =>
+    have sh : Shape s e := by assumption
     cases sh with
-    | shape_const _ _ _ sp _ _ _ => exact neutral n r (applicationSpine n r _ _ _ sp).1 rfl cl
+    | shape_const _ _ _ sp _ _ _ => exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
     | shape_other head xs sp ok =>
-      apply neutral n r (applicationSpine n r _ _ _ sp).1 _ cl
+      apply neutral n r (spineAgreement n r _ _ _ sp).1 _ cl
       cases head <;> simp_all [otherHead, etaHead]
       subst xs
       cases emptySpine sp

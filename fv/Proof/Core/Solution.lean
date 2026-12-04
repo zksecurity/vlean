@@ -1,4 +1,7 @@
+import Proof.CoreSoundness.QuotientWitness
+import Spec.Rules.StructureRows
 import Spec.Core.Examples
+import Spec.Core.StringExamples
 
 set_option autoImplicit false
 
@@ -248,5 +251,82 @@ theorem equivalentProducts :
   exact .defeq_pi _ _ _ _ x x 0 true true (fun _ => equivalentSorts) (by decide)
     (by decide) (openVar _ rfl) (openVar _ rfl) (fun h => (h rfl).elim)
     ⟨rfl, rfl, Or.inr rfl⟩
+
+theorem reflexiveLambda : DefEq env identity identity true := by
+  let z := Expr.fvar 0 typeSort
+  exact .defeq_lam _ _ _ _ z z 0 true true (fun ne => (ne rfl).elim) (by decide)
+    (by decide) (openVar _ rfl) (openVar _ rfl) (fun ne => (ne rfl).elim) ⟨rfl,rfl,Or.inr rfl⟩
+
+theorem terminalBeta : DefEq env (.app identity propSort) propSort false := by
+  exact .defeq_red_ev _ _ _ propSort propSort propSort propSort propSort .zero true false false false
+    betaIdentity (by simp) (fun _ => rfl) (by simp) (fun _ => rfl) (Or.inl rfl)
+    (Or.inr ⟨rfl, by simp [propSort, primitiveClass]⟩)
+    (fun _ => .normal_shape _ _ (Or.inr rfl) sortShape) (by simp) (by simp) (by simp)
+    (fun _ => rfl) (Or.inl rfl) (by simp) (by simp) ⟨rfl,rfl,Or.inl rfl⟩
+
+theorem checkTwoLimbNatural : Check natEnv (.natLit 16777216) (.const 0 []) :=
+  .check_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem inferZeroLiteral : Infer natEnv (.natLit 0) (.const 0 []) :=
+  .infer_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem checkUnicodeString : Check stringEnv (.strLit "λ") (.const 0 []) :=
+  .check_string _ 0 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem inferUnicodeString : Infer stringEnv (.strLit "λ") (.const 0 []) :=
+  .infer_string _ 0 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem compareUnicodeString : DefEq stringEnv (.strLit "λ")
+    (.app (.const 1 []) (charCons 'λ' charNil)) true := by
+  have chars : StringList stringEnv "λ" 1 charNil :=
+    .string_list_nil _ 2 4 1 1 rfl ⟨rfl,by decide,rfl,rfl,rfl⟩ ⟨rfl,by decide,rfl,rfl,rfl⟩
+  have full : StringList stringEnv "λ" 0 (charCons 'λ' charNil) :=
+    .string_list_cons _ 3 4 5 1 1 1 _ _ chars ⟨rfl,by decide,rfl,rfl,rfl⟩
+      ⟨rfl,by decide,rfl,rfl,rfl⟩ ⟨rfl,by decide,rfl,rfl,rfl⟩ rfl
+  have ofList : stringConstant stringEnv 1 .ofList 0 1 := ⟨rfl,by decide,rfl,rfl,rfl⟩
+  exact .defeq_string _ _ _ _ _ _ true _ (.string_expand _ _ _ _ _ full ofList checkUnicodeString)
+    ofList (Or.inl rfl) (fun ne => (ne rfl).elim) ⟨rfl,rfl,Or.inr rfl⟩
+
+theorem instantiateProjection : Inst (.proj 2 3 (.bvar 0)) [propSort] 0 (.proj 2 3 propSort) :=
+  .inst_proj _ _ _ _ _ _ rfl (openVar _ rfl)
+
+theorem compareFreeProjection :
+    DefEq env (.proj 2 3 (.fvar 0 propSort)) (.proj 2 3 (.fvar 0 propSort)) true := by
+  have sp : Spine (.fvar 0 propSort) (.fvar 0 propSort) [] := .spine_head _ (fun _ _ h => nomatch h)
+  have st : Stuck env (.fvar 0 propSort) true := .stuck_fvar _ _ _ _ rfl sp
+  have ns : Normal env (.proj 2 3 (.fvar 0 propSort)) 1 :=
+    .normal_proj _ _ _ _ _ _ _ (.spine_head _ (fun _ _ h => nomatch h))
+      (.normal_stuck _ _ _ (Or.inl rfl) st) sp trivial
+  exact .defeq_proj _ _ _ _ true _ (fun ne => (ne rfl).elim) ns ns ⟨rfl,rfl,Or.inr rfl⟩
+
+theorem cheapProjection : Normal natEnv (.proj 2 3 (.const 7 [])) 1 := by
+  have sp : Spine (.const 7 []) (.const 7 []) [] := .spine_head _ (fun _ _ h => nomatch h)
+  have shape : Shape natEnv (.const 7 []) :=
+    .shape_const _ _ _ _ sp rfl (by simp) (by simp)
+  exact .normal_proj _ _ _ _ _ _ _ (.spine_head _ (fun _ _ h => nomatch h))
+    (.normal_shape _ _ (Or.inl rfl) shape) sp (by intro eq; cases eq)
+
+theorem oneEtaField : StructureRows.EtaFields (DefEq env) 3 (.fvar 0 propSort) true
+    [.proj 3 0 (.fvar 0 propSort)] :=
+  .eta_fields_snoc [] _ .eta_fields_nil (fun _ => rfl) (fun ne => (ne rfl).elim)
+
+theorem universeEtaData : StructureRows.EtaData (Infer env) (Red env) propSort :=
+  .eta_data _ ⟨typeSort, .succ .zero, .infer_sort _ ⟨rfl,rfl⟩, Or.inl rfl, rfl⟩
+
+theorem partialRecursor : Normal recEnv (.const 8 []) 2 :=
+  .normal_partial_rec _ _ 8 1 0 2 [] [] (Or.inr rfl)
+    (.spine_head _ (fun _ _ h => nomatch h)) rfl rfl ⟨rfl,rfl,rfl,rfl⟩ (by decide)
+
+theorem partialAppliedRecursor : Normal recEnv (.app (.const 8 []) propSort) 1 :=
+  .normal_partial_rec _ _ 8 1 0 2 [] [propSort] (Or.inl rfl)
+    (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) rfl rfl ⟨rfl,rfl,rfl,rfl⟩ (by decide)
+
+theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq quotEnv) .ind
+    quotIndCall (.app identity typeSort) :=
+  VLean.CoreSoundness.QuotientWitness.callReduces _
+
+theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 :=
+  .normal_partial_quot _ _ _ _ [] false (Or.inl rfl)
+    (.spine_head _ (fun _ _ h => nomatch h)) rfl (by decide)
 
 end VLean.Core.Examples

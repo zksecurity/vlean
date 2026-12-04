@@ -4,7 +4,7 @@ import ConLeche.Model.Fold
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.SetTheory ConLeche.Sem
+open VLean.Core ConLeche.Model ConLeche.SetTheory ConLeche.Sem
 
 private def cv : ConLeche.ConstantVal :=
   ⟨.num .anonymous 0, [], .sort (.succ .zero)⟩
@@ -46,6 +46,12 @@ private theorem targetModel (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvM
 
 private def source : Environment where
   kind := fun _ => .definition
+  stringAddress _ := none
+  quotAddress _ := none
+  slotPrivate _ := false
+  recData _ _ _ _ := False
+  slotType _ := .sort .zero
+  natAddress _ := false
   natOpClass := fun _ => 0
   eliminator := fun _ => false
   eagerReduce := fun _ => false
@@ -56,18 +62,25 @@ private def names : Names := ⟨fun i => .num .anonymous i, fun i => .num .anony
 
 private theorem agreement : EnvironmentAgreement source names target := by
   constructor
+  · intro _ _ _ h; contradiction
+  · rintro _ _ _ _ ⟨h,_⟩; contradiction
+  · intro _ _ _ h; contradiction
   · rintro c n p t ⟨rfl,rfl,rfl,rfl⟩
     exact ⟨decl, rfl,rfl,.nil,rfl⟩
   · rintro c n p t v ⟨rfl,rfl,rfl,rfl⟩ ⟨_,rfl,_⟩ _ _
     exact ⟨cv,.abbrev,rfl⟩
 
-theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem witnessDerivations (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
       Red source (.const 0 []) (.sort .zero) ∧
       Check source (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
-      Infer source (.const 0 []) (.sort (.succ .zero)) := by
-  refine ⟨source,names,target,targetModel V,agreement,?_,?_,?_⟩
+      Infer source (.const 0 []) (.sort (.succ .zero)) ∧
+      DefEq source (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
+        (.lam (.sort .zero) (.bvar 0)) true ∧
+      Check source (.fvar 0 (.sort .zero)) (.sort .zero) ∧
+      StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
+  refine ⟨source,names,target,targetModel V,agreement,?_,?_,?_,?_,?_,?_⟩
   · exact .red_delta 0 0 0 [] (.sort .zero) (.sort (.succ .zero)) _ rfl rfl rfl
       ⟨rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩
   · apply Check.check_lam (d := 0) (opened := .fvar 0 (.sort .zero))
@@ -81,5 +94,28 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     · decide
     · exact ⟨rfl,rfl⟩
   · exact .infer_const 0 0 0 [] _ _ rfl ⟨rfl,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩
+
+  · let a := Expr.sort .zero
+    let x := Expr.fvar 0 a
+    have varOp : Inst (.bvar 0) [x] 0 x :=
+      .inst_var _ _ _ _ rfl (by decide) (by decide) (.get_last [] _ 0 rfl)
+    have cx : Check source x a := .check_fvar _ _ ⟨rfl,rfl⟩
+    have varShape : Shape source x := .shape_other _ _ [] (.spine_head _ (by intro _ _ he; simp [x] at he)) trivial
+    apply DefEq.defeq_lam (s' := .letE a x (.bvar 0)) (t' := x) (d := 0)
+      (strict := true) (u := a) (v := a)
+    · exact fun ne => (ne rfl).elim
+    · decide
+    · decide
+    · exact .inst_let _ _ _ _ _ _ _ _ rfl (.inst_skip _ _ _ rfl (by decide)) varOp (.inst_skip _ _ _ rfl (by decide))
+    · exact varOp
+    · exact fun _ => .defeq_red _ _ _ true true false (.red_zeta _ _ _ _ varOp ⟨rfl,rfl⟩)
+        (by simp) (fun _ => rfl) (fun _ => varShape) ⟨rfl,rfl,Or.inr rfl⟩
+    · exact fun _ => .check_let _ _ _ _ _ _ _ _ varOp (.check_sort _ ⟨rfl,rfl⟩)
+        (Or.inl rfl) cx (fun ne => (ne rfl).elim) cx ⟨rfl,rfl⟩
+    · exact fun _ => cx
+    · exact fun _ ne => (ne rfl).elim
+    · exact ⟨rfl,rfl,Or.inr rfl⟩
+  · exact .check_fvar _ _ ⟨rfl,rfl⟩
+  · exact ⟨by decide,rfl,by decide,trivial⟩
 
 end VLean.CoreSoundness

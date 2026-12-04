@@ -5,7 +5,7 @@ set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.Model.Rules
+open VLean.Core ConLeche.Model ConLeche.Model.Rules
 open ConLeche.Rules (Grade)
 variable {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {s : Environment}
 variable {n : Names} {φ : ConLeche.Name → Nat} {m : EnvModel V env}

@@ -1,4 +1,5 @@
 /-
+The examples include reflexive lambda comparison and terminal non-strict beta reduction.
 Usability smoke tests for the closed rules on concrete payloads and available declarations.
 These examples make no circuit soundness claim. The binder example states the two expected openings with a left-domain
 fresh variable alongside the equality. Its domain comparison unfolds a definition and
@@ -10,12 +11,16 @@ and the absence of a reduction starting at a sort.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c: crates/vlean-circuit/src/rule.rs
 Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal.
 The link to Rust is by inspection only. Assumptions and omitted catalog rows are in the
-Spec.Rules headers. In particular these examples do not exercise substitution through
-projections or imported judgments. Examples.env fixes the external ConstType and ConstValue
-facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
+Spec.Rules headers. The examples include two-limb Nat typing, Unicode string expansion,
+substitution through a projection, cheap projection normalization, eta fields, partially
+applied recursors and an untyped Quot.ind reduction. Each example environment supplies
+its external declaration facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
 -/
+import Spec.Core.QuotientExamples
+import Spec.Rules.StructureRows
 
 import Spec.Core.Examples
+import Spec.Core.StringExamples
 
 set_option autoImplicit false
 
@@ -123,6 +128,53 @@ theorem equivalentSorts :
 
 theorem equivalentProducts :
     DefEq env (.pi (.sort (.imax .zero .zero)) (.bvar 0)) (.pi propSort (.bvar 0)) true := by
+  sorry
+
+theorem reflexiveLambda : DefEq env identity identity true := by
+  sorry
+
+theorem terminalBeta : DefEq env (.app identity propSort) propSort false := by
+  sorry
+
+theorem checkTwoLimbNatural : Check natEnv (.natLit 16777216) (.const 0 []) := by sorry
+
+theorem inferZeroLiteral : Infer natEnv (.natLit 0) (.const 0 []) := by sorry
+
+theorem checkUnicodeString : Check stringEnv (.strLit "λ") (.const 0 []) := by sorry
+
+theorem inferUnicodeString : Infer stringEnv (.strLit "λ") (.const 0 []) := by sorry
+
+theorem compareUnicodeString : DefEq stringEnv (.strLit "λ")
+    (.app (.const 1 []) (charCons 'λ' charNil)) true := by sorry
+
+theorem instantiateProjection : Inst (.proj 2 3 (.bvar 0)) [propSort] 0 (.proj 2 3 propSort) := by
+  sorry
+
+theorem compareFreeProjection :
+    DefEq env (.proj 2 3 (.fvar 0 propSort)) (.proj 2 3 (.fvar 0 propSort)) true := by
+  sorry
+
+theorem cheapProjection : Normal natEnv (.proj 2 3 (.const 7 [])) 1 := by
+  sorry
+
+theorem oneEtaField : StructureRows.EtaFields (DefEq env) 3 (.fvar 0 propSort) true
+    [.proj 3 0 (.fvar 0 propSort)] := by
+  sorry
+
+theorem universeEtaData : StructureRows.EtaData (Infer env) (Red env) propSort := by
+  sorry
+
+theorem partialRecursor : Normal recEnv (.const 8 []) 2 := by
+  sorry
+
+theorem partialAppliedRecursor : Normal recEnv (.app (.const 8 []) propSort) 1 := by
+  sorry
+
+theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq quotEnv) .ind
+    quotIndCall (.app identity typeSort) := by
+  sorry
+
+theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 := by
   sorry
 
 end VLean.Core.Examples

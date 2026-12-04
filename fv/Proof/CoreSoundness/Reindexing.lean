@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness
 namespace Renaming
 
-open VLean.Core VLean.Inclusion
+open VLean.Core
 variable {s : Environment} {e t a b : Expr} {i d k : Nat} {xs : List Expr}
 variable (r : Nat → Nat)
 
@@ -45,6 +45,7 @@ theorem inst {out : Expr} (h : Inst e xs k out) : Inst (reindex r e) (xs.map (re
   | inst_app _ _ _ _ _ _ cl _ _ ih jh => exact .inst_app _ _ _ _ _ _ (by simpa using cl) ih jh
   | inst_pi _ _ _ _ _ _ cl _ _ ih jh => exact .inst_pi _ _ _ _ _ _ (by simpa using cl) ih jh
   | inst_lam _ _ _ _ _ _ cl _ _ ih jh => exact .inst_lam _ _ _ _ _ _ (by simpa using cl) ih jh
+  | inst_proj _ _ _ _ _ _ cl _ ih => exact .inst_proj _ _ _ _ _ _ (by simpa using cl) ih
   | inst_let _ _ _ _ _ _ _ _ cl _ _ _ ih jh kh => exact .inst_let _ _ _ _ _ _ _ _ (by simpa using cl) ih jh kh
 
 theorem openInst (w : World) {o : Expr} (op : Inst b [.fvar d a] 0 o)
@@ -80,6 +81,7 @@ theorem absUnder (w : World) {out : Expr} (h : Abs e [.fvar d a] d k out)
   | abs_app _ _ _ _ _ _ _ _ _ _ ih jh => exact .abs_app _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2 ctx he)
   | abs_pi _ _ _ _ _ _ _ _ _ _ ih jh => exact .abs_pi _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2 ctx he)
   | abs_lam _ _ _ _ _ _ _ _ _ _ ih jh => exact .abs_lam _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2 ctx he)
+  | abs_proj _ _ _ _ _ _ _ _ _ ih => exact .abs_proj _ _ _ _ _ _ _ ctx (ih sc ctx he)
   | abs_let _ _ _ _ _ _ _ _ _ _ _ _ _ ih jh kh =>
     exact .abs_let _ _ _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2.1 ctx he) (kh sc.2.2 ctx he)
 
@@ -119,14 +121,26 @@ theorem shape (h : Shape s e) : Shape s (reindex r e) := by
     cases head <;> simp_all [reindex, otherHead]
 
 theorem stuck {v : Bool} (h : Stuck s e v) : Stuck s (reindex r e) v := by
-  cases h with
-  | stuck_fvar _ _ _ cl sp => exact .stuck_fvar _ _ _ _ (by simpa using cl) (spine r sp)
-  | stuck_const _ _ _ cl sp ki => exact .stuck_const _ _ _ _ (by simpa using cl) (spine r sp) ki
+  induction h with
+  | stuck_quot _ _ _ _ _ args pre tail _ _ cl sp kind len split step _ ih =>
+    exact .stuck_quot _ _ _ _ _ _ (pre.map (reindex r)) (tail.map (reindex r)) _ _
+      (by simpa using cl) (spine r sp) kind (by simpa using len) (by simp [split]) (maybeRed r step) ih
+  | stuck_proj _ _ _ _ _ _ cl sp step _ ih =>
+    exact .stuck_proj _ _ _ _ _ _ (by simpa using cl) (spine r sp) (maybeRed r step) ih
+  | stuck_fvar _ _ _ _ cl sp => exact .stuck_fvar _ _ _ _ (by simpa using cl) (spine r sp)
+  | stuck_const _ _ _ _ cl sp ki => exact .stuck_const _ _ _ _ (by simpa using cl) (spine r sp) ki
 
 theorem normal {l : Nat} (h : Normal s e l) : Normal s (reindex r e) l := by
-  cases h with
-  | normal_shape _ sh => exact .normal_shape _ _ ‹_› (shape r sh)
-  | normal_stuck _ _ st => exact .normal_stuck _ _ _ ‹_› (stuck r st)
+  induction h with
+  | normal_partial_quot _ _ _ _ _ _ mode sp kind length =>
+    exact .normal_partial_quot _ _ _ _ _ _ mode (spine r sp) kind (by simpa using length)
+  | normal_partial_rec _ _ _ _ _ _ _ _ mode sp kind pub data bound =>
+    exact .normal_partial_rec _ _ _ _ _ _ _ _ mode (spine r sp) kind pub data (by simpa using bound)
+  | normal_proj _ _ xh _ _ _ _ head _ target allowed ih =>
+    apply Normal.normal_proj _ _ _ _ _ _ _ (spine r head) ih (spine r target)
+    cases xh <;> simp_all [cheapProjHead, reindex]
+  | normal_shape _ _ _ sh => exact .normal_shape _ _ ‹_› (shape r sh)
+  | normal_stuck _ _ _ _ st => exact .normal_stuck _ _ _ ‹_› (stuck r st)
 
 theorem natSafe (h : NatSafe s e t) : NatSafe s (reindex r e) (reindex r t) := by
   match h with

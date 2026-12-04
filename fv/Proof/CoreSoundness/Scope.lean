@@ -3,7 +3,7 @@ import Proof.CoreSoundness.Substitution
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 variable {env : Environment} {P Q : Nat → Prop} {e t : Expr}
 
@@ -70,12 +70,14 @@ local macro "scopeCases" : tactic => `(tactic|
 
 theorem checkScope (h : Check env e t) : ∀ P, Scoped P e → Scoped P t := by
   apply Check.rec (motive_1 := fun a t _ => ScopeResult a t)
-    (motive_2 := fun a t _ => ScopeResult a t) (motive_3 := fun _ _ _ _ => True) (t := h)
+    (motive_2 := fun a t _ => ScopeResult a t) (motive_3 := fun _ _ _ _ => True)
+    (motive_4 := fun _ _ _ => True) (t := h)
   all_goals scopeCases
 
 theorem inferScope (h : Infer env e t) : ∀ P, Scoped P e → Scoped P t := by
   apply Infer.rec (motive_1 := fun a t _ => ScopeResult a t)
-    (motive_2 := fun a t _ => ScopeResult a t) (motive_3 := fun _ _ _ _ => True) (t := h)
+    (motive_2 := fun a t _ => ScopeResult a t) (motive_3 := fun _ _ _ _ => True)
+    (motive_4 := fun _ _ _ => True) (t := h)
   all_goals scopeCases
 
 private theorem termOn (n : Names) {r r' : Nat → Nat} (s : Scoped P e)

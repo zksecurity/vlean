@@ -1,9 +1,13 @@
 import Proof.CoreSoundness.EqualityKit
+import Proof.CoreSoundness.Strings
+import ConLeche.Model.Rules.InferSoundStr
+import ConLeche.Model.Env.BasisPinned
+import ConLeche.Model.Rules.InferSoundG
 
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion ConLeche.Model ConLeche.Model.Rules
+open VLean.Core ConLeche.Model ConLeche.Model.Rules
 open ConLeche.Sem (eval_sort eval_const)
 
 variable {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {s : Environment}
@@ -31,6 +35,20 @@ private theorem tail (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a
 mutual
 theorem checkSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Check s e t) : Typed m s n φ .full e t := by
   match h with
+  | .check_string lit c _ t pin decl _ =>
+    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+    apply ordinary ag rfl
+    intro w _
+    have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
+      (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
+    simpa only [term, List.map_nil, name] using sem.toSem (g := .full)
+  | .check_nat lit c _ t _ pin decl _ =>
+    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+    apply ordinary ag rfl
+    intro w _
+    have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
+      (ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
+    simpa only [term, List.map_nil, name] using sem.toSem (g := .full)
   | .check_fvar _ _ _ =>
     exact ordinary ag rfl fun w s => Infer.fvar_sound (w.below _ s.1)
   | .check_sort _ _ => exact ordinary ag rfl fun _ _ => Infer.sort_sound
@@ -62,6 +80,20 @@ termination_by structural h
 
 theorem inferSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Infer s e t) : Typed m s n φ .io e t := by
   match h with
+  | .infer_string lit c _ t pin decl _ =>
+    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+    apply ordinary ag rfl
+    intro w _
+    have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
+      (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
+    simpa only [term, List.map_nil, name] using sem.toSem (g := .io)
+  | .infer_nat lit c _ t _ pin decl _ =>
+    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+    apply ordinary ag rfl
+    intro w _
+    have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
+      (ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
+    simpa only [term, List.map_nil, name] using sem.toSem (g := .io)
   | .infer_fvar _ _ _ =>
     exact ordinary ag rfl fun w s => (Infer.fvar_sound (w.below _ s.1)).toIO
   | .infer_sort _ _ => exact ordinary ag rfl fun _ _ => Infer.sort_sound.toIO
@@ -97,6 +129,14 @@ termination_by structural h
 
 theorem eqSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : Related m n φ a b := by
   match h with
+  | .defeq_proj _ _ _ _ _ _ targets _ _ _ =>
+    exact fun w sx sy => DefEq.proj_sound ((opt fun ne => eqSem m ag (targets ne)) w sx sy)
+  | .defeq_string _ _ _ _ _ _ _ _ exp _ step rest _ =>
+    intro w _ sb
+    apply DefEq.redL_sound Red.strLit_soundU.cond
+    rw [← expansionTerm ag w.index exp]
+    exact DefEq.redL_sound (redOr ag w step)
+      ((opt fun ne => eqSem m ag (rest ne)) w (reduceScope step (closedScope _ (expansionClosed exp))) sb)
   | .defeq_symm _ _ _ _ rev _ => exact fun w sa sb => DefEq.symm_sound (eqSem m ag rev w sb sa)
   | .defeq_red _ _ _ _ _ _ step rest done _ _ =>
     exact tail m ag step done fun yes => eqSem m ag (rest yes)

@@ -1,0 +1,63 @@
+/-
+Structure eta and unit-like rows inspected at 389aed5b in rule/structure.rs and
+rule.rs under crates/vlean-circuit/src. Declaration lookups and recursive
+judgments are parameters. These rows do not extend the closed equality judgment.
+Fields are decoded in prefix order. Optional identifier comparisons can also
+be supplied on equal decoded terms. The link to the circuit is by inspection.
+-/
+import Spec.Rules.ProjectionRows
+set_option autoImplicit false
+namespace VLean.Core.StructureRows
+open ProjectionRows
+
+inductive EtaFields (eq : Expr → Expr → Bool → Prop) (ind : Nat) (a : Expr) (exact : Bool) :
+    List Expr → Prop where
+  -- structure.rs eta_fields (nil)
+  | eta_fields_nil : EtaFields eq ind a exact []
+  -- structure.rs eta_fields (snoc), defeq_optional in eager mode
+  | eta_fields_snoc (p : List Expr) (v : Expr) (previous : EtaFields eq ind a exact p)
+      (same : exact = true → Expr.proj ind p.length a = v)
+      (field : Expr.proj ind p.length a ≠ v → eq (.proj ind p.length a) v true) :
+      EtaFields eq ind a exact (p ++ [v])
+
+-- structure_constructor consumes the only constructor of an unindexed nonrecursive family.
+def Constructor (ds : Declarations) (b : Expr) (ind k : Nat) (us : List Level)
+    (params fields : List Expr) : Prop :=
+  Spine b (.const k us) (params ++ fields) ∧ ds.ctorOf k ind 0 ∧
+  ds.indData ind params.length 0 1 0 ∧ ∃ q, ds.ctorData k params.length fields.length q
+
+inductive EtaData (infer red : Expr → Expr → Prop) : Expr → Prop where
+  -- structure.rs eta_data, projection.rs projection_sort (false)
+  | eta_data (family : Expr) (nonProp : SortFlag infer red family false) : EtaData infer red family
+
+inductive EtaMajor (ds : Declarations) (eq : Expr → Expr → Bool → Prop)
+    (infer red : Expr → Expr → Prop) : Expr → Expr → Prop where
+  -- structure.rs eta_major
+  | eta_major (a b ty family : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
+      (constructor : Constructor ds b ind k us params fields) (head : Spine family (.const ind us) params)
+      (type : infer a ty) (step : ty = family ∨ red ty family)
+      (projections : EtaFields eq ind a true fields) (data : EtaData infer red family) :
+      EtaMajor ds eq infer red a b
+
+def DeltaFree (env : Environment) (e : Expr) : Prop :=
+  ∃ (h : Expr) (args : List Expr), Spine e h args ∧ deltaFreeHead env.observations h
+
+inductive Equality (env : Environment) (ds : Declarations) (eq : Expr → Expr → Bool → Prop)
+    (infer red : Expr → Expr → Prop) (normal : Expr → Nat → Prop) : Expr → Expr → Bool → Prop where
+  -- rule.rs equality ("struct"), structure.rs structure_equality
+  | defeq_struct (a b ta tb : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
+      (strict mode : Bool) (head : DeltaFree env a) (constructor : Constructor ds b ind k us params fields)
+      (leftType : infer a ta) (rightType : infer b tb) (types : ta ≠ tb → eq ta tb strict)
+      (projections : EtaFields eq ind a false fields) (leftNormal : normal a 2) (rightNormal : normal b 2)
+      (output : DefEqOutput a b strict mode) : Equality env ds eq infer red normal a b mode
+  -- rule.rs equality ("unit"), delta_free, defeq_optional, defeq_conclusion
+  | defeq_unit (a b ty family other : Expr) (ind k q : Nat) (us : List Level) (params : List Expr)
+      (strict mode : Bool) (leftHead : DeltaFree env a) (rightHead : DeltaFree env b)
+      (arity : ds.universeCount ind = us.length) (head : Spine family (.const ind us) params)
+      (ctor : ds.ctorOf k ind 0) (leftType : infer a ty) (step : ty = family ∨ red ty family)
+      (decl : ds.indData ind params.length 0 1 0) (ctorData : ds.ctorData k params.length 0 q)
+      (rightType : infer b other) (types : family ≠ other → eq family other strict)
+      (leftNormal : normal a 2) (rightNormal : normal b 2)
+      (output : DefEqOutput a b strict mode) : Equality env ds eq infer red normal a b mode
+
+end VLean.Core.StructureRows

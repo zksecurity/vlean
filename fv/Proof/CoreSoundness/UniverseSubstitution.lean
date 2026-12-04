@@ -5,7 +5,7 @@ import ConLeche.Verify.Level
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 private theorem paramValue (names : Names) (φ : ConLeche.Name → Nat) (ps : List ConLeche.Name)
     (us : List Level) (nd : ps.Nodup) (len : us.length = ps.length) (i : Nat) (u : Level)
@@ -52,6 +52,41 @@ private theorem closedSubst (n m : Names) (ps : List ConLeche.Name) (us : List C
     (u : Level) (bound : lpb u = 0) : level n u = (level m u).subst ps us := by
   induction u <;> simp_all [lpb, level, ConLeche.Level.subst]
 
+private theorem parameterSubstitution (n : Names) (ps : List ConLeche.Name) (us : List Level)
+    (distinct : ps.Nodup) (arity : us.length = ps.length) (i : Nat) (v : Level)
+    (found : us[i]? = some v) :
+    ConLeche.Level.subst.go ps (us.map (level n)) (ps[i]?.getD .anonymous) = level n v := by
+  induction ps generalizing us i with
+  | nil => simp_all
+  | cons p ps ih =>
+    cases us with
+    | nil => simp at arity
+    | cons x xs =>
+      simp at arity
+      cases i with
+      | zero => simp at found; subst v; simp [ConLeche.Level.subst.go]
+      | succ i =>
+        simp at found
+        have bi := (List.getElem?_eq_some_iff.mp found).1
+        have bp : i < ps.length := arity ▸ bi
+        have ne : p ≠ ps[i] := fun eq => (List.nodup_cons.mp distinct).1 (eq ▸ List.getElem_mem bp)
+        simpa [ConLeche.Level.subst.go,bp,ne] using ih xs (List.nodup_cons.mp distinct).2 arity i found
+
+private theorem plainLevel (n : Names) (ps : List ConLeche.Name) (us : List Level)
+    (distinct : ps.Nodup) (arity : us.length = ps.length) {a b : Level} (h : LInstL a us b) :
+    level n b = (level (declarationNames n ps) a).subst ps (us.map (level n)) := by
+  induction h with
+  | linstl_skip _ _ bound => exact closedSubst _ _ _ _ _ bound
+  | linstl_param _ _ _ entry => exact (parameterSubstitution n ps _ distinct arity _ _ (lookupLevel entry)).symm
+  | _ => simp_all [level, ConLeche.Level.subst]
+
+private theorem plainLevels (n : Names) (ps : List ConLeche.Name) (us : List Level)
+    (distinct : ps.Nodup) (arity : us.length = ps.length) {xs ys : List Level} (h : LInstA xs us ys) :
+    ys.map (level n) = xs.map (fun x => (level (declarationNames n ps) x).subst ps (us.map (level n))) := by
+  induction h with
+  | linsta_nil => rfl
+  | linsta_snoc _ _ _ _ _ _ entry ih => simp [ih arity, plainLevel n ps _ distinct arity entry]
+
 private theorem memberBound {u : Level} {us : List Level} (h : u ∈ us) :
     lpb u ≤ us.foldr (fun l b => max (lpb l) b) 0 := by
   induction us with
@@ -73,6 +108,17 @@ private theorem closedTemplate (n : Names) (ps : List ConLeche.Name) (us : List 
     have := memberBound hu
     omega
 
+theorem plainView (n : Names) (index : Nat → Nat) (ps : List ConLeche.Name) (us : List Level)
+    (distinct : ps.Nodup) (arity : us.length = ps.length) {e out : Expr} (h : LInst e us out) :
+    term n index out = (term (declarationNames n ps) id e).instantiateLevelParams ps (us.map (level n)) := by
+  induction h with
+  | linst_skip e us fv lp => exact closedTemplate n ps us index e fv lp
+  | linst_sort _ _ _ _ h => exact congrArg ConLeche.Expr.sort (plainLevel n ps _ distinct arity h)
+  | linst_const c _ _ _ _ h =>
+    simpa [term, ConLeche.Expr.instantiateLevelParams, declarationNames, List.map_map, Function.comp_def] using
+      congrArg (ConLeche.Expr.const (n.constant c)) (plainLevels n ps _ distinct arity h)
+  | _ => simp_all [term, ConLeche.Expr.instantiateLevelParams, declarationNames]
+
 theorem universeView (names : Names) (φ : ConLeche.Name → Nat) (ps : List ConLeche.Name)
     (us : List Level) (nd : ps.Nodup) (len : us.length = ps.length)
     {e out : Expr} (h : LInstS e us out) (r : Nat → Nat) :
@@ -86,9 +132,9 @@ theorem universeView (names : Names) (φ : ConLeche.Name → Nat) (ps : List Con
   | linsts_const _ _ _ _ _ h =>
     simp [term, atAssignment, ConLeche.Expr.instantiateLevelParams, List.map_map, Function.comp_def,
       declarationNames, listInst names φ ps _ nd len h]
-  | _ => simp_all [term, atAssignment, ConLeche.Expr.instantiateLevelParams]
+  | _ => simp_all [term, atAssignment, ConLeche.Expr.instantiateLevelParams, declarationNames]
 
-theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
+theorem universeAgreement (names : Names) (φ : ConLeche.Name → Nat)
     (ps : List ConLeche.Name) (us : List Level) (nodup : ps.Nodup) (arity : us.length = ps.length)
     (e out : Expr) (h : LInstS e us out) :
     atAssignment φ (term names id out) =
