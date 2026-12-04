@@ -46,6 +46,21 @@ private theorem residualOpen {e r : ConLeche.Expr} {args : List ConLeche.Expr}
       obtain ⟨ds,hd⟩ := ih h
       exact ⟨A :: ds,by simp [instPisAt,hd]⟩
 
+-- Applying a closed declaration telescope exposes its next domain with the
+-- actual universe and term arguments substituted in their binder positions.
+theorem residualDomain {e a b : ConLeche.Expr} {ds : List ConLeche.Expr}
+    (ks : List Name) (us : List ConLeche.Level) (args : List ConLeche.Expr)
+    (strip : e.stripPis args.length = some (ds,.forallE a b)) {A B : ConLeche.Expr}
+    (res : ConLeche.piResidual (e.instantiateLevelParams ks us) args = some (.forallE A B)) :
+    A = instSeq args (args.length - 1) (a.instantiateLevelParams ks us) := by
+  obtain ⟨_,peel⟩ := residualOpen res
+  have more := stripPis_append _ strip (m := 1) (show (ConLeche.Expr.forallE a b).stripPis 1 = some ([a],b) from rfl)
+  have length := stripPis_length _ strip
+  have atD : (ds ++ [a])[args.length]? = some a := by simp [← length]
+  obtain ⟨_,head⟩ := instPisAt_head args (mrem := 0) (b := a.instantiateLevelParams ks us) peel (stripInstance ks us more)
+    (by rw [List.getElem?_map,atD]; rfl)
+  exact (ConLeche.Expr.forallE.inj head).1
+
 private theorem projectionSubstitutes (T : Name) (i : Nat) (ps : List ConLeche.Expr) (x : ConLeche.Expr)
     (closed : ∀ a ∈ ps, a.looseBVarsBounded 0 = true) (cx : x.looseBVarsBounded 0 = true) :
     (structProjPs ps.length ++ (List.range i).map (structProjArgP T)).map

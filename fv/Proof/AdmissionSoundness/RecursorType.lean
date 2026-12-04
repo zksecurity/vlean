@@ -48,7 +48,8 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
           (ConLeche.Expr.mkAppN (term names index (s.term f.motive)) ((indices ++ [maj]).map (term names index))) ∧
       j.available (.check (s.slot f.recursor).ty S q) ∧ Lt28 q f.rank ∧ (∃ u, s.term S = .sort u) ∧
       (∀ x ∈ s.terms f.pre ++ indices, ∃ d a, x = .fvar d a) ∧
-      s.term f.indConst = .const f.ind.val (s.universes f.shifted) := by
+      s.term f.indConst = .const f.ind.val (s.universes f.shifted) ∧
+      LocalsAfter indices (arrayFvb (s.terms f.pre)) := by
   cases row <;> simp [MemberPublication.outputs] at published
   case adm_family =>
     expose_names
@@ -89,9 +90,12 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
       · apply closeVariables ‹j.read (.closePi conclusion majorArgs recBody)›.2 x
         rw [concatList ‹j.read (.concat indices majorArray majorArgs)›.2]
         exact List.mem_append_left _ hi
-    · have h := (v.expressions indConst (stored _ (by simp))).1
-      simp only [Store.exprView,‹(s.expr indConst).kind = 3›,
+    · constructor
+      · have h := (v.expressions indConst (stored _ (by simp))).1
+        simp only [Store.exprView,‹(s.expr indConst).kind = 3›,
         ‹(s.expr indConst).x = c›,‹(s.expr indConst).y = shifted›] at h
-      exact h.2.2
+        exact h.2.2
+      · rw [← (v.exprArrays pre (by apply ‹s.allStored .exprArray _›; simp)).2.2.2.1]
+        exact ‹j.read (.localsAfter indices (s.exprArray pre).fvb)›.2
 
 end VLean.AdmissionSoundness
