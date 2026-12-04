@@ -38,20 +38,6 @@ def ProjectionTypeUsing (s : Environment) (ds : ProjectionRows.Declarations)
     -- added: authenticate the family former at the universe arity already checked for its instance.
     s.constType c us.length ft p ∧ guard ctorTy us params.length i ft count u
 
--- Preserve the specialization that always asks for the former's raw result sort.
-def ProjectionTypeWith (s : Environment) (ds : ProjectionRows.Declarations)
-    (typing infer red : Expr → Expr → Prop)
-    (instanceCheck : Expr → List Level → Expr → Prop)
-    (guard : Expr → List Level → Nat → Nat → Level → Prop) (c i : Nat) (x out : Expr) : Prop :=
-  ProjectionTypeUsing s ds typing infer red instanceCheck
-    (fun kt us np i ft count u => PiTail ft count (.sort u) ∧ guard kt us np i u) c i x out
-
--- Original projection predicate, with both its plain-instance and raw-sort restrictions.
--- ProjectionProof.plainProjection_iff checks the specialization against the original definition.
-def ProjectionTypeRow (s : Environment) (ds : ProjectionRows.Declarations)
-    (typing : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
-  ProjectionTypeWith s ds typing (Infer s) (Red s) LInst (fun _ _ _ _ u => u.isZero = false) c i x out
-
 -- Universe simplification in LInstS is valid throughout the constructor telescope.
 def ProjectionType (s : Environment) (ds : ProjectionRows.Declarations)
     (typing infer red : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
