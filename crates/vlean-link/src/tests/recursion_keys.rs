@@ -19,11 +19,7 @@ fn engine() -> Engine {
 }
 
 fn accepts(vk: MultiStarkVerifyingKey<SC>) -> bool {
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|_| {}));
-    let r = catch_unwind(AssertUnwindSafe(|| SubCircuit::new(Arc::new(vk)))).is_ok();
-    std::panic::set_hook(hook);
-    r
+    catch_unwind(AssertUnwindSafe(|| SubCircuit::new(Arc::new(vk)))).is_ok()
 }
 
 fn dummy(width: usize, send: bool, bus: u16, weight: u32) -> AirRef<SC> {
