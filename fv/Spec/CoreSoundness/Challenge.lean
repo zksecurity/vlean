@@ -103,6 +103,7 @@ import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.RecursorGuard
+import Spec.CoreSoundness.RecursorK
 import Spec.CoreSoundness.Support
 import Spec.Rules.StructureRows
 import Spec.Rules.ProjectionRows
@@ -332,6 +333,17 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorRows.Guard source ds buses call true := by
   sorry
 
+-- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
+theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (args : List Expr) (ty out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧
+      EnvironmentAgreement source names env ∧ RecursorAgreement source ds names env ∧
+      RecursorKAgreement source ds names env ∧ names.constant 2 = ConLeche.eqName.str "rec" ∧
+      names.constant 1 = ConLeche.eqReflName ∧ args.length = 5 ∧
+      let call := (args ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [.succ .zero,.succ .zero])
+      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out := by
+  sorry
+
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
 theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
@@ -394,7 +406,10 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
       (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
         ∀ full e out, ProjectionTyping source ds full e out → Scoped r.available e →
         ConLeche.Model.Rules.InferSem m.M φ (if full then .full else .io) r.depth
-          (term names r.index e) (term names r.index out)) := by
+          (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, RecursorAgreement source ds names env → RecursorKAgreement source ds names env →
+        ∀ e out, IotaKReduction source ds e out → Scoped r.available e →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   sorry
 
 -- Use the identity map when all available indices are below depth.

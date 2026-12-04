@@ -27,6 +27,7 @@
     "VLean.CoreSoundness.projectionTypingWitness",
     "VLean.CoreSoundness.structureWitness",
     "VLean.CoreSoundness.recursorWitness",
+    "VLean.CoreSoundness.recursorKWitness",
     "VLean.CoreSoundness.recursorGuardWitness",
     "VLean.CoreSoundness.projectionResult",
     "VLean.CoreSoundness.exactEtaFields",
