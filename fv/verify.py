@@ -100,6 +100,16 @@ while pending:
     pending.extend(Path(line) for line in imports.splitlines())
 
 subprocess.run(["lake", "build", "Spec"], check=True)
+subprocess.run(["lake", "env", "lean", "--run", "/dev/stdin"], text=True, check=True, input="""
+import Spec.Rules.Reserved
+open VLean.Core.Admission.Reserved
+def main : IO Unit := do
+  let n := ConLeche.Name.str .anonymous "outParam"
+  let hits := library.filter fun d => d.names.contains n
+  let first := library.find? fun d => d.names.contains n
+  unless !hits.isEmpty && record n == first && hits.all (fun d => some d == first) do
+    throw <| IO.userError "outParam record differs across the Lean exports or from the explicit record"
+""")
 
 # Read theorem constants owned by the compiled challenge module, including private
 # declarations. Lean supplies their fully qualified names regardless of source layout.

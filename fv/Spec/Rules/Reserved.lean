@@ -38,13 +38,20 @@ private def records (s : String) : List ConLeche.Declaration :=
   | .ok r => r.decls.toList
   | .error _ => []
 
-private def library : List ConLeche.Declaration :=
+def library : List ConLeche.Declaration :=
   records (include_str "../../fixtures/NatArithmetic.ndjson") ++
   records (include_str "../../fixtures/Step6String.ndjson") ++
   records (include_str "../../fixtures/KernelNames.ndjson") ++
   records (include_str "../../fixtures/QuotBase.ndjson")
 
-def record (name : ConLeche.Name) := library.find? fun d => d.names.contains name
+/-- This closed record lets the kernel check a protected admission from empty.
+The verifier compares it with the first matching declaration in the exports. -/
+def record (name : ConLeche.Name) : Option ConLeche.Declaration :=
+  if name = .str .anonymous "outParam" then
+    let u := ConLeche.Name.str .anonymous "u"
+    let A := ConLeche.Expr.sort (.param u)
+    some (.defnDecl ⟨name,[u],.forallE A A⟩ (.lam A (.bvar 0)) (.regular 1))
+  else library.find? fun d => d.names.contains name
 
 private def namedTerm (h : History) (ps : List ConLeche.Name) (e : Expr) :=
   term ⟨fun i => (h i).getD .anonymous,fun i => ps[i]?.getD .anonymous⟩ id e
