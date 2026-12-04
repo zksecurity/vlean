@@ -79,6 +79,93 @@ theorem ordinarySoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Con
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := ordinaryHistorySound h ordinary a real
 
+theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (points : ∀ d ∈ h.declarations, ∃ p, d = .point p ∧ (p.name ∈ Reserved.protectedNames →
+      p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
+        .str .anonymous "semiOutParam", ConLeche.eagerReduceName]))
+    (a : Nat → List Nat → V) (real : Realizers V h.declarations a) :
+    ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
+      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
+  obtain ⟨s⟩ := pointQuotientModel h.reaches real (fun p mem hp => by
+    obtain ⟨q,eq,allowed⟩ := points _ mem
+    obtain rfl := Declaration.point.inj eq
+    apply PointInstallName.wrapper
+    rcases List.mem_cons.mp (allowed hp) with eq | tail
+    · exact List.mem_cons.mpr (.inl eq)
+    · exact .tail _ (.tail _ tail)) (fun b mem => by
+        obtain ⟨_,eq,_⟩ := points _ mem
+        contradiction)
+  exact ⟨_,s.env,s.model,s.interprets,s.claims⟩
+
+theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
+    let A : Expr := .sort (.param 0)
+    let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
+    let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
+      canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
+      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by
+  let A : Expr := .sort (.param 0)
+  let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
+  let d : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
+  let B := publishPoint empty w
+  have sort (G : Families.Context) : Checked.Check G.1 G.2 A (.sort (.succ (.param 0))) :=
+    Recursive.baseFull (.check_sort _ ⟨rfl,rfl⟩)
+  have formation (G : Families.Context) : Families.HasSort G w.type (.succ (.param 0)) :=
+    ⟨_,Recursive.baseFull (.check_pi A A A _ _ 0 _ _ _ (by decide)
+      (.inst_skip _ _ _ rfl (by decide)) (sort G) (.inl rfl) (sort G) (.inl rfl)
+      (.limax_same _) ⟨rfl,rfl⟩),.inl rfl⟩
+  have first : Admits [.point w] B := by
+    apply Admits.point .empty
+    · simp [NewNames]
+    apply PointStep.admit (u := .succ (.param 0))
+    · exact fun _ _ _ h => h.elim
+    · exact fun _ => rfl
+    · exact ⟨rfl,rfl,by decide⟩
+    · exact formation empty
+    · intro v hv
+      obtain rfl : v = .lam A (.bvar 0) := (Option.some.inj hv).symm
+      refine ⟨⟨rfl,rfl,by decide⟩,w.type,Recursive.baseFull ?_,.inl rfl⟩
+      exact .check_lam A (.bvar 0) (.fvar 0 A) A A _ 0 _ (by decide)
+        (.inst_var 0 _ _ _ rfl (by decide) (by decide) (.get_last [] _ _ rfl))
+        (sort empty) (.inl rfl) (Recursive.baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+        (.abs_skip _ _ _ _ (.snoc [] 0 A (.nil _)) (by decide)) (by decide) ⟨rfl,rfl⟩
+    · intro _ h; contradiction
+  have second : Admits [.point d,.point w] (publishPoint B d) := by
+    apply Admits.point first
+    · intro c hc prev hp old ho
+      obtain rfl := List.mem_singleton.mp hp
+      obtain rfl := List.mem_singleton.mp hc
+      obtain rfl := List.mem_singleton.mp ho
+      change ConLeche.Name.str .anonymous "Alias" ≠ .str .anonymous "outParam"
+      decide
+    apply PointStep.admit (u := .succ (.param 0))
+    · rintro u t q (h | ⟨he,_⟩)
+      · exact h.elim
+      · contradiction
+    · intro h
+      exact (of_decide_eq_false (by dsimp only [d]; decide : decide (d.name ∈ Reserved.protectedNames) = false) h).elim
+    · exact ⟨rfl,rfl,by decide⟩
+    · exact formation B
+    · intro v hv
+      obtain rfl : v = .const 0 [.param 0] := (Option.some.inj hv).symm
+      have inst : LInstS A [.param 0] A :=
+        .linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ _ rfl))
+      exact ⟨⟨rfl,rfl,by decide⟩,w.type,Recursive.baseFull
+        (.check_const 0 1 0 _ w.type _ rfl (.inr ⟨rfl,rfl,rfl⟩)
+          (.linsts_pi _ _ _ _ _ rfl inst inst) ⟨rfl,rfl⟩),.inl rfl⟩
+    · intro _ h; contradiction
+  refine ⟨_,⟨_,second⟩,rfl,rfl,rfl,?_,0,.inr ⟨rfl,rfl⟩⟩
+  intro later p prior layout ax
+  have mem : Declaration.point p ∈ [Declaration.point d,Declaration.point w] := by
+    change [Declaration.point d,Declaration.point w] = _ at layout
+    rw [layout]
+    exact List.mem_append_right _ (.head _)
+  simp at mem
+  rcases mem with rfl | rfl <;> contradiction
+
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     let decl (i : Nat) (k : AdmissionSoundness.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
     let known (count i : Nat) := ([ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName,
