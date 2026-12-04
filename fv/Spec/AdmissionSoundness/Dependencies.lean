@@ -38,13 +38,13 @@ def Included (member : Digest → Digest → Prop) (a b : Digest) : Prop :=
   ∀ addr, member a addr → member b addr
 
 noncomputable def dependencySlice (s : Store) (member : Digest → Digest → Prop)
-    (slots : List Cell) (root : Cell) : List Cell := by
-  classical
-  exact slots.filter fun i => Included member (slotSet s i) (slotSet s root)
+    (slots : List Cell) (root : Cell) : List Cell :=
+  slots.filter fun i => @decide (Included member (slotSet s i) (slotSet s root)) (Classical.propDecidable _)
 
 -- added: each Check, Infer, Red and DefEq provider carries the ID of its
--- proof's axiom set. Distinct providers of a fact may have different sets. At a point admission read AxiomUnion(slot.axioms,
--- slot.axioms, proofSet, 0) alongside the existing judgment lookup.
+-- proof's axiom set. Distinct providers of a fact may have different sets.
+-- At a point admission read AxiomUnion(slot.axioms, slot.axioms, proofSet, 0)
+-- alongside the existing judgment lookup.
 def supportedInputs (s : Store) (j : Inputs s) (support : Fact → Cell → Prop) (i : Cell) : Inputs s :=
   { j with available := fun f => j.available f ∧ match f with
       | .check .. | .infer .. | .red .. | .defEq .. =>
@@ -69,6 +69,30 @@ def SupportedCoreMessages (s : Store) (j : Inputs s) (slots : List Cell)
 
 def SupportedRows (s : Store) (j : Inputs s) (slots : List Cell) (support : Fact → Cell → Prop) : Prop :=
   ∀ i ∈ slots, ∃ core, Admission s (supportedInputs s j support i) (publications s i core)
+
+-- Replaying one enabled core read at the consuming declaration's set. The
+-- prefix may contain other slots; it must contain every earlier slot whose
+-- exported set is included in the consumer's set.
+def LocalRead (s : Store) (slots : List Cell) (member : Digest → Digest → Prop)
+    (consumerSet : Digest) (f : Fact) : Prop :=
+  ∀ prior : List Cell, prior.Sublist slots →
+    let keep := fun r : Cell => ∀ k ∈ slots, (s.slot k).rank.val < r.val →
+      Included member (slotSet s k) consumerSet → k ∈ prior
+    match f with
+    | .check e t r => keep r → Ranged r ∧ CoreSoundness.Check (source s prior) (s.term e) (s.term t)
+    | .infer e t r => keep r → Ranged r ∧ CoreSoundness.Infer (source s prior) (s.term e) (s.term t)
+    | .red e t r => keep r → Ranged r ∧ Core.Red (source s prior) (s.term e) (s.term t)
+    | .defEq e t mode r => keep r → Ranged r ∧
+        CoreSoundness.DefEq (source s prior) (s.term e) (s.term t) (mode == 1)
+    | _ => True
+
+-- Reuse the admission row to select its enabled reads, including its optional
+-- conversions. The lookup payloads and available facts are those of j.
+def LocalCoreMessages (s : Store) (j : Inputs s) (slots : List Cell)
+    (member : Digest → Digest → Prop) : Prop :=
+  ∀ i ∈ slots, ∃ core, Admission s
+    { j with available := fun f => j.available f ∧ LocalRead s slots member (slotSet s i) f }
+    (publications s i core)
 
 -- The caller supplies a value only under membership in the root's digest.
 -- No condition is imposed on the realizability of any outside axiom.

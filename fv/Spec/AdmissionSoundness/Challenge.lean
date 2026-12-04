@@ -30,13 +30,23 @@ membership in open sets from axiom.rs prefix_air, singleton_air as actual
 singletons and union_air as actual unions. Store.Valid alone supplies no
 interpretation of opaque digests. The local model contains the slots whose
 exported axiom sets are subsets of the selected digest. Axiom rows include
-their own address through their singleton and union. SupportedRows additionally
-checks each consumed core proof's dependency set against the slot's set.
-The current core buses omit proof dependency sets. To certify this bridge,
-each core provider must union its consumed premises' support sets and the slot
-sets of all ConstType and ConstValue reads. Distinct providers may publish the
-same core payload and rank with different sets. The strengthened point rows read
-the selected support ID and the existing AxiomUnion lookup in Dependencies.lean.
+their own address through their singleton and union.
+LocalCoreMessages assumes that the actual row’s enabled core reads can be
+rederived using the lower-ranked slots whose sets fit the consuming slot’s set.
+The circuit has no locality check. Locality is expected to follow for
+import-free, unpinned point batches by induction over the core judgments.
+
+store.rs:166–205,272–314 gives bvars, sorts and literals the empty set, fvars
+their annotation’s set, constants their slot’s set and projections the target’s
+set alone. App, lam and pi union both children; let unions three. axiom.rs:108–136
+checks unions in both directions. slot_air supplies the slot record; rule.rs:1470,
+1493–1513 binds the point slot’s set to the type and body, or to the type and
+a singleton containing the axiom’s own address. No judgment read compares its
+terms’ sets with the consuming slot. The point locality proof must track the
+ConstType and ConstValue reads through intermediate terms. For inductive
+judgments the reads also include RecData, RecK, RecItem, IndData, CtorData
+and Address. CoreSoundness.noUniversalProof excludes a closed proof of
+∀ p : Prop, p once environment agreement and a model have been established.
 
 The target stores a theorem as thmInfo and an opaque as axiomInfo, following
 con-leche's opaqueC. Both have a checked body as their interpretation. The
@@ -81,6 +91,13 @@ declarations. The rows for candidate changes describe open proof obligations.
 | Private auxiliary constructors and strictly positive copied fields | nested_copy_{type,ctor}, nested_ctors_{step,seal} and nested_visit_step tie source constructors, recipes and copied types to the private family. nested_map_seal links privateRank and hidden. Install the private family at its own coordinates; prove its field classification translates to that of the corresponding outside class. |
 | NestedRead and generated recursor typing | nested_recursor_type reads oldTy and privateRank, nestedRestored, closure and scopeClear; nested_recursor_rule reads the old rule and restored RHS. Not established: stripPis mI yields the outside major applied to lifted pins and the descending index variables. Check each pin's rP bound, formals and resolution and compare the major's argument list. |
 | Nested public declarations and equations | nested_publish_{type,aux,ctor,rule} and adm_nested_block seal the maps, counts, restored interfaces and hashes. Not established: equality to classGenRecTy/classGenRule after renaming, or semantic equality of the private and restored carriers. A local generation and renaming proof must tie each published RHS to the same restored recursor and constructor. |
+
+| Axiom locality when extending the current scope | Existing rows and proposed checks |
+| --- | --- |
+| Local family and quotient publication | inductive.rs:224–243,306–308,685 uses empty member and field-domain sets on the specialized direct path. family.rs:369–373,450,466–470,599–603,669,966,998–1000 folds former and constructor type sets into the block set and checks inclusion of published types and recursor RHSs. quotient.rs:34–38 checks that the quotient type and slot sets are empty. The direct-family work uses whole-batch axiom realizers. |
+| Imported type and body | boundary.rs:57–65,175,185–202 copies the imported slot digest and authenticates the expressions. Open when imports are admitted: on each opening require AxiomUnion(slot.ax,slot.ax,ty.ax,0) and the analogous lookup for an imported value. |
+| Imported iota equation | boundary.rs:185–245 and rule.rs:1254–1262 bind the recursor item by hash. Open for imported recursors: at RHS selection require AxiomUnion(rec.ax,rec.ax,rhs.ax,0). |
+| Implicit literal and constructor reads | rule.rs:1084–1091, natural.rs:125–133,258–269 and string.rs:9–30 locate pinned slots by address. When literal pins enter the local theorem, require the slot’s set digest to be empty at each implicit read. A blanket restriction on reserved names would exclude arithmetic declarations such as Nat.land, Nat.lor and Nat.xor that depend on propext. |
 
 For quotients, quotient_admission requires Eq's IND kind, address, type digest
 and lower-ranked ConstType. extendQuotLift and extendQuotInd need the installed
@@ -127,8 +144,7 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
     (noImports : NoJudgmentImports s j) (member : Digest → Digest → Prop)
-    (sets : AxiomSets s j buses member) (support : Fact → Cell → Prop)
-    (rows : SupportedRows s j slots support) (bridge : SupportedCoreMessages s j slots member support)
+    (sets : AxiomSets s j buses member) (bridge : LocalCoreMessages s j slots member)
     (root : Cell) (admitted : root ∈ slots) (a : Digest → List Nat → V)
     (axiomsOk : LocalRealizers V s (dependencySlice s member slots root) member root a) :
     let ks := dependencySlice s member slots root
@@ -142,12 +158,11 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
 
 theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Store) (j : Inputs s) (reserved : Digest → Option Digest) (buses : StoreBuses)
-      (slots : List Cell) (a : Digest → List Nat → V) (member : Digest → Digest → Prop)
-      (support : Fact → Cell → Prop), s.Valid j reserved buses ∧ PointTrace s j slots ∧
+      (slots : List Cell) (a : Digest → List Nat → V) (member : Digest → Digest → Prop),
+      s.Valid j reserved buses ∧ PointTrace s j slots ∧
       (∀ i ∈ slots, unpinnedAddress (s.slot i).address) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      AxiomSets s j buses member ∧ SupportedRows s j slots support ∧
-      SupportedCoreMessages s j slots member support ∧
+      AxiomSets s j buses member ∧ LocalCoreMessages s j slots member ∧
       (∀ root ∈ slots, LocalRealizers V s (dependencySlice s member slots root) member root a) ∧
       (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
         ¬member (slotSet s root) (s.slot outside).address ∧ (∃ x, member (slotSet s root) x) ∧
