@@ -7,14 +7,14 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness.QuotientProof
 open VLean.Core ConLeche.Sem ConLeche.Model ConLeche.Model.Rules ConLeche.SetTheory
 
-private theorem argument {d : Nat} {n : Names} {r : Nat → Nat} {e h x : Expr} {xs : List Expr}
+theorem argument {d : Nat} {n : Names} {r : Nat → Nat} {e h x : Expr} {xs : List Expr}
     (sp : Spine e h xs) (frame : Frame d (term n r e)) (mem : x ∈ xs) :
     Frame d (term n r x) ∧ LeavesSub (term n r x) (term n r e) := by
   apply Frame.spine frame
   rw [(spineAgreement n r _ _ _ sp).2]
   exact List.mem_map.mpr ⟨_,mem,rfl⟩
 
-private theorem foldPoint {V : Type _} [ConLeche.SetTheory V] (f : ConLeche.Expr → V) (xs : List ConLeche.Expr) :
+theorem foldPoint {V : Type _} [ConLeche.SetTheory V] (f : ConLeche.Expr → V) (xs : List ConLeche.Expr) :
     xs.foldl (fun v x => app v (f x)) pt = pt := by
   induction xs with
   | nil => rfl

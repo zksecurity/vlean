@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.QuotientConversion
 import Proof.CoreSoundness.AndModel
 import Proof.CoreSoundness.RecursorConversion
 import Proof.CoreSoundness.ConversionWitness
@@ -182,6 +183,31 @@ theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
       app fn representative := by
   obtain ⟨a, _, rfl⟩ := quotClass_surj majorType
   simpa [quotClass] using ConLeche.Model.quotLiftV_fired carrierType relationType codomainType fnType invariant checked
+
+-- An application consumes a conversion through a universe-zero Quot.lift and beta.
+theorem quotientConversionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (ds : RecursorRows.Declarations),
+      let s := Examples.Lift.source
+      let n := Examples.Lift.names
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds.toDeclarations n env ∧ ProjectionBodiesAgree ds.toDeclarations n env ∧
+      StructureAgreement ds.toDeclarations n env ∧ RecursorAgreement s ds n env ∧
+      Recursive.RecursorDomainAgreement s ds n env ∧ RecursorKAgreement s ds n env ∧
+      QuotientLiftAgreement s n ∧ QuotientIndAgreement s n ∧
+      let call := Examples.Lift.typedCall
+      let p := Examples.Lift.carrier
+      let app := Expr.app (.fvar 4 (.pi p (.sort .zero))) (.fvar 3 call)
+      Recursive.Full s ds (.red call (.app Examples.Lift.fn Examples.Lift.proofArg)) ∧
+      Recursive.Full s ds (.defeq call p true) ∧ StoreScoped (fun i => i < 5) app ∧
+      Recursive.Full s ds (.check app (.sort .zero)) := by
+  obtain ⟨env,m,ag,ql,_,_⟩ := QuotientLift.checkedWitness V
+  exact ⟨env,Recursive.QuotientConversion.ds,⟨m⟩,ag,Recursive.QuotientConversion.projectionFacts,
+    Recursive.QuotientConversion.bodyFacts,Recursive.QuotientConversion.structureFacts,
+    Recursive.QuotientConversion.recFacts,Recursive.QuotientConversion.domainFacts,
+    Recursive.QuotientConversion.kFacts,ql,Recursive.QuotientConversion.indFacts,Recursive.QuotientConversion.fire,
+    Recursive.QuotientConversion.equality,by
+      simp [Examples.Lift.typedCall,Examples.Lift.respects,Examples.Lift.carrier,Examples.Lift.fn,Examples.Lift.relation,
+        Examples.Lift.proofArg,Examples.propSort,StoreScoped,Expr.lbr,Expr.fvb],Recursive.QuotientConversion.checks⟩
 
 -- One model supports the representative check at zero and the positivity branch at successor zero.
 theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -427,7 +453,8 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
     (∀ ds : RecursorRows.Declarations, ProjectionAgreement ds.toDeclarations names env →
       ProjectionBodiesAgree ds.toDeclarations names env → StructureAgreement ds.toDeclarations names env →
       RecursorAgreement source ds names env → Recursive.RecursorDomainAgreement source ds names env →
-      RecursorKAgreement source ds names env → Recursive.FullClaims V source ds names env m φ r) ∧
+      RecursorKAgreement source ds names env → QuotientLiftAgreement source names →
+      QuotientIndAgreement source names → Recursive.FullClaims V source ds names env m φ r) ∧
     (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
       StructureAgreement ds names env → Recursive.Claims V source ds names env m φ r) ∧
     Claims V source names env m φ r ∧
@@ -457,7 +484,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         Scoped r.available e →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
-  refine ⟨fun _ pa ba st ra da ka => Recursive.fullClaims m facts pa ba st ra da ka r,
+  refine ⟨fun _ pa ba st ra da ka ql qi => Recursive.fullClaims m facts pa ba st ra da ka ql qi r,
     fun _ pa ba st => Recursive.claims m facts pa ba st r,?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,

@@ -14,6 +14,24 @@ theorem lookupExpr {xs : List Expr} {i : Nat} {e : Expr} (h : Get xs i e) :
   | get_prev p x tail i before entry ih =>
     simp at before; rw [List.getElem?_append, ite_eq_left before, ih]
 
+theorem getOfLookup {xs : List Expr} {i : Nat} {e : Expr} (h : xs[i]? = some e) : Get xs i e := by
+  rw [← List.reverse_reverse xs] at h ⊢
+  generalize xs.reverse = rev at h ⊢
+  induction rev with
+  | nil => simp at h
+  | cons x rev ih =>
+    let xs := rev.reverse
+    rw [List.reverse_cons] at h ⊢
+    change (xs ++ [x])[i]? = some e at h
+    change Get (xs ++ [x]) i e
+    have bound := (List.getElem?_eq_some_iff.mp h).1
+    simp at bound
+    by_cases lt : i < xs.length
+    · exact .get_prev xs _ _ _ (by simp; omega) (ih (by simpa only [List.getElem?_append,ite_eq_left lt] using h))
+    · obtain rfl : i = xs.length := by omega
+      obtain rfl : x = e := by simpa using h
+      exact .get_last xs _ _ (by simp)
+
 theorem boundedTerm (names : Names) (r : Nat → Nat) (e : Expr) :
     (term names r e).bvarBound = e.lbr := by
   induction e <;> simp_all [term, ConLeche.Expr.bvarBound, Expr.lbr, Nat.max_assoc]

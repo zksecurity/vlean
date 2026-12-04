@@ -36,12 +36,12 @@ private theorem mkFit {u : Nat} {A R x : V}
   obtain ⟨r,m⟩ := fitStep m ok.2 hn
   exact ⟨a,r,(fitStep m ok.2.2 hn).1⟩
 
-private theorem spineForm {e head : Expr} {args : List Expr} (s : Spine e head args) :
+theorem spineForm {e head : Expr} {args : List Expr} (s : Spine e head args) :
     e = args.foldl Expr.app head := by
   induction s <;> simp_all
 
 open ConLeche.Model.Rules
-private theorem fireSound {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat} {d u v : Nat}
+theorem fireSound {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat} {d u v : Nat}
     {us vs : List ConLeche.Level} {A R B f h q A' R' x : ConLeche.Expr}
     (liftVal : M ConLeche.quotLiftName (us.map (fun l => l.eval φ)) = quotLiftV V u v)
     (mkVal : M ConLeche.quotMkName (vs.map (fun l => l.eval φ)) = quotMkV V u)
@@ -97,7 +97,7 @@ private theorem fireSound {M : ConLeche.Name → List Nat → V} {φ : ConLeche.
           (placed.of_subset (fromCtor R' (by simp))) (den R (by simp)) (dm R' (by simp)))
       exact result (dm x (by simp)) (ea ▸ mem) (ea ▸ er ▸ em.trans (quotMkV_app V a' r' mem))
 
-private theorem scopedHead {P : Nat → Prop} (args : List Expr) (e : Expr)
+theorem scopedHead {P : Nat → Prop} (args : List Expr) (e : Expr)
     (h : Scoped P (args.foldl Expr.app e)) : Scoped P e := by
   induction args generalizing e with
   | nil => exact h

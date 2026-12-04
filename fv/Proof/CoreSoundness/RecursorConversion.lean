@@ -29,7 +29,7 @@ theorem openInst (e v : Expr) (k : Nat) (cl : v.lbr = 0) (bound : e.lbr ≤ k+1)
   induction e generalizing k with
   | bvar i =>
     by_cases h : i = k
-    · subst i; simp only [openOne,if_pos rfl]
+    · subst i; simp only [openOne]
       apply Inst.inst_var _ _ _ _ arr (Nat.le_refl _) (by simp)
       simpa using Get.get_last [] v 0 rfl
     · simp [openOne,h]; exact .inst_skip _ _ _ arr (by simp [Expr.lbr] at *; omega)
