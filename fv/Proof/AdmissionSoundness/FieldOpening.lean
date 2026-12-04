@@ -1,6 +1,0 @@
-import Proof.AdmissionSoundness.FamilyUniverses
-import Proof.AdmissionSoundness.PlainCrest
-import Proof.AdmissionSoundness.LocalLayout
-import ConLeche.Model.Inductives.ContFrameRead
-import ConLeche.Verify.TeleOpen
-import Proof.Families.FieldOpening

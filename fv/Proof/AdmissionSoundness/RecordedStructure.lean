@@ -1,1 +1,0 @@
-import Proof.Families.RecordedStructure

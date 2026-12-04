@@ -1,3 +1,0 @@
-import Proof.AdmissionSoundness.PlainRuleInputs
-import Proof.AdmissionSoundness.MajorPrefix
-import Proof.Families.EquationTelescope
