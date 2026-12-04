@@ -1,0 +1,13 @@
+{
+  "challenge_module": "Spec.BatchBoundary.Challenge",
+  "solution_module": "Proof.BatchBoundary.Solution",
+  "theorem_names": ["VLean.AdmissionRules.Boundary.importPublications",
+    "VLean.AdmissionRules.Boundary.importedRead",
+    "VLean.AdmissionRules.Boundary.exportPublications",
+    "VLean.AdmissionRules.Boundary.storeBoundaryWitness",
+    "VLean.AdmissionRules.Boundary.importedSetWitness",
+    "VLean.AdmissionRules.Boundary.incompatibleBaseWitness",
+    "VLean.AdmissionRules.Boundary.pointRecordReuse",
+    "VLean.AdmissionRules.Boundary.installOrReusePoint"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

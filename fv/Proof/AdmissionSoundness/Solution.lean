@@ -75,7 +75,6 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
       s.Valid j reserved buses ∧ PointTrace s j slots ∧
       (∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      LocalCoreMessages s j slots ∧
       (∀ root ∈ slots, LocalRealizers V s (dependencySlice s slots root) root a) ∧
       (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
         (s.slot outside).address ∉ slotSet s root ∧ (∃ x, x ∈ slotSet s root) ∧
@@ -86,7 +85,7 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
     Conversion.valuation V,Conversion.valid,Conversion.trace,
     Conversion.unpinned,Conversion.noImports,Conversion.messages,
     prefixReferences Conversion.valid Conversion.trace Conversion.messages,Conversion.realizes V,
-    PointLocality.messages Conversion.valid Conversion.trace Conversion.messages,Conversion.everyRoot V,?_,Conversion.conversions⟩
+    Conversion.everyRoot V,?_,Conversion.conversions⟩
   refine ⟨2,by decide,3,by decide,rfl,?_,⟨(Conversion.slot 1).address,?_⟩,
     (fun _ _ => ConLeche.SetTheory.empty),(Conversion.separate V).1,(Conversion.separate V).2⟩
   · decide

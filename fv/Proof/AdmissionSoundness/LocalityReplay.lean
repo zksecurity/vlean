@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.LocalityMessages
 import Proof.AdmissionSoundness.LocalitySlice
 
 set_option autoImplicit false

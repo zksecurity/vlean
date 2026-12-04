@@ -1,27 +1,8 @@
 /-
-Structural judgments for inductive families and nested translation. These helpers
-live in VLean.Core because they operate on decoded expressions and lists, like
-the core substitution rules. Rust paths below are relative to crates/vlean-circuit/src/.
-The judgments assume validated, ranged store records.
-Lists run from prefix to last. Recursion follows array prefixes, expression
-children or decreasing counts. ClosePi and CloseLam take an abstraction relation.
-AdmissionTrace passes Inputs.abs, which defaults to the core Abs.
-
-Slot numbers retain their identity. Distinct expression IDs can decode to the
-same term. Consequently lam_prefix_step shares the decoded domain, contains_snoc
-permits an identifier miss on equal terms, and annotation_step can witness the
-order of its two terms with another pair of identifiers. The annotation count
-matches both address and arity against crates/vlean-hash/src/reserved.rs
-binder_annotations. AdmissionStore.lean defines that count and the earlier-ID
-observation on a decoded store.
-
-IndApp uses IndArgs. The direct constructor fold uses LamPrefix and BvarApp
-through both raw lookups and decoded judgments in AdmissionDirect.lean. These
-three helpers do not need their own Fact constructors.
-
-No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
-applyTwoArguments checks one application spine.
-Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
+Structural judgments over terms and ordered lists for inductive families.
+PiTail exposes a telescope one binder at a time. ClosePi and CloseLam take
+the abstraction relation for the opened body. Rust paths in the comments
+are relative to crates/vlean-circuit/src, inspected at 389aed5b.
 -/
 import Spec.Rules.Substitution
 
@@ -159,14 +140,6 @@ inductive LocalsAfter : List Expr → Nat → Prop where
       (ordered : arrayFvb p ≤ depth) (lower : d ≤ depth) (prev : LocalsAfter p d)
       : LocalsAfter (p ++ [.fvar depth a]) d
 
-inductive Contains : List Expr → Expr → Bool → Prop where
-  -- rule/family.rs Rule::contains_expr(true) for "contains-nil"
-  | contains_nil (x : Expr) : Contains [] x false
-  -- rule/family.rs Rule::contains_expr(false) for "contains-snoc"
-  | contains_snoc (p : List Expr) (x tail : Expr) (inner hit : Bool)
-      (prev : Contains p x inner) (idHit : hit = true → x = tail)
-      : Contains (p ++ [tail]) x (hit || inner)
-
 inductive ArrayOccurs : List Expr → List Expr → Bool → Prop where
   -- rule/family.rs Rule::array_occurrences(true) for "array-occurs-nil"
   | array_occurs_nil (block : List Expr) : ArrayOccurs [] block false
@@ -202,20 +175,5 @@ inductive Uniform : Expr → List Expr → List Expr → List Level → Prop whe
   | uniform_proj (x : Expr) (owner index : Nat) (block params : List Expr) (us : List Level)
       (xChild : Uniform x block params us)
       : Uniform (.proj owner index x) block params us
-
-inductive Annotation (matchCount : Nat → Nat → Nat) (earlierInner : Expr → Expr → Prop) : Expr → Expr → Prop where
-  -- rule/family.rs Rule::annotation("leaf")
-  | annotation_leaf (e h : Expr) (args : List Expr) (spine : Spine e h args)
-      (head : ∀ (c : Nat) (us : List Level), h ≠ .const c us) : Annotation matchCount earlierInner e e
-  -- rule/family.rs Rule::annotation("const")
-  | annotation_const (e : Expr) (c : Nat) (us : List Level) (args : List Expr)
-      (spine : Spine e (.const c us) args) (matchesCount : matchCount c args.length = 0)
-      : Annotation matchCount earlierInner e e
-  -- rule/family.rs Rule::annotation("step")
-  | annotation_step (e : Expr) (c : Nat) (us : List Level) (args : List Expr)
-      (spine : Spine e (.const c us) args) (matchesCount : matchCount c args.length = 1)
-      (inner out : Expr) (first : Get args 0 inner) (earlier : earlierInner inner e)
-      (prev : Annotation matchCount earlierInner inner out)
-      : Annotation matchCount earlierInner e out
 
 end VLean.Core

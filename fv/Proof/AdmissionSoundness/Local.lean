@@ -1,4 +1,4 @@
-import Spec.AdmissionSoundness.Dependencies
+import Proof.AdmissionSoundness.LocalityMessages
 import Proof.AdmissionSoundness.References
 import Proof.AdmissionSoundness.Install
 
@@ -67,11 +67,12 @@ private theorem ownsAddress {core : Value}
     rw [‹j.read (.axiomSingleton ..)›.2]
     exact List.mem_singleton.mpr eqAddr.symm
 
-theorem localModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
+theorem localModelCovered (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
     (locality : LocalCoreMessages s j slots) (admitted : root ∈ slots)
     (real : LocalRealizers V s (dependencySlice s slots root) root a) :
     let ks := dependencySlice s slots root
-    root ∈ ks ∧ ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M := by
+    root ∈ ks ∧ ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M ∧
+      ConLeche.Model.LfpCover m [] := by
   classical
   let ks := dependencySlice s slots root
   have sub : ks.Sublist slots := List.filter_sublist
@@ -104,7 +105,15 @@ theorem localModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
         intros
         rename_i read
         exact read.2 earlier (smaller.trans sub) enough
-  exact ⟨(mem _).mpr ⟨admitted,fun _ => id⟩,
-    modelOn valid batch (referencesOn valid batch.stored batch.checks) liftReal⟩
+  obtain ⟨m,interp,_,cover⟩ := modelOnCovered valid batch (referencesOn valid batch.stored batch.checks) liftReal
+  exact ⟨(mem _).mpr ⟨admitted,fun _ => id⟩,m,interp,cover⟩
+
+theorem localModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
+    (locality : LocalCoreMessages s j slots) (admitted : root ∈ slots)
+    (real : LocalRealizers V s (dependencySlice s slots root) root a) :
+    let ks := dependencySlice s slots root
+    root ∈ ks ∧ ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M := by
+  obtain ⟨member,m,interp,_⟩ := localModelCovered valid trace locality admitted real
+  exact ⟨member,m,interp⟩
 
 end VLean.AdmissionSoundness

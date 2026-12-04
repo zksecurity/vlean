@@ -247,7 +247,7 @@ For keep(c) meaning that c's exported set is included in a declaration's set:
   recovers it from the major's type or from the reduced constructor's family.
   A projection occurrence itself need not establish that its owner is kept.
 * coreLocality requires every typed implicit pin in the source to be kept,
-  including unused pins. Per-read checks establish the premise of pinLocality:
+  including unused pins. Per-read checks would establish the premise of pinLocality:
   the bridge must provide a PinTree derivation recording eligibility at each
   implicit read. With eligible(c) meaning that c's actual set is empty,
   implicitPinsKept supplies the pin clause for the masked source. Replay produces

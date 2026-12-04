@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.LocalityMessages
 import Proof.AdmissionSoundness.ConversionCore
 
 set_option autoImplicit false
@@ -5,7 +6,7 @@ set_option maxRecDepth 8192
 namespace VLean.AdmissionSoundness.Conversion
 open VLean.Core VLean.CoreSoundness VLean.AdmissionRules VLean.AdmissionRules.Examples
 
-private theorem meaning (f : Fact) (raw : available f) : inputs.meaning f := by
+theorem meaning (f : Fact) (raw : available f) : inputs.meaning f := by
   have decode := fun r => messages slots r (.refl _) (fun _ hi _ => hi)
   cases f <;> try trivial <;> try contradiction
   case check e t r => exact ((decode r).1 _ _ raw).2
@@ -80,6 +81,9 @@ private theorem rowsFor (localSets : Bool) (i : Cell) (hi : i ∈ slots) :
   · apply Admission.adm_def 0 1 3 4 4 4 0 2 3 2 1 0 1 0 (store.termValue 3) (store.termValue 2)
       (slot 0).address (info 0) (core 0)
     checkPointWires
+
+theorem publishedRow (i : Cell) (hi : i ∈ slots) : Admission store inputs (publications store i (core i)) :=
+  rowsFor false i hi
 
 theorem locality : LocalCoreMessages store inputs slots := fun i hi => ⟨_,rowsFor true i hi⟩
 
