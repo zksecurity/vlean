@@ -13,7 +13,10 @@
     "VLean.Core.Examples.normalizeIMax",
     "VLean.Core.Examples.constantLevels",
     "VLean.Core.Examples.noOutOfBounds",
-    "VLean.Core.Examples.noSortReduction"
+    "VLean.Core.Examples.noSortReduction",
+    "VLean.Core.Examples.inferUniverseArgument",
+    "VLean.Core.Examples.checkConvertibleArgument",
+    "VLean.Core.Examples.definitionLevels"
   ],
   "permitted_axioms": [
     "propext",

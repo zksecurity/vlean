@@ -1,7 +1,7 @@
 /-
 Usability smoke tests for the closed rules on concrete payloads and available declarations.
-These examples make no circuit soundness claim. The binder example fixes the left-domain
-fresh variable and both opened terms. Its domain comparison unfolds a definition and
+These examples make no circuit soundness claim. The binder example states the two expected openings with a left-domain
+fresh variable alongside the equality. Its domain comparison unfolds a definition and
 its opened bodies differ by zeta. The two negative statements test substitution bounds
 and the absence of a reduction starting at a sort.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c: crates/vlean-circuit/src/rule.rs
@@ -39,8 +39,8 @@ theorem deltaEquality :
   sorry
 
 theorem etaFunction :
-    let f := Expr.fvar 0 identityType
-    DefEq env (.lam typeSort (.app f (.bvar 0))) f true := by
+    let f := Expr.fvar 0 (.pi propSort propSort)
+    DefEq env (.lam (.const 0 []) (.app f (.bvar 0))) f true := by
   sorry
 
 theorem binderEquality :
@@ -54,7 +54,8 @@ theorem binderEquality :
 
 theorem proofIrrelevance :
     let p := Expr.fvar 0 propSort
-    DefEq env (.fvar 1 p) (.fvar 2 p) true := by
+    let q := Expr.letE propSort p (.bvar 0)
+    DefEq env (.fvar 1 p) (.fvar 2 q) true := by
   sorry
 
 theorem normalizeIMax :
@@ -65,12 +66,24 @@ theorem constantLevels :
     DefEq env (.const 1 [.imax .zero .zero]) (.const 1 [.zero]) true := by
   sorry
 
-theorem noOutOfBounds :
-    ¬ Inst (.bvar 1) [propSort] 0 propSort := by
+theorem noOutOfBounds (out : Expr) :
+    ¬ Inst (.bvar 1) [propSort] 0 out := by
   sorry
 
-theorem noSortReduction :
-    ¬ Red env propSort typeSort := by
+theorem noSortReduction (out : Expr) :
+    ¬ Red env propSort out := by
+  sorry
+
+theorem inferUniverseArgument :
+    Infer env (.const 1 [.zero]) propSort := by
+  sorry
+
+theorem checkConvertibleArgument :
+    Check env (.app (.fvar 0 (.pi propSort propSort)) (.fvar 1 (.const 0 []))) propSort := by
+  sorry
+
+theorem definitionLevels :
+    DefEq env (.const 0 []) (.const 0 []) false := by
   sorry
 
 end VLean.Core.Examples
