@@ -23,6 +23,7 @@
     "VLean.CoreSoundness.stringLiteralWitness",
     "VLean.CoreSoundness.instantiateUniversesPlain",
     "VLean.CoreSoundness.projectionCursor",
+    "VLean.CoreSoundness.projectionWitness",
     "VLean.CoreSoundness.projectionResult",
     "VLean.CoreSoundness.exactEtaFields",
     "VLean.CoreSoundness.etaFieldValues",

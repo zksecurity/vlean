@@ -97,6 +97,7 @@ or extern hash internals include mixHash, natBigHash, String.hash and the platfo
 word size. The comparator checks their identity across challenge and solution.
 -/
 import Spec.CoreSoundness.Quotient
+import Spec.CoreSoundness.Projection
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
@@ -317,6 +318,15 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) := by
   sorry
 
+-- A modeled one-field structure projects the argument of its constructor.
+theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds names env ∧
+      let x : Expr := .fvar 0 (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1)))
+      ProjectionReduction source ds (.proj 10 0 (.app (.const 9 []) x)) x := by
+  sorry
+
 -- Interpret all four judgments under any compatible reindexing.
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
@@ -327,6 +337,8 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
           (term names r.index e) (term names r.index out)) ∧
       (QuotientIndAgreement source names → ∀ e out,
         QuotientRows.Reduction source (Red source) (DefEq source) .ind e out →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, ProjectionAgreement ds names env → ∀ e out, ProjectionReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   sorry
 
