@@ -10,9 +10,10 @@ their derivations. The core sees admission only through published facts such as
 ConstType and ConstValue and through slot observations. It reads them through
 Environment.constType, Environment.constValue and the other Environment fields.
 The soundness theorem in Spec/CoreSoundness assumes EnvironmentAgreement with a
-model. It does not derive that agreement from these rows. In Spec/AdmissionExamples/Inputs.lean, exampleInputs uses
-the transcribed VLean.Core.Check, Infer, Red and DefEq. The soundness theorem
-uses the same Red and strengthened versions of Check, Infer and DefEq.
+model. It does not derive that agreement from these rows. The exampleInputs definition in
+Spec/AdmissionExamples/Inputs.lean uses the transcribed VLean.Core.Check, Infer,
+Red and DefEq. The soundness theorem uses the same Red and strengthened versions
+of Check, Infer and DefEq.
 
 Reading the rows as circuit observations assumes validated store tables, faithful
 decoding, the circuit's hash functions and pins, and matching lookups across the

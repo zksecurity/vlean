@@ -1,6 +1,7 @@
 /-
-Concrete inputs for the admission examples. The individual rows are described
-below with paths relative to crates/vlean-circuit/src/. See rule.rs Rule::admission, rule/family.rs Rule::family_fields,
+Concrete inputs for the admission examples. Rust paths below are relative to
+crates/vlean-circuit/src/. The examples exercise rule.rs Rule::admission,
+rule/family.rs Rule::family_fields,
 rule/nested/scan.rs Rule::nested_scan, rule/nested/map.rs Rule::nested_check_templates,
 rule/nested/publish.rs Rule::nested_spec and rule/inductive.rs admission_airs.
 
