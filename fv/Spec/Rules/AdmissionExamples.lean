@@ -113,6 +113,15 @@ def exampleEnvironment : Environment where
   eagerReduce _ := false
   constType _ _ _ _ := False
   constValue _ _ _ := False
+  -- Neither slot has a pinned Nat, String or quotient address.
+  natAddress _ := false
+  stringAddress _ := none
+  quotAddress _ := none
+  -- The public axiom and definition already have types in the slot store,
+  -- even before admission publishes ConstType. Neither slot is a recursor.
+  slotType c := if c = 0 then .sort .zero else .sort (.succ .zero)
+  slotPrivate _ := false
+  recData _ _ _ _ := False
 
 def exampleInputs : Inputs exampleStore where
   available fact := fact ∈ [
