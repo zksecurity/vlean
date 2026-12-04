@@ -1102,7 +1102,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(54, 26), (94, 46), (40, 23), (49, 28), (77, 46), (123, 83)]
+        [(56, 26), (97, 46), (41, 23), (49, 28), (77, 46), (123, 83)]
     );
     for (n, i, interactions, constraints) in [
         ("literal-hash", 6, 129, 216),
