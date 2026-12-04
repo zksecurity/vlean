@@ -9,7 +9,7 @@ grades, parameter substitution and strict and non-strict equality. check-app con
 a strict delta equality for an argument with a convertible type. The two negative statements test substitution bounds
 and the absence of a reduction starting at a sort.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c: crates/vlean-circuit/src/rule.rs
-Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal.
+Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal and rule/natural.rs natural_constructor.
 The link to Rust is by inspection only. Assumptions and omitted catalog rows are in the
 Spec.Rules headers. The examples include two-limb Nat typing, Unicode string expansion,
 substitution through a projection, cheap projection normalization, eta fields, partially

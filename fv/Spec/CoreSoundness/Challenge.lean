@@ -27,8 +27,7 @@ The lookup hypothesis uses Env.find?. All type providers for a slot must agree o
 the arity and translated type of its declaration, whose universe names are distinct.
 A type provider at the pinned Nat address identifies the name Nat and requires Nat,
 Nat.zero and Nat.succ to be stored. A typed zero or successor constructor pin fixes
-its model name. Successor packing uses the same stored Nat basis. The two optional
-reductions of its operand and predecessor use independent presence flags. String's type provider must identify String and the
+its model name. Successor packing uses the same stored Nat basis. String's type provider must identify String and the
 stored literal package. The list, character and String.ofList heads must map to the
 corresponding package names when their slot types are supplied. Literal typing uses the pinned kinds of the model.
 Irrespective of slot kind, a value paired with a type from the same provider at class
@@ -81,7 +80,7 @@ A fresh source binder can map to that depth. Red is reused, so its restriction i
 The circuit uses identifiers that may repeat where these rules use terms. The marked
 additional typing premises are proposed circuit checks. Admission, batch imports and
 families omitted in Spec.Rules are outside this claim. The Rust link is by inspection
-of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/string.rs,rule/order.rs,rule/simplify.rs,
+of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/natural.rs,rule/string.rs,rule/order.rs,rule/simplify.rs,
 rule/projection.rs,rule/structure.rs,rule/quotient.rs,
 store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs,quotient.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.

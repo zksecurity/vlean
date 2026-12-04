@@ -3,8 +3,8 @@ Guards and reduction for the represented declaration kinds. Rust paths below are
 crates/vlean-circuit/src. Environment bundles the two external judgments, ConstType and
 ConstValue (admission/boundary providers), and the slot observations. The shared provider
 index in red-delta preserves equality of the two supplied ranks after erasing height bounds.
-The constructor tag tests Slot.kind = CTOR in the cheap projection guard. The other tag
-collects unrepresented kinds after the definition/theorem, axiom/opaque and constructor tests.
+The cheap projection guard tests Slot.kind = CTOR. The .other tag collects IND and
+the Quot type itself. REC and the three quotient members have dedicated tags.
 The partial recursor guard uses RecData. Iota and quotient reductions are outside Red. Shape and Normal do not require lbr = 0.
 Imported Red judgments from judgment.rs opening are outside scope.
 No well-formedness is assumed of Environment. In particular classes may exceed 15 and
@@ -19,15 +19,13 @@ red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red
 red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-right-zero,
 red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ,
 red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
-Spec.Rules.NatPrimitive records the natural primitive and fallback rows.
+Spec.Rules.NatPrimitive records stuck-succ and the remaining natural primitive and fallback rows.
 Spec.Rules.QuotientRows records both quotient eliminator reductions.
 Spec.Rules.ProjectionRows transcribes red-proj and red-proj-string separately.
 Spec.Rules.RecursorRows records the five iota and three stuck-recursor rows separately.
 Omissions only remove derivations. The shared shape-other and NatSafe rows retain
-their actual tests. No retained Stuck constructor supplies false. Primitive evaluation
-binary rows are omitted and red-delta requires class zero, so NatSafe has no producer for
-an application headed by a binary primitive solely from its arithmetic. The red-ev and app-ev rules
-therefore require the safe-witness gate to be off for such subjects.
+their actual tests. No retained Stuck constructor supplies false. The source environment's constructor-address
+and primitive-class observations need only coincide on validated circuit slots.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
 same payload. Each retained rule includes its circuit derivations after decoding.

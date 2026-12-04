@@ -53,7 +53,12 @@ inductive Result (infer red : Expr → Expr → Prop) (c : Nat) (x family t : Ex
   | proj_result_data (a b : Expr) (sort : SortFlag infer red family false)
       (cursor : Cursor infer red c x np false t args (.pi a b)) : Result infer red c x family t args np a
 
--- projection_type reads CtorData and ConstType from the same provider.
+-- projection_type checks the universe count, field index, constructor ordinal,
+-- family spine, and number of fields before the selected one. LInstS substitutes
+-- into the constructor template. The selected grade types the major and an optional
+-- reduction exposes the family. IndData gives the parameter and index counts.
+-- Provider q supplies both the field count in CtorData and the template in
+-- ConstType. Result walks the parameters and earlier fields to the selected type.
 def TypeRow (env : Environment) (ds : Declarations) (typing infer red : Expr → Expr → Prop)
     (c i : Nat) (x out : Expr) : Prop :=
   ∃ (ty family ctorTy shifted : Expr) (k nf q : Nat) (recFlag : Nat) (us : List Level)

@@ -2,8 +2,8 @@
 Structure eta and unit-like rows inspected at 389aed5b in rule/structure.rs and
 rule.rs under crates/vlean-circuit/src. Declaration lookups and recursive
 judgments are parameters. These rows do not extend the closed equality judgment.
-Fields are decoded in prefix order. Optional identifier comparisons can also
-be supplied on equal decoded terms. The link to the circuit is by inspection.
+Fields are decoded in prefix order. Both optional comparison gates and mandatory identifier equalities use decoded terms.
+In the exact field row this allows different identifiers for the same projection. The link to the circuit is by inspection.
 -/
 import Spec.Rules.ProjectionRows
 set_option autoImplicit false

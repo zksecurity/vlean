@@ -4,13 +4,15 @@ The three zero/successor rows are in Red. The sixteen arithmetic helper rows hav
 stuckness, normality and equality inputs below represent the corresponding premise
 buses, so this file alone gives no closure or model theorem about reductions.
 
-natural.rs natural_constructor and natural_reduction, power.rs power_reduction,
+natural.rs natural_reduction, power.rs power_reduction,
 shift.rs shift_count and shift_reduction, and guard.rs primitive_value, delta_nat,
 delta_open and stuck in crates/vlean-circuit/src/rule. LiteralValid and NatDigit
 use canonical little-endian 24-bit words from literal.rs; the zero digit count
 denotes zero. Address tests for the primitive operations use the class order in
 crates/vlean-hash/src/reserved.rs. Inspection at 389aed5b. Validated store field
 bounds and the decoding of repeated identifiers follow Spec.Rules.Term.
+Indices and literal sizes can exceed the circuit's 28-bit natural-field and literal
+word-count bounds. Such extra helper instances are unused by validated reduction rows.
 -/
 import Spec.Rules.Reduction
 import Spec.Rules.NatArithmetic
@@ -106,6 +108,7 @@ inductive ReductionRow (env : Environment) (pins : Pins)
       (mul : NatProduct y.digits q.digits product.digits) (dividend : Sum product rem x)
       (divisor : Sum rem gap y) (result : v.expr = rem.expr)
       (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
+  -- In both gcd rows fx, fy, w and productB denote the circuit fields x, y, v and vb.
   -- natural.rs natural_reduction("nat-gcd-left")
   | red_nat_gcd_left (c p : Nat) (t a b wa wb : Expr) (x y v fx fy u w ua productB : Literal)
       (bounded : natBounded (decode v.digits))
