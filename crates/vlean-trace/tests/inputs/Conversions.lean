@@ -71,3 +71,15 @@ theorem fieldConversion (m : Nat) (F : Nat → Prop) (x : F (L m)) (p : Prop) (h
 
 def literalK (n : Nat) :
     @Eq.rec Nat n (fun _ _ => Type) Nat n (Eq.refl n) := n
+
+abbrev PairAlias.{u,v} (α : Type u) (β : Type v) := Prod α β
+
+theorem universeEta.{u,v} (α : Type (max u v)) (x : PairAlias α Nat) :
+    @Prod.mk.{max v u,0} α Nat x.1 x.2 = x := Eq.refl x
+
+theorem universeIota.{u,v} (α : Sort (max u v)) (p : α → Prop) (x : α) (h : p x) :
+    @Exists.rec.{max u v} α p (fun _ => p x) (fun _ _ => h)
+      (@Exists.intro.{max v u} α p x h) = h := Eq.refl h
+
+theorem positiveLift (x : Nat) :
+    Quot.lift (fun n : Nat => n) (fun _ _ e => e) (Quot.mk Eq x) = x := Eq.refl x

@@ -267,3 +267,101 @@ fn literal_equality_constructor_uses_the_k_row() {
         .iter()
         .any(|r| r.rule == "red-iota-k" && r.fields["major"] == r.fields["major_reduced"]));
 }
+
+#[test]
+fn constructor_certificates_bind_each_opening_and_comparison() {
+    let params = certificate(CONVERSIONS, "parameterConversion");
+    disconnect(&params, "red-iota", &["certificate"]);
+    disconnect(
+        &params,
+        "iota-certificate",
+        &[
+            "r",
+            "us",
+            "before_major",
+            "k",
+            "family_slot",
+            "ctor_levels",
+            "ctor_prefix",
+            "ctor_args",
+            "indices",
+            "ctor_rank",
+            "rec_instance",
+            "major_pi",
+            "domain",
+            "domain_head",
+            "vs",
+            "domain_args",
+            "params",
+            "domain_indices",
+            "ctor_instance",
+            "residual",
+            "premise_0_rank",
+            "premise_1_rank",
+            "premise_3_rank",
+            "premise_4_rank",
+        ],
+    );
+    disconnect(&params, "parameter-pairs-snoc", &["premise_1_rank"]);
+    disconnect(&params, "peel-start", &["args", "checked"]);
+    disconnect(
+        &params,
+        "peel-step",
+        &[
+            "p",
+            "x",
+            "cursor",
+            "A",
+            "body",
+            "args_one",
+            "opened",
+            "premise_0_rank",
+        ],
+    );
+    let fields = certificate(CONVERSIONS, "fieldConversion");
+    disconnect(
+        &fields,
+        "peel-checked",
+        &[
+            "p",
+            "x",
+            "cursor",
+            "A",
+            "body",
+            "args_one",
+            "opened",
+            "T",
+            "premise_0_rank",
+            "premise_1_rank",
+            "premise_2_rank",
+        ],
+    );
+    let indices = certificate(CONVERSIONS, "indexConversion");
+    disconnect(
+        &indices,
+        "iota-certificate-indexed",
+        &[
+            "indices",
+            "residual_head",
+            "residual_args",
+            "residual_params",
+            "residual_indices",
+            "premise_5_rank",
+        ],
+    );
+    disconnect(&indices, "parameter-pairs-snoc", &["premise_1_rank"]);
+}
+
+#[test]
+fn definition_and_universe_conversions_provide_the_optional_premises() {
+    let eta = certificate(CONVERSIONS, "universeEta");
+    disconnect(&eta, "defeq-struct", &["premise_8_rank", "premise_9_rank"]);
+    let iota = certificate(CONVERSIONS, "universeIota");
+    disconnect(&iota, "iota-certificate", &["premise_2_rank"]);
+    let positive = certificate(CONVERSIONS, "positiveLift");
+    assert!(positive
+        .rules
+        .iter()
+        .any(|r| r.rule == "red-quot-lift" && r.fields["check_rep"] == Field::Integer(0)));
+    disconnect(&positive, "red-quot-lift", &["check_rep"]);
+}
