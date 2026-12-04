@@ -122,7 +122,8 @@ external to the catalog admission statements unless a Lean item is named.
   checks. CtorData and RecItem serve nested-recursor-rule. Address is read by
   quotients, block-type, ctor-parent, nested-recursor-rule and nested-publish-
   {ctor,rule}. Imported ConstType can also serve constant inference, delta,
-  projections, literal typing, Nat constructors, Nat reduction and guards. RecData, RecK and RecItem feed iota
+  projections, literal typing, Nat constructors and reduction, delta-nat
+  (guard.rs primitive_value), and string equality and expansion. RecData, RecK and RecItem feed iota
   and guards. IndData and CtorData feed equality, structure eta, projections
   and guards. Address also feeds constant, projection, block, interface and
   open-expression hashing, iota, guards and natural/string pins. These
