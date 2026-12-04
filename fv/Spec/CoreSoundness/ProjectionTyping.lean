@@ -23,7 +23,9 @@ def ProjectionTypeRow (s : Environment) (ds : ProjectionRows.Declarations)
     (typing : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
   ∃ (ty family ctorTy shifted ft : Expr) (k nf q rf p count : Nat) (us : List Level)
     (params fields : List Expr) (u : Level), us.length = ds.universeCount c ∧ i < nf ∧
-    ds.ctorOf k c 0 ∧ Spine family (.const c us) params ∧ fields.length = i ∧
+    ds.ctorOf k c 0 ∧
+    -- added: the index list in this family spine is empty.
+    Spine family (.const c us) params ∧ fields.length = i ∧
     LInstS ctorTy us shifted ∧ typing x ty ∧ (ty = family ∨ Red s ty family) ∧
     -- added: the family is unindexed, as required by the projection table.
     ds.indData c params.length 0 1 rf ∧ ds.ctorData k params.length nf q ∧
@@ -31,8 +33,8 @@ def ProjectionTypeRow (s : Environment) (ds : ProjectionRows.Declarations)
     ProjectionRows.Result (Infer s) (Red s) c x family shifted (params ++ fields) params.length out ∧
     -- added: the simplified constructor instance is also the plain syntactic instance.
     LInst ctorTy us shifted ∧
-    -- added: certify the raw family former has a positive result sort for the projection guard.
-    s.constType c us.length ft p ∧ PiTail ft count (.sort u) ∧ Pos u
+    -- added: certify the raw family former has a result sort whose stored zero flag is false.
+    s.constType c us.length ft p ∧ PiTail ft count (.sort u) ∧ u.isZero = false
 
 inductive ProjectionTyping (s : Environment) (ds : ProjectionRows.Declarations) : Bool → Expr → Expr → Prop where
   | check_proj (c i : Nat) (x out : Expr) (row : ProjectionTypeRow s ds (Check s) c i x out)

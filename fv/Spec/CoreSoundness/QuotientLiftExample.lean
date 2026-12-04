@@ -51,4 +51,10 @@ def checkedCall : Expr :=
     [carrier, relation, proofArg].foldl Expr.app (.const 1 [.zero])].foldl Expr.app
     (.const 0 [.zero, .succ .zero])
 
+-- Run the original representative at positive first universe.
+def positiveCall : Expr :=
+  [carrier, relation, propSort, fn, proofArg,
+    [carrier, relation, propSort].foldl Expr.app (.const 1 [.succ .zero])].foldl Expr.app
+    (.const 0 [.succ .zero, .succ .zero])
+
 end VLean.Core.Examples.Lift

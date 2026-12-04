@@ -9,8 +9,9 @@ a final projection (at either typing grade or by reduction), structure or unit-l
 comparison, all five iota reductions, and either quotient reduction. Their recursive
 premises use the original four judgments. Consequently a projection, structure, iota
 or quotient step cannot feed a recursive premise of another step. The three stuck
-recursor conclusions identify neutral heads and the installed major position. They
-allow the guard's recursive buses as parameters and do not assert normalization.
+recursor conclusions identify neutral heads and the installed major position. Their recursive buses
+are parameters. Quot.ind, projection reduction and ordinary/successor/string iota hold
+for every reindexing without an additional source-scope hypothesis.
 
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 The Lean rules are stated over terms, where the circuit uses store identifiers.
@@ -66,21 +67,21 @@ The witness theorems below exhibit these agreements together with concrete deriv
 The final-step constructors mark circuit changes with `-- added:`. Quot.lift checks
 the representative against the eliminator carrier unless the first universe is certified
 positive. Projection reduction checks the constructor ordinal, family shape and both
-arities. Projection typing covers unindexed families with an always-positive raw result
-sort and an exact plain instance of the simplified constructor type. Structure eta
+arities. Projection typing covers unindexed families whose raw result sort has its
+zero flag clear. The simplified constructor instance must also be its plain instance. Structure eta
 matches the inferred family, parameters and universe arity. Unit equality checks a
 right-hand lambda at a syntactic Pi type. Ordinary, successor, string and eta iota
 check constructor data, recursor telescope depth and positivity of the raw family
 former. Eta fabrication checks the family universe arity. K iota checks constructor
 data, recursor telescope depth and that the original major's type inhabits Prop.
-The per-family files give the full conditions. These restrictions do not assert
-that the extra premises are minimal.
+The per-family files give the full conditions. Projection typing excludes formers whose
+raw result sort is identically zero. Non-K iota excludes a raw Prop or Sort u former.
 
 The circuit does not check the six premises marked `-- added:` today. For differing
 opened lambda bodies they require full typing of each body and definitional equality of their types
 when those differ. Eta requires full typing of its opened body, opening the expected
-Pi codomain and comparing the resulting types when they differ. Restriction proves
-that every strengthened derivation is a transcribed derivation.
+Pi codomain and comparing the resulting types when they differ. The restriction theorem
+maps strengthened mutual-core derivations to the transcribed judgments.
 The free-variable map preserves strict order on available indices and maps them below
 the target depth. Store-scoped terms have closed variable annotations whose free
 indices precede their owner. With top-level bound-variable closure, storeFrame proves Frame.
@@ -88,13 +89,22 @@ The library supplies no SetTheory instance. All model results are relative to th
 V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
 
 Catalog coverage
-Class                                          Rows   Families
-Reachable from soundness                        236   Core typing, equality, reduction and their supporting rows, including PiTail.
-Auxiliary correctness theorem only                0
-Transcribed core rows without a conclusion        0
+Class                                          Rows   Scope
+Recursive core and its premises                 175   Claims: mutual typing/equality and closed reduction.
+Additional final semantic rows                   13   Two quotient reductions, four projection rows, structure and unit equality, five iota rows.
+Additional stuck recursor rows                    3   Neutral head and installed major position.
+Additional support rows                          43   Levels, plain substitution, projection cursors/results and eta.
+Additional telescope premises                     2   PiTail nil and step.
+Total reachable from soundness                  236
 Transcribed outside soundness                   133   Admission, inductive families, nested declarations and supporting rows.
 Untranscribed                                     4   digest, ldigest, bldigest and ladigest.
-Total                                           373
+Catalog total                                   373
+
+The 13 final rows carry the restrictions described above. For example, And.left is
+outside the projection typing result. Ordinary iota for Or and for a raw Sort u
+former is outside the positive-family result. The proof cursor and proof result have
+a telescope conclusion even where the semantic projection typing rule cannot apply.
+All former auxiliary correctness results occur in the main statement.
 
 Count distinct Rust rule names. Starting at the type of soundness, follow defined
 predicates, structure fields, and the constructor premises of judgment arguments.
@@ -247,7 +257,7 @@ theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : Projecti
         (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) := by
   sorry
 
--- Fire instantiates the RHS and applies the prefix, fields and tail. Iota correctness is open.
+-- Fire instantiates the RHS and applies the prefix, fields and tail.
 theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche.Name → Nat)
     (ds : RecursorRows.Declarations) (w : RecursorRows.Row) (out : Expr)
     (params : List ConLeche.Name) (distinct : params.Nodup) (arity : w.levels.length = params.length)
@@ -318,13 +328,14 @@ theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
       app fn representative := by
   sorry
 
--- Replacing the representative with p : P satisfies the new check at universe zero.
+-- One model supports the representative check at zero and the positivity branch at successor zero.
 theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+    ∃ (env : ConLeche.Env) (_m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
       QuotientLiftAgreement Examples.Lift.source Examples.Lift.names ∧
       LiftReduction Examples.Lift.source Examples.Lift.checkedCall
-        (.app Examples.Lift.fn Examples.Lift.proofArg) := by
+        (.app Examples.Lift.fn Examples.Lift.proofArg) ∧
+      LiftReduction Examples.Lift.source Examples.Lift.positiveCall Examples.Lift.reduct := by
   sorry
 
 -- At universe zero the untyped lift row violates RedSem. Its redex is ill-typed in Lean:
@@ -357,6 +368,7 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
       (buses : RecursorRows.Buses), Nonempty (ConLeche.Model.EnvModel V env) ∧
       EnvironmentAgreement source names env ∧ RecursorAgreement source ds names env ∧
       buses.stuck = Stuck source ∧ buses.infer = Infer source ∧ buses.red = Red source ∧
+      names.constant 0 = ConLeche.natName ∧ names.constant 3 = ConLeche.natName.str "rec" ∧
       let nat := Expr.const 0 []
       let call := [Expr.lam nat nat, .const 1 [], Expr.lam nat (.lam nat (.bvar 0)), .fvar 0 nat].foldl
         Expr.app (.const 3 [.succ .zero])
@@ -371,7 +383,8 @@ theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorAgreement source ds names env ∧
       let u := Expr.const 0 []
       let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
-      StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out := by
+      StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out ∧
+      StructureEquality source ds.toDeclarations (.fvar 0 u) (.fvar 1 u) true := by
   sorry
 
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
@@ -398,6 +411,19 @@ theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
       IotaReduction source ds call out ∧ call ≠ out := by
   sorry
 
+-- At the installed successor, the nonliteral major must use the NatSafe branch.
+theorem recursorSuccessorWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      RecursorAgreement source ds names env ∧ names.constant 3 = ConLeche.natName.str "rec" ∧
+      names.constant 2 = ConLeche.natSuccName ∧ source.natOpClass 2 = 15 ∧
+      let nat := Expr.const 0 []
+      let major := Expr.app (.const 2 []) (.fvar 0 nat)
+      let call := [Expr.lam nat nat,.const 1 [],Expr.lam nat (.lam nat (.bvar 0)),major].foldl
+        Expr.app (.const 3 [.succ .zero])
+      IotaReduction source ds call out ∧ call ≠ out := by
+  sorry
+
 -- The same installed table supports comparing a variable with its constructor at its projection.
 theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -407,12 +433,12 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
       StructureEquality source ds a (.app (.const 9 []) (.proj 10 0 a)) true := by
   sorry
 
--- The installed field body also supports full projection typing of a structure variable.
+-- The installed field body supports both grades of projection typing of a structure variable.
 theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
       ProjectionAgreement ds names env ∧ ProjectionBodiesAgree ds names env ∧
-      ProjectionTyping source ds true (.proj 10 0 (.fvar 0 (.const 10 [])))
+      ∀ full, ProjectionTyping source ds full (.proj 10 0 (.fvar 0 (.const 10 [])))
         (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))) := by
   sorry
 
