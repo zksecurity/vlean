@@ -179,9 +179,18 @@ theorem checkConvertibleArgument :
   · exact .inst_skip _ _ _ rfl (by decide)
   · exact ⟨rfl, rfl⟩
 
-theorem definitionLevels :
+theorem nonStrictDefinitionEquality :
     DefEq env (.const 0 []) (.const 0 []) false := by
   exact .defeq_const 0 [] [] false false (fun _ => rfl) .lvleqa_nil
     ⟨rfl, rfl, Or.inl rfl⟩
+
+theorem checkConstantTypes :
+    Check env (.const 0 []) typeSort ∧ Check env (.const 1 [.zero]) propSort := by
+  constructor
+  · exact .check_const 0 0 1 [] typeSort typeSort rfl
+      (Or.inl ⟨rfl, rfl, rfl, rfl⟩) (.linsts_skip _ _ rfl rfl) ⟨rfl, rfl⟩
+  · exact .check_const 1 1 2 [.zero] (.sort (.param 0)) propSort rfl
+      (Or.inr ⟨rfl, rfl, rfl, rfl⟩)
+      (.linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ 0 rfl))) ⟨rfl, rfl⟩
 
 end VLean.Core.Examples
