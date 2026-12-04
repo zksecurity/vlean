@@ -32,7 +32,7 @@ theorem comparandArity_iff (m : EnvModel V env) {r k t : ConLeche.Name}
   · intro h us args
     rw [ConLeche.recFireComparands_fst_length,ar,h]
 
-private theorem pis {e t : Expr} {k : Nat} (h : PiTail e k t) (n : Names) :
+theorem pis {e t : Expr} {k : Nat} (h : PiTail e k t) (n : Names) :
     ((term n id e).peelPis k).isSome = true := by
   induction h <;> simp_all [term,ConLeche.Expr.peelPis]
 
@@ -53,19 +53,19 @@ theorem neverZero {u : Level} (h : Pos u) (n : Names) :
     cases (level n a).zeronessOf <;> rfl
   | lp_imax _ _ _ ih => exact ih
 
-private theorem leftBound (xs : List Expr) (e : Expr) :
+theorem leftBound (xs : List Expr) (e : Expr) :
     e.lbr ≤ (xs.foldl Expr.app e).lbr := by
   induction xs generalizing e with
   | nil => exact Nat.le_refl _
   | cons x xs ih => exact Nat.le_trans (Nat.le_max_left _ _) (ih (.app e x))
 
-private theorem appAppend (xs ys : List ConLeche.Expr) (e : ConLeche.Expr) :
+theorem appAppend (xs ys : List ConLeche.Expr) (e : ConLeche.Expr) :
     ConLeche.Expr.mkAppN e (xs ++ ys) = (ConLeche.Expr.mkAppN e xs).mkAppN ys := by
   induction xs generalizing e with
   | nil => rfl
   | cons x xs ih => exact ih (.app e x)
 
-private def FireInputs (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env)
+def FireInputs (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env)
     (w : RecursorRows.Row) : Prop :=
   ∃ c j q rt rest, ds.ctorOf w.ctorSlot c j ∧ ds.ctorData w.ctorSlot w.ctorPrefix.length w.fields.length q ∧
     s.constType w.recSlot w.levels.length rt w.provider ∧
@@ -74,11 +74,11 @@ private def FireInputs (s : Environment) (ds : RecursorRows.Declarations) (n : N
       ∀ cv ik rules, env.find? (n.constant w.recSlot) =
         some (.recInfo cv (w.prefix.length + w.indices.length) w.prefix.length ik rules) → ik = true)
 
-private theorem dataInputs {d : RecursorRows.Row} (h : IotaData s ds d) : FireInputs s ds n env d := by
+theorem dataInputs {d : RecursorRows.Row} (h : IotaData s ds d) : FireInputs s ds n env d := by
   obtain ⟨c,j,q,ar,p,count,rt,rest,ft,u,ord,cd,recTy,rTail,ftTy,fTail,pos⟩ := h
   exact ⟨c,j,q,rt,rest,ord,cd,recTy,rTail,.inl ⟨ar,p,ft,count,u,ftTy,fTail,pos⟩⟩
 
-private theorem run (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
+theorem run (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (ra : RecursorAgreement s ds n env) (w : World) {e out : Expr} (d : RecursorRows.Row)
     (pre : RecursorRows.Prefix s ds e d) (pub : RecursorRows.Public s ds d)
     (ctor : RecursorRows.CtorSpine d) (fire : RecursorRows.Fire ds d out) (data : FireInputs s ds n env d)
@@ -181,7 +181,8 @@ theorem kSound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
       ⟨c,0,q,rt,tail,ord,cd,recTy,tele,.inr (ka _ _ _ _ _ pre.2.2.2 k)⟩ cl
     have sc := StructureProof.spineScope pre.2.2.1 scope (show d.major ∈ _ by simp)
     have ht := inferSem (φ := φ) m ag it w sc
-    have prop := (inferSem (φ := φ) m ag ip w (inferScope it _ sc)).2 .zero hp rfl
+    obtain ⟨l,hp,hz⟩ := hp
+    have prop := (inferSem (φ := φ) m ag ip w (inferScope it _ sc)).2 l hp (zeroLevel n φ l hz)
     obtain ⟨ch,ca⟩ := spineAgreement n w.index _ _ _ ctor
     have fargs := (spineAgreement n w.index _ _ _ head).2
     have form := (ConLeche.Expr.mkAppN_getApp (term n w.index d.reduced)).symm

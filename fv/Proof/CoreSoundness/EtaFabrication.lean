@@ -10,7 +10,7 @@ open ConLeche.SetTheory.Tower (FitsS)
 
 -- The tower argument of con-leche's Red.rescueEta_sound uses the structure table;
 -- it does not depend on the surrounding recursor having a singleton rule list.
-private theorem restore {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
+theorem restore {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     {φ : ConLeche.Name → Nat} {d : Nat} {major tmaj : ConLeche.Expr}
     {T : ConLeche.Name} {ust : List ConLeche.Level} {cvT cvj : ConLeche.ConstantVal}
     {caps : ConLeche.IndCaps} {tbl : ConLeche.ProjTable} {iT : ConLeche.Name}

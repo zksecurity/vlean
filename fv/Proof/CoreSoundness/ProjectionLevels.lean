@@ -124,4 +124,15 @@ theorem compareLeft {a a' b : ConLeche.Expr} {d : Nat} (same : view φ a = view 
   exact ev.trans (h ((frame a' d).mp fr) fb σ (fun l hl => oka l (ls ▸ hl)) okb
     ((denoted _ _ _).mp wd) wb (ev ▸ na) nb)
 
+theorem sameReduction {a b : ConLeche.Expr} {d : Nat} (h : view φ a = view φ b) : RedSem M φ d a b := by
+  intro fa
+  have fr := (frame (φ := φ) a d).mpr fa
+  rw [h] at fr
+  have ls := (leaves (φ := φ) a).symm.trans ((congrArg ConLeche.Expr.fvarLeaves h).trans (leaves b))
+  refine ⟨(frame b d).mp fr,fun _ hl => ls ▸ hl,?_⟩
+  intro σ _ wa _
+  have wd := (denoted (φ := φ) a σ ConLeche.ρ₀).mpr wa
+  rw [h] at wd
+  exact ⟨(denoted _ _ _).mp wd,(value a σ ConLeche.ρ₀).symm.trans (h ▸ value b σ _)⟩
+
 end VLean.CoreSoundness.ProjectionLevels

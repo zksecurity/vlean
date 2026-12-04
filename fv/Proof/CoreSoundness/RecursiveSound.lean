@@ -94,23 +94,28 @@ private theorem typeProjection {g : Grade} {typing : Expr → Expr → Prop} (m 
     rw [eq,show term n v.index (.sort u) = .sort (level n u) from rfl,eval_sort,zeroLevel n φ u hz] at mem
     exact mem
 
+theorem soundRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
+    (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env)
+    (st : StructureAgreement ds n env) {f : Fact} (row : Row s ds facts f) (ih : ∀ i, facts i → Motive m n φ i) : Motive m n φ f := by
+  cases row with
+  | base r => exact base m ag (fun h => ih _ h) r
+  | structureEq h =>
+    cases h with
+    | defeq_struct => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_struct <;> assumption
+    | defeq_unit => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_unit <;> assumption
+  | reduce r =>
+    cases r with
+    | red_proj => apply reduceProjection pa (fun h => ih _ h); apply ProjectionStep.red_proj <;> assumption
+    | red_proj_string => apply reduceProjection pa (fun h => ih _ h); apply ProjectionStep.red_proj_string <;> assumption
+  | check_proj _ _ _ _ row _ => exact typeProjection m ag pa ba (fun h => ih _ h) (fun h => ih (.check _ _) h) row
+  | infer_proj _ _ _ _ row _ => exact typeProjection m ag pa ba (fun h => ih _ h) (fun h => ih (.infer _ _) h) row
+
 theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env)
     (st : StructureAgreement ds n env) {f : Fact} (proof : Provable s ds f) : Motive m n φ f := by
   induction proof with
   | step inputs row premises ih =>
-    cases row with
-    | base r => exact base m ag (fun h => ih _ h) r
-    | structureEq h =>
-      cases h with
-      | defeq_struct => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_struct <;> assumption
-      | defeq_unit => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_unit <;> assumption
-    | reduce r =>
-      cases r with
-      | red_proj => apply reduceProjection pa (fun h => ih _ h); apply ProjectionStep.red_proj <;> assumption
-      | red_proj_string => apply reduceProjection pa (fun h => ih _ h); apply ProjectionStep.red_proj_string <;> assumption
-    | check_proj _ _ _ _ row _ => exact typeProjection m ag pa ba (fun h => ih _ h) (fun h => ih (.check _ _) h) row
-    | infer_proj _ _ _ _ row _ => exact typeProjection m ag pa ba (fun h => ih _ h) (fun h => ih (.infer _ _) h) row
+    exact soundRow m ag pa ba st row ih
 
 theorem claims (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env) (st : StructureAgreement ds n env) (r : Reindexing) :

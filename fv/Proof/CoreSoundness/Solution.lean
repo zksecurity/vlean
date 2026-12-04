@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.AndModel
+import Proof.CoreSoundness.RecursorConversion
 import Proof.CoreSoundness.ConversionWitness
 import Proof.CoreSoundness.RecursiveSound
 import Proof.CoreSoundness.EtaWitness
@@ -145,12 +147,13 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
   QuotientWitness.witness V
 
 theorem restriction (env : Environment) :
+    (∀ ds f, Recursive.Full env ds f → Core.Recursive.Full env ds f) ∧
     (∀ ds f, Recursive.Provable env ds f → Core.Recursive.Provable env ds f) ∧
     (∀ a b, Red env a b → Core.Red env a b) ∧
     (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
     (∀ a t, Check env a t → Core.Check env a t) ∧
     (∀ a t, Infer env a t → Core.Infer env a t) :=
-  ⟨fun _ _ => Recursive.restriction,eraseCertificates env⟩
+  ⟨fun _ _ => Recursive.fullRestriction,fun _ _ => Recursive.restriction,eraseCertificates env⟩
 
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Red env e t → Scoped available e → Scoped available t) ∧
@@ -273,10 +276,14 @@ theorem recursorSuccessorWitness (V : Type _) [ConLeche.SetTheory V] :
       let major := Expr.app (.const 2 []) (.fvar 0 nat)
       let call := [Expr.lam nat nat,.const 1 [],Expr.lam nat (.lam nat (.bvar 0)),major].foldl
         Expr.app (.const 3 [.succ .zero])
-      IotaReduction source ds call out ∧ call ≠ out := by
+      let pred := [Expr.lam nat nat,.const 1 [],Expr.lam nat (.lam nat (.bvar 0)),.fvar 0 nat].foldl
+        Expr.app (.const 3 [.succ .zero])
+      IotaReduction source ds call out ∧ call ≠ out ∧
+        Recursive.Full source ds (.red call pred) ∧ Recursive.Full source ds (.defeq call pred true) := by
   obtain ⟨m,_⟩ := LiteralWitness.targetModel V
   exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.succAgrees,IotaWitness.succFacts,rfl,rfl,rfl,
-    IotaWitness.successorFires,fun h => nomatch h⟩
+    IotaWitness.successorFires,(fun h => nomatch h),Recursive.NatConversion.succToPred,
+    Recursive.NatConversion.successorEquality⟩
 
 -- The same installed table supports comparing a variable with its constructor at its projection.
 theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -323,6 +330,58 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
   have lifted := Recursive.compareArguments (t := .pi t (.sort (.succ .zero))) 1 cmp ⟨rfl,rfl⟩
   exact ⟨step,(fun h => nomatch h),lifted,by simp [StoreScoped,Expr.lbr,Expr.fvb],Recursive.checkConversion 2 lifted ⟨rfl,rfl⟩⟩
 
+-- And.rec eliminates into Type, the result is Prop itself, and the second proof field projects.
+theorem andEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds.toDeclarations n env ∧ ProjectionBodiesAgree ds.toDeclarations n env ∧
+      StructureAgreement ds.toDeclarations n env ∧ RecursorAgreement s ds n env ∧
+      Recursive.RecursorDomainAgreement s ds n env ∧ RecursorKAgreement s ds n env ∧
+      n.constant 0 = ConLeche.andName ∧ n.constant 1 = ConLeche.andIntroName ∧ n.constant 2 = ConLeche.andRecName ∧
+      let prop := Expr.sort .zero
+      let a := Expr.fvar 0 prop
+      let b := Expr.fvar 1 prop
+      let l := Expr.fvar 2 a
+      let r := Expr.fvar 3 b
+      let family := Expr.app (.app (.const 0 []) a) b
+      let x := Expr.fvar 4 family
+      let major := [a,b,l,r].foldl Expr.app (.const 1 [])
+      let pre := [a,b,Expr.lam family (.sort (.succ .zero)),Expr.lam a (.lam b prop)]
+      let recHead := Expr.const 2 [.succ (.succ .zero)]
+      Recursive.Full s ds (.red ((pre ++ [major]).foldl Expr.app recHead) prop) ∧
+      Recursive.Full s ds (.check (.proj 0 1 x) b) ∧
+      RecursorRows.Guard s ds (Core.Recursive.buses ds (Recursive.Full s ds)) ((pre ++ [x]).foldl Expr.app recHead) true := by
+  exact ⟨_,_,_,_,AndWitness.modeled V,AndWitness.agrees,AndWitness.projectionFacts,AndWitness.bodiesAgree,
+    AndWitness.structureFacts,AndWitness.recFacts,AndWitness.domainFacts,AndWitness.kFacts,rfl,rfl,rfl,
+    AndWitness.computes,AndWitness.secondProjection,AndWitness.stuckOne⟩
+
+-- Reducing Nat.rec and its beta redexes exposes the function type needed by Check.
+theorem recursorConversionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds.toDeclarations n env ∧ ProjectionBodiesAgree ds.toDeclarations n env ∧
+      StructureAgreement ds.toDeclarations n env ∧ RecursorAgreement s ds n env ∧
+      Recursive.RecursorDomainAgreement s ds n env ∧ RecursorKAgreement s ds n env ∧ n.constant 3 = ConLeche.natName.str "rec" ∧
+      n.constant 1 = ConLeche.natZeroName ∧ n.constant 0 = ConLeche.natName ∧
+      let nat := Expr.const 0 []
+      let field := Expr.pi nat nat
+      let args := [Expr.lam nat (.sort (.succ .zero)),field,Expr.lam nat (.lam (.sort (.succ .zero)) (.bvar 0)),.const 1 []]
+      let call := args.foldl Expr.app (.const 3 [.succ (.succ .zero)])
+      let app := Expr.app (.fvar 0 call) (.fvar 1 nat)
+      let zero := Expr.const 1 []
+      let inner := [Expr.lam nat nat,zero,Expr.lam nat (.lam nat (.bvar 0)),zero].foldl Expr.app (.const 3 [.succ .zero])
+      let nested := (args.take 3 ++ [inner]).foldl Expr.app (.const 3 [.succ (.succ .zero)])
+      Recursive.Full s ds (.red inner zero) ∧ Recursive.Full s ds (.red nested field) ∧
+      ∃ mid, call ≠ mid ∧ mid ≠ field ∧ Recursive.Full s ds (.red call mid) ∧
+        Recursive.Full s ds (.red mid field) ∧ Recursive.Full s ds (.defeq call field true) ∧
+        StoreScoped (fun i => i < 2) app ∧ Recursive.Full s ds (.check app nat) := by
+  obtain ⟨m,_⟩ := LiteralWitness.targetModel V
+  exact ⟨_,_,_,_,⟨m⟩,IotaWitness.agrees,Recursive.NatConversion.projectionFacts,Recursive.NatConversion.bodyFacts,
+    Recursive.NatConversion.structureFacts,IotaWitness.recFacts,Recursive.NatConversion.domainFacts,Recursive.NatConversion.kFacts,rfl,rfl,rfl,
+    Recursive.NatConversion.innerToZero,Recursive.NatConversion.nested,Recursive.NatConversion.result,(fun h => nomatch h),(fun h => nomatch h),Recursive.NatConversion.reduce _ rfl (.inl rfl),
+    Recursive.NatConversion.betas,Recursive.NatConversion.converts,by simp [StoreScoped,Expr.lbr,Expr.fvb],
+    Recursive.NatConversion.checks⟩
+
 -- An application checks its argument by comparing a structure variable with its eta expansion.
 theorem structureConversionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (ds : ProjectionRows.Declarations) (n : Names) (env : ConLeche.Env),
@@ -365,6 +424,10 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
+    (∀ ds : RecursorRows.Declarations, ProjectionAgreement ds.toDeclarations names env →
+      ProjectionBodiesAgree ds.toDeclarations names env → StructureAgreement ds.toDeclarations names env →
+      RecursorAgreement source ds names env → Recursive.RecursorDomainAgreement source ds names env →
+      RecursorKAgreement source ds names env → Recursive.FullClaims V source ds names env m φ r) ∧
     (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
       StructureAgreement ds names env → Recursive.Claims V source ds names env m φ r) ∧
     Claims V source names env m φ r ∧
@@ -394,7 +457,8 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         Scoped r.available e →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
-  refine ⟨fun _ pa ba st => Recursive.claims m facts pa ba st r,?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
+  refine ⟨fun _ pa ba st ra da ka => Recursive.fullClaims m facts pa ba st ra da ka r,
+    fun _ pa ba st => Recursive.claims m facts pa ba st r,?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
@@ -418,7 +482,7 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
     (facts : EnvironmentAgreement source names env) (depth : Nat) :
     Claims V source names env m φ
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
-  exact (soundness V source names env m φ facts _).2.1
+  exact (soundness V source names env m φ facts _).2.2.1
 
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),

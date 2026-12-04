@@ -11,10 +11,10 @@ private def motiveTy (u : Level) := Expr.pi nat (.sort u)
 private def zTy := Expr.app (.bvar 0) z
 private def sTy := Expr.pi nat (.pi (.app (.bvar 2) (.bvar 0))
   (.app (.bvar 3) (.app (.const 2 []) (.bvar 1))))
-private def rt := Expr.pi (motiveTy (.param 0)) (.pi zTy (.pi sTy (.pi nat (.app (.bvar 3) (.bvar 0)))))
-private def rhs (u : Level) := Expr.lam (motiveTy u) (.lam zTy (.lam sTy (.bvar 1)))
-private def u := Level.succ .zero
-private def args := [Expr.lam nat nat,z,Expr.lam nat (.lam nat (.bvar 0))]
+def rt := Expr.pi (motiveTy (.param 0)) (.pi zTy (.pi sTy (.pi nat (.app (.bvar 3) (.bvar 0)))))
+def rhs (u : Level) := Expr.lam (motiveTy u) (.lam zTy (.lam sTy (.bvar 1)))
+def u := Level.succ .zero
+def args := [Expr.lam nat nat,z,Expr.lam nat (.lam nat (.bvar 0))]
 
 def names : Names := ⟨fun c => match c with
   | 0 => ConLeche.natName | 1 => ConLeche.natZeroName | 2 => ConLeche.natSuccName
@@ -114,7 +114,7 @@ theorem stuck : RecursorRows.Guard source ds buses
     (by decide)
 
 -- Exercise the guarded successor branch at Nat.succ x for an open x : Nat.
-private def rhsSucc (u : Level) := Expr.lam (motiveTy u) (.lam zTy (.lam sTy (.lam nat
+def rhsSucc (u : Level) := Expr.lam (motiveTy u) (.lam zTy (.lam sTy (.lam nat
   (.app (.app (.bvar 1) (.bvar 0))
     ([Expr.bvar 3,.bvar 2,.bvar 1,.bvar 0].foldl Expr.app (.const 3 [u]))))))
 
@@ -154,8 +154,8 @@ theorem succFacts : RecursorAgreement succSource succDS names LiteralWitness.tar
     change some ConLeche.natI = _ at fam
     cases ck; cases fam; rfl
 
-private def x := Expr.fvar 0 nat
-private def sx := Expr.app (.const 2 []) x
+def x := Expr.fvar 0 nat
+def sx := Expr.app (.const 2 []) x
 private def sw : RecursorRows.Row := ⟨3,2,2,1,[u],[],args,[],[],sx,sx,[],[x],rhsSucc (.param 0),rhsSucc u⟩
 
 theorem successorFires : IotaReduction succSource succDS ((args ++ [sx]).foldl Expr.app (.const 3 [u]))

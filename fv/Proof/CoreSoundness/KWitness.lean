@@ -129,7 +129,7 @@ theorem fires : IotaKReduction source ds call (args.foldl Expr.app (rhs one one)
     (.normal_shape _ _ (.inl rfl) (.shape_const _ _ _ _ sh rfl (by decide) (by decide))) ⟨rfl,rfl,.inr rfl⟩
   apply IotaKReduction.red_iota_k (s := source) (ds := ds) _ _ row _ _ _ _ _ family family 0 [val] it (.inl rfl)
     (fun _ => eq) rfl ⟨rfl,rfl,rfl⟩ _ rfl rfl _ 3 ⟨rfl,rfl,rfl,rfl⟩ recTy endTy _
-    _ prop sortOfFamily (.inl rfl) ⟨rfl,rfl⟩
+    _ prop sortOfFamily ⟨.zero,.inl rfl,rfl⟩ ⟨rfl,rfl⟩
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact ⟨rfl,rfl,rfl,rfl⟩
   · exact sh

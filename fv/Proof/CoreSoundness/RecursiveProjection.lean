@@ -106,25 +106,28 @@ private theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : 
   case defeq_irrel => apply BaseRow.defeq_irrel <;> first | assumption | trivial
   case string_expand => apply BaseRow.string_expand <;> first | assumption | trivial
 
+theorem restrictRow {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
+    {inputs : Fact → Prop} (row : Row s ds inputs f) : Core.Recursive.Row s ds inputs f := by
+  cases row with
+  | base r => exact .base (baseRestriction r)
+  | structureEq r =>
+    cases r with
+    | defeq_struct => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_struct <;> assumption
+    | defeq_unit => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_unit <;> assumption
+  | reduce r =>
+    cases r with
+    | red_proj c i x major out step field closed =>
+      exact .projection (.reduction (.red_proj c i x major out step (fieldRestriction field) closed))
+    | red_proj_string c i x ex major out str lit exp step field closed =>
+      exact .projection (.reduction (.red_proj_string c i x ex major out str lit exp step (fieldRestriction field) closed))
+  | check_proj c i x out row cl => exact .projection (.check (.check_proj c i x out (typeRestriction row) cl))
+  | infer_proj c i x out row cl => exact .projection (.infer (.infer_proj c i x out (typeRestriction row) cl))
+
 theorem restriction {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
     (h : Provable s ds f) : Core.Recursive.Provable s ds f := by
   induction h with
   | step inputs row premises ih =>
-    apply Derivation.step inputs _ ih
-    cases row with
-    | base r => exact .base (baseRestriction r)
-    | structureEq r =>
-      cases r with
-      | defeq_struct => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_struct <;> assumption
-      | defeq_unit => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_unit <;> assumption
-    | reduce r =>
-      cases r with
-      | red_proj c i x major out step field closed =>
-        exact .projection (.reduction (.red_proj c i x major out step (fieldRestriction field) closed))
-      | red_proj_string c i x ex major out str lit exp step field closed =>
-        exact .projection (.reduction (.red_proj_string c i x ex major out str lit exp step (fieldRestriction field) closed))
-    | check_proj c i x out row cl => exact .projection (.check (.check_proj c i x out (typeRestriction row) cl))
-    | infer_proj c i x out row cl => exact .projection (.infer (.infer_proj c i x out (typeRestriction row) cl))
+    exact Derivation.step inputs (restrictRow row) ih
 
 abbrev ScopeResult (e t : Expr) := ∀ P : Nat → Prop, Scoped P e → Scoped P t
 
