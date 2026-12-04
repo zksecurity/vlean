@@ -53,6 +53,18 @@ abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (Fu
 -- A base derivation uses the same constructors and has no declaration-family steps.
 abbrev Base (s : Environment) := Derivation (BaseRow s transcribedBase)
 
+-- These witnesses select an individual constructor of the shared family rows.
+def ProjectionRoot (s : Environment) (ds : RecursorRows.Declarations) (policy : (Fact → Prop) → FullConditions)
+    (kind : ProjectionRows.ReductionKind) (e t : Expr) : Prop :=
+  Rooted (fun inputs => FullRowWith (policy inputs) s ds inputs) fun inputs =>
+    ProjectionRows.ReductionWith (policy inputs).core.field ds.toDeclarations (Red inputs) (StringExpansion inputs) kind e t
+
+def StructureRoot (s : Environment) (ds : RecursorRows.Declarations) (policy : (Fact → Prop) → FullConditions)
+    (kind : StructureRows.EqualityKind) (a b : Expr) (mode : Bool) : Prop :=
+  Rooted (fun inputs => FullRowWith (policy inputs) s ds inputs) fun inputs =>
+    StructureRows.EqualityWith (policy inputs).core.structureHead (policy inputs).core.unit s ds.toDeclarations
+      (DefEq inputs) (Infer inputs) (Red inputs) (Normal inputs) kind a b mode
+
 end VLean.Core.Recursive
 
 namespace VLean.Core.Circuit

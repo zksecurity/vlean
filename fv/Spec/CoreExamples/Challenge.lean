@@ -5,7 +5,7 @@ Non-vacuity examples, no soundness claim. The following groups exhibit finite ci
 * Structural operations: level signs and order, substitution bounds and projection traversal.
 * Literals: Nat and Unicode strings, carry addition, multiplication, power, comparison,
   primitive unfolding on either operand, successor guards and both equality evidence forms.
-* Standalone rows: projection, eta fields and unit equality, partial recursors, iota and Quot.ind.
+* Recursive family rows and their premises: projection, eta fields and unit equality, partial recursors, iota and Quot.ind.
 The negative examples exclude reduction from a sort, an out-of-range substitution and
 typing a literal above the size cap. Each environment supplies the named declaration
 facts. Spec.Rules documents each Rust mirror and the validated-store assumptions.
@@ -135,7 +135,9 @@ theorem partialRecursor : Circuit.Normal recEnv rowDeclarations (.const 8 []) 2 
 
 theorem partialAppliedRecursor : Circuit.Normal recEnv rowDeclarations (.app (.const 8 []) propSort) 1 := by sorry
 
-theorem reduceQuotientInd : Circuit.Red quotEnv rowDeclarations quotIndCall (.app identity typeSort) := by sorry
+theorem reduceQuotientInd : Circuit.Red quotEnv rowDeclarations quotIndCall (.app identity typeSort) ∧
+    Recursive.Rooted (Recursive.FullRow quotEnv rowDeclarations) (fun inputs =>
+      QuotientRows.Reduction quotEnv (Recursive.Red inputs) (Recursive.DefEq inputs) .ind quotIndCall (.app identity typeSort)) := by sorry
 
 theorem partialQuotientInd : Circuit.Normal quotEnv rowDeclarations (.const 0 [.zero]) 1 := by sorry
 
@@ -166,10 +168,15 @@ theorem comparePrimitiveApplications :
     Circuit.DefEq primitiveEnv rowDeclarations (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1))
       (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) true := by sorry
 
-theorem projectFirstField : Circuit.Red rowEnv rowDeclarations (.proj 10 0 (.app (.const 9 []) propSort)) propSort := by sorry
+theorem projectFirstField : Circuit.Red rowEnv rowDeclarations (.proj 10 0 (.app (.const 9 []) propSort)) propSort ∧
+    Recursive.ProjectionRoot rowEnv rowDeclarations (fun _ => Recursive.transcribedFull) .field
+      (.proj 10 0 (.app (.const 9 []) propSort)) propSort := by sorry
 
 theorem fireSingleRecursorItem : Circuit.Red rowEnv rowDeclarations
-    (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort) := by sorry
+    (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort) ∧
+    Recursive.Rooted (Recursive.FullRow rowEnv rowDeclarations) (fun inputs =>
+      RecursorRows.ReductionAt rowEnv rowDeclarations (Recursive.iotaBuses rowDeclarations inputs (fun _ _ => True)) .ordinary
+        (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort)) := by sorry
 
 theorem rejectOversizeLiteral (source : Environment) (n : Nat) (ty : Expr)
     (oversize : 64 * 16777216 ≤ n.log2) : ¬ Circuit.Check source rowDeclarations (.natLit n) ty := by sorry
@@ -184,6 +191,8 @@ theorem compareReducedPrimitive :
     Circuit.DefEq natConstructorEnv rowDeclarations (.natLit 2) (.app (.const 2 []) (.natLit 1)) true := by sorry
 
 theorem compareUnitVariables : Circuit.DefEq rowEnv { rowDeclarations with toDeclarations := unitDeclarations }
-    (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true := by sorry
+    (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true ∧
+    Recursive.StructureRoot rowEnv { rowDeclarations with toDeclarations := unitDeclarations }
+      (fun _ => Recursive.transcribedFull) .unit (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true := by sorry
 
 end VLean.Core.Examples

@@ -3,6 +3,14 @@ A node certifies one row. Its input bus facts must themselves have finite deriva
 Separating the row from its inputs lets cursor, result and guard rows consume the same
 recursive judgments as the ordinary typing rows. The base constructors follow rule.rs
 and rule/{guard,natural,product,power,shift,string}.rs at 389aed5b.
+The mirror assumes validated slots and ranged arithmetic. Distinct identifiers may
+decode to the same term. Presence flags record actual reads, including the tail lookup
+in defeq-red and defeq-red-ev and the optional reductions in stuck guards. Red-ev exposes the Infer reads of its guard. Mode false accepts either row
+strictness. Shape and Normal permit nonzero lbr. Lists run from prefix to last.
+Finite derivations erase rank bounds but preserve equality of shared providers.
+Batch-imported judgments are outside the transcription. Slot kind .other includes
+IND and the Quot type. The validated successor pin has class 15. Literal lengths
+and operand bounds here have the limitations stated in the soundness challenge.
 -/
 import Spec.Rules.RecursorRows
 import Spec.Rules.StructureRows
@@ -41,6 +49,10 @@ abbrev StringExpansion (facts : Fact → Prop) : String → Expr → Prop :=
 inductive Derivation (row : (Fact → Prop) → Fact → Prop) : Fact → Prop where
   | step {f : Fact} (inputs : Fact → Prop) (rule : row inputs f)
       (premises : ∀ i, inputs i → Derivation row i) : Derivation row f
+
+-- A particular final row together with derivations of all the inputs it reads.
+def Rooted (row : (Fact → Prop) → Fact → Prop) (step : (Fact → Prop) → Prop) : Prop :=
+  ∃ inputs, step inputs ∧ ∀ f, inputs f → Derivation row f
 
 -- The literal and binder rules share their circuit premises. In the transcription
 -- the extra checks below are True. The strengthened policy reads the same row fields.
@@ -737,10 +749,10 @@ def transcribedCore : CoreConditions :=
 inductive RowWith (conditions : CoreConditions) (env : Environment) (ds : ProjectionRows.Declarations)
     (facts : Fact → Prop) : Fact → Prop where
   | base {f : Fact} (rule : BaseRow env conditions.base facts f) : RowWith conditions env ds facts f
-  | structureEq {a b : Expr} {mode : Bool}
+  | structureEq {kind : StructureRows.EqualityKind} {a b : Expr} {mode : Bool}
       (row : StructureRows.EqualityWith conditions.structureHead conditions.unit env ds
-        (DefEq facts) (Infer facts) (Red facts) (Normal facts) a b mode) : RowWith conditions env ds facts (.defeq a b mode)
-  | reduce {a b : Expr} (row : ProjectionRows.ReductionWith conditions.field ds (Red facts) (StringExpansion facts) a b) :
+        (DefEq facts) (Infer facts) (Red facts) (Normal facts) kind a b mode) : RowWith conditions env ds facts (.defeq a b mode)
+  | reduce {kind : ProjectionRows.ReductionKind} {a b : Expr} (row : ProjectionRows.ReductionWith conditions.field ds (Red facts) (StringExpansion facts) kind a b) :
       RowWith conditions env ds facts (.red a b)
   -- rule.rs Rule::typing(true, "proj"), projection_type and conclusion.
   | check_proj (c i : Nat) (x out : Expr)

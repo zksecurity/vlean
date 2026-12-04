@@ -82,17 +82,20 @@ def FieldRowWith (guard : FieldCondition) (ds : Declarations) (c i : Nat) (major
   ∃ (k np nf j q : Nat) (us : List Level) (args : List Expr), ds.ctorData k np nf q ∧
     i < nf ∧ ds.ctorOf k c j ∧ Spine major (.const k us) args ∧ Get args (np + i) out ∧ guard c j np nf us args
 
+inductive ReductionKind where
+  | field | string
+
 inductive ReductionWith (guard : FieldCondition) (ds : Declarations) (red : Expr → Expr → Prop) (expansion : String → Expr → Prop) :
-    Expr → Expr → Prop where
+    ReductionKind → Expr → Expr → Prop where
   -- rule/projection.rs Rule::projection_reduction(false), rule.rs Rule::conclusion
   | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ red x major)
       (row : FieldRowWith guard ds c i major out) (closed : closedPair (.proj c i x) out) :
-      ReductionWith guard ds red expansion (.proj c i x) out
+      ReductionWith guard ds red expansion .field (.proj c i x) out
   -- rule/projection.rs Rule::projection_reduction(true), rule/string.rs Rule::string_major, rule.rs Rule::conclusion
   | red_proj_string (c i : Nat) (x expanded major out : Expr) (s : String)
       (literal : x = .strLit s ∨ red x (.strLit s)) (expand : expansion s expanded)
       (step : expanded = major ∨ red expanded major) (row : FieldRowWith guard ds c i major out)
-      (closed : closedPair (.proj c i x) out) : ReductionWith guard ds red expansion (.proj c i x) out
+      (closed : closedPair (.proj c i x) out) : ReductionWith guard ds red expansion .string (.proj c i x) out
 
 abbrev Reduction := ReductionWith (fun _ _ _ _ _ _ => True)
 

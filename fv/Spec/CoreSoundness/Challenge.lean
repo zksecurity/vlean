@@ -64,7 +64,16 @@ RecursorAgreement identifies recursor and constructor lookups, the owning family
 and the first matching rule with its RHS, field count and level-comparison arity.
 RecursorDomainAgreement ties the installed rule’s level and parameter comparands to the major binder of its recursor type at the declared universe arity, with the major as the only further argument.
 RecursorKAgreement identifies the K flag at the RecData provider rank.
-The witness theorems below exhibit these agreements together with concrete derivations.
+The model witnesses supply these agreements together with concrete derivations.
+Rooted names the last row and requires a derivation on the same buses for each of its inputs.
+The main claim uses all nine agreements and scopes each subject. The base-fragment
+auxiliaries (scopePreservation, reindexDerivations, etaFieldValues, quotientIndSound,
+noUniversalProof, the quotient row witnesses and the row and representative premises
+of quotientLiftCounterexample) use Recursive.Base and its use-dependent literal checks.
+For the full relation use
+soundness and noUniversalRecursiveProof. Quot.ind also retains its scope-free base
+result. An unscoped result or a result under fewer agreements does not follow just
+by specializing the full theorem.
 
 Circuit changes required by the recursive theorem
 
@@ -82,7 +91,8 @@ check-string, infer-string      Read the same two Nat constructors. For String.o
                                 List.nil, List.cons and Char.ofNat read the respective
                                 string-package address and ConstType(c,arity,Slot[c].type)
                                 at arities 0,1,1,0. String.ofList's stored type resolves
-                                String, List and Char. All reads use earlier type providers.
+                                String, List and Char. The Rust reads use earlier type
+                                providers; Lean erases rank order.
                                 In the pinned Init/Prelude.lean the Nat block contains no
                                 literal term before its constructors. Between String and
                                 String.ofList the quoted strings occur in documentation
@@ -131,7 +141,7 @@ defeq-struct                    Optional Red(A,family), Spine(family,Const(c,vs)
                                 normalized universe expressions is required.
 defeq-unit                      When b.kind=LAM and B.kind=PI, Check(b,B). This branch is
                                 unreachable in a homogeneous well-typed comparison at a
-                                fieldless structure.
+                                fieldless structure. The unit witness uses two free variables.
 red-iota, red-iota-succ,        CtorOf(k,c,ord) and CtorData(k,len(ctor_prefix),len(fields))
 red-iota-string, red-iota-eta   at rank q. ConstType(r,len(us),rt) at the existing RecData
                                 rank, and PiTail(rt,len(before_major)+1,rest). These are
@@ -219,7 +229,7 @@ Catalog total                                       373
 
 Count distinct Rust rule names by traversing predicates and inductive constructor
 premises starting at the statement of soundness. Count shared rows once and respect
-the quotient-kind index. BaseRow contributes 34 Red, 14 DefEq and ten each of
+the quotient, projection and structure kind indices. BaseRow contributes 34 Red, 14 DefEq and ten each of
 Check and Infer. The other semantic rows are four projection rules, two structure
 comparisons, five iota rules and two quotient reductions. The level comparison
 theorem is independent of models. Admission uses geq; the core relations do not. The standalone telescope, substitution, finite
@@ -455,8 +465,8 @@ theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
 
 -- At universe zero the untyped lift row violates RedSem. Its redex is ill-typed in Lean:
 -- the representative Prop lies outside the carrier P, and p : P has the wrong coherence type.
--- The third conjunct excludes a representative check with conversion in either mode using the
--- strengthened Check and DefEq. Soundness for this row needs a typing premise on the representative
+-- The third conjunct excludes a representative check with conversion in either mode in the
+-- strengthened base fragment. Soundness for this row needs a typing premise on the representative
 -- or equivalent evidence. This is a counterexample to untyped reduction, not a derivation
 -- of a false closed typing judgment by the circuit.
 theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
@@ -493,7 +503,8 @@ theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
       let u := Expr.const 0 []
       let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
       StoreScoped (fun i => i < 1) call ∧ Recursive.UsesIota source ds .eta call out ∧ call ≠ out ∧
-      Recursive.Full source ds (.red call out) ∧ Recursive.Full source ds (.defeq (.fvar 0 u) (.fvar 1 u) true) := by sorry
+      Recursive.Full source ds (.red call out) ∧ Recursive.UsesStructure source ds .unit (.fvar 0 u) (.fvar 1 u) true ∧
+      Recursive.Full source ds (.defeq (.fvar 0 u) (.fvar 1 u) true) := by sorry
 
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
 theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -538,6 +549,7 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
       let a : Expr := .fvar 0 (.const 10 [])
+      Recursive.UsesStructure source ds .struct a (.app (.const 9 []) (.proj 10 0 a)) true ∧
       Recursive.Full source ds (.defeq a (.app (.const 9 []) (.proj 10 0 a)) true) := by sorry
 
 -- A checked application consumes a projection reduction through conversion.
@@ -586,7 +598,10 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
       Recursive.Full s ds (.check (.proj 9 1 x) prop) ∧
       Recursive.Full s ds (.check (.proj 9 0 (.proj 9 0 y)) prop) ∧
       Recursive.Full s ds (.check (.lam pp (.proj 9 1 (.bvar 0))) (.pi pp prop)) ∧
-      Recursive.Full s ds (.defeq x ctor true) ∧ Recursive.Full s ds (.red (.proj 0 0 (.strLit "λ")) chars) ∧
+      Recursive.UsesStructure s ds .struct x ctor true ∧ Recursive.Full s ds (.defeq x ctor true) ∧
+      Recursive.UsesProjection s ds .string (.proj 0 0 (.strLit "λ")) chars ∧
+      Recursive.Full s ds (.red (.proj 0 0 (.strLit "λ")) chars) ∧
+      (∃ out, Recursive.UsesIota s ds .string stringCall out) ∧
       Recursive.Full s ds (.red stringCall chars) ∧
       let u := Level.succ .zero
       let v := Level.succ u
@@ -699,6 +714,7 @@ theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
       ∀ full : Bool, let f := Expr.proj 10 0 (.fvar 0 (.const 10 []))
       let t := Expr.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))
+      Recursive.UsesProjectionTyping source ds full 10 0 (.fvar 0 (.const 10 [])) t ∧
       Recursive.Full source ds (if full then .check f t else .infer f t) := by sorry
 
 -- A modeled one-field structure projects the argument of its constructor.
@@ -706,6 +722,7 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
       let x : Expr := .fvar 0 (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1)))
+      Recursive.UsesProjection source ds .field (.proj 10 0 (.app (.const 9 []) x)) x ∧
       Recursive.Full source ds (.red (.proj 10 0 (.app (.const 9 []) x)) x) := by sorry
 
 -- Interpret all four judgments under any compatible reindexing.

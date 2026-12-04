@@ -50,15 +50,18 @@ def DeltaFree (env : Environment) (e : Expr) : Prop :=
 
 abbrev HeadCondition := Expr → Nat → List Level → List Expr → Prop
 
+inductive EqualityKind where
+  | struct | unit
+
 inductive EqualityWith (headCondition : HeadCondition) (unitCondition : Expr → Expr → Prop) (env : Environment) (ds : Declarations) (eq : Expr → Expr → Bool → Prop)
-    (infer red : Expr → Expr → Prop) (normal : Expr → Nat → Prop) : Expr → Expr → Bool → Prop where
+    (infer red : Expr → Expr → Prop) (normal : Expr → Nat → Prop) : EqualityKind → Expr → Expr → Bool → Prop where
   -- rule.rs Rule::equality("struct"), rule/structure.rs Rule::structure_equality
   | defeq_struct (a b ta tb : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
       (strict mode : Bool) (head : DeltaFree env a) (constructor : Constructor ds b ind k us params fields)
       (leftType : infer a ta) (rightType : infer b tb) (types : ta ≠ tb → eq ta tb strict)
       (projections : EtaFields eq ind a false fields) (leftNormal : normal a 2) (rightNormal : normal b 2)
       (checkedHead : headCondition ta ind us params)
-      (output : DefEqOutput a b strict mode) : EqualityWith headCondition unitCondition env ds eq infer red normal a b mode
+      (output : DefEqOutput a b strict mode) : EqualityWith headCondition unitCondition env ds eq infer red normal .struct a b mode
   -- rule.rs Rule::equality("unit"), delta_free, defeq_optional, defeq_conclusion
   | defeq_unit (a b ty family other : Expr) (ind k q : Nat) (us : List Level) (params : List Expr)
       (strict mode : Bool) (leftHead : DeltaFree env a) (rightHead : DeltaFree env b)
@@ -68,7 +71,7 @@ inductive EqualityWith (headCondition : HeadCondition) (unitCondition : Expr →
       (rightType : infer b other) (types : family ≠ other → eq family other strict)
       (leftNormal : normal a 2) (rightNormal : normal b 2)
       (checkedUnit : unitCondition b other)
-      (output : DefEqOutput a b strict mode) : EqualityWith headCondition unitCondition env ds eq infer red normal a b mode
+      (output : DefEqOutput a b strict mode) : EqualityWith headCondition unitCondition env ds eq infer red normal .unit a b mode
 
 abbrev Equality := EqualityWith (fun _ _ _ _ => True) (fun _ _ => True)
 

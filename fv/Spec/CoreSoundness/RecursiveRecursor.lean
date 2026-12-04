@@ -104,11 +104,22 @@ abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (Fu
 
 -- A witness names the row at the root and supplies derivations for its input facts.
 def UsesIota (s : Environment) (ds : RecursorRows.Declarations) (k : IotaKind) (e t : Expr) : Prop :=
-  ∃ inputs, IotaStep s ds inputs k e t ∧ ∀ f, inputs f → Full s ds f
+  Core.Recursive.Rooted (FullRow s ds) fun inputs => IotaStep s ds inputs k e t
 
 def UsesGuard (s : Environment) (ds : RecursorRows.Declarations) (k : RecursorRows.GuardKind)
     (e : Expr) (flag : Bool) : Prop :=
-  ∃ inputs, RecursorRows.GuardAt s ds (Core.Recursive.buses ds inputs) k e flag ∧ ∀ f, inputs f → Full s ds f
+  Core.Recursive.Rooted (FullRow s ds) fun inputs => RecursorRows.GuardAt s ds (Core.Recursive.buses ds inputs) k e flag
+
+abbrev UsesProjection (s : Environment) (ds : RecursorRows.Declarations) :=
+  Core.Recursive.ProjectionRoot s ds (checkedFull s ds)
+
+abbrev UsesStructure (s : Environment) (ds : RecursorRows.Declarations) :=
+  Core.Recursive.StructureRoot s ds (checkedFull s ds)
+
+def UsesProjectionTyping (s : Environment) (ds : RecursorRows.Declarations) (full : Bool) (c i : Nat) (x out : Expr) : Prop :=
+  Core.Recursive.Rooted (FullRow s ds) fun inputs =>
+    ProjectionType s ds.toDeclarations (if full then Core.Recursive.Check inputs else Core.Recursive.Infer inputs)
+      (Core.Recursive.Infer inputs) (Core.Recursive.Red inputs) c i x out ∧ closedPair (.proj c i x) out
 
 def ClaimsFor (V : Type _) [ConLeche.SetTheory V] (facts : Fact → Prop)
     (names : Names)
