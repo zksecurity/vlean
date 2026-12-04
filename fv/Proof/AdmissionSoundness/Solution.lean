@@ -1,7 +1,7 @@
 import Proof.AdmissionSoundness.ConversionWitness
 import Proof.AdmissionSoundness.ProjectionTable
 import Proof.AdmissionSoundness.NameTables
-import Proof.AdmissionSoundness.RuleBinders
+import Proof.AdmissionSoundness.FamilyRules
 
 set_option autoImplicit false
 
