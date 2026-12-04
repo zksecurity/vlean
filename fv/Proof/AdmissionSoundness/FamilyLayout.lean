@@ -6,9 +6,9 @@ open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
 
 -- Only these published messages advance the two folds of the sealed block.
 def GroupProviders (s : Store) (j : Inputs s) : Prop :=
-  ∀ g i offset ax rec er hash, j.available (.familyGroupChain g i offset ax rec er hash) →
+  ∀ g i offset ax rec er members, j.available (.familyGroupChain g i offset ax rec er members) →
     ∃ pubs, Admission s j pubs ∧
-      (⟨1,.fixed,.familyGroupChain g i offset ax rec er hash⟩ : Publication) ∈ pubs
+      (⟨1,.fixed,.familyGroupChain g i offset ax rec er members⟩ : Publication) ∈ pubs
 
 def CtorProviders (s : Store) (j : Inputs s) : Prop :=
   ∀ f i ax rec er nl spec rules, j.available (.familyChain f i ax rec er nl spec rules) →
@@ -24,7 +24,7 @@ private theorem addVal {a b : Cell} (ha : Ranged a) (hb : Ranged b) :
 private theorem nextVal {a : Cell} (ha : Ranged a) : (a+1).val = a.val+1 :=
   addVal ha (by unfold Ranged; decide)
 
--- The predecessor digest is the actual lookup made by this constructor.
+-- The predecessor list is the actual lookup made by this constructor.
 -- Keep it when tracing back so a different chain with the same length
 -- cannot contribute an unrelated rule.
 structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat) where
@@ -52,10 +52,10 @@ structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat
   stored : s.stored .slot slot
   universes : (s.slot slot).u = (s.slot f.ind).u
   addressAt : ∃ ordinal root, ordinal.val = idx ∧
-    (s.slot slot).address = s.tagged .addrMember [1,f.i,ordinal] [root]
-  ruleAt : ∃ (ordinal : Cell) (rhsHash : Digest), ordinal.val = idx ∧ j.available (.exprHash rhs rhsHash) ∧
+    (s.slot slot).address = Value.record .addrMember [1,f.i,ordinal] [root]
+  ruleAt : ∃ (ordinal : Cell) (rhsValue : Value), ordinal.val = idx ∧ s.termValue rhs = rhsValue ∧
     (⟨1,.free,.recItem f.recursor ordinal
-      (s.tagged .recRule [(s.exprArray fields).len] [(s.slot slot).address,rhsHash])⟩ : Publication) ∈ pubs
+      (Value.record .recRule [(s.exprArray fields).len] [(s.slot slot).address,rhsValue])⟩ : Publication) ∈ pubs
 
 -- Keep the output of this constructor's own sealed row. A zero final
 -- recursion flag implies that this prefix and this field chain are plain.
@@ -66,7 +66,7 @@ def CtorPosition.SealedPlain {s : Store} {j : Inputs s} {f : FamilyContext} {i :
 
 set_option maxHeartbeats 2000000 in
 private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
-    (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Digest}
+    (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Value}
     (read : j.available (.familyChain f n ax rec er nl spec rules)) (hn : 0 < n.val) :
     ∃ prev pax prec per pnl ps pr, n.val = prev.val + 1 ∧
       j.available (.familyChain f prev pax prec per pnl ps pr) ∧
@@ -122,8 +122,8 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         rw [‹constructorMember = _›] at addr
         refine ⟨ctorIndex,(if constructorPrivate = 1 then root else constructorBound),rfl,?_⟩
         rw [‹f = _›]; exact addr
-      · refine ⟨ctorIndex,rhsDigest,rfl,‹j.read (.exprHash rhs rhsDigest)›.1,?_⟩
-        simp [‹f = _›,‹recRuleHash = _›]
+      · refine ⟨ctorIndex,rhsValue,rfl,‹s.termValue rhs = rhsValue›,?_⟩
+        simp [‹f = _›,‹recRuleValue = _›]
       · intro zero
         change bitOr prevRecursive isRec = 0 at zero
         change prevRecursive = 0 ∧ isRec = 0 ∧ _
@@ -136,7 +136,7 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
 -- Every ordinal below the tail of the authenticated constructor fold has
 -- an actual family_ctor row carrying its slot, RHS, minor and CtorData.
 theorem ctorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
-    (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Digest}
+    (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Value}
     (read : j.available (.familyChain f n ax rec er nl spec rules)) :
     ∀ i < n.val, ∃ c : CtorPosition s j f i, rec = 0 → c.SealedPlain := by
   generalize he : n.val = count
@@ -172,13 +172,13 @@ inductive MemberOrder (s : Store) (j : Inputs s) (g : FamilyGroupContext) :
 set_option maxHeartbeats 2000000 in
 theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (groups : GroupProviders s j) (ctors : CtorProviders s j)
-    {g : FamilyGroupContext} {n o ax rec er : Cell} {digest : Digest}
-    (read : j.available (.familyGroupChain g n o ax rec er digest)) :
+    {g : FamilyGroupContext} {n o ax rec er : Cell} {members : Value}
+    (read : j.available (.familyGroupChain g n o ax rec er members)) :
     ∃ fs, fs.length = n.val ∧ MemberOrder s j g fs o.val ∧
       (rec = 0 → ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length,
         ∃ c : CtorPosition s j f i, c.SealedPlain) := by
   generalize he : n.val = count
-  induction count using Nat.strongRecOn generalizing n o ax rec er digest with
+  induction count using Nat.strongRecOn generalizing n o ax rec er members with
   | ind count ih =>
     obtain ⟨pubs,row,out⟩ := groups _ _ _ _ _ _ _ read
     have provider := row

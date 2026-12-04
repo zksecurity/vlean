@@ -46,7 +46,7 @@ theorem publishedPlainConstructor {s : Store} {j : Inputs s} {reserved buses} (v
     (linst : ∀ a us t, j.linst a us t → LInst a us t)
     {ps ms : List Publication} {f : FamilyContext} (member : Admission s j ms)
     (context : (⟨1,.free,.familyContext f⟩ : Publication) ∈ ms) (hidx : f.indexCount.val = 0)
-    (row : InductiveFamily s j ps) {q ax er nl : Cell} {spec rules : Digest}
+    (row : InductiveFamily s j ps) {q ax er nl : Cell} {spec rules : Value}
     (chain : (⟨1,.free,.familyChain f q ax 0 er nl spec rules⟩ : Publication) ∈ ps)
     {k np nf rank : Cell} (dataAt : (⟨1,.free,.ctorData k np nf rank⟩ : Publication) ∈ ps)
     (n : Names) (uniqueNames : Function.Injective n.constant) :

@@ -26,7 +26,7 @@ private theorem spineSlot {s : Store} {j : Inputs s} {reserved buses} (v : s.Val
 -- field domain. The only step that strips a head checks one of four
 -- concrete addresses in rule/family.rs.
 theorem unpinnedAnnotation {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
-    (unpinned : ∀ i, s.stored .slot i → unpinnedAddress (s.slot i).address)
+    (unpinned : ∀ i, s.stored .slot i → VLean.AdmissionSoundness.unpinned s i)
     {id : Cell} (stored : s.stored .expr id) {out : Expr}
     (read : Annotation s.annotationCount s.earlierInner (s.term id) out) : s.term id = out := by
   generalize eq : s.term id = e at read
@@ -34,16 +34,18 @@ theorem unpinnedAnnotation {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
   | annotation_leaf | annotation_const => rfl
   | annotation_step e c us args sp count inner out get earlier tail =>
     obtain ⟨k,rfl,hk⟩ := spineSlot v sp stored eq rfl
-    have hu := (unpinned k hk).2
+    have hu := unpinned k hk
     have none : s.binderAnnotationCount k args.length = 0 := by
       unfold Store.binderAnnotationCount
       apply List.countP_eq_zero.mpr
       intro pin mem
-      have outside : (s.slot k).address ≠ pin.1 := by
+      have outside : s.signature k ≠ pin.1 := by
         intro same
         apply hu
-        simp only [annotationPins,List.mem_cons,List.not_mem_nil,or_false] at mem
-        rcases mem with rfl | rfl | rfl | rfl <;> simp [same]
+        rw [same]
+        have member := List.mem_map_of_mem (f := Prod.fst) mem
+        simp only [Reserved.declarations,List.mem_append]
+        grind
       simp [outside]
     rw [v.annotationMatches k args.length hk,none] at count
     contradiction
@@ -51,7 +53,7 @@ theorem unpinnedAnnotation {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
 -- After the shared parameter prefix the row uses the stripped domain.
 -- Unpinned slots make this the declared domain of the same field.
 theorem rawFieldAnnotations {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
-    (unpinned : ∀ i, s.stored .slot i → unpinnedAddress (s.slot i).address)
+    (unpinned : ∀ i, s.stored .slot i → VLean.AdmissionSoundness.unpinned s i)
     (providers : OpenRows s j) {t block params xs ds result rank : Cell}
     (read : j.available (.openTele t block params 1 xs ds result rank)) :
     (s.terms xs).length = (s.terms ds).length ∧

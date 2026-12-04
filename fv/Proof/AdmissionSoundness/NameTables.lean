@@ -6,10 +6,10 @@ set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.AdmissionRules
 
-private def precedes (a b : Cell × Digest) : Prop :=
-  a.1.val < b.1.val ∨ a.1 = b.1 ∧ a.2.toList < b.2.toList
+private def precedes (a b : Cell × ConLeche.Name) : Prop :=
+  a.1.val < b.1.val ∨ a.1 = b.1 ∧ nameOrderKey a.2 < nameOrderKey b.2
 
-private theorem precedesTrans {a b c : Cell × Digest}
+private theorem precedesTrans {a b c : Cell × ConLeche.Name}
     (ab : precedes a b) (bc : precedes b c) : precedes a c := by
   rcases ab with h | ⟨eq,h⟩ <;> rcases bc with h' | ⟨eq',h'⟩
   · exact .inl (Nat.lt_trans h h')
@@ -17,7 +17,7 @@ private theorem precedesTrans {a b c : Cell × Digest}
   · exact .inl (eq ▸ h')
   · exact .inr ⟨eq.trans eq', List.lt_trans h h'⟩
 
-private theorem sequenceOrder {d : DirectInputs} {t : NameTable} {xs : List (Cell × Digest)}
+private theorem sequenceOrder {d : DirectInputs} {t : NameTable} {xs : List (Cell × ConLeche.Name)}
     (h : d.nameSequence t xs) : xs.Pairwise precedes := by
   induction xs with
   | nil => exact .nil
@@ -40,7 +40,7 @@ private theorem sequenceOrder {d : DirectInputs} {t : NameTable} {xs : List (Cel
       · exact ac
       · exact precedesTrans ac (List.pairwise_cons.mp tail |>.1 b mem)
 
-private theorem distinctNames {d : DirectInputs} {t : NameTable} {xs : List (Cell × Digest)}
+private theorem distinctNames {d : DirectInputs} {t : NameTable} {xs : List (Cell × ConLeche.Name)}
     (h : d.nameSequence t xs) : xs.Nodup := by
   apply (sequenceOrder h).imp
   rintro a _ hab rfl
