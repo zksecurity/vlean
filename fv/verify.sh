@@ -8,9 +8,9 @@ if (( ${#configs[@]} == 0 )); then
   exit 1
 fi
 
-# Lake supplies the source search path for the exact packages in the manifest.
-lake env python3 - "${configs[@]}" <<'PYTHON'
+python3 - "${configs[@]}" <<'PYTHON'
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -28,6 +28,9 @@ dependency = {"name": "con-leche", "git": "https://github.com/leanprover/con-lec
 if package.get("require") != [dependency]:
     sys.exit("Expected the pinned con-leche dependency")
 
+# Use Lake’s source search path after validating the package configuration.
+os.environ["LEAN_SRC_PATH"] = subprocess.check_output(
+    ["lake", "env", "printenv", "LEAN_SRC_PATH"], text=True).strip()
 toolchain = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip()).resolve()
 pending = list(Path("Spec").rglob("*.lean"))
 for config in sys.argv[1:]:
@@ -45,9 +48,7 @@ while pending:
     if source in seen:
         continue
     seen.add(source)
-    if source.is_relative_to(toolchain / "src/lean"):
-        continue
-    if not (source.is_relative_to(root / "Spec") or
+    if not (source.is_relative_to(toolchain / "src/lean") or source.is_relative_to(root / "Spec") or
             source.is_relative_to(root / ".lake/packages/con-leche")):
         sys.exit(f"Untrusted source in import closure: {source}")
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True)
