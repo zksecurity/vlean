@@ -1,12 +1,11 @@
 /-
-Concrete inputs for the Core comparator challenge. Slot 0 is a definition of Prop,
-with type Sort 1. Slot 1 is an axiom with one universe parameter and type Sort u.
-Only those two slots have type facts, and only slot 0 has a value fact. The provider
-number is shared for the definition's type and value. The total kind and class
-observations are read only for these slots in the examples.
-Rust link by inspection only at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c,
-crates/vlean-circuit/src/rule.rs Rule::{typing,reduction,equality}. Assumes the
-store interpretation in Spec.Rules.Term. No additional rules or judgment parameters.
+Inputs for non-vacuity examples. The first environment provides a definition of Prop
+and a universe-polymorphic axiom. natEnv supplies the Nat type pin; natConstructorEnv
+also supplies zero and successor. recEnv provides a public recursor and its counts.
+Provider numbers are shared where the type and value must come from the same rank.
+The examples use the validated-store reading of Spec.Rules.Term and the declaration
+observations of Spec.Rules.Reduction. Their link to rule.rs is by inspection.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 -/
 
 import Spec.Rules.Typing

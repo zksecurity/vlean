@@ -1,26 +1,19 @@
 /-
-Typing at both grades and closed definitional equality. The DefEq constructors transcribe
-the equality rows. The red-ev guard is written out
-to expose recursive Infer premises to mutual induction. Red and Stuck form a separate mutual judgment. Iota and quotient rules outside it can depend on typing and equality.
-crates/vlean-circuit/src/rule.rs: Rule::{typing,equality,fresh,singleton,inst,optional,
-defeq_optional,conclusion,defeq_conclusion,const_args,premise,premise_when,strict,delta_free,
-ex,lev}; rule/guard.rs: not_eager, congruence_sides, reduction_sides, other_side, safe_premise,
-flagged_premise, primitive, subject_primitive, closed. Environment carries the external ConstType and ConstValue buses
-and slot observations described in Reduction. Without store/environment well-formedness
-the Lean relations may be larger on malformed terms and unavailable slots.
-Spec.Rules.ProjectionRows separately transcribes check-proj and infer-proj.
-Spec.Rules.StructureRows records structure and unit-like equality.
-Omitted from this mutual block: check-proj, infer-proj,
-defeq-struct, defeq-unit. Omitting rows
-only removes derivations. Optional recursive premises are enabled by unequal IDs.
-For red and red-ev, present records the tail lookup even when distinct IDs decode equally.
-Natural literal typing uses literal.rs literal_hash and vlean-hash/src/{reserved.rs,lib.rs}
-for nat_address and NAT_MAX_WORDS. Imported Check, Infer and DefEq facts from judgment.rs opening are outside scope.
-Equal IDs disable the lookup entirely. Mode false accepts either row strictness.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
-same payload. Each retained rule includes its circuit derivations after decoding.
-Ranks are erased for finite derivations. Lists are in prefix-to-last order.
+Mutual Check (full typing), Infer (infer-only typing) and DefEq, with StringExpansion.
+Rust: rule.rs Rule::typing, Rule::equality, Rule::defeq_optional and Rule::conclusion;
+rule/guard.rs Rule::reduction_sides, Rule::congruence_sides, Rule::delta_open and
+Rule::not_eager; rule/string.rs Rule::string_rule and Rule::string_defeq;
+literal.rs literal_hash and crates/vlean-hash/src/{lib.rs,reserved.rs} for literal bounds and pins.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated rows, ranged arithmetic and available declaration facts. Finite
+derivations erase rank bounds. Optional comparisons use decoded terms. In red and
+red-ev, present records the tail lookup even when distinct identifiers decode alike.
+Mode false accepts either row strictness. The red-ev guard exposes its Infer premises.
+Reduction defines Red and Stuck separately. ProjectionRows contains check-proj and
+infer-proj; StructureRows contains defeq-struct and defeq-unit. Batch imports of
+Check, Infer and DefEq are outside this transcription.
+Soundness covers these rows only through the strengthened CoreSoundness.Rules copy.
+Restriction maps its derivations back to the transcribed judgments here.
 -/
 
 import Spec.Rules.Strings

@@ -1,25 +1,15 @@
 /-
-The examples include reflexive lambda comparison and terminal non-strict beta reduction.
-Usability smoke tests for the closed rules on concrete payloads and available declarations.
-These examples make no circuit soundness claim. The binder example states the two expected openings with a left-domain
-fresh variable alongside the equality. Its domain comparison unfolds a definition and
-its opened bodies differ by zeta. Eta compares convertible domains, and proof
-irrelevance compares types related by zeta. The constant examples exercise both typing
-grades, parameter substitution and strict and non-strict equality. check-app consumes
-a strict delta equality for an argument with a convertible type. The two negative statements test substitution bounds
-and the absence of a reduction starting at a sort.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c: crates/vlean-circuit/src/rule.rs
-Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal and rule/natural.rs natural_constructor and natural_reduction.
-The link to Rust is by inspection only. Assumptions and omitted catalog rows are in the
-Spec.Rules headers. The examples include two-limb Nat typing, Unicode string expansion,
-substitution through a projection, cheap projection normalization, eta fields, partially
-applied recursors and an untyped Quot.ind reduction. Each example environment supplies
-its external declaration facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
-Natural examples exercise carry addition, multiplication, bounded power, comparison,
-both primitive delta reductions, delta equality, successor-stuck evidence, and both
-equality evidence variants. Oversize literals cannot be checked in any source environment.
-Separate examples exercise the projection, structure and iota transcriptions with local
-declaration facts, independently of semantic correctness.
+Non-vacuity examples, no soundness claim. The following groups exhibit finite circuit-rule derivations:
+* Kernel terms: beta, delta, zeta, typing at both grades, lambda/eta comparison,
+  irrelevance, universe substitution, conversion and strictness.
+* Structural operations: level signs and order, substitution bounds and projection traversal.
+* Literals: Nat and Unicode strings, carry addition, multiplication, power, comparison,
+  primitive unfolding on either operand, successor guards and both equality evidence forms.
+* Standalone rows: projection, eta fields and unit equality, partial recursors, iota and Quot.ind.
+The negative examples exclude reduction from a sort, an out-of-range substitution and
+typing a literal above the size cap. Each environment supplies the named declaration
+facts. Spec.Rules documents each Rust mirror and the validated-store assumptions.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 -/
 import Spec.CoreExamples.StandaloneExamples
 import Spec.CoreExamples.QuotientExamples

@@ -1,27 +1,26 @@
 /-
-Guards and reduction for the represented declaration kinds. Rust paths below are relative to
-crates/vlean-circuit/src. Environment bundles the two external judgments, ConstType and
-ConstValue (admission/boundary providers), and the slot observations. The shared provider
-index in red-delta preserves equality of the two supplied ranks after erasing height bounds.
-The cheap projection guard tests Slot.kind = CTOR. The .other tag collects IND and
-the Quot type itself. REC and the three quotient members have dedicated tags.
-The partial recursor guard uses RecData. Iota and quotient reductions are outside Red. Shape and Normal do not require lbr = 0.
-Imported Red judgments from judgment.rs opening are outside scope.
-No well-formedness is assumed of Environment. In particular classes may exceed 15 and
-observations do not establish slot existence. Expr allows unranged indices and fvars
-with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
-the circuit's. Soundness requires store and environment well-formedness hypotheses.
-The closed guards omit the three recursor guards.
-ProjectionRows, RecursorRows and QuotientRows transcribe the projection, iota and
-quotient reductions separately. The three stuck-recursor rows are in RecursorRows.
-Optional recursive reads use the circuit identifier comparison as a presence flag.
-Binary operation addresses are represented by their store.rs nat_primitive_class
-values, in reserved.rs order. The constructor address and class observations on
-an arbitrary Environment need only coincide on validated circuit slots.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
-same payload. Each retained rule includes its circuit derivations after decoding.
-Ranks are erased for finite derivations. Lists are in prefix-to-last order.
+Term-level reduction, guards and the environment they read. The core meets row-level
+admission through constType, constValue and the slot observations. The admission
+rows publish ConstType and ConstValue facts. Soundness assumes that those facts agree
+with a con-leche model; deriving that agreement from admission is open.
+
+Rust: rule.rs Rule::reduction; rule/guard.rs Rule::shape, Rule::normal, Rule::stuck,
+Rule::nat_safe and Rule::delta_nat; rule/{natural,product,power,shift}.rs for the
+27 natural literal rows; store.rs nat_primitive_class; literal.rs literal_hash;
+crates/vlean-hash/src/reserved.rs nat_primitive_addresses.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated rows and ranged arithmetic for the Rust correspondence. Environment
+is unrestricted as a Lean type. Slot kind .other collects IND and the Quot type itself.
+natCtorAddress and natOpClass are separate observations; validated slots identify
+the successor address with class 15. Operand literals in Lean have unbounded size
+where the circuit bounds every literal's size. Shared providers preserve rank equality.
+Presence flags preserve optional reads when different identifiers decode alike.
+Lists are in prefix-to-last order. Shape and Normal do not require lbr = 0.
+ProjectionRows, RecursorRows and QuotientRows contain the standalone reductions.
+RecursorRows contains the remaining three stuck guards. Batch-imported Red facts
+are outside this relation. Soundness covers the Red rows here, including both primitive
+delta fallbacks. Shape, Stuck, Normal and NatSafe are admitted as guards with no
+semantic interpretation of their own.
 -/
 
 import Spec.Rules.Substitution

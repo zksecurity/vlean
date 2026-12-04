@@ -1,11 +1,13 @@
 /-
-Shared equality output and side conditions, inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
-crates/vlean-circuit/src/rule.rs: Rule::{defeq_conclusion,delta_free}.
-crates/vlean-circuit/src/rule/guard.rs: Rule::{primitive,subject_primitive,safe_premise,congruence_sides}.
-crates/vlean-circuit/src/store.rs: expression_air, composite, level_air, nat_primitive_class.
-crates/vlean-hash/src/reserved.rs: NAT_SUCC_CLASS, nat_primitive_addresses.
-The definitions use decoded, validated store payloads. Distinct identifiers may
-denote equal terms. The link to the circuit is by inspection only.
+Shared equality output, mode checks, primitive classification and delta guards.
+Rust: rule.rs Rule::defeq_conclusion and Rule::delta_free; rule/guard.rs Rule::primitive,
+Rule::subject_primitive, Rule::safe_premise and Rule::congruence_sides; store.rs
+nat_primitive_class; crates/vlean-hash/src/reserved.rs nat_primitive_addresses and NAT_SUCC_CLASS.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated expression, level and slot rows. Distinct identifiers can decode alike.
+Reduction defines Shape, Stuck, Normal and NatSafe. Typing defines the equality rows.
+The definitions here restrict judgments covered by soundness and have no separate
+semantic conclusion.
 -/
 
 import Spec.Rules.Term

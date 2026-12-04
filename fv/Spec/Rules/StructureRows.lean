@@ -1,10 +1,13 @@
 /-
-Structure and unit equality are transcribed, with no correctness theorem.
-Structure eta and unit-like rows inspected at 389aed5b in rule/structure.rs and
-rule.rs under crates/vlean-circuit/src. Declaration lookups and recursive
-judgments are parameters. These rows do not extend the closed equality judgment.
-Fields are decoded in prefix order. Both optional comparison gates and mandatory identifier equalities use decoded terms.
-In the exact field row this allows different identifiers for the same projection. The link to the circuit is by inspection.
+Standalone structure eta, field-list and unit-like equality rows.
+Rust: rule/structure.rs Rule::eta_fields, Rule::structure_constructor, Rule::eta_data,
+Rule::eta_major and Rule::structure_equality; rule.rs Rule::equality("unit").
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Declaration lookups and recursive judgments are parameters. Fields decode in prefix
+order. Required and optional identifier equalities compare decoded terms: exact
+field comparison allows different identifiers for the same projection.
+The mutual equality judgment is in Typing. Here EtaFields, EtaData and EtaMajor
+have auxiliary theorems. Structure and unit-like equality have no correctness theorem.
 -/
 import Spec.Rules.ProjectionRows
 set_option autoImplicit false

@@ -1,13 +1,15 @@
 /-
-Projection typing and reduction are transcribed, with no correctness theorem.
-Projection cursor, result, typing and reduction rows outside the closed soundness theorem.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c in crates/vlean-circuit/src/rule/{projection,string}.rs and rule.rs.
-The circuit link is by inspection. Declaration and recursive buses are inputs here.
-Lists decode validated arrays in prefix order, so Concat is list concatenation.
-Validated rows and ranged arithmetic are assumed. Distinct identifiers may denote
-the same payload. Optional reduction reads are represented by equality or reduction.
-Rule::typing and Rule::reduction dispatch the rows. Heights are erased.
-A provider identifies the supplying rank where two premises must share it.
+Projection cursor, result, typing and reduction rows.
+Rust: rule/projection.rs Rule::projection_cursor, Rule::projection_result,
+Rule::projection_type and Rule::projection_reduction; rule/string.rs Rule::string_major;
+rule.rs Rule::typing and Rule::reduction.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated rows, ranged arithmetic and prefix-ordered argument lists.
+Declaration and recursive buses are inputs. Provider equality preserves a required
+shared rank. Optional reads allow equality after decoding distinct identifiers.
+Reduction covers the projection guards, Substitution the four projection substitution
+rows and Typing the congruence row. Here the cursor and result rows have auxiliary
+theorems. Projection typing and reduction have no correctness theorem.
 -/
 import Spec.Rules.Typing
 set_option autoImplicit false

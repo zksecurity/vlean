@@ -1,9 +1,13 @@
 /-
-String list expansion, inspected in crates/vlean-circuit/src/rule/string.rs at 389aed5b.
-String.toList is the Unicode scalar sequence authenticated by literal.rs. The NAT
-argument to Char.ofNat has count zero for scalar zero, and otherwise one digit
-equal to the scalar. Its decoded value is therefore precisely ch.toNat. Distinct
-identifiers may denote the same payload. This link is by inspection only.
+Pinned string constants and the nil and cons rows for expansion to a list of characters.
+Rust: rule/string.rs Rule::string_constant and Rule::string_rule; literal.rs literal_hash
+and literal_chunk for the scalar sequence.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated string rows. String.toList follows scalar order. Character zero
+uses zero natural limbs; every other scalar fits in a single limb. Distinct identifiers
+can denote the same payload.
+Typing contains string expansion, equality and both literal typing rows. Soundness
+covers both StringList rows here.
 -/
 import Spec.Rules.Reduction
 

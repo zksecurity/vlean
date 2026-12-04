@@ -1,5 +1,8 @@
-/- Closed core with the extra typing certificates for lambda equality and eta.
-   The marked premises are proposed circuit changes. See Spec.Rules.Typing for row provenance. -/
+/-
+Identical to the mutual block of `Spec/Rules/Typing.lean` except the six premises marked `-- added:`.
+They propose full body typing and type comparison for lambda equality and eta.
+Typing gives the provenance and assumptions for the transcribed rows.
+-/
 import Spec.Rules.Typing
 
 set_option autoImplicit false

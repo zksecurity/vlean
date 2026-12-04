@@ -1,15 +1,15 @@
 /-
-Zero and Pos are transcribed, with no correctness theorem.
-Universe normalization, its list and domination witnesses, level-array equality,
-zero, positivity and comparison. The geq rows have zero in both offset operands.
-All catalog rows of these judgments are included. Imported Leq facts (including
-nonzero offsets) from judgment.rs opening are outside the batch-free scope. No external judgment parameters.
-Rust paths below are relative to crates/vlean-circuit/src.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
-same payload. Each retained rule includes its circuit derivations after decoding.
-LevelEqArray and Leq erase ranks for finite derivations. The normalization, domination,
-order-list and sign lookups are unranked structural facts. Lists are in prefix-to-last order.
+Level normalization, list and domination witnesses, level-array equality, comparison and signs.
+Rust: rule/order.rs Rule::level_leaf, Rule::level_domination, Rule::level_normal,
+Rule::level_list and Rule::level_geq; rule.rs Rule::ranked and Rule::structural.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated level and array rows and ranged arithmetic. Lists run from prefix
+to last. The geq rows have zero in both offset operands. Rank bounds on LevelEqArray
+and Leq are erased for finite derivations.
+All local rows of these judgments are present. The relation excludes Leq facts
+imported from a previous batch by judgment.rs, which may have nonzero offsets.
+Soundness covers LFlat, LDomN, LNorm, LNList, LDom and LevelEqArray. Leq has the
+auxiliary levelComparison theorem. Zero and Pos have no correctness theorem.
 -/
 
 import Spec.Rules.LevelConstruction

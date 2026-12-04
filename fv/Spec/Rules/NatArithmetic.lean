@@ -1,13 +1,15 @@
 /-
-The sixteen limb-arithmetic catalog rows in rule/{natural,product,power,shift}.rs.
-Lists contain the little-endian 24-bit limbs supplied by the validated NAT row
-and its NatDigit lookups (literal.rs). A missing limb reads as zero. The length
-is the stored count. No canonicality assumption is needed for these helpers.
-The natural-number equations use the range checks of the cited rows. Boolean
-flags decode to Bool. LiteralValid and the NAT tag are implicit in the decoded
-inputs. Correspondence with the circuit is by inspection.
-Indices and literal sizes can exceed the circuit's 28-bit natural-field and literal
-word-count bounds. Such extra helper instances are unused by validated reduction rows.
+Sixteen arithmetic rows for little-endian lists of 24-bit limbs, with prefix lengths and carries.
+Rust: rule/natural.rs Rule::natural_addition and Rule::natural_logic; rule/product.rs
+Rule::natural_product and Rule::multiply_limb; rule/power.rs Rule::natural_power;
+rule/shift.rs Rule::natural_shift; literal.rs digit lookups.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Each limb is in range. Missing limbs read as zero and flags are Boolean. The helper
+equations work even with leading zero limbs. Lean leaves indices and literal sizes
+unbounded where the circuit range-checks natural fields and the literal word count.
+All limb-helper rows are here. NatLiteral handles canonical operands; Reduction
+contains their consuming rules. Soundness covers all sixteen helpers, whose decoded
+arithmetic is also proved independently in NatArithmetic.Challenge.
 -/
 set_option autoImplicit false
 

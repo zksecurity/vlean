@@ -1,22 +1,15 @@
 /-
-Term and level payloads and the store observations used by definitional equality.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c:
-  crates/vlean-circuit/src/store.rs: expression_air, composite, level_air, array_air,
-    slot_air, nat_primitive_class
-  crates/vlean-circuit/src/literal.rs: literal_hash, literal_chunk, digits
-  crates/vlean-cert/src/lib.rs: ExprNode, LevelNode, ArrayNode
-
-Assume a validated store. Distinct identifiers may denote the same expression,
-level or array. Each retained rule includes its circuit derivations on decoded terms.
-Slot numbers retain their identity. Nat indices denote the store's range-checked
-naturals. Expr describes node payloads; its type alone does not certify store
-membership, widths, the inductive owner of a projection, or the scope of an
-fvar's type. The scope attributes below are those of valid rows.
-Literal values decode the base-2^24 digits and Unicode scalars respectively.
-Assume canonical natural digits: count is nonzero exactly for a positive value.
-A rule that tests count in the expression row need not itself open the digest.
-Derivations are finite, so ranks are dropped. Link by inspection only;
-there is currently no CI check of correspondence with Rust.
+Expression, level and array payloads and their store attributes.
+Rust: store.rs expression_air, composite, level_air, array_air, slot_air and
+nat_primitive_class; literal.rs literal_hash, literal_chunk and digits;
+crates/vlean-cert/src/lib.rs ExprNode, LevelNode and ArrayNode.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated store rows and range-checked indices. Distinct identifiers can
+decode to the same payload. Slot indices retain their identity. Natural literals
+decode from canonical 24-bit limbs and strings from Unicode scalars. A term alone
+does not certify store membership, projection ownership or annotation scope.
+This file supplies types and observations for soundness and the auxiliary results.
+It defines no catalog judgment.
 -/
 
 set_option autoImplicit false

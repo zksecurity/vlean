@@ -1,13 +1,11 @@
 /-
-The base-2^24 prefix and carry in NatAdd certify ordinary addition. NatProduct
-certifies multiplication, including its half-limb split, inner accumulation and
-prefix rows. NatPower certifies exponentiation with a two-word exponent. NatLogic
-and NatShift certify the low limbs of the requested bit operation. Each claim uses
-little-endian decoded natural numbers. bitLogic and shift compute modulo base^i.
-The logic rows cover both operands and the result. The shifts cover the entire
-result width (including carry on left shifts and dropping q limbs on right shifts). The literal parsing and arithmetic AIR in
-crates/vlean-circuit/src/literal.rs and rule/{natural,product,power,shift}.rs are
-linked by inspection only. These helper judgments do not type or reduce Lean terms.
+Five arithmetic theorems describe the little-endian limbs consumed by natural reductions.
+Addition tracks the carry; multiplication and exponentiation recover the decoded result.
+bitLogic and shift compute modulo base^i, enough at the result width checked by the
+reduction rows (left shifts allow a carry and right shifts discard q input limbs).
+carryExample and productExample are individual derivations.
+Rust: literal.rs and rule/{natural,product,power,shift}.rs, linked by inspection.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 -/
 import Spec.Rules.NatArithmetic
 

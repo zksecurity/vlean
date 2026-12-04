@@ -1,11 +1,13 @@
 /-
-The two quotient reduction rows, inspected at 389aed5b in rule/quotient.rs,
-rule.rs and crates/vlean-hash/src/quotient.rs. These reductions are outside the
-closed semantic theorem. CoreSoundness proves the induction row sound and gives
-a modeled counterexample to the untyped lift row. The address comes from the
-source environment. Recursive bus facts are parameters. The
-pinned package has two universes on lift and one each on induction and mk.
-Arrays decode to prefix-ordered lists. The Rust link is by inspection.
+Standalone reduction rows for Quot.lift and Quot.ind.
+Rust: rule/quotient.rs Rule::quotient_reduction; rule.rs Rule::reduction;
+crates/vlean-hash/src/quotient.rs quotient package pins.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated slot addresses, level arities and prefix-ordered arrays. Recursive
+bus facts are parameters. Lift takes two universes, induction and mk take one each.
+Reduction contains the quotient guards. Neither reduction here belongs to closed Red.
+Quot.ind has an auxiliary soundness theorem. Quot.lift is refuted as transcribed
+by the modeled counterexample in CoreSoundness.Challenge.
 -/
 import Spec.Rules.Typing
 set_option autoImplicit false

@@ -1,18 +1,17 @@
 /-
-The iota reductions and stuck guards are transcribed, with no correctness theorem.
-Recursor and iota rows outside the closed reduction judgment. Rust sources are
-rule.rs (iota, iota_k, conclusion) and rule/{guard,string}.rs under crates/vlean-circuit/src
-at 389aed5b. This transcription is linked by inspection. Declaration, privacy and
-recursive judgments are inputs. recItem tests the authenticated item at (recursor,j):
-the REC_RULE tag of the field count, constructor address and RHS expression hash.
-recItem uses the constructor slot to identify its address in the authenticated item;
-this interpretation relies on unique addresses for validated slots. isInd represents
-Slot.kind = IND independently of env.kind. exprPrivate is observed on decoded terms,
-where the circuit looks up ExprPrivate for an identifier. In stuck-rec-one the circuit
-computes and(unindexed, 1 - recursive); IndData producers supply a boolean flag.
-The closed partial-recursor guard needs RecData in Environment. Only the standalone
+Standalone iota reductions, their firing data and the three stuck-recursor guards.
+Rust: rule.rs Rule::iota and Rule::iota_k; rule/guard.rs Rule::stuck_recursor,
+Rule::stuck_opaque and Rule::successor_major; rule/string.rs Rule::string_major.
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Assume validated slots and prefix-ordered arrays. recItem uses the constructor slot
+for the address in the authenticated item; this assumes unique addresses for validated
+slots. isInd stands for Slot.kind = IND independently of env.kind. exprPrivate is
+observed on terms where ExprPrivate is keyed by identifier. In stuck-rec-one the
+unindexed test uses 1 - recursive; IndData producers supply a Boolean flag.
+RecData is in Environment for the closed partial-recursor guard. Only the standalone
 K and stuck-recursor rows query recK, so it lives in Declarations.
-List concatenation and foldl app decode Concat and Apps, in prefix-to-last order.
+Reduction contains the partial-recursor guard. The five iota and three stuck rows here
+have no correctness theorem. recursorApplication describes only their auxiliary Fire relation.
 -/
 import Spec.Rules.ProjectionRows
 
