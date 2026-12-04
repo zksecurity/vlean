@@ -24,11 +24,11 @@ theorem pointRecordAt_original (s : Store) (i : Cell) : pointRecordAt s slotName
 
 -- Install an ordinary declaration in any modeled prefix. Constants in its
 -- type and body may resolve to previously installed inductives or quotients.
-theorem installMixedPoint {V : Type _} [ConLeche.SetTheory V]
+theorem installAddressedPoint {V : Type _} [ConLeche.SetTheory V]
     {s : Store} {j : Inputs s} {reserved buses} (valid : s.Valid j reserved buses)
     {i : Cell} (stored : s.stored .slot i) (has : (s.slot i).kind ≠ 0 → (s.slot i).hasValue = 1)
     {src : Environment} {ds : RecursorRows.Declarations} (n : Names)
-    (numeric : n.constant i.val = .num .anonymous i.val)
+    (code : Nat) (numeric : n.constant i.val = .num .anonymous code)
     {E : ConLeche.Env} (m : EnvModel V E)
     (ag : CoreSoundness.Recursive.Agreements src ds (declarationNames n (formals s i)) E)
     (typed : Typing src ds (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0))
@@ -113,5 +113,26 @@ theorem installMixedPoint {V : Type _} [ConLeche.SetTheory V]
   by_cases h : slot.kind = 0
   · exact (ite_eq_left h).trans (ite_eq_left h).symm
   · exact (ite_eq_right h).trans ((eval_congr_M agree _ (bodyRes h)).trans (ite_eq_right h).symm)
+
+theorem installMixedPoint {V : Type _} [ConLeche.SetTheory V]
+    {s : Store} {j : Inputs s} {reserved buses} (valid : s.Valid j reserved buses)
+    {i : Cell} (stored : s.stored .slot i) (has : (s.slot i).kind ≠ 0 → (s.slot i).hasValue = 1)
+    {src : Environment} {ds : RecursorRows.Declarations} (n : Names)
+    (numeric : n.constant i.val = .num .anonymous i.val)
+    {E : ConLeche.Env} (m : EnvModel V E)
+    (ag : CoreSoundness.Recursive.Agreements src ds (declarationNames n (formals s i)) E)
+    (typed : Typing src ds (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0))
+    (freshName : E.find? (n.constant i.val) = none) (off : OffBase E m.M) (cover : LfpCover m [])
+    (real : List Nat → V)
+    (inhabits : (s.slot i).kind = 0 → ∀ vs, vs.length = (formals s i).length →
+      real vs ∈ˢ evalS m.M (ConLeche.Level.assign (formals s i) vs)
+        (term (declarationNames n (formals s i)) id (s.term (s.slot i).ty))) :
+    let E' := E.consC (pointRecordAt s n i)
+    ∃ m' : EnvModel V E', AgreeOn E m.M m'.M ∧ OffBase E' m'.M ∧ LfpCover m' [] ∧
+      m'.lfpBlocks = m.lfpBlocks ∧ ∀ vs, m'.M (n.constant i.val) vs =
+        if (s.slot i).kind = 0 then real vs else
+          evalS m'.M (ConLeche.Level.assign (formals s i) vs)
+            (term (declarationNames n (formals s i)) id (s.term (s.slot i).value)) :=
+  installAddressedPoint valid stored has n i.val numeric m ag typed freshName off cover real inhabits
 
 end VLean.AdmissionSoundness
