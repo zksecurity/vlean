@@ -1,11 +1,27 @@
 import Proof.AdmissionSoundness.SealedCarrier
-import Proof.AdmissionSoundness.ConstructorStage
 import ConLeche.Model.Inductives.BlockOverride
 
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.AdmissionRules VLean.CoreSoundness
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
+
+theorem stripResolves {env : ConLeche.Env} {k : Nat} {e r : ConLeche.Expr}
+    {ds : List ConLeche.Expr} (st : e.stripPis k = some (ds,r))
+    (dsOk : ∀ a ∈ ds, a.constsResolve env = true) (rOk : r.constsResolve env = true) :
+    e.constsResolve env = true := by
+  induction k generalizing e ds with
+  | zero =>
+    simp [ConLeche.Expr.stripPis] at st
+    exact st.2.symm ▸ rOk
+  | succ k ih =>
+    cases e <;> try contradiction
+    case forallE a body =>
+      simp only [ConLeche.Expr.stripPis,Option.map_eq_some_iff] at st
+      obtain ⟨⟨tail,rest⟩,ht,h⟩ := st
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj h
+      exact Bool.and_eq_true_iff.mpr ⟨dsOk _ List.mem_cons_self,
+        ih ht (fun x hx => dsOk _ (List.mem_cons_of_mem _ hx))⟩
 
 -- Read the installed constructor's stored type at its actual parameters.
 -- The same constructor telescope supplies the structure table's fit law.
