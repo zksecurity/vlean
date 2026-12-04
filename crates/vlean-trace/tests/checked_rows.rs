@@ -43,6 +43,105 @@ fn disconnect(cert: &Certificate, rule: &str, fields: &[&str]) {
     }
 }
 
+/// Change only the proof of Char.ofNat._proof_1. The theorem address omits
+/// its proof, so the address of the definition using it stays pinned.
+fn string_export_with_axiom() -> Vec<u8> {
+    use serde_json::{json, Value};
+    let (env, _, original) = env::load_with_import(Cursor::new(STRINGS)).unwrap();
+    let lemma = original
+        .decls
+        .iter()
+        .find(|d| env.name_string(d.name) == "Char.ofNat._proof_1")
+        .unwrap()
+        .name;
+    let rows: Vec<Value> = STRINGS
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let fresh = |key: &str| {
+        rows.iter()
+            .filter_map(|row| row[key].as_u64())
+            .max()
+            .unwrap()
+            + 1
+    };
+    let ax = fresh("in");
+    let proof = fresh("ie");
+    let mut bytes = vec![];
+    let mut emit = |row: &Value| {
+        serde_json::to_writer(&mut bytes, row).unwrap();
+        bytes.push(b'\n');
+    };
+    for mut row in rows {
+        if row["thm"]["name"].as_u64() == Some(u64::from(lemma)) {
+            assert_eq!(row["thm"]["levelParams"], json!([]));
+            emit(&json!({"in": ax, "str": {"pre": 0, "str": "charProofAxiom"}}));
+            emit(
+                &json!({"axiom": {"name": ax, "type": row["thm"]["type"], "isUnsafe": false, "levelParams": []}}),
+            );
+            emit(&json!({"ie": proof, "const": {"name": ax, "us": []}}));
+            row["thm"]["value"] = json!(proof);
+        }
+        emit(&row);
+    }
+    bytes
+}
+
+#[test]
+fn string_literal_rejects_an_admitted_pinned_member_with_an_axiom() {
+    let source = string_export_with_axiom();
+    let emit = |with_literal| {
+        let (env, units, mut import) = env::load_with_import(Cursor::new(&source)).unwrap();
+        let member = import
+            .decls
+            .iter()
+            .find(|d| env.name_string(d.name) == "Char.ofNat")
+            .unwrap();
+        assert_eq!(member.address, vlean_hash::char_of_nat_address());
+        assert_eq!(import.axiom_sets[member.axioms as usize].len(), 1);
+        let boundary = Boundary::from_export(&env, &units, &mut import).unwrap();
+        let mut names = vec![
+            "charProofAxiom".into(),
+            "Char.ofNat._proof_1".into(),
+            "Char.ofNat".into(),
+        ];
+        if with_literal {
+            names.push("stringEmptyEq".into());
+        }
+        emit_selected(env, units, boundary, &names).unwrap()
+    };
+    vlean_refcheck::check(&emit(false)).unwrap();
+    let cert = emit(true);
+    let read = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "check-string")
+        .unwrap();
+    let Field::Integer(member) = read.fields["char_of_nat"] else {
+        unreachable!()
+    };
+    let slot = &cert
+        .slots
+        .rows
+        .iter()
+        .find(|s| s.id(cert.slots.providers) == Some(member))
+        .unwrap()
+        .node;
+    assert_eq!(
+        slot.role.admission_rank(),
+        match read.fields["premise_6_rank"] {
+            Field::Integer(q) if q > 0 => Some(q),
+            _ => panic!("missing local Char.ofNat admission"),
+        }
+    );
+    let err = vlean_refcheck::check(&cert).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("implicit literal pin has a nonempty axiom set"),
+        "{err}"
+    );
+}
+
 #[test]
 fn literal_package_members_require_addresses_and_type_providers() {
     for (source, name, rule, start, members) in [
