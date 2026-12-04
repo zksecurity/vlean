@@ -7,9 +7,9 @@ Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 Assume validated rows, ranged arithmetic and prefix-ordered argument lists.
 Declaration and recursive buses are inputs. Provider equality preserves a required
 shared rank. Optional reads allow equality after decoding distinct identifiers.
-Reduction covers the projection guards, Substitution the four projection substitution
-rows and Typing the congruence row. CoreSoundness covers the cursor and result,
-and places both projection typing grades and reductions on the recursive buses.
+Recursive contains the projection guards and congruence row. Substitution contains the
+four projection substitution rows. Both projection typing grades and both reductions
+use the shared recursive buses.
 -/
 import Spec.Rules.Strings
 import Spec.Rules.LevelOrder

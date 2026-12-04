@@ -1,5 +1,5 @@
 /-
-Standalone iota reductions, their firing data and the three stuck-recursor guards.
+Iota reductions, their firing data and the three stuck-recursor guards.
 Rust: rule.rs Rule::iota and Rule::iota_k; rule/guard.rs Rule::stuck_recursor,
 Rule::stuck_opaque and Rule::successor_major; rule/string.rs Rule::string_major.
 Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
@@ -8,11 +8,10 @@ for the address in the authenticated item; this assumes unique addresses for val
 slots. isInd stands for Slot.kind = IND independently of env.kind. exprPrivate is
 observed on terms where ExprPrivate is keyed by identifier. In stuck-rec-one the
 unindexed test uses 1 - recursive; IndData producers supply a Boolean flag.
-RecData is in Environment for the closed partial-recursor guard. Only the standalone
-K and stuck-recursor rows query recK, so it lives in Declarations.
-Reduction contains the partial-recursor guard. CoreSoundness includes all five strengthened iota reductions recursively. All three guards can supply Stuck to recursive
-Normal and NatSafe rows. The theorem claims soundness for typing, conversion and reduction
-that consume them. It does not assert that a guarded term has no reduction.
+RecData is in Environment for the partial-recursor guard. K and the opaque guard
+query recK in Declarations. RecursiveRecursor puts all five iota rows on Red.
+The three guards supply Stuck to Normal and NatSafe. Their role in soundness is as
+premises of typing, conversion and reduction. They carry no irreducibility claim.
 -/
 import Spec.Rules.ProjectionRows
 
@@ -82,41 +81,55 @@ def Fire (ds : Declarations) (w : Row) (out : Expr) : Prop :=
   ds.recItem w.recSlot w.item w.fields.length w.ctorSlot w.rhs ∧ LInstS w.rhs w.levels w.shifted ∧
   out = w.tail.foldl Expr.app (w.fields.foldl Expr.app (w.prefix.foldl Expr.app w.shifted))
 
--- iota_k reads RecK at the RecData rank and uses the constructor's full argument array.
-def KMajor (ds : Declarations) (j : Buses) (w : Row) : Prop :=
-  ds.recK w.recSlot (w.ctorPrefix ++ w.fields).length w.provider ∧ w.item = 0 ∧
-  ∃ (ty family : Expr) (ind : Nat) (is : List Expr), j.infer w.major ty ∧
-    (ty = family ∨ j.red ty family) ∧ (w.major ≠ w.reduced → j.eq w.major w.reduced true) ∧
-    ds.isInd ind = true ∧ ds.ctorOf w.ctorSlot ind 0 ∧
-    Spine family (.const ind w.ctorLevels) ((w.ctorPrefix ++ w.fields) ++ is) ∧ is.length = w.indices.length
+inductive IotaKind where
+  | ordinary | succ | string | eta | k
 
-inductive Reduction (env : Environment) (ds : Declarations) (j : Buses) : Expr → Expr → Prop where
+inductive ReductionWith (firing : Row → Prop) (kCheck : Row → Expr → Prop)
+    (s : Environment) (ds : Declarations) (buses : Buses) :
+    IotaKind → Expr → Expr → Prop where
   -- rule.rs Rule::iota("iota"), rule/guard.rs Rule::successor_major(no evidence)
-  | red_iota (e out : Expr) (w : Row) (pre : Prefix env ds e w)
-      (step : w.major = w.reduced ∨ j.red w.major w.reduced) (pub : Public env ds w)
-      (succ : env.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
-      (ctor : CtorSpine w) (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
+  | red_iota (e out : Expr) (w : Row) (pre : Prefix s ds e w)
+      (step : w.major = w.reduced ∨ buses.red w.major w.reduced) (pub : Public s ds w)
+      (succ : s.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
+      (ctor : CtorSpine w) (fire : Fire ds w out)
+      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .ordinary e out
   -- rule.rs Rule::iota("iota-succ"), rule/guard.rs Rule::successor_major(with evidence)
-  | red_iota_succ (e out safe : Expr) (w : Row) (pre : Prefix env ds e w)
-      (step : w.major = w.reduced ∨ j.red w.major w.reduced) (pub : Public env ds w)
-      (succ : env.natOpClass w.ctorSlot = 15) (safety : j.natSafe w.reduced safe)
-      (ctor : CtorSpine w) (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
-  -- rule.rs Rule::iota("iota-k"), iota_k
-  -- KMajor alone constrains w.reduced before the shared firing premises.
-  | red_iota_k (e out : Expr) (w : Row) (pre : Prefix env ds e w) (pub : Public env ds w)
-      (ctor : CtorSpine w) (major : KMajor ds j w) (noFields : w.fields.length = 0)
-      (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
-  -- rule.rs Rule::iota("iota-eta")
-  | red_iota_eta (e out eta : Expr) (w : Row) (pre : Prefix env ds e w)
-      (step : w.major = eta ∨ j.red w.major eta) (expansion : j.etaMajor eta w.reduced)
-      (neutral : j.stuck eta true) (pub : Public env ds w) (ctor : CtorSpine w)
-      (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
+  | red_iota_succ (e out safe : Expr) (w : Row) (pre : Prefix s ds e w)
+      (step : w.major = w.reduced ∨ buses.red w.major w.reduced) (pub : Public s ds w)
+      (succ : s.natOpClass w.ctorSlot = 15) (safety : buses.natSafe w.reduced safe)
+      (ctor : CtorSpine w) (fire : Fire ds w out)
+      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .succ e out
   -- rule.rs Rule::iota("iota-string"), rule/string.rs Rule::string_major
-  | red_iota_string (e out expanded : Expr) (s : String) (w : Row) (pre : Prefix env ds e w)
-      (literal : w.major = .strLit s ∨ j.red w.major (.strLit s))
-      (expansion : j.stringExpansion s expanded) (step : expanded = w.reduced ∨ j.red expanded w.reduced)
-      (pub : Public env ds w) (ctor : CtorSpine w) (fire : Fire ds w out) (closed : closedPair e out) :
-      Reduction env ds j e out
+  | red_iota_string (e out expanded : Expr) (str : String) (w : Row)
+      (pre : Prefix s ds e w) (literal : w.major = .strLit str ∨ buses.red w.major (.strLit str))
+      (expansion : buses.stringExpansion str expanded) (step : expanded = w.reduced ∨ buses.red expanded w.reduced)
+      (pub : Public s ds w) (ctor : CtorSpine w) (fire : Fire ds w out)
+      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .string e out
+
+  -- rule.rs Rule::iota("iota-eta")
+  | red_iota_eta (e out eta : Expr) (w : Row) (pre : Prefix s ds e w)
+      (step : w.major = eta ∨ buses.red w.major eta) (expansion : buses.etaMajor eta w.reduced)
+      (neutral : buses.stuck eta true) (pub : Public s ds w) (ctor : CtorSpine w)
+      (fire : Fire ds w out)
+      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .eta e out
+
+  -- rule.rs Rule::iota("iota-k"), iota_k
+  | red_iota_k (e out : Expr) (w : Row) (pre : Prefix s ds e w)
+      (pub : Public s ds w) (ctor : CtorSpine w)
+      (recK : ds.recK w.recSlot (w.ctorPrefix ++ w.fields).length w.provider) (first : w.item = 0)
+      (ty family : Expr) (c : Nat) (is : List Expr) (type : buses.infer w.major ty)
+      (step : ty = family ∨ buses.red ty family) (eq : w.major ≠ w.reduced → buses.eq w.major w.reduced true)
+      (ind : ds.isInd c = true) (ord : ds.ctorOf w.ctorSlot c 0)
+      (head : Spine family (.const c w.ctorLevels) ((w.ctorPrefix ++ w.fields) ++ is))
+      (indices : is.length = w.indices.length) (noFields : w.fields.length = 0)
+      (fire : Fire ds w out)
+      (checked : kCheck w ty)
+      (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .k e out
+
+abbrev ReductionAt := ReductionWith (fun _ => True) (fun _ _ => True)
+
+def Reduction (env : Environment) (ds : Declarations) (b : Buses) (e t : Expr) : Prop :=
+  ∃ k, ReductionAt env ds b k e t
 
 -- rule/guard.rs Rule::stuck_recursor / stuck_opaque, through the optional major reduction.
 def Major (env : Environment) (j : Buses) (w m major : Expr) (r : Nat) : Prop :=

@@ -6,9 +6,16 @@ All premises use the same tree. A conversion in a checked application can reduce
 Nat.rec whose major itself needs a reduction. The three stuck-recursor guards have
 no claim of their own: Normal and NatSafe consume them as premises.
 
-Core.Recursive.Full is the circuit transcription. CoreSoundness.Recursive.Full
-requires the additional checks in the table. The restriction theorem sends each
-strengthened derivation to the matching transcribed fact.
+The two relations instantiate the same FullRowWith constructors. In Core.Recursive.Full
+every extra condition is True. CoreSoundness.Recursive.Full supplies the checks in the
+table. Restriction erases these checks throughout a derivation.
+
+To audit the transcription against Rust, start with Spec/Rules/RecursiveRecursor.lean
+for the shared buses and Recursive.lean for the base rules. ProjectionRows, StructureRows,
+RecursorRows and QuotientRows contain the family constructors. Their imports define the
+environment, guards, arithmetic, literal operations, levels and substitutions read by a row.
+Spec/CoreSoundness/RecursiveRecursor.lean selects the checked policy and bundles the nine
+agreements. Its imports supply the extra checks, term translation and model hypotheses.
 
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 The Lean rules are stated over terms, where the circuit uses store identifiers.
@@ -393,7 +400,7 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ ds : RecursorRows.Declarations, Recursive.Full Examples.quotEnv ds
         (.red Examples.quotIndCall (.app Examples.identity Examples.typeSort))) := by sorry
 
--- Erasing the added premises maps the recursive row tree and the original core back to their transcriptions.
+-- Erasing the extra checks maps each fact in the strengthened tree to the same circuit fact.
 theorem restriction (source : Environment) (ds : RecursorRows.Declarations) (f : Core.Recursive.Fact)
     (h : Recursive.Full source ds f) : Core.Recursive.Full source ds f := by sorry
 
@@ -414,7 +421,7 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
 open ConLeche.SetTheory ConLeche.SetModel in
 -- At quotient universe zero, for every codomain universe v, a lift at any quotient member
 -- agrees with the function at any carrier member.
--- LiftReduction uses this case when the first universe evaluates to zero.
+-- The strengthened lift row uses this case when the first universe evaluates to zero.
 theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
     (carrier relation codomain fn coherence major representative : V)
     (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
@@ -548,7 +555,8 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 4) (.app fn arg) ∧
       Recursive.Full s ds (.check (.app fn arg) (.sort .zero)) := by sorry
 
--- One declaration stream supplies data projections, structure eta and both string reductions.
+-- One declaration stream supplies data projections, structure eta, both string reductions,
+-- and checked conversions through the indexed Acc and class-like NatDefault recursors.
 -- The two projected proposition values distinguish the constructor applications in the chosen model.
 theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env)
@@ -706,16 +714,16 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (φ : ConLeche.Name → Nat) (facts : Recursive.Agreements source ds names env) (r : Reindexing) :
     Recursive.FullClaims V source ds names env m φ r := by sorry
 
--- Use the identity map when all available indices are below depth.
+-- The auxiliary universe judgments hold independently of any environment or model.
 theorem universeSupport (names : Names) (φ : ConLeche.Name → Nat) : UniverseSupport names φ := by sorry
 
+-- Use the identity map when all available indices are below depth.
 theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
     (φ : ConLeche.Name → Nat) (facts : Recursive.Agreements source ds names env) (depth : Nat) :
     Recursive.FullClaims V source ds names env m φ
       ⟨fun i => i < depth,id,depth,fun _ h => h,fun _ _ _ _ h => h⟩ := by sorry
 
--- One model supports delta, inference, a typed lambda, unequal opened bodies and an open checked term.
 -- The typed String former participates in full checking before String.ofList is installed.
 theorem stringPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (n : Names) (env : ConLeche.Env) (caps : ConLeche.IndCaps),
@@ -735,6 +743,7 @@ theorem natPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
       env.find? ConLeche.natZeroName = none ∧ env.find? ConLeche.natSuccName = none ∧
       Checked.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by sorry
 
+-- One model supports delta, inference, a typed lambda, unequal opened bodies and an open checked term.
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧

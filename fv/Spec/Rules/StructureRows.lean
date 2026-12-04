@@ -1,5 +1,5 @@
 /-
-Standalone structure eta, field-list and unit-like equality rows.
+Structure eta, field-list and unit-like equality rows.
 Rust: rule/structure.rs Rule::eta_fields, Rule::structure_constructor, Rule::eta_data,
 Rule::eta_major and Rule::structure_equality; rule.rs Rule::equality("unit").
 Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
@@ -34,14 +34,16 @@ inductive EtaData (infer red : Expr → Expr → Prop) : Expr → Prop where
   -- rule/structure.rs Rule::eta_data, rule/projection.rs Rule::projection_sort(false)
   | eta_data (family : Expr) (nonProp : SortFlag infer red family false) : EtaData infer red family
 
-inductive EtaMajor (ds : Declarations) (eq : Expr → Expr → Bool → Prop)
+inductive EtaMajorWith (arity : Nat → List Level → Prop) (ds : Declarations) (eq : Expr → Expr → Bool → Prop)
     (infer red : Expr → Expr → Prop) : Expr → Expr → Prop where
   -- rule/structure.rs Rule::eta_major
   | eta_major (a b ty family : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
       (constructor : Constructor ds b ind k us params fields) (head : Spine family (.const ind us) params)
       (type : infer a ty) (step : ty = family ∨ red ty family)
-      (projections : EtaFields eq ind a true fields) (data : EtaData infer red family) :
-      EtaMajor ds eq infer red a b
+      (projections : EtaFields eq ind a true fields) (data : EtaData infer red family) (checkedArity : arity ind us) :
+      EtaMajorWith arity ds eq infer red a b
+
+abbrev EtaMajor := EtaMajorWith (fun _ _ => True)
 
 def DeltaFree (env : Environment) (e : Expr) : Prop :=
   ∃ (h : Expr) (args : List Expr), Spine e h args ∧ deltaFreeHead env.observations h

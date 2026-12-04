@@ -1,12 +1,12 @@
 /-
-Standalone reduction rows for Quot.lift and Quot.ind.
+Reduction rows for Quot.lift and Quot.ind.
 Rust: rule/quotient.rs Rule::quotient_reduction; rule.rs Rule::reduction;
 crates/vlean-hash/src/quotient.rs quotient package pins.
 Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 Assume validated slot addresses, level arities and prefix-ordered arrays. Recursive
 bus facts are parameters. Lift takes two universes, induction and mk take one each.
-Reduction contains the quotient guards. Neither reduction here belongs to closed Red.
-CoreSoundness includes Quot.ind and the strengthened Quot.lift in recursive derivations.
+Recursive contains the quotient guards. RecursiveRecursor puts both reductions on the
+shared reduction bus. The strengthened policy checks the representative in Quot.lift.
 Its modeled counterexample refutes the original Quot.lift row.
 -/
 import Spec.Rules.Strings
@@ -47,19 +47,21 @@ def Fire (red : Expr → Expr → Prop) (w : Row) (us : List Level) (nPrefix : N
   Get w.prefix 3 w.fn ∧ (w.major = w.constructorApp ∨ red w.major w.constructorApp) ∧ Spine w.constructorApp (.const w.ctor w.ctorLevels) w.ctorArgs ∧
   w.ctorArgs.length = 3 ∧ Get w.ctorArgs 2 w.x ∧ out = w.tail.foldl Expr.app (.app w.fn w.x)
 
-inductive Reduction (env : Environment)
+inductive ReductionWith (representative : Row → Level → Prop) (env : Environment)
     (red : Expr → Expr → Prop) (eq : Expr → Expr → Bool → Prop) : QuotPin → Expr → Expr → Prop where
   -- rule/quotient.rs Rule::quotient_reduction(true) for "quot-lift", rule.rs Rule::conclusion
-  | red_quot_lift (w : Row) (v : Level) (e out : Expr) (recHead : Head env w.elim w.recProvider .lift)
-      (ctorHead : Head env w.ctor w.ctorProvider .mk) (arity : w.first.length = 1)
+  | red_quot_lift (w : Row) (u v : Level) (e out : Expr) (recHead : Head env w.elim w.recProvider .lift)
+      (ctorHead : Head env w.ctor w.ctorProvider .mk) (arity : w.first = [u])
       (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
       (params : Parameters eq w) (fire : Fire red w (w.first ++ [v]) 5 e out)
-      (closed : closedPair e out) : Reduction env red eq .lift e out
+      (checked : representative w u) (closed : closedPair e out) : ReductionWith representative env red eq .lift e out
   -- rule/quotient.rs Rule::quotient_reduction(false) for "quot-ind", rule.rs Rule::conclusion
   | red_quot_ind (w : Row) (e out : Expr) (recHead : Head env w.elim w.recProvider .ind)
       (ctorHead : Head env w.ctor w.ctorProvider .mk) (arity : w.first.length = 1)
       (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
       (params : Parameters eq w) (fire : Fire red w w.first 4 e out)
-      (closed : closedPair e out) : Reduction env red eq .ind e out
+      (closed : closedPair e out) : ReductionWith representative env red eq .ind e out
+
+abbrev Reduction := ReductionWith (fun _ _ => True)
 
 end VLean.Core.QuotientRows

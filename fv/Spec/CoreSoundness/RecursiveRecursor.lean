@@ -9,14 +9,12 @@ namespace VLean.CoreSoundness.Recursive
 open VLean.Core
 open VLean.Core.Recursive (Fact Derivation BaseRow)
 
-inductive EtaStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : Expr → Expr → Prop where
-  | eta_major (a b ty family : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
-      (constructor : StructureRows.Constructor ds b ind k us params fields)
-      (head : Spine family (.const ind us) params) (type : Core.Recursive.Infer facts a ty) (step : ty = family ∨ Core.Recursive.Red facts ty family)
-      (projections : StructureRows.EtaFields (Core.Recursive.DefEq facts) ind a true fields)
-      (data : StructureRows.EtaData (Core.Recursive.Infer facts) (Core.Recursive.Red facts) family)
-      -- added: the fabricated constructor uses the universe arity of the structure family.
-      (arity : us.length = ds.universeCount ind) : EtaStep ds facts a b
+-- added: the fabricated constructor uses the universe arity of the structure family.
+def etaArity (ds : ProjectionRows.Declarations) (c : Nat) (us : List Level) : Prop :=
+  us.length = ds.universeCount c
+
+abbrev EtaStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
+  StructureRows.EtaMajorWith (etaArity ds) ds (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
 
 -- The installed rule's level and parameter comparands are the arguments of the major
 -- binder in the recursor type, at the declared universe arity, after supplying the prefix, indices and major.
@@ -66,79 +64,41 @@ def FiringCase (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact 
     (d : RecursorRows.Row) : Prop :=
   IotaData s ds d ∨ IotaCertificate s ds facts d
 
-inductive IotaKind where
-  | ordinary | succ | string | eta | k
+abbrev IotaKind := RecursorRows.IotaKind
 
-inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact → Prop) :
-    IotaKind → Expr → Expr → Prop where
-  | red_iota (e out : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
-      (step : w.major = w.reduced ∨ Core.Recursive.Red facts w.major w.reduced) (pub : RecursorRows.Public s ds w)
-      (succ : s.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
-      (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
-      -- added: a positive former permits the fast case; otherwise certify the constructor spine.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .ordinary e out
-  | red_iota_succ (e out safe : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
-      (step : w.major = w.reduced ∨ Core.Recursive.Red facts w.major w.reduced) (pub : RecursorRows.Public s ds w)
-      (succ : s.natOpClass w.ctorSlot = 15) (safety : Core.Recursive.NatSafe facts w.reduced safe)
-      (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
-      -- added: a positive former permits the fast case; otherwise certify the constructor spine.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .succ e out
-  | red_iota_string (e out expanded : Expr) (str : String) (w : RecursorRows.Row)
-      (pre : RecursorRows.Prefix s ds e w) (literal : w.major = .strLit str ∨ Core.Recursive.Red facts w.major (.strLit str))
-      (expansion : Core.Recursive.StringExpansion facts str expanded) (step : expanded = w.reduced ∨ Core.Recursive.Red facts expanded w.reduced)
-      (pub : RecursorRows.Public s ds w) (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
-      -- added: a positive former permits the fast case; otherwise certify the constructor spine.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .string e out
+def kCondition (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact → Prop)
+    (w : RecursorRows.Row) (ty : Expr) : Prop :=
+  -- added: the constructor prefix contains exactly its parameters.
+  ∃ q, ds.ctorData w.ctorSlot w.ctorPrefix.length w.fields.length q ∧
+  -- added: the stored recursor type has binders through the major position.
+  ∃ rt rest, s.constType w.recSlot w.levels.length rt w.provider ∧
+    PiTail rt (w.prefix.length + w.indices.length + 1) rest ∧
+  -- added: the kernel sets K only for a predicate whose result universe normalizes to zero.
+  ∃ sort, Core.Recursive.Infer facts ty sort ∧
+    ∃ l, (sort = .sort l ∨ Core.Recursive.Red facts sort (.sort l)) ∧ l.isZero = true
 
-  | red_iota_eta (e out eta : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
-      (step : w.major = eta ∨ Core.Recursive.Red facts w.major eta) (expansion : EtaStep ds.toDeclarations facts eta w.reduced)
-      (neutral : Core.Recursive.Stuck facts eta true) (pub : RecursorRows.Public s ds w) (ctor : RecursorRows.CtorSpine w)
-      (fire : RecursorRows.Fire ds w out)
-      -- added: the prepared eta constructor supplies the same checks as a constructor major.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .eta e out
+def representativeCondition (inputs : Fact → Prop) (w : QuotientRows.Row) (u : Level) : Prop :=
+  -- added: a typed representative checks at its constructor carrier, already compared with the eliminator carrier.
+  Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧
+    (t ≠ a → ∃ mode, Core.Recursive.DefEq inputs t a mode)
 
-  | red_iota_k (e out : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
-      (pub : RecursorRows.Public s ds w) (ctor : RecursorRows.CtorSpine w)
-      (recK : ds.recK w.recSlot (w.ctorPrefix ++ w.fields).length w.provider) (first : w.item = 0)
-      (ty family : Expr) (c : Nat) (is : List Expr) (type : Core.Recursive.Infer facts w.major ty)
-      (step : ty = family ∨ Core.Recursive.Red facts ty family) (eq : w.major ≠ w.reduced → Core.Recursive.DefEq facts w.major w.reduced true)
-      (ind : ds.isInd c = true) (ord : ds.ctorOf w.ctorSlot c 0)
-      (head : Spine family (.const c w.ctorLevels) ((w.ctorPrefix ++ w.fields) ++ is))
-      (indices : is.length = w.indices.length) (noFields : w.fields.length = 0)
-      (fire : RecursorRows.Fire ds w out)
-      -- added: the constructor prefix contains exactly its parameters.
-      (q : Nat) (data : ds.ctorData w.ctorSlot w.ctorPrefix.length w.fields.length q)
-      -- added: the stored recursor type has binders through the major position.
-      (rt rest : Expr) (decl : s.constType w.recSlot w.levels.length rt w.provider)
-      (tele : PiTail rt (w.prefix.length + w.indices.length + 1) rest)
-      -- added: the kernel sets K only for a predicate whose result universe normalizes to zero.
-      (sort : Expr) (inferProp : Core.Recursive.Infer facts ty sort) (prop : ∃ l, (sort = .sort l ∨ Core.Recursive.Red facts sort (.sort l)) ∧ l.isZero = true)
-      (closed : closedPair e out) : IotaStep s ds facts .k e out
+def checkedFull (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Core.Recursive.FullConditions where
+  core := checkedCore s ds.toDeclarations inputs
+  etaArity := etaArity ds.toDeclarations
+  -- added: a positive former permits the fast case. Otherwise certify the constructor spine.
+  firing := FiringCase s ds inputs
+  kCheck := kCondition s ds inputs
+  representative := representativeCondition inputs
 
+abbrev IotaStep (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) :=
+  RecursorRows.ReductionWith (FiringCase s ds inputs) (kCondition s ds inputs) s ds
+    (Core.Recursive.iotaBuses ds inputs (etaArity ds.toDeclarations))
 
-inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Expr → Prop where
-  | red_quot_lift (w : QuotientRows.Row) (u v : Level) (e out : Expr)
-      (recHead : QuotientRows.Head source w.elim w.recProvider .lift)
-      (ctorHead : QuotientRows.Head source w.ctor w.ctorProvider .mk)
-      (arity : w.first = [u])
-      (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
-      (params : QuotientRows.Parameters (Core.Recursive.DefEq inputs) w)
-      (fire : QuotientRows.Fire (Core.Recursive.Red inputs) w (w.first ++ [v]) 5 e out)
-      -- added: a typed representative checks at its constructor carrier, already compared with the eliminator carrier.
-      (representative : Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧
-        (t ≠ a → ∃ mode, Core.Recursive.DefEq inputs t a mode))
-      (closed : closedPair e out) : LiftStep source inputs e out
+abbrev LiftStep (source : Environment) (inputs : Fact → Prop) :=
+  QuotientRows.ReductionWith (representativeCondition inputs) source (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .lift
 
-inductive FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Fact → Prop where
-  | core {f : Fact} (row : Row s ds.toDeclarations inputs f) : FullRow s ds inputs f
-  | iota {k : IotaKind} {e t : Expr} (row : IotaStep s ds inputs k e t) : FullRow s ds inputs (.red e t)
-
-  | lift {e t : Expr} (row : LiftStep s inputs e t) : FullRow s ds inputs (.red e t)
-  | ind {e t : Expr} (row : QuotientRows.Reduction s (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .ind e t) :
-      FullRow s ds inputs (.red e t)
-
-  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (VLean.Core.Recursive.buses ds inputs) w flag) :
-      FullRow s ds inputs (.stuck w flag)
+abbrev FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) :=
+  Core.Recursive.FullRowWith (checkedFull s ds inputs) s ds inputs
 
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
@@ -182,7 +142,7 @@ structure Agreements (source : Environment) (ds : RecursorRows.Declarations) (na
   quotientLift : QuotientLiftAgreement source names
   quotientInd : QuotientIndAgreement source names
 
-abbrev Base (s : Environment) := Derivation (BaseRow s binderConditions)
+abbrev Base (s : Environment) := Derivation (BaseRow s checkedBase)
 
 end VLean.CoreSoundness.Recursive
 

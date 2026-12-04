@@ -7,7 +7,7 @@ namespace VLean.CoreSoundness.Recursive
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 
-def binderConditions : VLean.Core.Recursive.BinderConditions where
+def checkedBase : VLean.Core.Recursive.BaseConditions where
   -- added: the zero constructor is already present when the kernel packs a successor literal.
   packing s := NatCtorSlot s false
   -- added: literal typing uses the two previously installed natural constructors.
@@ -31,7 +31,7 @@ def binderConditions : VLean.Core.Recursive.BinderConditions where
 
 def checkedCore (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :
     Core.Recursive.CoreConditions where
-  base := binderConditions
+  base := checkedBase
   field := projectionFieldCondition ds
   projection := projectionTypeCondition env (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
   structureHead := structureHeadCondition ds facts
@@ -44,19 +44,5 @@ abbrev ProjectionStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop)
   ProjectionRows.ReductionWith (projectionFieldCondition ds) ds (Core.Recursive.Red facts) (Core.Recursive.StringExpansion facts)
 
 abbrev Provable (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (Row env ds)
-
-def Claims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (ds : ProjectionRows.Declarations)
-    (names : Names)
-    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
-    (r : Reindexing) : Prop :=
-  let tr := term names r.index
-  (∀ a b, Provable source ds (.red a b) → Scoped r.available a →
-    ConLeche.Model.Rules.RedSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a b mode, Provable source ds (.defeq a b mode) → Scoped r.available a → Scoped r.available b →
-    ConLeche.Model.Rules.DefEqSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a t, Provable source ds (.check a t) → Scoped r.available a →
-    ConLeche.Model.Rules.InferSemFull m.M φ r.depth (tr a) (tr t)) ∧
-  (∀ a t, Provable source ds (.infer a t) → Scoped r.available a →
-    ConLeche.Model.Rules.InferSemIO m.M φ r.depth (tr a) (tr t))
 
 end VLean.CoreSoundness.Recursive
