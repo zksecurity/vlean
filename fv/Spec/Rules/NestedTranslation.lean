@@ -10,7 +10,7 @@ NestedVisit feeds the scan. NestedScan feeds subsequent scan steps, scan finish,
 recursor restoration and specification folding. NestedCompiled serves both
 nested-map-seal and nested-spec-root.
 BlockType, TemplateAbsent, NestedNameChild, NestedSelectedSpec,
-NestedSelectedBlock, ExprHash and IndData are trace membership only. Hashed
+NestedSelectedBlock, ExprValue and IndData are trace membership only. Valueed
 expressions contain no free-variable node because the recursive hash AIRs
 have no FVAR case. Scope and positivity proofs must use these providers.
 
@@ -30,7 +30,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
   -- rule/nested.rs Rule::nested_copy(false) for "nested-copy-type"
   | nested_copy_type
       (c u np count i t us args params shifted tail instanceId out reversed rank premise0Rank : Cell)
-      (root : Digest) :
+      (root : Value) :
       s.allStored .slot [c] →
       s.allStored .expr [t, shifted, tail, instanceId, out] →
       s.allStored .levelArray [us] →
@@ -62,7 +62,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
   | nested_copy_ctor
       (c k ctorIndex u np count i t us args params shifted tail instanceId out reversed rank : Cell)
       (ctorCount premise0Rank : Cell)
-      (root selectedSpec : Digest) :
+      (root selectedSpec : Value) :
       s.allStored .slot [c, k] →
       s.allStored .expr [t, shifted, tail, instanceId, out] →
       s.allStored .levelArray [us] →
@@ -422,7 +422,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
   | nested_expand_reuse
       (e out block shadows templates params levels before after i matched recipe head app : Cell)
       (abstracted entry targetHead applied c target us args indices probe rank premise0Rank : Cell)
-      (D : Digest) :
+      (D : Value) :
       s.allStored .expr [e, out, matched, recipe, head, app, abstracted, entry, targetHead, applied, probe] →
       s.allStored .exprArray [block, shadows, templates, params, args, indices] →
       s.allStored .levelArray [levels, us] →
@@ -447,8 +447,8 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       j.read (.get templates i recipe) →
       j.read (.lamTail recipe (s.exprArray params).len matched) →
       abstracted = matched →
-      j.read (.exprHash abstracted D) →
-      j.read (.exprHash matched D) →
+      s.termValue abstracted = D →
+      s.termValue matched = D →
       j.read (.get shadows ((s.exprArray block).len + i) entry) →
       (s.expr entry).kind = 3 →
       (s.expr entry).x = target →
@@ -463,7 +463,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
   -- rule/nested/group.rs Rule::nested_type_group(false) for "nested-group-nil"
   | nested_group_nil
       (block shadows templates params args us start u np count rank : Cell)
-      (root : Digest) :
+      (root : Value) :
       s.allStored .exprArray [block, shadows, templates, params, args] →
       s.allStored .levelArray [us] →
       Ranged start →
@@ -479,7 +479,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
   | nested_group_step
       (block shadows templates params args us start u np count i source target out entry head : Cell)
       (app recipe rank premise0Rank premise1Rank : Cell)
-      (root : Digest) :
+      (root : Value) :
       s.allStored .exprArray [block, shadows, templates, params, args] →
       s.allStored .levelArray [us] →
       s.allStored .slot [source, target] →
@@ -515,7 +515,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       (e out block shadows templates params levels before after i position count u np matched : Cell)
       (recipe head app abstracted entry targetHead applied c target us args indices probe rank : Cell)
       (premise0Rank premise1Rank : Cell)
-      (root D : Digest) :
+      (root D : Value) :
       s.allStored .expr [e, out, matched, recipe, head, app, abstracted, entry, targetHead, applied, probe] →
       s.allStored .exprArray [block, shadows, templates, params, args, indices] →
       s.allStored .levelArray [levels, us] →
@@ -548,8 +548,8 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       j.read (.get templates i recipe) →
       j.read (.lamTail recipe (s.exprArray params).len matched) →
       abstracted = matched →
-      j.read (.exprHash abstracted D) →
-      j.read (.exprHash matched D) →
+      s.termValue abstracted = D →
+      s.termValue matched = D →
       j.read (.get shadows ((s.exprArray block).len + i) entry) →
       (s.expr entry).kind = 3 →
       (s.expr entry).x = target →
