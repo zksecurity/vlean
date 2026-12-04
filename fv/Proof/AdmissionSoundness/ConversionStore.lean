@@ -86,10 +86,10 @@ def available : Fact → Prop
 
 def inputs : Inputs store where
   available := available
-  check := CoreSoundness.Check (source store slots)
-  infer := CoreSoundness.Infer (source store slots)
-  red := Red (source store slots)
-  defEq := CoreSoundness.DefEq (source store slots)
+  check := Checked.Check (source store slots) RecursorRows.emptyDeclarations
+  infer := Checked.Infer (source store slots) RecursorRows.emptyDeclarations
+  red := Checked.Red (source store slots) RecursorRows.emptyDeclarations
+  defEq := Checked.DefEq (source store slots) RecursorRows.emptyDeclarations
 
 def buses : StoreBuses where
   axiomPrefix i n a h := (i,n,a,h) ∈ ([(1,1,label 11,label 201),(2,1,label 13,label 202),

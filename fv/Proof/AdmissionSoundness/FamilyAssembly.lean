@@ -99,7 +99,7 @@ theorem assembleSingleFamily {s : Store} {j : Inputs s} {reserved buses} (v : s.
     (one : (s.terms g.block).length = 1) (n : Names)
     (opens : FormerOpenRows s j) (inst : ∀ e xs k out, j.inst e xs k out → Inst e xs k out)
     (universes : ∀ e us out, j.linst e us out → LInst e us out)
-    (reds : ∀ e t q, j.available (.red e t q) → ∃ env, Core.Red env (s.term e) (s.term t)) :
+    (reds : ∀ e t q, j.available (.red e t q) → ∃ env tables, Checked.Red env tables (s.term e) (s.term t)) :
     ∃ (f : FamilyContext) (rows : (i : Fin (s.terms f.ctors).length) → CtorPosition s j f i.val)
       (pubs : List Publication) (k : Cell) (p : BlockShape),
       MemberPosition s j g 0 0 f ∧ Admission s j pubs ∧ (⟨1,.free,.familyContext f⟩ : Publication) ∈ pubs ∧

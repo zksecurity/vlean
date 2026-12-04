@@ -10,9 +10,33 @@ private def sortArity : Expr → Option Nat
   | .pi _ b => (sortArity b).map Nat.succ
   | _ => none
 
-private theorem redOutside {env : Core.Environment} {e t : Expr} (h : Core.Red env e t) :
-    sortArity e = none := by
-  induction h using Red.rec (motive_2 := fun _ _ _ => True) <;> first | trivial | assumption | rfl
+private def redArity : Core.Recursive.Fact → Prop
+  | .red a _ => sortArity a = none
+  | _ => True
+
+private theorem spineArity {e : Expr} {c : Nat} {us : List Level} {args : List Expr}
+    (h : Spine e (.const c us) args) : sortArity e = none := by
+  cases h <;> rfl
+
+private theorem redOutside {env : Core.Environment} {tables : RecursorRows.Declarations}
+    {f : Core.Recursive.Fact} (h : CoreSoundness.Recursive.Full env tables f) : redArity f := by
+  induction h with
+  | step inputs row premises ih =>
+    cases row <;> try trivial
+    case core row =>
+      cases row <;> try trivial
+      case base rule =>
+        cases rule <;> try trivial <;> try rfl
+        case red_trans e mid out first second closed => exact ih (.red e mid) first
+      case reduce row => cases row <;> rfl
+    case lift row =>
+      cases row
+      exact spineArity ‹QuotientRows.Fire ..›.1
+    case ind row =>
+      cases row
+      exact spineArity ‹QuotientRows.Fire ..›.1
+    case iota row =>
+      cases row <;> exact spineArity ‹RecursorRows.Prefix ..›.2.2.1
 
 private theorem substArity {e r : Expr} {xs : List Expr} {k : Nat}
     (h : Inst e xs k r) (vars : ∀ x ∈ xs, ∃ d a, x = .fvar d a) : sortArity r = sortArity e := by
@@ -45,7 +69,7 @@ def FormerOpenRows (s : Store) (j : Inputs s) : Prop :=
 
 private theorem openedSortArity {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (providers : FormerOpenRows s j) (decode : ∀ e xs k out, j.inst e xs k out → Inst e xs k out)
-    (reds : ∀ e t q, j.available (.red e t q) → ∃ env, Core.Red env (s.term e) (s.term t))
+    (reds : ∀ e t q, j.available (.red e t q) → ∃ env tables, Checked.Red env tables (s.term e) (s.term t))
     {t b ps xs ds r q : Cell} (fact : j.available (.openTele t b ps 0 xs ds r q)) {n : Nat}
     (initial : sortArity (s.term t) = some n) :
     ∃ k, sortArity (s.term r) = some k ∧ n = (s.terms xs).length+k := by
@@ -65,8 +89,8 @@ private theorem openedSortArity {s : Store} {j : Inputs s} {reserved buses} (v :
       obtain ⟨k,old,len⟩ := ih _ (by omega : (s.terms p).length < size) ‹j.read (.openTele ..)›.1 rfl
       have eq : cursor = pi := by
         apply Classical.byContradiction; intro diff
-        obtain ⟨env,h⟩ := reds _ _ _ (‹cursor ≠ pi → j.read _› diff).1
-        rw [redOutside h] at old; contradiction
+        obtain ⟨env,tables,h⟩ := reds _ _ _ (‹cursor ≠ pi → j.read _› diff).1
+        rw [show sortArity _ = none from redOutside (f := .red _ _) h] at old; contradiction
       have view := ex pi (by simp)
       simp only [Store.exprView,‹(s.expr pi).kind = 6›,‹(s.expr pi).x = A›,‹(s.expr pi).y = body›] at view
       rw [eq,view.2.2,sortArity] at old
@@ -85,7 +109,7 @@ set_option maxHeartbeats 1500000 in
 theorem publishedFormerArity {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (opens : FormerOpenRows s j) (decode : ∀ e xs k out, j.inst e xs k out → Inst e xs k out)
     (universes : ∀ e us out, j.linst e us out → LInst e us out)
-    (reds : ∀ e t q, j.available (.red e t q) → ∃ env, Core.Red env (s.term e) (s.term t))
+    (reds : ∀ e t q, j.available (.red e t q) → ∃ env tables, Checked.Red env tables (s.term e) (s.term t))
     {pubs : List Publication} {f : FamilyContext} (member : Admission s j pubs)
     (out : (⟨1,.free,.familyContext f⟩ : Publication) ∈ pubs) (n : Names)
     {ds : List ConLeche.Expr} {u : ConLeche.Level}
@@ -101,8 +125,8 @@ theorem publishedFormerArity {s : Store} {j : Inputs s} {reserved buses} (v : s.
     obtain ⟨k,last,len⟩ := openedSortArity v opens decode reds ‹j.read (.openTele ..)›.1 (shift.trans formed)
     have finalEq : terminal = resultSort := by
       apply Classical.byContradiction; intro diff
-      obtain ⟨env,h⟩ := reds _ _ _ (‹terminal ≠ resultSort → j.read _› diff).1
-      rw [redOutside h] at last; contradiction
+      obtain ⟨env,tables,h⟩ := reds _ _ _ (‹terminal ≠ resultSort → j.read _› diff).1
+      rw [show sortArity _ = none from redOutside (f := .red _ _) h] at last; contradiction
     have view := (v.expressions resultSort (by apply ‹s.allStored .expr _›; simp)).1
     simp only [Store.exprView,‹(s.expr resultSort).kind = 2›] at view
     rw [finalEq,view.2] at last

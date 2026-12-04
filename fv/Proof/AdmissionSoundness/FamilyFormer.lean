@@ -5,6 +5,7 @@ import ConLeche.Model.Inductives.BlockInstall
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
+variable {tables : RecursorRows.Declarations}
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 -- The publication at first can use only messages from before that rank. The
@@ -14,10 +15,10 @@ private theorem formerFormation {s : Store} {j : Inputs s} {reserved buses} (v :
       [⟨1,.free,.constType c (s.slot c).u (s.slot c).ty first⟩,⟨1,.free,.familyType b c last first⟩])
     (src : Core.Environment)
     (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < first.val) →
-      CoreSoundness.Check src (s.term i) (s.term t))
+      Checked.Check src tables (s.term i) (s.term t))
     (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < first.val) →
-      Core.Red src (s.term i) (s.term t)) :
-    s.stored .slot c ∧ Typing src (s.term (s.slot c).ty) (.sort .zero) False := by
+      Checked.Red src tables (s.term i) (s.term t)) :
+    s.stored .slot c ∧ Typing src tables (s.term (s.slot c).ty) (.sort .zero) False := by
   generalize he : ([⟨1,.free,.constType c (s.slot c).u (s.slot c).ty first⟩,
     ⟨1,.free,.familyType b c last first⟩] : List Publication) = pubs at row
   have pub : (⟨1,.free,.familyType b c last first⟩ : Publication) ∈ pubs := by rw [← he]; simp
@@ -91,9 +92,9 @@ theorem stageFamilyFormer {s : Store} {j : Inputs s} {reserved buses}
       [⟨1,.free,.constType i (s.slot i).u (s.slot i).ty first⟩,⟨1,.free,.familyType b i last first⟩])
     (ks : List Cell) (freshSlotId : i ∉ ks)
     (checks : ∀ a t q, j.available (.check a t q) → (Ranged q → q.val < first.val) →
-      CoreSoundness.Check (source s ks) (s.term a) (s.term t))
+      Checked.Check (source s ks) RecursorRows.emptyDeclarations (s.term a) (s.term t))
     (reds : ∀ a t q, j.available (.red a t q) → (Ranged q → q.val < first.val) →
-      Core.Red (source s ks) (s.term a) (s.term t))
+      Checked.Red (source s ks) RecursorRows.emptyDeclarations (s.term a) (s.term t))
     (p : ConLeche.BlockShape) (recursive : Bool) (indexSorts : List (List ConLeche.Level))
     (present : 0 < p.k) (member : (blkMem p 0).cvT = cv s i)
     (declared : (blkMem p 0).declared = cv s i) (formalsEq : p.lps = formals s i) (ds : List ConLeche.Expr) (u : ConLeche.Level)
@@ -117,7 +118,7 @@ theorem stageFamilyFormer {s : Store} {j : Inputs s} {reserved buses}
     apply resolvesChecked ck _ n rfl
     have cl := (v.slots i stored).2.2.2.2.2.1
     rw [← (v.expressions _ cl.1).2.2.1,cl.2.2.1]; rfl
-  have sem := pointSemantics m (agrees s ks n rfl) typed st.fv st.lb False.elim
+  have sem := pointSemantics m (pointAgreements s ks n rfl) typed st.fv st.lb False.elim
   let d := BlockData.ofRun m.M p indexSorts
   let L : List Nat → V := d.formerLeaf 0
   have fresh : (target s ks).find? c.name = none := by

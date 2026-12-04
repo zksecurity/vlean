@@ -22,7 +22,7 @@ structure PointBatch (s : Store) (j : Inputs s) (slots : List Cell) : Prop where
   distinct : slots.Nodup
   hasBody : ∀ i ∈ slots, (s.slot i).kind ≠ 0 → (s.slot i).hasValue = 1
   checks : ∀ pre i ks, slots = pre ++ i :: ks →
-    Typing (source s ks) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)
+    Typing (source s ks) Core.RecursorRows.emptyDeclarations (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)
 
 private def Covered (s : Store) (ks : List Cell) (a : Digest → List Nat → V)
     (m : EnvModel V (target s ks)) : Prop :=
@@ -41,7 +41,7 @@ private theorem install (valid : s.Valid j reserved b) (batch : PointBatch s j s
   have st := syntaxAt valid hiStore (.inl rfl) (syn _ i _ parts _ (.inl rfl))
   have sv (h : c.kind ≠ 0) := syntaxAt valid hiStore (.inr ⟨has h,rfl⟩) (syn _ i _ parts _ (.inr ⟨has h,rfl⟩))
   let n := declarationNames slotNames (formals s i)
-  have sem := pointSemantics m (agrees s ks n rfl) (batch.checks _ _ _ parts)
+  have sem := pointSemantics m (pointAgreements s ks n rfl) (batch.checks _ _ _ parts)
     st.fv st.lb (fun h => ⟨(sv h).fv,(sv h).lb⟩)
   let L : List Nat → V := fun vals =>
     if c.kind = 0 then a c.address vals else valueLeaf m.M (formals s i) (template s i c.value) vals

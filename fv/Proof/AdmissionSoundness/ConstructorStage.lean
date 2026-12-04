@@ -3,6 +3,7 @@ import Proof.AdmissionSoundness.NonrecursiveCarrier
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
+variable {tables : RecursorRows.Declarations}
 open ConLeche (Name)
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower ConLeche.Model
 
@@ -11,10 +12,10 @@ private theorem constructorFormation {s : Store} {j : Inputs s} {reserved buses}
     (hit : (⟨1,.free,.ctorData k np nf rank⟩ : Publication) ∈ pubs)
     (src : Core.Environment)
     (checks : ∀ a t q, j.available (.check a t q) → (Ranged q → q.val < rank.val) →
-      CoreSoundness.Check src (s.term a) (s.term t))
+      Checked.Check src tables (s.term a) (s.term t))
     (reds : ∀ a t q, j.available (.red a t q) → (Ranged q → q.val < rank.val) →
-      Core.Red src (s.term a) (s.term t)) :
-    s.stored .slot k ∧ Typing src (s.term (s.slot k).ty) (.sort .zero) False := by
+      Checked.Red src tables (s.term a) (s.term t)) :
+    s.stored .slot k ∧ Typing src tables (s.term (s.slot k).ty) (.sort .zero) False := by
   cases row <;> simp [MemberPublication.outputs] at hit
   case family_ctor =>
     expose_names
@@ -77,9 +78,9 @@ theorem stageFamilyConstructors {s : Store} {j : Inputs s} {reserved buses}
     (rows : ∀ t, ∃ pubs nf rank, InductiveFamily s j pubs ∧
       (⟨1,.free,.ctorData (slot t) 0 nf rank⟩ : Publication) ∈ pubs ∧ nf.val = (blkCtor p 0 t.val).2 ∧
       (∀ a u q, j.available (.check a u q) → (Ranged q → q.val < rank.val) →
-        CoreSoundness.Check (formerSource s j ks i rank.val) (s.term a) (s.term u)) ∧
+        Checked.Check (formerSource s j ks i rank.val) RecursorRows.emptyDeclarations (s.term a) (s.term u)) ∧
       (∀ a u q, j.available (.red a u q) → (Ranged q → q.val < rank.val) →
-        Core.Red (formerSource s j ks i rank.val) (s.term a) (s.term u)))
+        Checked.Red (formerSource s j ks i rank.val) RecursorRows.emptyDeclarations (s.term a) (s.term u)))
     (distinct : ((List.finRange _).map fun t => (cv s (slot t)).name).Nodup)
     (fresh : ∀ t, (((target s ks).consC (.indInfo (cv s i) caps)).find? (cv s (slot t)).name) = none) :
     let ci := fun t => ConLeche.ConstantInfo.ctorInfo (cv s (slot t)) 0 (blkCtor p 0 t.val).2 (cv s i).name
@@ -108,7 +109,8 @@ theorem stageFamilyConstructors {s : Store} {j : Inputs s} {reserved buses}
     obtain ⟨stored,typed⟩ := constructorFormation valid row hit _ checks reds
     obtain ⟨fv,lb,noFV,bound,levels⟩ := templateBounds valid stored (.inl rfl)
     have wd := pointSemantics mF
-      (formerAgreement j ks i iFresh caps rank.val (declarationNames slotNames (formals s (slot t))) rfl)
+      (emptyAgreement (formerAgreement j ks i iFresh caps rank.val (declarationNames slotNames (formals s (slot t))) rfl)
+        (fun _ _ _ _ h => h) (fun _ => rfl))
       typed fv lb False.elim
     have res : (cv s (slot t)).type.constsResolve E = true :=
       stripResolves raw (fun a ha => ConLeche.Expr.constsResolve_mono (cl a ha).2)

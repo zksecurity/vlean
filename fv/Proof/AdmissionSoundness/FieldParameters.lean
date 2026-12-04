@@ -3,6 +3,7 @@ import Proof.AdmissionSoundness.FieldUniverses
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
+variable {tables : RecursorRows.Declarations}
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
 
 private theorem prefixGet {V : Type _} (z : V) (params xs : List V) {k b : Nat}
@@ -22,10 +23,10 @@ theorem parameterFieldTelescope {s : Store} {j : Inputs s} {reserved buses} (v :
     (providers : FieldRows s j) {block fs ds idx l erasable rank : Cell}
     (read : j.available (.familyFields block fs ds idx l erasable rank))
     (src : Core.Environment)
-    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < rank.val) → CoreSoundness.Check src (s.term i) (s.term t))
-    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < rank.val) → Core.Red src (s.term i) (s.term t))
+    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < rank.val) → Checked.Check src tables (s.term i) (s.term t))
+    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < rank.val) → Checked.Red src tables (s.term i) (s.term t))
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (n : Names) (ag : EnvironmentAgreement src n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
+    (n : Names) (ag : CoreSoundness.Recursive.Agreements src tables n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
     (nonprop : ∃ ψ, (level n (s.decodeLevel l)).eval ψ ≠ 0) (ps : List V)
     (shape : ∀ i a, (s.terms ds)[i]? = some a → Scoped r.available a ∧
       Frame r.depth (term n r.index a) ∧ (term n r.index a).fvarsBelow (ps.length+i) ∧
@@ -93,10 +94,10 @@ theorem fieldTelescopeSmall {s : Store} {j : Inputs s} {reserved buses} (v : s.V
     (providers : FieldRows s j) {block fs ds idx l erasable rank : Cell}
     (read : j.available (.familyFields block fs ds idx l erasable rank))
     (src : Core.Environment)
-    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < rank.val) → CoreSoundness.Check src (s.term i) (s.term t))
-    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < rank.val) → Core.Red src (s.term i) (s.term t))
+    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < rank.val) → Checked.Check src tables (s.term i) (s.term t))
+    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < rank.val) → Checked.Red src tables (s.term i) (s.term t))
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (n : Names) (ag : EnvironmentAgreement src n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
+    (n : Names) (ag : CoreSoundness.Recursive.Agreements src tables n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
     (nonprop : (level n (s.decodeLevel l)).eval φ ≠ 0)
     (shape : ∀ i a, (s.terms ds)[i]? = some a → Scoped r.available a ∧
       Frame r.depth (term n r.index a) ∧ (term n r.index a).fvarsBelow i ∧

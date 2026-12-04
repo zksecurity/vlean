@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyEmbedding
 import Spec.AdmissionSoundness.Quotient
 
 set_option autoImplicit false
@@ -468,7 +469,9 @@ theorem templateCheckable (k : Part) (E : Environment)
     (eq : k = .lift → ∃ q, E.constType 0 1 (eqTypeAt (.param 0)) q)
     (quot : k ≠ .former → ∃ q, E.constType 1 1 (template 0 1 2 .former) q)
     (mk : k = .ind → ∃ q, E.constType 2 1 (template 0 1 2 .ctor) q) :
-    CoreSoundness.Check E (template 0 1 2 k) (templateType k) := by
+    Checked.Check E RecursorRows.emptyDeclarations (template 0 1 2 k) (templateType k) := by
+  apply CoreSoundness.Recursive.fullLegacy (f := .check _ _)
+  change CoreSoundness.Check E _ _
   have dep : Dependencies E k := ⟨eq,quot,mk⟩
   cases k with
   | former => exact formerChecked dep

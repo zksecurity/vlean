@@ -42,10 +42,10 @@ theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inpu
       env = target s slots ∧ names = slotNames ∧
       (∃ m : ConLeche.Model.EnvModel V env, Interprets V s slots a m.M ∧
         PublishedTypesInhabited V s j m.M) ∧
-      EnvironmentAgreement (source s slots) names env ∧ PrefixSyntax s slots := by
+      Recursive.Agreements (source s slots) Core.RecursorRows.emptyDeclarations names env ∧ PrefixSyntax s slots := by
   have syn := prefixReferences valid trace bridge
   obtain ⟨m,interp⟩ := pointModel valid trace bridge syn axiomsOk
-  refine ⟨target s slots,slotNames,rfl,rfl,⟨m,interp,?_⟩,agrees s slots slotNames rfl,syn⟩
+  refine ⟨target s slots,slotNames,rfl,rfl,⟨m,interp,?_⟩,pointAgreements s slots slotNames rfl,syn⟩
   intro i u t r fact vals len
   obtain ⟨hi,rfl,rfl,rfl⟩ := (trace.types _ _ _ _).mp fact
   exact publishedMember m hi vals len
@@ -59,14 +59,14 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
     (root : Cell) (admitted : root ∈ slots) (a : Digest → List Nat → V)
     (axiomsOk : LocalRealizers V s (dependencySlice s member slots root) member root a) :
     let ks := dependencySlice s member slots root
-    root ∈ ks ∧ EnvironmentAgreement (source s ks) slotNames (target s ks) ∧
+    root ∈ ks ∧ Recursive.Agreements (source s ks) Core.RecursorRows.emptyDeclarations slotNames (target s ks) ∧
     ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M ∧
       ∀ vals : List Nat, vals.length = (s.slot root).u.val →
         ConLeche.SetTheory.Mem (m.M (slotNames.constant root.val) vals)
           (ConLeche.Sem.eval m.M (ConLeche.Level.assign (formals s root) vals)
             ConLeche.σ₀ ConLeche.ρ₀ (template s root (s.slot root).ty)) := by
   obtain ⟨hi,m,interp⟩ := localModel valid trace sets locality admitted axiomsOk
-  exact ⟨hi,agrees _ _ slotNames rfl,m,interp,publishedMember m hi⟩
+  exact ⟨hi,pointAgreements _ _ slotNames rfl,m,interp,publishedMember m hi⟩
 
 theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Store) (j : Inputs s) (reserved : Digest → Option Digest) (buses : StoreBuses)
