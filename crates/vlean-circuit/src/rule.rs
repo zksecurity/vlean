@@ -1584,7 +1584,7 @@ pub(crate) fn abstraction_scope_air() -> Spec {
     s
 }
 
-pub(crate) fn admission_spans() -> Spec {
+pub fn admission_spans() -> Spec {
     let mut s = Spec::new("admission-span", 0);
     let g = s.valid.clone();
     let first = s.input("first");

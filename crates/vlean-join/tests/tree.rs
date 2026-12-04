@@ -11,13 +11,15 @@ use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::dense::RowMajorMatrix;
 use std::{io::Cursor, sync::Arc};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
 use vlean_hash::{self as hash, Digest};
+use vlean_join::ExpectedKeys;
 use vlean_join::{
     prehashed::{Assumption, PrehashedOpening},
-    Before, Item, Mode,
+    Before,
 };
-use vlean_link::{Boundary, Level, LinkProver, Opening};
-use vlean_spike::{agg::ExpectedKeys, Engine, F, SC};
+use vlean_prove::{Boundary, Item, JoinProver, KernelTraces, Level, LinkProver, Mode, Opening};
 use vlean_trace::{
     certificate::{emit_selected, Boundary as KernelBoundary},
     env,
@@ -185,7 +187,7 @@ fn closed_init_tree() -> Result<()> {
             });
         }
         imports += openings.len();
-        let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&certs[i], &vk)?)?;
+        let proof = vlean_prove::prove(&engine, &pk, &k.traces(&certs[i], &vk)?)?;
         let qs = c.exports.iter().map(payload).collect::<Vec<_>>();
         let boundary = Boundary {
             before,
@@ -201,11 +203,14 @@ fn closed_init_tree() -> Result<()> {
             // and prove the resulting statement under the real L key.
             let mut ctx = link.proving_ctx(&proof, &boundary)?;
             ctx.per_trace[0].1.public_values[1] += F::ONE;
-            let leaf = Engine::new(link.pk.params.clone());
+            let leaf = Engine::new(link.proving_key().params.clone());
             let bad = leaf
-                .prove(&leaf.device().transport_pk_to_device(&link.pk), ctx)
+                .prove(
+                    &leaf.device().transport_pk_to_device(link.proving_key()),
+                    ctx,
+                )
                 .map_err(|e| eyre::eyre!("link cache fixture: {e:?}"))?;
-            leaf.verify(&link.pk.get_vk(), &bad)
+            leaf.verify(&link.proving_key().get_vk(), &bad)
                 .map_err(|e| eyre::eyre!("{e:?}"))?;
             assert_ne!(
                 bad.public_values[0][1..9],
@@ -229,8 +234,8 @@ fn closed_init_tree() -> Result<()> {
             ));
         }
         let p = link.prove(&proof, &boundary)?;
-        Engine::new(link.pk.params.clone())
-            .verify(&link.pk.get_vk(), &p)
+        Engine::new(link.proving_key().params.clone())
+            .verify(&link.proving_key().get_vk(), &p)
             .map_err(|e| eyre::eyre!("{e:?}"))?;
         history.push(before);
         before = if i == 0 {
@@ -369,8 +374,7 @@ fn closed_init_tree() -> Result<()> {
         .imports
         .iter()
         .any(|c| checked[1].exports.contains(c)));
-    let mutual_proof =
-        vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&mutual_cert, &vk)?)?;
+    let mutual_proof = vlean_prove::prove(&engine, &pk, &k.traces(&mutual_cert, &vk)?)?;
     let conditional = |child: &Proof<SC>,
                        batch: &vlean_refcheck::CheckedBatch,
                        source: &vlean_refcheck::CheckedBatch|
@@ -417,8 +421,8 @@ fn closed_init_tree() -> Result<()> {
             .map_err(|e| eyre::eyre!("join STARK: {e:?}"))
     };
     for p in [&forward, &backward] {
-        Engine::new(link.pk.params.clone())
-            .verify(&link.pk.get_vk(), p)
+        Engine::new(link.proving_key().params.clone())
+            .verify(&link.proving_key().get_vk(), p)
             .map_err(|e| eyre::eyre!("conditional link: {e:?}"))?;
     }
     for pair in [[forward.clone(), backward.clone()], [backward, forward]] {
@@ -449,7 +453,7 @@ fn closed_init_tree() -> Result<()> {
             .map(|x| hash::leaf(&core(x)))
             .collect::<Vec<_>>(),
     );
-    let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&id_cert, &vk)?)?;
+    let proof = vlean_prove::prove(&engine, &pk, &k.traces(&id_cert, &vk)?)?;
     let independent = link.prove(
         &proof,
         &Boundary {

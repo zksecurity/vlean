@@ -4,7 +4,7 @@ use crate::air::{c, Bus, Row, Spec, E};
 use crate::rule::declaration;
 use crate::store::*;
 
-pub(crate) fn imports_air() -> Spec {
+pub fn imports_air() -> Spec {
     let mut s = Spec::new("imports", 8);
     let g = s.valid.clone();
     let id = s.input("slot");
@@ -47,7 +47,7 @@ pub(crate) fn imports_air() -> Spec {
     s
 }
 
-pub(crate) fn import_opening(kind: u32) -> Spec {
+pub fn import_opening(kind: u32) -> Spec {
     let mut s = Spec::new(format!("import-opening-{kind}"), 0);
     let g = s.valid.clone();
     let id = s.input("slot");
@@ -206,7 +206,7 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
     s
 }
 
-pub(crate) fn recursor_chain() -> Spec {
+pub fn recursor_chain() -> Spec {
     let mut s = Spec::new("recursor-rule-chain", 0);
     let g = s.valid.clone();
     let id = s.input("slot");
@@ -244,7 +244,7 @@ pub(crate) fn recursor_chain() -> Spec {
     s
 }
 
-pub(crate) fn exports_air() -> Spec {
+pub fn exports_air() -> Spec {
     let mut s = Spec::new("exports", 8);
     let g = s.valid.clone();
     s.eq_at(Row::First, c(1), g.clone(), c(1));
@@ -265,7 +265,7 @@ pub(crate) fn exports_air() -> Spec {
     s
 }
 
-pub(crate) fn export_leaf() -> Spec {
+pub fn export_leaf() -> Spec {
     let mut s = Spec::new("export-leaf", 0);
     let g = s.valid.clone();
     let index = s.input("index");
@@ -293,7 +293,7 @@ pub(crate) fn export_leaf() -> Spec {
     s
 }
 
-pub(crate) fn export_node() -> Spec {
+pub fn export_node() -> Spec {
     let mut s = Spec::new("export-node", 0);
     let g = s.valid.clone();
     let start = s.input("start");
@@ -330,7 +330,7 @@ pub(crate) fn export_node() -> Spec {
     s
 }
 
-pub(crate) fn powers() -> Spec {
+pub fn powers() -> Spec {
     let mut s = Spec::new("powers-of-two", 0);
     let g = s.valid.clone();
     let x = s.input("power");
@@ -341,13 +341,4 @@ pub(crate) fn powers() -> Spec {
     s.eq(g.clone(), found, c(1));
     s.provide(Bus::Power, [x], g);
     s
-}
-
-pub(crate) fn empty_import_row(previous: hash::Digest) -> crate::air::Inputs {
-    let mut row = crate::air::Inputs::default();
-    for (i, &value) in previous.iter().enumerate() {
-        row.insert(format!("previous.{i}"), value);
-        row.insert(format!("accumulator.{i}"), value);
-    }
-    row
 }

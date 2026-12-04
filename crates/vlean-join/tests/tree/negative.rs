@@ -10,7 +10,7 @@ use openvm_stark_backend::{
     verifier::{batch_constraints::BatchConstraintError, VerifierError},
 };
 use openvm_stark_sdk::config::baby_bear_poseidon2::default_duplex_sponge_recorder;
-use vlean_spike::agg::SubCircuit;
+use vlean_link::SubCircuit;
 
 type PB = CpuBackend<SC>;
 fn generator(s: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
@@ -92,7 +92,7 @@ pub(super) fn check_edges(
     // their authenticated limbs everywhere, including both path endpoints.
     let reversed = [links[1].clone(), links[0].clone()];
     let mut ctx = first.proving_ctx(&links[..2], mode)?;
-    stock(&mut ctx, link.pk.get_vk(), &reversed, &engine);
+    stock(&mut ctx, link.proving_key().get_vk(), &reversed, &engine);
     let stmt = &mut ctx.per_trace[1].1;
     stmt.common_main.values[7..23].copy_from_slice(&reversed[0].public_values[1]);
     stmt.common_main.values[23..39].copy_from_slice(&reversed[1].public_values[1]);
@@ -121,7 +121,7 @@ pub(super) fn check_edges(
     // Commute a sum in the cached L DAG. The expression has exactly the same
     // value, and the link and J0 STARKs still verify. The different actual DAG
     // commitment must be rejected at the native root and on the J0 -> J edge.
-    let mut other = link.pk.get_vk();
+    let mut other = link.proving_key().get_vk();
     let nodes = &mut other.inner.per_air[1]
         .symbolic_constraints
         .constraints

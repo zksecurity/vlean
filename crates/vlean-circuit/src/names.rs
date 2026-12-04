@@ -2,7 +2,7 @@
 use crate::air::{c, Bus, Spec, D};
 use vlean_hash::{tag, INLINE, NAT_BASE_BITS};
 
-pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
+pub fn component(tail: bool, suffix: bool) -> Spec {
     let mut s = Spec::new(
         match (suffix, tail) {
             (false, false) => "name-component",
@@ -152,7 +152,7 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
 
 /// A counted hash fold opening one selected item. Both the index and the
 /// selected digest travel through every link, including the terminal lookup.
-pub(crate) fn selected_prefix(member: bool) -> Spec {
+pub fn selected_prefix(member: bool) -> Spec {
     let mut s = Spec::new(
         if member {
             "nested-selected-member"

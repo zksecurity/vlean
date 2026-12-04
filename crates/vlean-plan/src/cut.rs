@@ -18,6 +18,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
 };
 use vlean_cert::{Certificate, ExportEntry, Field, ImportEntry, MixedBoundary, SlotRole};
+use vlean_prove::KernelTraces;
 use vlean_refcheck::{
     dependencies::{self, RowDependencies},
     CheckedBatch,
@@ -70,7 +71,7 @@ impl Cost {
 
 pub(crate) fn kernel_shape(
     vk: &vlean_join::Vk,
-    traces: &vlean_spike::interactions::Traces,
+    traces: &vlean_prove::kernel::interactions::Traces,
 ) -> KernelShape {
     let min_height = 1u64 << vk.inner.params.l_skip;
     let mut padded_cells = 0;
@@ -108,7 +109,7 @@ impl Default for KernelCosts {
 impl KernelCosts {
     pub fn new() -> Self {
         let circuit = vlean_circuit::KernelCircuit::new();
-        let (_, vk) = circuit.keygen(&vlean_spike::Engine::new(
+        let (_, vk) = circuit.keygen(&vlean_circuit::Engine::new(
             app_params_with_100_bits_security(24),
         ));
         Self { circuit, vk }
@@ -421,7 +422,7 @@ impl Derivation<'_> {
                     .ok_or_else(|| eyre::eyre!("piece references an uncompleted local slot"))?;
             }
         }
-        let c = vlean_circuit::repack_stores(c)?;
+        let c = vlean_prove::repack_stores(c)?;
         let checked = vlean_refcheck::check(&c)?;
         Ok((c, checked))
     }
@@ -744,7 +745,7 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let mut s = Source::new(&path)?;
         let costs = KernelCosts::new();
-        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        let engine = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
         for (i, rows) in [(0, 1), (2, 12), (5, 12), (6, 4)] {
             let c = s.emit(&[i], 100_000)?;
             let pieces = split(
@@ -764,10 +765,7 @@ mod tests {
             );
             for piece in &pieces {
                 let traces = costs.circuit.traces(&piece.certificate, &costs.vk)?;
-                engine.debug(
-                    &costs.circuit.airs(),
-                    &vlean_spike::kernel::circuit::proving_ctx(&traces),
-                );
+                engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&traces));
                 println!(
                     "unit {i}: {:?}, imports {:?}, exports {:?}",
                     piece.cost, piece.checked.import_openings, piece.checked.export_openings
@@ -827,7 +825,7 @@ mod corpus {
         };
         let rows = d.region(admitted);
         let costs = KernelCosts::new();
-        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        let engine = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
         // `LvlLeq` is consumed only inside inductive admissions, which exclude boundaries.
         for kind in [Check, Infer, Red, DefEq] {
             let id = *rows
@@ -844,10 +842,7 @@ mod corpus {
             );
             for piece in [&producer, &consumer] {
                 let traces = costs.circuit.traces(piece, &costs.vk)?;
-                engine.debug(
-                    &costs.circuit.airs(),
-                    &vlean_spike::kernel::circuit::proving_ctx(&traces),
-                );
+                engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&traces));
             }
             assert_eq!(
                 vlean_refcheck::check(&glue(&[&producer, &consumer])?)?.exports,
@@ -880,7 +875,7 @@ mod corpus {
         files.sort();
         ensure!(files.len() >= 24, "expected saved Init sample");
         let costs = KernelCosts::new();
-        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        let engine = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
         let mut open_cases = 0;
         let mut polymorphic_cases = 0;
         let mut pieces_total = 0;
@@ -941,10 +936,7 @@ mod corpus {
                         .circuit
                         .traces(&piece.certificate, &costs.vk)
                         .wrap_err_with(|| format!("trace generation for {}", f.display()))?;
-                    engine.debug(
-                        &costs.circuit.airs(),
-                        &vlean_spike::kernel::circuit::proving_ctx(&traces),
-                    );
+                    engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&traces));
                 }
                 let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
                 ensure!(
@@ -978,7 +970,7 @@ mod boundary_tests {
     #[test]
     fn cut_recorded_statement_value_and_open_reduction() -> Result<()> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
-        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        let engine = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
         let costs = KernelCosts::new();
         for (file, i, field) in [
             ("PhaseA.ndjson", 2, "t"),
@@ -1078,10 +1070,7 @@ mod boundary_tests {
             }
             for piece in [&p, &q] {
                 let ts = costs.circuit.traces(piece, &costs.vk)?;
-                engine.debug(
-                    &costs.circuit.airs(),
-                    &vlean_spike::kernel::circuit::proving_ctx(&ts),
-                );
+                engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&ts));
             }
         }
         Ok(())
@@ -1115,7 +1104,7 @@ mod cycle {
         let (x, y) = (h::expr_sort(&z), h::expr_sort(&h::level_succ(&z)));
         let mut pieces = vec![];
         let costs = KernelCosts::new();
-        let eng = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        let eng = vlean_circuit::Engine::new(app_params_with_100_bits_security(24));
         for (a, b, x, y) in [(a, b, x, y), (b, a, y, x)] {
             let j = Judgment {
                 kind: JudgmentKind::DefEq,
@@ -1154,10 +1143,7 @@ mod cycle {
             });
             let checked = vlean_refcheck::check(&piece)?;
             let ts = costs.circuit.traces(&piece, &costs.vk)?;
-            eng.debug(
-                &costs.circuit.airs(),
-                &vlean_spike::kernel::circuit::proving_ctx(&ts),
-            );
+            eng.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&ts));
             pieces.push(checked);
         }
         for i in 0..2 {

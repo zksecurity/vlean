@@ -1858,7 +1858,7 @@ exemption, and an `eagerReduce` argument's type is compared only through mode-1 
 
 **What it does not guarantee.** Each case below lets K admit a declaration that Lean 4.36.0
 refuses. The kernel's verdicts are in `tests/lean/NatGuardKernel.lean`, and the tests in
-`crates/vlean-circuit/src/tests/nat_guard_review.rs` show K admitting them.
+`crates/vlean-circuit/tests/kernel/tests/nat_guard_review.rs` show K admitting them.
 
 - *The fixed search.* K's derivation need not follow the kernel's choices. These include the
   side that the reducibility hints unfold first (hints are not hashed), the arguments of two
@@ -1885,7 +1885,7 @@ refuses. The kernel's verdicts are in `tests/lean/NatGuardKernel.lean`, and the 
 - *Congruence and function heads.* In `verPrefix`, K relates the function parts by unfolding
   and then compares the applications. Lean unfolds the complete applications first.
   The verdicts and regression tests for these cases and the K-like recursor case are in
-  `tests/lean/NatGuardVerifyKernel.lean` and `crates/vlean-circuit/src/tests/nat_guard_verify.rs`.
+  `tests/lean/NatGuardVerifyKernel.lean` and `crates/vlean-circuit/tests/kernel/tests/nat_guard_verify.rs`.
 
 **Completeness.** For `stuck-rec-one` and the proof case of `defeq-red-ev`, K requires
 a literal zero sort level. Lean accepts any level that normalizes to zero, including
