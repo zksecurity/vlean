@@ -147,4 +147,49 @@ theorem plainRuleFit (extended : EnvExtS E F) {M : Name → List Nat → V} (agr
     exact unindexed.trans (Nat.sub_self _).symm
   · exact (plainRuleParameters m D recorded member cv grade M φ plain).1
 
+
+-- The post-recursor laws read the constructor from the same fixed point at
+-- Prop and at nonzero universes. K additionally needs a single fieldless
+-- constructor, obtained from the nullary fold in publishedKShape.
+theorem plainRuleExtra (extended : EnvExtS E F) (wf : ConLeche.EnvWF F)
+    {M : Name → List Nat → V} (agree : AgreeOn E m.M M) (own : LfpOwn E D)
+    (resolved : cv.type.constsResolve E = true) (levels : cv.type.allLevelParamsDefined cv.levelParams = true)
+    {ds : List ConLeche.Expr} (result : cv.type.stripPis (prefixSize D + 1) =
+      some (ds,.app (.bvar (prefixSize D - D.nP)) (.bvar 0)))
+    (split : ∀ ψ, (plainRecursorFamily m D recorded member ψ cv.type (grade ψ)).Split)
+    (φ : Name → Nat) {rl : RecRule} {j : Nat} (ordinal : j < D.nctors 0)
+    (owner : rl.ctor = D.ctorName 0 j) (fields : rl.nfields = D.nF 0 j) (plain : rl.fire = .plain)
+    (unindexed : D.nIdx 0 = 0) (formals : ∀ q ∈ D.lps, q ∈ cv.levelParams) {isK : Bool}
+    (kShape : isK = true → D.nctors 0 ≤ 1 ∧ ∀ i, i < D.nctors 0 → D.nF 0 i = 0)
+    (iota : GenIota F M φ cv.name cv (prefixSize D) (prefixSize D) rl) :
+    RecRuleExtra F M φ cv.name cv (prefixSize D) (prefixSize D) isK rl := by
+  let G := families m D recorded member cv grade
+  have split' : ∀ ψ, (G ψ).Split := split
+  have atCtor := plainRuleConstructor m D recorded member cv grade extended ordinal owner fields
+  have nodup := lfpOwn_lps_nodup recorded own member
+  have atLevel := plainRuleLevels m D recorded member cv grade extended φ ordinal owner plain nodup formals
+  have count := recRuleLevelsS_plain (env := F) plain
+  have spine := plainRuleSpine m D recorded member cv grade agree resolved levels result φ
+  have a := (m.lfp_ok D recorded).2.2.2.2.2
+  have back := lfpCtorParsBackS_of a.1
+  have equiv := genLv_of count atLevel
+  have nz := genNZS_of wf split' (by decide : 0 < 1) spine atCtor
+    (fun ψ => (LfpOk.transport m.wf agree (fun n ci hf _ => extended.find n ci hf) (m.lfp_ok D recorded)).2.2.1)
+    equiv.2
+  apply genRecRuleExtra split' (by decide : 0 < 1) spine iota _ atCtor nz
+  · exact genExtraT_of m agree extended split' (by decide) spine nz atCtor count atLevel
+      (fun _ => recorded) (fun _ => own.ctorConcl) (fun _ => back) (fun _ => a.2)
+  · exact genExtraPS_of m agree extended split' (by decide) spine atCtor
+      (fun _ => recorded) (fun _ => own.ctorConcl) equiv.1 (fun _ => nodup)
+  · exact genExtraU_of m agree extended split' (by decide) spine atCtor count atLevel
+      (fun _ => recorded) (fun _ => own.ctorConcl) (fun _ => back) (fun _ => a.2)
+      (plainRuleComparedParameters m D recorded member cv grade M φ plain)
+  · intro hk
+    have shape := kShape hk
+    refine ⟨fields.trans (shape.2 j ordinal),?_⟩
+    exact genKWit_of m agree extended split' (by decide) spine atCtor count atLevel
+      (fun _ => recorded) (fun _ => own.ctorConcl) (fun _ => back) (fun _ => a.2)
+      (fun _ => unindexed.trans (Nat.sub_self _).symm) (fun _ => shape)
+      (plainRuleParameters m D recorded member cv grade M φ plain).2
+
 end VLean.AdmissionSoundness
