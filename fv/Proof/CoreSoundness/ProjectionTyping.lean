@@ -75,12 +75,13 @@ private theorem atFamily {g : Grade} (m : EnvModel V env) (ag : EnvironmentAgree
     obtain ⟨df,eq⟩ := Y σ (ok.of_subset st) dt.1 dt.2.ne_pt
     exact ⟨dx,⟨df,eq ▸ dt.2⟩,eq ▸ mem⟩
 
-private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvModel V env)
+theorem typeRow {g : Grade} {typing infer red : Expr → Expr → Prop} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) (pa : ProjectionAgreement ds n env)
     (bodies : ProjectionBodiesAgree ds n env) (w : World) {c i : Nat} {x out : Expr}
-    (row : ProjectionType s ds typing (Infer s) (Red s) c i x out) (sx : Scoped w.available x)
-    (ht : ∀ t, typing x t → InferSem m.M φ g w.depth (term n w.index x) (term n w.index t))
-    (hi : g = .io → ∀ t, typing x t → Infer s x t) :
+    (row : ProjectionType s ds typing infer red c i x out)
+    (atHead : ∀ {ty f c us ps}, typing x ty → (ty = f ∨ red ty f) → Spine f (.const c us) ps →
+      InferSem m.M φ g w.depth (term n w.index x) (term n w.index f))
+    (sortEvidence : ProjectionGuardProof.SortEvidence m n φ infer red) :
     InferSem m.M φ g w.depth (term n w.index (.proj c i x)) (term n w.index out) := by
   obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
     kty,result,_,fty,tail,pos⟩ := row
@@ -96,7 +97,7 @@ private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvMo
   change cf.type = term (declarationNames n cf.levelParams) id ft at ftEq
   change cc.type = term (declarationNames n cc.levelParams) id kt at ktEq
   obtain ⟨head,args⟩ := spineAgreement n w.index _ _ _ sp
-  have fam := atFamily (φ := φ) m ag w sx (fun eq => hi eq _ xt) (ht _ xt) step sp
+  have fam := atHead xt step sp
   have hg : ProjGuardSem env m.M φ (tbl.entry i) (us.map (level n)) := by
     intro cv np nf T' ck ulen hh
     rcases pos with pos | guard
@@ -110,7 +111,7 @@ private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvMo
         rw [kEq,hk] at ck
         exact (ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj ck)).1.symm
       subst cv
-      exact ProjectionGuardProof.rows m ag guard hk ktEq nd ka.symm
+      exact ProjectionGuardProof.rowsWith m sortEvidence guard hk ktEq nd ka.symm
         pEq rfl
   have proj := Infer.proj_soundG m fam Red.refl_sound (fun _ => .refl) head ent
     (by simp [args,ConLeche.ProjTable.entry,pEq]) (by simp [ConLeche.ProjTable.entry,uEq,arity]) hg
@@ -139,9 +140,11 @@ theorem typing (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (pa : Pr
     InferSem m.M φ (if b then .full else .io) w.depth (term n w.index e) (term n w.index out) := by
   cases h with
   | check_proj _ _ _ _ row _ =>
-    exact typeRow (g := .full) m ag pa ba w row sc (fun _ h => (checkSem m ag h w sc).1)
-      (fun h => nomatch h)
+    exact typeRow (g := .full) m ag pa ba w row
+      (fun h step sp => atFamily m ag w sc (fun h => nomatch h) (checkSem m ag h w sc).1 step sp)
+      (ProjectionGuardProof.sortEvidence m ag)
   | infer_proj _ _ _ _ row _ =>
-    exact typeRow (g := .io) m ag pa ba w row sc (fun _ h => (inferSem m ag h w sc).1) (fun _ _ h => h)
+    exact typeRow (g := .io) m ag pa ba w row
+      (fun h step sp => StructureProof.inferFamily m ag w h sc step sp) (ProjectionGuardProof.sortEvidence m ag)
 
 end VLean.CoreSoundness.ProjectionProof

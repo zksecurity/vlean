@@ -17,7 +17,7 @@ private theorem peel (k : Nat) (e : ConLeche.Expr) :
   | zero => simp [ConLeche.Expr.peelPis]
   | succ k ih => cases e <;> simp_all [ConLeche.Expr.stripPis,ConLeche.Expr.peelPis]
 
-private theorem field (m : EnvModel V env) (ag : ProjectionAgreement ds n env)
+theorem field (m : EnvModel V env) (ag : ProjectionAgreement ds n env)
     (r : Nat → Nat) (d c i : Nat) (e out : Expr) (h : ProjectionField ds c i e out) :
     RedSem m.M φ d (term n r (.proj c i e)) (term n r out) := by
   obtain ⟨k,np,nf,q,rf,us,args,data,hi,ctor,sp,get,ind,len,arity⟩ := h

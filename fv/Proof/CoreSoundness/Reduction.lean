@@ -65,14 +65,14 @@ theorem storedType {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMo
   obtain ⟨eq, wd⟩ := instanceSem (M := m.M) (φ := φ) n r _ nd size h σ ρ₀
   exact ⟨by trivial, ⟨wd.mpr sem.1.1, eq.symm ▸ sem.1.2⟩, eq.symm ▸ sem.2⟩
 
-private theorem readEquality {f : Primitive.ReadFlags} {arg lit w : Expr} {n : Names} {r : Nat → Nat} {d : Nat}
+theorem readEquality {f : Primitive.ReadFlags} {arg lit w : Expr} {n : Names} {r : Nat → Nat} {d : Nat}
     (steps : ∀ side : Bool, f.present side = true →
       RedSem M φ d (term n r (if side then lit else arg)) (term n r w)) (skips : f.skips arg lit w) :
     DefEqSem M φ d (term n r arg) (term n r lit) :=
   Natural.commonEq (Natural.optional _ (steps false) (fun off => congrArg (term n r) (skips false off)))
     (Natural.optional _ (steps true) (fun off => congrArg (term n r) (skips true off)))
 
-private theorem binarySlot {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
+theorem binarySlot {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) {r : Nat → Nat} {d c k p : Nat} {t a b out : Expr}
     {x y : Primitive.Literal} (cls : s.natOpClass c = k) (decl : s.constType c 0 t p)
     (pos : 0 < k) (hi : k ≤ 14) (member : primitiveName k ∈ ConLeche.Rules.natBinOpNames)

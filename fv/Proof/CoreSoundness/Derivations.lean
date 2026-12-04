@@ -32,7 +32,7 @@ private theorem tail (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a
   | false => rw [endEq rfl]; exact DefEq.refl_sound
   | true => exact ih rfl w (redScope hr sa) sc
 
-private theorem applyArgs {M : ConLeche.Name → List Nat → V} (n : Names) (r : Nat → Nat) (d : Nat)
+theorem applyArgs {M : ConLeche.Name → List Nat → V} (n : Names) (r : Nat → Nat) (d : Nat)
     {f g : Expr} (h : RedSem M φ d (term n r f) (term n r g)) (args : List Expr) :
     RedSem M φ d (term n r (args.foldl Expr.app f)) (term n r (args.foldl Expr.app g)) := by
   induction args generalizing f g with

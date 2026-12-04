@@ -33,13 +33,19 @@ private theorem listTerm {s : Environment} {n : Names} {env : ConLeche.Env}
     simp [term, level, ih, ag.stringHead _ _ _ _ cons, ag.stringHead _ _ _ _ charD,
       ag.stringHead _ _ _ _ ofNat, stringName, charStep]
 
+theorem expandedListTerm {s : Environment} {n : Names} {env : ConLeche.Env}
+    (ag : EnvironmentAgreement s n env) (r : Nat → Nat) {str : String} {list : Expr} {c provider : Nat}
+    (chars : StringList s str 0 list) (head : stringConstant s c .ofList 0 provider) :
+    term n r (.app (.const c []) list) = ConLeche.strLitToConstructor str := by
+  simp [term, ag.stringHead _ _ _ _ head, listTerm ag r chars, ConLeche.strLitToConstructor,
+    stringName, emptyChars]
+  rfl
+
 theorem expansionTerm {s : Environment} {n : Names} {env : ConLeche.Env}
     (ag : EnvironmentAgreement s n env) (r : Nat → Nat) {str : String} {e : Expr}
     (h : StringExpansion s str e) : term n r e = ConLeche.strLitToConstructor str := by
   cases h with
   | string_expand _ _ _ _ _ chars head _ =>
-    simp [term, ag.stringHead _ _ _ _ head, listTerm ag r chars, ConLeche.strLitToConstructor,
-      stringName, emptyChars]
-    rfl
+    exact expandedListTerm ag r chars head
 
 end VLean.CoreSoundness

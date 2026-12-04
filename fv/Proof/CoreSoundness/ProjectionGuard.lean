@@ -31,10 +31,13 @@ private def identity (d : Nat) : World := ⟨fun i => i < d,id,d,fun _ h => h,fu
 variable {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
 variable {φ : ConLeche.Name → Nat}
 
-theorem rowsWith (m : EnvModel V env) {infer red : Expr → Expr → Prop}
-    (sort : ∀ {a : Expr} {d : Nat}, ProjectionRows.SortFlag infer red a true →
+def SortEvidence (m : EnvModel V env) (n : Names) (φ : ConLeche.Name → Nat) (infer red : Expr → Expr → Prop) : Prop :=
+  ∀ {a : Expr} {d : Nat}, ProjectionRows.SortFlag infer red a true →
       Scoped (fun i => i < d) a → ∀ σ, Frame d (term n id a) → FvarsOk m.M φ σ (term n id a) →
-      WellDenotedTy m.M φ σ ρ₀ (term n id a) → eval m.M φ σ ρ₀ (term n id a) ∈ˢ (univ 0 : V))
+      WellDenotedTy m.M φ σ ρ₀ (term n id a) → eval m.M φ σ ρ₀ (term n id a) ∈ˢ (univ 0 : V)
+
+theorem rowsWith (m : EnvModel V env) {infer red : Expr → Expr → Prop}
+    (sort : SortEvidence m n φ infer red)
     {ctorTy : Expr} {us : List Level} {np i : Nat} {cc : ConLeche.ConstantVal}
     {entry : ConLeche.ProjEntry} {k T : ConLeche.Name} {nc nf : Nat}
     (guard : ProjectionGuard infer red ctorTy us np i)
@@ -85,16 +88,8 @@ theorem rowsWith (m : EnvModel V env) {infer red : Expr → Expr → Prop}
     ⟨(wd ρ₀).mpr hty.1,eq ▸ hty.2⟩
   exact eq ▸ mem
 
-theorem rows (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    {ctorTy : Expr} {us : List Level} {np i : Nat} {cc : ConLeche.ConstantVal}
-    {entry : ConLeche.ProjEntry} {k T : ConLeche.Name} {nc nf : Nat}
-    (guard : ProjectionGuard (Infer s) (Red s) ctorTy us np i)
-    (ck : env.find? k = some (.ctorInfo cc nc nf T))
-    (ktEq : cc.type = term (declarationNames n cc.levelParams) id ctorTy)
-    (nd : cc.levelParams.Nodup) (arity : us.length = cc.levelParams.length)
-    (pEq : entry.numParams = np) (idx : entry.idx = i) :
-    RowsAt m.M φ entry (us.map (level n)) cc 0 := by
-  apply rowsWith m _ guard ck ktEq nd arity pEq idx
+theorem sortEvidence (m : EnvModel V env) (ag : EnvironmentAgreement s n env) :
+    SortEvidence m n φ (Infer s) (Red s) := by
   rintro a d ⟨t,u,it,step,hz⟩ sc σ frame ok wd
   let w := identity d
   obtain ⟨ft,ls,sem⟩ := (inferSem (φ := φ) m ag it w sc).1 frame
@@ -106,4 +101,14 @@ theorem rows (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     rw [eq,show term n w.index (.sort u) = .sort (level n u) from rfl,eval_sort,zeroLevel n φ u hz] at mem
     exact mem
 
+theorem rows (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
+    {ctorTy : Expr} {us : List Level} {np i : Nat} {cc : ConLeche.ConstantVal}
+    {entry : ConLeche.ProjEntry} {k T : ConLeche.Name} {nc nf : Nat}
+    (guard : ProjectionGuard (Infer s) (Red s) ctorTy us np i)
+    (ck : env.find? k = some (.ctorInfo cc nc nf T))
+    (ktEq : cc.type = term (declarationNames n cc.levelParams) id ctorTy)
+    (nd : cc.levelParams.Nodup) (arity : us.length = cc.levelParams.length)
+    (pEq : entry.numParams = np) (idx : entry.idx = i) :
+    RowsAt m.M φ entry (us.map (level n)) cc 0 := by
+  exact rowsWith m (sortEvidence m ag) guard ck ktEq nd arity pEq idx
 end VLean.CoreSoundness.ProjectionGuardProof

@@ -90,12 +90,12 @@ private theorem appScope {f x ft a b out : Expr} (ih : ScopeResult f ft)
   intro P s
   exact substScope op _ (reduceScope toPi (ih _ s.1)).2 (by simpa using s.2)
 
-private theorem letScope {a v b o t : Expr} (op : Inst b [v] 0 o) (ih : ScopeResult o t) :
+theorem letScope {a v b o t : Expr} (op : Inst b [v] 0 o) (ih : ScopeResult o t) :
     ScopeResult (.letE a v b) t := by
   intro P s
   exact ih P (substScope op P s.2.2 (by simpa using s.2.1))
 
-private theorem lamScope {a b o t out : Expr} {d : Nat} (fresh : (Expr.lam a b).fvb ≤ d)
+theorem lamScope {a b o t out : Expr} {d : Nat} (fresh : (Expr.lam a b).fvb ≤ d)
     (op : Inst b [.fvar d a] 0 o) (ih : ScopeResult o t) (ab : Abs t [.fvar d a] d 0 out)
     (bound : out.fvb ≤ d) : ScopeResult (.lam a b) (.pi a out) := by
   intro P s

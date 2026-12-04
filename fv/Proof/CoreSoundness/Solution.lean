@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.ConversionWitness
+import Proof.CoreSoundness.RecursiveSound
 import Proof.CoreSoundness.EtaWitness
 import Proof.CoreSoundness.KWitness
 import Proof.CoreSoundness.ProjectionTyping
@@ -143,11 +145,12 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
   QuotientWitness.witness V
 
 theorem restriction (env : Environment) :
+    (∀ ds f, Recursive.Provable env ds f → Core.Recursive.Provable env ds f) ∧
     (∀ a b, Red env a b → Core.Red env a b) ∧
     (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
     (∀ a t, Check env a t → Core.Check env a t) ∧
     (∀ a t, Infer env a t → Core.Infer env a t) :=
-  eraseCertificates env
+  ⟨fun _ _ => Recursive.restriction,eraseCertificates env⟩
 
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Red env e t → Scoped available e → Scoped available t) ∧
@@ -286,6 +289,40 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
     StructureModel.agrees,StructureModel.projectionFacts,StructureModel.structureFacts,StructureModel.compares⟩
 
 -- The installed field body supports both grades of projection typing of a structure variable.
+theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : ProjectionRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds n env ∧ ProjectionBodiesAgree ds n env ∧
+      let t := Expr.pi (.sort .zero) (.pi (.bvar 0) (.bvar 1))
+      let a := Expr.fvar 0 t
+      let x := Expr.proj 10 0 (.app (.const 9 []) a)
+      let f := Expr.fvar 1 (.pi t (.sort (.succ .zero)))
+      let arg := Expr.fvar 2 (.app f x)
+      let fn := Expr.fvar 3 (.pi (.app f a) (.sort .zero))
+      Recursive.Provable s ds (.red x a) ∧ .app f x ≠ Expr.app f a ∧
+      Recursive.Provable s ds (.defeq (.app f x) (.app f a) true) ∧
+      StoreScoped (fun i => i < 4) (.app fn arg) ∧
+      Recursive.Provable s ds (.check (.app fn arg) (.sort .zero)) := by
+  refine ⟨StructureModel.source,Examples.rowDeclarations.toDeclarations,StructureModel.names,StructureModel.target,StructureModel.modeled V,StructureModel.agrees,StructureModel.projectionFacts,StructureModel.bodiesAgree,?_⟩
+  dsimp only
+  let t := Expr.pi (.sort .zero) (.pi (.bvar 0) (.bvar 1))
+  let a := Expr.fvar 0 t
+  let x := Expr.proj 10 0 (.app (.const 9 []) a)
+  let f := Expr.fvar 1 (.pi t (.sort (.succ .zero)))
+  have step : Recursive.Provable StructureModel.source Examples.rowDeclarations.toDeclarations (.red x a) := by
+    apply Recursive.derive
+    apply Recursive.Row.reduce
+    apply Recursive.ProjectionStep.red_proj (step := Or.inl rfl)
+    · refine ⟨9,0,1,2,0,[],[a],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,?_,?_,
+        ⟨rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
+      · exact .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))
+      · exact .get_last [] _ _ rfl
+    · exact ⟨rfl,rfl⟩
+  have cmp := Recursive.compareReduction step
+    (.shape_other a a [] (.spine_head _ (fun _ _ h => nomatch h)) trivial) ⟨rfl,rfl⟩
+  have lifted := Recursive.compareArguments (t := .pi t (.sort (.succ .zero))) 1 cmp ⟨rfl,rfl⟩
+  exact ⟨step,(fun h => nomatch h),lifted,by simp [StoreScoped,Expr.lbr,Expr.fvb],Recursive.checkConversion 2 lifted ⟨rfl,rfl⟩⟩
+
 theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
@@ -308,6 +345,8 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
+    (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
+      Recursive.Claims V source ds names env m φ r) ∧
     Claims V source names env m φ r ∧
       (QuotientLiftAgreement source names → ∀ e out, LiftReduction source e out →
         Scoped r.available e → ConLeche.Model.Rules.RedSem m.M φ r.depth
@@ -335,7 +374,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         Scoped r.available e →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
-  refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
+  refine ⟨fun _ pa ba => Recursive.claims m facts pa ba r,?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
@@ -359,7 +398,7 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
     (facts : EnvironmentAgreement source names env) (depth : Nat) :
     Claims V source names env m φ
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
-  exact (soundness V source names env m φ facts _).1
+  exact (soundness V source names env m φ facts _).2.1
 
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
