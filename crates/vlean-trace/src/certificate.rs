@@ -428,7 +428,6 @@ pub fn count_simple(mut env: Env, boundary: &Boundary, c: ConstInfo) -> R<Counte
         histogram.insert("ctor-parent".into(), counts.parents.len());
     }
     histogram.insert("digest".into(), roots.len());
-    r.diagnostics.publish(histogram.values().sum());
     Ok(CountedAdmission {
         rule_counts: histogram,
         peak_live_emission_rows: counts.peak_live_rows,
@@ -1336,7 +1335,6 @@ impl<'a> Materializer<'a> {
             });
         }
         self.cert.imports.sort_by_key(|i| i.slot);
-        self.r.diagnostics.publish(self.cert.rules.len());
         Ok(self.cert)
     }
 }
@@ -1412,7 +1410,6 @@ fn record_inductive(
     ctors: &[ConstInfo],
     recs: &[ConstInfo],
 ) -> R<()> {
-    let _declaration = crate::emission::diagnostics::declaration(types.first().map(|c| c.name));
     let mut axioms = None;
     for c in types.iter().chain(ctors).chain(recs) {
         let frozen = boundary.get(c.name)?;

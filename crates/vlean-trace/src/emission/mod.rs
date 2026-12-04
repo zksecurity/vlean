@@ -62,7 +62,6 @@ impl From<bool> for Reduction {
 
 mod judgments;
 use judgments::{Judgments, Query};
-pub mod diagnostics;
 mod levels;
 mod natural;
 mod nested;
@@ -169,7 +168,6 @@ pub(crate) fn observe_live_rows(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
-    pub(crate) diagnostics: diagnostics::Diagnostics,
     rules: Vec<RecordedRule>,
     pub(crate) counts: Option<Box<count::Counts>>,
     row_limit: Option<usize>,
@@ -370,9 +368,6 @@ impl Recording {
                 }
             }
         }
-        if let Some(work) = &mut self.diagnostics.work {
-            work.rows += 1;
-        }
         if let Some(fact) = fact {
             self.providers.insert(fact, rank.unwrap_or(0));
         }
@@ -491,7 +486,6 @@ impl Recording {
 impl Default for Recording {
     fn default() -> Self {
         Self {
-            diagnostics: diagnostics::Diagnostics::new(),
             rules: Vec::new(),
             counts: None,
             row_limit: None,

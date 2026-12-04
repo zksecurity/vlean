@@ -24,9 +24,6 @@ pub(crate) struct Counts {
 }
 
 impl Counts {
-    pub(super) fn len(&self) -> usize {
-        self.kinds.len()
-    }
     pub fn mark(&self) -> ([usize; 7], Option<usize>) {
         (
             [

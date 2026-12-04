@@ -115,9 +115,6 @@ impl Recording {
                 Ok((rank, strict))
             }
             None => {
-                if let Some(work) = &mut s.diagnostics.work {
-                    work.defeq += 1;
-                }
                 let rank = s.defeq_core(tc, a, b)?;
                 Ok((rank, s.strict_fact(a, b, rank)))
             }
@@ -216,7 +213,7 @@ impl Recording {
             ));
         }
         fields.push(("strict", u64::from(strict)));
-        let rank = self.probe_and_push(tc, rule, &fields, premises, source)?;
+        let rank = self.push_in_scope(rule, &fields, premises, true, 0, (Some(tc), source))?;
         if strict {
             self.mark_strict(a, b, rank);
         }

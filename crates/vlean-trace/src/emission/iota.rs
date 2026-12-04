@@ -257,7 +257,14 @@ impl Recording {
             };
             premises.push((first + 2, rank));
         }
-        let rank = self.probe_and_push(tc, name, &row, &premises, Some(&info.lparams))?;
+        let rank = self.push_in_scope(
+            name,
+            &row,
+            &premises,
+            true,
+            0,
+            (Some(tc), Some(&info.lparams)),
+        )?;
         Ok((out, rank))
     }
 
@@ -400,7 +407,7 @@ impl Recording {
             };
             row.extend([("check_rep", u64::from(!positive)), ("rep_type", ty.into())]);
         }
-        let rank = self.probe_and_push(tc, name, &row, &ps, None)?;
+        let rank = self.push(tc, name, &row, &ps, true)?;
         Ok((out, rank))
     }
 

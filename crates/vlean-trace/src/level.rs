@@ -106,10 +106,7 @@ impl Levels {
         self.nodes.len()
     }
     pub fn rollback(&mut self, n: usize) {
-        self.rollback_inner(n, true);
-    }
-    pub(crate) fn rollback_inner(&mut self, n: usize, invalidate: bool) {
-        if invalidate && n < self.nodes.len() {
+        if n < self.nodes.len() {
             self.rollback_revision = self
                 .rollback_revision
                 .checked_add(1)
