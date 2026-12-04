@@ -163,7 +163,7 @@ theorem nonrecursiveCtorLeaf (M : Name → List Nat → V) (p : ConLeche.BlockSh
 -- Stripping equal domains gives the same semantic field telescope when the
 -- models agree on their constants and no free variable occurs in the domains.
 -- A bound variable may still refer to any preceding field.
-private theorem sharedDomains {env : ConLeche.Env} {M M' : Name → List Nat → V}
+theorem sharedDomains {env : ConLeche.Env} {M M' : Name → List Nat → V}
     (agree : AgreeOn env M M') (φ : Name → Nat) (σ τ : Nat → V)
     {k : Nat} {e e' r r' : ConLeche.Expr} {ds : List ConLeche.Expr}
     (left : e.stripPis k = some (ds,r)) (right : e'.stripPis k = some (ds,r'))
