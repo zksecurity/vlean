@@ -2,6 +2,7 @@ import Spec.Rules.RecursiveRecursor
 import Spec.CoreSoundness.Recursive
 import Spec.CoreSoundness.RecursorEta
 import Spec.CoreSoundness.RecursorK
+import Spec.CoreSoundness.Quotient
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Recursive
@@ -112,9 +113,26 @@ inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (facts : F
       (closed : closedPair e out) : IotaStep s ds facts e out
 
 
+inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Expr → Prop where
+  | red_quot_lift (w : QuotientRows.Row) (u v : Level) (e out : Expr)
+      (recHead : QuotientRows.Head source w.elim w.recProvider .lift)
+      (ctorHead : QuotientRows.Head source w.ctor w.ctorProvider .mk)
+      (arity : w.first = [u])
+      (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
+      (params : QuotientRows.Parameters (Core.Recursive.DefEq inputs) w)
+      (fire : QuotientRows.Fire (Core.Recursive.Red inputs) w (w.first ++ [v]) 5 e out)
+      -- added: certify positivity, or check the representative against the eliminator's carrier.
+      (representative : Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧
+        (t ≠ a → Core.Recursive.DefEq inputs t a true))
+      (closed : closedPair e out) : LiftStep source inputs e out
+
 inductive FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Fact → Prop where
   | core {f : Fact} (row : Row s ds.toDeclarations inputs f) : FullRow s ds inputs f
   | iota {e t : Expr} (row : IotaStep s ds inputs e t) : FullRow s ds inputs (.red e t)
+
+  | lift {e t : Expr} (row : LiftStep s inputs e t) : FullRow s ds inputs (.red e t)
+  | ind {e t : Expr} (row : QuotientRows.Reduction s (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .ind e t) :
+      FullRow s ds inputs (.red e t)
 
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 

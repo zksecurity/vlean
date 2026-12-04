@@ -17,6 +17,9 @@ inductive FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : F
   | iota {e t : Expr} (row : RecursorRows.Reduction s ds (buses ds inputs) e t) :
       FullRow s ds inputs (.red e t)
 
+  | quotient {k : QuotPin} {e t : Expr}
+      (row : QuotientRows.Reduction s (Red inputs) (DefEq inputs) k e t) : FullRow s ds inputs (.red e t)
+
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
 end VLean.Core.Recursive

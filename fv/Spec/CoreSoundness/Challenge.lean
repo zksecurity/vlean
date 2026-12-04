@@ -7,7 +7,7 @@ translated terms. Recursive.FullClaims uses one inductive tree for all four judg
 auxiliary buses. Both projection typing grades and reductions, structure and unit comparisons and
 all five iota reductions can occur anywhere in the tree. The witnesses include a checked application
 whose function type reduces through Nat.rec and beta, and a recursor whose major itself needs iota.
-Quotient reductions and stuck-recursor guards are currently outside those trees.
+Both quotient reductions may occur inside any of those derivations. The three stuck-recursor guards are currently outside those trees.
 The previous core and its final-step corollaries retain their original environment hypotheses.
 The three stuck
 recursor conclusions identify neutral heads and the installed major position. Their recursive buses
@@ -97,8 +97,8 @@ V. Soundness takes no RulesInputs hypothesis: the model provides the stored-oper
 
 Catalog coverage
 Class                                          Rows   Scope
-Recursive core and its premises                 214   Previous 207 plus five iota reductions and the two eta-fabrication rows.
-Additional final semantic rows                    2   Two quotient reductions.
+Recursive core and its premises                 216   Includes five iota reductions, two eta-fabrication rows and both quotient reductions.
+Additional final semantic rows                    0
 Additional stuck recursor rows                    3   Neutral head and installed major position.
 Additional support rows                          17   Remaining universe and structure/recursor support rows.
 Total reachable from soundness                  236
@@ -336,6 +336,24 @@ theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
       app fn representative := by
   sorry
 
+-- An application consumes a conversion through a universe-zero Quot.lift and beta.
+theorem quotientConversionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (ds : RecursorRows.Declarations),
+      let s := Examples.Lift.source
+      let n := Examples.Lift.names
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds.toDeclarations n env ∧ ProjectionBodiesAgree ds.toDeclarations n env ∧
+      StructureAgreement ds.toDeclarations n env ∧ RecursorAgreement s ds n env ∧
+      Recursive.RecursorDomainAgreement s ds n env ∧ RecursorKAgreement s ds n env ∧
+      QuotientLiftAgreement s n ∧ QuotientIndAgreement s n ∧
+      let call := Examples.Lift.typedCall
+      let p := Examples.Lift.carrier
+      let app := Expr.app (.fvar 4 (.pi p (.sort .zero))) (.fvar 3 call)
+      Recursive.Full s ds (.red call (.app Examples.Lift.fn Examples.Lift.proofArg)) ∧
+      Recursive.Full s ds (.defeq call p true) ∧ StoreScoped (fun i => i < 5) app ∧
+      Recursive.Full s ds (.check app (.sort .zero)) := by
+  sorry
+
 -- One model supports the representative check at zero and the positivity branch at successor zero.
 theorem quotientLiftWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (_m : ConLeche.Model.EnvModel V env),
@@ -543,7 +561,8 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
     (∀ ds : RecursorRows.Declarations, ProjectionAgreement ds.toDeclarations names env →
       ProjectionBodiesAgree ds.toDeclarations names env → StructureAgreement ds.toDeclarations names env →
       RecursorAgreement source ds names env → Recursive.RecursorDomainAgreement source ds names env →
-      RecursorKAgreement source ds names env → Recursive.FullClaims V source ds names env m φ r) ∧
+      RecursorKAgreement source ds names env → QuotientLiftAgreement source names →
+      QuotientIndAgreement source names → Recursive.FullClaims V source ds names env m φ r) ∧
     (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
       StructureAgreement ds names env → Recursive.Claims V source ds names env m φ r) ∧
     Claims V source names env m φ r ∧

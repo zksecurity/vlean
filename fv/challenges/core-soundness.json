@@ -45,6 +45,7 @@
     "VLean.CoreSoundness.primitiveOperationWitness",
     "VLean.CoreSoundness.divisionOperationWitness",
     "VLean.CoreSoundness.quotientLiftCounterexample",
+    "VLean.CoreSoundness.quotientConversionWitness",
     "VLean.CoreSoundness.quotientLiftWitness",
     "VLean.CoreSoundness.quotientLiftAtProp"
   ],
