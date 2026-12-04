@@ -61,7 +61,23 @@ theorem closeAt_generated (names : Names) (index : Nat → Nat) (xs : List Expr)
       simpa only [closeAt,List.foldr_cons,ConLeche.closeLams,id] using
         congrArg (fun e : ConLeche.Expr => ConLeche.Expr.lam (term names index a) (e.abstract1 start 0)) tail
 
-private theorem closeEq {abs} {e out : Expr} {xs : List Expr}
+-- Every lambda prefix consumed by CloseLam has a closed input. In the
+-- preceding step that input is a lambda, so its domain is bounded too.
+theorem closeLamBounds {abs} {e out : Expr} {xs : List Expr} (row : CloseLam abs e xs out) :
+    e.lbr = 0 ∧ ∀ d a, .fvar d a ∈ xs → a.lbr = 0 := by
+  induction row with
+  | close_lam_nil => exact ⟨by assumption,by simp⟩
+  | close_lam_snoc e ty body out d p _ _ _ src _ ih =>
+    refine ⟨src,?_⟩
+    intro k a h
+    rcases List.mem_append.mp h with prev | last
+    · exact ih.2 _ _ prev
+    · obtain ⟨rfl,rfl⟩ := Expr.fvar.inj (List.mem_singleton.mp last)
+      have bound := ih.1
+      change max a.lbr (body.lbr - 1) = 0 at bound
+      omega
+
+theorem closeEq {abs} {e out : Expr} {xs : List Expr}
     (decode : ∀ a s d k b, abs a s d k b → Abs a s d k b)
     (row : CloseLam abs e xs out) (names : Names) (index : Nat → Nat)
     (inj : Function.Injective index) :

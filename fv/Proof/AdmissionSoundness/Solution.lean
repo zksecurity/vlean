@@ -1,5 +1,8 @@
+import Proof.AdmissionSoundness.FamilyTelescope
 import Proof.AdmissionSoundness.ProjectionGuard
+import Proof.AdmissionSoundness.StructureTable
 import Proof.AdmissionSoundness.LocalLayout
+import Proof.AdmissionSoundness.FamilyEquation
 import Proof.AdmissionSoundness.FamilyLayout
 import Proof.AdmissionSoundness.RecursorType
 import Proof.AdmissionSoundness.QuotientWitness
@@ -94,8 +97,9 @@ theorem quotientTemplates (names : Names) (eq quot mk : Nat)
 open QuotientPackage in
 theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.Env)
     (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
-    (names : Names) (order : List Part) (hash : Expr → Digest)
-    (trace : CheckedPackage s j eq slot names base order hash) :
+    (names : Names) (order : List Part) (hash : Expr → Digest) (addrHash : AddressPreimage → Digest)
+    (reserved : Digest → Option Digest) (buses : StoreBuses)
+    (trace : CheckedPackage s j eq slot names base order hash addrHash reserved buses) :
     ∃ m' : ConLeche.Model.EnvModel V (prefixEnv base order),
       ConLeche.Sem.AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
       ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
@@ -112,9 +116,10 @@ theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.E
 open QuotientPackage in
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
-      (base : ConLeche.Env) (hash : Expr → Digest),
+      (base : ConLeche.Env) (hash : Expr → Digest) (addrHash : AddressPreimage → Digest)
+      (reserved : Digest → Option Digest) (buses : StoreBuses),
       Nonempty (ConLeche.Model.EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
-      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] hash := by
+      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] hash addrHash reserved buses := by
   exact QuotientPackage.Example.rankedExample V
 
 end VLean.AdmissionSoundness

@@ -27,8 +27,8 @@ def mapSlots (f : Nat → Nat) : Expr → Expr
 def addressed (s : Store) := mapSlots (fun c => addressNumber (s.slot (Fin.ofNat _ c)).address)
 
 -- The interpretation concerns only preimages actually opened on the ExprHash
--- bus or specified by a fixed fixture. The reads field includes fidelity of the
--- Address bus to slot.address. The separates field assumes collision resistance
+-- bus or specified by a fixed fixture. The reads field interprets the addressed
+-- syntax of an ExprHash opening. The separates field assumes collision resistance
 -- for the preimages in those comparisons.
 structure ExprHashInterpretation (s : Store) (j : Inputs s) (fixtures : List (Expr × Digest))
     (hash : Expr → Digest) : Prop where
