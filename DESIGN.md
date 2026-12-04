@@ -1138,7 +1138,10 @@ defeq-irrel     Infer(a, P), Infer(P, S), Red(S, sort 0), Infer(b, Q), DefEq(P, 
 ```
 
 Premises of the form "Red(T, P)" and "DefEq(A', A)" are optional: when the two identifiers are
-already equal the rule skips the lookup.
+already equal the rule skips the lookup. When the opened lambda bodies differ, each body
+must also check at a type, and those types must compare. Eta checks the opened body and
+compares its type with the instantiated function codomain. These type comparisons may use
+either mode independently of the conclusion.
 
 ### 8.8 Admitting declarations
 
