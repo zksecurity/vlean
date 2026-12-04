@@ -195,7 +195,8 @@ theorem projects : ProjectionReduction source rowDeclarations.toDeclarations
     (.proj 10 0 (.app (.const 9 []) (.fvar 0 (.pi propSort (.pi (.bvar 0) (.bvar 1))))))
     (.fvar 0 (.pi propSort (.pi (.bvar 0) (.bvar 1)))) := by
   apply ProjectionReduction.red_proj (step := Or.inl rfl)
-  · refine ⟨9,0,1,2,0,[],[.fvar 0 (.pi propSort (.pi (.bvar 0) (.bvar 1)))],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,?_,?_,
+  · apply fieldView.mpr
+    refine ⟨9,0,1,2,0,[],[.fvar 0 (.pi propSort (.pi (.bvar 0) (.bvar 1)))],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,?_,?_,
       ⟨rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
     · exact .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))
     · exact .get_last [] _ _ rfl

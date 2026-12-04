@@ -54,12 +54,12 @@ theorem structureStep {a b : Expr} {i : Bool} (h : StructureEquality s ds a b i)
     | nil => exact .nil
     | cons x xs ih => exact .cons (fun h => (h rfl).elim) ih
   apply derive
-  apply Row.structureEq
+  apply Core.Recursive.RowWith.structureEq
   cases h with
   | defeq_struct ta tb fam c k us ps fields strict _ hd ctor ia ib ty fe na nb step sp ar out =>
-    exact .defeq_struct a b ta tb fam c k us ps fields strict i hd ctor
+    exact .defeq_struct a b ta tb c k us ps fields strict i hd ctor
       (embedInfer @bs ia) (embedInfer @bs ib) (fun ne => cmp (ty ne)) (fs fe) (embedNormal @bs na)
-      (embedNormal @bs nb) (step.imp_right (embedRed @bs)) us ps sp ar (.inl rfl) (refl ps) out
+      (embedNormal @bs nb) ⟨fam,us,ps,step.imp_right (embedRed @bs),sp,ar,.inl rfl,refl ps⟩ out
   | defeq_unit ty fam ot c k q us ps strict _ lh rh ar sp ord ia step ind cd ib types na nb typed out =>
     exact .defeq_unit a b ty fam ot c k q us ps strict i lh rh ar sp ord (embedInfer @bs ia)
       (step.imp_right (embedRed @bs)) ind cd (embedInfer @bs ib) (fun ne => cmp (types ne))

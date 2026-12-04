@@ -5,6 +5,27 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness
 open VLean.Core VLean.Core.StructureRows
 
+def FieldView (ds : ProjectionRows.Declarations) (c i : Nat) (major out : Expr) : Prop :=
+  ∃ (k np nf q recFlag : Nat) (us : List Level) (args : List Expr),
+    ds.ctorData k np nf q ∧ i < nf ∧
+    -- added: a one-constructor family has constructor ordinal zero.
+    ds.ctorOf k c 0 ∧ Spine major (.const k us) args ∧
+    Get args (np + i) out ∧
+    -- added: known restriction for indexed single-constructor families, which lack the indexed table law.
+    ds.indData c np 0 1 recFlag ∧
+    -- added: a constructor at the projected family type is saturated.
+    args.length = np + nf ∧
+    -- added: an admitted constructor shares its family's universe arity.
+    us.length = ds.universeCount c
+
+theorem fieldView {ds : ProjectionRows.Declarations} {c i : Nat} {e t : Expr} :
+    ProjectionField ds c i e t ↔ FieldView ds c i e t := by
+  constructor
+  · rintro ⟨k,p,f,j,q,us,args,cd,lt,co,sp,g,rfl,⟨flag,ind⟩,len,ar⟩
+    exact ⟨k,p,f,q,flag,us,args,cd,lt,co,sp,g,ind,len,ar⟩
+  · rintro ⟨k,p,f,q,flag,us,args,cd,lt,co,sp,g,ind,len,ar⟩
+    exact ⟨k,p,f,0,q,us,args,cd,lt,co,sp,g,rfl,⟨flag,ind⟩,len,ar⟩
+
 inductive ProjectionReduction (s : Environment) (ds : ProjectionRows.Declarations) : Expr → Expr → Prop where
   | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ Red s x major)
       (row : ProjectionField ds c i major out) (closed : closedPair (.proj c i x) out) :

@@ -11,6 +11,40 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness
 open VLean.Core
 
+def ProjectionTypeUsing (s : Environment) (ds : ProjectionRows.Declarations)
+    (typing infer red : Expr → Expr → Prop)
+    (instanceCheck : Expr → List Level → Expr → Prop)
+    (guard : Expr → List Level → Nat → Nat → Expr → Nat → Level → Prop) (c i : Nat) (x out : Expr) : Prop :=
+  ∃ (ty family ctorTy shifted ft : Expr) (k nf q rf p count : Nat) (us : List Level)
+    (params fields : List Expr) (u : Level), us.length = ds.universeCount c ∧ i < nf ∧
+    ds.ctorOf k c 0 ∧
+    -- added: known restriction for indexed single-constructor families accepted by infer_proj.
+    Spine family (.const c us) params ∧ fields.length = i ∧
+    LInstS ctorTy us shifted ∧ typing x ty ∧ (ty = family ∨ red ty family) ∧
+    -- added: indexed families lack a projection typing law at params ++ indices.
+    ds.indData c params.length 0 1 rf ∧ ds.ctorData k params.length nf q ∧
+    s.constType k us.length ctorTy q ∧
+    ProjectionRows.Result infer red c x family shifted (params ++ fields) params.length out ∧
+    instanceCheck ctorTy us shifted ∧
+    -- added: authenticate the family former at the universe arity already checked for its instance.
+    s.constType c us.length ft p ∧ guard ctorTy us params.length i ft count u
+
+def ProjectionView (s : Environment) (ds : ProjectionRows.Declarations)
+    (typing infer red : Expr → Expr → Prop) (c i : Nat) (x out : Expr) : Prop :=
+  ProjectionTypeUsing s ds typing infer red (fun _ _ _ => True)
+    -- added: the fast path needs a syntactic former sort. Generic proof fields can also use a reducible former.
+    (fun ctorTy us np idx ft count u =>
+      (PiTail ft count (.sort u) ∧ u.isZero = false) ∨ ProjectionGuard infer red ctorTy us np idx) c i x out
+
+theorem projectionView {s : Environment} {ds : ProjectionRows.Declarations}
+    {typing infer red : Expr → Expr → Prop} {c i : Nat} {x t : Expr} :
+    ProjectionType s ds typing infer red c i x t ↔ ProjectionView s ds typing infer red c i x t := by
+  constructor
+  · rintro ⟨ty,f,kt,shift,k,nf,q,rf,us,ps,is,fs,ar,ix,ord,sp,len,sub,xt,step,ind,cd,kty,res,rfl,ft,p,count,u,fty,g⟩
+    exact ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,ar,ix,ord,by simpa using sp,len,sub,xt,step,ind,cd,kty,res,trivial,fty,g⟩
+  · rintro ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,ar,ix,ord,sp,len,sub,xt,step,ind,cd,kty,res,_,fty,g⟩
+    exact ⟨ty,f,kt,shift,k,nf,q,rf,us,ps,[],fs,ar,ix,ord,by simpa using sp,len,sub,xt,step,ind,cd,kty,res,rfl,ft,p,count,u,fty,g⟩
+
 -- Preserve the specialization that always asks for the former's raw result sort.
 def ProjectionTypeWith (s : Environment) (ds : ProjectionRows.Declarations)
     (typing infer red : Expr → Expr → Prop)
@@ -43,6 +77,7 @@ theorem ofPlain {typing : Expr → Expr → Prop} {c i : Nat} {x out : Expr}
     ProjectionType s ds typing (Infer s) (Red s) c i x out := by
   obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
     kty,result,_,fty,tail,nz⟩ := h
+  apply projectionView.mpr
   exact ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
     kty,result,trivial,fty,Or.inl ⟨tail,nz⟩⟩
 
@@ -104,7 +139,7 @@ theorem typeRow {g : Grade} {typing infer red : Expr → Expr → Prop} (m : Env
     (sortEvidence : ProjectionGuardProof.SortEvidence m n φ infer red) :
     InferSem m.M φ g w.depth (term n w.index (.proj c i x)) (term n w.index out) := by
   obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
-    kty,result,_,fty,pos⟩ := row
+    kty,result,_,fty,pos⟩ := projectionView.mp row
   obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord cd
   have ent := ConLeche.Env.findProj?_of_table found (show i < tbl.numFields by omega)
   obtain ⟨_,_,_,_,cc,T,hk,lk,_⟩ := m.laws.proj_ok _ _ found

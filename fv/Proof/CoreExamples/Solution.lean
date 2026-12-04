@@ -202,7 +202,7 @@ theorem comparePrimitiveApplications :
 
 theorem projectFirstField : Circuit.Red rowEnv rowDeclarations (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
   by
-  exact .step (legacy false rowEnv) (.core (.projection (.reduction BaseExamples.projectFirstField))) (fun _ => rawFullOfLegacy)
+  exact .step (legacy false rowEnv) (.core (.reduce BaseExamples.projectFirstField)) (fun _ => rawFullOfLegacy)
 
 theorem fireSingleRecursorItem : Circuit.Red rowEnv rowDeclarations
     (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort) :=

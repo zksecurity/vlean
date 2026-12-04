@@ -46,8 +46,9 @@ private theorem project {a b x : Expr} (ca : a.lbr = 0) (cb : b.lbr = 0) (cx : x
         ([a,b] ++ fs) (.pi out rest)) (cl : out.lbr = 0) : J (.check (.proj 9 i x) out) := by
     apply deriveFull
     apply Recursive.FullRow.core
-    apply Recursive.Row.check_proj
-    · exact ⟨family,family,mkType,mkType,pairType,10,2,1,0,1,2,[],[a,b],fs,.succ .zero,rfl,hi,
+    apply Core.Recursive.RowWith.check_proj
+    · apply projectionView.mpr
+      exact ⟨family,family,mkType,mkType,pairType,10,2,1,0,1,2,[],[a,b],fs,.succ .zero,rfl,hi,
         ⟨rfl,.inr ⟨rfl,rfl⟩⟩,IotaWitness.spine 9 [] [a,b],len,.linsts_skip _ _ rfl rfl,ht,.inl rfl,
         ⟨rfl,rfl,rfl,.inr ⟨rfl,rfl⟩⟩,⟨rfl,.inr ⟨rfl,rfl,rfl⟩⟩,.inr ⟨rfl,.inr (.inr ⟨rfl,rfl,rfl⟩)⟩,
         .proj_result_data _ _ ⟨typeSort,.succ .zero,typeFamily ca cb,.inl rfl,rfl⟩ co,trivial,
@@ -97,8 +98,8 @@ theorem compares : J (.defeq x eta true) := by
   have ctor := IotaWitness.spine 10 [] [prop,prop,.proj 9 0 x,.proj 9 1 x]
   apply deriveFull
   apply Recursive.FullRow.core
-  apply Recursive.Row.structureEq
-  apply Recursive.StructureStep.defeq_struct _ _ pp pp pp 9 10 [] [prop,prop] [.proj 9 0 x,.proj 9 1 x] true true
+  apply Core.Recursive.RowWith.structureEq
+  apply StructureRows.EqualityWith.defeq_struct _ _ pp pp 9 10 [] [prop,prop] [.proj 9 0 x,.proj 9 1 x] true true
   · exact ⟨x,[],hd,trivial⟩
   · exact ⟨ctor,⟨rfl,.inr ⟨rfl,rfl⟩⟩,⟨rfl,rfl,rfl,.inr ⟨rfl,rfl⟩⟩,1,⟨rfl,.inr ⟨rfl,rfl,rfl⟩⟩⟩
   · exact baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
@@ -108,11 +109,8 @@ theorem compares : J (.defeq x eta true) := by
       (fun _ => rfl) (fun h => (h rfl).elim)
   · exact baseFull (.normal_stuck _ _ true (.inr rfl) (baseFull (.stuck_fvar _ _ _ [] rfl hd)))
   · exact baseFull (.normal_shape _ _ (.inr rfl) (.shape_const _ _ _ _ ctor rfl (by decide) (by decide)))
-  · exact .inl rfl
-  · exact IotaWitness.spine 9 [] [prop,prop]
-  · rfl
-  · exact .inl rfl
-  · exact .cons (fun h => (h rfl).elim) (.cons (fun h => (h rfl).elim) .nil)
+  · exact ⟨pp,[],[prop,prop],.inl rfl,IotaWitness.spine 9 [] [prop,prop],rfl,.inl rfl,
+      .cons (fun h => (h rfl).elim) (.cons (fun h => (h rfl).elim) .nil)⟩
   · exact ⟨rfl,rfl,.inr rfl⟩
 
 end VLean.CoreSoundness.DataWitness

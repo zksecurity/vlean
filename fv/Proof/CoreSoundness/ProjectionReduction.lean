@@ -21,7 +21,7 @@ private theorem peel (k : Nat) (e : ConLeche.Expr) :
 theorem field (m : EnvModel V env) (ag : ProjectionAgreement ds n env)
     (r : Nat → Nat) (d c i : Nat) (e out : Expr) (h : ProjectionField ds c i e out) :
     RedSem m.M φ d (term n r (.proj c i e)) (term n r out) := by
-  obtain ⟨k,np,nf,q,rf,us,args,data,hi,ctor,sp,get,ind,len,arity⟩ := h
+  obtain ⟨k,np,nf,q,rf,us,args,data,hi,ctor,sp,get,ind,len,arity⟩ := fieldView.mp h
   obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := ag.tableLookup _ _ _ _ _ _ ind ctor data
   have bound : i < tbl.numFields := fEq ▸ hi
   have ent := ConLeche.Env.findProj?_of_table found bound

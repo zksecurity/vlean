@@ -378,9 +378,9 @@ theorem projectFirstField :
     ProjectionRows.Reduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv)
       (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
   by
-  apply ProjectionRows.Reduction.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
+  apply ProjectionRows.ReductionWith.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
   exact ⟨9,0,1,0,2,[],[propSort],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,
-    .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h)),.get_last [] _ _ rfl⟩
+    .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h)),.get_last [] _ _ rfl,trivial⟩
 
 private def exampleBuses : RecursorRows.Buses where
   red := Red rowEnv
@@ -456,6 +456,6 @@ theorem compareUnitVariables :
   exact .defeq_unit _ _ ty ty ty 10 9 2 [] [] true true (noDelta 0) (noDelta 1)
     rfl (.spine_head _ (fun _ _ h => nomatch h)) ⟨rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
     (.inl rfl) ⟨rfl,rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
-    (by simp) (normal 0) (normal 1) ⟨rfl,rfl,.inr rfl⟩
+    (by simp) (normal 0) (normal 1) trivial ⟨rfl,rfl,.inr rfl⟩
 
 end VLean.Core.Examples.BaseExamples

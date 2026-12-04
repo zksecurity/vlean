@@ -209,8 +209,9 @@ private theorem cursor : ProjectionRows.Cursor (Core.Recursive.Infer J) (Core.Re
 theorem secondProjection : Full source ds (.check (.proj 0 1 subj) b) := by
   apply deriveFull
   apply Recursive.FullRow.core
-  apply Recursive.Row.check_proj
-  · refine ⟨fam,fam,ct,ct,ft,1,2,3,0,3,2,[],[a,b],[.proj 0 0 subj],.zero,rfl,by decide,⟨rfl,rfl,rfl⟩,
+  apply Core.Recursive.RowWith.check_proj
+  · apply projectionView.mpr
+    refine ⟨fam,fam,ct,ct,ft,1,2,3,0,3,2,[],[a,b],[.proj 0 0 subj],.zero,rfl,by decide,⟨rfl,rfl,rfl⟩,
       IotaWitness.spine 0 [] [a,b],rfl,.linsts_skip _ _ rfl rfl,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),
       .inl rfl,⟨rfl,rfl,rfl,rfl,rfl⟩,⟨rfl,rfl,rfl,rfl⟩,⟨rfl,.inr (.inr ⟨rfl,rfl,rfl⟩)⟩,
       ?_,trivial,⟨rfl,.inr (.inl ⟨rfl,rfl,rfl⟩)⟩,.inr (guard 1 (by decide))⟩

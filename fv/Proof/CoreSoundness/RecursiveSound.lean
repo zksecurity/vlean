@@ -48,13 +48,13 @@ private theorem base (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     | normal_shape _ _ _ sh => exact neutralNormal n idx (.normal_shape _ _ (.inr rfl) sh) nl cl
 
 private theorem fieldScope {c i : Nat} {a b : Expr} (row : ProjectionField ds c i a b) : ScopeResult a b := by
-  obtain ⟨k,np,nf,q,rf,us,args,_,_,_,sp,get,_⟩ := row
+  obtain ⟨k,np,nf,q,rf,us,args,_,_,_,sp,get,_⟩ := fieldView.mp row
   obtain ⟨lt,atIdx⟩ := List.getElem?_eq_some_iff.mp (lookupExpr get)
   exact fun _ sc => StructureProof.spineScope sp sc (atIdx ▸ List.getElem_mem lt)
 
 private theorem reduceProjection (pa : ProjectionAgreement ds n env)
     (ih : ∀ {f}, facts f → Motive m n φ f) {a b : Expr}
-    (h : ProjectionStep ds facts (.red a b)) : Reduced m n φ a b := by
+    (h : ProjectionStep ds facts a b) : Reduced m n φ a b := by
   have optR {x y : Expr} (step : x = y ∨ Core.Recursive.Red facts x y) : Reduced m n φ x y :=
     Reduced.orEq (red := Core.Recursive.Red facts) (fun h => ih (f := .red _ _) h) step
   cases h with
@@ -99,14 +99,8 @@ theorem soundRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (st : StructureAgreement ds n env) {f : Fact} (row : Row s ds facts f) (ih : ∀ i, facts i → Motive m n φ i) : Motive m n φ f := by
   cases row with
   | base r => exact base m ag (fun h => ih _ h) r
-  | structureEq h =>
-    cases h with
-    | defeq_struct => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_struct <;> assumption
-    | defeq_unit => apply structureValue m pa st (fun h => ih _ h); apply StructureStep.defeq_unit <;> assumption
-  | reduce r =>
-    cases r with
-    | red_proj => apply reduceProjection pa (fun h => ih _ h); apply ProjectionStep.red_proj <;> assumption
-    | red_proj_string => apply reduceProjection pa (fun h => ih _ h); apply ProjectionStep.red_proj_string <;> assumption
+  | structureEq h => exact structureValue m pa st (fun h => ih _ h) h
+  | reduce r => exact reduceProjection pa (fun h => ih _ h) r
   | check_proj _ _ _ _ row _ => exact typeProjection m ag pa ba (fun h => ih _ h) (fun h => ih (.check _ _) h) row
   | infer_proj _ _ _ _ row _ => exact typeProjection m ag pa ba (fun h => ih _ h) (fun h => ih (.infer _ _) h) row
 

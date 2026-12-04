@@ -17,7 +17,7 @@ theorem noSort {s : Environment} {ds : RecursorRows.Declarations} {l : Level} {t
     cases row with
     | core row =>
       cases row with
-      | projection row => cases row with | reduction r => cases r
+      | reduce r => cases r
       | base row => cases row with | red_trans _ _ _ a _ _ => exact ih _ a rfl
     | iota row => cases row <;> (apply noIota; assumption)
     | quotient row => cases row <;> (rename_i fire _; exact noSortSpine fire.1)
@@ -29,7 +29,6 @@ theorem literalCap {s : Environment} {ds : RecursorRows.Declarations} {n : Nat} 
     cases row with
     | core row =>
       cases row with
-      | projection r => cases r with | check h => cases h
       | base row =>
         cases row with
         | check_nat _ _ _ _ bound _ _ _ _ =>

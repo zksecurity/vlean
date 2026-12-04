@@ -38,18 +38,18 @@ theorem quotientIndFires {e t : Expr} (h : QuotientRows.Reduction s (Red s) (Def
 theorem projectFires {a b : Expr} (h : ProjectionReduction s ds.toDeclarations a b) : Full s ds (.red a b) := by
   refine .step (legacy true s) (.core (.reduce ?_)) (fun _ x => fullLegacy x)
   cases h
-  case red_proj => apply ProjectionStep.red_proj <;> assumption
-  case red_proj_string => apply ProjectionStep.red_proj_string <;> assumption
+  case red_proj => apply ProjectionRows.ReductionWith.red_proj <;> assumption
+  case red_proj_string => apply ProjectionRows.ReductionWith.red_proj_string <;> assumption
 
 theorem projectTypes {full : Bool} {a b : Expr} (h : ProjectionTyping s ds.toDeclarations full a b) :
     Full s ds (if full then .check a b else .infer a b) := by
   cases h
   case check_proj =>
     refine .step (legacy true s) (.core ?_) (fun _ x => fullLegacy x)
-    apply Row.check_proj <;> assumption
+    apply Core.Recursive.RowWith.check_proj <;> assumption
   case infer_proj =>
     refine .step (legacy true s) (.core ?_) (fun _ x => fullLegacy x)
-    apply Row.infer_proj <;> assumption
+    apply Core.Recursive.RowWith.infer_proj <;> assumption
 
 theorem liftBase {a b : Expr} (h : LiftReduction s a b) : LiftStep s (Base s) a b := by
   cases h with

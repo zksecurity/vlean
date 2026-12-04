@@ -341,9 +341,10 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
   let f := Expr.fvar 1 (.pi t (.sort (.succ .zero)))
   have step : Recursive.Provable StructureModel.source Examples.rowDeclarations.toDeclarations (.red x a) := by
     apply Recursive.derive
-    apply Recursive.Row.reduce
-    apply Recursive.ProjectionStep.red_proj (step := Or.inl rfl)
-    · refine ⟨9,0,1,2,0,[],[a],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,?_,?_,
+    apply Core.Recursive.RowWith.reduce
+    apply ProjectionRows.ReductionWith.red_proj (step := Or.inl rfl)
+    · apply fieldView.mpr
+      refine ⟨9,0,1,2,0,[],[a],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,?_,?_,
         ⟨rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
       · exact .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))
       · exact .get_last [] _ _ rfl
@@ -743,8 +744,6 @@ theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : 
         cases row with
         | check_proj _ _ _ _ _ cl => exact cl.1
         | base step => cases step <;> first | exact (by assumption : closedPair _ _).1 | rfl
-        | structureEq step => cases step
-        | reduce step => cases step
   let φ : ConLeche.Name → Nat := fun _ => 0
   let tr := term names id e
   have sc : Scoped (fun i => i < 0) e := closedScope e noFree

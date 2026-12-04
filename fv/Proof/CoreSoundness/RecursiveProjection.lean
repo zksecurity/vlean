@@ -11,15 +11,15 @@ open ConLeche.Model ConLeche.Model.Rules
 private theorem typeRestriction {s : Environment} {ds : ProjectionRows.Declarations}
     {check infer red : Expr → Expr → Prop} {c i : Nat} {x out : Expr}
     (row : ProjectionType s ds check infer red c i x out) :
-    ProjectionRows.TypeRow s ds check infer red c i x out := by
-  obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,
-    cd,kty,result,_⟩ := row
-  exact ⟨ty,f,kt,shift,k,nf,q,rf,us,ps,[],fs,arity,idx,ord,by simpa using sp,len,sub,xt,step,ind,cd,kty,result⟩
+    ProjectionRows.TypeRowWith (fun _ _ _ _ _ _ => True) s ds check infer red c i x out := by
+  obtain ⟨ty,f,kt,shift,k,nf,q,rf,us,ps,is,fs,ar,ix,ord,sp,len,sub,xt,step,ind,cd,kty,res,_⟩ := row
+  exact ⟨ty,f,kt,shift,k,nf,q,rf,us,ps,is,fs,ar,ix,ord,sp,len,sub,xt,step,ind,cd,kty,res,trivial⟩
 
 private theorem fieldRestriction {ds : ProjectionRows.Declarations} {c i : Nat} {e out : Expr}
-    (row : ProjectionField ds c i e out) : ProjectionRows.FieldRow ds c i e out := by
-  obtain ⟨k,np,nf,q,rf,us,args,cd,idx,ord,sp,get,_⟩ := row
-  exact ⟨k,np,nf,0,q,us,args,cd,idx,ord,sp,get⟩
+    (row : ProjectionField ds c i e out) :
+    ProjectionRows.FieldRowWith (fun _ _ _ _ _ _ => True) ds c i e out := by
+  obtain ⟨k,np,nf,j,q,us,args,cd,idx,ord,sp,get,_⟩ := row
+  exact ⟨k,np,nf,j,q,us,args,cd,idx,ord,sp,get,trivial⟩
 
 theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : Fact}
     (row : BaseRow s binderConditions inputs f) : BaseRow s Core.Recursive.transcribedBinders inputs f := by
@@ -112,16 +112,18 @@ theorem restrictRow {s : Environment} {ds : ProjectionRows.Declarations} {f : Fa
   | base r => exact .base (baseRestriction r)
   | structureEq r =>
     cases r with
-    | defeq_struct => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_struct <;> assumption
-    | defeq_unit => apply Core.Recursive.Row.structureEq; apply StructureRows.Equality.defeq_unit <;> assumption
+    | defeq_struct => apply Core.Recursive.RowWith.structureEq; apply StructureRows.EqualityWith.defeq_struct <;> first | assumption | trivial
+    | defeq_unit => apply Core.Recursive.RowWith.structureEq; apply StructureRows.EqualityWith.defeq_unit <;> first | assumption | trivial
   | reduce r =>
     cases r with
-    | red_proj c i x major out step field closed =>
-      exact .projection (.reduction (.red_proj c i x major out step (fieldRestriction field) closed))
-    | red_proj_string c i x ex major out str lit exp step field closed =>
-      exact .projection (.reduction (.red_proj_string c i x ex major out str lit exp step (fieldRestriction field) closed))
-  | check_proj c i x out row cl => exact .projection (.check (.check_proj c i x out (typeRestriction row) cl))
-  | infer_proj c i x out row cl => exact .projection (.infer (.infer_proj c i x out (typeRestriction row) cl))
+    | red_proj =>
+      apply Core.Recursive.RowWith.reduce
+      apply ProjectionRows.ReductionWith.red_proj <;> first | assumption | (apply fieldRestriction; assumption)
+    | red_proj_string =>
+      apply Core.Recursive.RowWith.reduce
+      apply ProjectionRows.ReductionWith.red_proj_string <;> first | assumption | (apply fieldRestriction; assumption)
+  | check_proj c i x out row cl => exact .check_proj c i x out (typeRestriction row) cl
+  | infer_proj c i x out row cl => exact .infer_proj c i x out (typeRestriction row) cl
 
 theorem restriction {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
     (h : Provable s ds f) : Core.Recursive.Provable s ds f := by
@@ -150,7 +152,7 @@ theorem projectionTypeScope {s : Environment} {ds : ProjectionRows.Declarations}
     ScopeResult (.proj c i x) out := by
   intro P sx
   obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,
-    cd,kty,result,_⟩ := row
+    cd,kty,result,_⟩ := projectionView.mp row
   have sf : Scoped P f := step.elim (fun h => h ▸ typing _ _ xt P sx) (fun h => reduction _ _ h P (typing _ _ xt P sx))
   have start : Scoped P shift := closedScope _ (universeClosed sub)
   have process {flag : Bool} {o : Expr} (cur : ProjectionRows.Cursor infer red c x ps.length flag shift (ps ++ fs) o) :
