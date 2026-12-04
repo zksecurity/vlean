@@ -1,6 +1,7 @@
 /-
 A universe-zero Quot.lift call for the untyped quotient reduction row inspected
-in rule/quotient.rs at 389aed5b. Slots 0–3 name Quot.lift, Quot.mk, Quot and Eq.
+in rule/quotient.rs at 389aed5b. Slots 0, 1 and 2 name Quot.lift, Quot.mk and Quot.
+The remaining slots map to Eq.
 The first two have type facts with the positional templates of the pinned basis.
 In the source context P : Prop, p : P, the representative is Prop itself.
 -/

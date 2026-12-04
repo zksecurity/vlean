@@ -1,7 +1,9 @@
 /-
 The two quotient reduction rows, inspected at 389aed5b in rule/quotient.rs,
 rule.rs and crates/vlean-hash/src/quotient.rs. These reductions are outside the
-closed semantic theorem. Quot.lift is transcribed, with no row soundness theorem. The address comes from the source environment. Recursive bus facts are parameters. The
+closed semantic theorem. CoreSoundness proves the induction row sound and gives
+a modeled counterexample to the untyped lift row. The address comes from the
+source environment. Recursive bus facts are parameters. The
 pinned package has two universes on lift and one each on induction and mk.
 Arrays decode to prefix-ordered lists. The Rust link is by inspection.
 -/

@@ -73,10 +73,15 @@ The Quot.ind redex always denotes the proof point, so its conditional equality o
 values is vacuous. The reduct satisfies the frame and leaf conclusions. The named, typed Quot.ind pin must map to the basis name Quot.ind.
 quotientIndWitness installs Eq and the required quotient declarations in one model and fires an untyped reduction row.
 quotientLiftCounterexample proves that the untyped Quot.lift row can fire in a
-modeled environment while RedSem fails. In context P : Prop, p : P, the representative
-is Prop itself. With P valued at the true proposition, the lift denotes that proposition
+modeled environment while RedSem fails. At universe zero, Quot.mk denotes the proof
+point even on an out-of-domain argument. In context P : Prop, p : P, the representative
+is Prop itself. The coherence argument is p, whose value satisfies the invariance law.
+With P valued at the true proposition, the lift denotes that proposition
 and its proposed reduct denotes the empty set. A full check of the representative
-against P rejects this input. The soundness of a strengthened lift row is open.
+against P rejects this input even with conversion in either mode. quotientLiftAtProp
+is an equation on model values at universe zero: the lift at any member of the
+quotient equals the function at any member of the carrier. Soundness of a strengthened
+source row remains open at every universe.
 
 modelWitness supplies one definition and a model with a delta step, a check of the
 identity lambda, inference for the constant, equality of lambdas with different open
@@ -92,6 +97,7 @@ satisfiability of the lookup hypotheses. Admission of the inductive String/List 
 is a separate obligation.
 
 Catalog coverage of the 373 unique rule names. The first class counts rows reachable from Claims.
+A derivation example alone does not count as a general theorem about its row.
 The link from literal word-count guards to literal.rs is by inspection.
 
 Class | Rows | Rule families
@@ -269,11 +275,23 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
     (∀ a t, Infer env a t → Scoped r.available a → Infer env (reindex r.index a) (reindex r.index t)) := by
   sorry
 
+open ConLeche.SetTheory ConLeche.SetModel in
+theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
+    (carrier relation codomain fn coherence major representative : V)
+    (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
+    (codomainType : codomain ∈ˢ (univ v : V)) (fnType : fn ∈ˢ piV carrier (fun _ => codomain))
+    (invariant : coherence ∈ˢ quotInvSpace V carrier relation fn)
+    (majorType : major ∈ˢ quotSet 0 carrier relation) (checked : representative ∈ˢ carrier) :
+    appList (quotLiftV V 0 v) [carrier, relation, codomain, fn, coherence, major] =
+      app fn representative := by
+  sorry
+
 theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
       StoreScoped (fun i => i < 2) Examples.Lift.call ∧
-      (¬Check Examples.Lift.source Examples.propSort Examples.Lift.carrier) ∧
+      (∀ t mode, Check Examples.Lift.source Examples.propSort t →
+        ¬(t = Examples.Lift.carrier ∨ DefEq Examples.Lift.source t Examples.Lift.carrier mode)) ∧
       QuotientRows.Reduction Examples.Lift.source (Red Examples.Lift.source)
         (DefEq Examples.Lift.source) .lift Examples.Lift.call Examples.Lift.reduct ∧
       ¬ConLeche.Model.Rules.RedSem m.M (fun _ => 0) 2
