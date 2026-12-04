@@ -174,6 +174,59 @@ theorem publishedRecursorResult {s : Store} {j : Inputs s} {reserved buses} (v :
   rw [ty]
   exact ⟨ds,by simpa [xs,major,term] using body⟩
 
+-- The raw major domain of an index-free family has one bound-variable
+-- argument per shared parameter, read at its position in the full prefix.
+theorem publishedMajorPrefix {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    (decode : ∀ a xs d k b, j.abs a xs d k b → Abs a xs d k b)
+    {g : FamilyGroupContext} {rec : Cell} {pubs : List Publication} (sealRow : Admission s j pubs)
+    (out : (⟨1,.free,.familyGroup g rec⟩ : Publication) ∈ pubs)
+    {f : FamilyContext} {i o : Nat} (pos : MemberPosition s j g i o f)
+    (unindexed : f.indexCount.val = 0) (n : Names) :
+    let rp := (s.terms f.pre).length
+    let np := (s.terms f.params).length
+    ∃ ds body, (familyRecType s n f).stripPis rp = some (ds,.forallE
+      (mkAppN (.const (n.constant f.ind.val) ((formals s f.ind).map .param))
+        ((List.range np).map (fun i => .bvar (rp-1-i)))) body) := by
+  let ns := declarationNames n (familyRecFormals s f)
+  obtain ⟨_,row,ctx⟩ := pos.memberRow
+  obtain ⟨indices,_,d,A,_,_,len,rfl,_,domain,ty,_,_,_,_,ind,_⟩ :=
+    familyRecursorType v decode row ctx ns id Function.injective_id
+  obtain rfl : indices = [] := List.length_eq_zero_iff.mp (len.trans unindexed)
+  simp only [List.append_nil,List.nil_append] at domain ty
+  obtain ⟨_,_,_,layout,_,_⟩ := sealedPositions v groups ctors sealRow out
+  obtain ⟨_,_,hp,_,hpre,hmot,hmin⟩ := pos.groupArrays
+  have pre : s.terms f.pre = s.terms f.params ++ (s.terms f.motives ++ s.terms f.minors) := by
+    rw [hpre,hp,hmot,hmin,layout,List.append_assoc]
+  have ord : OrderedBinders (s.terms f.pre) := hpre ▸ orderedPrefix v groups ctors sealRow out pos
+  rw [closePiAt,List.foldr_append] at ty
+  let tail := (mkAppN (term ns id (s.term f.motive)) [term ns id (.fvar d A)]).abstract1 d 0
+  change _ = closePiAt ns id (s.terms f.pre) (.forallE (term ns id A) tail) at ty
+  obtain ⟨ds,b,peel⟩ := closedMajor ns _ ord.locals (term ns id A) tail
+  rw [domain,ind] at peel
+  change _ = some (_, ConLeche.Expr.forallE (bindLocals _ (mkAppN (.const _ ((s.universes f.shifted).map (level ns))) _)) _) at peel
+  have shift : (s.universes f.shifted).map (level ns) = (formals s f.ind).map .param :=
+    (familyUniverseLayout v row ctx n).2.2
+  rw [bindApps,shift] at peel
+  have eq : ((s.terms f.params).map (term ns id)).map (bindLocals ((s.terms f.pre).map localDepth)) =
+      (List.range (s.terms f.params).length).map (fun i => .bvar ((s.terms f.pre).length-1-i)) := by
+    apply List.ext_getElem (by simp)
+    intro k hk hk'
+    simp only [List.getElem_map,List.getElem_range]
+    have lt : k < (s.terms f.params).length := by simpa using hk
+    let x := (s.terms f.params)[k]
+    have posAt : (s.terms f.pre)[k]? = some x := by rw [pre,List.getElem?_append_left lt,List.getElem?_eq_getElem lt]
+    have loc := ord.locals _ (List.mem_of_getElem? posAt)
+    have atD : ((s.terms f.pre).map localDepth)[k]? = some (localDepth x) := by simp [List.getElem?_map,posAt]
+    have bvar := bindAt (ord.increasing.imp (fun lt => Nat.ne_of_lt lt)) atD (term ns id (localDomain x))
+    change bindLocals _ (term ns id x) = _
+    conv => lhs; arg 2; arg 3; rw [loc]
+    simpa only [term,id_eq,List.length_map] using bvar
+  rw [eq] at peel
+  change ∃ ds b, (term ns id _).stripPis _ = _
+  rw [ty,domain,ind]
+  exact ⟨ds,b,peel⟩
+
 private theorem openPosition (names : Names) {xs : List VLean.Expr} (ordered : OrderedBinders xs)
     (ks : List ConLeche.Name) (us : List ConLeche.Level) (args : List ConLeche.Expr)
     (len : args.length = xs.length) (closed : ∀ a ∈ args, a.looseBVarsBounded 0 = true)
