@@ -1,5 +1,5 @@
 import Proof.Families.TelescopeModel
-import Proof.Families.Constructor
+import Proof.Families.VisibleFormer
 import ConLeche.Semantics.EvalGen
 
 set_option autoImplicit false
@@ -90,6 +90,7 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
     ∃ (normalized : ConLeche.Expr) (result : ConLeche.Level) (domains : List ConLeche.Expr),
       normalized.stripPis b.numParams = some (domains,.sort result) ∧
       (∀ φ, evalS m.M φ cv.type = evalS m.M φ normalized) ∧
+      (ConLeche.formerDefHeaded cv = false → cv.type = normalized) ∧
       let p := singleBlock b member n normalized result
       let caps := ConLeche.blockCapsAt p 0 b.recursive
       let E := env.consC (.indInfo cv caps)
@@ -112,11 +113,27 @@ theorem PlainMember.installFormer {roles annotations Γ b member}
   change norm.stripPis params.length = _ at st
   rw [np] at st
   rw [instEq] at ev
-  refine ⟨norm,level ns w,ds,st,ev,?_⟩
-  apply VLean.Core.Families.installFormer family closed (singleBlock b member n norm (level ns w)) [[]]
+  let selected := if (ConLeche.formerResSort cv.type).isSome then cv.type else norm
+  have declared : ConLeche.formerDefHeaded cv = false → cv.type = selected := by
+    cases hr : ConLeche.formerResSort cv.type <;> simp [ConLeche.formerDefHeaded,selected,hr]
+  have selectedSpine : ∃ doms, selected.stripPis b.numParams = some (doms,.sort (level ns w)) := by
+    unfold selected
+    split
+    next h =>
+      rw [← np]
+      exact visibleFormer subst opening endSort n h
+    next => exact ⟨ds,st⟩
+  have selectedEval (φ) : evalS m.M φ cv.type = evalS m.M φ selected := by
+    unfold selected
+    split
+    · rfl
+    · exact ev φ
+  obtain ⟨doms,hdoms⟩ := selectedSpine
+  refine ⟨selected,level ns w,doms,hdoms,selectedEval,declared,?_⟩
+  apply VLean.Core.Families.installFormer family closed (singleBlock b member n selected (level ns w)) [[]]
     (Nat.zero_lt_succ 0) n cv rfl (by change (familyFormals _).length = _; simp [familyFormals])
-    rfl ds (level ns w) _ (fun _ => rfl) m ev (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
-  change norm.stripPis (b.numParams + member.numIndices) = _
-  simpa only [family.indexFree,Nat.add_zero] using st
+    rfl doms (level ns w) _ (fun _ => rfl) m selectedEval (agreementsAtFormals (Γ := Γ) ag (familyFormals b.numUniverses)) fresh ordinary literal op divmod off cover
+  change selected.stripPis (b.numParams + member.numIndices) = _
+  simpa only [family.indexFree,Nat.add_zero] using hdoms
 
 end VLean.Core.Families

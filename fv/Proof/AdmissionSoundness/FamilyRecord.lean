@@ -44,7 +44,8 @@ theorem recordPlainFamily {s msgs f namesMap} {env envC : ConLeche.Env} (m : Env
     formationScope levelEq caps capsTele capsAll capsCtors distinct found _ formerLeaf ctorLeaves small cover
   intro j hj
   obtain ⟨hit,lp,par,canon,absent,idx,field,domains⟩ := ctors j hj
-  exact ⟨hit,lp,par,canon,absent,idx,⟨field.ds,canon,absent,idx,field.crest,field.domainsBelow,field.storedResult⟩,
+  exact ⟨hit,lp,par,canon,absent,idx,⟨field.ds,canon,absent,idx,field.crest,field.domainsBelow,
+    ⟨field.B,_,field.openParams,field.raw⟩,field.storedResult⟩,
     domains⟩
 
 end VLean.AdmissionSoundness

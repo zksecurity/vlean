@@ -6,35 +6,6 @@ set_option autoImplicit false
 namespace VLean.Core.Families
 open VLean.CoreSoundness ConLeche.Sem ConLeche.Model.Rules
 
-private def spineView : Expr → Expr × List Expr
-  | .app f x => let (head,args) := spineView f; (head,args ++ [x])
-  | e => (e,[])
-
-private theorem readSpine {e h : Expr} {args : List Expr} (sp : Spine e h args) :
-    spineView e = (h,args) := by
-  induction sp with
-  | spine_head e stop => cases e <;> first | rfl | exact False.elim (stop _ _ rfl)
-  | spine_app _ _ _ _ _ ih => simp [spineView,ih]
-
-theorem Strips.deterministic {annotations : Nat → Option Nat} {e a b : Expr}
-    (h : Strips annotations e a) (g : Strips annotations e b) : a = b := by
-  induction h generalizing b with
-  | keep sp no =>
-    cases g with
-    | keep => rfl
-    | wrapper gp ar inner =>
-      obtain ⟨rfl,rfl⟩ := Prod.mk.inj ((readSpine sp).symm.trans (readSpine gp))
-      exact (no _ _ rfl ar).elim
-  | wrapper sp ar inner ih =>
-    cases g with
-    | keep gp no =>
-      obtain ⟨rfl,rfl⟩ := Prod.mk.inj ((readSpine gp).symm.trans (readSpine sp))
-      exact (no _ _ rfl ar).elim
-    | wrapper gp _ sub =>
-      have eq := List.cons.inj (Prod.mk.inj ((readSpine sp).symm.trans (readSpine gp))).2
-      obtain rfl := eq.1
-      exact ih sub
-
 -- Every variable in the stripped type was already present in the domain.
 -- A type reached through a wrapper consequently uses the same local context.
 private theorem argumentProperty (P : Expr → Prop) (left : ∀ f x, P (.app f x) → P f)

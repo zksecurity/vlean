@@ -167,12 +167,12 @@ noncomputable def parameterTele (M : ConLeche.Name → List Nat → V) (φ : Con
       fun v => parameterTele M φ n (w.bind d) (setF σ w.depth v) xs
   | w, σ, _ :: xs => .cons empty fun _ => parameterTele M φ n w σ xs
 
-theorem sharedTele {ann : Nat → Option Nat} {params fields ds : List Expr} {t z : Expr}
-    (h : Opens ann Γ true params.length t (params ++ fields) ds z) (m : EnvModel V env)
+theorem sharedTele {p : Nat} {ann : Nat → Option Nat} {params fields ds : List Expr} {t z : Expr}
+    (h : Opens ann Γ true p t (params ++ fields) ds z) (m : EnvModel V env)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (formed : FormedAt m.M φ n w σ t)
     (locals : SharedLocals m.M φ n w σ params) :
     TeleEq (evalTele m.M φ σ params.length ConLeche.ρ₀ (term n w.index t)) (parameterTele m.M φ n w σ params) := by
-  induction params generalizing t ds σ w with
+  induction params generalizing p t ds σ w with
   | nil => trivial
   | cons x ps ih =>
     cases h with
