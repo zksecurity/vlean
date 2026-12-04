@@ -29,7 +29,7 @@ and RHS digests are ExprHash records of the named terms. Member addresses, cores
 and interface roots name the address, core and bound in publish_inductive_member.
 SpecWithName and nextSpec/nextRules name successive compress results in the folds.
 -/
-import Spec.Rules.AdmissionTrace
+import Spec.Rules.AdmissionMember
 
 set_option autoImplicit false
 
@@ -238,7 +238,9 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorInterfaceRoot : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
-      (motive result major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell) :
+      (motive result major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell)
+      (inductiveMember : MemberPublication)
+      (recursorMember : MemberPublication) :
       s.allStored .slot [c, r] →
       s.allStored .expr [recS] →
       s.allStored .levelArray [] →
@@ -248,6 +250,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 1 0 first rank) →
+      -- inductive_header
       j.read (.slotPrivate c 0) →
       j.read (.slotPrivate r 0) →
       (s.slot c).kind = 4 →
@@ -301,49 +304,38 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       infoRecHash = s.tagged .infoRec [(s.slot r).u, 0, 0, 1, 0, 0, 0] [(s.slot r).name, recursorTypeDigest] →
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [indSpecHash] →
       infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, 0, 0] [(s.slot c).name, inductiveTypeDigest] →
-      (s.slot c).rank = rank →
-      (s.slot c).hasValue = 0 →
-      s.stored .axiomSet (s.slot c).axioms →
       s.stored .axiomSet 0 →
-      (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet 0).digest →
-      j.read (.slotPrivate c inductivePrivate) →
-      ((1 - inductivePrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      inductiveInterfaceRoot = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      inductiveAddress = s.tagged .addrMember [0, 0, 0] [(if inductivePrivate = 1 then addrBlockHash else
-          inductiveInterfaceRoot)] →
-      inductiveAddress = (s.slot c).address →
-      inductiveCore = s.tagged .core [] [inductiveAddress, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
-      (s.slot r).rank = rank →
-      (s.slot r).hasValue = 0 →
-      s.stored .axiomSet (s.slot r).axioms →
+      -- publish_inductive_member
+      inductiveMember = {
+        slot := c, rank := rank, role := 0, memberIndex := 0, ctorIndex := 0, axioms := 0,
+        isPrivate := inductivePrivate, block := addrBlockHash, interfaces := interfaces,
+        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+      } →
+      inductiveMember.Checks s j →
       s.stored .axiomSet 0 →
-      (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet 0).digest →
-      j.read (.slotPrivate r recursorPrivate) →
-      ((1 - recursorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      recursorInterfaceRoot = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      recursorAddress = s.tagged .addrMember [2, 0, 0] [(if recursorPrivate = 1 then addrBlockHash else
-          recursorInterfaceRoot)] →
-      recursorAddress = (s.slot r).address →
-      recursorCore = s.tagged .core [] [recursorAddress, infoRecHash, (s.axiomSet (s.slot r).axioms).digest] →
-      Admission s j [
+      -- publish_inductive_member
+      recursorMember = {
+        slot := r, rank := rank, role := 2, memberIndex := 0, ctorIndex := 0, axioms := 0,
+        isPrivate := recursorPrivate, block := addrBlockHash, interfaces := interfaces,
+        bound := recursorInterfaceRoot, info := infoRecHash, address := recursorAddress, core := recursorCore
+      } →
+      recursorMember.Checks s j →
+      Admission s j (
+        [
+        -- stage_slot
         ⟨1, .free, .nestedStageSlot 0 c first rank⟩,
+        -- stage_slot
         ⟨1, .free, .nestedStageSlot 0 r first rank⟩,
+        -- interface_fields
         ⟨(1 - 0), .fixed, .interfaceFields rank r 2 0 0 (s.slot r).u 0 0 1 0 0 0⟩,
         ⟨1, .fixed, .interfaceAdmission rank⟩,
+        -- interface_fields
         ⟨(1 - 0), .fixed, .interfaceFields rank c 0 0 0 (s.slot c).u 0 0 0 0 0 0⟩,
         ⟨1, .free, .indData c 0 0 0 0 rank⟩,
         ⟨1, .free, .recData r (0 + 1) 0 rank⟩,
-        ⟨0, .free, .recK r 0 rank⟩,
-        ⟨(1 - inductivePrivate), .free, .interfaceCoordinate rank c 0 0 0⟩,
-        ⟨1, .free, .address c inductiveAddress⟩,
-        ⟨1, .free, .exportCore c inductiveCore⟩,
-        ⟨1, .free, .admitted c rank⟩,
-        ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
-        ⟨(1 - recursorPrivate), .free, .interfaceCoordinate rank r 2 0 0⟩,
-        ⟨1, .free, .address r recursorAddress⟩,
-        ⟨1, .free, .exportCore r recursorCore⟩,
-        ⟨1, .free, .admitted r rank⟩,
-        ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩]
+        ⟨0, .free, .recK r 0 rank⟩] ++
+        inductiveMember.outputs s ++
+        recursorMember.outputs s)
 
   -- rule/inductive.rs Rule::direct_admission
   | adm_direct
@@ -359,7 +351,9 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorInterfaceRoot : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
-      (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell) :
+      (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell)
+      (inductiveMember : MemberPublication)
+      (recursorMember : MemberPublication) :
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
@@ -372,6 +366,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.admissionSpan 1 ctors first rank) →
       Lt28 0 (s.exprArray ctors).len →
       (s.exprArray ctors).len = (s.exprArray rules).len →
+      -- inductive_header
       j.read (.slotPrivate c 0) →
       j.read (.slotPrivate r 0) →
       (s.slot c).kind = 4 →
@@ -435,51 +430,41 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
       infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name,
           inductiveTypeDigest] →
-      (s.slot c).rank = rank →
-      (s.slot c).hasValue = 0 →
-      s.stored .axiomSet (s.slot c).axioms →
       s.stored .axiomSet 0 →
-      (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet 0).digest →
-      j.read (.slotPrivate c inductivePrivate) →
-      ((1 - inductivePrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      inductiveInterfaceRoot = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      inductiveAddress = s.tagged .addrMember [0, 0, 0] [(if inductivePrivate = 1 then addrBlockHash else
-          inductiveInterfaceRoot)] →
-      inductiveAddress = (s.slot c).address →
-      inductiveCore = s.tagged .core [] [inductiveAddress, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
-      (s.slot r).rank = rank →
-      (s.slot r).hasValue = 0 →
-      s.stored .axiomSet (s.slot r).axioms →
+      -- publish_inductive_member
+      inductiveMember = {
+        slot := c, rank := rank, role := 0, memberIndex := 0, ctorIndex := 0, axioms := 0,
+        isPrivate := inductivePrivate, block := addrBlockHash, interfaces := interfaces,
+        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+      } →
+      inductiveMember.Checks s j →
       s.stored .axiomSet 0 →
-      (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet 0).digest →
-      j.read (.slotPrivate r recursorPrivate) →
-      ((1 - recursorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      recursorInterfaceRoot = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      recursorAddress = s.tagged .addrMember [2, 0, 0] [(if recursorPrivate = 1 then addrBlockHash else
-          recursorInterfaceRoot)] →
-      recursorAddress = (s.slot r).address →
-      recursorCore = s.tagged .core [] [recursorAddress, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
-      Admission s j [
+      -- publish_inductive_member
+      recursorMember = {
+        slot := r, rank := rank, role := 2, memberIndex := 0, ctorIndex := 0, axioms := 0,
+        isPrivate := recursorPrivate, block := addrBlockHash, interfaces := interfaces,
+        bound := recursorInterfaceRoot, info := ruleChain, address := recursorAddress, core := recursorCore
+      } →
+      recursorMember.Checks s j →
+      Admission s j (
+        [
+        -- stage_slot
         ⟨1, .free, .nestedStageSlot ctors c first rank⟩,
+        -- stage_slot
         ⟨1, .free, .nestedStageSlot ctors r first rank⟩,
+        -- interface_fields
         ⟨(1 - 0), .fixed, .interfaceFields rank r 2 0 0 (s.slot r).u 0 0 1 (s.exprArray ctors).len 0 (s.exprArray
             ctors).len⟩,
         ⟨1, .fixed, .interfaceAdmission rank⟩,
+        -- interface_fields
         ⟨(1 - 0), .fixed, .interfaceFields rank c 0 0 0 (s.slot c).u 0 0 (s.exprArray ctors).len recursive 0 0⟩,
         ⟨1, .free, .indData c 0 0 (s.exprArray ctors).len recursive rank⟩,
         ⟨1, .free, .recData r ((s.exprArray ctors).len + 1) 0 rank⟩,
-        ⟨0, .free, .recK r 0 rank⟩,
-        ⟨(1 - inductivePrivate), .free, .interfaceCoordinate rank c 0 0 0⟩,
-        ⟨1, .free, .address c inductiveAddress⟩,
-        ⟨1, .free, .exportCore c inductiveCore⟩,
-        ⟨1, .free, .admitted c rank⟩,
-        ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
-        ⟨(1 - recursorPrivate), .free, .interfaceCoordinate rank r 2 0 0⟩,
-        ⟨1, .free, .address r recursorAddress⟩,
-        ⟨1, .free, .exportCore r recursorCore⟩,
-        ⟨1, .free, .admitted r rank⟩,
-        ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
-        ⟨1, .free, .directBlock c r ctors levels recId major 0 rank first addrBlockHash⟩]
+        ⟨0, .free, .recK r 0 rank⟩] ++
+        inductiveMember.outputs s ++
+        recursorMember.outputs s ++
+        [
+        ⟨1, .free, .directBlock c r ctors levels recId major 0 rank first addrBlockHash⟩])
 
   -- rule/inductive.rs Rule::direct_admission
   | adm_direct_prop
@@ -495,7 +480,9 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorInterfaceRoot : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
-      (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell) :
+      (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell)
+      (inductiveMember : MemberPublication)
+      (recursorMember : MemberPublication) :
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
@@ -508,6 +495,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.admissionSpan 1 ctors first rank) →
       Lt28 0 (s.exprArray ctors).len →
       (s.exprArray ctors).len = (s.exprArray rules).len →
+      -- inductive_header
       j.read (.slotPrivate c 0) →
       j.read (.slotPrivate r 0) →
       (s.slot c).kind = 4 →
@@ -571,51 +559,41 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
       infoIndHash = s.tagged .infoInd [(s.slot c).u, 0, 0, (s.exprArray ctors).len, recursive] [(s.slot c).name,
           inductiveTypeDigest] →
-      (s.slot c).rank = rank →
-      (s.slot c).hasValue = 0 →
-      s.stored .axiomSet (s.slot c).axioms →
       s.stored .axiomSet 0 →
-      (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet 0).digest →
-      j.read (.slotPrivate c inductivePrivate) →
-      ((1 - inductivePrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      inductiveInterfaceRoot = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      inductiveAddress = s.tagged .addrMember [0, 0, 0] [(if inductivePrivate = 1 then addrBlockHash else
-          inductiveInterfaceRoot)] →
-      inductiveAddress = (s.slot c).address →
-      inductiveCore = s.tagged .core [] [inductiveAddress, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
-      (s.slot r).rank = rank →
-      (s.slot r).hasValue = 0 →
-      s.stored .axiomSet (s.slot r).axioms →
+      -- publish_inductive_member
+      inductiveMember = {
+        slot := c, rank := rank, role := 0, memberIndex := 0, ctorIndex := 0, axioms := 0,
+        isPrivate := inductivePrivate, block := addrBlockHash, interfaces := interfaces,
+        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+      } →
+      inductiveMember.Checks s j →
       s.stored .axiomSet 0 →
-      (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet 0).digest →
-      j.read (.slotPrivate r recursorPrivate) →
-      ((1 - recursorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      recursorInterfaceRoot = s.tagged .blockInterface [] [addrBlockHash, interfaces] →
-      recursorAddress = s.tagged .addrMember [2, 0, 0] [(if recursorPrivate = 1 then addrBlockHash else
-          recursorInterfaceRoot)] →
-      recursorAddress = (s.slot r).address →
-      recursorCore = s.tagged .core [] [recursorAddress, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
-      Admission s j [
+      -- publish_inductive_member
+      recursorMember = {
+        slot := r, rank := rank, role := 2, memberIndex := 0, ctorIndex := 0, axioms := 0,
+        isPrivate := recursorPrivate, block := addrBlockHash, interfaces := interfaces,
+        bound := recursorInterfaceRoot, info := ruleChain, address := recursorAddress, core := recursorCore
+      } →
+      recursorMember.Checks s j →
+      Admission s j (
+        [
+        -- stage_slot
         ⟨1, .free, .nestedStageSlot ctors c first rank⟩,
+        -- stage_slot
         ⟨1, .free, .nestedStageSlot ctors r first rank⟩,
+        -- interface_fields
         ⟨(1 - 0), .fixed, .interfaceFields rank r 2 0 0 (s.slot r).u 0 0 1 (s.exprArray ctors).len ((bit
             ((s.exprArray ctors).len = 1)) * (1 - recursive)) (s.exprArray ctors).len⟩,
         ⟨1, .fixed, .interfaceAdmission rank⟩,
+        -- interface_fields
         ⟨(1 - 0), .fixed, .interfaceFields rank c 0 0 0 (s.slot c).u 0 0 (s.exprArray ctors).len recursive 0 0⟩,
         ⟨1, .free, .indData c 0 0 (s.exprArray ctors).len recursive rank⟩,
         ⟨1, .free, .recData r ((s.exprArray ctors).len + 1) 0 rank⟩,
-        ⟨((bit ((s.exprArray ctors).len = 1)) * (1 - recursive)), .free, .recK r 0 rank⟩,
-        ⟨(1 - inductivePrivate), .free, .interfaceCoordinate rank c 0 0 0⟩,
-        ⟨1, .free, .address c inductiveAddress⟩,
-        ⟨1, .free, .exportCore c inductiveCore⟩,
-        ⟨1, .free, .admitted c rank⟩,
-        ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
-        ⟨(1 - recursorPrivate), .free, .interfaceCoordinate rank r 2 0 0⟩,
-        ⟨1, .free, .address r recursorAddress⟩,
-        ⟨1, .free, .exportCore r recursorCore⟩,
-        ⟨1, .free, .admitted r rank⟩,
-        ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
-        ⟨1, .free, .directBlock c r ctors levels recId major 1 rank first addrBlockHash⟩]
+        ⟨((bit ((s.exprArray ctors).len = 1)) * (1 - recursive)), .free, .recK r 0 rank⟩] ++
+        inductiveMember.outputs s ++
+        recursorMember.outputs s ++
+        [
+        ⟨1, .free, .directBlock c r ctors levels recId major 1 rank first addrBlockHash⟩])
 
   -- rule/nested/publish.rs Rule::nested_seal
   | adm_nested_block
@@ -753,7 +731,9 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorAddress : Digest)
       (recursorCore : Digest)
       (family : FamilyContext)
-      (group : FamilyGroupContext) :
+      (group : FamilyGroupContext)
+      (inductiveMember : MemberPublication)
+      (recursorMember : MemberPublication) :
       family = {
         block := block, recEntries := recEntries, params := params, shifted := shifted, pre := pre,
         motives := motives, ind := c, recursor := r, i := i, offset := offset, ctors := ctors,
@@ -816,6 +796,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.openTele tShifted block sharedParams 0 fullIndices domains terminal premise0Rank) →
       (terminal ≠ resultSort → Lt28 premise1Rank rank) →
       (terminal ≠ resultSort → j.read (.red terminal resultSort premise1Rank)) →
+      -- before_recursor_checks
       Le28 premise0Rank ready →
       Le28 premise1Rank ready →
       (s.exprArray ctors).len = (s.exprArray rhses).len →
@@ -882,40 +863,40 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.exprHash (s.slot c).ty inductiveTypeDigest) →
       infoIndHash = s.tagged .infoInd [(s.slot c).u, (s.exprArray params).len, (s.exprArray indices).len,
           (s.exprArray ctors).len, groupRecursive] [(s.slot c).name, inductiveTypeDigest] →
+      -- publish_family_member and family_expression_axioms
       s.stored .expr (s.slot c).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot c).ty).axioms 0) →
       j.read (.familyName block c (s.slot c).name) →
-      (s.slot c).rank = rank →
-      (s.slot c).hasValue = 0 →
-      s.stored .axiomSet (s.slot c).axioms →
-      (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet ax).digest →
-      j.read (.slotPrivate c inductivePrivate) →
-      ((1 - inductivePrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      inductiveInterfaceRoot = s.tagged .blockInterface [] [root, interfaces] →
-      inductiveAddress = s.tagged .addrMember [0, i, 0] [(if inductivePrivate = 1 then root else inductiveInterfaceRoot)] →
-      inductiveAddress = (s.slot c).address →
-      inductiveCore = s.tagged .core [] [inductiveAddress, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
+      -- publish_inductive_member
+      inductiveMember = {
+        slot := c, rank := rank, role := 0, memberIndex := i, ctorIndex := 0, axioms := ax,
+        isPrivate := inductivePrivate, block := root, interfaces := interfaces,
+        bound := inductiveInterfaceRoot, info := infoIndHash, address := inductiveAddress, core := inductiveCore
+      } →
+      inductiveMember.Checks s j →
+      -- publish_family_member and family_expression_axioms
       s.stored .expr (s.slot r).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot r).ty).axioms 0) →
       j.read (.familyName block r (s.slot r).name) →
-      (s.slot r).rank = rank →
-      (s.slot r).hasValue = 0 →
-      s.stored .axiomSet (s.slot r).axioms →
-      (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet ax).digest →
-      j.read (.slotPrivate r recursorPrivate) →
-      ((1 - recursorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      recursorInterfaceRoot = s.tagged .blockInterface [] [root, interfaces] →
-      recursorAddress = s.tagged .addrMember [2, i, 0] [(if recursorPrivate = 1 then root else recursorInterfaceRoot)] →
-      recursorAddress = (s.slot r).address →
-      recursorCore = s.tagged .core [] [recursorAddress, ruleChain, (s.axiomSet (s.slot r).axioms).digest] →
-      Admission s j [
+      -- publish_inductive_member
+      recursorMember = {
+        slot := r, rank := rank, role := 2, memberIndex := i, ctorIndex := 0, axioms := ax,
+        isPrivate := recursorPrivate, block := root, interfaces := interfaces,
+        bound := recursorInterfaceRoot, info := ruleChain, address := recursorAddress, core := recursorCore
+      } →
+      recursorMember.Checks s j →
+      Admission s j (
+        [
         ⟨1, .fixed, .familyGroupChain group (i + 1) (offset + (s.exprArray ctors).len) nextGroupAxioms (bitOr
             groupPrevRecursive recursive) (groupPrevErasable * erasable) nextGroupSpec⟩,
+        -- stage_slot
         ⟨1, .free, .nestedStageSlot block r ready rank⟩,
         ⟨1, .free, .familyChain family 0 typeAxioms 0 1 1
             indSpecHash infoRecHash⟩,
+        -- interface_fields
         ⟨(1 - familyPrivate), .fixed, .interfaceFields rank c 0 i 0 (s.slot c).u (s.exprArray params).len
             (s.exprArray indices).len (s.exprArray ctors).len groupRecursive 0 0⟩,
+        -- interface_fields
         ⟨(1 - familyPrivate), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u (s.exprArray params).len
             (s.exprArray indices).len (s.exprArray block).len (s.exprArray minors).len hasK (s.exprArray
             ctors).len⟩,
@@ -923,20 +904,13 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
             (s.exprArray indices).len rank⟩,
         ⟨1, .free, .indData c (s.exprArray params).len (s.exprArray indices).len (s.exprArray ctors).len
             groupRecursive rank⟩,
-        ⟨hasK, .free, .recK r (s.exprArray params).len rank⟩,
-        ⟨(1 - inductivePrivate), .free, .interfaceCoordinate rank c 0 i 0⟩,
-        ⟨1, .free, .address c inductiveAddress⟩,
-        ⟨1, .free, .exportCore c inductiveCore⟩,
-        ⟨1, .free, .admitted c rank⟩,
-        ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
-        ⟨(1 - recursorPrivate), .free, .interfaceCoordinate rank r 2 i 0⟩,
-        ⟨1, .free, .address r recursorAddress⟩,
-        ⟨1, .free, .exportCore r recursorCore⟩,
-        ⟨1, .free, .admitted r rank⟩,
-        ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
+        ⟨hasK, .free, .recK r (s.exprArray params).len rank⟩] ++
+        inductiveMember.outputs s ++
+        recursorMember.outputs s ++
+        [
         ⟨1, .free, .familyContext family⟩,
         ⟨1, .free, .familyTarget block recEntries params shifted pre motives i indConst motive recApplied
-            (s.exprArray indices).len⟩]
+            (s.exprArray indices).len⟩])
 
   -- rule/family.rs Rule::family_block
   | adm_family_block
