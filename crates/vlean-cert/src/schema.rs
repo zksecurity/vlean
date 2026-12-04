@@ -47,7 +47,12 @@ impl Premise {
     /// Select the ranked fact read by a row, or skip the lookup.
     pub fn selected_fact(&self, fields: &Fields) -> Result<Option<&str>, SchemaError> {
         if let Some([a, b]) = &self.optional_equal {
-            return Ok((fields[a] != fields[b]).then_some(self.fact.as_str()));
+            let value = |key: &str| {
+                fields
+                    .get(key)
+                    .ok_or_else(|| SchemaError(format!("missing schema guard field {key}")))
+            };
+            return Ok((value(a)? != value(b)?).then_some(self.fact.as_str()));
         }
         match &self.present_if {
             None => Ok(Some(&self.fact)),
