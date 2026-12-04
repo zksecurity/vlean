@@ -8,9 +8,14 @@ Small digest labels stand for observed hashes. Only the displayed store rows and
 incoming messages are available. The examples exercise neither hashing nor a
 complete batch trace. Unread quotient pins and values of the total store functions
 outside their domains are dummy labels. The pre-admission environment has no
-available constants.
+available constants. The empty family and nested fold examples use array ID 0
+in both stores and a block hash label for the initial specification.
 -/
 import Spec.Rules.Admission
+import Spec.Rules.InductiveFamily
+import Spec.Rules.NestedTranslation
+import Spec.Rules.NestedRestore
+import Spec.Rules.NestedPublish
 import Spec.Rules.Typing
 
 set_option autoImplicit false
@@ -31,7 +36,7 @@ def exampleStore : Store where
     | .expr => id = 1 ∨ id = 5 ∨ id = 9 ∨ id = 13
     | .level => id = 0 ∨ id = 1 ∨ id = 2
     | .axiomSet | .slot => id = 0 ∨ id = 1
-    | _ => False
+    | .exprArray | .levelArray => id = 0
   successor _ _ _ _ := False
   term id := .sort (exampleLevel (sortLevelId id))
   decodeLevel := exampleLevel
@@ -41,6 +46,7 @@ def exampleStore : Store where
   annotationCount _ _ := 0
   earlierInner _ _ := False
   tagged tag scalars payload := match tag with
+    | .addrBlock => if scalars = [0, 0, 0] ∧ payload = [] then label 32 else label 0
     | .addrAxiom => if scalars = [0] ∧ payload = [label 20, label 30] then label 10 else label 0
     | .addrDef => if scalars = [0] ∧ payload = [label 21, label 31, label 30] then label 11 else label 0
     | .infoAxiom => if scalars = [0] ∧ payload = [label 30] then label 12 else label 0
@@ -75,6 +81,17 @@ def exampleStore : Store where
   quot3Core := label 0
   quot3Name := label 0
   quot3Type := label 0
+
+def emptyBlock : NestedBlockContext where
+  block := 0
+  shadows := 0
+  templates := 0
+  publicCtors := 0
+  levels := 0
+  np := 0
+  shadowCtors := 0
+  sourceCtors := 0
+  ctorRecipes := 0
 
 def exampleEnvironment : Environment where
   kind c := if c = 0 then .axiomSlot else .definition

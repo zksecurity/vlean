@@ -1,7 +1,8 @@
 /-
 Row-local admission smoke tests for a concrete axiom, definition and application
-spine. Rust link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c,
-crates/vlean-circuit/src/rule.rs Rule::{admission,construction}. Store and
+spine, empty family fields, and the initial scan, template and specification rows. Rust link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c,
+crates/vlean-circuit/src/rule.rs Rule::{admission,construction}, rule/family.rs family_fields, and
+rule/nested/{scan,map,publish}.rs nested_scan, nested_check_templates, nested_spec. Store and
 hash observations are defined in Spec.Rules.AdmissionExamples. Comparator
 checks the solutions against these statements. No trusted external exporters.
 -/
@@ -28,6 +29,22 @@ theorem admitDefinition :
 
 theorem applyTwoArguments :
     Apps (.bvar 2) [.bvar 1, .bvar 0] (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)) := by
+  sorry
+
+theorem emptyFamilyFields :
+    InductiveFamily exampleStore exampleInputs [⟨1, .free, .familyFields 0 0 0 0 0 1 1⟩] := by
+  sorry
+
+theorem startNestedScan :
+    NestedTranslation exampleStore exampleInputs [⟨1, .free, .nestedScan emptyBlock 0 0 0 0 1⟩] := by
+  sorry
+
+theorem checkEmptyTemplates :
+    NestedRestore exampleStore exampleInputs [⟨1, .free, .nestedTemplatesChecked 0 0 1⟩] := by
+  sorry
+
+theorem startNestedSpecification :
+    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec emptyBlock 0 0 (label 32) 0 1⟩] := by
   sorry
 
 end VLean.AdmissionRules.Examples

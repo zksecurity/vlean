@@ -4,7 +4,11 @@
   "theorem_names": [
     "VLean.AdmissionRules.Examples.admitAxiom",
     "VLean.AdmissionRules.Examples.admitDefinition",
-    "VLean.AdmissionRules.Examples.applyTwoArguments"
+    "VLean.AdmissionRules.Examples.applyTwoArguments",
+    "VLean.AdmissionRules.Examples.emptyFamilyFields",
+    "VLean.AdmissionRules.Examples.startNestedScan",
+    "VLean.AdmissionRules.Examples.checkEmptyTemplates",
+    "VLean.AdmissionRules.Examples.startNestedSpecification"
   ],
   "permitted_axioms": [
     "propext",
