@@ -549,9 +549,13 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
       (m : ConLeche.Model.EnvModel V env),
       Recursive.Agreements s ds n env ∧
       (∀ nm ∈ [ConLeche.natName,ConLeche.eqName,ConLeche.listName,ConLeche.charName,
-        ConLeche.stringName,n.constant 9,n.constant 10], (env.find? nm).isSome = true) ∧
+        ConLeche.stringName,n.constant 9,n.constant 10,n.constant 12,n.constant 13,n.constant 14,
+        n.constant 15,n.constant 16,n.constant 17], (env.find? nm).isSome = true) ∧
       n.constant 0 = ConLeche.stringName ∧ n.constant 1 = ConLeche.stringOfListName ∧
       n.constant 8 = ConLeche.stringName.str "rec" ∧
+      n.constant 12 = ConLeche.Name.anonymous.str "Acc" ∧ n.constant 13 = (n.constant 12).str "intro" ∧
+      n.constant 14 = (n.constant 12).str "rec" ∧ n.constant 15 = ConLeche.Name.anonymous.str "NatDefault" ∧
+      n.constant 16 = (n.constant 15).str "mk" ∧ n.constant 17 = (n.constant 15).str "rec" ∧
       let prop := Expr.sort .zero
       let pp := Expr.app (.app (.const 9 []) prop) prop
       let x := Expr.fvar 0 pp
@@ -570,6 +574,26 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
       Recursive.Full s ds (.check (.lam pp (.proj 9 1 (.bvar 0))) (.pi pp prop)) ∧
       Recursive.Full s ds (.defeq x ctor true) ∧ Recursive.Full s ds (.red (.proj 0 0 (.strLit "λ")) chars) ∧
       Recursive.Full s ds (.red stringCall chars) ∧
+      let u := Level.succ .zero
+      let v := Level.succ u
+      let alpha := Expr.fvar 0 (.sort u)
+      let rel := Expr.fvar 1 (.pi alpha (.pi alpha prop))
+      let idx := Expr.fvar 2 alpha
+      let fam := fun y => [alpha,rel,y].foldl Expr.app (.const 12 [u])
+      let below := fun y => Expr.pi alpha (.pi (.app (.app rel (.bvar 0)) y) (fam (.bvar 1)))
+      let h := Expr.fvar 3 (below idx)
+      let major := [alpha,rel,idx,h].foldl Expr.app (.const 13 [u])
+      let motive := Expr.lam alpha (.lam (fam (.bvar 0)) (.sort u))
+      let minor := Expr.lam alpha (.lam (below (.bvar 1)) (.lam
+        (.pi alpha (.pi (.app (.app rel (.bvar 0)) (.bvar 2)) (.sort u))) prop))
+      let accCall := [alpha,rel,motive,minor,idx,major].foldl Expr.app (.const 14 [v,u])
+      let nat := Expr.const 6 []
+      let clsMajor := Expr.app (.const 16 []) (.fvar 0 nat)
+      let clsCall := [Expr.lam (.const 15 []) (.sort u),Expr.lam nat prop,clsMajor].foldl Expr.app (.const 17 [v])
+      let consume := fun e => Expr.app (.fvar 5 (.pi prop prop)) (.fvar 4 e)
+      Recursive.Full s ds (.red accCall prop) ∧ Recursive.Full s ds (.red clsCall prop) ∧
+      StoreScoped (fun i => i < 6) (consume accCall) ∧ StoreScoped (fun i => i < 6) (consume clsCall) ∧
+      Recursive.Full s ds (.check (consume accCall) prop) ∧ Recursive.Full s ds (.check (consume clsCall) prop) ∧
       let U := (ConLeche.SetTheory.univ 0 : V)
       ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.unitSet] ≠
         ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.empty] := by sorry
