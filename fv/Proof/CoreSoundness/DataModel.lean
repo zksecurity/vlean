@@ -16,7 +16,7 @@ def names : Names := ⟨fun i => match i with
   | 9 => pairName | 10 => pairMk | 11 => pairName.str "rec"
   | 12 => accName | 13 => accName.str "intro" | 14 => accName.str "rec"
   | 15 => className | 16 => className.str "mk" | 17 => className.str "rec"
-  | 18 => natZeroName | 19 => natSuccName | _ => .anonymous, fun i => if i = 0 then BasisDSL.uN else BasisDSL.vN⟩
+  | 18 => natZeroName | 19 => natSuccName | 20 => natAddName | 21 => bn "plusImpl" | _ => .anonymous, fun i => if i = 0 then BasisDSL.uN else BasisDSL.vN⟩
 
 private abbrev b := ConLeche.Expr.bvar
 private abbrev piE := ConLeche.Expr.forallE
@@ -103,10 +103,21 @@ private def ofNatEnv := charEnv.consC (.defnInfo charVal (const charCtor) (.regu
 private def stringEnv := installBlock ofNatEnv 0 stringBlock
 private def pairEnv := installBlock stringEnv 2 pairBlock
 private def accEnv := installBlock pairEnv 2 accBlock
-def target := installBlock accEnv 0 classBlock
+private def classEnv := installBlock accEnv 0 classBlock
+
+def addType := VLean.Expr.pi (.const 6 []) (.pi (.const 6 []) (.const 6 []))
+private def addCV (slot : Nat) : ConstantVal := ⟨names.constant slot,[],term names id addType⟩
+private def addImpl : ConLeche.Expr :=
+  let n := const natName
+  lam n (lam n ((ConLeche.Expr.const (natName.str "rec") [.succ .zero]).mkAppN
+    [lam n n,b 1,lam n (lam n (ap (const natSuccName) (b 0))),b 0]))
+private def helperDecl := Declaration.defnDecl (addCV 21) addImpl (.regular 1)
+private def additionDecl := Declaration.defnDecl (addCV 20) (const (names.constant 21)) .abbrev
+private def helperEnv := classEnv.consC (.defnInfo (addCV 21) addImpl (.regular 1))
+def target := helperEnv.consC (.defnInfo (addCV 20) (const (names.constant 21)) .abbrev)
 private def declarations : List Declaration :=
   [.indDecl eqBasis 2,.indDecl natBasis 0,.indDecl listBlock 1,.indDecl charBlock 0,charDef,
-   .indDecl stringBlock 0,.indDecl pairBlock 2,.indDecl accBlock 2,.indDecl classBlock 0]
+   .indDecl stringBlock 0,.indDecl pairBlock 2,.indDecl accBlock 2,.indDecl classBlock 0,helperDecl,additionDecl]
 
 attribute [local cbv_eval] Std.HashMap.isEmpty_insert ConLeche.whnfCore_unfold ConLeche.whnf_unfold
   ConLeche.inferTypeCore_unfold ConLeche.inferTypeIO_unfold ConLeche.isDefEqCore_unfold
@@ -130,11 +141,15 @@ private theorem checkPair : checkDecl .verified (pureOps .verified) [] stringEnv
 
 private theorem checkAcc : checkDecl .verified (pureOps .verified) [] pairEnv (.indDecl accBlock 2) = .ok accEnv := by cbv
 
-private theorem checkClass : checkDecl .verified (pureOps .verified) [] accEnv (.indDecl classBlock 0) = .ok target := by cbv
+private theorem checkClass : checkDecl .verified (pureOps .verified) [] accEnv (.indDecl classBlock 0) = .ok classEnv := by cbv
+
+private theorem checkHelper : checkDecl .verified (pureOps .verified) [] classEnv helperDecl = .ok helperEnv := by cbv
+
+private theorem checkAdd : checkDecl .verified (pureOps .verified) [] helperEnv additionDecl = .ok target := by cbv
 
 private theorem accepted : checkDeclsPure .verified (pureOps .verified) [] declarations = .ok target := by
   simp only [declarations, checkDeclsPure, List.foldlM, checkEq, Bind.bind, Except.bind,
-    checkNat, checkList, checkChar, checkCharOfNat, checkString, checkPair, checkAcc, checkClass, pure, Except.pure]
+    checkNat, checkList, checkChar, checkCharOfNat, checkString, checkPair, checkAcc, checkClass, checkHelper, checkAdd, pure, Except.pure]
 
 theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel V target) :=
   (checkDeclsPure_inv (indTier (V := V)) accepted).nonempty

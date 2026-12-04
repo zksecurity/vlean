@@ -191,12 +191,12 @@ theorem defeqRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   | defeq_pi _ _ _ _ _ _ _ _ _ dom fl fr hs ht body _ =>
     exact piEq (opt fun ne => ih (dom ne)) fl fr hs ht (opt fun ne => ih (body ne))
   | defeq_lam _ _ _ _ _ _ _ _ _ dom fl fr hs ht body binder _ =>
-    obtain ⟨_,_,hu,hv,types⟩ := binder
+    obtain ⟨_,_,_,hu,hv,types⟩ := binder
     exact lamEq (opt fun ne => ih (dom ne)) fl fr hs ht (opt fun ne => ih (body ne))
       (fun ne => (ih (hu ne)).1) (fun ne => (ih (hv ne)).1) (fun ne => (ih (hu ne)).2) (fun ne => (ih (hv ne)).2)
       (fun ne => opt fun une => ih (types ne une))
   | defeq_eta _ _ _ _ _ _ _ _ _ _ _ _ _ _ nl fi rp dom fl fr hs body binder nf out =>
-    obtain ⟨_,_,hu,hv,types⟩ := binder
+    obtain ⟨_,_,_,hu,hv,types⟩ := binder
     exact etaEq (fun r => ih nf rfl r nl out.2.1) (ih fi).1 (ih fi).2 (optional rp) (opt fun ne => ih (dom ne))
       fl fr hs (opt fun ne => ih (body ne)) (ih hu).1 (ih hu).2 hv (opt fun ne => ih (types ne))
   | defeq_irrel _ _ _ _ _ _ _ _ _ _ ha hp redP hz =>

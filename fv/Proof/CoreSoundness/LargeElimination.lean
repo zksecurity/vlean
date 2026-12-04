@@ -113,4 +113,89 @@ theorem checkUsing {e : Expr} (cl : e.lbr = 0) (red : J (.red e prop)) : J (.che
   exact baseFull (.check_app _ _ _ prop prop e _ (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
     (.inl rfl) (baseFull (.check_fvar _ _ ⟨rfl,cl⟩)) (fun _ => cmp) (.inst_skip _ _ _ (by simp [arrayLbr,Expr.lbr]) (by decide)) ⟨rfl,rfl⟩)
 
+namespace Focused
+def nat := Expr.const 6 []
+def x := Expr.fvar 0 nat
+def y := Expr.fvar 1 nat
+def lhs := apps (.const 20 []) [x,y]
+def rhsIndex := apps (.const 21 []) [x,y]
+def relation := Expr.fvar 2 (.pi nat (.pi nat prop))
+def fam (z : Expr) := family u nat relation z
+def below (z : Expr) := Expr.pi nat (.pi (apps relation [.bvar 0,z]) (fam (.bvar 1)))
+def field := Expr.fvar 3 (below lhs)
+def constructor := introTerm u nat relation lhs field
+def mot := Expr.lam nat (.lam (fam (.bvar 0)) (.sort u))
+def branch := Expr.lam nat (.lam (below (.bvar 1)) (.lam
+  (.pi nat (.pi (apps relation [.bvar 0,.bvar 2]) (.sort u))) prop))
+def pre := [nat,relation,mot,branch]
+def call := apps (.const 14 [v,u]) (pre ++ [rhsIndex,constructor])
+def out := apps (rhs v u) (pre ++ [lhs,field])
+private def w : RecursorRows.Row := ⟨14,13,1,0,[v,u],[u],pre,[rhsIndex],[],constructor,constructor,
+  [nat,relation],[lhs,field],rawAccRhs,rhs v u⟩
+
+theorem regular : J (.defeq lhs rhsIndex false) := by
+  apply baseFull
+  apply Core.Recursive.BaseRow.defeq_delta_nat 20 1 (.const 21 []) addType lhs rhsIndex rhsIndex rhsIndex [x,y] false false
+  · decide
+  · decide
+  · exact ⟨rfl,rfl,rfl⟩
+  · exact ⟨rfl,rfl,rfl⟩
+  · exact .linsts_skip _ _ rfl rfl
+  · rfl
+  · decide
+  · exact fun h => (h rfl).elim
+  · exact .inl rfl
+  · exact fun _ h => (by decide : lhs.fvb ≠ 0) h.1
+  · exact fun _ => rfl
+  · exact .inr ⟨rfl,by decide⟩
+  · exact fun _ => baseFull (.normal_shape _ _ (.inr rfl)
+      (.shape_const _ 21 [] [x,y] (IotaWitness.spine 21 [] [x,y]) rfl (by decide) (by decide)))
+  · exact ⟨rfl,rfl,.inl rfl⟩
+
+private theorem typeNat : J (.check nat (.sort u)) :=
+  baseFull (.check_const 6 0 1 [] _ _ rfl (.inl ⟨by decide,rfl,rfl,rfl⟩) (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+private theorem typeLhs : J (.check lhs nat) := by
+  have add := baseFull (s := source) (ds := tables) (.check_const 20 0 1 [] addType addType rfl ⟨rfl,rfl,rfl⟩
+    (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+  have f : J (.check (.app (.const 20 []) x) (.pi nat nat)) := baseFull
+    (.check_app _ _ addType nat (.pi nat nat) nat _ add (.inl rfl) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+      (fun h => (h rfl).elim) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
+  exact baseFull (.check_app _ _ _ nat nat nat _ f (.inl rfl) (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩))
+    (fun h => (h rfl).elim) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
+
+set_option maxHeartbeats 1500000 in
+theorem cert : Recursive.IotaCertificate source tables J w := by
+  refine ⟨12,0,1,rawAccRec,apps (.bvar 3) [.bvar 1,.bvar 0],recType v u,fam rhsIndex,apps mot [rhsIndex,.bvar 0],
+    constructorType (.param 0),constructorType u,fam lhs,[u],[nat,relation],[rhsIndex],[nat,relation],[lhs],.const 12 [u],
+    ⟨rfl,rfl⟩,⟨rfl,rfl,rfl⟩,⟨rfl,rfl,rfl⟩,?_,?_,?_,IotaWitness.spine 12 [u] _,rfl,.inl rfl,eqPairs,
+    ⟨rfl,rfl,rfl⟩,?_,?_,fun _ => ⟨IotaWitness.spine 12 [u] _,rfl,.cons (fun _ => ⟨false,regular⟩) .nil⟩⟩
+  · repeat' first | apply PiTail.pi_tail_step | exact .pi_tail_nil _
+  · walkUniverses
+  · peelAny
+  · walkUniverses
+  · apply Recursive.PeelArgs.step _ _ _ _ _ _ ⟨_,typeNat,fun h => (h rfl).elim⟩ (openInst _ _ _ rfl (by decide))
+    apply Recursive.PeelArgs.step _ _ _ _ _ _ ⟨_,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),fun h => (h rfl).elim⟩ (openInst _ _ _ rfl (by decide))
+    apply Recursive.PeelArgs.step _ _ _ _ _ _ ⟨_,typeLhs,fun h => (h rfl).elim⟩ (openInst _ _ _ rfl (by decide))
+    apply Recursive.PeelArgs.step _ _ _ _ _ _ ⟨_,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),fun h => (h rfl).elim⟩ (openInst _ _ _ rfl (by decide))
+    exact .nil _
+
+set_option maxHeartbeats 1500000 in
+theorem fires : Recursive.UsesIota source tables .ordinary call out := by
+  refine ⟨J,?_,fun _ h => h⟩
+  apply Recursive.IotaStep.red_iota _ _ w
+  · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,rfl,rfl,rfl⟩
+  · exact .inl rfl
+  · exact ⟨rfl,rfl,rfl,rfl⟩
+  · exact fun h => nomatch h
+  · exact IotaWitness.spine _ _ _
+  · refine ⟨rfl,rfl,by decide,⟨rfl,rfl,rfl,rfl⟩,?_,rfl⟩
+    walkUniverses
+  · exact .inr cert
+  · exact ⟨rfl,rfl⟩
+
+theorem computes : J (.red call prop) := by
+  obtain ⟨inputs,row,premises⟩ := fires
+  exact baseFull (.red_trans _ _ _ (.step inputs (.iota row) premises) (Recursive.betaChainRow (k := 8) rfl rfl) ⟨rfl,rfl⟩)
+end Focused
+
 end VLean.CoreSoundness.DataWitness.Large

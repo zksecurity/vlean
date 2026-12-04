@@ -16,7 +16,9 @@ def classRhs (v : Level) := Expr.lam (classMotive v) (.lam classMinor (.lam (.co
 abbrev rawAccRec := recType (.param 0) (.param 1)
 abbrev rawAccRhs := rhs (.param 0) (.param 1)
 def source : Environment := { DataWitness.source with
-  kind := fun c => if c = 14 ∨ c = 17 then .recursorSlot else if c = 13 ∨ c = 16 then .ctorSlot else DataWitness.source.kind c
+  natOpClass := fun c => if c = 20 then 1 else 0
+  constValue := fun c t q => c = 20 ∧ t = .const 21 [] ∧ q = 1
+  kind := fun c => if c = 20 ∨ c = 21 then .definition else if c = 14 ∨ c = 17 then .recursorSlot else if c = 13 ∨ c = 16 then .ctorSlot else DataWitness.source.kind c
   recData := fun c p i q => if c = 14 then p = 4 ∧ i = 1 ∧ q = 1 else if c = 17 then p = 2 ∧ i = 0 ∧ q = 1
     else DataWitness.source.recData c p i q
   constType := fun c ar t p => match c with
@@ -26,6 +28,7 @@ def source : Environment := { DataWitness.source with
     | 15 => ar = 0 ∧ t = typeSort ∧ p = 1
     | 16 => ar = 0 ∧ t = classCtor ∧ p = 1
     | 17 => ar = 1 ∧ t = classRec (.param 0) ∧ p = 1
+    | 20 | 21 => ar = 0 ∧ t = addType ∧ p = 1
     | k => DataWitness.source.constType k ar t p }
 
 def tables : RecursorRows.Declarations := { DataWitness.ds with
@@ -56,7 +59,11 @@ private theorem typeFound {c ar q : Nat} {t : Expr} (d : source.constType c ar t
 
 theorem agrees : EnvironmentAgreement source names target := by
   constructor
-  · intro _ _ _ k cls lo _; change (0 : Nat) = k at cls; omega
+  · intro c _ _ k cls lo _ _
+    change (if c = 20 then 1 else 0) = k at cls
+    split at cls
+    · subst c; subst k; rfl
+    · omega
   · intro _ _ _ _ h; cases h
   · intro c _ _ flag addr _
     dsimp [source,DataWitness.source,Examples.stringEnv] at addr
@@ -69,7 +76,9 @@ theorem agrees : EnvironmentAgreement source names target := by
     split at addr <;> cases addr <;> rfl
   · intro c _ _ h _; obtain rfl : c = 6 := beq_iff_eq.mp h; rfl
   · exact fun _ _ _ _ => typeFound
-  · intro _ _ _ _ _ _ h; cases h
+  · rintro _ _ _ _ _ decl ⟨rfl,rfl,rfl⟩ _
+    obtain ⟨rfl,rfl,_⟩ := decl
+    exact ⟨_,.abbrev,rfl⟩
 
 private theorem owners {k c j : Nat} (h : tables.ctorOf k c j) :
     (k = 13 ∧ c = 12 ∧ j = 0) ∨ (k = 16 ∧ c = 15 ∧ j = 0) ∨

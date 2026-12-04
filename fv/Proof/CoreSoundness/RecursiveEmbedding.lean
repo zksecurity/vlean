@@ -123,13 +123,13 @@ private theorem embedSides {a b x y : Expr} {strict : Bool}
   ⟨embedSafety @base h.1,embedSafety @base h.2.1,fun k => embedNormal @base (h.2.2.1 k),
     fun k => embedNormal @base (h.2.2.2 k)⟩
 omit base in
-private theorem embedLambda {l r u v : Expr} {i : Bool}
+private theorem embedLambda {l r u v : Expr} {i m : Bool}
     (a : l ≠ r → facts (.check l u)) (b : l ≠ r → facts (.check r v))
-    (c : l ≠ r → u ≠ v → facts (.defeq u v i)) : binderConditions.lam facts l r i := ⟨u,v,a,b,c⟩
+    (c : l ≠ r → u ≠ v → facts (.defeq u v m)) : binderConditions.lam facts l r i := ⟨u,v,m,a,b,c⟩
 omit base in
-private theorem embedEta {l b a u t : Expr} {d : Nat} {i : Bool}
+private theorem embedEta {l b a u t : Expr} {d : Nat} {i m : Bool}
     (ht : facts (.check l u)) (op : Inst b [.fvar d a] 0 t)
-    (eq : u ≠ t → facts (.defeq u t i)) : binderConditions.eta facts l b a d i := ⟨u,t,ht,op,eq⟩
+    (eq : u ≠ t → facts (.defeq u t m)) : binderConditions.eta facts l b a d i := ⟨u,t,m,ht,op,eq⟩
 
 local macro "embedPremise" : tactic => `(tactic|
   first | assumption | (apply embedOptional @base; assumption) | (apply embedSafety @base; assumption) |

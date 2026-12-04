@@ -167,11 +167,11 @@ theorem eqSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a b : Ex
       ((opt fun ne => eqSem m ag (x ne)) w sa.2 sb.2)
   | .defeq_pi _ _ _ _ _ _ _ _ _ dom fl fr hs ht body _ =>
     exact piEq (opt fun ne => eqSem m ag (dom ne)) fl fr hs ht (opt fun ne => eqSem m ag (body ne))
-  | .defeq_lam _ _ _ _ _ _ _ _ _ dom fl fr hs ht body _ _ hu hv types _ =>
+  | .defeq_lam _ _ _ _ _ _ _ _ _ dom fl fr hs ht body _ _ _ hu hv types _ =>
     exact lamEq (opt fun ne => eqSem m ag (dom ne)) fl fr hs ht (opt fun ne => eqSem m ag (body ne))
       hu hv (fun ne => checkSem m ag (hu ne)) (fun ne => checkSem m ag (hv ne))
       (fun ne => opt fun une => eqSem m ag (types ne une))
-  | .defeq_eta _ _ _ _ _ _ _ _ _ _ _ _ _ _ nl fi rp dom fl fr hs body _ _ hu hv types nf out =>
+  | .defeq_eta _ _ _ _ _ _ _ _ _ _ _ _ _ _ nl fi rp dom fl fr hs body _ _ _ hu hv types nf out =>
     exact etaEq ag nf nl out.2.1 fi (inferSem m ag fi) rp (opt fun ne => eqSem m ag (dom ne))
       fl fr hs (opt fun ne => eqSem m ag (body ne)) hu (checkSem m ag hu) hv (opt fun ne => eqSem m ag (types ne))
   | .defeq_irrel _ _ _ _ _ _ _ _ _ _ ha hp redP hz .. =>

@@ -44,7 +44,7 @@ theorem structureValue (m : EnvModel V env) (pa : ProjectionAgreement ds n env)
     let r : Reindexing := ⟨w.available,w.index,w.depth,w.below,w.ordered⟩
     have vals := StructureProof.fieldValuesWith m φ (fun {a b mode} h => ih (f := .defeq a b mode) h) r fields sa
       (fun x mem => StructureProof.spineScope bs sb (List.mem_append_right _ mem))
-    have params := comparedValues (fun x y h => ih (f := .defeq x y strict) h) w pairs
+    have params := comparedValues (fun x y (h : ∃ mode, facts (.defeq x y mode)) => h.elim (fun mode d => ih (f := .defeq x y mode) d)) w pairs
       (fun x mem => StructureProof.spineScope bs sb (List.mem_append_left _ mem))
       (fun x mem => StructureProof.spineScope sp ((optR step).scope _ ((ih ia).1 _ sa)) mem)
     let tr := term n w.index

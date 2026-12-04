@@ -83,7 +83,7 @@ theorem liftValue {source : Environment} {n : Names} {env : ConLeche.Env} (m : E
     have : a = a₀ := by simpa using same
     subst a₀
     exact ⟨tr t,((ih check).2 w cscope.2).1,
-      (opt fun ne => ih (i := .defeq _ _ _) (conv ne)) w ((ih check).1 _ cscope.2) scope.1.1.1.1.1.2⟩
+      (opt fun ne => (conv ne).elim (fun mode h => ih (i := .defeq _ _ mode) h)) w ((ih check).1 _ cscope.2) scope.1.1.1.1.1.2⟩
 
 theorem indValue {src : Environment} {n : Names} {env : ConLeche.Env}
     (m : EnvModel V env) (φ : ConLeche.Name → Nat) (ag : EnvironmentAgreement src n env)

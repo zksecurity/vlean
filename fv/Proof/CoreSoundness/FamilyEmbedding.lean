@@ -59,7 +59,7 @@ theorem liftBase {a b : Expr} (h : LiftReduction s a b) : LiftStep s (Base s) a 
     · simpa only [baseRed] using fire
     · rcases rep with pos | ⟨a,t,get,check,cmp⟩
       · exact .inl pos
-      · exact .inr ⟨a,t,get,(strengthenedBase_iff (f := .check _ _)).mpr check,fun ne => (strengthenedBase_iff (f := .defeq _ _ _)).mpr (cmp ne)⟩
+      · exact .inr ⟨a,t,get,(strengthenedBase_iff (f := .check _ _)).mpr check,fun ne => ⟨true,(strengthenedBase_iff (f := .defeq _ _ _)).mpr (cmp ne)⟩⟩
     · exact cl
 
 theorem UsesGuard.fires {k : RecursorRows.GuardKind} {e : Expr} {flag : Bool} (h : UsesGuard s ds k e flag) :

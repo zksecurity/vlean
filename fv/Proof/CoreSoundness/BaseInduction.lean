@@ -822,11 +822,11 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (openRight : Inst t [.fvar d a] 0 t')
       (bodies : s' ≠ t' → DefEq env s' t' strict)
       -- added: full typing gives membership for the left opened body when the bodies differ.
-      (u v : Expr) (leftType : s' ≠ t' → Check env s' u)
+      (u v : Expr) (comparisonMode : Bool) (leftType : s' ≠ t' → Check env s' u)
       -- added: the right opened body also needs membership when the bodies differ.
       (rightType : s' ≠ t' → Check env t' v)
       -- added: the two memberships must be in definitionally equal types.
-      (bodyTypes : s' ≠ t' → u ≠ v → DefEq env u v strict)
+      (bodyTypes : s' ≠ t' → u ≠ v → DefEq env u v comparisonMode)
       (output : DefEqOutput (.lam a s) (.lam a' t) strict mode) :
       DefEq env (.lam a s) (.lam a' t) mode
   -- rule.rs Rule::equality("pi"), Rule::fresh, Rule::singleton, Rule::inst
@@ -861,11 +861,11 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (openLeft : Inst s [.fvar d a] 0 s')
       (bodies : s' ≠ .app f (.fvar d a) → DefEq env s' (.app f (.fvar d a)) strict)
       -- added: obtain full typing of the open body for the eta comparison.
-      (u expected : Expr) (bodyType : Check env s' u)
+      (u expected : Expr) (comparisonMode : Bool) (bodyType : Check env s' u)
       -- added: compute the function's codomain at this same variable.
       (openExpected : Inst b [.fvar d a] 0 expected)
       -- added: compare the full body type with the instantiated codomain.
-      (bodyTypes : u ≠ expected → DefEq env u expected strict)
+      (bodyTypes : u ≠ expected → DefEq env u expected comparisonMode)
       (normalRight : Normal env f 2)
       (output : DefEqOutput (.lam a s) f strict mode) :
       DefEq env (.lam a s) f mode

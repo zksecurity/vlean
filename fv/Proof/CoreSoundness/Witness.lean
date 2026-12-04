@@ -109,7 +109,7 @@ theorem witnessDerivations (V : Type _) [ConLeche.SetTheory V] :
     have cx : Check source x a := .check_fvar _ _ ⟨rfl,rfl⟩
     have varShape : Shape source x := .shape_other _ _ [] (.spine_head _ (by intro _ _ he; simp [x] at he)) trivial
     apply DefEq.defeq_lam (s' := .letE a x (.bvar 0)) (t' := x) (d := 0)
-      (strict := true) (u := a) (v := a)
+      (strict := true) (u := a) (v := a) (comparisonMode := false)
     · exact fun ne => (ne rfl).elim
     · decide
     · decide

@@ -421,6 +421,45 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
   simp only [List.mem_cons,List.not_mem_nil,or_false] at hn
   rcases hn with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
+-- An indexed Acc constructor and its recursor have different index syntax. The
+-- two-argument primitive-delta row supplies their comparison only at regular mode.
+theorem regularIndexWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s ds n env ∧
+      n.constant 6 = ConLeche.natName ∧ n.constant 12 = ConLeche.Name.anonymous.str "Acc" ∧
+      n.constant 13 = (n.constant 12).str "intro" ∧ n.constant 14 = (n.constant 12).str "rec" ∧
+      n.constant 20 = ConLeche.natAddName ∧ s.natOpClass 20 = 1 ∧ s.constValue 20 (.const 21 []) 1 ∧
+      let nat := Expr.const 6 []
+      let x := Expr.fvar 0 nat
+      let y := Expr.fvar 1 nat
+      let left := [x,y].foldl Expr.app (.const 20 [])
+      let right := [x,y].foldl Expr.app (.const 21 [])
+      let u := Level.succ .zero
+      let relation := Expr.fvar 2 (.pi nat (.pi nat (.sort .zero)))
+      let fam := fun z => [nat,relation,z].foldl Expr.app (.const 12 [u])
+      let below := Expr.pi nat (.pi (.app (.app relation (.bvar 0)) left) (fam (.bvar 1)))
+      let major := [nat,relation,left,.fvar 3 below].foldl Expr.app (.const 13 [u])
+      left ≠ right ∧ Recursive.Full s ds (.defeq left right false) ∧
+      (∀ strict : Bool, ([x,y].length = 2 → strict = false) → ¬ DefEqOutput left right strict true) ∧
+      ∃ (motive minor out : Expr),
+        let call := [nat,relation,motive,minor,right,major].foldl Expr.app (.const 14 [.succ u,u])
+        let use := Expr.app (.fvar 5 (.pi (.sort .zero) (.sort .zero))) (.fvar 4 call)
+        Recursive.UsesIota s ds .ordinary call out ∧ Recursive.Full s ds (.red call (.sort .zero)) ∧
+        StoreScoped (fun i => i < 6) use ∧ Recursive.Full s ds (.check use (.sort .zero)) := by
+  refine ⟨_,_,_,_,DataWitness.modeled V,DataWitness.Large.allAgreements,rfl,rfl,rfl,rfl,rfl,rfl,⟨rfl,rfl,rfl⟩,
+    (fun h => nomatch h),DataWitness.Large.Focused.regular,?_,_,_,_,DataWitness.Large.Focused.fires,
+    DataWitness.Large.Focused.computes,?_,DataWitness.Large.checkUsing rfl DataWitness.Large.Focused.computes⟩
+  · intro strict guard output
+    obtain rfl := guard rfl
+    cases output.2.2 <;> contradiction
+  · change StoreScoped _ (DataWitness.Large.application DataWitness.Large.Focused.call)
+    simp [DataWitness.Large.application,DataWitness.Large.Focused.call,DataWitness.Large.Focused.pre,
+      DataWitness.Large.Focused.mot,DataWitness.Large.Focused.branch,DataWitness.Large.Focused.constructor,
+      DataWitness.Large.Focused.field,DataWitness.Large.Focused.below,DataWitness.Large.Focused.fam,
+      DataWitness.Large.Focused.relation,DataWitness.Large.Focused.lhs,DataWitness.Large.Focused.rhsIndex,
+      DataWitness.Large.Focused.x,DataWitness.Large.Focused.y,DataWitness.Large.Focused.nat,
+      AccExample.apps,AccExample.family,AccExample.introTerm,DataWitness.Large.prop,StoreScoped,Expr.lbr,Expr.fvb]
+
 -- And.rec eliminates into Type, the result is Prop itself, and the second proof field projects.
 theorem andEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),

@@ -49,7 +49,7 @@ theorem structureStep {a b : Expr} {i : Bool} (h : StructureEquality s ds a b i)
     induction h with
     | eta_fields_nil => exact .eta_fields_nil
     | eta_fields_snoc p v _ same field prev => exact .eta_fields_snoc p v prev same (fun ne => cmp (field ne))
-  have refl {j : Bool} (xs : List Expr) : ParameterPairs (fun x y => Provable s ds (.defeq x y j)) xs xs := by
+  have refl (xs : List Expr) : ParameterPairs (fun x y => ∃ j, Provable s ds (.defeq x y j)) xs xs := by
     induction xs with
     | nil => exact .nil
     | cons x xs ih => exact .cons (fun h => (h rfl).elim) ih

@@ -39,14 +39,14 @@ private theorem carryLam {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {b : 
     (h : (conditions b).lam P x y mode) : (conditions b).lam Q x y mode := by
   cases b
   · trivial
-  · obtain ⟨u,v,l,r,t⟩ := h
-    exact ⟨u,v,fun k => lift _ (l k),fun k => lift _ (r k),fun k j => lift _ (t k j)⟩
+  · obtain ⟨u,v,m,l,r,t⟩ := h
+    exact ⟨u,v,m,fun k => lift _ (l k),fun k => lift _ (r k),fun k j => lift _ (t k j)⟩
 private theorem carryEta {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {b : Bool} {x y a : Expr} {d : Nat} {mode : Bool}
     (h : (conditions b).eta P x y a d mode) : (conditions b).eta Q x y a d mode := by
   cases b
   · trivial
-  · obtain ⟨u,v,t,op,eq⟩ := h
-    exact ⟨u,v,lift _ t,op,fun k => lift _ (eq k)⟩
+  · obtain ⟨u,v,m,t,op,eq⟩ := h
+    exact ⟨u,v,m,lift _ t,op,fun k => lift _ (eq k)⟩
 
 -- Use the identically named constructor of the judgment at the goal.
 open Lean Elab Tactic Meta in
@@ -70,8 +70,8 @@ private theorem interpreted {s : Environment} {b : Bool} {f : Fact}
   cases b <;> cases row
   all_goals first
     | (matchingRow <;> first | assumption | trivial)
-    | (rename_i bind _; obtain ⟨u,v,l,r,eq⟩ := bind; matchingRow <;> assumption)
-    | (rename_i bind _ _; obtain ⟨u,v,l,op,eq⟩ := bind; matchingRow <;> assumption)
+    | (rename_i bind _; obtain ⟨u,v,m,l,r,eq⟩ := bind; matchingRow <;> assumption)
+    | (rename_i bind _ _; obtain ⟨u,v,m,l,op,eq⟩ := bind; matchingRow <;> assumption)
 
 private theorem baseToLegacy {b : Bool} {s : Environment} {f : Fact} (h : Derivation (BaseRow s (conditions b)) f) :
     legacy b s f := by
