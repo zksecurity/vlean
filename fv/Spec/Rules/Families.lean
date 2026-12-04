@@ -13,7 +13,7 @@ separate use in the nested translation.
 
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
-declarations. Binder annotations may be any well-scoped conversion of the
+declarations. Binder annotations may be any well-scoped, well-typed conversion of the
 domain. This abstracts the choice of a particular stripped annotation.
 -/
 import Spec.Rules.Families.Block
@@ -38,7 +38,10 @@ inductive Opens (Γ : Context) (raw : Bool) : Expr → List Expr → List Expr �
   | nil (t : Expr) (closed : t.lbr = 0) : Opens Γ raw t [] [] t
   | pi {t A X B body z : Expr} {d : Nat} {xs ds : List Expr}
       (head : t = .pi A B ∨ (raw = false ∧ Red Γ.1 Γ.2 t (.pi A B)))
-      (annotation : Converts Γ A X) (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
+      (annotation : Converts Γ A X)
+      -- added: the stripped binder annotation is itself a type in the current context.
+      (typed : A = X ∨ ∃ u, HasSort Γ X u)
+      (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
       (variableScope : CoreSoundness.StoreScoped (fun _ => True) (.fvar d X))
       (closed : t.lbr = 0)
       (inst : Inst B [.fvar d X] 0 body) (tail : Opens Γ raw body xs ds z) :
