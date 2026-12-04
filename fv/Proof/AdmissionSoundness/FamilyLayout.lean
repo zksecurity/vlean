@@ -43,6 +43,7 @@ structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat
   recursive : Cell
   fieldsAfter : LocalsAfter (s.terms fields) (arrayFvb (s.terms f.pre))
   noCalls : PlainHypsRows s j → recursive = 0 → s.terms calls = []
+  binderBounds : ∀ d a, .fvar d a ∈ s.terms f.pre ++ s.terms fields → a.lbr = 0
   equation : (∀ a xs d k b, j.abs a xs d k b → Abs a xs d k b) →
     ∀ names index, Function.Injective index → term names index (s.term rhs) =
       closeAt names index (s.terms f.pre ++ s.terms fields)
@@ -75,7 +76,7 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         (by rw [← el,‹(s.levelArray (s.expr ctorEntry).y).len = 0›]; rfl)
       refine ⟨ctorIndex,previousMemberAxioms,prevRecursive,prevErasable,prevNullary,specChain,ruleChain,
         nextVal (by assumption),‹j.read (.familyChain ..)›.1,
-        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_⟩,?_⟩
+        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_,?_⟩,?_⟩
       · rw [‹f = _›]
         simpa [stored.2.2,nil] using lookupExpr ‹j.read (.get ctors ctorIndex ctorEntry)›.2
       · rw [‹f = _›]
@@ -91,6 +92,9 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         have h := ‹j.read (.familyHyps ..)›.1
         rw [zero] at h
         exact (plainHyps v rows h).2
+      · have bounded := (closeLamBounds ‹j.read (.closeLam rhsTail rhsBinders rhs)›.2).2
+        rw [concatList ‹j.read (.concat pre fields rhsBinders)›.2] at bounded
+        simpa [‹f = _›] using bounded
       · intro decode names index inj
         rw [‹f = _›]
         have h := closeEq decode ‹j.read (.closeLam rhsTail rhsBinders rhs)›.2 names index inj
