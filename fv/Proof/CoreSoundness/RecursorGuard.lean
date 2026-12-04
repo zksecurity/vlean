@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.RecursorGuard
+import Spec.Rules.RecursorRows
 import Proof.CoreSoundness.TypingKit
 
 set_option autoImplicit false
@@ -17,19 +17,5 @@ theorem exposes {s : Environment} {ds : RecursorRows.Declarations} {b : Recursor
     cases thm with
     | false => exact .inl (stuck rfl)
     | true => obtain ⟨_,_,rfl,kind⟩ := th rfl; exact .inr ⟨_,_,_,sp,kind⟩
-
-theorem guards (s : Environment) (n : Names) (env : ConLeche.Env) (r : Reindexing) :
-    RecursorGuardClaims s n env r := by
-  constructor
-  · intro ds b e f g
-    obtain ⟨m,x,c,⟨cl,us,_,_,_,_,_,sp,_⟩,_⟩ := exposes g
-    exact neutral n r.index (spineAgreement n r.index _ _ _ sp).1 rfl cl
-  · intro ds ag b e f g
-    obtain ⟨m,x,c,⟨_,us,args,p,is,tail,q,sp,kind,_,data,rfl,step⟩,stop⟩ := exposes g
-    obtain ⟨cv,k,rules,rec⟩ := ag.recLookup _ _ _ _ kind data
-    obtain ⟨head,as⟩ := spineAgreement n r.index _ _ _ sp
-    refine ⟨c,us,cv,_,_,k,rules,x,m,head,rec,?_,step,stop⟩
-    rw [as,← List.length_append]
-    simp
 
 end VLean.CoreSoundness.RecursorProof
