@@ -14,19 +14,44 @@ private def qkind : Part → ConLeche.QuotKind
 
 private abbrev pin (k : Part) := ConLeche.quotPin (qkind k)
 
-private theorem templatePin (n : Names) (e q mk : Nat) (k : Part)
-    (he : n.constant e = ConLeche.eqName)
-    (hq : k ≠ .former → n.constant q = ConLeche.quotName)
-    (hm : k = .ind → n.constant mk = ConLeche.quotMkName) :
-    term (declarationNames n (pin k).toConstantVal.levelParams) id (template e q mk k) =
-      (pin k).toConstantVal.type := by
-  cases k <;> repeat' first
+/-- The quotient templates are positional in the declared universes, so the
+same translations apply when the auxiliary checker used its own binder names. -/
+theorem quotientTypeAt {Γ after : Families.Context} {d : QuotientEntry} {known : Nat → Option ConLeche.Name}
+    (step : QuotientStep known Γ d after) (n : Names)
+    (names : ∀ i name, known i = some name →
+      name ∈ [ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName] → n.constant i = name)
+    (ps : List ConLeche.Name)
+    (arity : ps.length = (ConLeche.quotPin d.quotKind).toConstantVal.levelParams.length) :
+    term (declarationNames n ps) id (template d.eqIndex d.former d.ctor d.part) =
+      ((ConLeche.quotPin d.quotKind).toConstantVal.atLps ps).type := by
+  rcases step with ⟨_,_,eqName,_,former,ctor,_,_⟩
+  have he := names _ _ eqName (by decide)
+  have hq := fun h => names _ _ (former h) (by decide)
+  have hm := fun h => names _ _ (ctor h) (by decide)
+  rcases d with ⟨i,k,e,q,mk⟩
+  cases k <;> (rcases ps with _ | ⟨u,ps⟩; contradiction)
+  all_goals first
+    | (change ps.length.succ = 1 at arity; obtain rfl := List.length_eq_zero_iff.mp (Nat.succ.inj arity))
+    | (change ps.length.succ = 2 at arity; rcases ps with _ | ⟨v,ps⟩; contradiction;
+       obtain rfl := List.length_eq_zero_iff.mp (Nat.succ.inj (Nat.succ.inj arity)))
+  all_goals repeat' first
     | rfl
-    | exact congrArg (fun x => ConLeche.Expr.const x _) he
-    | exact congrArg (fun x => ConLeche.Expr.const x _) (hq (by decide))
-    | exact congrArg (fun x => ConLeche.Expr.const x _) (hm rfl)
     | apply congr (congrArg ConLeche.Expr.forallE _) _
     | apply congr (congrArg ConLeche.Expr.app _) _
+
+  all_goals change ConLeche.Expr.const _ _ = ConLeche.Expr.const _ _
+  all_goals congr 1 <;> first | exact he | exact hq (fun h => nomatch h) | exact hm rfl | rfl
+
+theorem quotientType {Γ after : Families.Context} {d : QuotientEntry} {known : Nat → Option ConLeche.Name}
+    (step : QuotientStep known Γ d after) (n : Names)
+    (names : ∀ i name, known i = some name →
+      name ∈ [ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName] → n.constant i = name) :
+    let ci := ConLeche.quotPin d.quotKind
+    term (declarationNames n ci.toConstantVal.levelParams) id (template d.eqIndex d.former d.ctor d.part) =
+      ci.toConstantVal.type := by
+  refine (quotientTypeAt step n names _ rfl).trans ?_
+  rcases d with ⟨_,k,_,_,_⟩
+  cases k <;> rfl
 
 private theorem predecessors (E : ConLeche.Env) (k : Part)
     (resolved : (pin k).toConstantVal.type.constsResolve E)
@@ -67,11 +92,9 @@ theorem installQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families
       ci.toConstantVal.type = term (declarationNames n ci.toConstantVal.levelParams) id
         (template d.eqIndex d.former d.ctor d.part) := by
   have kind : qkind d.part = d.quotKind := by cases d with | mk _ k _ _ _ => cases k <;> rfl
+  have same := quotientType step n names
   cases step with
   | admit _ _ eqName eqRead former ctor checks liftCtor =>
-    have same := templatePin n d.eqIndex d.former d.ctor d.part (names _ _ eqName (by decide))
-      (fun h => names _ _ (former h) (by decide)) (fun h => names _ _ (ctor h) (by decide))
-    simp only [pin,kind] at same
     have read (c u t q) (h : Γ.1.constType c u t q) : (E.find? (n.constant c)).isSome := by
       obtain ⟨ci,hit,_⟩ := ag.typeLookup c u q t h
       exact Option.isSome_iff_exists.mpr ⟨ci,hit⟩
