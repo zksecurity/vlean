@@ -1,14 +1,14 @@
 /- A history of ordinary point declarations has a con-leche model for every
 realizer of its axioms. The same model validates the full strengthened core
 relation and every published type. No closed subject checks at the literal
-type ∀ p : Prop, p. Ordinary names may be renamed by their indices. The
+type ∀ p : Prop, p. FullClaims gives the general semantic statement for scoped
+derivations. Ordinary names may be renamed by their indices. The
 admission relation authenticates protected names by their declaration values.
 ordinarySoundness and pointSoundness use the same history induction.
 pointSoundness includes the three
 annotation definitions optParam, outParam and semiOutParam, and eagerReduce with
 its reduction flag. Its witness admits
-outParam and a definition that uses it. The verifier compares the explicit
-outParam record with its first occurrence and checks every matching export.
+outParam and a definition that uses it.
 The ordinary point witness admits an axiom and a definition whose body reads it. The
 family witness reaches a two-constructor enumeration from the empty context
 and publishes both recursor equations in constructor order.
@@ -16,9 +16,12 @@ and publishes both recursor equations in constructor order.
 PointDeclarations, QuotientAdmission and Families state term judgments over the
 preceding context. Their Rust sources are rule.rs, rule/{quotient,inductive,family}.rs
 and the reserved-name checks in store.rs, inspected at c192d6dd. The reserved spellings come from
-vlean-hash/src/reserved_pins.rs. The declaration values come from the Lean
-4.36.0 exports NatArithmetic, Step6String, KernelNames and QuotBase under
-tests/lean. verify.py checks the copies read by Reserved under fv/fixtures byte for byte.
+vlean-hash/src/reserved_pins.rs. Reserved gives explicit declaration values for the four supported protected
+points. verify.py checks every occurrence in the Lean 4.36.0 exports NatArithmetic,
+Step6String, KernelNames and QuotBase under tests/lean. Other protected point
+and family declarations currently have no matching record.
+The family and quotient clauses of Admitted and Interprets support the witnesses
+and future extensions; the two general soundness theorems require point histories.
 The quotient witness starts from a context that publishes the Eq type and
 identifies it as inductive. Its model stores con-leche's Eq and the four
 canonical quotient records. Each step checks its type in the preceding
