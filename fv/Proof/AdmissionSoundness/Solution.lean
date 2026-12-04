@@ -1,4 +1,6 @@
 import Proof.AdmissionSoundness.ConversionWitness
+import Proof.AdmissionSoundness.Telescope
+import Proof.AdmissionSoundness.NameTables
 
 set_option autoImplicit false
 
