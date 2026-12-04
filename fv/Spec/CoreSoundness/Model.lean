@@ -78,7 +78,9 @@ structure EnvironmentAgreement (source : Environment) (names : Names) (env : Con
       ci.toConstantVal.levelParams.Nodup ∧
       ci.toConstantVal.type = term (declarationNames names ci.toConstantVal.levelParams) id t
   definitionLookup : ∀ (c n provider : Nat) (t v : Expr), source.constType c n t provider →
-    source.constValue c v provider → source.natOpClass c = 0 → source.eliminator c = false →
+    source.constValue c v provider →
+    ((source.natOpClass c = 0 ∧ source.eliminator c = false) ∨
+      (n = 0 ∧ 0 < source.natOpClass c ∧ source.natOpClass c ≤ 14)) →
     ∃ cv hint, env.find? (names.constant c) = some (.defnInfo cv
       (term (declarationNames names cv.levelParams) id v) hint)
 

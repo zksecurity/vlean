@@ -97,6 +97,20 @@ inductive Infer (env : Environment) : Expr → Expr → Prop where
   | infer_check (e t : Expr) (checked : Check env e t) (output : closedPair e t) : Infer env e t
 
 inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
+  -- rule/guard.rs delta_open, primitive_value and other_side.
+  | defeq_delta_nat (c p : Nat) (v t a b full safeB : Expr) (args : List Expr) (strict mode : Bool)
+      (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
+      (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)
+      (spine : args.foldl Expr.app (.const c []) = a) (arity : args.length ≤ 2)
+      (rest : args.foldl Expr.app v ≠ b → DefEq env (args.foldl Expr.app v) b strict)
+      (reduce : b = full ∨ Red env b full)
+      (openPair : args.length = 2 → ¬(a.fvb = 0 ∧ full.fvb = 0))
+      (lazy : args.length = 2 → strict = false)
+      (safety : safePremise (NatSafe env) full safeB (primitiveClass env.observations full ≠ 0 ∧
+        ((a.fvb = 0 ∧ full.fvb = 0) ∨ strict = true)))
+      (guard : primitiveClass env.observations full = 0 → Normal env full 2)
+      (output : DefEqOutput a b strict mode) : DefEq env a b mode
+
   -- rule.rs Rule::equality ("proj"), defeq_optional, defeq_conclusion
   | defeq_proj (c i : Nat) (x y : Expr) (strict mode : Bool)
       (targets : x ≠ y → DefEq env x y strict)

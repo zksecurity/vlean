@@ -30,4 +30,9 @@ def arithmeticEnv : Environment := { primitiveEnv with
   constType := fun c n t p => if c = 8 ∨ c = 9 then
     n = 0 ∧ t = binaryNatType (.const 0 []) ∧ p = 1 else primitiveEnv.constType c n t p }
 
+-- A shared provider supplies a body for the addition slot in the fallback example.
+def fallbackEnv : Environment := { primitiveEnv with
+  constValue := fun c v p => c = 3 ∧ v = .lam (.const 0 []) (.lam (.const 0 []) (.bvar 1)) ∧ p = 1 }
+def fallbackBody : Expr := .lam (.const 0 []) (.lam (.const 0 []) (.bvar 1))
+
 end VLean.Core.Examples

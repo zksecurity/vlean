@@ -39,7 +39,8 @@ so Model.NatStep supplies the operation and head laws at that name. Literal typi
 the constructor kinds supplied by the model's basis pin. The list, character and
 String.ofList heads must match their package names when their slot types are supplied.
 Irrespective of slot kind, a value paired with a type from the same provider at class
-zero and with the eliminator off must belong to a definition. All such translated
+zero and with the eliminator off must belong to a definition. A binary primitive at
+arity zero with matching providers must also be a definition, for either eliminator flag. All such translated
 bodies must agree. EnvModel includes EnvWF, the constant typing and definition laws const_ty and defn,
 EnvLaws and LfpOk for the recorded blocks. Their dependency closure
 includes opaque or extern hash internals (mixHash, natBigHash, String.hash and the
@@ -89,9 +90,9 @@ is a separate obligation.
 Catalog coverage, counting unique rule names reachable from the four Claims judgments:
 
 Class | Rows | Rule families
-Soundness | 171 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including all sixteen limb arithmetic rules. The 13 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
+Soundness | 174 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including all sixteen limb arithmetic rules. The 13 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
 Auxiliary theorem only | 35 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind.
-Transcribed, no correctness theorem | 28 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, Quot.lift and remaining standalone NatPrimitive rows.
+Transcribed, no correctness theorem | 25 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, Quot.lift and remaining standalone NatPrimitive rows.
 Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
 
 The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.

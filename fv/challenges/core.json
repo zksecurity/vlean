@@ -46,7 +46,8 @@
     "VLean.Core.Examples.compareUnequalNaturals",
     "VLean.Core.Examples.multiplyLiterals",
     "VLean.Core.Examples.levelSignsAndParameters",
-    "VLean.Core.Examples.powerWithinCap"
+    "VLean.Core.Examples.powerWithinCap",
+    "VLean.Core.Examples.unfoldStuckAddition"
   ],
   "permitted_axioms": [
     "propext",

@@ -12,8 +12,6 @@ observations do not establish slot existence. Expr allows unranged indices and f
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
 The closed guards omit stuck-succ and the three recursor guards.
-The remaining standalone natural reductions are
-red-delta-nat-left, red-delta-nat-right.
 ProjectionRows, RecursorRows and QuotientRows transcribe the projection, iota and
 quotient reductions separately. The three stuck-recursor rows are in RecursorRows.
 NatPrimitive also transcribes stuck-succ outside the closed guards.
@@ -104,6 +102,8 @@ inductive Shape (env : Environment) : Expr → Prop where
 def closedPair (e t : Expr) : Prop := e.lbr = 0 ∧ t.lbr = 0
 
 open Arithmetic Primitive
+
+mutual
 
 inductive Red (env : Environment) : Expr → Expr → Prop where
   -- rule.rs Rule::reduction (red-beta), singleton, inst, conclusion
@@ -401,6 +401,26 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
       (shift : NatShift x.digits v.digits q s true (x.digits.length - q))
       (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
 
+  -- guard.rs delta_nat(left) and primitive_value
+  | red_delta_nat_left (c p : Nat) (v t a b w : Expr) (neutral : Bool)
+      (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
+      (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)
+      (firstPresent : Bool) (first : firstPresent = true → Red env a w)
+      (firstSame : firstPresent = false → a = w) (halt : Stuck env w neutral)
+      (output : closedPair (app₂ c a b) (.app (.app v a) b)) :
+      Red env (app₂ c a b) (.app (.app v a) b)
+  -- guard.rs delta_nat(right) and primitive_value
+  | red_delta_nat_right (c p : Nat) (v t a b w wa : Expr) (x : Literal) (neutral : Bool)
+      (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
+      (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)
+      (firstPresent : Bool) (first : firstPresent = true → Red env a wa)
+      (firstSame : firstPresent = false → a = wa) (literalPresent : Bool) (literal : literalPresent = true → Red env x.expr wa)
+      (literalSame : literalPresent = false → x.expr = wa)
+      (secondPresent : Bool) (second : secondPresent = true → Red env b w)
+      (secondSame : secondPresent = false → b = w) (halt : Stuck env w neutral)
+      (output : closedPair (app₂ c a b) (.app (.app v a) b)) :
+      Red env (app₂ c a b) (.app (.app v a) b)
+
 inductive Stuck (env : Environment) : Expr → Bool → Prop where
   -- rule/guard.rs Rule::stuck (stuck-fvar)
   | stuck_fvar (w ty : Expr) (level : Nat) (args : List Expr) (closed : w.lbr = 0)
@@ -412,7 +432,8 @@ inductive Stuck (env : Environment) : Expr → Bool → Prop where
 
   -- rule/guard.rs Rule::stuck ("proj")
   | stuck_proj (w x reduced : Expr) (c i : Nat) (args : List Expr) (closed : w.lbr = 0)
-      (spine : Spine w (.proj c i x) args) (step : x = reduced ∨ Red env x reduced)
+      (spine : Spine w (.proj c i x) args) (present : Bool)
+      (step : present = true → Red env x reduced) (same : present = false → x = reduced)
       (neutral : Stuck env reduced true) : Stuck env w true
 
   -- rule/guard.rs Rule::stuck ("quot")
@@ -420,7 +441,10 @@ inductive Stuck (env : Environment) : Expr → Bool → Prop where
       (lift neutral : Bool) (closed : w.lbr = 0) (spine : Spine w (.const c us) args)
       (kind : env.kind c = (if lift then .quotLiftSlot else .quotIndSlot))
       (length : preArgs.length = 4 + lift.toNat) (split : args = (preArgs ++ [major]) ++ tail)
-      (step : major = m ∨ Red env major m) (stuck : Stuck env m neutral) : Stuck env w true
+      (present : Bool)
+      (step : present = true → Red env major m) (same : present = false → major = m) (stuck : Stuck env m neutral) : Stuck env w true
+
+end
 
 -- rule/guard.rs Rule::normal, projection head tests on the reduced subject.
 def cheapProjHead (env : Environment) : Expr → Prop

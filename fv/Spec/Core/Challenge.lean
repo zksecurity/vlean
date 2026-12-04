@@ -200,4 +200,9 @@ theorem levelSignsAndParameters : Zero (.imax (.param 0) .zero) ∧ Pos (.succ .
 theorem powerWithinCap : Red arithmeticEnv (Primitive.app₂ 9 (.natLit 2) (.natLit 2)) (.natLit 4) :=
   by sorry
 
+theorem unfoldStuckAddition :
+    Red fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+      (.app (.app fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) :=
+  by sorry
+
 end VLean.Core.Examples
