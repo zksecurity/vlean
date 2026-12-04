@@ -28,7 +28,7 @@ and decodes selected row publications through explicit message bridges.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.DeclarationValues
-import Spec.Rules.InductiveStructural
+import Spec.Rules.AdmissionStructural
 import Spec.Rules.LevelOrder
 
 set_option autoImplicit false
