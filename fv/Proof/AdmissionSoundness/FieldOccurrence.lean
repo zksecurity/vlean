@@ -20,7 +20,7 @@ private theorem memberHit (n : Names) (inj : Function.Injective n.constant) {i :
     · have diff : ¬ n.constant entry = n.constant i := fun eq => same (inj eq).symm
       simpa [memberNames,List.filterMap_append,same,diff,Ne.symm diff,List.contains_append] using ih
 
--- This is the occurrence test used by the positivity walk at its root.
+-- This empty-hole test covers the member-constant part of the positivity walk.
 -- The separate raw recursion flag traverses annotations and projection names.
 theorem occurrenceAtRoot (n : Names) (inj : Function.Injective n.constant) (index : Nat → Nat)
     {e : Expr} {block : List Expr} {b : Bool} (h : Occurs e block b) :
@@ -54,7 +54,7 @@ theorem plainFieldOccurrences {s : Store} {j : Inputs s} {reserved buses} (v : s
       · exact occurrenceAtRoot n inj index ‹j.read (.occurs domain b 0)›.2
 
 -- The raw recursion test includes the projection's owner. A clear circuit
--- Occurs fact by itself proves only the root positivity test above.
+-- Occurs fact supplies the empty-hole test above.
 theorem projectionOwnerOccurrence (n : Names) :
     let block : List Expr := [.const 0 []]
     let domain : Expr := .proj 0 0 (.bvar 0)

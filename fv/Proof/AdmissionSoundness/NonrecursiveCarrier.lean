@@ -160,4 +160,74 @@ theorem nonrecursiveCtorLeaf (M : Name → List Nat → V) (p : ConLeche.BlockSh
   simp only [noIdx,lps] at h
   exact h
 
+-- Stripping equal domains gives the same semantic field telescope when the
+-- models agree on their constants and no free variable occurs in the domains.
+-- A bound variable may still refer to any preceding field.
+private theorem sharedDomains {env : ConLeche.Env} {M M' : Name → List Nat → V}
+    (agree : AgreeOn env M M') (φ : Name → Nat) (σ τ : Nat → V)
+    {k : Nat} {e e' r r' : ConLeche.Expr} {ds : List ConLeche.Expr}
+    (left : e.stripPis k = some (ds,r)) (right : e'.stripPis k = some (ds,r'))
+    (closed : ∀ a ∈ ds, a.fvarsBelow 0 ∧ a.constsResolve env = true)
+    (ρ : Nat → V) : evalTele M φ σ k ρ e = evalTele M' φ τ k ρ e' := by
+  induction k generalizing e e' ds ρ with
+  | zero => rfl
+  | succ k ih =>
+    cases e <;> try contradiction
+    case forallE a body =>
+      cases e' <;> try contradiction
+      case forallE b body' =>
+        simp only [ConLeche.Expr.stripPis,Option.map_eq_some_iff] at left right
+        obtain ⟨⟨tail,rest⟩,ht,h⟩ := left
+        obtain ⟨rfl,rfl⟩ := Prod.mk.inj h
+        obtain ⟨⟨tail',rest'⟩,ht',h'⟩ := right
+        obtain ⟨he,rfl⟩ := Prod.mk.inj h'
+        cases he
+        have ⟨fv,res⟩ := closed a List.mem_cons_self
+        simp only [evalTele]
+        rw [eval_congr_M agree ρ res,eval_congr_σ (σ' := τ) (fun i (h : i < 0) => by omega) ρ fv]
+        congr 1
+        funext x
+        exact ih ht ht' (fun d hd => closed _ (List.mem_cons_of_mem _ hd)) _
+
+private theorem lamZero {k : Nat} (h : k = 0) (t : TeleS V k) (f : List V → V) :
+    lamTele t f = f [] := by subst k; rw [TeleS.eq_nil t]; rfl
+
+private theorem piZero {k : Nat} (h : k = 0) (t : TeleS V k) (f : List V → V) :
+    piTele t f = f [] := by subst k; rw [TeleS.eq_nil t]; rfl
+
+-- At arity zero in the parameters and indices, the published constructor
+-- ends in the bare member constant. Its denotation reads the staged former
+-- at precisely the values used to construct the carrier.
+theorem constructorTypeAtFormer {env : ConLeche.Env} {M M' : Name → List Nat → V}
+    (agree : AgreeOn env M M') (p : ConLeche.BlockShape) (isorts : List (List ConLeche.Level))
+    (c j : Nat) (params : p.nP = 0) (indices : (blkMem p c).nIdx = 0)
+    (nd : p.lps.Nodup) {n : Name} (former : M' n = (BlockData.ofRun M p isorts).formerLeaf c)
+    {ds : List ConLeche.Expr} {terminal : ConLeche.Expr}
+    (crest : (blkCrest p c j).stripPis (blkCtor p c j).2 = some (ds,terminal))
+    (raw : (blkCtor p c j).1.type.stripPis (blkCtor p c j).2 =
+      some (ds,.const n (p.lps.map .param)))
+    (closed : ∀ a ∈ ds, a.fvarsBelow 0 ∧ a.constsResolve env = true)
+    (vs : List Nat) (arity : vs.length = p.lps.length) :
+    let d := BlockData.ofRun M p isorts
+    let ψ := ConLeche.Level.assign p.lps vs
+    eval M' ψ ConLeche.σ₀ ConLeche.ρ₀ (blkCtor p c j).1.type =
+      piTele (d.params ψ) fun ps =>
+        piTele (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fun _ =>
+          ConLeche.SetTheory.app (d.toLfp.carrier ψ ps c) (ptAt (d.u c ψ) (mkTower [])) := by
+  let d := BlockData.ofRun M p isorts
+  let ψ := ConLeche.Level.assign p.lps vs
+  let hs := d.toLfp.holes ψ [] (d.toLfp.carrier ψ [])
+  have hP : d.nP = 0 := params
+  have hI : d.nIdx c = 0 := indices
+  have fld := sharedDomains agree ψ (crestVal [] hs) ConLeche.σ₀ crest raw closed ConLeche.ρ₀
+  change d.fields ψ c j [] hs = _ at fld
+  dsimp only
+  rw [piZero hP,eval_piTele (blkCtor p c j).2 _ (by rw [raw]; rfl),← fld,
+    ← stripPis_snd_eq_piBody _ raw]
+  congr 1
+  funext fs
+  simp only [eval_const,assign_map_param nd arity,former,BlockData.formerLeaf]
+  rw [lamZero hP,lamZero hI]
+  rfl
+
 end VLean.AdmissionSoundness
