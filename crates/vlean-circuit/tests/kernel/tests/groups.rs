@@ -856,6 +856,7 @@ fn an_unselected_member_counts_nothing() {
 /// "Which rules are grouped"). They must stay narrow.
 /// The level groups serve universe instantiation, sort comparison and `Pi` types.
 const HOT_PATH_GROUPS: &[&str] = &[
+    "group-level-shift",
     "group-structural",
     "group-nat-add",
     "group-reduction-helpers",
@@ -1051,11 +1052,6 @@ fn quotient_member_constraint_and_interaction_inventory() {
             )
         })
         .collect();
-    eprintln!(
-        "quotient group: {} constraints, {} interactions, {entries:?}",
-        key.constraints.constraint_idx.len(),
-        key.interactions.len()
-    );
     assert_eq!(key.constraints.constraint_idx.len(), 568);
     assert_eq!(key.interactions.len(), 265);
     assert_eq!(
@@ -1106,7 +1102,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(38, 24), (70, 43), (32, 22), (49, 28), (77, 46), (113, 78)]
+        [(38, 24), (70, 43), (32, 22), (49, 28), (77, 46), (123, 83)]
     );
     for (n, i, interactions, constraints) in [
         ("literal-hash", 6, 129, 216),
@@ -1125,13 +1121,8 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         );
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
-    eprintln!(
-        "string group: {} constraints, {} interactions",
-        key.constraints.constraint_idx.len(),
-        key.interactions.len()
-    );
-    assert_eq!(key.constraints.constraint_idx.len(), 154);
-    assert_eq!(key.interactions.len(), 241);
+    assert_eq!(key.constraints.constraint_idx.len(), 161);
+    assert_eq!(key.interactions.len(), 246);
 }
 
 mod quotient_string;
