@@ -217,13 +217,47 @@ indices precede their owner. With top-level bound-variable closure, storeFrame p
 The library supplies no SetTheory instance. All model results are relative to the supplied
 V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
 
-Locality is a separate, model-free statement about replay in one validated store.
-It filters declaration publications and preserves the store observations. A slot in
-the slice may refer to other kept slots in its type and value. Literal rows also
-read slots by address. For use-dependent locality, pinSource exposes those addresses
-when their slot set is empty. This is a proposed call-site check, not a condition
-on ordinary references to the slot. The counterexample isolates the implicit read
-of Nat.zero even when the literal and its reported type are both kept.
+Locality is a separate, model-free result. coreLocality rederives the same fact
+(raw or strengthened) with declaration and block publications restricted to any
+set of available slots containing keep. It also recovers the constants of every
+computed type, reduct, natural-number safety result and string expansion. The
+validated expression and slot store, including privacy and address observations,
+is shared by the two derivations.
+
+For keep(c) meaning that c's exported set is included in a declaration's set:
+* Published types and values of kept slots have kept constants. Point admission
+  takes their union; an axiom adds its own address. Direct blocks check their
+  field domains against the empty set; families check types against the block set.
+* A constructor and its family share one set. Each kept recursor's rule body has
+  kept constants by the block's RHS containment check. Imported publications must
+  supply the same actual types, values, constructor links and rule bodies.
+* An expression inherits the union of its children's sets, and a projection
+  inherits just its target's. A projection row which needs a family publication
+  recovers it from the major's type or from the reduced constructor's family.
+  A projection occurrence itself need not establish that its owner is kept.
+* coreLocality requires every typed implicit pin to be kept. pinLocality instead
+  checks eligibility at each address-selected read in the tree. Take eligible(c)
+  to mean that c's actual set is empty; implicitPinsKept gives the pin clause
+  since the empty set is included in every set. An unused pin can remain outside.
+  Replay preserves these checks on the slice and also yields the ordinary circuit fact.
+
+Required circuit change for pinLocality: check the empty set at the following
+implicit ConstType reads, using the slot already selected by the address lookup.
+* red-nat-zero and red-nat-succ: the output constructor. The Nat beq/ble rows:
+  the Bool result constructor.
+* check/infer-nat and check/infer-string: the result type pin. The strengthened
+  Nat typing rows additionally read zero and succ; the strengthened string rows
+  additionally read zero, succ, ofList, listNil, listCons and charOfNat.
+* string-expand: ofList. string-list-nil: listNil and charType. Each
+  string-list-cons step: listCons, charType and charOfNat.
+* red-nat-succ-lit: the strengthened packing check reads zero. Its explicit
+  successor head, the explicit ofList operand in defeq-string and ordinary reads
+  of a named constant already obtain their support from the operand.
+All these reads have arity zero except List.nil and List.cons at arity one.
+literalLocalityCounterexample exhibits the missing zero provider with both the
+literal and its reported type kept. pinLocalityWitness also exhibits a checked
+Nat literal on a slice that omits an unused, typed String pin. recursorLocalityWitness
+exhibits an ordinary iota step with the declarations of a second block removed.
 
 Catalog coverage
 Kind of conclusion in soundness                   Rows
@@ -889,6 +923,71 @@ theorem literalLocalityCounterexample :
       Checked.Check s ds e t ∧ ¬Checked.Check (Locality.source s keep) (Locality.tables ds keep) e t ∧
       Circuit.Check s ds e t ∧ ¬Circuit.Check (Locality.source s (fun _ => False))
         (Locality.tables ds (fun _ => False)) e t := by
+  sorry
+
+-- The ordinary and strengthened circuit trees both replay. The available slots
+-- may strictly contain keep. Only keep itself must be closed under dependencies.
+theorem coreLocality (s : Environment) (ds : RecursorRows.Declarations) (keep available : Nat → Prop)
+    (closed : Locality.Closed s ds keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Core.Recursive.Full s ds f → Locality.Output keep f ∧
+      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
+    (Recursive.Full s ds f → Locality.Output keep f ∧
+      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
+  sorry
+
+-- A producer can instead establish eligibility at each address-selected read.
+-- A pin which never fires places no obligation on keep.
+theorem pinLocality (s : Environment) (ds : RecursorRows.Declarations) (eligible : Nat → Bool)
+    (keep available : Nat → Prop) (closed : Locality.Closed (Locality.pinSource s eligible) ds keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Locality.PinTree false s ds eligible f → Locality.Output keep f ∧
+      Locality.PinTree false (Locality.source s available) (Locality.tables ds available) eligible f ∧
+      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
+    (Locality.PinTree true s ds eligible f → Locality.Output keep f ∧
+      Locality.PinTree true (Locality.source s available) (Locality.tables ds available) eligible f ∧
+      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
+  sorry
+
+-- The Nat package can type a literal while an ineligible String pin is outside
+-- the slice. The same source fails the sufficient source-wide pin condition.
+theorem pinLocalityWitness :
+    ∃ (s : Environment) (keep : Nat → Prop) (eligible : Nat → Bool),
+      Locality.Closed (Locality.pinSource s eligible) RecursorRows.emptyDeclarations keep ∧
+      (∀ c, eligible c = true → keep c) ∧
+      s.stringAddress 3 = some .stringType ∧ s.constType 3 0 (.sort (.succ .zero)) 2 ∧
+      ¬keep 3 ∧ ¬Locality.ClosedBase s keep ∧
+      Circuit.Check s RecursorRows.emptyDeclarations (.strLit "") (.const 3 []) ∧
+      ¬Locality.PinTree false s RecursorRows.emptyDeclarations eligible (.check (.strLit "") (.const 3 [])) ∧
+      Locality.PinTree true s RecursorRows.emptyDeclarations eligible (.check (.natLit 0) (.const 0 [])) ∧
+      Checked.Check (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
+        (.natLit 0) (.const 0 []) ∧
+      Locality.PinTree false s RecursorRows.emptyDeclarations (fun _ => false)
+        (.red (.app (.const 2 []) (.natLit 1)) (.natLit 2)) := by
+  sorry
+
+-- Empty-set eligibility suffices for the pin clause of the masked source.
+theorem implicitPinsKept (s : Environment) (eligible : Nat → Bool) (keep : Nat → Prop)
+    (included : ∀ c, eligible c = true → keep c) (c n : Nat)
+    (pin : Locality.ImplicitPin (Locality.pinSource s eligible) c n) : keep c := by
+  sorry
+
+-- Two declaration blocks have distinct constructor and recursor publications.
+-- The first recursor still fires after the second block is removed.
+theorem recursorLocalityWitness :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations),
+      let keep := fun c : Nat => c < 11
+      let major := Expr.app (.const 9 []) Examples.propSort
+      let call := Expr.app (.app (.const 8 []) Examples.typeSort) major
+      let out := Expr.app (.app Examples.identity Examples.typeSort) Examples.propSort
+      Locality.Closed s ds keep ∧
+      ds.ctorOf 9 10 0 ∧ ds.recItem 8 0 1 9 Examples.identity ∧
+      ds.ctorOf 11 12 0 ∧ ds.recItem 13 0 1 11 Examples.identity ∧
+      ¬(Locality.tables ds keep).ctorOf 11 12 0 ∧
+      ¬(Locality.tables ds keep).recItem 13 0 1 11 Examples.identity ∧
+      Core.Recursive.Rooted (Core.Recursive.FullRow s ds) (fun inputs =>
+        RecursorRows.ReductionAt s ds (Core.Recursive.iotaBuses ds inputs (fun _ _ => True)) .ordinary call out) ∧
+      Circuit.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
   sorry
 
 end VLean.CoreSoundness
