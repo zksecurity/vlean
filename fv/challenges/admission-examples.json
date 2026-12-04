@@ -1,0 +1,19 @@
+{
+  "challenge_module": "Spec.AdmissionExamples.Challenge",
+  "solution_module": "Proof.AdmissionExamples.Solution",
+  "theorem_names": [
+    "VLean.AdmissionRules.Examples.admitAxiom",
+    "VLean.AdmissionRules.Examples.admitDefinition",
+    "VLean.AdmissionRules.Examples.applyTwoArguments",
+    "VLean.AdmissionRules.Examples.emptyFamilyFields",
+    "VLean.AdmissionRules.Examples.startNestedScan",
+    "VLean.AdmissionRules.Examples.checkEmptyTemplates",
+    "VLean.AdmissionRules.Examples.startNestedSpecification",
+    "VLean.AdmissionRules.Examples.publishFirstFamilyName"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}
