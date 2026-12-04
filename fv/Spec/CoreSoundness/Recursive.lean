@@ -8,6 +8,12 @@ open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 
 def binderConditions : VLean.Core.Recursive.BinderConditions where
+  -- added: the zero constructor is already present when the kernel packs a successor literal.
+  packing s := NatCtorSlot s false
+  -- added: literal typing uses the two previously installed natural constructors.
+  natural := NatSlots
+  -- added: literal typing uses the installed heads of the string expansion.
+  string := StringSlots
   lam := fun inputs left right strict => ∃ u v,
     -- added: the opened bodies of a well-typed lambda comparison have types.
     (left ≠ right → Core.Recursive.Check inputs left u) ∧

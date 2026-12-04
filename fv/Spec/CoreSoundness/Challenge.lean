@@ -35,16 +35,13 @@ each annotation is WellDenotedTy and each free variable belongs to its value.
   An Infer fact alone does not establish membership.
 
 Assumptions
-EnvironmentAgreement has eight fields. Its literal-package obligations are global:
-a typed Nat, Nat.succ or String slot imposes its obligation even on unrelated derivations.
+EnvironmentAgreement describes each typed slot at the current admission prefix.
 * primitiveLookup maps each typed binary primitive of class 1–14 to its pinned name.
 * boolCtorLookup maps typed Bool constructor pins to Bool.false or Bool.true.
-* natCtorLookup maps typed constructor pins to Nat.zero or Nat.succ. A typed successor
-  also requires the stored Nat, Nat.zero and Nat.succ package.
-* stringLookup maps a typed String pin to String and requires all ten literal declarations to be stored:
-  Nat, Nat.zero, Nat.succ, String, String.ofList, List, List.nil, List.cons, Char and Char.ofNat.
-* stringHead identifies the pinned package heads when a provider supplies the slot's own type.
-* natLookup maps a typed Nat pin to Nat and requires the stored Nat package.
+* natCtorLookup maps typed constructor pins to Nat.zero or Nat.succ.
+* stringLookup and natLookup identify the typed String and Nat formers.
+* stringHead identifies each pinned string-package member when a provider supplies
+  the slot's own type at the requested universe arity.
 * typeLookup requires Env.find? to return the declared arity and translated type, with
   distinct universe formals. Every type provider for a slot must agree on both.
 * definitionLookup requires a definition with the translated body for matching type
@@ -70,6 +67,20 @@ ranks are witnesses constrained by the indicated lookups. A comparison labelled 
 uses the existing identifier-equality bypass. The transcribed rows omit these additions.
 
 Rule                            Added lookup or constraint and its eligibility
+red-nat-succ-lit                Read the zero pin and ConstType(zero,0,t) in addition to
+                                the existing typed successor. Its stored type resolves Nat.
+check-nat, infer-nat            Read the Nat.zero and Nat.succ addresses and ConstType at
+                                arity zero for both. The existing row pins the Nat former.
+check-string, infer-string      Read the same two Nat constructors. For String.ofList,
+                                List.nil, List.cons and Char.ofNat read the respective
+                                string-package address and ConstType(c,arity,Slot[c].type)
+                                at arities 0,1,1,0. String.ofList's stored type resolves
+                                String, List and Char. All reads use earlier type providers.
+                                In the pinned Init/Prelude.lean the Nat block contains no
+                                literal term before its constructors. Between String and
+                                String.ofList the quoted strings occur in documentation
+                                or extern annotations. The prefix witnesses check each
+                                former while its literal package is still incomplete.
 defeq-lam                       If s_prime differs from t_prime, Check(s_prime,U) and
                                 Check(t_prime,V). Both opened bodies of a well-typed comparison
                                 are typable in the context extended by z.
@@ -649,6 +660,25 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
       ⟨fun i => i < depth,id,depth,fun _ h => h,fun _ _ _ _ h => h⟩ := by sorry
 
 -- One model supports delta, inference, a typed lambda, unequal opened bodies and an open checked term.
+-- The typed String former participates in full checking before String.ofList is installed.
+theorem stringPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (n : Names) (env : ConLeche.Env) (caps : ConLeche.IndCaps),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s RecursorRows.emptyDeclarations n env ∧
+      s.stringAddress 0 = some .stringType ∧ s.constType 0 0 Examples.typeSort 1 ∧
+      n.constant 0 = ConLeche.stringName ∧ env.find? ConLeche.stringName =
+        some (.indInfo ⟨ConLeche.stringName,[],.sort (.succ .zero)⟩ caps) ∧
+      env.find? ConLeche.stringOfListName = none ∧
+      Checked.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by sorry
+
+-- The typed Nat former participates in full checking before either constructor is installed.
+theorem natPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (n : Names) (env : ConLeche.Env) (caps : ConLeche.IndCaps),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s RecursorRows.emptyDeclarations n env ∧
+      s.natAddress 0 = true ∧ s.constType 0 0 Examples.typeSort 1 ∧ n.constant 0 = ConLeche.natName ∧
+      env.find? ConLeche.natName = some (.indInfo ⟨ConLeche.natName,[],.sort (.succ .zero)⟩ caps) ∧
+      env.find? ConLeche.natZeroName = none ∧ env.find? ConLeche.natSuccName = none ∧
+      Checked.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by sorry
+
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source RecursorRows.emptyDeclarations names env ∧

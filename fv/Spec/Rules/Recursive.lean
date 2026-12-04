@@ -45,10 +45,16 @@ inductive Derivation (row : (Fact → Prop) → Fact → Prop) : Fact → Prop w
 -- The two binder comparisons have equality-mode and body arguments in common with
 -- the strengthened rows. The circuit imposes no extra conditions on these inputs.
 structure BinderConditions where
+  packing : Environment → Prop
+  natural : Environment → Prop
+  string : Environment → Prop
   lam : (Fact → Prop) → Expr → Expr → Bool → Prop
   eta : (Fact → Prop) → Expr → Expr → Expr → Nat → Bool → Prop
 
 def transcribedBinders : BinderConditions where
+  packing _ := True
+  natural _ := True
+  string _ := True
   lam := fun _ _ _ _ => True
   eta := fun _ _ _ _ _ _ => True
 
@@ -101,6 +107,7 @@ inductive BaseRow (env : Environment) (binders : BinderConditions) (facts : Fact
       (unitDigit : digit one.digits 0 = 1) (nonzero : 0 < max pred.digits.length x.digits.length)
       (sum : NatAdd pred.digits one.digits x.digits (max pred.digits.length x.digits.length) false)
       (address : env.natCtorAddress c = some true) (decl : env.constType c 0 t p)
+      (support : binders.packing env)
       (output : closedPair (.app (.const c []) a) x.expr) :
       BaseRow env binders facts (.red (.app (.const c []) a) x.expr)
 
@@ -470,11 +477,13 @@ inductive BaseRow (env : Environment) (binders : BinderConditions) (facts : Fact
   -- rule.rs Rule::typing(true, "string"), literal.rs literal_hash, Rule::conclusion
   | check_string (s : String) (c provider : Nat) (t : Expr)
       (address : env.stringAddress c = some .stringType) (decl : env.constType c 0 t provider)
+      (support : binders.string env)
       (output : closedPair (.strLit s) (.const c [])) :
       BaseRow env binders facts (.check (.strLit s) (.const c []))
   -- rule.rs Rule::typing(true, "nat"), literal.rs literal_hash, Rule::conclusion
   | check_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
       (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
+      (support : binders.natural env)
       (output : closedPair (.natLit n) (.const c [])) :
       BaseRow env binders facts (.check (.natLit n) (.const c []))
   -- rule.rs Rule::typing(true, "fvar"), Rule::conclusion
@@ -525,11 +534,13 @@ inductive BaseRow (env : Environment) (binders : BinderConditions) (facts : Fact
   -- rule.rs Rule::typing(false, "string"), literal.rs literal_hash, Rule::conclusion
   | infer_string (s : String) (c provider : Nat) (t : Expr)
       (address : env.stringAddress c = some .stringType) (decl : env.constType c 0 t provider)
+      (support : binders.string env)
       (output : closedPair (.strLit s) (.const c [])) :
       BaseRow env binders facts (.infer (.strLit s) (.const c []))
   -- rule.rs Rule::typing(false, "nat"), literal.rs literal_hash, Rule::conclusion
   | infer_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
       (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
+      (support : binders.natural env)
       (output : closedPair (.natLit n) (.const c [])) :
       BaseRow env binders facts (.infer (.natLit n) (.const c []))
   -- rule.rs Rule::typing(false, "fvar"), Rule::conclusion

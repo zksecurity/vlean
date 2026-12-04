@@ -50,7 +50,9 @@
     "VLean.CoreSoundness.quotientConversionWitness",
     "VLean.CoreSoundness.quotientLiftWitness",
     "VLean.CoreSoundness.quotientLiftAtProp",
-    "VLean.CoreSoundness.universeSupport"
+    "VLean.CoreSoundness.universeSupport",
+    "VLean.CoreSoundness.stringPrefixWitness",
+    "VLean.CoreSoundness.natPrefixWitness"
   ],
   "permitted_axioms": [
     "propext",
