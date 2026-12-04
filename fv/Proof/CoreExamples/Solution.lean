@@ -401,7 +401,7 @@ theorem rejectOversizeLiteral (source : Environment) (n : Nat) (ty : Expr)
   intro h
   cases h with
   | check_nat _ _ _ _ bound _ _ _ =>
-    unfold natBounded at bound
+    unfold natBounded Primitive.literalWordCount at bound
     omega
 
 theorem compareUnfoldedPrimitive : DefEq fallbackEnv (.const 3 []) fallbackBody false :=
