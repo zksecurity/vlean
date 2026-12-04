@@ -7,7 +7,8 @@ provide_once), rule.rs (build, premise_when, optional, defeq_optional), store.rs
 and boundary.rs. Rust field maps come from vlean-cert/src/schema.rs loading
 docs/rule-fields.json. lib.rs installs the 16-bit and 12-bit RangeAir tables
 from vlean-spike/src/kernel/airs.rs. Hash tags and the quotient pins come from crates/vlean-hash/src.
-AdmissionStore states Store.Valid as a separate hypothesis. Assume validated store tables and faithful decoders for expression and universe IDs.
+AdmissionStore states Store.Valid separately for later results about validated
+store tables and faithful decoders. No row constructor takes that hypothesis.
 Raw rows retain child IDs and scope attributes. Decode and the store observations
 must describe the same rows, with constant and projection slots decoded by Cell.val.
 Store.successor witnesses the actual next valid row or the end of its ordered table. The digest type represents an eight-limb value.
@@ -50,14 +51,18 @@ external to the catalog admission statements unless a Lean item is named.
   Level, ExprArray and LevelArray to row field validation and structural reads.
   expression-{0..3} provide Expr and ExprPrivate, with LiteralCommit on arity 1.
   ExprPrivate is read by family-ctor, nested-copy-{type,ctor}, nested-visit-step,
-  nested-template-snoc and nested-publish-{ctor,rule}. Slot-store provides Slot,
+  nested-template-snoc, nested-publish-{ctor,rule}, slot-store, parent expression
+  rows and iota. slot-store provides Slot,
   SlotPrivate, NatOp, PublicSlotName and Declaration{Import,Export}Occurrence.
-  Admission, stage, restore and publish read the first two. Primitive reduction
-  and boundary rows consume the remainder. public-slot-names only consumes
+  Admission, nested staging and publication read Slot. SlotPrivate supplies
+  member publication, ctor-parent, nested copy/site/visit/scan, expression
+  privacy propagation, iota and the partial-rec guard. Primitive reduction and
+  boundary rows read NatOp and occurrence messages. public-slot-names only consumes
   PublicSlotName. AdmissionStore states selected invariants of these tables.
 * axiom.rs axiom-set-store provides AxiomSet to declarations and seals.
-  axiom-set-prefix provides AxiomPrefix and AxiomMember to the set and subset
-  rows. axiom-subset provides AxiomSubset to itself and axiom-union.
+  Expression rows, import openings and all catalog AxiomSet field checks also
+  read AxiomSet. axiom-set-prefix provides AxiomPrefix and AxiomMember to the
+  prefix, set and subset rows. axiom-subset provides AxiomSubset to itself and axiom-union.
   axiom-singleton provides AxiomSingleton to adm-axiom. axiom-union provides
   AxiomUnion to point admission, adm-family, family-ctor, nested-spec-{ctor-step,
   member} and nested-publish-{type,aux,ctor,rule}, and to block/term stores.
@@ -73,6 +78,8 @@ external to the catalog admission statements unless a Lean item is named.
   read by point, quotient, empty, direct and family admission, family-ctor,
   template-absent-step, nested-expand-{new,reuse}, nested-recursor-rule and
   nested-publish-{type,aux,ctor,rule}, and by the direct constructor fold.
+  Import openings, iota, block, interface and open-expression hashes also
+  read ExprHash.
   digest-level-{0..4} supply LevelHash. digest-level-list supplies LevelChain
   and LevelsHash to list folding, expression hashing and direct constructor steps.
   block-index-{nil,snoc} supply BlockIndex to block hashing. block-digest-self
@@ -106,7 +113,12 @@ external to the catalog admission statements unless a Lean item is named.
   IndData serves nested-site, nested-scan, nested-ctors-seal and nested-recursor
   checks. CtorData and RecItem serve nested-recursor-rule. Address is read by
   quotients, block-type, ctor-parent, nested-recursor-rule and nested-publish-
-  {ctor,rule}. These imported producers remain outside the Lean row definitions.
+  {ctor,rule}. Imported ConstType can also serve constant inference, delta,
+  projections, literal typing and guards. RecData, RecK and RecItem feed iota
+  and guards. IndData and CtorData feed equality, structure eta, projections
+  and guards. Address also feeds constant, projection, block, interface and
+  open-expression hashing, iota, guards and natural/string pins. These
+  imported producers remain outside the Lean row definitions.
   exports provides BatchMode to adm-family-block, adm-nested-block, slot-store
   and judgment openings. export-leaf and export-node provide ExportTree to
   exports and tree parents. powers-of-two provides Power to export-node.
