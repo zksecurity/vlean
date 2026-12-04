@@ -811,6 +811,7 @@ impl Rule<'_> {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
             "check" | "infer" => self.typing(family == "check", form),
+            "parameter" => self.parameter_pairs(form == "pairs-nil"),
             "ctor" => self.ctor_field(),
             "string" => self.string_rule(form),
             "nested" if form.starts_with("copy-") => self.nested_copy(form == "copy-ctor"),

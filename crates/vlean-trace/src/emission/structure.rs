@@ -122,6 +122,47 @@ impl Recording {
         Ok(rank)
     }
 
+    pub(super) fn parameter_pairs(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        xs: &[E],
+        ys: &[E],
+    ) -> R<u64> {
+        if xs.len() != ys.len() {
+            return Self::unsupported("parameter list lengths differ");
+        }
+        let mut rank = self.push(
+            tc,
+            "parameter-pairs-nil",
+            &[("xs", 0), ("ys", 0)],
+            &[],
+            true,
+        )?;
+        let (mut xp, mut yp) = (0, 0);
+        for (&x, &y) in xs.iter().zip(ys) {
+            let mut ps = vec![(0, rank)];
+            self.compare_types(tc, x, y, 1, &mut ps)?;
+            let xs = self.expression_snoc(xp, x);
+            let ys = self.expression_snoc(yp, y);
+            rank = self.push(
+                tc,
+                "parameter-pairs-snoc",
+                &[
+                    ("xs", xs),
+                    ("ys", ys),
+                    ("xp", xp),
+                    ("yp", yp),
+                    ("x", x.into()),
+                    ("y", y.into()),
+                ],
+                &ps,
+                true,
+            )?;
+            (xp, yp) = (xs, ys);
+        }
+        Ok(rank)
+    }
+
     pub(super) fn structure_equality(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         let (a_head, a_args) = self.delta_free_spine(tc, a)?;
         let s = self.structure_application(tc, b)?;
@@ -132,7 +173,33 @@ impl Recording {
         premises.push((5, self.record_eta_fields(tc, s.ind, a, &s.fields, false)?));
         premises.push((6, self.normal(tc, a, 2)?));
         premises.push((7, self.normal(tc, b, 2)?));
+        let (family, red) = self.reduce(tc, ty_a, true)?;
+        self.optional_red(ty_a, family, red, 8, &mut premises)?;
+        let (family_head, family_params) = self.record_spine(tc, family)?;
+        let ExprNode::Const(ind, vs) = tc.env.store.node(family_head) else {
+            return Self::unsupported("structure type has no family head");
+        };
+        let ExprNode::Const(_, us) = tc.env.store.node(s.head) else {
+            unreachable!()
+        };
+        let us = tc.env.store.llist(us).to_vec();
+        let vs = tc.env.store.llist(vs).to_vec();
+        if ind != s.ind || tc.env.get(ind).is_none_or(|c| c.lparams.len() != vs.len()) {
+            return Self::unsupported("structure type family or arity differs");
+        }
+        if us != vs {
+            premises.push((9, self.level_eq_array(tc, &us, &vs)?));
+        }
+        let params = tc.env.store.app_args(family);
+        premises.push((10, self.parameter_pairs(tc, &s.params, &params)?));
         let mut row = s.row(self, a, b, ty_a);
+        row.extend([
+            ("family", family.into()),
+            ("family_head", family_head.into()),
+            ("family_params", family_params),
+            ("us", self.level_array(&us)),
+            ("vs", self.level_array(&vs)),
+        ]);
         row.extend([
             ("B", ty_b as u64),
             ("a_head", a_head as u64),

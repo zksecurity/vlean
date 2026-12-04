@@ -60,9 +60,57 @@ impl Replay<'_, '_> {
         Ok(levels)
     }
 
+    pub(super) fn parameter_pairs(&self) -> Result<Fact> {
+        let n = |f| self.n(f);
+        let nil = self.row.rule == "parameter-pairs-nil";
+        for (list, prefix, entry) in [("xs", "xp", "x"), ("ys", "yp", "y")] {
+            let expected = if nil {
+                ArrayNode::Nil
+            } else {
+                ArrayNode::Snoc {
+                    prefix: n(prefix),
+                    entry: n(entry),
+                }
+            };
+            require(
+                self.stores.expression_arrays.get(n(list))?.node == expected,
+                "parameter pair array differs",
+            )?;
+        }
+        if !nil {
+            self.premise(0, Fact::ParameterPairs(n("xp"), n("yp")))?;
+            self.optional_eq(1, n("x"), n("y"), 0)?;
+        }
+        Ok(Fact::ParameterPairs(n("xs"), n("ys")))
+    }
+
     pub(super) fn structure_equality(&self, a: Id, b: Id, strict: u64) -> Result<()> {
         let n = |name| self.n(name);
-        self.structure_constructor(b, 3)?;
+        require(
+            self.structure_constructor(b, 3)? == n("us"),
+            "constructor universes differ",
+        )?;
+        self.optional_red(8, n("A"), n("family"))?;
+        self.structural.premise(StructuralFact::Spine(
+            n("family"),
+            n("family_head"),
+            n("family_params"),
+        ))?;
+        self.expr(
+            "family_head",
+            ExprNode::Const {
+                slot: n("c"),
+                levels: n("vs"),
+            },
+        )?;
+        require(
+            self.stores.level_arrays.get(n("vs"))?.len == self.stores.slots.get(n("c"))?.u,
+            "family universe arity differs",
+        )?;
+        if n("us") != n("vs") {
+            self.premise(9, Fact::LevelArraysEqual(n("us"), n("vs")))?;
+        }
+        self.premise(10, Fact::ParameterPairs(n("params"), n("family_params")))?;
         self.premise(0, Fact::Infer(a, n("A")))?;
         self.premise(1, Fact::Infer(b, n("B")))?;
         self.optional_eq(2, n("A"), n("B"), strict)?;

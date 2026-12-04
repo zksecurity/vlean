@@ -33,6 +33,7 @@ pub(crate) enum Fact {
     ProjCursor([u64; 5], Id, Id),
     ProjResult([u64; 7]),
     EtaFields(Id, Id, Id, u64),
+    ParameterPairs(Id, Id),
     EtaMajor(Id, Id),
     StringList(Id, u64, Id),
     StringExpansion(Id, Id),
@@ -267,6 +268,8 @@ impl Facts {
             replay.projection_cursor()?
         } else if name.starts_with("proj-result-") {
             replay.projection_result()?
+        } else if name.starts_with("parameter-pairs-") {
+            replay.parameter_pairs()?
         } else if name.starts_with("eta-fields-") {
             replay.eta_fields()?
         } else if name == "eta-major" {
@@ -562,7 +565,7 @@ fn rec_rule(
     })?)
 }
 
-const PREMISE_KEYS: [&str; 10] = [
+const PREMISE_KEYS: [&str; 11] = [
     "premise_0_rank",
     "premise_1_rank",
     "premise_2_rank",
@@ -573,6 +576,7 @@ const PREMISE_KEYS: [&str; 10] = [
     "premise_7_rank",
     "premise_8_rank",
     "premise_9_rank",
+    "premise_10_rank",
 ];
 
 impl Replay<'_, '_> {

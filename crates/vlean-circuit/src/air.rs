@@ -208,6 +208,7 @@ pub enum Bus {
     PrivateFamilyUse,
     Shape,
     Normal,
+    ParameterPairs,
 }
 
 impl Bus {

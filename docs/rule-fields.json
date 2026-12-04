@@ -5428,6 +5428,42 @@
       ]
     },
     {
+      "rule": "parameter-pairs-nil",
+      "fields": {
+        "xs": "expression_array",
+        "ys": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "ParameterPairs(xs,ys)",
+      "premises": []
+    },
+    {
+      "rule": "parameter-pairs-snoc",
+      "fields": {
+        "xs": "expression_array",
+        "ys": "expression_array",
+        "xp": "expression_array",
+        "yp": "expression_array",
+        "x": "expression",
+        "y": "expression"
+      },
+      "ranked": true,
+      "conclusion": "ParameterPairs(xs,ys)",
+      "premises": [
+        {
+          "fact": "ParameterPairs(xp,yp)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(x,y,0)",
+          "optional_equal": [
+            "x",
+            "y"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "eta-fields-nil",
       "fields": {
         "a": "expression",
@@ -5481,7 +5517,12 @@
         "fields": "expression_array",
         "args": "expression_array",
         "B": "expression",
-        "strict": "natural"
+        "strict": "natural",
+        "family": "expression",
+        "family_head": "expression",
+        "family_params": "expression_array",
+        "us": "level_array",
+        "vs": "level_array"
       },
       "ranked": true,
       "conclusion": "DefEq(a,b,strict)",
@@ -5519,6 +5560,24 @@
         },
         {
           "fact": "Normal(b,2)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(A,family)",
+          "optional_equal": [
+            "A",
+            "family"
+          ]
+        },
+        {
+          "fact": "LevelEqArray(us,vs)",
+          "optional_equal": [
+            "us",
+            "vs"
+          ]
+        },
+        {
+          "fact": "ParameterPairs(params,family_params)",
           "optional_equal": null
         }
       ]

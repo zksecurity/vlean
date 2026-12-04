@@ -45,9 +45,47 @@ impl Rule<'_> {
         levels
     }
 
+    pub(super) fn parameter_pairs(&mut self, nil: bool) {
+        let [xs, ys] = ["xs", "ys"].map(|f| self.n(f));
+        if nil {
+            for id in [xs.clone(), ys.clone()] {
+                let [snoc, ..] = self.ea(id);
+                self.eq(snoc, c(0));
+            }
+        } else {
+            for (list, prefix, entry) in [("xs", "xp", "x"), ("ys", "yp", "y")] {
+                self.array(false, self.n(list), self.n(prefix), self.n(entry));
+            }
+            self.premise(0, Bus::ParameterPairs, [self.n("xp"), self.n("yp")]);
+            self.defeq_optional(1, self.n("x"), self.n("y"), c(0));
+        }
+        self.conclusion(Bus::ParameterPairs, [xs, ys]);
+    }
+
     pub(super) fn structure_equality(&mut self, a: E, b: E, strict: E) {
         self.delta_free(a.clone(), self.n("a_head"), self.n("a_args"));
-        self.structure_constructor(b.clone(), 3);
+        let us = self.structure_constructor(b.clone(), 3);
+        self.eq(us, self.n("us"));
+        self.optional(8, Bus::Red, self.n("A"), self.n("family"));
+        self.need(
+            Bus::Spine,
+            [
+                self.n("family"),
+                self.n("family_head"),
+                self.n("family_params"),
+            ],
+        );
+        self.ex(self.n("family_head"), CONST, &[self.n("c"), self.n("vs")]);
+        let [_, _, _, count, _] = self.la(self.n("vs"));
+        let id = self.n("c");
+        let arity = slot(&mut self.s, &self.g, id).u;
+        self.eq(count, arity);
+        self.optional(9, Bus::LevelEqArray, self.n("us"), self.n("vs"));
+        self.premise(
+            10,
+            Bus::ParameterPairs,
+            [self.n("params"), self.n("family_params")],
+        );
         let [ty_a, ty_b] = ["A", "B"].map(|name| self.n(name));
         self.premise(0, Bus::Infer, [a.clone(), ty_a.clone()]);
         self.premise(1, Bus::Infer, [b, ty_b.clone()]);
