@@ -2,31 +2,17 @@
 Store.Valid records properties of validated store rows and the trace messages
 they use. The per-row conditions come from store.rs expression_air, composite,
 level_air, array_air, slot_air and declaration_expr, and axiom.rs set_air and
-prefix_air. The reserved-name parameter maps a full name digest to its optional
+prefix_air. The reserved-name parameter maps a hierarchical name to its optional
 pinned address in crates/vlean-hash/src/reserved.rs reserved_names.
 
-Trace availability refers to actual provided messages. Literal payloads are
-decoded by the external literal AIRs. Exact multiplicities, hashes and the
-construction of these observations from a completed circuit trace remain open.
-The occurrence-bit clause is a provider invariant. Deriving it from a trace
-requires induction over child and prefix identifiers. The Admitted clause also
-depends on rule providers. Leaf axiom attributes preserve set digests. The
-composite attributes use AxiomUnion membership, whose set-theoretic meaning
-depends on the subset and union AIRs and their matching trace lookups.
-StoreBuses records the AxiomPrefix, Imported, NamePrefix and
-DeclarationExportOccurrence messages and the admitted slot name-depth and
-macro-scoped columns. The empty-set and anonymous-name hashes use s.compress
-on constant headers. Their interpretation requires the pinned compression
-function on those inputs, which Rust evaluates outside the lookup table.
-Public-name uniqueness follows from strict ordering in public-slot-names and
-exact balance with slot-store. The name-component and boundary derivations,
-primitive pin generation and global balance are external to this predicate.
-
-No theorem covers this file. Store.Valid states the store invariants a future admission
-theorem would assume. Nothing uses it yet.
+An axiom-set row contains its members whether it is open or closed on the
+physical table. An open row also supplies the length. The singleton and union
+reads in AdmissionTrace have their set-theoretic meanings. Strict sorting and
+fixed multiplicities of public-slot-names imply publicNamesUnique.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
+import Spec.Rules.ReservedDeclarations
 
 set_option autoImplicit false
 
@@ -87,95 +73,29 @@ def Store.levelView (s : Store) (id : Cell) : Prop :=
 def Store.closedDeclaration (s : Store) (id universes : Cell) : Prop :=
   s.stored .expr id ∧ (s.expr id).lbr = 0 ∧ (s.expr id).fvb = 0 ∧ Le28 (s.expr id).lpb universes
 
--- rule/family.rs Rule::annotation and crates/vlean-hash/src/reserved.rs binder_annotations.
--- The four digests are optParam, autoParam, outParam and semiOutParam.
-def annotationPins : List (Digest × Nat) := [
-  (#v[0x11f90570, 0x550310ab, 0x35ad0574, 0x55463be3,
-       0x565b668f, 0x718c745b, 0x23013038, 0x5820da62], 2),
-  (#v[0x14144818, 0x47c8b2e3, 0x12d35dec, 0x5c33ff73,
-       0x6b3cf551, 0x54b0a32b, 0x3d67c3f4, 0x4b55144d], 2),
-  (#v[0x3ccec9b3, 0x5afb3509, 0x42a306ba, 0x5249d5bf,
-       0x0737354f, 0x0db3e634, 0x62b8fcdc, 0x35010d8c], 1),
-  (#v[0x05d0a43e, 0x3b05b55b, 0x0c8a73d7, 0x40bce733,
-       0x72122ec1, 0x1751da93, 0x2127f4d6, 0x60560b04], 1)]
+def Store.signature (s : Store) (i : Cell) : Signature :=
+  let c := s.slot i
+  ⟨c.name,c.kind,c.u,Value.ofTerm (fun n => .name (s.slot (Fin.ofNat _ n)).name) (s.term c.ty)⟩
 
 def Store.binderAnnotationCount (s : Store) (slot : Cell) (arity : Nat) : Nat :=
-  annotationPins.countP fun pin => (s.slot slot).address == pin.1 && arity == pin.2
+  Reserved.annotations.countP fun pin => s.signature slot == pin.1 && arity == pin.2
 
 -- rule/family.rs Rule::annotation("step"). Distinct use sites can witness the
 -- decoded comparison with different pairs of expression IDs.
 def Store.earlierDecoded (s : Store) (inner outer : Expr) : Prop :=
   ∃ i e, s.stored .expr i ∧ s.stored .expr e ∧ s.term i = inner ∧ s.term e = outer ∧ Lt28 i e
 
--- axiom.rs set_air and prefix_air. This observation is membership in the
--- AxiomPrefix bus, in wire order (set ID, prefix length, last address, chain).
--- slot_air reads Imported and NamePrefix, supplies export occurrences and
--- witnesses nameDepth and macroScoped on each admitted slot.
 structure StoreBuses where
-  axiomPrefix : Cell → Cell → Digest → Digest → Prop
   imported : Cell → Prop
   exportOccurrence : Cell → Prop
   nameDepth : Cell → Cell
   macroScoped : Cell → Bool
-  namePrefix : Cell → Cell → Digest → Prop
+  namePrefix : Cell → Cell → ConLeche.Name → Prop
 
--- crates/vlean-hash/src/reserved.rs nat_primitive_addresses, in class order.
--- The getter functions in crates/vlean-hash/src/lib.rs use crates/vlean-hash/src/reserved_pins.rs ADDRESSES.
-def natPrimitiveAddresses : List Digest := [
-  -- Nat.add
-  #v[0x40e8ae48, 0x22a2b2e7, 0x2a44915d, 0x1dacf6ac,
-     0x3466832e, 0x29d3d493, 0x48ba6008, 0x605bf4cf],
-  -- Nat.sub
-  #v[0x1bbdfcc2, 0x505c7d6b, 0x25c9c152, 0x609885ba,
-     0x44ebfb94, 0x61ba5dd9, 0x2eec8d87, 0x58fbe378],
-  -- Nat.mul
-  #v[0x57fef694, 0x2235d878, 0x52bf2adb, 0x33ba01d8,
-     0x1f66dc63, 0x6944cf7c, 0x4980f6d2, 0x181735b7],
-  -- Nat.div
-  #v[0x14ed63ce, 0x4e6be66e, 0x6225147f, 0x369c29eb,
-     0x34006ce2, 0x31b877af, 0x5cad1c36, 0x06f0f4be],
-  -- Nat.mod
-  #v[0x769ad618, 0x208d9a10, 0x13b2c440, 0x60ffb9f6,
-     0x0347989c, 0x16accb02, 0x67215258, 0x32b45f78],
-  -- Nat.gcd
-  #v[0x3a77af57, 0x4e1ec120, 0x59a91a8e, 0x5bd098d2,
-     0x764467c1, 0x0436b630, 0x4c2ec55e, 0x67419b46],
-  -- Nat.pow
-  #v[0x5887f1d7, 0x1703deec, 0x71c868e2, 0x4f2c733d,
-     0x0573de81, 0x66f0abd9, 0x1ec8e3ba, 0x7034ce8b],
-  -- Nat.beq
-  #v[0x14fe9ceb, 0x42d5e7ee, 0x060691d6, 0x1b0bccac,
-     0x04c7d843, 0x44cc4b42, 0x6bf67113, 0x23e63b91],
-  -- Nat.ble
-  #v[0x230beea7, 0x64cf0a0e, 0x4fa955d1, 0x7459b61e,
-     0x1d94e64d, 0x5cd366e7, 0x1bfd2bc0, 0x6d4e3f90],
-  -- Nat.land
-  #v[0x3f20a2c0, 0x13bd9e74, 0x146c16ed, 0x2595ef54,
-     0x1a8f4edf, 0x0e05fb0f, 0x020066fa, 0x513a4e34],
-  -- Nat.lor
-  #v[0x1f1115ec, 0x047fc9fb, 0x56dea3cf, 0x6ae58e7a,
-     0x4f667278, 0x03a4a2fb, 0x77164052, 0x23e4686a],
-  -- Nat.xor
-  #v[0x76c03bcb, 0x14f4990b, 0x034d63ea, 0x2142793a,
-     0x4d0b75f9, 0x204adcd9, 0x31e65a9e, 0x447636b3],
-  -- Nat.shiftLeft
-  #v[0x512f2d48, 0x048553db, 0x3732786b, 0x086be7ba,
-     0x6b5a482e, 0x19b50257, 0x25e6c991, 0x0c330667],
-  -- Nat.shiftRight
-  #v[0x480fbffe, 0x6e18345c, 0x3a5b3f9c, 0x66c267e0,
-     0x08b4f45d, 0x221d3e75, 0x1702bea8, 0x1739c84b],
-  -- Nat.succ
-  #v[0x21ae843d, 0x5dbcf1fd, 0x2be6e1fb, 0x13ec5ebf,
-     0x43a3cebd, 0x39a15439, 0x5306a63b, 0x4e5dddb6]]
-
--- crates/vlean-hash/src/lib.rs axiom_set, air.rs Spec::hash_start. AXSET is tag 80.
-def Store.axiomSeed (s : Store) (len : Cell) : Digest :=
-  s.compress (Vector.replicate 8 0) #v[80, len, 0, 0, 0, 0, 0, 0]
-
--- store.rs attributes reads both set records and compares their digests.
+-- store.rs attributes reads both set records and compares their sets.
 def Store.sameAxioms (s : Store) (out source : Cell) : Prop :=
   s.stored .axiomSet out ∧ s.stored .axiomSet source ∧
-  (s.axiomSet out).digest = (s.axiomSet source).digest
+  (s.axiomSet out).members = (s.axiomSet source).members
 
 -- store.rs expression_air, attributes and composite. AxiomUnion is the raw
 -- [out, first, second, third] observation produced by axiom.rs union_air.
@@ -190,33 +110,14 @@ def Store.exprAxioms (s : Store) (j : Inputs s) (id : Cell) : Prop :=
   | 7 => j.read (.axiomUnion e.axioms (s.expr e.x).axioms (s.expr e.y).axioms (s.expr e.z).axioms)
   | _ => False
 
-structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option Digest)
+structure Store.Valid (s : Store) (j : Inputs s) (reserved : ConLeche.Name → Option Value)
     (buses : StoreBuses) : Prop where
-  -- axiom.rs empty and crates/vlean-hash/src/lib.rs axiom_set on the empty list.
-  emptyAxiomsHash : s.emptyAxioms = s.axiomSeed 0
-  -- axiom.rs set_air, enforce_empty.
-  emptyAxiomSet : s.stored .axiomSet 0 → (s.axiomSet 0).digest = s.emptyAxioms
-  -- axiom.rs set_air, ranged length, open bit, closed and open-empty gates.
+  -- axiom.rs empty(), set_air, prefix_air. Open sets expose their length.
+  emptyAxiomSet : s.stored .axiomSet 0 ∧ (s.axiomSet 0).members = []
   axiomSets : ∀ id, s.stored .axiomSet id →
     let a := s.axiomSet id
     Ranged a.len ∧ IsBit a.openFlag ∧ (a.openFlag = 0 → a.len = 0) ∧
-    (a.openFlag = 1 → a.len = 0 → a.digest = s.emptyAxioms)
-  -- axiom.rs set_air, nonempty gate: chain equals digest at the final prefix.
-  nonemptyAxiomSet : ∀ id, s.stored .axiomSet id →
-    let a := s.axiomSet id
-    a.openFlag = 1 → a.len ≠ 0 → ∃ last, buses.axiomPrefix id a.len last a.digest
-  -- axiom.rs prefix_air and air.rs Spec::pair_sequence (first and later entries). Each address is
-  -- compressed after either the AXSET header or a strictly smaller address.
-  axiomPrefixes : ∀ id i address chain, buses.axiomPrefix id i address chain →
-    s.stored .axiomSet id ∧ (s.axiomSet id).openFlag = 1 ∧ Ranged i ∧
-    Lt28 0 i ∧ Le28 i (s.axiomSet id).len ∧
-    (i = 1 → chain = s.compress (s.axiomSeed (s.axiomSet id).len) address) ∧
-    (i ≠ 1 → ∃ prev prior, buses.axiomPrefix id (i - 1) prev prior ∧
-      prev.toList < address.toList ∧ chain = s.compress prior address)
-  -- axiom.rs prefix_air and air.rs Spec::pair_sequence, strictly increasing (set, index).
-  axiomPrefixUnique : ∀ id i last chain otherLast otherChain,
-    buses.axiomPrefix id i last chain → buses.axiomPrefix id i otherLast otherChain →
-    last = otherLast ∧ chain = otherChain
+    (a.openFlag = 1 → a.len.val = a.members.length) ∧ a.members.Nodup
   -- store.rs expression_air, attributes and composite.
   expressionAxioms : ∀ id, s.stored .expr id → s.exprAxioms j id
   -- store.rs expression_air, level_air, array_air, slot_air and axiom.rs set_air use ranged IDs.
@@ -276,10 +177,10 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
     let c := s.slot id
     let depth := buses.nameDepth id
     Ranged depth ∧ (c.kind = 4 → buses.macroScoped id = true → (s.expr c.ty).kind = 2) ∧
-    (depth = 0 → c.kind ≠ 4 ∧ c.name = s.compress (Vector.replicate 8 0) #v[32, 0, 0, 0, 0, 0, 0, 0]) ∧
+    (depth = 0 → c.kind ≠ 4 ∧ c.name = .anonymous) ∧
     (depth ≠ 0 → buses.namePrefix depth (if buses.macroScoped id then 1 else 0) c.name)
   -- store.rs nat_primitive_class, full address match gates private = 0.
-  natPrimitivePublic : ∀ id, s.stored .slot id → (s.slot id).address ∈ natPrimitiveAddresses →
+  natPrimitivePublic : ∀ id, s.stored .slot id → s.signature id ∈ Reserved.naturalPrimitives →
     s.privateSlot id = false
   -- store.rs slot_air, selected = admitted × exported, DeclarationExportOccurrence.
   exportedPublic : ∀ id, buses.exportOccurrence id →
