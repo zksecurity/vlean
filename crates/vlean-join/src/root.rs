@@ -4,7 +4,6 @@ use openvm_stark_backend::proof::Proof;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use vlean_hash::Digest;
 use vlean_hash::F;
-use vlean_spike::agg::ExpectedKeys;
 /// Postorder tree supplied by the verifier, including every accepted declaration triple.
 pub enum Assumption {
     Empty,

@@ -14,12 +14,12 @@ use std::{io::Cursor, sync::Arc};
 use vlean_circuit::{Engine, SC};
 use vlean_hash::F;
 use vlean_hash::{self as hash, Digest};
+use vlean_join::ExpectedKeys;
 use vlean_join::{
     prehashed::{Assumption, PrehashedOpening},
     Before, Item, Mode,
 };
 use vlean_link::{Boundary, Level, LinkProver, Opening};
-use vlean_spike::agg::ExpectedKeys;
 use vlean_trace::{
     certificate::{emit_selected, Boundary as KernelBoundary},
     env,

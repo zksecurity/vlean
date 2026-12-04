@@ -2573,7 +2573,6 @@ dependencies = [
  "vlean-import",
  "vlean-link",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
@@ -2600,7 +2599,6 @@ dependencies = [
  "vlean-hash",
  "vlean-import",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
