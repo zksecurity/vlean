@@ -31,7 +31,7 @@ Ranks are erased for finite derivations. Lists are in prefix-to-last order.
 -/
 
 import Spec.Rules.Substitution
-import Spec.Rules.DefEqCore
+import Spec.Rules.Guards
 
 set_option autoImplicit false
 

@@ -1,9 +1,9 @@
-import Spec.Rules.DefEqCore
-import ConLeche.Rules.Rel
+import Spec.Rules.Term
+import ConLeche.Kernel.Expr
 
 set_option autoImplicit false
 
-namespace VLean.Inclusion
+namespace VLean.CoreSoundness
 
 structure Names where
   constant : Nat → ConLeche.Name
@@ -39,4 +39,4 @@ def Scoped (available : Nat → Prop) : Expr → Prop
   | .proj _ _ t => Scoped available t
   | _ => True
 
-end VLean.Inclusion
+end VLean.CoreSoundness

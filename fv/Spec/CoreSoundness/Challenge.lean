@@ -31,7 +31,7 @@ set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 theorem levelNormalization (names : Names) (φ : ConLeche.Name → Nat) (u v : Level)
     (h : LNorm u v) : (level names u).eval φ = (level names v).eval φ := by

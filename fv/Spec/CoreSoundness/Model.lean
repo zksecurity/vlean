@@ -1,12 +1,12 @@
 import Spec.CoreSoundness.Rules
-import Spec.DefEqInclusion.Translation
+import Spec.CoreSoundness.Translation
 import ConLeche.Model.Rules.Motive
 
 set_option autoImplicit false
 
 namespace VLean.CoreSoundness
 
-open VLean.Core VLean.Inclusion
+open VLean.Core
 
 -- A declaration's indices refer to its own formal universe parameters.
 def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
