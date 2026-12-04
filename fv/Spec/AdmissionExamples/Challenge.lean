@@ -1,10 +1,11 @@
 /-
-Row-local admission smoke tests for a concrete axiom, definition and application
-spine, empty family fields, and the initial scan, template and specification rows. Rust link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c,
-crates/vlean-circuit/src/rule.rs Rule::{admission,construction}, rule/family.rs family_fields, and
-rule/nested/{scan,map,publish}.rs nested_scan, nested_check_templates, nested_spec. Store and
-hash observations are defined in Spec.Rules.AdmissionExamples. Comparator
-checks the solutions against these statements. No trusted external exporters.
+Row-local smoke tests for point admission, application, family fields, nested
+scan, template and specification rows, and the sorted family-member-name row.
+Rust link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+See crates/vlean-circuit/src/rule.rs Rule::{admission,construction},
+rule/family.rs family_fields, rule/nested/{scan,map,publish}.rs and
+rule/inductive.rs admission_airs. Store and hash observations are defined in
+Spec.Rules.AdmissionExamples. Comparator checks these statements.
 -/
 import Spec.Rules.AdmissionExamples
 
@@ -32,11 +33,11 @@ theorem applyTwoArguments :
   sorry
 
 theorem emptyFamilyFields :
-    InductiveFamily exampleStore exampleInputs [⟨1, .free, .familyFields 0 0 0 0 0 1 1⟩] := by
+    InductiveFamily exampleStore exampleInputs [⟨1, .free, .familyFields 0 0 0 1 2 1 1⟩] := by
   sorry
 
 theorem startNestedScan :
-    NestedTranslation exampleStore exampleInputs [⟨1, .free, .nestedScan emptyBlock 0 0 0 0 1⟩] := by
+    NestedTranslation exampleStore exampleInputs [⟨1, .free, .nestedScan initialBlock 0 0 0 0 1⟩] := by
   sorry
 
 theorem checkEmptyTemplates :
@@ -44,7 +45,12 @@ theorem checkEmptyTemplates :
   sorry
 
 theorem startNestedSpecification :
-    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec emptyBlock 0 0 (label 32) 0 1⟩] := by
+    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec initialBlock 0 0 (label 32) 0 1⟩] := by
+  sorry
+
+theorem publishFirstFamilyName :
+    DirectAdmission exampleStore exampleInputs exampleDirectInputs [
+      ⟨1, .free, .familyName 0 0 (label 20)⟩] := by
   sorry
 
 end VLean.AdmissionRules.Examples

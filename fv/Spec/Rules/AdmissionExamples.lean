@@ -1,17 +1,19 @@
 /-
-Concrete inputs for row-local smoke tests of Rule::admission in
-crates/vlean-circuit/src/rule.rs, inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
-Link by inspection only. Slot 0 declares an axiom of type Sort 0, and slot 1
-defines Sort 0 at type Sort 1. IDs 5 and 13 both decode to Sort 1.
-The definition's value check returns 13, enabling DefEq against declared type ID 5. Check, Infer, Red and DefEq use the core relations.
-Small digest labels stand for observed hashes. Only the displayed store rows and
-incoming messages are available. The examples exercise neither hashing nor a
-complete batch trace. Unread quotient pins and values of the total store functions
-outside their domains are dummy labels. The pre-admission environment has no
-available constants. The empty family and nested fold examples use array ID 0
-in both stores and a block hash label for the initial specification.
+Row-local smoke tests for Rule::admission, family_fields, nested_scan,
+nested_check_templates, nested_spec and admission_airs in crates/vlean-circuit.
+Link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Slot 0 declares an axiom of type Sort 0, and slot 1 defines Sort 0 at type
+Sort 1. IDs 5 and 13 both decode to Sort 1. The definition's value check
+returns 13, enabling DefEq against declared type ID 5. Check, Infer, Red and
+DefEq use the core relations with a pre-admission environment containing no
+constants. Array 0 is empty in both stores. Expression array 1 contains Sort 0,
+and level array 1 contains level zero. The initial spec hashes [1, 2, 0].
+The family-name example compares two adjacent names in one block. Small digest
+labels stand for observed hashes. Unread pins and observations outside the
+displayed domains have dummy values. These inputs describe individual rows.
 -/
 import Spec.Rules.Admission
+import Spec.Rules.AdmissionDirect
 import Spec.Rules.InductiveFamily
 import Spec.Rules.NestedTranslation
 import Spec.Rules.NestedRestore
@@ -36,17 +38,17 @@ def exampleStore : Store where
     | .expr => id = 1 ∨ id = 5 ∨ id = 9 ∨ id = 13
     | .level => id = 0 ∨ id = 1 ∨ id = 2
     | .axiomSet | .slot => id = 0 ∨ id = 1
-    | .exprArray | .levelArray => id = 0
+    | .exprArray | .levelArray => id = 0 ∨ id = 1
   successor _ _ _ _ := False
   term id := .sort (exampleLevel (sortLevelId id))
   decodeLevel := exampleLevel
-  terms _ := []
-  universes _ := []
+  terms id := if id = 1 then [.sort .zero] else []
+  universes id := if id = 1 then [.zero] else []
   privateSlot _ := false
   annotationCount _ _ := 0
   earlierInner _ _ := False
   tagged tag scalars payload := match tag with
-    | .addrBlock => if scalars = [0, 0, 0] ∧ payload = [] then label 32 else label 0
+    | .addrBlock => if scalars = [1, 2, 0] ∧ payload = [] then label 32 else label 0
     | .addrAxiom => if scalars = [0] ∧ payload = [label 20, label 30] then label 10 else label 0
     | .addrDef => if scalars = [0] ∧ payload = [label 21, label 31, label 30] then label 11 else label 0
     | .infoAxiom => if scalars = [0] ∧ payload = [label 30] then label 12 else label 0
@@ -57,8 +59,8 @@ def exampleStore : Store where
   compress _ _ := label 0
   expr id := ⟨2, sortLevelId id, 0, 0, 0, 0, 0, 0⟩
   level id := if id = 0 then ⟨0, 0, 0, 0, 1, 0⟩ else ⟨2, id - 1, 0, 0, 0, 1⟩
-  exprArray _ := ⟨0, 0, 0, 0, 0, 0⟩
-  levelArray _ := ⟨0, 0, 0, 0, 0⟩
+  exprArray id := if id = 1 then ⟨1, 0, 1, 1, 0, 0⟩ else ⟨0, 0, 0, 0, 0, 0⟩
+  levelArray id := if id = 1 then ⟨1, 0, 0, 1, 0⟩ else ⟨0, 0, 0, 0, 0⟩
   slot id := if id = 0 then ⟨0, 0, 1, 0, 0, 1, 2, label 20, label 10⟩
     else ⟨1, 0, 5, 1, 1, 0, 3, label 21, label 11⟩
   axiomSet id := if id = 0 then ⟨0, 0, label 0⟩ else ⟨1, 1, label 22⟩
@@ -82,16 +84,27 @@ def exampleStore : Store where
   quot3Name := label 0
   quot3Type := label 0
 
-def emptyBlock : NestedBlockContext where
+def initialBlock : NestedBlockContext where
   block := 0
   shadows := 0
   templates := 0
   publicCtors := 0
-  levels := 0
-  np := 0
+  levels := 1
+  np := 2
   shadowCtors := 0
   sourceCtors := 0
   ctorRecipes := 0
+
+def exampleDirectInputs : DirectInputs where
+  ctorName _ _ _ _ := False
+  levelsHash _ _ := False
+  lamPrefixWire _ _ _ _ := False
+  bvarAppWire _ _ _ _ := False
+  selfDigest _ := label 0
+  piDigest _ _ := label 0
+  nextName table key name := match table with
+    | .familyMembers => if key = 0 ∧ name = label 20 then some (0, label 21) else none
+    | .directConstructors => none
 
 def exampleEnvironment : Environment where
   kind c := if c = 0 then .axiomSlot else .definition
