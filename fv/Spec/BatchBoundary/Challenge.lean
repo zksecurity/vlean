@@ -1,15 +1,33 @@
 /-
-A decoded declaration import binds its local slot at rank zero to its public
-core and to each enabled type or definition body. Every declaration export
-occupies a leaf at which the batch reads the same core from ExportCore.
-The statement records the ordered import values and the complete export tree.
-Read these claims with Spec/Rules/BatchBoundary.lean. That file mirrors the
-live boundary rows in crates/vlean-circuit/src/boundary.rs at 389aed5b by
-inspection. Store validity, bus balance and the correspondence to Rust remain
-external. In particular, a consuming Inputs.available fact at rank zero needs
-a producing Published fact from the actual enabled opening. Batch mode is a bit shared with slot_air and judgment.rs. This
-challenge covers declaration openings; judgment occurrences retain their
-position and public value.
+An export leaf identifies an admitted public slot in the admission store and
+carries that slot's declaration address, interface and axiom list. The import
+sanity check exposes each enabled type or definition body at rank zero and the
+Imported publication consumed by slot_air. StoreRows constructs the boundary's
+column lookups from the same Store used by Inputs and Store.Valid. It uses
+StoreBuses.exportOccurrence and Inputs.available on ExportCore. Its opening, openingRow,
+importOrigin, factOrigin and exportOrigin fields record the directions of
+provider provenance supplied by external bus balance.
+The full producing admission row appears in ExportProvider. The core shape
+exposes the address and dependency list; its interface is the middle field
+emitted by that row.
+Ports retains the VerifiedImport and judgment occurrence buses. Individual raw
+openings use Columns so an imported opaque or family slot can expose its
+address without decoding it. The raw opening witness tests those checks alone.
+The correspondence to boundary.rs at 389aed5b is by inspection with no CI
+comparison. The comparator checks these Lean statements.
+
+The count constraints are outside these claims. The Rust supplies one import
+occurrence per imported slot (store.rs:541), opens an ImportCore occurrence
+(boundary.rs:177), selects each flagged export once (store.rs:542–545), and
+supplies each RecChain step once (boundary.rs:239). StoreRows relates consumed
+occurrences to their enabled openings and leaves; it does not count producers.
+Batch mode is shared with slot_air and judgment.rs. Judgment occurrences here
+retain their positions and public values.
+
+A single ordinary point row extends a modelled prefix. Its core reads must
+have checked derivations at their provider ranks. Earlier installations use
+one naming function and one realizer. The step preserves their interpretations,
+agreements and fixed-point records, also when the address is already present.
 
 Certificate, MixedBoundary and Import in crates/vlean-cert/src/lib.rs carry
 local slot IDs, occurrence order, optional bindings and interface openings.
@@ -20,32 +38,64 @@ requires an accepted basis (crates/vlean-join/src/root.rs). For runs starting
 empty, access to an import therefore comes from an earlier authenticated leaf.
 Acceptance of a leaf is distinct from compatibility of interpretations of
 axioms across models. The opening itself checks neither set containment nor
-global uniqueness of declaration addresses.
+global uniqueness of declaration addresses. The incompatible-base witness uses
+a dependency slice of one point trace. It installs axioms and a definition;
+its family tables and fixed-point block list are empty. The scope field for a
+type owner also follows from typeLookup, and the family half of ctorOf follows
+from familyLookup. Both remain explicit so an installer can transport all
+publication owners together.
 -/
 import Spec.Rules.BatchBoundary
 import Spec.AdmissionSoundness.Dependencies
 import Spec.AdmissionSoundness.ModelledPrefix
-import Spec.BatchBoundary.PointIdentity
+import Spec.BatchBoundary.PointPrefix
 
 set_option autoImplicit false
 namespace VLean.AdmissionRules.Boundary
 
-theorem importPublications (cols : Columns) (b : Buses) (ins outs : List Occurrence)
-    (st : Statement) (rows : Rows cols b ins outs st) (id : Cell) (v : Value)
-    (used : Occurrence.declaration id v ∈ ins) :
-    v ∈ st.imports ∧ b.verifiedImport id v ∧
-    ∃ (s : Slot) (o : Opening), cols.slot id = some s ∧ s.rank = 0 ∧ s.kind = o.fields.kind ∧
-      cols.members s.setId = some o.axioms ∧ o.fields.check s o.type o.axioms ∧
-      v = o.core s ∧ Binding cols s o ∧
-      (∀ u ty r, Published id s o (.constType id u ty r) →
-        r = 0 ∧ u = s.u ∧ cols.expression ty = some o.type) ∧
-      (∀ body r, Published id s o (.constValue id body r) →
-        r = 0 ∧ ∃ val, o.fields = .definition val ∧ cols.expression body = some val) := by sorry
+-- A sanity check on the opening's selected bindings and rank-zero outputs.
+theorem importPublications (s : Store) (j : Inputs s) (b : StoreBuses) (ports : Ports)
+    (ins outs : List Occurrence) (st : Statement) (rows : StoreRows s j b ports ins outs st)
+    (id : Cell) (v : Value) (used : Occurrence.declaration id v ∈ ins) :
+    v ∈ st.imports ∧ s.stored .slot id ∧ (s.slot id).rank = 0 ∧ b.imported id ∧ ports.verified id v ∧
+    ∃ o, ports.opened id v o ∧ ImportOpening (storeColumns s) id o v ∧
+      o.axioms = (s.axiomSet (s.slot id).axioms).members ∧
+      (o.bindType = true → s.stored .expr (s.slot id).ty ∧ s.termValue (s.slot id).ty = o.type ∧
+        j.available (.constType id (s.slot id).u (s.slot id).ty 0)) ∧
+      (o.bindValue = true → ∃ val, o.fields = .definition val ∧ s.stored .expr (s.slot id).value ∧
+        s.termValue (s.slot id).value = val ∧ j.available (.constValue id (s.slot id).value 0)) ∧
+      (∀ msg, PublishedMessage id (slotView s id) o msg → OnBus s j b ports msg) := by sorry
 
-theorem exportPublications (cols : Columns) (b : Buses) (ins outs : List Occurrence)
-    (st : Statement) (rows : Rows cols b ins outs st) :
+-- Rank-zero reads in Inputs have an enabled provider for this same local slot
+-- and a core in the public import sequence.
+theorem importedRead (s : Store) (j : Inputs s) (b : StoreBuses) (ports : Ports)
+    (ins outs : List Occurrence) (st : Statement) (rows : StoreRows s j b ports ins outs st)
+    (id : Cell) (f : Fact) (owner : importOwner f = some id) (rank : (s.slot id).rank = 0)
+    (read : j.available f) :
+    ∃ v o, v ∈ st.imports ∧ Occurrence.declaration id v ∈ ins ∧ ports.opened id v o ∧
+      ImportOpening (storeColumns s) id o v ∧ PublishedMessage id (slotView s id) o (.fact f) := by sorry
+
+theorem exportPublications (s : Store) (j : Inputs s) (b : StoreBuses) (ports : Ports)
+    (reserved : ConLeche.Name → Option Value) (valid : s.Valid j reserved b)
+    (ins outs : List Occurrence) (st : Statement) (rows : StoreRows s j b ports ins outs st) :
     st.exports.leaves = outs.map Occurrence.core ∧
-    ∀ x ∈ outs, ∀ id v, x = .declaration id v → b.declarationExport id ∧ b.exportCore id v := by sorry
+    ∀ id v, Occurrence.declaration id v ∈ outs → b.exportOccurrence id ∧ s.stored .slot id ∧
+      (s.slot id).rank ≠ 0 ∧ s.privateSlot id = false ∧ j.available (.admitted id (s.slot id).rank) ∧
+      j.available (.exportCore id v) ∧ ExportProvider s j id v ∧
+      ∃ info, v = Value.record .core [] [(s.slot id).address,info,Value.axioms (s.axiomSet (s.slot id).axioms).members] := by sorry
+
+-- One validated consumer store opens a definition and an axiom and exports a
+-- theorem. Both imported type providers and the definition body are enabled.
+open VLean.AdmissionSoundness in
+theorem storeBoundaryWitness :
+    ∃ (s : Store) (j : Inputs s) (b : StoreBuses) (ports : Ports) (ins outs : List Occurrence)
+      (st : Statement) (ax defn thm : Cell) (av dv tv : Value) (ao do_ : Opening),
+      s.Valid j (fun _ => none) b ∧ StoreRows s j b ports ins outs st ∧
+      (s.slot ax).kind = 0 ∧ (s.slot defn).kind = 1 ∧ (s.slot thm).kind = 2 ∧
+      Occurrence.declaration ax av ∈ ins ∧ Occurrence.declaration defn dv ∈ ins ∧
+      ports.opened ax av ao ∧ ao.bindType = true ∧ ports.opened defn dv do_ ∧
+      do_.bindType = true ∧ do_.bindValue = true ∧ Occurrence.declaration thm tv ∈ outs ∧
+      Admission s j (publications s thm tv) := by sorry
 
 -- Two batches open the same theorem address and interface with different
 -- dependency lists. In the second one a definition opens its type containing
@@ -99,5 +149,33 @@ theorem pointRecordReuse (addresses : List Value)
     ((s.slot i).kind = 1 ∨ (s.slot i).kind = 3 →
       batchTemplate s (addressName addresses) i (s.slot i).value =
       batchTemplate t (addressName addresses) h (t.slot h).value) := by sorry
+
+-- One ordinary admission on a modelled prefix. A fresh address adds a record,
+-- and a repeated address retains the existing environment. In both cases its
+-- type and any definition body become available at the local provider rank.
+open VLean.AdmissionSoundness in
+theorem installOrReusePoint (V : Type _) [ConLeche.SetTheory V] (base : ModelledPrefix V)
+    (d : PointEntry) (reserved : ConLeche.Name → Option Value) (b : StoreBuses)
+    (valid : d.store.Valid d.inputs reserved b) (stored : d.store.stored .slot d.slot)
+    (domain : Value → Prop) (name : Value → ConLeche.Name) (a : Value → List Nat → V)
+    (included : domain d.address) (distinct : ∀ x, domain x → ∀ y, domain y → name x = name y → x = y)
+    (names : base.names = batchNames d.store name) (numeric : ∃ k, name d.address = .num .anonymous k)
+    (prior : PointHistory V domain name a base.env base.model.M)
+    (coordinate : OrdinaryCoordinate base.source d.store d.slot)
+    (bridge : PointReadsAt d.store d.inputs d.slot base.source base.declarations)
+    (real : (d.store.slot d.slot).kind = 0 → ∀ vs, vs.length = (formals d.store d.slot).length →
+      ConLeche.SetTheory.Mem (a d.address vs) (ConLeche.Sem.eval base.model.M
+        (ConLeche.Level.assign (formals d.store d.slot) vs) ConLeche.σ₀ ConLeche.ρ₀
+        (batchTemplate d.store name d.slot (d.store.slot d.slot).ty))) :
+    ∃ p : ModelledPrefix V,
+      p.source = publishPoints base.source d.store [d.slot] ∧ p.declarations = base.declarations ∧
+      p.names = base.names ∧ p.env = (if (base.env.find? (name d.address)).isSome then base.env
+        else ⟨batchRecord d.store name d.slot :: base.env.consts, base.env.tables⟩) ∧
+      ConLeche.Sem.AgreeOn base.env base.model.M p.model.M ∧ p.model.lfpBlocks = base.model.lfpBlocks ∧
+      PointHistory V domain name a p.env p.model.M ∧ d.Installed V name a p.env p.model.M ∧
+      (∀ vs, vs.length = (formals d.store d.slot).length →
+        ConLeche.SetTheory.Mem (p.model.M (name d.address) vs) (ConLeche.Sem.eval p.model.M
+          (ConLeche.Level.assign (formals d.store d.slot) vs) ConLeche.σ₀ ConLeche.ρ₀
+          (batchTemplate d.store name d.slot (d.store.slot d.slot).ty))) := by sorry
 
 end VLean.AdmissionRules.Boundary

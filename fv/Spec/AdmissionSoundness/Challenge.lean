@@ -14,7 +14,10 @@ Singleton and union reads carry singleton membership and exact union as checked
 in axiom.rs:99–106,109–136. Store.Valid requires set zero to exist and be empty.
 axiom.rs:28–30 fixes the value when row zero occurs. Its presence is explicit
 in Store.Valid, and point admission reads set zero in its union.
-These are shared assumptions of the admission theorems. All stored axiom lists
+The premises on Address and on canonical axiom order apply to pointSoundness,
+pointLocalSoundness and quotientSoundness. Inputs.meaning requires the slot
+on an Address read to be stored. Store.Valid.canonicalAxiomOrder requires one
+ordering for the axiom lists across the store. All stored axiom lists
 are sublists of a common duplicate-free address list. canonical_axioms in
 vlean-hash/src/lib.rs sorts and deduplicates, and axiom.rs:79 orders successive
 entries of an opened set. For an unopened set its canonical member order

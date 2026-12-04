@@ -108,8 +108,6 @@ inductive PublishedFact (id : Cell) (s : Slot) (o : Opening) : Fact → Prop whe
   | item (p i m b k n rules j v) (fields : o.fields = .recursor p i m b k n rules)
       (atIndex : rules[j.val]? = some v) : PublishedFact id s o (.recItem id j v)
 
-abbrev Published := PublishedFact
-
 inductive Message where
   | fact (payload : Fact)
   | imported (id : Cell)
@@ -168,10 +166,6 @@ def Exports (b : Buses) (xs : List Occurrence) (t : Tree) : Prop :=
 structure Statement where
   imports : List Value
   exports : Tree
-
-def Rows (cols : Columns) (b : Buses) (ins outs : List Occurrence) (st : Statement) : Prop :=
-  Imports b ins ∧ st.imports = ins.map Occurrence.core ∧ Exports b outs st.exports ∧
-  ∀ id v, Occurrence.declaration id v ∈ ins → ∃ o, ImportOpening cols id o v
 
 def Tree.leaves : Tree → List Value
   | .empty => []
