@@ -151,6 +151,7 @@ Components:
 | `vlean-rules`, `vlean-dsl` (planned, section 9) | The rule catalog in the rule DSL, and its compiler to AIRs, trace generators, a reference checker and docs. | Yes: this is the kernel. |
 | `vlean-circuit` | Kernel circuit K: rule AIRs plus hand-written stores and hashing. | Yes. |
 | `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit`. | Yes. |
+| `vlean-prove` | Witness generation and proving for K, L and J: kernel traces from a certificate, link and join proving contexts. | No. |
 | `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
 | `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, hashes a consumer’s kernel statement and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
 | `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
@@ -1370,7 +1371,7 @@ K registers 238 AIRs, 18 below the recursion verifier's 256-child-AIR limit (sec
 so exceeds the preset's 100-AIR assumption. The soundness level of the actual verifying key is
 therefore computed and required to be at least 100 bits. K's own key generation in
 `vlean-circuit` does not check it: the check is made when L is built over K
-(`LinkProver::new` in `vlean-link`), so the pipeline, join key generation and the native
+(`LinkKey::new` in `vlean-link`), so the pipeline, join key generation and the native
 verifier's local key generation all fail on a K key below 100 bits. L, J0 and J key generation
 check their own keys the same way. The VK-specific estimates are in section 10.17.
 
@@ -2497,7 +2498,7 @@ as specified there. A root cannot be L; L alone is accepted only in a standalone
 L's cached K constraint table occupies 168,161 rows, padded to 262,144,
 within the leaf height limit of 2^21. Section 10.17 gives the key-specific estimates.
 
-The planner supplies the link witness `vlean_link::Boundary` alongside the K proof: the
+The planner supplies the link witness `vlean_prove::Boundary` alongside the K proof: the
 `before` root, the anchor digest and its path from the anchor to `before` (each level a sibling
 and a direction bit), the append/fill bit, one opening per K import occurrence in fold order,
 and the export payload triples in K export order. The link computes the after root.

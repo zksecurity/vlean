@@ -12,6 +12,7 @@ vlean-refcheck = { path = "../vlean-refcheck" }
 vlean-cert = { path = "../vlean-cert" }
 vlean-hash = { path = "../vlean-hash" }
 vlean-circuit = { path = "../vlean-circuit" }
+vlean-prove = { path = "../vlean-prove" }
 openvm-stark-backend = { workspace = true, features = ["parallel", "test-utils"] }
 eyre.workspace = true
 serde_json.workspace = true

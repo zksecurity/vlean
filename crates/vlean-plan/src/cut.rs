@@ -18,6 +18,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
 };
 use vlean_cert::{Certificate, ExportEntry, Field, ImportEntry, MixedBoundary, SlotRole};
+use vlean_prove::KernelTraces;
 use vlean_refcheck::{
     dependencies::{self, RowDependencies},
     CheckedBatch,
@@ -70,7 +71,7 @@ impl Cost {
 
 pub(crate) fn kernel_shape(
     vk: &vlean_join::Vk,
-    traces: &vlean_circuit::interactions::Traces,
+    traces: &vlean_prove::kernel::interactions::Traces,
 ) -> KernelShape {
     let min_height = 1u64 << vk.inner.params.l_skip;
     let mut padded_cells = 0;
@@ -421,7 +422,7 @@ impl Derivation<'_> {
                     .ok_or_else(|| eyre::eyre!("piece references an uncompleted local slot"))?;
             }
         }
-        let c = vlean_circuit::repack_stores(c)?;
+        let c = vlean_prove::repack_stores(c)?;
         let checked = vlean_refcheck::check(&c)?;
         Ok((c, checked))
     }
@@ -764,7 +765,7 @@ mod tests {
             );
             for piece in &pieces {
                 let traces = costs.circuit.traces(&piece.certificate, &costs.vk)?;
-                engine.debug(&costs.circuit.airs(), &vlean_circuit::proving_ctx(&traces));
+                engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&traces));
                 println!(
                     "unit {i}: {:?}, imports {:?}, exports {:?}",
                     piece.cost, piece.checked.import_openings, piece.checked.export_openings
@@ -841,7 +842,7 @@ mod corpus {
             );
             for piece in [&producer, &consumer] {
                 let traces = costs.circuit.traces(piece, &costs.vk)?;
-                engine.debug(&costs.circuit.airs(), &vlean_circuit::proving_ctx(&traces));
+                engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&traces));
             }
             assert_eq!(
                 vlean_refcheck::check(&glue(&[&producer, &consumer])?)?.exports,
@@ -935,7 +936,7 @@ mod corpus {
                         .circuit
                         .traces(&piece.certificate, &costs.vk)
                         .wrap_err_with(|| format!("trace generation for {}", f.display()))?;
-                    engine.debug(&costs.circuit.airs(), &vlean_circuit::proving_ctx(&traces));
+                    engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&traces));
                 }
                 let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
                 ensure!(
@@ -1069,7 +1070,7 @@ mod boundary_tests {
             }
             for piece in [&p, &q] {
                 let ts = costs.circuit.traces(piece, &costs.vk)?;
-                engine.debug(&costs.circuit.airs(), &vlean_circuit::proving_ctx(&ts));
+                engine.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&ts));
             }
         }
         Ok(())
@@ -1142,7 +1143,7 @@ mod cycle {
             });
             let checked = vlean_refcheck::check(&piece)?;
             let ts = costs.circuit.traces(&piece, &costs.vk)?;
-            eng.debug(&costs.circuit.airs(), &vlean_circuit::proving_ctx(&ts));
+            eng.debug(&costs.circuit.airs(), &vlean_prove::proving_ctx(&ts));
             pieces.push(checked);
         }
         for i in 0..2 {

@@ -1,6 +1,7 @@
 //! Measure either shape estimation or full trace construction on a saved certificate.
 
 use std::{env, fs, io::BufReader, time::Instant};
+use vlean_prove::KernelTraces;
 
 use eyre::Result;
 use openvm_stark_backend::StarkEngine;

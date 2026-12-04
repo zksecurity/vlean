@@ -12,6 +12,7 @@ use serde_json::json;
 use std::{fs, path::PathBuf, time::Instant};
 use vlean_circuit::{Engine, SC};
 use vlean_hash::F;
+use vlean_prove::JoinProver;
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let out = PathBuf::from(
@@ -56,7 +57,7 @@ fn main() -> Result<()> {
         );
         let start = Instant::now();
         for step in 1..=count {
-            proof = recursive.prove(&[proof], vlean_join::Mode::Replace(&[]))?;
+            proof = recursive.prove(&[proof], vlean_prove::Mode::Replace(&[]))?;
             ensure!(proof.public_values[0][49] == F::TWO);
             check(&proof)?;
             println!(
@@ -91,7 +92,7 @@ fn main() -> Result<()> {
         });
     }
     let now = Instant::now();
-    use vlean_join::{Item, Mode};
+    use vlean_prove::{Item, Mode};
     let items = [
         Item::Open(target, &[]),
         Item::Empty,

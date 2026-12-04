@@ -14,6 +14,7 @@ use std::{
     time::Instant,
 };
 use vlean_cert::{Certificate, Format};
+use vlean_prove::KernelTraces;
 
 fn main() -> Result<()> {
     let list = std::env::args()

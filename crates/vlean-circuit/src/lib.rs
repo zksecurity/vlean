@@ -1,28 +1,22 @@
 //! The kernel circuit. A proof states that the exported cores are valid conditional on the
 //! imported cores.
-mod air;
-mod axiom;
+//!
+//! This crate holds the constraints only. Witness generation lives in `vlean-prove`, which reads
+//! the column layout through the accessors of [`air::Spec`], [`air::Group`] and [`KernelCircuit`].
+pub mod air;
+pub mod axiom;
 mod base_airs;
-mod boundary;
-mod groups;
+pub mod boundary;
+pub mod groups;
 mod hash_air;
-mod hash_witness;
-pub mod interactions;
 mod interface;
-mod judgment;
+pub mod judgment;
 mod literal;
-mod lookup_eval;
-mod names;
-mod normalize;
-mod proving;
-mod rule;
-mod store;
-mod witness;
+pub mod names;
+pub mod rule;
+pub mod store;
 
-#[cfg(test)]
-mod tests;
-
-use std::{borrow::Cow, sync::Arc};
+use std::sync::Arc;
 
 use openvm_poseidon2_air::{Poseidon2Config, Poseidon2SubChip};
 use openvm_stark_backend::{
@@ -36,7 +30,6 @@ use vlean_hash::F;
 
 pub use base_airs::RangeAir;
 pub use openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2Config as SC;
-pub use proving::{prove, prove_owned, proving_ctx};
 
 /// The CPU engine of [`SC`] with the duplex-sponge transcript.
 pub type Engine = openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2CpuEngine<
@@ -56,13 +49,13 @@ pub const EXPORTS_AIR: usize = 3;
 pub use vlean_cert::width::INTEGER_LIMIT;
 
 #[derive(Clone)]
-pub(crate) enum Table {
+pub enum Table {
     Single(Arc<Spec>),
     Group(Arc<Group>),
 }
 
 impl Table {
-    pub(crate) fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         match self {
             Table::Single(spec) => &spec.name,
             Table::Group(group) => &group.name,
@@ -93,7 +86,7 @@ impl KernelCircuit {
         Self::with_groups(groups::GROUPS)
     }
 
-    pub(crate) fn with_groups(groups: &[(&str, &[&str])]) -> Self {
+    pub fn with_groups(groups: &[(&str, &[&str])]) -> Self {
         use store::*;
         let mut specs = vec![
             boundary::imports_air(),
@@ -154,6 +147,16 @@ impl KernelCircuit {
         }
     }
 
+    /// The tables behind AIRs `2..`, in AIR order. The two range tables precede them and
+    /// Poseidon2 follows.
+    pub fn tables(&self) -> &[Table] {
+        &self.tables
+    }
+
+    pub fn poseidon(&self) -> &Poseidon2SubChip<F, 1> {
+        &self.poseidon
+    }
+
     pub fn airs(&self) -> Vec<AirRef<SC>> {
         let mut airs: Vec<AirRef<SC>> = vec![
             Arc::new(RangeAir {
@@ -203,68 +206,6 @@ impl KernelCircuit {
             })
     }
 
-    /// Building traces does not validate the certificate: the AIR constraints do.
-    pub fn traces(
-        &self,
-        certificate: &vlean_cert::Certificate,
-        vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<interactions::Traces> {
-        self.traces_from(Cow::Borrowed(certificate), vk)
-    }
-
-    pub fn traces_owned(
-        &self,
-        certificate: vlean_cert::Certificate,
-        vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<interactions::Traces> {
-        self.traces_from(Cow::Owned(certificate), vk)
-    }
-
-    /// Return the exact padded main-trace cell count and the number of GKR leaves.
-    /// Only evaluate lookup buses that determine generated table sizes. This does not
-    /// validate the certificate or require the remaining lookup messages to balance.
-    pub fn measure_shape_owned(
-        &self,
-        certificate: vlean_cert::Certificate,
-        vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<(u64, u64)> {
-        Self::check_certificate(&certificate)?;
-        witness::measure_shape(self, certificate, vk)
-    }
-
-    fn check_certificate(certificate: &vlean_cert::Certificate) -> eyre::Result<()> {
-        certificate.validate_widths()?;
-        // A rule the schema marks `reference_only` has no AIR.
-        if let Some(row) = certificate.rules.iter().find(|row| {
-            vlean_cert::schema::catalog()
-                .rule(&row.rule)
-                .is_some_and(|schema| schema.reference_only)
-        }) {
-            eyre::bail!(
-                "certificate rule {} requires the reference checker",
-                row.rule
-            );
-        }
-        Ok(())
-    }
-
-    fn traces_from(
-        &self,
-        certificate: Cow<'_, vlean_cert::Certificate>,
-        vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<interactions::Traces> {
-        Self::check_certificate(&certificate)?;
-        let (traces, missing) =
-            witness::build_with_owned(self, certificate.into_owned(), vk, |_, _, _| ())?;
-        eyre::ensure!(
-            missing.is_empty(),
-            "{} lookup messages are missing a provider; first missing bus {:?}",
-            missing.len(),
-            missing.keys().map(|(bus, _)| *bus).min(),
-        );
-        Ok(traces)
-    }
-
     pub fn keygen(
         &self,
         engine: &Engine,
@@ -281,11 +222,4 @@ impl KernelCircuit {
         let vk = pk.get_vk();
         (pk, vk)
     }
-}
-
-/// Repack a restricted certificate into dense local stores, updating every occurrence.
-pub fn repack_stores(
-    certificate: vlean_cert::Certificate,
-) -> eyre::Result<vlean_cert::Certificate> {
-    normalize::certificate(certificate)
 }

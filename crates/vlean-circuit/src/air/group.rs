@@ -33,7 +33,7 @@ use super::*;
 #[derive(Clone, Debug)]
 struct Scoped {
     member: usize,
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(feature = "test-utils"), allow(dead_code))]
     kind: Origin,
     gate: E,
     left: E,
@@ -42,7 +42,7 @@ struct Scoped {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg_attr(not(feature = "test-utils"), allow(dead_code))]
 enum Origin {
     /// Member constraint `index`, rewritten in place.
     Member(usize),
@@ -59,7 +59,7 @@ struct GroupInteraction {
     bus: Bus,
     message: Vec<E>,
     scope: Option<usize>,
-    witness_gate: Option<E>,
+    provider_gate: Option<E>,
     count: E,
     kind: InteractionKind,
 }
@@ -72,7 +72,7 @@ struct Layout {
 }
 
 #[derive(Debug)]
-pub(crate) struct Group {
+pub struct Group {
     pub name: String,
     members: Vec<Spec>,
     layouts: Vec<Layout>,
@@ -253,15 +253,60 @@ fn check_multiplicity_guard(group: &str, spec: &Spec, index: usize) {
     );
 }
 
-/// The padding row is the witness of an empty input, what a standalone trace of the member is
-/// padded with. Its silence is the precondition under which a group is exactly as sound as its standalone members:
+/// The values of a row-local member's columns on a row with no inputs, no records and no
+/// multiplicities: the row a standalone trace of the member is padded with. This is the only
+/// column evaluation in this crate; `vlean-prove` fills every other row.
+fn padding_row(spec: &Spec) -> Vec<F> {
+    let mut values: Vec<F> = Vec::with_capacity(spec.columns.len());
+    let mut last_hash = None;
+    for column in &spec.columns {
+        let eval = |e: &E| {
+            e.eval(|cell| match cell {
+                Cell::Local(k) => values[k],
+                _ => unreachable!("group members are row-local"),
+            })
+        };
+        let value = match column {
+            Column::Input(_) | Column::Mult => F::ZERO,
+            Column::Record(_, id, _) => {
+                // No record exists, but the identifier must still be computable from the
+                // columns before it.
+                let _ = eval(id);
+                F::ZERO
+            }
+            Column::Product(x, y) => eval(x) * eval(y),
+            Column::Zero(x) => F::from_bool(eval(x) == F::ZERO),
+            Column::Inverse(x) => eval(x).try_inverse().unwrap_or(F::ZERO),
+            Column::Bit(x, i) => F::from_u32((eval(x).as_canonical_u32() >> i) & 1),
+            Column::Low(x) => F::from_u32(eval(x).as_canonical_u32() & 0xffff),
+            Column::High(x) => F::from_u32(eval(x).as_canonical_u32() >> 16),
+            Column::Smaller(x, y) => {
+                F::from_bool(eval(x).as_canonical_u32() < eval(y).as_canonical_u32())
+            }
+            Column::NextRow(_) => unreachable!("group members are row-local"),
+            Column::Compress(inputs, i) => {
+                let (left, right) = inputs.as_ref();
+                if *i == 0 {
+                    last_hash = Some(vlean_hash::compress(
+                        &std::array::from_fn(|i| eval(&left[i])),
+                        &std::array::from_fn(|i| eval(&right[i])),
+                    ));
+                }
+                last_hash.unwrap()[*i]
+            }
+        };
+        values.push(value);
+    }
+    values
+}
+
+/// The padding row is what a standalone trace of the member is padded with. Its silence is the precondition under which a group is exactly as sound as its standalone members:
 /// a standalone trace may then contain any number of silent rows besides its valid rows, so its
 /// bus contributions are those of a set of valid rows, exactly as for a group (DESIGN.md section
 /// 8.13). It also makes every constraint dropped at `valid = 1` irrelevant: whatever it says
 /// about invalid rows, the padding row satisfies it.
 fn check_padding(group: &str, spec: &Spec) {
-    let empty = Inputs::default();
-    let row = spec.witness(&empty, &empty, &Records::default(), &[], false);
+    let row = padding_row(spec);
     let get = |e: &E| {
         e.eval(|cell| match cell {
             Cell::Local(k) => row[k],
@@ -460,8 +505,8 @@ impl Group {
                 interactions.push(GroupInteraction {
                     member: i,
                     bus: interaction.bus,
-                    witness_gate: interaction
-                        .witness_gate
+                    provider_gate: interaction
+                        .provider_gate
                         .as_ref()
                         .map(|e| on_member(e, &columns)),
                     message,
@@ -492,7 +537,7 @@ impl Group {
         self.width
     }
 
-    fn aux_base(&self) -> usize {
+    pub fn aux_base(&self) -> usize {
         self.width - self.aux
     }
 
@@ -500,45 +545,27 @@ impl Group {
         self.interactions[k].member
     }
 
-    pub fn provider_enabled(&self, k: usize, row: &[F]) -> bool {
-        row[self.interaction_member(k)] == F::ONE
-            && self.interactions[k]
-                .witness_gate
-                .as_ref()
-                .unwrap()
-                .enabled_on(row)
+    /// The row-local enable flag of provider interaction `k`, over the group's columns.
+    pub fn provider_gate(&self, k: usize) -> Option<&E> {
+        self.interactions[k].provider_gate.as_ref()
     }
 
-    pub fn place(&self, member: usize, values: &[F]) -> Vec<F> {
-        let mut row = F::zero_vec(self.width);
-        self.place_into(member, values, &mut row);
-        row
+    /// The group column of every column of member `i`.
+    pub fn member_columns(&self, i: usize) -> &[usize] {
+        &self.layouts[i].columns
     }
 
-    /// Place a member into a zero-initialized group row.
-    pub(crate) fn place_into(&self, member: usize, values: &[F], row: &mut [F]) {
-        let layout = &self.layouts[member];
-        assert_eq!(values.len(), layout.columns.len());
-        for (&column, &value) in layout.columns.iter().zip(values) {
-            row[column] = value;
-        }
-        let base = self.aux_base();
-        for (j, (left, right)) in layout.products.iter().enumerate() {
-            let get = |e: &E| {
-                e.eval(|cell| match cell {
-                    Cell::Local(k) => row[k],
-                    _ => unreachable!(),
-                })
-            };
-            row[base + j] = get(left) * get(right);
-        }
+    /// The operands of the auxiliary products of member `i`. Product `j` lives in column
+    /// `aux_base() + j` on the member's rows.
+    pub fn member_products(&self, i: usize) -> &[(E, E)] {
+        &self.layouts[i].products
     }
 }
 
 /// A constraint of a group, in the order in which `eval` asserts them.
-#[cfg(test)]
+#[cfg(feature = "test-utils")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Label {
+pub enum Label {
     Selector(usize),
     SelectorSum,
     Multiplicity {
@@ -560,7 +587,7 @@ pub(crate) enum Label {
     },
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-utils")]
 impl Label {
     pub fn member_constraint(&self) -> Option<usize> {
         match *self {
@@ -573,7 +600,7 @@ impl Label {
 }
 
 /// Concrete evaluation of a group on one row, for tests. Mirrors `eval` term by term.
-#[cfg(test)]
+#[cfg(feature = "test-utils")]
 impl Group {
     fn get(row: &[F], e: &E) -> F {
         e.eval(|cell| match cell {
@@ -684,10 +711,6 @@ impl Group {
                 )
             })
             .collect()
-    }
-
-    pub fn member_columns(&self, i: usize) -> &[usize] {
-        &self.layouts[i].columns
     }
 
     pub fn multiplicity_columns(&self, i: usize) -> Vec<usize> {
