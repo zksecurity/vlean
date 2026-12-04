@@ -28,19 +28,19 @@ def SortFlag (infer red : Expr → Expr → Prop) (e : Expr) (proof : Bool) : Pr
 
 inductive Cursor (infer red : Expr → Expr → Prop) (c : Nat) (x : Expr) (np : Nat)
     (prop : Bool) (t : Expr) : List Expr → Expr → Prop where
-  -- projection.rs projection_cursor ("cursor-nil")
+  -- rule/projection.rs Rule::projection_cursor("cursor-nil")
   | proj_cursor_nil : Cursor infer red c x np prop t [] t
-  -- projection.rs projection_cursor ("cursor-param")
+  -- rule/projection.rs Rule::projection_cursor("cursor-param")
   | proj_cursor_param (p : List Expr) (arg a b out : Expr)
       (previous : Cursor infer red c x np prop t p (.pi a b)) (param : p.length < np)
       (inst : Inst b [arg] 0 out) : Cursor infer red c x np prop t (p ++ [arg]) out
-  -- projection.rs projection_cursor ("cursor-proof")
+  -- rule/projection.rs Rule::projection_cursor("cursor-proof")
   | proj_cursor_proof (p : List Expr) (a b out : Expr)
       (previous : Cursor infer red c x np prop t p (.pi a b)) (field : np ≤ p.length)
       (isProp : prop = true) (domain : SortFlag infer red a true)
       (inst : Inst b [.proj c (p.length - np) x] 0 out) :
       Cursor infer red c x np prop t (p ++ [.proj c (p.length - np) x]) out
-  -- projection.rs projection_cursor ("cursor-field")
+  -- rule/projection.rs Rule::projection_cursor("cursor-field")
   | proj_cursor_field (p : List Expr) (a b out : Expr)
       (previous : Cursor infer red c x np prop t p (.pi a b)) (field : np ≤ p.length)
       (independent : prop = true → b.lbr = 0) (inst : Inst b [.proj c (p.length - np) x] 0 out) :
@@ -48,11 +48,11 @@ inductive Cursor (infer red : Expr → Expr → Prop) (c : Nat) (x : Expr) (np :
 
 inductive Result (infer red : Expr → Expr → Prop) (c : Nat) (x family t : Expr)
     (args : List Expr) (np : Nat) : Expr → Prop where
-  -- projection.rs projection_result (proof)
+  -- rule/projection.rs Rule::projection_result(proof)
   | proj_result_proof (a b : Expr) (sort : SortFlag infer red family true)
       (cursor : Cursor infer red c x np true t args (.pi a b)) (field : SortFlag infer red a true) :
       Result infer red c x family t args np a
-  -- projection.rs projection_result (data)
+  -- rule/projection.rs Rule::projection_result(data)
   | proj_result_data (a b : Expr) (sort : SortFlag infer red family false)
       (cursor : Cursor infer red c x np false t args (.pi a b)) : Result infer red c x family t args np a
 
@@ -73,10 +73,10 @@ def TypeRow (env : Environment) (ds : Declarations) (typing infer red : Expr →
 
 inductive Typing (env : Environment) (ds : Declarations) (check infer red : Expr → Expr → Prop) :
     Bool → Expr → Expr → Prop where
-  -- rule.rs typing ("check-proj"), projection.rs projection_type, Rule::conclusion
+  -- rule.rs Rule::typing(true, "proj"), rule/projection.rs Rule::projection_type, Rule::conclusion
   | check_proj (c i : Nat) (x out : Expr) (row : TypeRow env ds check infer red c i x out)
       (closed : closedPair (.proj c i x) out) : Typing env ds check infer red true (.proj c i x) out
-  -- rule.rs typing ("infer-proj"), projection.rs projection_type, Rule::conclusion
+  -- rule.rs Rule::typing(false, "proj"), rule/projection.rs Rule::projection_type, Rule::conclusion
   | infer_proj (c i : Nat) (x out : Expr) (row : TypeRow env ds infer infer red c i x out)
       (closed : closedPair (.proj c i x) out) : Typing env ds check infer red false (.proj c i x) out
 
@@ -87,11 +87,11 @@ def FieldRow (ds : Declarations) (c i : Nat) (major out : Expr) : Prop :=
 
 inductive Reduction (ds : Declarations) (red : Expr → Expr → Prop) (expansion : String → Expr → Prop) :
     Expr → Expr → Prop where
-  -- projection.rs projection_reduction (false), rule.rs conclusion
+  -- rule/projection.rs Rule::projection_reduction(false), rule.rs Rule::conclusion
   | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ red x major)
       (row : FieldRow ds c i major out) (closed : closedPair (.proj c i x) out) :
       Reduction ds red expansion (.proj c i x) out
-  -- projection.rs projection_reduction (true), string.rs string_major, rule.rs conclusion
+  -- rule/projection.rs Rule::projection_reduction(true), rule/string.rs Rule::string_major, rule.rs Rule::conclusion
   | red_proj_string (c i : Nat) (x expanded major out : Expr) (s : String)
       (literal : x = .strLit s ∨ red x (.strLit s)) (expand : expansion s expanded)
       (step : expanded = major ∨ red expanded major) (row : FieldRow ds c i major out)

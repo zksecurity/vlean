@@ -14,93 +14,93 @@ open VLean.Core
 mutual
 
 inductive Check (env : Environment) : Expr → Expr → Prop where
-  -- rule.rs Rule::typing("check-string"), literal.rs literal_hash, Rule::conclusion
+  -- rule.rs Rule::typing(true, "string"), literal.rs literal_hash, Rule::conclusion
   | check_string (s : String) (c provider : Nat) (t : Expr)
       (address : env.stringAddress c = some .stringType) (decl : env.constType c 0 t provider)
       (output : closedPair (.strLit s) (.const c [])) : Check env (.strLit s) (.const c [])
-  -- rule.rs Rule::typing("check-nat"), literal.rs literal_hash, Rule::conclusion
+  -- rule.rs Rule::typing(true, "nat"), literal.rs literal_hash, Rule::conclusion
   | check_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
       (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
       (output : closedPair (.natLit n) (.const c [])) : Check env (.natLit n) (.const c [])
-  -- rule.rs Rule::typing, Rule::conclusion (check-fvar)
+  -- rule.rs Rule::typing(true, "fvar"), Rule::conclusion
   | check_fvar (d : Nat) (a : Expr) (output : closedPair (.fvar d a) a) : Check env (.fvar d a) a
-  -- rule.rs Rule::typing, Rule::conclusion (check-sort)
+  -- rule.rs Rule::typing(true, "sort"), Rule::conclusion
   | check_sort (u : Level) (output : closedPair (.sort u) (.sort (.succ u)))
       : Check env (.sort u) (.sort (.succ u))
-  -- rule.rs Rule::typing, Rule::conclusion (check-const)
+  -- rule.rs Rule::typing(true, "const"), Rule::conclusion
   | check_const (c n provider : Nat) (us : List Level) (t out : Expr) (arity : us.length = n)
       (available : env.constType c n t provider) (instantiate : LInstS t us out)
       (output : closedPair (.const c us) out) : Check env (.const c us) out
-  -- rule.rs Rule::typing, Rule::conclusion (check-app)
+  -- rule.rs Rule::typing(true, "app"), Rule::conclusion
   | check_app (f x ft a b a' out : Expr) (function : Check env f ft)
       (toPi : ft = .pi a b ∨ Red env ft (.pi a b)) (argument : Check env x a')
       (domain : a' ≠ a → DefEq env a' a true) (instantiate : Inst b [x] 0 out)
       (output : closedPair (.app f x) out) : Check env (.app f x) out
-  -- rule.rs Rule::typing, Rule::conclusion (check-app-open)
+  -- rule.rs Rule::typing(true, "app-open"), Rule::conclusion
   | check_app_open (f x ft a b a' out : Expr) (function : Check env f ft)
       (toPi : ft = .pi a b ∨ Red env ft (.pi a b)) (argument : Check env x a')
       (domain : a' ≠ a → DefEq env a' a false) (guard : notEager env x)
       (instantiate : Inst b [x] 0 out) (output : closedPair (.app f x) out) : Check env (.app f x) out
-  -- rule.rs Rule::typing, Rule::conclusion (check-lam)
+  -- rule.rs Rule::typing(true, "lam"), Rule::conclusion
   | check_lam (a b opened bodyType resultBody s : Expr) (d : Nat) (u : Level)
       (fresh : (Expr.lam a b).fvb ≤ d) (openBody : Inst b [.fvar d a] 0 opened)
       (domain : Check env a s) (toSort : s = .sort u ∨ Red env s (.sort u))
       (body : Check env opened bodyType) (abstractBody : Abs bodyType [.fvar d a] d 0 resultBody)
       (bound : resultBody.fvb ≤ d) (output : closedPair (.lam a b) (.pi a resultBody))
       : Check env (.lam a b) (.pi a resultBody)
-  -- rule.rs Rule::typing, Rule::conclusion (check-pi)
+  -- rule.rs Rule::typing(true, "pi"), Rule::conclusion
   | check_pi (a b opened s t : Expr) (d : Nat) (u v uv : Level) (fresh : (Expr.pi a b).fvb ≤ d)
       (openBody : Inst b [.fvar d a] 0 opened) (domain : Check env a s)
       (domainSort : s = .sort u ∨ Red env s (.sort u)) (body : Check env opened t)
       (bodySort : t = .sort v ∨ Red env t (.sort v)) (combine : LIMaxS u v uv)
       (output : closedPair (.pi a b) (.sort uv)) : Check env (.pi a b) (.sort uv)
-  -- rule.rs Rule::typing, Rule::conclusion (check-let)
+  -- rule.rs Rule::typing(true, "let"), Rule::conclusion
   | check_let (a v b opened t s vt : Expr) (u : Level) (openBody : Inst b [v] 0 opened)
       (domain : Check env a s) (toSort : s = .sort u ∨ Red env s (.sort u)) (value : Check env v vt)
       (sameType : vt ≠ a → DefEq env vt a false) (body : Check env opened t)
       (output : closedPair (.letE a v b) t) : Check env (.letE a v b) t
 
 inductive Infer (env : Environment) : Expr → Expr → Prop where
-  -- rule.rs Rule::typing("infer-string"), literal.rs literal_hash, Rule::conclusion
+  -- rule.rs Rule::typing(false, "string"), literal.rs literal_hash, Rule::conclusion
   | infer_string (s : String) (c provider : Nat) (t : Expr)
       (address : env.stringAddress c = some .stringType) (decl : env.constType c 0 t provider)
       (output : closedPair (.strLit s) (.const c [])) : Infer env (.strLit s) (.const c [])
-  -- rule.rs Rule::typing("infer-nat"), literal.rs literal_hash, Rule::conclusion
+  -- rule.rs Rule::typing(false, "nat"), literal.rs literal_hash, Rule::conclusion
   | infer_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
       (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
       (output : closedPair (.natLit n) (.const c [])) : Infer env (.natLit n) (.const c [])
-  -- rule.rs Rule::typing, Rule::conclusion (infer-fvar)
+  -- rule.rs Rule::typing(false, "fvar"), Rule::conclusion
   | infer_fvar (d : Nat) (a : Expr) (output : closedPair (.fvar d a) a) : Infer env (.fvar d a) a
-  -- rule.rs Rule::typing, Rule::conclusion (infer-sort)
+  -- rule.rs Rule::typing(false, "sort"), Rule::conclusion
   | infer_sort (u : Level) (output : closedPair (.sort u) (.sort (.succ u)))
       : Infer env (.sort u) (.sort (.succ u))
-  -- rule.rs Rule::typing, Rule::conclusion (infer-const)
+  -- rule.rs Rule::typing(false, "const"), Rule::conclusion
   | infer_const (c n provider : Nat) (us : List Level) (t out : Expr) (arity : us.length = n)
       (available : env.constType c n t provider) (instantiate : LInstS t us out)
       (output : closedPair (.const c us) out) : Infer env (.const c us) out
-  -- rule.rs Rule::typing, Rule::conclusion (infer-app)
+  -- rule.rs Rule::typing(false, "app"), Rule::conclusion
   | infer_app (f x ft a b out : Expr) (function : Infer env f ft)
       (toPi : ft = .pi a b ∨ Red env ft (.pi a b)) (instantiate : Inst b [x] 0 out)
       (output : closedPair (.app f x) out) : Infer env (.app f x) out
-  -- rule.rs Rule::typing, Rule::conclusion (infer-lam)
+  -- rule.rs Rule::typing(false, "lam"), Rule::conclusion
   | infer_lam (a b opened bodyType resultBody : Expr) (d : Nat) (fresh : (Expr.lam a b).fvb ≤ d)
       (openBody : Inst b [.fvar d a] 0 opened) (body : Infer env opened bodyType)
       (abstractBody : Abs bodyType [.fvar d a] d 0 resultBody) (bound : resultBody.fvb ≤ d)
       (output : closedPair (.lam a b) (.pi a resultBody)) : Infer env (.lam a b) (.pi a resultBody)
-  -- rule.rs Rule::typing, Rule::conclusion (infer-pi)
+  -- rule.rs Rule::typing(false, "pi"), Rule::conclusion
   | infer_pi (a b opened s t : Expr) (d : Nat) (u v uv : Level) (fresh : (Expr.pi a b).fvb ≤ d)
       (openBody : Inst b [.fvar d a] 0 opened) (domain : Infer env a s)
       (domainSort : s = .sort u ∨ Red env s (.sort u)) (body : Infer env opened t)
       (bodySort : t = .sort v ∨ Red env t (.sort v)) (combine : LIMaxS u v uv)
       (output : closedPair (.pi a b) (.sort uv)) : Infer env (.pi a b) (.sort uv)
-  -- rule.rs Rule::typing, Rule::conclusion (infer-let)
+  -- rule.rs Rule::typing(false, "let"), Rule::conclusion
   | infer_let (a v b opened t : Expr) (openBody : Inst b [v] 0 opened) (body : Infer env opened t)
       (output : closedPair (.letE a v b) t) : Infer env (.letE a v b) t
-  -- rule.rs Rule::typing, Rule::conclusion (infer-check)
+  -- rule.rs Rule::typing(false, "check"), Rule::conclusion
   | infer_check (e t : Expr) (checked : Check env e t) (output : closedPair e t) : Infer env e t
 
 inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
-  -- rule/guard.rs delta_open, primitive_value and other_side.
+  -- rule/guard.rs Rule::delta_open, primitive_value and other_side.
   | defeq_delta_nat (c p : Nat) (v t a b full safeB : Expr) (args : List Expr) (strict mode : Bool)
       (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
       (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)
@@ -114,13 +114,13 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (guard : primitiveClass env.observations full = 0 → Normal env full 2)
       (output : DefEqOutput a b strict mode) : DefEq env a b mode
 
-  -- rule.rs Rule::equality ("proj"), defeq_optional, defeq_conclusion
+  -- rule.rs Rule::equality("proj"), defeq_optional, defeq_conclusion
   | defeq_proj (c i : Nat) (x y : Expr) (strict mode : Bool)
       (targets : x ≠ y → DefEq env x y strict)
       (normalLeft : Normal env (.proj c i x) 1) (normalRight : Normal env (.proj c i y) 1)
       (output : DefEqOutput (.proj c i x) (.proj c i y) strict mode) :
       DefEq env (.proj c i x) (.proj c i y) mode
-  -- rule/string.rs string_defeq: the right head is String.ofList at no levels.
+  -- rule/string.rs Rule::string_defeq: the right head is String.ofList at no levels.
   | defeq_string (s : String) (c provider : Nat) (arg expanded normalized : Expr) (strict mode : Bool)
       (expansion : StringExpansion env s expanded) (head : stringConstant env c .ofList 0 provider)
       (step : expanded = normalized ∨ Red env expanded normalized)
@@ -247,7 +247,7 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       DefEq env a b mode
 
 inductive StringExpansion (env : Environment) : String → Expr → Prop where
-  -- rule/string.rs string_rule("expand"), string_constant, Rule::conclusion
+  -- rule/string.rs Rule::string_rule("expand"), string_constant, Rule::conclusion
   | string_expand (s : String) (list type : Expr) (c provider : Nat)
       (characters : StringList env s 0 list) (head : stringConstant env c .ofList 0 provider)
       (literal : Check env (.strLit s) type) : StringExpansion env s (.app (.const c []) list)

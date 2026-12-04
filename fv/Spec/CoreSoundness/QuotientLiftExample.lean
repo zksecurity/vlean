@@ -1,8 +1,8 @@
 /-
-A universe-zero Quot.lift call for the untyped quotient reduction row inspected
-in rule/quotient.rs at 389aed5b. Slots 0, 1 and 2 name Quot.lift, Quot.mk and Quot.
-The remaining slots map to Eq.
-The first two have type facts with the positional templates of the pinned basis.
+A universe-zero Quot.lift call for rule/quotient.rs Rule::quotient_reduction(true).
+Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Only slots 0 (Quot.lift) and 1 (Quot.mk) provide types. The translation maps
+slot 2 to Quot and every slot from 3 onward to Eq. The templates use slot 3 for Eq.
 In the source context P : Prop, p : P, the representative is Prop itself.
 -/
 import Spec.CoreExamples.QuotientExamples

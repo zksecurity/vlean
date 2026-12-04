@@ -48,13 +48,13 @@ def Fire (red : Expr → Expr → Prop) (w : Row) (us : List Level) (nPrefix : N
 
 inductive Reduction (env : Environment)
     (red : Expr → Expr → Prop) (eq : Expr → Expr → Bool → Prop) : QuotPin → Expr → Expr → Prop where
-  -- quotient.rs quotient_reduction (lift), rule.rs conclusion
+  -- rule/quotient.rs Rule::quotient_reduction(lift), rule.rs Rule::conclusion
   | red_quot_lift (w : Row) (v : Level) (e out : Expr) (recHead : Head env w.elim w.recProvider .lift)
       (ctorHead : Head env w.ctor w.ctorProvider .mk) (arity : w.first.length = 1)
       (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
       (params : Parameters eq w) (fire : Fire red w (w.first ++ [v]) 5 e out)
       (closed : closedPair e out) : Reduction env red eq .lift e out
-  -- quotient.rs quotient_reduction (ind), rule.rs conclusion
+  -- rule/quotient.rs Rule::quotient_reduction(ind), rule.rs Rule::conclusion
   | red_quot_ind (w : Row) (e out : Expr) (recHead : Head env w.elim w.recProvider .ind)
       (ctorHead : Head env w.ctor w.ctorProvider .mk) (arity : w.first.length = 1)
       (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)

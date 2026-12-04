@@ -16,9 +16,9 @@ open ProjectionRows
 
 inductive EtaFields (eq : Expr → Expr → Bool → Prop) (ind : Nat) (a : Expr) (exact : Bool) :
     List Expr → Prop where
-  -- structure.rs eta_fields (nil)
+  -- rule/structure.rs Rule::eta_fields(nil)
   | eta_fields_nil : EtaFields eq ind a exact []
-  -- structure.rs eta_fields (snoc), defeq_optional in eager mode
+  -- rule/structure.rs Rule::eta_fields(snoc), defeq_optional in eager mode
   | eta_fields_snoc (p : List Expr) (v : Expr) (previous : EtaFields eq ind a exact p)
       (same : exact = true → Expr.proj ind p.length a = v)
       (field : Expr.proj ind p.length a ≠ v → eq (.proj ind p.length a) v true) :
@@ -31,12 +31,12 @@ def Constructor (ds : Declarations) (b : Expr) (ind k : Nat) (us : List Level)
   ds.indData ind params.length 0 1 0 ∧ ∃ q, ds.ctorData k params.length fields.length q
 
 inductive EtaData (infer red : Expr → Expr → Prop) : Expr → Prop where
-  -- structure.rs eta_data, projection.rs projection_sort (false)
+  -- rule/structure.rs Rule::eta_data, rule/projection.rs Rule::projection_sort(false)
   | eta_data (family : Expr) (nonProp : SortFlag infer red family false) : EtaData infer red family
 
 inductive EtaMajor (ds : Declarations) (eq : Expr → Expr → Bool → Prop)
     (infer red : Expr → Expr → Prop) : Expr → Expr → Prop where
-  -- structure.rs eta_major
+  -- rule/structure.rs Rule::eta_major
   | eta_major (a b ty family : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
       (constructor : Constructor ds b ind k us params fields) (head : Spine family (.const ind us) params)
       (type : infer a ty) (step : ty = family ∨ red ty family)
@@ -48,13 +48,13 @@ def DeltaFree (env : Environment) (e : Expr) : Prop :=
 
 inductive Equality (env : Environment) (ds : Declarations) (eq : Expr → Expr → Bool → Prop)
     (infer red : Expr → Expr → Prop) (normal : Expr → Nat → Prop) : Expr → Expr → Bool → Prop where
-  -- rule.rs equality ("struct"), structure.rs structure_equality
+  -- rule.rs Rule::equality("struct"), rule/structure.rs Rule::structure_equality
   | defeq_struct (a b ta tb : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
       (strict mode : Bool) (head : DeltaFree env a) (constructor : Constructor ds b ind k us params fields)
       (leftType : infer a ta) (rightType : infer b tb) (types : ta ≠ tb → eq ta tb strict)
       (projections : EtaFields eq ind a false fields) (leftNormal : normal a 2) (rightNormal : normal b 2)
       (output : DefEqOutput a b strict mode) : Equality env ds eq infer red normal a b mode
-  -- rule.rs equality ("unit"), delta_free, defeq_optional, defeq_conclusion
+  -- rule.rs Rule::equality("unit"), delta_free, defeq_optional, defeq_conclusion
   | defeq_unit (a b ty family other : Expr) (ind k q : Nat) (us : List Level) (params : List Expr)
       (strict mode : Bool) (leftHead : DeltaFree env a) (rightHead : DeltaFree env b)
       (arity : ds.universeCount ind = us.length) (head : Spine family (.const ind us) params)

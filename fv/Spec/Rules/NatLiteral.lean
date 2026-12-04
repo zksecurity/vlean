@@ -27,7 +27,7 @@ def Literal.expr (x : Literal) : Expr := .natLit (decode x.digits)
 -- literal.rs literal_hash authenticates the rounded-up byte length.
 def Literal.words (x : Literal) : Nat := ((decode x.digits).log2 / 8 + 1 + 7) / 8
 
--- natural.rs complete_nat_sum covers both inputs and the output with zero final carry.
+-- rule/natural.rs Rule::complete_nat_sum covers both inputs and the output with zero final carry.
 def Sum (a b v : Literal) : Prop :=
   NatAdd a.digits b.digits v.digits (max (max a.digits.length b.digits.length) v.digits.length) false
 
@@ -49,7 +49,7 @@ def ReadFlags.skips (f : ReadFlags) (a lit w : Expr) : Prop :=
 
 def app₂ (c : Nat) (a b : Expr) : Expr := .app (.app (.const c []) a) b
 
--- power.rs power_reduction: split the bounded word and exponent counts into
+-- rule/power.rs Rule::power_reduction: split the bounded word and exponent counts into
 -- 12-bit halves before checking the size cap on their product.
 def PowerSize (x : Literal) (lo hi : Nat) : Prop :=
   let wl := x.words % 4096
@@ -61,7 +61,7 @@ def PowerSize (x : Literal) (lo hi : Nat) : Prop :=
   x.words < 2 ^ 27 ∧ hi ≤ 1 ∧ cross ≤ 4096 ∧ high ≤ 1 ∧
     wl * kl + cross * 4096 + high * base ≤ 16777216
 
--- shift.rs shift_count: q has 28 bits and the carry is below 24. The
+-- rule/shift.rs Rule::shift_count: q has 28 bits and the carry is below 24. The
 -- low word is ranged after subtracting the carry times the limb base.
 def ShiftCount (q s lo hi : Nat) : Prop :=
   q < 2 ^ 28 ∧ ∃ carry < 24, lo < base ∧

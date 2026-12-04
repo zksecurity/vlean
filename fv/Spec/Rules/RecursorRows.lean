@@ -79,34 +79,34 @@ def KMajor (ds : Declarations) (j : Buses) (w : Row) : Prop :=
     Spine family (.const ind w.ctorLevels) ((w.ctorPrefix ++ w.fields) ++ is) ∧ is.length = w.indices.length
 
 inductive Reduction (env : Environment) (ds : Declarations) (j : Buses) : Expr → Expr → Prop where
-  -- rule.rs iota ("iota"), guard.rs successor_major (no evidence)
+  -- rule.rs Rule::iota("iota"), rule/guard.rs Rule::successor_major(no evidence)
   | red_iota (e out : Expr) (w : Row) (pre : Prefix env ds e w)
       (step : w.major = w.reduced ∨ j.red w.major w.reduced) (pub : Public env ds w)
       (succ : env.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
       (ctor : CtorSpine w) (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
-  -- rule.rs iota ("iota-succ"), guard.rs successor_major (with evidence)
+  -- rule.rs Rule::iota("iota-succ"), rule/guard.rs Rule::successor_major(with evidence)
   | red_iota_succ (e out safe : Expr) (w : Row) (pre : Prefix env ds e w)
       (step : w.major = w.reduced ∨ j.red w.major w.reduced) (pub : Public env ds w)
       (succ : env.natOpClass w.ctorSlot = 15) (safety : j.natSafe w.reduced safe)
       (ctor : CtorSpine w) (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
-  -- rule.rs iota ("iota-k"), iota_k
+  -- rule.rs Rule::iota("iota-k"), iota_k
   -- KMajor alone constrains w.reduced before the shared firing premises.
   | red_iota_k (e out : Expr) (w : Row) (pre : Prefix env ds e w) (pub : Public env ds w)
       (ctor : CtorSpine w) (major : KMajor ds j w) (noFields : w.fields.length = 0)
       (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
-  -- rule.rs iota ("iota-eta")
+  -- rule.rs Rule::iota("iota-eta")
   | red_iota_eta (e out eta : Expr) (w : Row) (pre : Prefix env ds e w)
       (step : w.major = eta ∨ j.red w.major eta) (expansion : j.etaMajor eta w.reduced)
       (neutral : j.stuck eta true) (pub : Public env ds w) (ctor : CtorSpine w)
       (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
-  -- rule.rs iota ("iota-string"), string.rs string_major
+  -- rule.rs Rule::iota("iota-string"), rule/string.rs Rule::string_major
   | red_iota_string (e out expanded : Expr) (s : String) (w : Row) (pre : Prefix env ds e w)
       (literal : w.major = .strLit s ∨ j.red w.major (.strLit s))
       (expansion : j.stringExpansion s expanded) (step : expanded = w.reduced ∨ j.red expanded w.reduced)
       (pub : Public env ds w) (ctor : CtorSpine w) (fire : Fire ds w out) (closed : closedPair e out) :
       Reduction env ds j e out
 
--- guard.rs stuck_recursor / stuck_opaque, through the optional major reduction.
+-- rule/guard.rs Rule::stuck_recursor / stuck_opaque, through the optional major reduction.
 def Major (env : Environment) (j : Buses) (w m major : Expr) (r : Nat) : Prop :=
   w.lbr = 0 ∧ ∃ (us : List Level) (args preArgs indices tail : List Expr) (p : Nat),
   Spine w (.const r us) args ∧ env.kind r = .recursorSlot ∧ env.slotPrivate r = false ∧
@@ -119,18 +119,18 @@ def Family (env : Environment) (ds : Declarations) (j : Buses) (major family : E
   ds.indData ind np ni nc recFlag
 
 inductive Guard (env : Environment) (ds : Declarations) (j : Buses) : Expr → Bool → Prop where
-  -- guard.rs stuck_recursor (false)
+  -- rule/guard.rs Rule::stuck_recursor(false)
   | stuck_rec (w m major family : Expr) (r ind np ni nc : Nat) (recFlag : Nat)
       (pre : Major env j w m major r) (stuck : j.stuck m true) (type : Family env ds j major family ind np ni nc recFlag)
       (many : nc ≠ 1) : Guard env ds j w true
-  -- guard.rs stuck_recursor (true)
+  -- rule/guard.rs Rule::stuck_recursor(true)
   | stuck_rec_one (w m major family sort sortL : Expr) (r ind np ni k nf q : Nat) (recFlag : Nat)
       (pre : Major env j w m major r) (stuck : j.stuck m true) (type : Family env ds j major family ind np ni 1 recFlag)
       (ctor : ds.ctorOf k ind 0) (pub : env.slotPrivate k = false) (data : ds.ctorData k np nf q)
       (fields : 0 < nf) (sortType : ni = 0 ∧ recFlag = 0 → j.infer family sort)
       (unused : ¬(ni = 0 ∧ recFlag = 0) → sort = sortL) (step : sort = sortL ∨ j.red sort sortL)
       (prop : ni = 0 ∧ recFlag = 0 → sortL = .sort .zero) : Guard env ds j w true
-  -- guard.rs stuck_opaque
+  -- rule/guard.rs Rule::stuck_opaque
   | stuck_rec_opaque (w m major head : Expr) (r np p : Nat) (args : List Expr) (k thm : Bool)
       (pre : Major env j w m major r) (stuck : thm = false → j.stuck m true)
       (isK : k = true → ds.recK r np p) (isThm : k = false → thm = true) (spine : Spine m head args)
