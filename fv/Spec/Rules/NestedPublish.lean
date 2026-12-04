@@ -1,0 +1,473 @@
+/-
+Nested outer specification, staging and member publication.
+Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
+Rust citations are relative to crates/vlean-circuit/src. Rule::build and the dedicated
+AIRs in lib.rs supply the validity checks. Store and Inputs are the parameters
+described in AdmissionTrace. Typing judgments are independent relation parameters.
+Raw IDs distinguish identical decoded terms. Rank fields retain staged and recursive
+lookup provenance. Outputs list gated free and fixed-multiplicity publications.
+NestedRoot and the NestedOuter chain bind publication to the computed block
+specification. Public slots provide interface data, Address, ExportCore, Admitted and
+ConstType. A constructor also supplies CtorData, a rule supplies RecItem, and nested-
+stage provides ConstType at its intermediate rank.
+-/
+import Spec.Rules.AdmissionTrace
+
+set_option autoImplicit false
+
+namespace VLean.AdmissionRules
+
+inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop where
+  -- rule/nested/publish.rs Rule::nested_spec
+  | nested_spec_nil
+      (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np rank : Cell)
+      (addrBlockHash : Digest) :
+      addrBlockHash = s.tagged .addrBlock [(s.levelArray levels).len, np, (s.exprArray block).len] [] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
+      s.allStored .levelArray [levels] →
+      Ranged np →
+      Ranged rank →
+      Lt28 0 rank →
+      NestedPublish s j [
+        ⟨1, .free, .nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes 0 0 addrBlockHash 0 rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_spec
+  | nested_spec_ctor_nil
+      (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np i : Cell)
+      (nctors offset parent member entry rank typeAxioms : Cell)
+      (relative : Digest)
+      (indSpecHash : Digest) :
+      indSpecHash = s.tagged .indSpec [nctors] [(s.slot member).name, relative] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
+      s.allStored .levelArray [levels] →
+      s.allStored .slot [parent, member] →
+      s.allStored .expr [entry] →
+      Ranged np →
+      Ranged i →
+      Ranged nctors →
+      Ranged offset →
+      Ranged rank →
+      Lt28 0 rank →
+      j.read (.get block i entry) →
+      (s.expr entry).kind = 3 →
+      (s.expr entry).x = parent →
+      Lt28 0 (s.slot member).rank →
+      j.read (.blockHash block (s.slot member).ty relative) →
+      j.read (.blockAxioms block (s.slot member).ty typeAxioms) →
+      parent = member →
+      (s.slot member).kind = 4 →
+      NestedPublish s j [
+        ⟨1, .free, .nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i offset nctors 0 indSpecHash typeAxioms rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_spec
+  | nested_spec_ctor_step
+      (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np i : Cell)
+      (nctors offset parent member entry ctorIndex ctorEntry rank typeAxioms premise0Rank : Cell)
+      (previousAxioms nextAxioms : Cell)
+      (relative previous : Digest)
+      (chainHash : Digest)
+      (chainHash2 : Digest) :
+      chainHash = s.compress previous (s.slot member).name →
+      chainHash2 = s.compress chainHash relative →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
+      s.allStored .levelArray [levels] →
+      s.allStored .slot [parent, member] →
+      s.allStored .expr [entry, ctorEntry] →
+      Ranged np →
+      Ranged i →
+      Ranged nctors →
+      Ranged offset →
+      Ranged ctorIndex →
+      Ranged rank →
+      Lt28 0 rank →
+      j.read (.get block i entry) →
+      (s.expr entry).kind = 3 →
+      (s.expr entry).x = parent →
+      Lt28 0 (s.slot member).rank →
+      j.read (.blockHash block (s.slot member).ty relative) →
+      j.read (.blockAxioms block (s.slot member).ty typeAxioms) →
+      Lt28 premise0Rank rank →
+      j.read (.nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i offset nctors ctorIndex previous previousAxioms premise0Rank) →
+      j.read (.get publicCtors (offset + ctorIndex) ctorEntry) →
+      (s.expr ctorEntry).kind = 3 →
+      (s.expr ctorEntry).x = member →
+      (s.slot member).kind = 5 →
+      j.read (.axiomUnion nextAxioms previousAxioms typeAxioms 0) →
+      NestedPublish s j [
+        ⟨1, .free, .nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i offset nctors (ctorIndex + 1) chainHash2 nextAxioms rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_spec
+  | nested_spec_member
+      (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np i : Cell)
+      (offset nctors before after rank premise0Rank previousAxioms premise1Rank premise2Rank : Cell)
+      (premise3Rank memberAxioms nextAxioms : Cell)
+      (previous ctorSpec : Digest)
+      (chainHash : Digest) :
+      chainHash = s.compress previous ctorSpec →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
+      s.allStored .levelArray [levels] →
+      Ranged np →
+      Ranged i →
+      Ranged offset →
+      Ranged nctors →
+      Ranged before →
+      Ranged after →
+      Ranged rank →
+      Lt28 0 rank →
+      Lt28 i (s.exprArray block).len →
+      Lt28 premise0Rank rank →
+      j.read (.nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i offset previous previousAxioms premise0Rank) →
+      Lt28 premise1Rank rank →
+      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i before offset offset premise1Rank) →
+      Lt28 premise2Rank rank →
+      j.read (.nestedScan block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes (i + 1) after (offset + nctors) (offset + nctors) premise2Rank) →
+      Lt28 premise3Rank rank →
+      j.read (.nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i offset nctors nctors ctorSpec memberAxioms premise3Rank) →
+      j.read (.axiomUnion nextAxioms previousAxioms memberAxioms 0) →
+      NestedPublish s j [
+        ⟨1, .free, .nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes (i + 1) (offset + nctors) chainHash nextAxioms rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_spec
+  | nested_spec_root
+      (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np rank : Cell)
+      (premise0Rank premise1Rank blockAxioms : Cell)
+      (chain : Digest) :
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes] →
+      s.allStored .levelArray [levels] →
+      Ranged np →
+      Ranged rank →
+      Lt28 0 rank →
+      Lt28 premise0Rank rank →
+      j.read (.nestedCompiled block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes premise0Rank) →
+      Lt28 premise1Rank rank →
+      j.read (.nestedBlockSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes (s.exprArray block).len (s.exprArray publicCtors).len chain blockAxioms premise1Rank) →
+      NestedPublish s j [
+        ⟨1, .free, .nestedRoot block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes chain blockAxioms rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_stage
+  | nested_stage
+      (block c first last rank : Cell) :
+      s.allStored .exprArray [block] →
+      s.allStored .slot [c] →
+      Ranged first →
+      Ranged last →
+      Ranged rank →
+      Lt28 0 rank →
+      (s.slot c).rank = last →
+      Lt28 first rank →
+      Lt28 rank last →
+      j.read (.nestedStageSlot block c first last) →
+      NestedPublish s j [
+        ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_publish
+  | nested_publish_type
+      (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
+      (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
+      (count nminors isRec large privateRank first ax i offset total c entry r ni nctors rank : Cell)
+      (premise0Rank premise1Rank ctorAxioms premise2Rank slotPrivateOfSlot slotPrivateOfSlot2 : Cell)
+      (root spec ctorSpec exprHashWitness rules interfaces exprHashWitness2 : Digest)
+      (chainHash : Digest)
+      (infoRecHash : Digest)
+      (nameStrHash : Digest)
+      (blockInterfaceHash : Digest)
+      (addrMemberHash : Digest)
+      (coreHash : Digest)
+      (infoIndHash : Digest)
+      (blockInterfaceHash2 : Digest)
+      (addrMemberHash2 : Digest)
+      (coreHash2 : Digest) :
+      chainHash = s.compress spec ctorSpec →
+      infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, exprHashWitness] →
+      nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
+      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash = s.tagged .addrMember [2, i, 0] [(if slotPrivateOfSlot = 1 then root else blockInterfaceHash)] →
+      coreHash = s.tagged .core [] [addrMemberHash, rules, (s.axiomSet (s.slot r).axioms).digest] →
+      infoIndHash = s.tagged .infoInd [u, np, ni, nctors, isRec] [(s.slot c).name, exprHashWitness2] →
+      blockInterfaceHash2 = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash2 = s.tagged .addrMember [0, i, 0] [(if slotPrivateOfSlot2 = 1 then root else blockInterfaceHash2)] →
+      coreHash2 = s.tagged .core [] [addrMemberHash2, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
+      s.allStored .expr [S, entry, (s.slot r).ty, (s.slot c).ty] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
+      s.allStored .levelArray [levels, shifted, (s.expr entry).y] →
+      s.allStored .axiomSet [ax, (s.slot r).axioms, (s.slot c).axioms] →
+      s.allStored .slot [c, r] →
+      Ranged np →
+      Ranged u →
+      Ranged count →
+      Ranged nminors →
+      Ranged isRec →
+      Ranged large →
+      Ranged privateRank →
+      Ranged first →
+      Ranged i →
+      Ranged offset →
+      Ranged total →
+      Ranged ni →
+      Ranged nctors →
+      Ranged rank →
+      Lt28 0 rank →
+      Lt28 i (s.exprArray block).len →
+      j.read (.get block i entry) →
+      (s.expr entry).kind = 3 →
+      (s.expr entry).x = c →
+      (s.levelArray (s.expr entry).y).len = 0 →
+      Lt28 premise0Rank rank →
+      j.read (.nestedRecType block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden i r ni nctors premise0Rank) →
+      j.read (.nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i offset total spec) →
+      Lt28 premise1Rank rank →
+      j.read (.nestedCtorSpec block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes i offset nctors nctors ctorSpec ctorAxioms premise1Rank) →
+      j.read (.slotPrivate r 0) →
+      Lt28 premise2Rank rank →
+      j.read (.check (s.slot r).ty S premise2Rank) →
+      j.read (.exprHash (s.slot r).ty exprHashWitness) →
+      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i nctors offset rules) →
+      Lt28 0 (s.slot c).rank →
+      (s.slot r).name = nameStrHash →
+      j.read (.axiomUnion ax ax (s.expr (s.slot r).ty).axioms 0) →
+      j.read (.familyName block r (s.slot r).name) →
+      (s.slot r).rank = rank →
+      (s.slot r).hasValue = 0 →
+      (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet ax).digest →
+      j.read (.slotPrivate r slotPrivateOfSlot) →
+      ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      addrMemberHash = (s.slot r).address →
+      j.read (.slotPrivate c 0) →
+      (s.slot c).kind = 4 →
+      (s.slot c).u = u →
+      j.read (.familyType block c rank first) →
+      j.read (.scopeClear (s.slot c).ty hidden) →
+      j.read (.exprHash (s.slot c).ty exprHashWitness2) →
+      j.read (.axiomUnion ax ax (s.expr (s.slot c).ty).axioms 0) →
+      j.read (.familyName block c (s.slot c).name) →
+      (s.slot c).rank = rank →
+      (s.slot c).hasValue = 0 →
+      (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet ax).digest →
+      j.read (.slotPrivate c slotPrivateOfSlot2) →
+      ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      addrMemberHash2 = (s.slot c).address →
+      NestedPublish s j [
+        ⟨1, .fixed, .nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank (i + 1) (offset + nctors) (total + nctors) chainHash⟩,
+        ⟨1, .free, .nestedStageSlot block r first rank⟩,
+        ⟨(1 - 0), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u np ni count nminors 0 nctors⟩,
+        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i 0 offset infoRecHash⟩,
+        ⟨1, .free, .recData r ((np + count) + nminors) ni rank⟩,
+        ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank r 2 i 0⟩,
+        ⟨1, .free, .address r addrMemberHash⟩,
+        ⟨1, .free, .exportCore r coreHash⟩,
+        ⟨1, .free, .admitted r rank⟩,
+        ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
+        ⟨(1 - 0), .fixed, .interfaceFields rank c 0 i 0 u np ni nctors isRec 0 0⟩,
+        ⟨1, .free, .indData c np ni nctors isRec rank⟩,
+        ⟨(1 - slotPrivateOfSlot2), .free, .interfaceCoordinate rank c 0 i 0⟩,
+        ⟨1, .free, .address c addrMemberHash2⟩,
+        ⟨1, .free, .exportCore c coreHash2⟩,
+        ⟨1, .free, .admitted c rank⟩,
+        ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_publish
+  | nested_publish_aux
+      (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
+      (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
+      (count nminors isRec large privateRank first ax i offset total c entry r ni nctors rank : Cell)
+      (premise0Rank premise1Rank recTwoDigits recTens recOnes slotPrivateOfSlot : Cell)
+      (root spec exprHashWitness rules interfaces : Digest)
+      (infoRecHash : Digest)
+      (nameStrHash : Digest)
+      (blockInterfaceHash : Digest)
+      (addrMemberHash : Digest)
+      (coreHash : Digest) :
+      infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, exprHashWitness] →
+      nameStrHash = s.tagged .nameStr [(5 + recTwoDigits), 114, 101, 99, 95, ((48 + recOnes) + (recTwoDigits * (recTens - recOnes))), (recTwoDigits * (recOnes + 48))] [(s.slot c).name] →
+      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash = s.tagged .addrMember [2, i, 0] [(if slotPrivateOfSlot = 1 then root else blockInterfaceHash)] →
+      coreHash = s.tagged .core [] [addrMemberHash, rules, (s.axiomSet (s.slot r).axioms).digest] →
+      s.allStored .expr [S, entry, (s.slot r).ty] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
+      s.allStored .levelArray [levels, shifted, (s.expr entry).y] →
+      s.allStored .axiomSet [ax, (s.slot r).axioms] →
+      s.allStored .slot [c, r] →
+      Ranged np →
+      Ranged u →
+      Ranged count →
+      Ranged nminors →
+      Ranged isRec →
+      Ranged large →
+      Ranged privateRank →
+      Ranged first →
+      Ranged i →
+      Ranged offset →
+      Ranged total →
+      Ranged ni →
+      Ranged nctors →
+      Ranged rank →
+      Lt28 0 rank →
+      Le28 (s.exprArray block).len i →
+      j.read (.get block 0 entry) →
+      (s.expr entry).kind = 3 →
+      (s.expr entry).x = c →
+      (s.levelArray (s.expr entry).y).len = 0 →
+      Lt28 premise0Rank rank →
+      j.read (.nestedRecType block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden i r ni nctors premise0Rank) →
+      j.read (.nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i offset total spec) →
+      j.read (.slotPrivate r 0) →
+      Lt28 premise1Rank rank →
+      j.read (.check (s.slot r).ty S premise1Rank) →
+      j.read (.exprHash (s.slot r).ty exprHashWitness) →
+      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i nctors offset rules) →
+      Lt28 0 (s.slot c).rank →
+      IsBit recTwoDigits →
+      j.read (.range recTens) →
+      j.read (.range (recTens + 65526)) →
+      j.read (.range recOnes) →
+      j.read (.range (recOnes + 65526)) →
+      ((1 - recTwoDigits) = 1 → recTens = 0) →
+      j.read (.range (recTwoDigits * (recTens - 1))) →
+      ((i - (s.exprArray block).len) + 1) = ((recTens * 10) + recOnes) →
+      (s.slot r).name = nameStrHash →
+      j.read (.axiomUnion ax ax (s.expr (s.slot r).ty).axioms 0) →
+      j.read (.familyName block r (s.slot r).name) →
+      (s.slot r).rank = rank →
+      (s.slot r).hasValue = 0 →
+      (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet ax).digest →
+      j.read (.slotPrivate r slotPrivateOfSlot) →
+      ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      addrMemberHash = (s.slot r).address →
+      NestedPublish s j [
+        ⟨1, .fixed, .nestedOuter block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank (i + 1) offset (total + nctors) spec⟩,
+        ⟨1, .free, .nestedStageSlot block r first rank⟩,
+        ⟨(1 - 0), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u np ni count nminors 0 nctors⟩,
+        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i 0 offset infoRecHash⟩,
+        ⟨1, .free, .recData r ((np + count) + nminors) ni rank⟩,
+        ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank r 2 i 0⟩,
+        ⟨1, .free, .address r addrMemberHash⟩,
+        ⟨1, .free, .exportCore r coreHash⟩,
+        ⟨1, .free, .admitted r rank⟩,
+        ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_publish
+  | nested_publish_ctor
+      (S ctorS block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
+      (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
+      (count nminors isRec large privateRank first ax i offset ctorIndex r k entry nfields rhs : Cell)
+      (rank premise0Rank premise1Rank premise2Rank slotPrivateOfSlot : Cell)
+      (addressWitness exprHashWitness root previous exprHashWitness2 interfaces : Digest)
+      (recRuleHash : Digest)
+      (chainHash : Digest)
+      (infoCtorHash : Digest)
+      (blockInterfaceHash : Digest)
+      (addrMemberHash : Digest)
+      (coreHash : Digest) :
+      recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
+      chainHash = s.compress previous recRuleHash →
+      infoCtorHash = s.tagged .infoCtor [u, np, nfields] [(s.slot k).name, exprHashWitness2] →
+      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
+      addrMemberHash = s.tagged .addrMember [1, i, ctorIndex] [(if slotPrivateOfSlot = 1 then root else blockInterfaceHash)] →
+      coreHash = s.tagged .core [] [addrMemberHash, infoCtorHash, (s.axiomSet (s.slot k).axioms).digest] →
+      s.allStored .expr [S, ctorS, entry, rhs, (s.slot k).ty] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
+      s.allStored .levelArray [levels, shifted, (s.expr entry).y] →
+      s.allStored .axiomSet [ax, (s.slot k).axioms] →
+      s.allStored .slot [r, k] →
+      Ranged np →
+      Ranged u →
+      Ranged count →
+      Ranged nminors →
+      Ranged isRec →
+      Ranged large →
+      Ranged privateRank →
+      Ranged first →
+      Ranged i →
+      Ranged offset →
+      Ranged ctorIndex →
+      Ranged nfields →
+      Ranged rank →
+      Lt28 0 rank →
+      Lt28 premise0Rank rank →
+      j.read (.nestedRecRule block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden i r ctorIndex k nfields rhs premise0Rank) →
+      Lt28 i (s.exprArray block).len →
+      j.read (.get publicCtors (offset + ctorIndex) entry) →
+      (s.expr entry).kind = 3 →
+      (s.expr entry).x = k →
+      (s.levelArray (s.expr entry).y).len = 0 →
+      j.read (.address k addressWitness) →
+      Lt28 premise1Rank rank →
+      j.read (.check rhs S premise1Rank) →
+      j.read (.exprPrivate rhs 0) →
+      j.read (.exprHash rhs exprHashWitness) →
+      j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
+      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i ctorIndex offset previous) →
+      j.read (.slotPrivate k 0) →
+      (s.slot k).kind = 5 →
+      (s.slot k).u = u →
+      Lt28 premise2Rank rank →
+      j.read (.check (s.slot k).ty ctorS premise2Rank) →
+      j.read (.scopeClear (s.slot k).ty hidden) →
+      j.read (.exprHash (s.slot k).ty exprHashWitness2) →
+      j.read (.axiomUnion ax ax (s.expr (s.slot k).ty).axioms 0) →
+      j.read (.familyName block k (s.slot k).name) →
+      (s.slot k).rank = rank →
+      (s.slot k).hasValue = 0 →
+      (s.axiomSet (s.slot k).axioms).digest = (s.axiomSet ax).digest →
+      j.read (.slotPrivate k slotPrivateOfSlot) →
+      ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      addrMemberHash = (s.slot k).address →
+      NestedPublish s j [
+        ⟨(1 - 0), .fixed, .interfaceRule rank r ctorIndex k nfields rhs⟩,
+        ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
+        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i (ctorIndex + 1) offset chainHash⟩,
+        ⟨1, .free, .nestedStageSlot block k first rank⟩,
+        ⟨(1 - 0), .fixed, .interfaceFields rank k 1 i ctorIndex u np nfields 0 0 0 0⟩,
+        ⟨1, .free, .ctorData k np nfields rank⟩,
+        ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank k 1 i ctorIndex⟩,
+        ⟨1, .free, .address k addrMemberHash⟩,
+        ⟨1, .free, .exportCore k coreHash⟩,
+        ⟨1, .free, .admitted k rank⟩,
+        ⟨1, .free, .constType k (s.slot k).u (s.slot k).ty rank⟩]
+
+  -- rule/nested/publish.rs Rule::nested_publish
+  | nested_publish_rule
+      (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
+      (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
+      (count nminors isRec large privateRank first ax i offset ctorIndex r k nfields rhs rank : Cell)
+      (premise0Rank premise1Rank : Cell)
+      (addressWitness exprHashWitness root previous : Digest)
+      (recRuleHash : Digest)
+      (chainHash : Digest) :
+      recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
+      chainHash = s.compress previous recRuleHash →
+      s.allStored .expr [S, rhs] →
+      s.allStored .exprArray [block, shadows, templates, publicCtors, shadowCtors, sourceCtors, ctorRecipes, aliases, targets, auxTypes, auxCtors, ctorSources, shadowRecs, publicRecs, hidden] →
+      s.allStored .levelArray [levels, shifted] →
+      s.allStored .axiomSet [ax] →
+      s.allStored .slot [r, k] →
+      Ranged np →
+      Ranged u →
+      Ranged count →
+      Ranged nminors →
+      Ranged isRec →
+      Ranged large →
+      Ranged privateRank →
+      Ranged first →
+      Ranged i →
+      Ranged offset →
+      Ranged ctorIndex →
+      Ranged nfields →
+      Ranged rank →
+      Lt28 0 rank →
+      Lt28 premise0Rank rank →
+      j.read (.nestedRecRule block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden i r ctorIndex k nfields rhs premise0Rank) →
+      Le28 (s.exprArray block).len i →
+      j.read (.address k addressWitness) →
+      Lt28 premise1Rank rank →
+      j.read (.check rhs S premise1Rank) →
+      j.read (.exprPrivate rhs 0) →
+      j.read (.exprHash rhs exprHashWitness) →
+      j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
+      j.read (.nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i ctorIndex offset previous) →
+      NestedPublish s j [
+        ⟨(1 - 0), .fixed, .interfaceRule rank r ctorIndex k nfields rhs⟩,
+        ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
+        ⟨1, .fixed, .nestedInner block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes aliases targets auxTypes templates auxCtors ctorSources ctorRecipes shifted shadowRecs publicRecs u count nminors isRec large privateRank hidden first ax root rank i (ctorIndex + 1) offset chainHash⟩]
+
+end VLean.AdmissionRules
