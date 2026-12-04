@@ -1,0 +1,26 @@
+{
+  "challenge_module": "Spec.CoreSoundness.Challenge",
+  "solution_module": "Proof.CoreSoundness.Solution",
+  "theorem_names": [
+    "VLean.CoreSoundness.levelNormalization",
+    "VLean.CoreSoundness.levelComparison",
+    "VLean.CoreSoundness.levelArrayEquality",
+    "VLean.CoreSoundness.instantiateUniverses",
+    "VLean.CoreSoundness.instantiate",
+    "VLean.CoreSoundness.abstractBinder",
+    "VLean.CoreSoundness.abstractBinders",
+    "VLean.CoreSoundness.applicationSpine",
+    "VLean.CoreSoundness.restriction",
+    "VLean.CoreSoundness.scopePreservation",
+    "VLean.CoreSoundness.reindexDerivations",
+    "VLean.CoreSoundness.soundness",
+    "VLean.CoreSoundness.soundnessAtDepth",
+    "VLean.CoreSoundness.modelWitness",
+    "VLean.CoreSoundness.noUniversalProof"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

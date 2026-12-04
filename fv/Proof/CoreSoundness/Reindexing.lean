@@ -1,0 +1,172 @@
+import Spec.CoreSoundness.Reindexing
+import Proof.CoreSoundness.Scope
+
+set_option autoImplicit false
+
+namespace VLean.CoreSoundness
+namespace Renaming
+
+open VLean.Core VLean.Inclusion
+variable {s : Environment} {e t a b : Expr} {i d k : Nat} {xs : List Expr}
+variable (r : Nat → Nat)
+
+@[simp] theorem lbr (e : Expr) : (reindex r e).lbr = e.lbr := by
+  induction e <;> simp_all [reindex, Expr.lbr]
+
+@[simp] theorem arrayBound (xs : List Expr) : arrayLbr (xs.map (reindex r)) = arrayLbr xs := by
+  induction xs <;> simp_all [arrayLbr]
+
+theorem closed (e : Expr) (fv : e.fvb = 0) : reindex r e = e := by
+  induction e <;> simp_all [reindex, Expr.fvb]
+
+@[simp] theorem fvZero (e : Expr) : (reindex r e).fvb = 0 ↔ e.fvb = 0 := by
+  induction e <;> simp_all [reindex, Expr.fvb]
+
+theorem bound {P : Nat → Prop} (sc : Scoped P e) (h : ∀ i, P i → r i < d) :
+    (reindex r e).fvb ≤ d := by
+  induction e <;> simp_all [reindex, Expr.fvb, Scoped, Nat.max_le]
+  case fvar i _ _ => exact h i sc.1
+
+theorem under (w : World) (sc : Scoped w.available e) (fr : e.fvb ≤ d) :
+    reindex (w.bind d).index e = reindex w.index e := by
+  have within := scopedBound e sc fr
+  clear fr sc
+  induction e <;> simp_all [reindex, Scoped, World.bind, extend, Nat.ne_of_lt]
+
+theorem get (h : Get xs i e) : Get (xs.map (reindex r)) i (reindex r e) := by
+  induction h with
+  | get_last p x idx len => simpa using Get.get_last (p.map (reindex r)) (reindex r x) idx (by simpa using len)
+  | get_prev _ _ _ _ lt _ ih => simpa using Get.get_prev _ _ _ _ (by simpa using lt) ih
+
+theorem inst {out : Expr} (h : Inst e xs k out) : Inst (reindex r e) (xs.map (reindex r)) k (reindex r out) := by
+  induction h with
+  | inst_var _ _ _ _ cl cut ins ent => exact .inst_var _ _ _ _ (by simpa using cl) cut (by simpa using ins) (get r ent)
+  | inst_skip _ _ _ cl bd => exact .inst_skip _ _ _ (by simpa using cl) (by simpa using bd)
+  | inst_app _ _ _ _ _ _ cl _ _ ih jh => exact .inst_app _ _ _ _ _ _ (by simpa using cl) ih jh
+  | inst_pi _ _ _ _ _ _ cl _ _ ih jh => exact .inst_pi _ _ _ _ _ _ (by simpa using cl) ih jh
+  | inst_lam _ _ _ _ _ _ cl _ _ ih jh => exact .inst_lam _ _ _ _ _ _ (by simpa using cl) ih jh
+  | inst_let _ _ _ _ _ _ _ _ cl _ _ _ ih jh kh => exact .inst_let _ _ _ _ _ _ _ _ (by simpa using cl) ih jh kh
+
+theorem openInst (w : World) {o : Expr} (op : Inst b [.fvar d a] 0 o)
+    (sb : Scoped w.available b) (sa : Scoped w.available a) (fb : b.fvb ≤ d) (fa : a.fvb ≤ d) :
+    Inst (reindex w.index b) [.fvar w.depth (reindex w.index a)] 0 (reindex (w.bind d).index o) := by
+  have h := inst (w.bind d).index op
+  simp only [List.map_cons, List.map_nil, reindex, under w sb fb, under w sa fa] at h
+  simpa [World.bind,extend] using h
+
+theorem absUnder (w : World) {out : Expr} (h : Abs e [.fvar d a] d k out)
+    (sc : Scoped (w.bind d).available e) :
+    Abs (reindex (w.bind d).index e) [.fvar w.depth (reindex (w.bind d).index a)] w.depth k
+      (reindex (w.bind d).index out) := by
+  have ctx : AbstractionScope [.fvar w.depth (reindex (w.bind d).index a)] w.depth := .snoc [] _ _ (.nil _)
+  generalize he : [Expr.fvar d a] = xs at h
+  induction h with
+  | abs_skip e _ d k _ bd =>
+    apply Abs.abs_skip _ _ _ _ ctx
+    have old := scopedBound e sc bd
+    apply bound _ (P := fun i => (w.bind d).available i ∧ i < d)
+    · clear ctx he
+      induction e <;> simp_all [Scoped, Expr.fvb, Nat.max_le] <;> grind
+    · rintro i ⟨av,lt⟩
+      rcases av with ⟨av,_⟩ | rfl
+      · simpa [World.bind,extend,Nat.ne_of_lt lt] using w.below i av
+      · omega
+  | abs_hit i j t xs d k _ ent =>
+    rw [← he] at ent
+    have got := get (w.bind d).index ent
+    apply Abs.abs_hit _ _ _ _ _ _ ctx
+    simpa [reindex, World.bind, extend] using got
+  | abs_keep => exact .abs_keep _ _ _ _ _ ctx
+  | abs_app _ _ _ _ _ _ _ _ _ _ ih jh => exact .abs_app _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2 ctx he)
+  | abs_pi _ _ _ _ _ _ _ _ _ _ ih jh => exact .abs_pi _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2 ctx he)
+  | abs_lam _ _ _ _ _ _ _ _ _ _ ih jh => exact .abs_lam _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2 ctx he)
+  | abs_let _ _ _ _ _ _ _ _ _ _ _ _ _ ih jh kh =>
+    exact .abs_let _ _ _ _ _ _ _ _ _ ctx (ih sc.1 ctx he) (jh sc.2.1 ctx he) (kh sc.2.2 ctx he)
+
+theorem pair (h : closedPair e t) : closedPair (reindex r e) (reindex r t) := by
+  simpa only [closedPair, lbr] using h
+
+theorem output {strict mode : Bool} (h : DefEqOutput a b strict mode) :
+    DefEqOutput (reindex r a) (reindex r b) strict mode := by
+  simpa only [DefEqOutput, lbr] using h
+
+theorem red (h : Red s e t) : Red s (reindex r e) (reindex r t) := by
+  induction h with
+  | red_beta _ _ _ _ op cl => exact .red_beta _ _ _ _ (inst r op) (pair r cl)
+  | red_zeta _ _ _ _ op cl => exact .red_zeta _ _ _ _ (inst r op) (pair r cl)
+  | red_delta _ _ _ _ _ _ _ len cls elim val typ op cl =>
+    rw [closed r _ (universeClosed op)]
+    exact .red_delta _ _ _ _ _ _ _ len cls elim val typ op cl
+  | red_app _ _ _ _ cl ih => exact .red_app _ _ _ ih (pair r cl)
+  | red_trans _ _ _ _ _ cl ih jh => exact .red_trans _ _ _ ih jh (pair r cl)
+
+theorem maybeRed (h : e = t ∨ Red s e t) : reindex r e = reindex r t ∨ Red s (reindex r e) (reindex r t) :=
+  h.imp (congrArg _) (red r)
+
+theorem spine (h : Spine e t xs) : Spine (reindex r e) (reindex r t) (xs.map (reindex r)) := by
+  induction h with
+  | spine_head e na =>
+    apply Spine.spine_head
+    cases e <;> simp_all [reindex]
+  | spine_app _ _ _ _ _ ih => simpa [reindex] using Spine.spine_app _ _ _ _ ih
+
+theorem shape (h : Shape s e) : Shape s (reindex r e) := by
+  cases h with
+  | shape_const c us args sp el bi un =>
+    exact .shape_const _ _ _ _ (spine r sp) el (by simpa using bi) (by simpa using un)
+  | shape_other head args sp ok =>
+    apply Shape.shape_other _ _ _ (spine r sp)
+    cases head <;> simp_all [reindex, otherHead]
+
+theorem stuck {v : Bool} (h : Stuck s e v) : Stuck s (reindex r e) v := by
+  cases h with
+  | stuck_fvar _ _ _ cl sp => exact .stuck_fvar _ _ _ _ (by simpa using cl) (spine r sp)
+  | stuck_const _ _ _ cl sp ki => exact .stuck_const _ _ _ _ (by simpa using cl) (spine r sp) ki
+
+theorem normal {l : Nat} (h : Normal s e l) : Normal s (reindex r e) l := by
+  cases h with
+  | normal_shape _ sh => exact .normal_shape _ _ ‹_› (shape r sh)
+  | normal_stuck _ _ st => exact .normal_stuck _ _ _ ‹_› (stuck r st)
+
+theorem natSafe (h : NatSafe s e t) : NatSafe s (reindex r e) (reindex r t) := by
+  match h with
+  | .nat_safe_red _ _ step cl => exact .nat_safe_red _ _ (red r step) (pair r cl)
+  | .nat_safe_stuck _ _ st _ => cases st
+
+theorem safe {need : Prop} (h : safePremise (NatSafe s) e t need) :
+    safePremise (NatSafe s) (reindex r e) (reindex r t) need := by
+  rcases h with step | ⟨eq, off⟩
+  · exact Or.inl (natSafe r step)
+  · exact Or.inr ⟨congrArg _ eq, off⟩
+
+@[simp] theorem primitive (env : ConstEnv) (e : Expr) : primitiveClass env (reindex r e) = primitiveClass env e := by
+  cases e <;> try rfl
+  case app f x =>
+    cases f <;> try rfl
+    case const c us => cases us <;> rfl
+    case app g a =>
+      cases g <;> try rfl
+      case const c us => cases us <;> rfl
+
+@[simp] theorem positiveLit (e : Expr) : positiveLiteral (reindex r e) ↔ positiveLiteral e := by
+  cases e <;> rfl
+
+@[simp] theorem isLam (e : Expr) : (reindex r e).isLam = e.isLam := by cases e <;> rfl
+@[simp] theorem isPi (e : Expr) : (reindex r e).isPi = e.isPi := by cases e <;> rfl
+
+theorem eager (h : notEager s e) : notEager s (reindex r e) := by
+  cases e <;> try exact h
+  case app f x =>
+    cases f <;> try exact h
+    case app g y => cases g <;> exact h
+
+theorem deltaHead (h : deltaFreeHead s.observations e) : deltaFreeHead s.observations (reindex r e) := by
+  cases e <;> exact h
+
+theorem sides {u v : Expr} {st : Bool} (h : congruenceSides s.observations (NatSafe s) (Normal s) a b u v st) :
+    congruenceSides s.observations (NatSafe s) (Normal s) (reindex r a) (reindex r b) (reindex r u) (reindex r v) st := by
+  simp only [congruenceSides, primitive, fvZero] at *
+  exact ⟨safe r h.1, safe r h.2.1, fun p => normal r (h.2.2.1 p), fun p => normal r (h.2.2.2 p)⟩
+
+end Renaming
+end VLean.CoreSoundness
