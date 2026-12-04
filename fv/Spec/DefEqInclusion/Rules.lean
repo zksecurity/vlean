@@ -4,8 +4,8 @@ set_option autoImplicit false
 
 namespace VLean.Inclusion
 
-def neutralHead : Expr → Bool
-  | .lam .. | .letE .. | .bvar _ => false
+def etaHead : Expr → Bool
+  | .lam .. | .letE .. => false
   | _ => true
 
 inductive DefEq (env : ConstEnv) (red infer fullInfer : Expr → Expr → Prop)
@@ -55,9 +55,9 @@ inductive DefEq (env : ConstEnv) (red infer fullInfer : Expr → Expr → Prop)
       (openRight : inst t [.fvar d a] 0 t')
       (bodies : s' ≠ t' → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe s' t' strict)
       -- added: the innermost lambda comparison needs full types for both open bodies.
-      (leftType rightType : Expr) (typeLeft : fullInfer s' leftType) (typeRight : fullInfer t' rightType)
+      (leftType rightType : Expr) (typeLeft : s' ≠ t' → fullInfer s' leftType) (typeRight : s' ≠ t' → fullInfer t' rightType)
       -- added: the open bodies must inhabit definitionally equal types.
-      (bodyTypes : leftType ≠ rightType → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe leftType rightType strict)
+      (bodyTypes : s' ≠ t' → leftType ≠ rightType → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe leftType rightType strict)
       (output : DefEqOutput (.lam a s) (.lam a' t) strict mode) :
       DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe (.lam a s) (.lam a' t) mode
   -- rule.rs Rule::equality("pi"), Rule::fresh, Rule::singleton, Rule::inst
@@ -91,8 +91,8 @@ inductive DefEq (env : ConstEnv) (red infer fullInfer : Expr → Expr → Prop)
       (freshLeft : (Expr.lam a s).fvb ≤ d) (freshRight : f.fvb ≤ d)
       (openLeft : inst s [.fvar d a] 0 s')
       (bodies : s' ≠ .app f (.fvar d a) → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe s' (.app f (.fvar d a)) strict)
-      -- added: eta requires a neutral spine head (neither lambda, let nor bound variable).
-      (neutral : neutralHead head = true)
+      -- added: eta excludes lambda and let spine heads (output closure excludes a bound head).
+      (neutral : etaHead head = true)
       -- added: eta checks the full type of the opened lambda body.
       (bodyType expected : Expr) (typeBody : fullInfer s' bodyType)
       -- added: instantiate the inferred pi codomain at the same variable.
@@ -112,11 +112,11 @@ inductive DefEq (env : ConstEnv) (red infer fullInfer : Expr → Expr → Prop)
       (typeOfRight : infer b q)
       (types : p ≠ q → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe p q strict)
       -- added: proof irrelevance needs independent evidence that the right type is a proposition.
-      (rightSort : Expr) (rightLevel : Level) (inferRightSort : infer q rightSort)
+      (rightSort : Expr) (rightLevel : Level) (inferRightSort : p ≠ q → infer q rightSort)
       -- added: expose the sort of the right type, allowing a reflexive reduction.
-      (toRightSort : rightSort = .sort rightLevel ∨ red rightSort (.sort rightLevel))
+      (toRightSort : p ≠ q → rightSort = .sort rightLevel ∨ red rightSort (.sort rightLevel))
       -- added: the right sort must have level zero.
-      (rightProp : rightLevel.isZero = true)
+      (rightProp : p ≠ q → rightLevel.isZero = true)
       (normalLeft : normal a 1) (normalRight : normal b 1)
       (output : DefEqOutput a b strict mode) :
       DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a b mode
