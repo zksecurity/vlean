@@ -3,7 +3,12 @@ realizer of its axioms. The same model validates the full strengthened core
 relation and every published type. No closed subject checks at the literal
 type ∀ p : Prop, p. Ordinary names may be renamed by their indices. The
 admission relation authenticates protected names by their declaration values.
-The point witness admits an axiom and a definition whose body reads it. The
+The point theorems use the same history induction. The second includes the three
+annotation definitions optParam, outParam and semiOutParam, and eagerReduce with
+its reduction flag. Its witness admits
+outParam and a definition that uses it. The verifier compares the explicit
+outParam record with its first occurrence and checks every matching export.
+The ordinary point witness admits an axiom and a definition whose body reads it. The
 family witness reaches a two-constructor enumeration from the empty context
 and publishes both recursor equations in constructor order.
 
@@ -39,6 +44,27 @@ theorem ordinarySoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Con
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+
+/-- The three annotation wrappers with closed signatures and eagerReduce may
+occur among ordinary points. Each definition checks in the preceding context. -/
+theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (points : ∀ d ∈ h.declarations, ∃ p, d = .point p ∧ (p.name ∈ Reserved.protectedNames →
+      p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
+        .str .anonymous "semiOutParam", ConLeche.eagerReduceName]))
+    (a : Nat → List Nat → V) (real : Realizers V h.declarations a) :
+    ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
+      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+
+theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
+    let A : Expr := .sort (.param 0)
+    let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
+    let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
+      canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
+      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
 
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
     let decl (i : Nat) (k : AdmissionSoundness.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
