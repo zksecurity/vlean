@@ -6,6 +6,7 @@ use vlean_hash::tag;
 use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
+mod constructor;
 mod family;
 mod guard;
 mod inductive;
@@ -813,6 +814,8 @@ impl Rule<'_> {
             "check" | "infer" => self.typing(family == "check", form),
             "projection" => self.projection_guard(form == "guard-former"),
             "field" if form.starts_with("prefix-") => self.field_prefix(form),
+            "iota" => self.iota_certificate(form == "certificate-indexed"),
+            "peel" => self.peel_args(form),
             "former" => self.former_positive(),
             "parameter" => self.parameter_pairs(form == "pairs-nil"),
             "ctor" => self.ctor_field(),
@@ -1285,7 +1288,7 @@ impl Rule<'_> {
         };
         let [_, _, _, np, ..] = self.ea(ctor_prefix.clone());
         let [_, _, _, nf, ..] = self.ea(fields.clone());
-        self.premise(first, Bus::CtorData, [ctor.clone(), np, nf]);
+        let ctor_rank = self.premise(first, Bus::CtorData, [ctor.clone(), np, nf]);
         let type_rank = self.premise(
             first + 1,
             Bus::ConstType,
@@ -1309,7 +1312,32 @@ impl Rule<'_> {
                 Bus::CtorOf,
                 [ctor.clone(), self.n("family_slot"), self.n("ordinal")],
             );
-            self.premise(first + 2, Bus::FormerPositive, [self.n("family_slot")]);
+            let certificate = self.s.flag(&self.g, "certificate");
+            let positive = self.s.and(self.g.clone(), c(1) - certificate.clone());
+            let checked = self.s.and(self.g.clone(), certificate);
+            self.premise_when(
+                first + 2,
+                Bus::FormerPositive,
+                [self.n("family_slot")],
+                positive,
+            );
+            self.premise_when(
+                first + 2,
+                Bus::IotaCertificate,
+                [
+                    rec.clone(),
+                    us.clone(),
+                    self.n("before_major"),
+                    ctor.clone(),
+                    self.n("family_slot"),
+                    ctor_levels.clone(),
+                    ctor_prefix.clone(),
+                    ctor_args.clone(),
+                    self.n("indices"),
+                    ctor_rank,
+                ],
+                checked,
+            );
         }
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);

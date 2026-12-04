@@ -492,7 +492,7 @@ impl Member<'_> {
         self.snoc(through, before, major);
         self.need(Bus::Concat, self.names(["through_major", "tail", "args"]));
         self.major(major, reduced, 1);
-        let _ = self.expr(self.inputs["ctor_head"], CONST, &[k]);
+        let [_, ctor_levels, _] = self.expr(self.inputs["ctor_head"], CONST, &[k]);
         let ctor = self.slot(k);
         self.eq(ctor[0], f(CTOR));
         self.need(Bus::SlotPrivate, [r, F::ZERO]);
@@ -507,7 +507,28 @@ impl Member<'_> {
         self.need(Bus::PiTail, [slot[2], depth, self.inputs["rec_tail"]]);
         let ind = self.inputs["family_slot"];
         self.need(Bus::CtorOf, [k, ind, self.inputs["ordinal"]]);
-        self.premise(6, Bus::FormerPositive, [ind], F::ONE);
+        let certificate = self.inputs["certificate"];
+        self.boolean(certificate);
+        let positive = self.and(F::ONE, F::ONE - certificate);
+        let checked = self.and(F::ONE, certificate);
+        self.premise(6, Bus::FormerPositive, [ind], positive);
+        self.premise(
+            6,
+            Bus::IotaCertificate,
+            [
+                r,
+                us,
+                before,
+                k,
+                ind,
+                ctor_levels,
+                self.inputs["ctor_prefix"],
+                self.inputs["ctor_args"],
+                indices,
+                self.inputs["premise_4_rank"],
+            ],
+            checked,
+        );
         let addr = self.record::<8>(Bus::Address, k);
         self.need(
             Bus::Spine,

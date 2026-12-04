@@ -1149,6 +1149,17 @@ the remaining telescope depends must have sort Prop when opened at fresh variabl
 Projection reduction checks the constructor ordinal, the level and argument counts,
 and the unindexed single-constructor family metadata.
 
+Iota checks the constructor arities and the recursor type at the rank of its recursor
+metadata. The telescope must reach the major binder. A positive declared family sort
+suffices for ordinary iota. Otherwise the recursor's major domain supplies the family,
+levels and parameters. Opening the constructor telescope checks each argument at its
+domain and compares the residual indices with those supplied to the recursor.
+K recursors check that the inferred type of their major inhabits Prop, including when
+the major is already a constructor. Structure eta checks the left type's family spine,
+levels and parameters. Unit eta checks a right lambda against its inferred Pi type.
+A quotient lift at a carrier level without a positivity witness checks the representative
+and compares its inferred type with the carrier.
+
 ### 8.8 Admitting declarations
 
 **Slots and constant facts.** A slot is a per-batch handle for one declaration. Everything a rule

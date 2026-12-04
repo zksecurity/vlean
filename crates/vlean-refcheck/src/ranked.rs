@@ -3,6 +3,7 @@ use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, Slo
 use vlean_hash as hash;
 
 use crate::digest::Digests;
+mod constructor;
 mod family;
 mod guard;
 mod natural;
@@ -35,6 +36,8 @@ pub(crate) enum Fact {
     EtaFields(Id, Id, Id, u64),
     ProjectionGuard([Id; 5]),
     FieldPrefix(Id, u64, u64, Id),
+    IotaCertificate([Id; 10]),
+    PeelArgs(u64, Id, Id, Id),
     FormerPositive(Id),
     ParameterPairs(Id, Id),
     EtaMajor(Id, Id),
@@ -275,6 +278,10 @@ impl Facts {
             replay.projection_guard()?
         } else if name.starts_with("field-prefix-") {
             replay.field_prefix()?
+        } else if name.starts_with("iota-certificate") {
+            replay.iota_certificate()?
+        } else if name.starts_with("peel-") {
+            replay.peel_args()?
         } else if name == "former-positive" {
             replay.former_positive()?
         } else if name.starts_with("parameter-pairs-") {
@@ -1328,7 +1335,25 @@ impl Replay<'_, '_> {
                 n("family_slot"),
                 n("ordinal"),
             ))?;
-            self.premise(first + 2, Fact::FormerPositive(n("family_slot")))?;
+            match n("certificate") {
+                0 => self.premise(first + 2, Fact::FormerPositive(n("family_slot")))?,
+                1 => self.premise(
+                    first + 2,
+                    Fact::IotaCertificate([
+                        rec,
+                        us,
+                        n("before_major"),
+                        ctor,
+                        n("family_slot"),
+                        levels,
+                        n("ctor_prefix"),
+                        n("ctor_args"),
+                        n("indices"),
+                        self.premise_rank(first),
+                    ]),
+                )?,
+                _ => return Err(Error("invalid iota certificate selector".into())),
+            }
         }
         match self.row.rule.as_str() {
             "red-iota-k" => {

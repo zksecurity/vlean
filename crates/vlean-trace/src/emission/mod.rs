@@ -16,6 +16,7 @@ use vlean_cert::{Field, RuleInstance};
 mod admission;
 mod annotations;
 mod construction;
+mod constructor;
 #[cfg(feature = "recorder-metrics")]
 pub mod metrics;
 pub use admission::AdmittedDeclaration;

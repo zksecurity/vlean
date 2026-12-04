@@ -4692,7 +4692,8 @@
         "j": "natural",
         "rec_tail": "expression",
         "family_slot": "slot",
-        "ordinal": "natural"
+        "ordinal": "natural",
+        "certificate": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4717,7 +4718,7 @@
           "optional_equal": null
         },
         {
-          "fact": "FormerPositive(family_slot)",
+          "fact": "FormerPositive(family_slot) or IotaCertificate(r,us,before_major,k,family_slot,levels(ctor_head),ctor_prefix,ctor_args,indices,ctor_rank)",
           "optional_equal": null
         }
       ]
@@ -4751,7 +4752,8 @@
         "major_safe": "expression",
         "rec_tail": "expression",
         "family_slot": "slot",
-        "ordinal": "natural"
+        "ordinal": "natural",
+        "certificate": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4780,7 +4782,7 @@
           "optional_equal": null
         },
         {
-          "fact": "FormerPositive(family_slot)",
+          "fact": "FormerPositive(family_slot) or IotaCertificate(r,us,before_major,k,family_slot,levels(ctor_head),ctor_prefix,ctor_args,indices,ctor_rank)",
           "optional_equal": null
         }
       ]
@@ -4901,7 +4903,8 @@
         "eta_target": "expression",
         "rec_tail": "expression",
         "family_slot": "slot",
-        "ordinal": "natural"
+        "ordinal": "natural",
+        "certificate": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4934,7 +4937,7 @@
           "optional_equal": null
         },
         {
-          "fact": "FormerPositive(family_slot)",
+          "fact": "FormerPositive(family_slot) or IotaCertificate(r,us,before_major,k,family_slot,levels(ctor_head),ctor_prefix,ctor_args,indices,ctor_rank)",
           "optional_equal": null
         }
       ]
@@ -5704,6 +5707,185 @@
           "optional_equal": [
             "S",
             "sort"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "iota-certificate",
+      "fields": {
+        "r": "slot",
+        "us": "level_array",
+        "before_major": "expression_array",
+        "k": "slot",
+        "family_slot": "slot",
+        "ctor_levels": "level_array",
+        "ctor_prefix": "expression_array",
+        "ctor_args": "expression_array",
+        "indices": "expression_array",
+        "ctor_rank": "natural",
+        "rec_instance": "expression",
+        "major_pi": "expression",
+        "domain": "expression",
+        "domain_head": "expression",
+        "vs": "level_array",
+        "domain_args": "expression_array",
+        "params": "expression_array",
+        "domain_indices": "expression_array",
+        "ctor_instance": "expression",
+        "residual": "expression"
+      },
+      "ranked": true,
+      "conclusion": "IotaCertificate(r,us,before_major,k,family_slot,ctor_levels,ctor_prefix,ctor_args,indices,ctor_rank)",
+      "premises": [
+        {
+          "fact": "ConstType(k)=(len(vs),Slot[k].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "PeelArgs(0,rec_instance,before_major,major_pi)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LevelEqArray(ctor_levels,vs)",
+          "optional_equal": [
+            "ctor_levels",
+            "vs"
+          ]
+        },
+        {
+          "fact": "ParameterPairs(ctor_prefix,params)",
+          "optional_equal": null
+        },
+        {
+          "fact": "PeelArgs(1,ctor_instance,ctor_args,residual)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "iota-certificate-indexed",
+      "fields": {
+        "r": "slot",
+        "us": "level_array",
+        "before_major": "expression_array",
+        "k": "slot",
+        "family_slot": "slot",
+        "ctor_levels": "level_array",
+        "ctor_prefix": "expression_array",
+        "ctor_args": "expression_array",
+        "indices": "expression_array",
+        "ctor_rank": "natural",
+        "rec_instance": "expression",
+        "major_pi": "expression",
+        "domain": "expression",
+        "domain_head": "expression",
+        "vs": "level_array",
+        "domain_args": "expression_array",
+        "params": "expression_array",
+        "domain_indices": "expression_array",
+        "ctor_instance": "expression",
+        "residual": "expression",
+        "residual_head": "expression",
+        "residual_args": "expression_array",
+        "residual_params": "expression_array",
+        "residual_indices": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "IotaCertificate(r,us,before_major,k,family_slot,ctor_levels,ctor_prefix,ctor_args,indices,ctor_rank)",
+      "premises": [
+        {
+          "fact": "ConstType(k)=(len(vs),Slot[k].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "PeelArgs(0,rec_instance,before_major,major_pi)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LevelEqArray(ctor_levels,vs)",
+          "optional_equal": [
+            "ctor_levels",
+            "vs"
+          ]
+        },
+        {
+          "fact": "ParameterPairs(ctor_prefix,params)",
+          "optional_equal": null
+        },
+        {
+          "fact": "PeelArgs(1,ctor_instance,ctor_args,residual)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ParameterPairs(residual_indices,indices)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "peel-start",
+      "fields": {
+        "checked": "natural",
+        "t": "expression",
+        "args": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "PeelArgs(checked,t,args,t)",
+      "premises": []
+    },
+    {
+      "rule": "peel-step",
+      "fields": {
+        "t": "expression",
+        "args": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "cursor": "expression",
+        "A": "expression",
+        "body": "expression",
+        "args_one": "expression_array",
+        "opened": "expression"
+      },
+      "ranked": true,
+      "conclusion": "PeelArgs(0,t,args,opened)",
+      "premises": [
+        {
+          "fact": "PeelArgs(0,t,p,cursor)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "peel-checked",
+      "fields": {
+        "t": "expression",
+        "args": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "cursor": "expression",
+        "A": "expression",
+        "body": "expression",
+        "args_one": "expression_array",
+        "opened": "expression",
+        "T": "expression"
+      },
+      "ranked": true,
+      "conclusion": "PeelArgs(1,t,args,opened)",
+      "premises": [
+        {
+          "fact": "PeelArgs(1,t,p,cursor)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Check(x,T)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(T,A,0)",
+          "optional_equal": [
+            "T",
+            "A"
           ]
         }
       ]
@@ -9665,7 +9847,8 @@
         "expanded": "expression",
         "rec_tail": "expression",
         "family_slot": "slot",
-        "ordinal": "natural"
+        "ordinal": "natural",
+        "certificate": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -9701,7 +9884,7 @@
           "optional_equal": null
         },
         {
-          "fact": "FormerPositive(family_slot)",
+          "fact": "FormerPositive(family_slot) or IotaCertificate(r,us,before_major,k,family_slot,levels(ctor_head),ctor_prefix,ctor_args,indices,ctor_rank)",
           "optional_equal": null
         }
       ]

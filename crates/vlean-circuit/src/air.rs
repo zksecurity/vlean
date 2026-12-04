@@ -212,6 +212,8 @@ pub enum Bus {
     FormerPositive,
     ProjectionGuard,
     FieldPrefix,
+    IotaCertificate,
+    PeelArgs,
 }
 
 impl Bus {

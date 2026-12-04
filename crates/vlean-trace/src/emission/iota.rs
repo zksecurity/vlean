@@ -193,7 +193,7 @@ impl Recording {
             "red-iota-k" => 5,
             _ => 4,
         };
-        let constructor = tc.env.get(ctor).unwrap();
+        let constructor = tc.env.get(ctor).unwrap().clone();
         let ConstKind::Ctor {
             induct,
             cidx,
@@ -207,7 +207,7 @@ impl Recording {
             return Self::unsupported("iota constructor arities differ");
         }
         premises.extend([
-            (first, self.constant_fact_rank(constructor)?),
+            (first, self.constant_fact_rank(&constructor)?),
             (first + 1, fact_rank),
         ]);
         let saved = std::mem::replace(&mut self.scope, info.lparams.clone());
@@ -234,9 +234,28 @@ impl Recording {
                 .cloned()
                 .ok_or_else(|| KernelError::not_applicable("missing iota family"))?;
             let saved = std::mem::replace(&mut self.scope, family.lparams.clone());
-            let former = self.positive_former(tc, &family);
+            let former = self.alternative(|r| r.positive_former(tc, &family));
             self.scope = saved;
-            premises.push((first + 2, former?));
+            let former = former?;
+            row.push(("certificate", u64::from(former.is_none())));
+            let rank = match former {
+                Some(q) => q,
+                None => self.iota_certificate(
+                    tc,
+                    super::constructor::ConstructorApplication {
+                        recursor: &info,
+                        constructor: &constructor,
+                        family: induct,
+                        head,
+                        constructor_head: ctor_head,
+                        before_major: &args[..major_pos],
+                        indices: &args[prefix_count..major_pos],
+                        constructor_args: &major_args,
+                        parameter_count: field_start,
+                    },
+                )?,
+            };
+            premises.push((first + 2, rank));
         }
         let rank = self.probe_and_push(tc, name, &row, &premises, Some(&info.lparams))?;
         Ok((out, rank))
