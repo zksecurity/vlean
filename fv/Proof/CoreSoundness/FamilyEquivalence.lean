@@ -124,7 +124,7 @@ end PriorChecked
 variable {s : Environment} {ds : RecursorRows.Declarations} {inputs : Fact → Prop}
 variable {pds : ProjectionRows.Declarations} {a b : Expr} {flag : Bool} {f : Fact}
 
-theorem checkedCoreRow : PriorChecked.Row s pds inputs f ↔ Row s pds inputs f := by
+theorem checkedCoreRow : PriorChecked.Row s pds inputs f ↔ CoreRow s pds inputs f := by
   constructor
   · intro h
     cases h with
@@ -159,7 +159,7 @@ theorem checkedCoreRow : PriorChecked.Row s pds inputs f ↔ Row s pds inputs f 
         apply PriorChecked.Row.structureEq
         apply PriorChecked.StructureStep.defeq_struct <;> assumption
 
-private theorem eta : PriorChecked.EtaStep pds inputs a b ↔ EtaStep pds inputs a b := by
+private theorem eta : PriorChecked.EtaStep pds inputs a b ↔ EtaExpansionRow pds inputs a b := by
   constructor <;> intro h <;> cases h
   · apply StructureRows.EtaMajorWith.eta_major <;> assumption
   · apply PriorChecked.EtaStep.eta_major <;> assumption
@@ -358,7 +358,7 @@ private theorem field {c i : Nat} : Projection.FieldRow pds c i a b ↔
 
 private theorem structureEq {eq : Expr → Expr → Bool → Prop} {infer red : Expr → Expr → Prop} {norm : Expr → Nat → Prop} :
     Structure.Equality s pds eq infer red norm a b flag ↔
-      ∃ kind, StructureRows.Equality s pds eq infer red norm kind a b flag := by
+      ∃ kind, StructureRows.StructureEquality s pds eq infer red norm kind a b flag := by
   constructor
   · intro h
     cases h
@@ -370,7 +370,7 @@ private theorem structureEq {eq : Expr → Expr → Bool → Prop} {infer red : 
     · apply Structure.Equality.defeq_unit <;> assumption
 
 private theorem projection {red : Expr → Expr → Prop} {ex : String → Expr → Prop} :
-    Projection.Reduction pds red ex a b ↔ ∃ kind, ProjectionRows.Reduction pds red ex kind a b := by
+    Projection.Reduction pds red ex a b ↔ ∃ kind, ProjectionRows.FieldReduction pds red ex kind a b := by
   constructor
   · intro h
     cases h
@@ -381,7 +381,7 @@ private theorem projection {red : Expr → Expr → Prop} {ex : String → Expr 
     · apply Projection.Reduction.red_proj <;> first | assumption | (apply field.mpr; assumption)
     · apply Projection.Reduction.red_proj_string <;> first | assumption | (apply field.mpr; assumption)
 
-theorem coreRow : PriorCircuit.Row s pds inputs f ↔ Core.Recursive.Row s pds inputs f := by
+theorem coreRow : PriorCircuit.Row s pds inputs f ↔ Core.Recursive.CoreRow s pds inputs f := by
   constructor <;> intro h
   · cases h with
     | base r => exact .base r
@@ -404,7 +404,7 @@ private theorem eta : (PriorCircuit.buses ds inputs).etaMajor a b ↔ (Core.Recu
   · apply Structure.EtaMajor.eta_major <;> assumption
 
 private theorem iota : Iota.Reduction s ds (PriorCircuit.buses ds inputs) a b ↔
-    RecursorRows.Reduction s ds (Core.Recursive.buses ds inputs) a b := by
+    RecursorRows.IotaReduction s ds (Core.Recursive.buses ds inputs) a b := by
   constructor
   · intro h
     cases h

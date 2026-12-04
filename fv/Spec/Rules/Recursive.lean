@@ -763,7 +763,4 @@ inductive RowWith (conditions : CoreConditions) (env : Environment) (ds : Projec
       (row : ProjectionRows.TypeRowWith conditions.projection env ds (Infer facts) (Infer facts) (Red facts) c i x out)
       (closed : closedPair (.proj c i x) out) : RowWith conditions env ds facts (.infer (.proj c i x) out)
 
-abbrev Row := RowWith transcribedCore
-abbrev Provable (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (Row env ds)
-
 end VLean.Core.Recursive

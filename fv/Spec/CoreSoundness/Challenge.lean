@@ -217,6 +217,61 @@ indices precede their owner. With top-level bound-variable closure, storeFrame p
 The library supplies no SetTheory instance. All model results are relative to the supplied
 V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
 
+Locality is a separate, model-free result. coreLocality rederives the same fact
+(raw or strengthened) with declaration and block publications restricted to any
+set of available slots containing keep. It also recovers the constants of every
+computed type, reduct, natural-number safety result and string expansion. The
+validated expression and slot store, including privacy and address observations,
+is shared by the two derivations.
+
+For keep(c) meaning that c's exported set is included in a declaration's set:
+* In an import-free point batch, the slot set contains the published type's and
+  body's sets. An axiom adds its own address. Within one admitted inductive
+  block, constructors and their family have the same set. Direct blocks check
+  their field domains against the empty set. Family blocks check the published
+  types and each recursor rule body against the block set.
+* Import openings bind the published expressions and take the slot set from
+  the import message (boundary.rs:52–206). That leaves their containment
+  unproved. A definition with an empty set may refer to a theorem whose
+  declaration has the same identity across layers and whose proof has a larger
+  set in the importing layer. Likewise, ctor_parent (rule.rs:498–517) can
+  link members from different imports or duplicate admissions using their
+  addresses without comparing their sets.
+  Candidate circuit changes for set-based slicing: on opening an imported type
+  or value, require its set to be included in the slot's set. At an imported
+  recursor item, require the rule body's set to be included in the recursor's
+  set. When linking a constructor to its family, compare their sets for
+  equality. A different choice of keep must establish the same closure facts.
+* An expression inherits the union of its children's sets, and a projection
+  inherits just its target's. A projection row which needs a family publication
+  recovers it from the major's type or from the reduced constructor's family.
+  A projection occurrence itself need not establish that its owner is kept.
+* coreLocality requires every typed implicit pin in the source to be kept,
+  including unused pins. Per-read checks establish the premise of pinLocality:
+  the bridge must provide a PinTree derivation recording eligibility at each
+  implicit read. With eligible(c) meaning that c's actual set is empty,
+  implicitPinsKept supplies the pin clause for the masked source. Replay produces
+  both the PinTree and the ordinary derivation on the slice. An unused pin can
+  remain outside the slice.
+
+Required circuit change for pinLocality: check the empty set at the following
+implicit ConstType reads, using the slot already selected by the address lookup.
+* red-nat-zero and red-nat-succ: the output constructor. The Nat beq/ble rows:
+  the Bool result constructor.
+* check/infer-nat and check/infer-string: the result type pin. The strengthened
+  Nat typing rows additionally read zero and succ; the strengthened string rows
+  additionally read zero, succ, ofList, listNil, listCons and charOfNat.
+* string-expand: ofList. string-list-nil: listNil and charType. Each
+  string-list-cons step: listCons, charType and charOfNat.
+* red-nat-succ-lit: the strengthened packing check reads zero. Its explicit
+  successor head, the explicit ofList operand in defeq-string and ordinary reads
+  of a named constant already obtain their support from the operand.
+All these reads have arity zero except List.nil and List.cons at arity one.
+literalLocalityCounterexample exhibits the missing zero provider with both the
+literal and its reported type kept. pinLocalityWitness also exhibits a checked
+Nat literal on a slice that omits an unused, typed String pin. recursorLocalityWitness
+exhibits an ordinary iota step with the declarations of a second block removed.
+
 Catalog coverage
 Kind of conclusion in soundness                   Rows
 Semantic Red, DefEq, Check or Infer                  81   68 original rules plus 13 recursive projection, structure, iota and quotient rules.
@@ -231,12 +286,12 @@ Count distinct Rust rule names by traversing predicates and inductive constructo
 premises starting at the statement of soundness. Count shared rows once and respect
 the quotient, projection and structure kind indices. BaseRow contributes 34 Red, 14 DefEq and ten each of
 Check and Infer. The other semantic rows are four projection rules, two structure
-comparisons, five iota rules and two quotient reductions. The level comparison
-theorem is independent of models. Admission uses geq; the core relations do not. The standalone telescope, substitution, finite
+comparisons, five iota rules and two quotient reductions. Level comparison holds
+independently of the model. Admission uses geq; the core relations do not. The standalone telescope, substitution, finite
 list and level theorems below retain their original hypotheses. Their rows are
 counted as premises when they only occur as inputs in soundness. In particular
 the three stuck-recursor guards do not assert absence of a possible reduction.
-EtaData is a side condition. Both proof cursor rows can now participate in
+EtaData is a side condition. Both proof cursor rows participate in
 semantic typing, as illustrated by andEliminationWitness.
 
 Admission is unproved here: the theorem assumes EnvironmentAgreement rather than
@@ -256,6 +311,7 @@ statements use semantic claims, with no rule derivations from that file. Opaque
 or extern hash internals include mixHash, natBigHash, String.hash and the platform
 word size. The comparator checks their identity across challenge and solution.
 -/
+import Spec.CoreSoundness.Locality
 import Spec.CoreSoundness.RecursiveRecursor
 import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.Structure
@@ -842,6 +898,109 @@ theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : 
     (ka : RecursorKAgreement source ds names env) (ql : QuotientLiftAgreement source names)
     (qi : QuotientIndAgreement source names) (e : Expr) (noFree : e.fvb = 0) :
     ¬ Recursive.Full source ds (.check e (.pi (.sort .zero) (.bvar 0))) := by
+  sorry
+
+-- Any sub-batch containing the kept slots can replay the base derivation at its
+-- original providers. Reduction and typing also certify the constants of their output.
+theorem baseLocality (s : Environment) (keep available : Nat → Prop)
+    (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Core.Recursive.Base s f → Locality.Output keep f ∧ Core.Recursive.Base (Locality.source s available) f) ∧
+    (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
+  sorry
+
+-- Two separate axiom providers and a definition whose body is the first axiom.
+-- The definition still unfolds after the second axiom provider is removed.
+theorem localityWitness :
+    ∃ (s : Environment) (keep : Nat → Prop),
+      s.kind 0 = .axiomSlot ∧ s.kind 1 = .axiomSlot ∧ s.kind 2 = .definition ∧
+      s.constType 0 0 (.sort .zero) 1 ∧ s.constType 1 0 (.sort .zero) 2 ∧
+      s.constType 2 0 (.sort .zero) 3 ∧ s.constValue 2 (.const 0 []) 3 ∧
+      keep 0 ∧ ¬keep 1 ∧ keep 2 ∧ Locality.Closed s RecursorRows.emptyDeclarations keep ∧
+      (∀ n t p, ¬(Locality.source s keep).constType 1 n t p) ∧
+      Checked.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
+      Checked.Red (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
+        (.const 2 []) (.const 0 []) := by
+  sorry
+
+-- The zero literal has empty syntactic support. Even keeping its reported type
+-- cannot replay strengthened Check if the zero constructor provider is dropped.
+theorem literalLocalityCounterexample :
+    let s := Examples.natConstructorEnv
+    let ds := RecursorRows.emptyDeclarations
+    let e := Expr.natLit 0
+    let t := Expr.const 0 []
+    let keep := fun c : Nat => c ≠ 1
+    Locality.Kept keep e ∧ Locality.Kept keep t ∧
+      s.natCtorAddress 1 = some false ∧ s.constType 1 0 t 1 ∧
+      Checked.Check s ds e t ∧ ¬Checked.Check (Locality.source s keep) (Locality.tables ds keep) e t ∧
+      Circuit.Check s ds e t ∧ ¬Circuit.Check (Locality.source s (fun _ => False))
+        (Locality.tables ds (fun _ => False)) e t := by
+  sorry
+
+-- The ordinary and strengthened circuit trees both replay. The available slots
+-- may strictly contain keep. Only keep itself must be closed under dependencies.
+theorem coreLocality (s : Environment) (ds : RecursorRows.Declarations) (keep available : Nat → Prop)
+    (closed : Locality.Closed s ds keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Core.Recursive.Full s ds f → Locality.Output keep f ∧
+      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
+    (Recursive.Full s ds f → Locality.Output keep f ∧
+      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
+  sorry
+
+-- A producer can instead establish eligibility at each address-selected read.
+-- A pin which never fires places no obligation on keep.
+theorem pinLocality (s : Environment) (ds : RecursorRows.Declarations) (eligible : Nat → Bool)
+    (keep available : Nat → Prop) (closed : Locality.Closed (Locality.pinSource s eligible) ds keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Locality.PinTree false s ds eligible f → Locality.Output keep f ∧
+      Locality.PinTree false (Locality.source s available) (Locality.tables ds available) eligible f ∧
+      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
+    (Locality.PinTree true s ds eligible f → Locality.Output keep f ∧
+      Locality.PinTree true (Locality.source s available) (Locality.tables ds available) eligible f ∧
+      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
+  sorry
+
+-- The Nat package can type a literal while an ineligible String pin is outside
+-- the slice. The same source fails the sufficient source-wide pin condition.
+theorem pinLocalityWitness :
+    ∃ (s : Environment) (keep : Nat → Prop) (eligible : Nat → Bool),
+      Locality.Closed (Locality.pinSource s eligible) RecursorRows.emptyDeclarations keep ∧
+      (∀ c, eligible c = true → keep c) ∧
+      s.stringAddress 3 = some .stringType ∧ s.constType 3 0 (.sort (.succ .zero)) 2 ∧
+      ¬keep 3 ∧ ¬Locality.ClosedBase s keep ∧
+      Circuit.Check s RecursorRows.emptyDeclarations (.strLit "") (.const 3 []) ∧
+      ¬Locality.PinTree false s RecursorRows.emptyDeclarations eligible (.check (.strLit "") (.const 3 [])) ∧
+      Locality.PinTree true s RecursorRows.emptyDeclarations eligible (.check (.natLit 0) (.const 0 [])) ∧
+      Checked.Check (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
+        (.natLit 0) (.const 0 []) ∧
+      Locality.PinTree false s RecursorRows.emptyDeclarations (fun _ => false)
+        (.red (.app (.const 2 []) (.natLit 1)) (.natLit 2)) := by
+  sorry
+
+-- Empty-set eligibility suffices for the pin clause of the masked source.
+theorem implicitPinsKept (s : Environment) (eligible : Nat → Bool) (keep : Nat → Prop)
+    (included : ∀ c, eligible c = true → keep c) (c n : Nat)
+    (pin : Locality.ImplicitPin (Locality.pinSource s eligible) c n) : keep c := by
+  sorry
+
+-- Two declaration blocks have distinct constructor and recursor publications.
+-- The first recursor still fires after the second block is removed.
+theorem recursorLocalityWitness :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations),
+      let keep := fun c : Nat => c < 11
+      let major := Expr.app (.const 9 []) Examples.propSort
+      let call := Expr.app (.app (.const 8 []) Examples.typeSort) major
+      let out := Expr.app (.app Examples.identity Examples.typeSort) Examples.propSort
+      Locality.Closed s ds keep ∧
+      ds.ctorOf 9 10 0 ∧ ds.recItem 8 0 1 9 Examples.identity ∧
+      ds.ctorOf 11 12 0 ∧ ds.recItem 13 0 1 11 Examples.identity ∧
+      ¬(Locality.tables ds keep).ctorOf 11 12 0 ∧
+      ¬(Locality.tables ds keep).recItem 13 0 1 11 Examples.identity ∧
+      Core.Recursive.Rooted (Core.Recursive.FullRow s ds) (fun inputs =>
+        RecursorRows.ReductionAt s ds (Core.Recursive.iotaBuses ds inputs (fun _ _ => True)) .ordinary call out) ∧
+      Circuit.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
   sorry
 
 end VLean.CoreSoundness

@@ -9,7 +9,7 @@ variable {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {s : Environme
 variable {n : Names} {φ : ConLeche.Name → Nat} {m : EnvModel V env}
 variable {inputs : Fact → Prop} {ds : RecursorRows.Declarations}
 
-theorem restrictEta {a b : Expr} (h : EtaStep ds.toDeclarations inputs a b) :
+theorem restrictEta {a b : Expr} (h : EtaExpansionRow ds.toDeclarations inputs a b) :
     (Core.Recursive.buses ds inputs).etaMajor a b := by
   cases h
   apply StructureRows.EtaMajorWith.eta_major <;> first | assumption | trivial

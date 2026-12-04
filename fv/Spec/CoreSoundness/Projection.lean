@@ -20,7 +20,4 @@ def projectionFieldCondition (ds : ProjectionRows.Declarations) : ProjectionRows
   fun c j np nf us args => j = 0 ∧ (∃ flag, ds.indData c np 0 1 flag) ∧
     args.length = np + nf ∧ us.length = ds.universeCount c
 
-abbrev ProjectionField (ds : ProjectionRows.Declarations) :=
-  ProjectionRows.FieldRowWith (projectionFieldCondition ds) ds
-
 end VLean.CoreSoundness

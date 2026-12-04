@@ -37,12 +37,4 @@ def checkedCore (env : Environment) (ds : ProjectionRows.Declarations) (facts : 
   structureHead := structureHeadCondition ds facts
   unit := unitCondition facts
 
-abbrev Row (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  Core.Recursive.RowWith (checkedCore env ds facts) env ds facts
-
-abbrev ProjectionStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  ProjectionRows.ReductionWith (projectionFieldCondition ds) ds (Core.Recursive.Red facts) (Core.Recursive.StringExpansion facts)
-
-abbrev Provable (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (Row env ds)
-
 end VLean.CoreSoundness.Recursive

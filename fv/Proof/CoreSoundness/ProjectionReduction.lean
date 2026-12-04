@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.RowViews
 import Proof.CoreSoundness.FamilyInduction
 import Spec.CoreSoundness.Projection
 import Proof.CoreSoundness.TypingKit
@@ -19,7 +20,7 @@ private theorem peel (k : Nat) (e : ConLeche.Expr) :
   | succ k ih => cases e <;> simp_all [ConLeche.Expr.stripPis,ConLeche.Expr.peelPis]
 
 theorem field (m : EnvModel V env) (ag : ProjectionAgreement ds n env)
-    (r : Nat → Nat) (d c i : Nat) (e out : Expr) (h : ProjectionField ds c i e out) :
+    (r : Nat → Nat) (d c i : Nat) (e out : Expr) (h : CheckedField ds c i e out) :
     RedSem m.M φ d (term n r (.proj c i e)) (term n r out) := by
   obtain ⟨k,np,nf,q,rf,us,args,data,hi,ctor,sp,get,ind,len,arity⟩ := fieldView.mp h
   obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := ag.tableLookup _ _ _ _ _ _ ind ctor data

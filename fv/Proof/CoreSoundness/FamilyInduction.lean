@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.RowViews
 import Proof.CoreSoundness.BaseInduction
 import Spec.CoreSoundness.RecursiveRecursor
 
@@ -19,7 +20,7 @@ def FieldView (ds : ProjectionRows.Declarations) (c i : Nat) (major out : Expr) 
     us.length = ds.universeCount c
 
 theorem fieldView {ds : ProjectionRows.Declarations} {c i : Nat} {e t : Expr} :
-    ProjectionField ds c i e t ↔ FieldView ds c i e t := by
+    CheckedField ds c i e t ↔ FieldView ds c i e t := by
   constructor
   · rintro ⟨k,p,f,j,q,us,args,cd,lt,co,sp,g,rfl,⟨flag,ind⟩,len,ar⟩
     exact ⟨k,p,f,q,flag,us,args,cd,lt,co,sp,g,ind,len,ar⟩
@@ -28,11 +29,11 @@ theorem fieldView {ds : ProjectionRows.Declarations} {c i : Nat} {e t : Expr} :
 
 inductive ProjectionReduction (s : Environment) (ds : ProjectionRows.Declarations) : ProjectionRows.ReductionKind → Expr → Expr → Prop where
   | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ Red s x major)
-      (row : ProjectionField ds c i major out) (closed : closedPair (.proj c i x) out) :
+      (row : CheckedField ds c i major out) (closed : closedPair (.proj c i x) out) :
       ProjectionReduction s ds .field (.proj c i x) out
   | red_proj_string (c i : Nat) (x expanded major out : Expr) (str : String)
       (literal : x = .strLit str ∨ Red s x (.strLit str)) (expand : StringExpansion s str expanded)
-      (step : expanded = major ∨ Red s expanded major) (row : ProjectionField ds c i major out)
+      (step : expanded = major ∨ Red s expanded major) (row : CheckedField ds c i major out)
       (closed : closedPair (.proj c i x) out) : ProjectionReduction s ds .string (.proj c i x) out
 
 

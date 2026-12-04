@@ -23,8 +23,4 @@ def unitCondition (facts : Fact → Prop) (b other : Expr) : Prop :=
   -- added: a well-typed unit-like structure value cannot be a lambda at a Pi type.
   b.isLam = true → other.isPi = true → Core.Recursive.Check facts b other
 
-abbrev StructureStep (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
-  EqualityWith (structureHeadCondition ds facts) (unitCondition facts) env ds
-    (Core.Recursive.DefEq facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts) (Core.Recursive.Normal facts)
-
 end VLean.CoreSoundness.Recursive

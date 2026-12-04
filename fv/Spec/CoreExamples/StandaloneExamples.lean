@@ -1,5 +1,5 @@
 /-
-Smoke-test inputs for the standalone projection, structure and iota rows.
+Inputs for the projection, structure and iota examples in the recursive circuit relations.
 Slot 9 is the constructor of family 10. Slot 8 supplies a recursor rule
 with one field. These local declaration facts do not assert admission.
 -/
@@ -20,9 +20,6 @@ def rowDeclarations : RecursorRows.Declarations where
   exprPrivate _ := false
   recK _ _ _ := False
   recItem r j nf k rhs := r = 8 ∧ j = 0 ∧ nf = 1 ∧ k = 9 ∧ rhs = identity
-
-def rowBuses : RecursorRows.Buses :=
-  Recursive.buses rowDeclarations (Recursive.Full rowEnv rowDeclarations)
 
 def unitDeclarations : ProjectionRows.Declarations := { rowDeclarations.toDeclarations with
   ctorData := fun k np nf q => k = 9 ∧ np = 0 ∧ nf = 0 ∧ q = 2 }
