@@ -1,6 +1,6 @@
 //! Measure a time-limited prefix or a named selection in export order.
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env,
     fs::File,
     io::BufReader,
@@ -11,6 +11,33 @@ use vlean_trace::{
     emission::diagnostics,
     env::{self as kernel, Declaration},
 };
+
+/// Identify the actual reduction targets of a named selection.
+fn targets(cert: &vlean_cert::Certificate) -> BTreeMap<String, usize> {
+    use vlean_cert::{Field, NameComponent};
+    let mut counts = BTreeMap::new();
+    for row in &cert.rules {
+        let field = match row.rule.as_str() {
+            "red-iota" | "red-iota-succ" | "red-iota-eta" | "red-iota-string" | "red-iota-k" => "r",
+            "defeq-struct" | "defeq-unit" | "red-quot-lift" | "infer-proj" | "check-proj" => "c",
+            _ => continue,
+        };
+        let Field::Integer(id) = row.fields[field] else {
+            unreachable!()
+        };
+        let name = cert.slots.rows[id as usize]
+            .node
+            .name_components
+            .iter()
+            .map(|c| match c {
+                NameComponent::Str(s) | NameComponent::Num(s) => s.as_str(),
+            })
+            .collect::<Vec<_>>()
+            .join(".");
+        *counts.entry(format!("{} {}", row.rule, name)).or_default() += 1;
+    }
+    counts
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
@@ -52,7 +79,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     match emit_unit(&mut env, &mut boundary, &decl, 50_000) {
                         Ok(cert) => {
                             success += 1;
-                            eprintln!("{}\t{}", name, cert.rules.len());
+                            if prefix {
+                                eprintln!("{}\t{}", name, cert.rules.len());
+                            } else {
+                                eprintln!(
+                                    "{}\t{}\t{}",
+                                    name,
+                                    cert.rules.len(),
+                                    serde_json::to_string(&targets(&cert)).unwrap()
+                                );
+                            }
                         }
                         Err((e, _)) => eprintln!("{}\t{}", name, e.0),
                     }
