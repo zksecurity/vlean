@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.QuotientWitness
 import Spec.Rules.StructureRows
 import Spec.Core.Examples
 import Spec.Core.StringExamples
@@ -319,5 +320,13 @@ theorem partialRecursor : Normal recEnv (.const 8 []) 2 :=
 theorem partialAppliedRecursor : Normal recEnv (.app (.const 8 []) propSort) 1 :=
   .normal_partial_rec _ _ 8 1 0 2 [] [propSort] (Or.inl rfl)
     (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) rfl rfl ⟨rfl,rfl,rfl,rfl⟩ (by decide)
+
+theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq quotEnv) .ind
+    quotIndCall (.app identity typeSort) :=
+  VLean.CoreSoundness.QuotientWitness.callReduces _
+
+theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 :=
+  .normal_partial_quot _ _ _ _ [] false (Or.inl rfl)
+    (.spine_head _ (fun _ _ h => nomatch h)) rfl (by decide)
 
 end VLean.Core.Examples

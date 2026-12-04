@@ -122,6 +122,9 @@ theorem shape (h : Shape s e) : Shape s (reindex r e) := by
 
 theorem stuck {v : Bool} (h : Stuck s e v) : Stuck s (reindex r e) v := by
   induction h with
+  | stuck_quot _ _ _ _ _ args pre tail _ _ cl sp kind len split step _ ih =>
+    exact .stuck_quot _ _ _ _ _ _ (pre.map (reindex r)) (tail.map (reindex r)) _ _
+      (by simpa using cl) (spine r sp) kind (by simpa using len) (by simp [split]) (maybeRed r step) ih
   | stuck_proj _ _ _ _ _ _ cl sp step _ ih =>
     exact .stuck_proj _ _ _ _ _ _ (by simpa using cl) (spine r sp) (maybeRed r step) ih
   | stuck_fvar _ _ _ _ cl sp => exact .stuck_fvar _ _ _ _ (by simpa using cl) (spine r sp)
@@ -129,6 +132,8 @@ theorem stuck {v : Bool} (h : Stuck s e v) : Stuck s (reindex r e) v := by
 
 theorem normal {l : Nat} (h : Normal s e l) : Normal s (reindex r e) l := by
   induction h with
+  | normal_partial_quot _ _ _ _ _ _ mode sp kind length =>
+    exact .normal_partial_quot _ _ _ _ _ _ mode (spine r sp) kind (by simpa using length)
   | normal_partial_rec _ _ _ _ _ _ _ _ mode sp kind pub data bound =>
     exact .normal_partial_rec _ _ _ _ _ _ _ _ mode (spine r sp) kind pub data (by simpa using bound)
   | normal_proj _ _ xh _ _ _ _ head _ target allowed ih =>

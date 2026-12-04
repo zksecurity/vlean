@@ -55,13 +55,14 @@ theorem majorConstructor (n : Names) (r : Nat → Nat) {ds : ProjectionRows.Decl
     {eq : Expr → Expr → Bool → Prop} {infer red : Expr → Expr → Prop} {a b : Expr}
     (h : StructureRows.EtaMajor ds eq infer red a b) :
     ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
+      ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
       term n r b = ConLeche.Expr.mkAppN (.const (n.constant k) (us.map (level n)))
         (params.map (term n r) ++ ConLeche.etaProjs (n.constant c) (term n r a) nf) := by
   cases h with
   | eta_major _ _ c k us params fields ctor _ _ _ projections _ =>
-    obtain ⟨sp,ord,_⟩ := ctor
+    obtain ⟨sp,ord,ind,arity⟩ := ctor
     obtain ⟨head,args⟩ := spineAgreement n r _ _ _ sp
-    refine ⟨c,k,us,params,fields.length,ord,?_⟩
+    refine ⟨c,k,us,params,fields.length,ord,ind,arity,?_⟩
     simpa [head,args,exactFields n r projections,term] using (ConLeche.Expr.mkAppN_getApp (term n r b)).symm
 
 end VLean.CoreSoundness.StructureProof

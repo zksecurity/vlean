@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.Quotient
+import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Recursor
 import Proof.CoreSoundness.Structure
 import Proof.CoreSoundness.Projection
@@ -85,8 +87,8 @@ theorem exactEtaFields (names : Names) (index : Nat → Nat) (eq : Expr → Expr
 theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing)
-    (c : Nat) (a : Expr) (strictFields : Bool) (fields : List Expr)
-    (h : StructureRows.EtaFields (DefEq source) c a strictFields fields)
+    (c : Nat) (a : Expr) (exactFields : Bool) (fields : List Expr)
+    (h : StructureRows.EtaFields (DefEq source) c a exactFields fields)
     (subject : Scoped r.available a) (fieldScope : ∀ f ∈ fields, Scoped r.available f) :
     ConLeche.Model.Rules.DefEqListSem m.M φ r.depth (fields.map (term names r.index))
       (ConLeche.etaProjs (names.constant c) (term names r.index a) fields.length) :=
@@ -96,6 +98,7 @@ theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : Projecti
     (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
     (h : StructureRows.EtaMajor ds eq infer red a b) :
     ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
+      ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
       term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
         (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) :=
   StructureProof.majorConstructor names index h
@@ -110,6 +113,22 @@ theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche
           (w.levels.map (level names)))
         ((w.prefix ++ w.fields ++ w.tail).map (term names index))) :=
   RecursorProof.application names index φ ds w out params distinct arity h
+
+theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
+    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (facts : EnvironmentAgreement source names env) (pin : QuotientIndAgreement source names)
+    (index : Nat → Nat) (depth : Nat) (e out : Expr)
+    (h : QuotientRows.Reduction source (Red source) (DefEq source) .ind e out) :
+    ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) :=
+  QuotientProof.indSound m φ facts pin index depth h
+
+theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.quotEnv names env ∧ QuotientIndAgreement Examples.quotEnv names ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      QuotientRows.Reduction Examples.quotEnv (Red Examples.quotEnv) (DefEq Examples.quotEnv) .ind
+        Examples.quotIndCall (.app Examples.identity Examples.typeSort) :=
+  QuotientWitness.witness V
 
 theorem restriction (env : Environment) :
     (∀ a b, Red env a b → Core.Red env a b) ∧
