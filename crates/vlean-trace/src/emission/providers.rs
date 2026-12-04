@@ -26,11 +26,11 @@ pub(crate) fn conclusion(
         }
         match row.fields.get(field) {
             Some(Field::Integer(n)) => {
-                let sort = match schema.fields[field] {
-                    FieldType::Expression => Some(Sort::Expr),
-                    FieldType::Level => Some(Sort::Level),
-                    FieldType::ExpressionArray => Some(Sort::ExprArray),
-                    FieldType::LevelArray => Some(Sort::LevelArray),
+                let sort = match schema.fields.get(field) {
+                    Some(FieldType::Expression) => Some(Sort::Expr),
+                    Some(FieldType::Level) => Some(Sort::Level),
+                    Some(FieldType::ExpressionArray) => Some(Sort::ExprArray),
+                    Some(FieldType::LevelArray) => Some(Sort::LevelArray),
                     _ => None,
                 };
                 args.push(match sort {

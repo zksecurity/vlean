@@ -162,7 +162,7 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
                 "ctor_prefix",
                 "ctor_args",
                 "indices",
-                "ctor_rank",
+                "premise_0_rank",
             ],
         ),
         "peel-start" => ("PeelArgs", &["checked", "t", "args", "t"]),

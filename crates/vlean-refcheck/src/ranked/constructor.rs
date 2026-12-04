@@ -57,10 +57,10 @@ impl Replay<'_, '_> {
             "ctor_prefix",
             "ctor_args",
             "indices",
-            "ctor_rank",
+            "premise_0_rank",
         ]
         .map(n);
-        let [r, us, before, k, parent, ctor_levels, prefix, args, indices, ctor_rank] = key;
+        let [r, us, before, k, parent, ctor_levels, prefix, args, indices, _] = key;
         let rec = self.stores.slots.get(r)?;
         self.structural
             .premise(LInst(rec.ty, us, n("rec_instance")))?;
@@ -91,10 +91,6 @@ impl Replay<'_, '_> {
         self.premise(
             0,
             Fact::ConstType(k, self.stores.level_arrays.get(n("vs"))?.len, ctor.ty),
-        )?;
-        require(
-            self.premise_rank(0) == ctor_rank,
-            "constructor type provider differs",
         )?;
         self.structural
             .premise(LInst(ctor.ty, n("vs"), n("ctor_instance")))?;

@@ -124,7 +124,6 @@ impl Recording {
             ("before_major", self.expression_array(before_major)),
             ("k", k.name.into()),
             ("family_slot", family.into()),
-            ("ctor_rank", q),
             ("ctor_levels", self.level_array(&ctor_levels)),
             ("ctor_prefix", self.expression_array(prefix)),
             ("ctor_args", self.expression_array(constructor_args)),

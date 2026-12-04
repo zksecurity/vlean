@@ -42,10 +42,9 @@ impl Rule<'_> {
             "ctor_prefix",
             "ctor_args",
             "indices",
-            "ctor_rank",
         ]
         .map(|f| self.n(f));
-        let [r, us, before, k, parent, ctor_levels, prefix, args, indices, ctor_rank] = key.clone();
+        let [r, us, before, k, parent, ctor_levels, prefix, args, indices] = key.clone();
         let rec = slot(&mut self.s, &self.g, r);
         self.need(Bus::LInst, [rec.ty, us, self.n("rec_instance")]);
         self.premise(
@@ -76,7 +75,6 @@ impl Rule<'_> {
         let ctor = slot(&mut self.s, &self.g, k.clone());
         let [_, _, _, arity, _] = self.la(self.n("vs"));
         let q = self.premise(0, Bus::ConstType, [k, arity, ctor.ty.clone()]);
-        self.eq(q, ctor_rank);
         self.need(Bus::LInst, [ctor.ty, self.n("vs"), self.n("ctor_instance")]);
         self.premise(
             4,
@@ -111,6 +109,6 @@ impl Rule<'_> {
                 [self.n("residual_indices"), indices],
             );
         }
-        self.conclusion(Bus::IotaCertificate, key);
+        self.conclusion(Bus::IotaCertificate, key.into_iter().chain([q]));
     }
 }

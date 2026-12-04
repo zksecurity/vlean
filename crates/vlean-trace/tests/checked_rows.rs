@@ -285,7 +285,6 @@ fn constructor_certificates_bind_each_opening_and_comparison() {
             "ctor_prefix",
             "ctor_args",
             "indices",
-            "ctor_rank",
             "rec_instance",
             "major_pi",
             "domain",
