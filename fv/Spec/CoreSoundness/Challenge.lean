@@ -17,10 +17,10 @@ universe indices have explicit name maps. The witness builds a one-definition mo
 relative to every supplied SetTheory, with a lambda check, delta reduction and inference.
 A closed proof of every proposition would in particular supply a member of the empty set.
 
-The link to the Rust paths cited in Spec.Rules is by inspection only. These include
-vlean-circuit’s rule.rs, rule/{guard,order,simplify}.rs, store.rs and literal.rs,
-and vlean-cert’s src/lib.rs. The circuit uses identifiers that may repeat where these rules use
-terms. The circuit does not check the premises marked added today. Admission of
+The Rust link is by inspection only. Spec.Rules identifies the inspected functions in
+crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/order.rs,rule/simplify.rs,store.rs,
+literal.rs,air.rs}, crates/vlean-hash/src/reserved.rs and crates/vlean-cert/src/lib.rs.
+The circuit uses identifiers that may repeat where these rules use terms. The circuit does not check the premises marked added today. Admission of
 constType and constValue, imported batch facts and the rule families omitted in
 Spec.Rules.Typing and Spec.Rules.Reduction are outside this challenge. CI runs fv/verify.sh.
 -/
