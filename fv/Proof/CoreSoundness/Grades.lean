@@ -34,16 +34,16 @@ theorem sortAtGrade {g : Grade} {d : Nat} {e s : Expr} {u : Level}
 
 /-- **A ∀-type at a grade**: the domain's and the opened body's sort facts. -/
 theorem piSound {g : Grade} {d : Nat} {ty body s bs : Expr}
-    {u v : Level}
+    {u v out : Level} (combined : out.eval φ = (Level.imax u v).eval φ)
     (hs : InferSem M φ g d ty s) (hu : RedSem M φ d s (.sort u))
     (hur : ∀ a b, s ≠ .forallE a b)
     (hbs : InferSem M φ g (d + 1) (body.instantiate1 (.fvar d ty)) bs)
     (hv : RedSem M φ (d + 1) bs (.sort v))
     (hvr : ∀ a b, bs ≠ .forallE a b) :
-    InferSem M φ g d (.forallE ty body) (.sort (.imax u v)) := by
+    InferSem M φ g d (.forallE ty body) (.sort out) := by
   refine InferSem.of_uniform fun hfr => ?_
   obtain ⟨hfty, hwb, hbb, hLb, hsty, hsb⟩ := Frame.binder (Or.inr rfl) hfr
-  obtain ⟨hres, hsubr⟩ := frame_atom (d := d) (e := .sort (.imax u v))
+  obtain ⟨hres, hsubr⟩ := frame_atom (d := d) (e := .sort out)
     (by simp [Expr.fvarLeaves]) (by simp [Expr.WScoped]) (by simp [Expr.looseBVarsBounded])
   refine ⟨hres, hsubr _, fun σ hσ hgr => ?_⟩
   have hgr' : g = .io → WellDenoted M φ σ ρ₀ ty ∧ IsTy (eval M φ σ ρ₀ ty) ∧
@@ -70,7 +70,7 @@ theorem piSound {g : Grade} {d : Nat} {ty body s bs : Expr}
   · rw [WD_forallE]
     exact ⟨hdom.1, hdomTy.2, fun x hx => (hcod x hx).1,
       fun x hx => IsTy_of_mem_univ (hcod x hx).2⟩
-  · rw [eval_forallE, eval_sort]
+  · rw [eval_forallE, eval_sort, combined]
     exact piV_mem_univ hdom.2 fun x hx => (hcod x hx).2
 
 
