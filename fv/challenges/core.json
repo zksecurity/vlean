@@ -45,7 +45,8 @@
     "VLean.Core.Examples.addWithCarry",
     "VLean.Core.Examples.compareUnequalNaturals",
     "VLean.Core.Examples.multiplyLiterals",
-    "VLean.Core.Examples.levelSignsAndParameters"
+    "VLean.Core.Examples.levelSignsAndParameters",
+    "VLean.Core.Examples.powerWithinCap"
   ],
   "permitted_axioms": [
     "propext",

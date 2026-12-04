@@ -21,120 +21,15 @@ set_option autoImplicit false
 namespace VLean.Core.Primitive
 open Arithmetic
 
--- Standalone input for the Bool constructor address lookups.
--- Integration requires admission to tie each positive pin to the corresponding model name.
-structure Pins where
-  boolCtor : Nat → Bool → Prop
-
--- natural.rs natural_reduction, up to the operation-specific checks.
--- Each operand and its decoded literal reach the same optional reduct.
-def Binary (env : Environment) (red : Expr → Expr → Prop) (cls slot provider : Nat)
-    (ty a b wa wb : Expr) (x y : Literal) : Prop :=
-  env.natOpClass slot = cls ∧ env.constType slot 0 ty provider ∧
-  (a = wa ∨ red a wa) ∧ (x.expr = wa ∨ red x.expr wa) ∧
-  (b = wb ∨ red b wb) ∧ (y.expr = wb ∨ red y.expr wb)
-
-
--- power.rs power_reduction: split the bounded word and exponent counts into
--- 12-bit halves before checking the size cap on their product.
-def PowerSize (x : Literal) (lo hi : Nat) : Prop :=
-  let wl := x.words % 4096
-  let wh := x.words / 4096
-  let kl := lo % 4096
-  let kh := lo / 4096 + hi * 4096
-  let cross := wl * kh + wh * kl
-  let high := wh * kh
-  x.words < 2 ^ 27 ∧ hi ≤ 1 ∧ cross ≤ 4096 ∧ high ≤ 1 ∧
-    wl * kl + cross * 4096 + high * base ≤ 16777216
-
--- shift.rs shift_count: q has 28 bits and the carry is below 24. The
--- low word is ranged after subtracting the carry times the limb base.
-def ShiftCount (q s lo hi : Nat) : Prop :=
-  q < 2 ^ 28 ∧ ∃ carry < 24, lo < base ∧
-    (q % base) * 24 + s = lo + carry * base ∧ hi = (q / base) * 24 + carry
-
-inductive ReductionRow (env : Environment) (pins : Pins)
+inductive ReductionRow (env : Environment)
     (red : Expr → Expr → Prop) (stuck : Expr → Bool → Prop) : Expr → Expr → Prop where
-  -- natural.rs natural_reduction("nat-land")
-  | red_nat_land (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 10 c p t a b wa wb x y)
-      (logic : NatLogic x.digits y.digits v.digits 0
-        (max (max x.digits.length y.digits.length) v.digits.length))
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-lor")
-  | red_nat_lor (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 11 c p t a b wa wb x y)
-      (logic : NatLogic x.digits y.digits v.digits 1
-        (max (max x.digits.length y.digits.length) v.digits.length))
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-xor")
-  | red_nat_xor (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 12 c p t a b wa wb x y)
-      (logic : NatLogic x.digits y.digits v.digits 2
-        (max (max x.digits.length y.digits.length) v.digits.length))
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-pow") and power.rs power_reduction
-  | red_nat_pow (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 7 c p t a b wa wb x y)
-      (length : y.digits.length ≤ 2) (high : digit y.digits 1 < 256)
-      (size : PowerSize x (digit y.digits 0) (digit y.digits 1))
-      (power : NatPower x.digits (digit y.digits 0) (digit y.digits 1) v.digits)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-pow-base") and power.rs power_reduction
-  | red_nat_pow_base (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 7 c p t a b wa wb x y)
-      (length : y.digits.length ≤ 2) (high : digit y.digits 1 < 256)
-      (shortBase : x.digits.length ≤ 1) (smallBase : digit x.digits 0 ≤ 1)
-      (atZero : y.digits.length = 0 → v.digits.length = 1 ∧ digit v.digits 0 = 1)
-      (atPositive : y.digits.length ≠ 0 → v.expr = x.expr)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-shift-left-zero") and shift.rs shift_reduction
-  | red_nat_shift_left_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 13 c p t a b wa wb x y)
-      (zero : x.digits.length = 0) (result : v.digits.length = 0)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-shift-right-zero") and shift.rs shift_reduction
-  | red_nat_shift_right_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 14 c p t a b wa wb x y)
-      (bl bh : Nat) (zero : v.digits.length = 0)
-      (count : ShiftCount x.digits.length 0 bl bh)
-      (high : y.digits.length < 3 → bh ≤ digit y.digits 1)
-      (low : y.digits.length < 3 → bh = digit y.digits 1 → bl ≤ digit y.digits 0)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-shift-left") and shift.rs shift_reduction
-  | red_nat_shift_left (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 13 c p t a b wa wb x y)
-      (q s : Nat) (length : y.digits.length ≤ 2) (bits : s < 24)
-      (count : ShiftCount q s (digit y.digits 0) (digit y.digits 1))
-      (words : x.words ≤ 16777216) (wordShift : q < 2 ^ 26)
-      (size : x.words * 8 + q * 3 + (if 7 < s then 1 else 0) +
-        (if 15 < s then 1 else 0) + 1 ≤ 16777216 * 8) (fits : v.digits.length ≤ x.digits.length + q + 1)
-      (shift : NatShift x.digits v.digits q s false (x.digits.length + q + 1))
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-shift-right") and shift.rs shift_reduction
-  | red_nat_shift_right (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 14 c p t a b wa wb x y)
-      (q s : Nat) (length : y.digits.length ≤ 2) (bits : s < 24)
-      (count : ShiftCount q s (digit y.digits 0) (digit y.digits 1))
-      (inside : q < x.digits.length) (fits : v.digits.length ≤ x.digits.length - q)
-      (shift : NatShift x.digits v.digits q s true (x.digits.length - q))
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
   -- guard.rs delta_nat(left) and primitive_value
   | red_delta_nat_left (c p : Nat) (v t a b w : Expr) (neutral : Bool)
       (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
       (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)
       (first : a = w ∨ red a w) (halt : stuck w neutral)
       (output : closedPair (app₂ c a b) (.app (.app v a) b)) :
-      ReductionRow env pins red stuck (app₂ c a b) (.app (.app v a) b)
+      ReductionRow env red stuck (app₂ c a b) (.app (.app v a) b)
   -- guard.rs delta_nat(right) and primitive_value
   | red_delta_nat_right (c p : Nat) (v t a b w wa : Expr) (x : Literal) (neutral : Bool)
       (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
@@ -142,7 +37,7 @@ inductive ReductionRow (env : Environment) (pins : Pins)
       (first : a = wa ∨ red a wa) (literal : x.expr = wa ∨ red x.expr wa)
       (second : b = w ∨ red b w) (halt : stuck w neutral)
       (output : closedPair (app₂ c a b) (.app (.app v a) b)) :
-      ReductionRow env pins red stuck (app₂ c a b) (.app (.app v a) b)
+      ReductionRow env red stuck (app₂ c a b) (.app (.app v a) b)
 
 -- guard.rs stuck("succ")
 inductive StuckRow (env : Environment) (red : Expr → Expr → Prop) (stuck : Expr → Bool → Prop) :

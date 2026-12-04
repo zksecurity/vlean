@@ -197,4 +197,7 @@ theorem levelSignsAndParameters : Zero (.imax (.param 0) .zero) ∧ Pos (.succ .
     LevelParams [.param 2] 2 :=
   by sorry
 
+theorem powerWithinCap : Red arithmeticEnv (Primitive.app₂ 9 (.natLit 2) (.natLit 2)) (.natLit 4) :=
+  by sorry
+
 end VLean.Core.Examples

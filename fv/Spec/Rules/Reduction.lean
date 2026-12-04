@@ -13,9 +13,7 @@ with loose bvars or a larger fvb in their type. On these inputs the relation can
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
 The closed guards omit stuck-succ and the three recursor guards.
 The remaining standalone natural reductions are
-red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow, red-nat-pow-base, red-nat-shift-
-left-zero, red-nat-shift-right-zero, red-nat-shift-left, red-nat-shift-right, red-delta-
-nat-left, red-delta-nat-right.
+red-delta-nat-left, red-delta-nat-right.
 ProjectionRows, RecursorRows and QuotientRows transcribe the projection, iota and
 quotient reductions separately. The three stuck-recursor rows are in RecursorRows.
 NatPrimitive also transcribes stuck-succ outside the closed guards.
@@ -300,6 +298,107 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
       (factorX : NatProduct v.digits fx.digits x.digits)
       (factorY : NatProduct v.digits fy.digits y.digits) (leftMultiple : NatProduct u.digits x.digits ua.digits)
       (rightMultiple : NatProduct w.digits y.digits productB.digits) (difference : Sum ua v productB)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+
+  -- natural.rs natural_reduction("nat-land")
+  | red_nat_land (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 10) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (logic : NatLogic x.digits y.digits v.digits 0
+        (max (max x.digits.length y.digits.length) v.digits.length))
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-lor")
+  | red_nat_lor (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 11) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (logic : NatLogic x.digits y.digits v.digits 1
+        (max (max x.digits.length y.digits.length) v.digits.length))
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-xor")
+  | red_nat_xor (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 12) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (logic : NatLogic x.digits y.digits v.digits 2
+        (max (max x.digits.length y.digits.length) v.digits.length))
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-pow") and power.rs power_reduction
+  | red_nat_pow (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 7) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (length : y.digits.length ≤ 2) (high : digit y.digits 1 < 256)
+      (size : PowerSize x (digit y.digits 0) (digit y.digits 1))
+      (power : NatPower x.digits (digit y.digits 0) (digit y.digits 1) v.digits)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-pow-base") and power.rs power_reduction
+  | red_nat_pow_base (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 7) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (length : y.digits.length ≤ 2) (high : digit y.digits 1 < 256)
+      (shortBase : x.digits.length ≤ 1) (smallBase : digit x.digits 0 ≤ 1)
+      (atZero : y.digits.length = 0 → v.digits.length = 1 ∧ digit v.digits 0 = 1)
+      (atPositive : y.digits.length ≠ 0 → v.expr = x.expr)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-shift-left-zero") and shift.rs shift_reduction
+  | red_nat_shift_left_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 13) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (zero : x.digits.length = 0) (result : v.digits.length = 0)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-shift-right-zero") and shift.rs shift_reduction
+  | red_nat_shift_right_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 14) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (bl bh : Nat) (zero : v.digits.length = 0)
+      (count : ShiftCount x.digits.length 0 bl bh)
+      (high : y.digits.length < 3 → bh ≤ digit y.digits 1)
+      (low : y.digits.length < 3 → bh = digit y.digits 1 → bl ≤ digit y.digits 0)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-shift-left") and shift.rs shift_reduction
+  | red_nat_shift_left (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 13) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (q s : Nat) (length : y.digits.length ≤ 2) (bits : s < 24)
+      (count : ShiftCount q s (digit y.digits 0) (digit y.digits 1))
+      (words : x.words ≤ 16777216) (wordShift : q < 2 ^ 26)
+      (size : x.words * 8 + q * 3 + (if 7 < s then 1 else 0) +
+        (if 15 < s then 1 else 0) + 1 ≤ 16777216 * 8) (fits : v.digits.length ≤ x.digits.length + q + 1)
+      (shift : NatShift x.digits v.digits q s false (x.digits.length + q + 1))
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-shift-right") and shift.rs shift_reduction
+  | red_nat_shift_right (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 14) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (q s : Nat) (length : y.digits.length ≤ 2) (bits : s < 24)
+      (count : ShiftCount q s (digit y.digits 0) (digit y.digits 1))
+      (inside : q < x.digits.length) (fits : v.digits.length ≤ x.digits.length - q)
+      (shift : NatShift x.digits v.digits q s true (x.digits.length - q))
       (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
 
 inductive Stuck (env : Environment) : Expr → Bool → Prop where

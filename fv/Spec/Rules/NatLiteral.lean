@@ -40,4 +40,22 @@ def ReadFlags.skips (f : ReadFlags) (a lit w : Expr) : Prop :=
 
 def app₂ (c : Nat) (a b : Expr) : Expr := .app (.app (.const c []) a) b
 
+-- power.rs power_reduction: split the bounded word and exponent counts into
+-- 12-bit halves before checking the size cap on their product.
+def PowerSize (x : Literal) (lo hi : Nat) : Prop :=
+  let wl := x.words % 4096
+  let wh := x.words / 4096
+  let kl := lo % 4096
+  let kh := lo / 4096 + hi * 4096
+  let cross := wl * kh + wh * kl
+  let high := wh * kh
+  x.words < 2 ^ 27 ∧ hi ≤ 1 ∧ cross ≤ 4096 ∧ high ≤ 1 ∧
+    wl * kl + cross * 4096 + high * base ≤ 16777216
+
+-- shift.rs shift_count: q has 28 bits and the carry is below 24. The
+-- low word is ranged after subtracting the carry times the limb base.
+def ShiftCount (q s lo hi : Nat) : Prop :=
+  q < 2 ^ 28 ∧ ∃ carry < 24, lo < base ∧
+    (q % base) * 24 + s = lo + carry * base ∧ hi = (q / base) * 24 + carry
+
 end VLean.Core.Primitive
