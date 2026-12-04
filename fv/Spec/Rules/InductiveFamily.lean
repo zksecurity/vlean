@@ -16,7 +16,7 @@ checks. Its Address, ExportCore, Admitted and ConstType serve address-sensitive
 rules, boundary exports, slot validation and constant typing respectively.
 family_ctor reads the inductive's private flag and later the constructor's
 own flag. Its specWithName, nextSpec and nextRules are the three compress
-results. rhsDigest and constructorTypeDigest are records for rhs and ctor.ty.
+results. rhsValue and constructorTypeValue are records for rhs and ctor.ty.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 emptyFamilyFields checks the base case of the field fold.
@@ -34,18 +34,18 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
   -- interface.rs fold(true) for "inductive-interfaces"
   | inductive_interfaces
       (total admission hasNext nextAdmission role i ctorIndex : Cell)
-      (interfaces : Digest)
-      (memberInterfacesHash : Digest) :
+      (interfaces : Value)
+      (memberInterfacesValue : Value) :
       Ranged total →
       Ranged admission →
       (hasNext = 1 → Lt28 admission nextAdmission) →
       j.read (.interfaceAdmission admission) →
-      memberInterfacesHash = s.tagged .memberInterfaces [total] [] →
+      memberInterfacesValue = Value.record .memberInterfaces [total] [] →
       j.read (.interfaceFold admission total total role i ctorIndex interfaces) →
       IsBit hasNext →
       s.successor .interfaces admission hasNext nextAdmission →
       InductiveFamily s j [
-        ⟨1, .fixed, .interfaceFold admission total 0 0 0 0 memberInterfacesHash⟩,
+        ⟨1, .fixed, .interfaceFold admission total 0 0 0 0 memberInterfacesValue⟩,
         ⟨1, .free, .interfaceRoot admission interfaces⟩]
 
   -- rule/inductive.rs Rule::recursor_check(false) for "recursor-rule"
@@ -98,29 +98,29 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
   -- rule.rs Rule::ctor_parent() for "ctor-parent"
   | ctor_parent
       (c k i ctorIndex inductivePrivate : Cell)
-      (root : Digest)
-      (addrMemberHash : Digest)
-      (addrMemberHash2 : Digest) :
+      (root : Value)
+      (addrMemberValue : Value)
+      (addrMemberValue2 : Value) :
       s.allStored .slot [c, k] →
       Ranged i →
       Ranged ctorIndex →
       j.read (.slotPrivate c inductivePrivate) →
       j.read (.slotPrivate k inductivePrivate) →
       (s.slot c).kind = 4 →
-      addrMemberHash = s.tagged .addrMember [0, i, 0] [root] →
-      j.read (.address c addrMemberHash) →
+      addrMemberValue = Value.record .addrMember [0, i, 0] [root] →
+      j.read (.address c addrMemberValue) →
       (s.slot k).kind = 5 →
-      addrMemberHash2 = s.tagged .addrMember [1, i, ctorIndex] [root] →
-      j.read (.address k addrMemberHash2) →
+      addrMemberValue2 = Value.record .addrMember [1, i, ctorIndex] [root] →
+      j.read (.address k addrMemberValue2) →
       InductiveFamily s j [
         ⟨1, .free, .ctorOf k c ctorIndex⟩]
 
   -- rule/nested.rs Rule::block_type() for "block-type"
   | block_type
       (c u params count i : Cell)
-      (root interfaces : Digest)
-      (blockInterfaceHash : Digest)
-      (addrMemberHash : Digest) :
+      (root interfaces : Value)
+      (blockInterfaceValue : Value)
+      (addrMemberValue : Value) :
       s.allStored .slot [c] →
       Ranged u →
       Ranged params →
@@ -130,16 +130,16 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       Lt28 i count →
       (s.slot c).kind = 4 →
       (s.slot c).u = u →
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [0, i, 0] [blockInterfaceHash] →
-      j.read (.address c addrMemberHash) →
+      blockInterfaceValue = Value.record .blockInterface [] [root, interfaces] →
+      addrMemberValue = Value.record .addrMember [0, i, 0] [blockInterfaceValue] →
+      j.read (.address c addrMemberValue) →
       InductiveFamily s j [
         ⟨1, .free, .blockType root u params count i c⟩]
 
   -- rule/nested/group.rs Rule::template_absent(false) for "template-absent-nil"
   | template_absent_nil
       (templates nparams : Cell)
-      (D : Digest) :
+      (D : Value) :
       s.allStored .exprArray [templates] →
       Ranged nparams →
       InductiveFamily s j [
@@ -148,7 +148,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
   -- rule/nested/group.rs Rule::template_absent(true) for "template-absent-step"
   | template_absent_step
       (templates nparams i entry tail : Cell)
-      (D entryDigest : Digest) :
+      (D entryValue : Value) :
       s.allStored .exprArray [templates] →
       s.allStored .expr [entry, tail] →
       Ranged nparams →
@@ -156,8 +156,8 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.templateAbsent templates nparams i D) →
       j.read (.get templates i entry) →
       j.read (.lamTail entry nparams tail) →
-      j.read (.exprHash tail entryDigest) →
-      (bit (entryDigest = D)) = 0 →
+      s.termValue tail = entryValue →
+      (bit (entryValue = D)) = 0 →
       InductiveFamily s j [
         ⟨1, .free, .templateAbsent templates nparams (i + 1) D⟩]
 
@@ -179,7 +179,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (s.expr A).fvb = 0 →
       Le28 (s.expr A).lpb (s.slot c).u →
       s.stored .axiomSet (s.expr A).axioms →
-      (s.axiomSet (s.expr A).axioms).digest = s.emptyAxioms →
+      (s.axiomSet (s.expr A).axioms).members = [] →
       (s.expr selfId).kind = 3 →
       (s.expr selfId).x = c →
       (s.exprArray block).snoc = 1 →
@@ -354,15 +354,15 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (isRec paramDomains domains fullDomains ready recConst rank inductivePrivate : Cell)
       (premise0Rank premise1Rank premise3Rank premise2Rank premise4Rank prevRecursive : Cell)
       (prevErasable prevNullary previousMemberAxioms typeAxioms memberAxioms constructorPrivate : Cell)
-      (root specChain ruleChain ctorBlock rhsDigest constructorTypeDigest interfaces : Digest)
-      (specWithName : Digest)
-      (nextSpec : Digest)
-      (recRuleHash : Digest)
-      (nextRules : Digest)
-      (infoCtorHash : Digest)
-      (constructorBound : Digest)
-      (constructorAddress : Digest)
-      (constructorCore : Digest)
+      (root specChain ruleChain ctorBlock rhsValue constructorTypeValue interfaces : Value)
+      (specWithName : Value)
+      (nextSpec : Value)
+      (recRuleValue : Value)
+      (nextRules : Value)
+      (infoCtorValue : Value)
+      (constructorBound : Value)
+      (constructorAddress : Value)
+      (constructorCore : Value)
       (family : FamilyContext)
       (constructorMember : MemberPublication) :
       family = {
@@ -454,19 +454,18 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       IsBit prevNullary →
       j.read (.familyChain family ctorIndex previousMemberAxioms prevRecursive
           prevErasable prevNullary specChain ruleChain) →
-      j.read (.blockHash block (s.slot k).ty ctorBlock) →
-      specWithName = s.compress specChain (s.slot k).name →
-      nextSpec = s.compress specWithName ctorBlock →
-      j.read (.exprHash rhs rhsDigest) →
+      s.blockTermValue block (s.slot k).ty = some ctorBlock →
+      specWithName = Value.snoc specChain (.name (s.slot k).name) →
+      nextSpec = Value.snoc specWithName ctorBlock →
+      s.termValue rhs = rhsValue →
       j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
-      recRuleHash = s.tagged .recRule [(s.exprArray fields).len] [(s.slot k).address, rhsDigest] →
-      nextRules = s.compress ruleChain recRuleHash →
+      recRuleValue = Value.record .recRule [(s.exprArray fields).len] [(s.slot k).address, rhsValue] →
+      nextRules = Value.snoc ruleChain recRuleValue →
       IsBit isRec →
       j.read (.blockAxioms block (s.slot k).ty typeAxioms) →
       j.read (.axiomUnion memberAxioms previousMemberAxioms typeAxioms 0) →
-      j.read (.exprHash (s.slot k).ty constructorTypeDigest) →
-      infoCtorHash = s.tagged .infoCtor [(s.slot k).u, (s.exprArray params).len, (s.exprArray fields).len] [(s.slot
-          k).name, constructorTypeDigest] →
+      s.termValue (s.slot k).ty = constructorTypeValue →
+      infoCtorValue = Value.record .infoCtor [(s.slot k).u, (s.exprArray params).len, (s.exprArray fields).len] [.name (s.slot k).name, constructorTypeValue] →
       -- rule/family.rs Rule::publish_family_member and rule/family.rs Rule::family_expression_axioms
       s.stored .expr (s.slot k).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot k).ty).axioms 0) →
@@ -475,7 +474,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       constructorMember = {
         slot := k, rank := rank, role := 1, memberIndex := i, ctorIndex := ctorIndex, axioms := ax,
         isPrivate := constructorPrivate, block := root, interfaces := interfaces,
-        bound := constructorBound, info := infoCtorHash, address := constructorAddress, core := constructorCore
+        bound := constructorBound, info := infoCtorValue, address := constructorAddress, core := constructorCore
       } →
       constructorMember.Checks s j →
       InductiveFamily s j (
@@ -487,7 +486,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
         -- interface_fields
         ⟨(1 - inductivePrivate), .fixed, .interfaceFields rank k 1 i ctorIndex (s.slot k).u (s.exprArray
             params).len (s.exprArray fields).len 0 0 0 0⟩,
-        ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
+        ⟨1, .free, .recItem r ctorIndex recRuleValue⟩,
         ⟨inductivePrivate, .free, .privateRecItem r ctorIndex k (s.exprArray fields).len rhs rank⟩,
         ⟨1, .free, .familyChain family (ctorIndex + 1) memberAxioms (bitOr
             prevRecursive isRec) (prevErasable * erasable) (prevNullary * (bit ((s.exprArray fields).len = 0)))
