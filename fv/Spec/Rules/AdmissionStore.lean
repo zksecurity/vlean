@@ -17,8 +17,9 @@ composite attributes use AxiomUnion membership, whose set-theoretic meaning
 depends on the subset and union AIRs and their matching trace lookups.
 StoreBuses records the AxiomPrefix, Imported, NamePrefix and
 DeclarationExportOccurrence messages and the admitted slot name-depth and
-macro-scoped columns. natPrimitiveAddresses must be interpreted by the fifteen
-digests returned by vlean-hash/src/reserved.rs nat_primitive_addresses.
+macro-scoped columns. The empty-set and anonymous-name hashes use s.compress
+on constant headers. Their interpretation requires the pinned compression
+function on those inputs, which Rust evaluates outside the lookup table.
 Public-name uniqueness follows from strict ordering in public-slot-names and
 exact balance with slot-store. The name-component and boundary derivations,
 primitive pin generation and global balance are external to this predicate.
@@ -57,7 +58,7 @@ def Store.exprView (s : Store) (id : Cell) : Prop :=
   | _ => False
 
 -- store.rs expression_air, ExprPrivate output. Decoded slots are ranged below
--- 2^28, so Fin.ofNat recovers the original field element without wraparound.
+-- 2^28. On their decoded .val, Fin.ofNat recovers the original identifier.
 def Store.privateTerm (s : Store) : Expr → Bool
   | .const slot _ => s.privateSlot (Fin.ofNat _ slot)
   | .proj owner _ target => s.privateSlot (Fin.ofNat _ owner) || s.privateTerm target
@@ -106,6 +107,8 @@ def Store.earlierDecoded (s : Store) (inner outer : Expr) : Prop :=
 
 -- axiom.rs set_air and prefix_air. This observation is membership in the
 -- AxiomPrefix bus, in wire order (set ID, prefix length, last address, chain).
+-- slot_air reads Imported and NamePrefix, supplies export occurrences and
+-- witnesses nameDepth and macroScoped on each admitted slot.
 structure StoreBuses where
   axiomPrefix : Cell → Cell → Digest → Digest → Prop
   imported : Cell → Prop
@@ -113,7 +116,55 @@ structure StoreBuses where
   nameDepth : Cell → Cell
   macroScoped : Cell → Bool
   namePrefix : Cell → Cell → Digest → Prop
-  natPrimitiveAddresses : List Digest
+
+-- vlean-hash/src/reserved.rs nat_primitive_addresses, in class order.
+-- vlean-hash/src/lib.rs selects the spellings in reserved_pins.rs ADDRESSES.
+def natPrimitiveAddresses : List Digest := [
+  -- Nat.add
+  #v[0x40e8ae48, 0x22a2b2e7, 0x2a44915d, 0x1dacf6ac,
+     0x3466832e, 0x29d3d493, 0x48ba6008, 0x605bf4cf],
+  -- Nat.sub
+  #v[0x1bbdfcc2, 0x505c7d6b, 0x25c9c152, 0x609885ba,
+     0x44ebfb94, 0x61ba5dd9, 0x2eec8d87, 0x58fbe378],
+  -- Nat.mul
+  #v[0x57fef694, 0x2235d878, 0x52bf2adb, 0x33ba01d8,
+     0x1f66dc63, 0x6944cf7c, 0x4980f6d2, 0x181735b7],
+  -- Nat.div
+  #v[0x14ed63ce, 0x4e6be66e, 0x6225147f, 0x369c29eb,
+     0x34006ce2, 0x31b877af, 0x5cad1c36, 0x06f0f4be],
+  -- Nat.mod
+  #v[0x769ad618, 0x208d9a10, 0x13b2c440, 0x60ffb9f6,
+     0x0347989c, 0x16accb02, 0x67215258, 0x32b45f78],
+  -- Nat.gcd
+  #v[0x3a77af57, 0x4e1ec120, 0x59a91a8e, 0x5bd098d2,
+     0x764467c1, 0x0436b630, 0x4c2ec55e, 0x67419b46],
+  -- Nat.pow
+  #v[0x5887f1d7, 0x1703deec, 0x71c868e2, 0x4f2c733d,
+     0x0573de81, 0x66f0abd9, 0x1ec8e3ba, 0x7034ce8b],
+  -- Nat.beq
+  #v[0x14fe9ceb, 0x42d5e7ee, 0x060691d6, 0x1b0bccac,
+     0x04c7d843, 0x44cc4b42, 0x6bf67113, 0x23e63b91],
+  -- Nat.ble
+  #v[0x230beea7, 0x64cf0a0e, 0x4fa955d1, 0x7459b61e,
+     0x1d94e64d, 0x5cd366e7, 0x1bfd2bc0, 0x6d4e3f90],
+  -- Nat.land
+  #v[0x3f20a2c0, 0x13bd9e74, 0x146c16ed, 0x2595ef54,
+     0x1a8f4edf, 0x0e05fb0f, 0x020066fa, 0x513a4e34],
+  -- Nat.lor
+  #v[0x1f1115ec, 0x047fc9fb, 0x56dea3cf, 0x6ae58e7a,
+     0x4f667278, 0x03a4a2fb, 0x77164052, 0x23e4686a],
+  -- Nat.xor
+  #v[0x76c03bcb, 0x14f4990b, 0x034d63ea, 0x2142793a,
+     0x4d0b75f9, 0x204adcd9, 0x31e65a9e, 0x447636b3],
+  -- Nat.shiftLeft
+  #v[0x512f2d48, 0x048553db, 0x3732786b, 0x086be7ba,
+     0x6b5a482e, 0x19b50257, 0x25e6c991, 0x0c330667],
+  -- Nat.shiftRight
+  #v[0x480fbffe, 0x6e18345c, 0x3a5b3f9c, 0x66c267e0,
+     0x08b4f45d, 0x221d3e75, 0x1702bea8, 0x1739c84b],
+  -- Nat.succ
+  #v[0x21ae843d, 0x5dbcf1fd, 0x2be6e1fb, 0x13ec5ebf,
+     0x43a3cebd, 0x39a15439, 0x5306a63b, 0x4e5dddb6]]
 
 -- vlean-hash/src/lib.rs axiom_set, air.rs hash_start. AXSET is tag 80.
 def Store.axiomSeed (s : Store) (len : Cell) : Digest :=
@@ -160,6 +211,10 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
     (i = 1 → chain = s.compress (s.axiomSeed (s.axiomSet id).len) address) ∧
     (i ≠ 1 → ∃ prev prior, buses.axiomPrefix id (i - 1) prev prior ∧
       prev.toList < address.toList ∧ chain = s.compress prior address)
+  -- axiom.rs prefix_air and air.rs pair_sequence, strictly increasing (set, index).
+  axiomPrefixUnique : ∀ id i last chain otherLast otherChain,
+    buses.axiomPrefix id i last chain → buses.axiomPrefix id i otherLast otherChain →
+    last = otherLast ∧ chain = otherChain
   -- store.rs expression_air, attributes and composite.
   expressionAxioms : ∀ id, s.stored .expr id → s.exprAxioms j id
   -- store.rs expression_air, level_air, array_air, slot_air and axiom.rs set_air use ranged IDs.
@@ -222,7 +277,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
     (depth = 0 → c.kind ≠ 4 ∧ c.name = s.compress (Vector.replicate 8 0) #v[32, 0, 0, 0, 0, 0, 0, 0]) ∧
     (depth ≠ 0 → buses.namePrefix depth (if buses.macroScoped id then 1 else 0) c.name)
   -- store.rs nat_primitive_class, full address match gates private = 0.
-  natPrimitivePublic : ∀ id, s.stored .slot id → (s.slot id).address ∈ buses.natPrimitiveAddresses →
+  natPrimitivePublic : ∀ id, s.stored .slot id → (s.slot id).address ∈ natPrimitiveAddresses →
     s.privateSlot id = false
   -- store.rs slot_air, selected = admitted × exported, DeclarationExportOccurrence.
   exportedPublic : ∀ id, buses.exportOccurrence id →
