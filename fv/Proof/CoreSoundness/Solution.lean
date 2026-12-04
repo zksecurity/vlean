@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyEmbedding
 import Proof.CoreSoundness.PairWitness
 import Proof.CoreSoundness.PairValue
 import Proof.CoreSoundness.StringRowsWitness
@@ -148,8 +149,12 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
       EnvironmentAgreement Examples.quotEnv names env ∧ QuotientIndAgreement Examples.quotEnv names ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
       QuotientRows.Reduction Examples.quotEnv (Red Examples.quotEnv) (DefEq Examples.quotEnv) .ind
-        Examples.quotIndCall (.app Examples.identity Examples.typeSort) :=
-  QuotientWitness.witness V
+        Examples.quotIndCall (.app Examples.identity Examples.typeSort) ∧
+      (∀ ds : RecursorRows.Declarations, Recursive.Full Examples.quotEnv ds
+        (.red Examples.quotIndCall (.app Examples.identity Examples.typeSort))) :=
+  by
+    obtain ⟨n,env,m,ag,ind,ops,h⟩ := QuotientWitness.witness V
+    exact ⟨n,env,m,ag,ind,ops,h,fun _ => Recursive.quotientIndFires h⟩
 
 theorem restriction (env : Environment) :
     (∀ ds f, Recursive.Full env ds f → Core.Recursive.Full env ds f) ∧
@@ -250,9 +255,10 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
       let nat := Expr.const 0 []
       let call := [Expr.lam nat nat, .const 1 [], Expr.lam nat (.lam nat (.bvar 0)), .fvar 0 nat].foldl
         Expr.app (.const 3 [.succ .zero])
-      RecursorRows.Guard source ds buses call true := by
+      RecursorRows.Guard source ds buses call true ∧ Recursive.Full source ds (.stuck call true) := by
   obtain ⟨m,_⟩ := LiteralWitness.targetModel V
-  exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,rfl,rfl,rfl,IotaWitness.stuck⟩
+  exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,rfl,rfl,rfl,IotaWitness.stuck,
+    Recursive.guardFact rfl rfl rfl IotaWitness.stuck⟩
 
 -- An installed structure recursor fires on the eta expansion of an open variable.
 theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -263,10 +269,12 @@ theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
       let u := Expr.const 0 []
       let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
       StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out ∧
-      StructureEquality source ds.toDeclarations (.fvar 0 u) (.fvar 1 u) true := by
+      StructureEquality source ds.toDeclarations (.fvar 0 u) (.fvar 1 u) true ∧
+      Recursive.Full source ds (.red call out) ∧ Recursive.Full source ds (.defeq (.fvar 0 u) (.fvar 1 u) true) := by
   exact ⟨_,_,_,_,_,EtaWitness.modeled V,EtaWitness.agrees,EtaWitness.projectionFacts,
     EtaWitness.structureFacts,EtaWitness.recFacts,EtaWitness.callScope,EtaWitness.fires,(fun h => nomatch h),
-    EtaWitness.unitEquality⟩
+    EtaWitness.unitEquality,Recursive.etaFires EtaWitness.fires,
+    Recursive.ofProjectionStructure (Recursive.structureStep EtaWitness.unitEquality)⟩
 
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
 theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -276,10 +284,11 @@ theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorKAgreement source ds names env ∧ names.constant 2 = ConLeche.eqName.str "rec" ∧
       names.constant 1 = ConLeche.eqReflName ∧ args.length = 5 ∧
       let call := (args ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [.succ .zero,.succ .zero])
-      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out ∧ Recursive.Full source ds (.stuck call true) := by
+      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out ∧
+      Recursive.Full source ds (.stuck call true) ∧ Recursive.Full source ds (.red call out) := by
   obtain ⟨xs,ty,out,len,sc,fire,diff,stuck⟩ := KWitness.arguments
   exact ⟨_,_,_,_,xs,ty,out,KWitness.model V,KWitness.agrees,KWitness.recFacts,KWitness.kFacts,
-    rfl,rfl,len,sc,fire,diff,stuck⟩
+    rfl,rfl,len,sc,fire,diff,stuck,Recursive.kFires fire⟩
 
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
 theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -291,10 +300,10 @@ theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
       let zero := Expr.const 1 []
       let call := [Expr.lam nat nat, zero, Expr.lam nat (.lam nat (.bvar 0)), zero].foldl
         Expr.app (.const 3 [.succ .zero])
-      IotaReduction source ds call out ∧ call ≠ out := by
+      IotaReduction source ds call out ∧ call ≠ out ∧ Recursive.Full source ds (.red call out) := by
   obtain ⟨m,_⟩ := LiteralWitness.targetModel V
   exact ⟨IotaWitness.source,IotaWitness.ds,IotaWitness.names,LiteralWitness.target,_,⟨m⟩,
-    IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,IotaWitness.fires,fun h => nomatch h⟩
+    IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,IotaWitness.fires,(fun h => nomatch h),Recursive.embedOrdinary IotaWitness.fires⟩
 
 -- At the installed successor, the nonliteral major must use the NatSafe branch.
 theorem recursorSuccessorWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -384,6 +393,8 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
         (.const 8 [.succ .zero])
       StoreScoped (fun i => i < 2) x ∧ StoreScoped (fun i => i < 2) y ∧
       StoreScoped (fun i => i < 2) (.lam pp (.proj 9 1 (.bvar 0))) ∧
+      StoreScoped (fun i => i < 2) ctor ∧ StoreScoped (fun _ => False) (.proj 0 0 (.strLit "λ")) ∧
+      StoreScoped (fun _ => False) stringCall ∧
       Recursive.Full s ds (.check (.proj 9 1 x) prop) ∧
       Recursive.Full s ds (.check (.proj 9 0 (.proj 9 0 y)) prop) ∧
       Recursive.Full s ds (.check (.lam pp (.proj 9 1 (.bvar 0))) (.pi pp prop)) ∧
@@ -397,6 +408,7 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
     DataWitness.structureFacts,DataWitness.recFacts,DataWitness.domainFacts,DataWitness.kFacts,
     DataWitness.liftFacts,DataWitness.indFacts,?_,rfl,rfl,rfl,by simp [StoreScoped,Expr.lbr,Expr.fvb],
     by simp [StoreScoped,Expr.lbr,Expr.fvb],by simp [StoreScoped],
+    by simp [StoreScoped,Expr.lbr,Expr.fvb],by simp [StoreScoped],by simp [StoreScoped],
     DataWitness.secondField,DataWitness.nestedProjection,
     DataWitness.underLambda,DataWitness.compares,DataWitness.stringFieldRed,DataWitness.stringComputes,
     DataWitness.distinctPairs m⟩
