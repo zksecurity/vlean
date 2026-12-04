@@ -24,7 +24,10 @@ struct Comparison {
 
 impl Comparison {
     fn new() -> Self {
-        let cert = emit(ADMISSION, &["ProofPackage.identity"]);
+        Self::from_certificate(emit(ADMISSION, &["ProofPackage.identity"]))
+    }
+
+    fn from_certificate(cert: Certificate) -> Self {
         let store = &cert.stores;
         let zero = store
             .levels
@@ -120,8 +123,19 @@ impl Comparison {
     // Import Infer facts explicitly so the rule is tested under the same premises as in a
     // cut proof. In the pi test the assumptions deliberately ascribe a proof type to a pi.
     fn finish(
+        self,
+        assumptions: &[(JudgmentKind, u64, u64)],
+        a: u64,
+        b: u64,
+        rank: u64,
+    ) -> Certificate {
+        self.finish_judgment(assumptions, JudgmentKind::DefEq, a, b, rank)
+    }
+
+    fn finish_judgment(
         mut self,
         assumptions: &[(JudgmentKind, u64, u64)],
+        kind: JudgmentKind,
         a: u64,
         b: u64,
         rank: u64,
@@ -151,7 +165,7 @@ impl Comparison {
             });
         }
         boundary.exports.push(ExportEntry::Judgment {
-            opening: judgment(JudgmentKind::DefEq, a, b),
+            opening: judgment(kind, a, b),
             provider_rank: rank,
         });
         self.cert.boundary = Some(boundary);
@@ -467,4 +481,111 @@ fn eta_expansion_rejects_a_theorem_head() {
         "defeq-eta",
         "late equality has an unfoldable head",
     );
+}
+
+// The assumptions isolate branches whose syntactic shapes need not occur in a
+// homogeneous kernel derivation. Both controls must replay and satisfy the AIR.
+#[test]
+fn guarded_lambda_check_and_k_sort_reduction_require_the_exact_provider() {
+    let m = Mutations::new();
+    for unit in [true, false] {
+        let (source, name, rule) = if unit {
+            (VERIFY, "verUnitApp", "defeq-unit")
+        } else {
+            (ADMISSION, "computedTruth", "red-iota-k")
+        };
+        let mut t = Comparison::from_certificate(emit(source, &[name]));
+        let mut row = t
+            .cert
+            .rules
+            .iter()
+            .find(|r| r.rule == rule)
+            .unwrap()
+            .clone();
+        let domain = t.prop;
+        let pi = t.expr(
+            ExprNode::Pi {
+                domain,
+                body: domain,
+            },
+            0,
+            0,
+        );
+        let mut assumptions = vec![];
+        let (kind, a, b) = if unit {
+            let b = t.expr(
+                ExprNode::Lam {
+                    domain,
+                    body: t.var,
+                },
+                0,
+                0,
+            );
+            assumptions.extend([
+                (JudgmentKind::Infer, b, pi),
+                (JudgmentKind::Check, b, pi),
+                (JudgmentKind::DefEq, number(&row, "T"), pi),
+            ]);
+            let normal = t.normal(b, 2);
+            for (field, val) in [
+                ("b", b),
+                ("B", pi),
+                ("b_head", b),
+                ("b_args", t.nil),
+                ("check_lambda", 1),
+                ("strict", 1),
+                ("premise_4_rank", 0),
+                ("premise_5_rank", 0),
+                ("premise_7_rank", normal),
+                ("premise_8_rank", 0),
+            ] {
+                row.fields.insert(field.into(), Field::Integer(val));
+            }
+            (JudgmentKind::DefEq, number(&row, "a"), b)
+        } else {
+            assumptions.extend([
+                (JudgmentKind::Infer, number(&row, "major_type"), pi),
+                (JudgmentKind::Red, pi, number(&row, "major_sort")),
+            ]);
+            for (field, val) in [
+                ("major_sort_ty", pi),
+                ("premise_7_rank", 0),
+                ("premise_8_rank", 0),
+            ] {
+                row.fields.insert(field.into(), Field::Integer(val));
+            }
+            (
+                JudgmentKind::Red,
+                number(&row, "e"),
+                number(&row, "e_prime"),
+            )
+        };
+        let rank = t.cert.rules.iter().filter_map(|r| r.rank).max().unwrap() + 1;
+        row.rank = Some(rank);
+        t.cert.rules.push(row);
+        let mut cert = t.finish_judgment(&assumptions, kind, a, b, rank);
+        let control = verdict(&m, &cert);
+        assert!(
+            control.reference.is_ok()
+                && control.failing.is_empty()
+                && control.unbalanced.is_empty(),
+            "{rule}: {:?} {:?} {:?}",
+            control.reference,
+            control.failing,
+            control.unbalanced
+        );
+        if unit {
+            let mut bypass = cert.clone();
+            let row = bypass.rules.last_mut().unwrap();
+            row.fields.insert("check_lambda".into(), Field::Integer(0));
+            row.fields.remove("premise_8_rank");
+            assert!(rejected(&m, rule, &bypass).contains("incorrect unit typing guard"));
+        }
+        cert.rules
+            .last_mut()
+            .unwrap()
+            .fields
+            .insert("premise_8_rank".into(), Field::Integer(rank - 1));
+        assert!(rejected(&m, rule, &cert).contains("premise 8"));
+    }
 }

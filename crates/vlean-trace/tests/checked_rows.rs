@@ -199,6 +199,7 @@ fn the_field_telescope_opens_parameters_and_dependent_fields_in_order() {
         include_str!("../../../tests/lean/InitRecorderFailures.ndjson"),
         "And.right",
     );
+    disconnect(&and, "field-prefix-start", &["raw", "np"]);
     for rule in ["field-prefix-param", "field-prefix-independent"] {
         disconnect(
             &and,
@@ -301,7 +302,12 @@ fn constructor_certificates_bind_each_opening_and_comparison() {
             "premise_4_rank",
         ],
     );
-    disconnect(&params, "parameter-pairs-snoc", &["premise_1_rank"]);
+    disconnect(&params, "parameter-pairs-nil", &["xs", "ys"]);
+    disconnect(
+        &params,
+        "parameter-pairs-snoc",
+        &["premise_0_rank", "premise_1_rank"],
+    );
     disconnect(&params, "peel-start", &["args", "checked"]);
     disconnect(
         &params,
@@ -354,7 +360,11 @@ fn constructor_certificates_bind_each_opening_and_comparison() {
 #[test]
 fn definition_and_universe_conversions_provide_the_optional_premises() {
     let eta = certificate(CONVERSIONS, "universeEta");
-    disconnect(&eta, "defeq-struct", &["premise_8_rank", "premise_9_rank"]);
+    disconnect(
+        &eta,
+        "defeq-struct",
+        &["us", "premise_8_rank", "premise_9_rank"],
+    );
     let iota = certificate(CONVERSIONS, "universeIota");
     disconnect(&iota, "iota-certificate", &["premise_2_rank"]);
     let positive = certificate(CONVERSIONS, "positiveLift");
@@ -363,4 +373,131 @@ fn definition_and_universe_conversions_provide_the_optional_premises() {
         .iter()
         .any(|r| r.rule == "red-quot-lift" && r.fields["check_rep"] == Field::Integer(0)));
     disconnect(&positive, "red-quot-lift", &["check_rep"]);
+}
+
+#[test]
+fn alternate_rules_cannot_skip_a_required_telescope_check() {
+    let projections = include_str!("../../../tests/lean/InitRecorderFailures.ndjson");
+    for (source, name, from, to, omitted, reason) in [
+        (
+            CONVERSIONS,
+            "indexConversion",
+            "iota-certificate-indexed",
+            "iota-certificate",
+            &[
+                "residual_head",
+                "residual_args",
+                "residual_params",
+                "residual_indices",
+                "premise_5_rank",
+            ][..],
+            "index comparison presence",
+        ),
+        (
+            CONVERSIONS,
+            "fieldConversion",
+            "peel-checked",
+            "peel-step",
+            &["T", "premise_1_rank", "premise_2_rank"],
+            "PeelArgs",
+        ),
+        (
+            INDUCTIVES,
+            "ProofPackage.identity",
+            "field-prefix-proof",
+            "field-prefix-independent",
+            &["S", "sort", "l", "premise_1_rank", "premise_2_rank"],
+            "later field depends",
+        ),
+        (
+            projections,
+            "And.right",
+            "field-prefix-param",
+            "field-prefix-independent",
+            &[],
+            "expected a field binder",
+        ),
+        (
+            projections,
+            "And.right",
+            "field-prefix-independent",
+            "field-prefix-param",
+            &[],
+            "expected a parameter binder",
+        ),
+    ] {
+        let mut cert = certificate(source, name);
+        let row = cert.rules.iter_mut().find(|r| r.rule == from).unwrap();
+        row.rule = to.into();
+        for field in omitted {
+            row.fields.remove(*field);
+        }
+        let error = vlean_refcheck::check(&cert).unwrap_err();
+        assert!(error.to_string().contains(reason), "{from}→{to}: {error}");
+    }
+}
+
+#[test]
+fn a_proposition_cannot_supply_a_positive_or_nonzero_former() {
+    use vlean_cert::{ExprNode, RuleInstance};
+    let mut cert = certificate(CONVERSIONS, "orBeta");
+    let iota = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-iota" && r.fields["certificate"] == Field::Integer(1))
+        .unwrap();
+    let Field::Integer(family) = iota.fields["family_slot"] else {
+        unreachable!()
+    };
+    let mut tail = cert.slots.rows[family as usize].node.ty;
+    let mut binders = Vec::new();
+    while let ExprNode::Pi { body, .. } = cert.stores.expressions.rows[tail as usize].node.node {
+        binders.push((tail, body));
+        tail = body;
+    }
+    let ExprNode::Sort { level } = cert.stores.expressions.rows[tail as usize].node.node else {
+        panic!("expected a former sort")
+    };
+    let make = |name: &str, fields: &[(&str, u64)], rank| RuleInstance {
+        rule: name.into(),
+        fields: fields
+            .iter()
+            .map(|&(k, v)| (k.into(), Field::Integer(v)))
+            .collect(),
+        rank,
+    };
+    cert.rules.push(make("pi-tail-nil", &[("t", tail)], None));
+    for (n, &(t, body)) in binders.iter().rev().enumerate() {
+        cert.rules.push(make(
+            "pi-tail-step",
+            &[
+                ("t", t),
+                ("body", body),
+                ("tail", tail),
+                ("n", n as u64 + 1),
+            ],
+            None,
+        ));
+    }
+    vlean_refcheck::check(&cert).unwrap();
+    for (name, extra, reason) in [
+        ("former-positive", &[("premise_0_rank", 0)][..], "Pos("),
+        (
+            "projection-guard-former",
+            &[("k", family), ("us", 0), ("np", 0), ("i", 0)],
+            "declared family sort is zero",
+        ),
+    ] {
+        let mut bad = cert.clone();
+        let mut fields = vec![
+            ("c", family),
+            ("depth", binders.len() as u64),
+            ("tail", tail),
+            ("l", level),
+        ];
+        fields.extend_from_slice(extra);
+        bad.rules.push(make(name, &fields, Some(1)));
+        let error = vlean_refcheck::check(&bad).unwrap_err();
+        assert!(error.to_string().contains(reason), "{name}: {error}");
+    }
 }
