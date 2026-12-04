@@ -7,6 +7,43 @@ open CoreSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetThe
 def singleCtor (p : ConLeche.BlockShape) (j : Nat) : ConLeche.ConstantInfo :=
   .ctorInfo (blkCtor p 0 j).1 p.nP (blkCtor p 0 j).2 (p.memberNames.getD 0 .anonymous)
 
+theorem FormerOpening.ctorRead {ann Γ b member} (o : FormerOpening ann Γ b member)
+    (n : Names) (indexFree : member.numIndices = 0)
+    (closed : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
+    {V : Type _} [ConLeche.SetTheory V] {EF : ConLeche.Env} (mF : EnvModel V EF)
+    (M : ConLeche.Name → List Nat → V)
+    (rows : ∀ j : Fin member.ctors.length, Nonempty (ConstructorAt (o.blockShape n) j EF M mF.M))
+    (off : AgreeOff EF (o.blockShape n).memberNames M mF.M)
+    (former : mF.M (n.constant member.former.index) = (BlockData.ofRun M (o.blockShape n) [[]]).formerLeaf 0)
+    (j : Fin member.ctors.length) :
+    let p := o.blockShape n
+    let d := BlockData.ofRun M p [[]]
+    let ct := blkCtor p 0 j
+    (∀ vals, d.ctorLeaf 0 j vals ∈ˢ evalS mF.M (ConLeche.Level.assign p.lps vals) ct.1.type) ∧
+    ∀ φ ys, ys.length = p.nP + ct.2 →
+      (FitsS (teleS mF.M φ ys.length ct.1.type) ys ↔ FitsS (d.params φ) (ys.take p.nP) ∧
+        FitsS (d.fields φ 0 j (ys.take p.nP) (d.toLfp.holes φ (ys.take p.nP)
+          (d.toLfp.carrier φ (ys.take p.nP)))) (ys.drop p.nP)) := by
+  intro p d ct
+  let row (j : Fin member.ctors.length) := Classical.choice (rows j)
+  have one : p.k = 1 := rfl
+  have count : (blkMem p 0).ctors.length = member.ctors.length := o.countCtors n
+  have same (i : Nat) (hi : i < p.k) : i = 0 := by omega
+  exact AdmissionSoundness.constructorDenotation
+    (p := p) (c := 0) (by omega) (k := j.val) (by simpa only [count] using j.isLt)
+    (row j).toConstructorSyntax (row j).noVar [[]] off (row j).domainRefs
+    (o.levelsLocal n closed M)
+    (fun i hi => by obtain rfl := same i hi; exact former) (row j).parameters
+    (fun i hi => by obtain rfl := same i hi; exact indexFree)
+    (fun i hi k hk => by obtain rfl := same i hi; exact (row ⟨k,count ▸ hk⟩).indexFree)
+    (fun i hi k hk => by
+      obtain rfl := same i hi
+      let r := row ⟨k,count ▸ hk⟩
+      exact ⟨_,_,r.crest,r.domainsBelow⟩)
+    (fun φ ps hp hw i hi k hk => by
+      obtain rfl := same i hi
+      exact (row ⟨k,count ▸ hk⟩).small φ ps hp ⟨φ,hw⟩)
+
 theorem FormerOpening.installConstructors {ann Γ b member} (o : FormerOpening ann Γ b member)
     (n : Names) (indexFree : member.numIndices = 0)
     (closed : ∀ c ∈ member.ctors, Closed b.numUniverses c.type)
@@ -33,28 +70,12 @@ theorem FormerOpening.installConstructors {ann Γ b member} (o : FormerOpening a
   let ci (j : Fin member.ctors.length) := singleCtor p j
   let L (j : Fin member.ctors.length) := ctorLeafAt d 0 j
   let row (j : Fin member.ctors.length) := Classical.choice (rows j)
-  have one : p.k = 1 := rfl
-  have count : (blkMem p 0).ctors.length = member.ctors.length := o.countCtors n
   have parent : p.memberNames.getD 0 .anonymous = n.constant member.former.index := rfl
   have name (j : Fin member.ctors.length) : (ci j).name = n.constant member.ctors[j].index :=
     congrArg (fun x => x.1.name) (o.ctorAt n j j.isLt)
   have lps (j : Fin member.ctors.length) : (blkCtor p 0 j).1.levelParams = p.lps :=
     congrArg (fun x => x.1.levelParams) (o.ctorAt n j j.isLt)
-  have same (i : Nat) (hi : i < p.k) : i = 0 := by omega
-  have leaf (j : Fin member.ctors.length) := AdmissionSoundness.constructorDenotation
-    (p := p) (c := 0) (by omega) (k := j.val) (by simpa only [count] using j.isLt)
-    (row j).toConstructorSyntax (row j).noVar [[]] off (row j).domainRefs
-    (o.levelsLocal n closed M)
-    (fun i hi => by obtain rfl := same i hi; exact former) (row j).parameters
-    (fun i hi => by obtain rfl := same i hi; exact indexFree)
-    (fun i hi k hk => by obtain rfl := same i hi; exact (row ⟨k,count ▸ hk⟩).indexFree)
-    (fun i hi k hk => by
-      obtain rfl := same i hi
-      let r := row ⟨k,count ▸ hk⟩
-      exact ⟨_,_,r.crest,r.domainsBelow⟩)
-    (fun φ ps hp hw i hi k hk => by
-      obtain rfl := same i hi
-      exact (row ⟨k,count ▸ hk⟩).small φ ps hp ⟨φ,hw⟩)
+  have leaf := o.ctorRead n indexFree closed mF M rows off former
   have fits (j : Fin member.ctors.length) (vs : List Nat) (len : vs.length = (ci j).toConstantVal.levelParams.length) :
       WellDenotedTy mF.M (ConLeche.Level.assign (ci j).toConstantVal.levelParams vs) ConLeche.σ₀ ConLeche.ρ₀
           (ci j).toConstantVal.type ∧

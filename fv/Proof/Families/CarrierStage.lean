@@ -4,13 +4,27 @@ import Proof.Families.PrefixReferences
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel
+open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 def formerInfo {ann Γ b member} (o : FormerOpening ann Γ b member) (n : Names) : ConLeche.ConstantInfo :=
   .indInfo (member.former.translate n (familyFormals b.numUniverses)) (ConLeche.blockCapsAt (o.blockShape n) 0 b.recursive)
 
 def carrierEnv {ann Γ b member} (o : FormerOpening ann Γ b member) (n : Names) (E : ConLeche.Env) : ConLeche.Env :=
   ⟨(ctorRecords o n).reverse ++ (E.consC (formerInfo o n)).consts,E.tables⟩
+
+/-- The parameter and field fits of the declared constructor in the model
+that now stores it. The field bound also covers a zero-valued instance of a
+universe-polymorphic structure. -/
+structure CarrierRead {V : Type _} [ConLeche.SetTheory V] (M M' : ConLeche.Name → List Nat → V)
+    (p : ConLeche.BlockShape) (j : Nat) : Prop where
+  fits : let d := BlockData.ofRun M p [[]]
+    let ct := blkCtor p 0 j
+    ∀ φ ys, ys.length = p.nP + ct.2 →
+      (FitsS (teleS M' φ ys.length ct.1.type) ys ↔ FitsS (d.params φ) (ys.take p.nP) ∧
+        FitsS (d.fields φ 0 j (ys.take p.nP) (d.toLfp.holes φ (ys.take p.nP)
+          (d.toLfp.carrier φ (ys.take p.nP)))) (ys.drop p.nP))
+  small : let d := BlockData.ofRun M p [[]]
+    (∃ η, d.w η ≠ 0) → ∀ φ ps, FitsS (d.params φ) ps → ∀ hs, TeleIn (d.w φ) (d.fields φ 0 j ps hs)
 
 private theorem agreesAway {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} {ci : ConLeche.ConstantInfo}
     {M MF : ConLeche.Name → List Nat → V} (base : OffBase E M) (offF : OffBase (E.consC ci) MF)
@@ -44,7 +58,8 @@ theorem PlainMember.carrierStage {roles ann Γ b member} (family : PlainMember r
     let EC := carrierEnv o n E
     ∃ out : EnvModel V EC, AgreeOn E m.M out.M ∧ out.lfpBlocks = d.toLfp :: m.lfpBlocks ∧
       OffBase EC out.M ∧ LfpCover out [] ∧ out.M (n.constant member.former.index) = d.formerLeaf 0 ∧
-      ∀ j : Fin member.ctors.length, out.M (n.constant member.ctors[j].index) = ctorLeafAt d 0 j := by
+      ∀ j : Fin member.ctors.length, out.M (n.constant member.ctors[j].index) = ctorLeafAt d 0 j ∧
+        CarrierRead m.M out.M p j := by
   intro p d EC
   let cv := member.former.translate n (familyFormals b.numUniverses)
   let ci := formerInfo o n
@@ -93,8 +108,17 @@ theorem PlainMember.carrierStage {roles ann Γ b member} (family : PlainMember r
   obtain ⟨out,same,blocks,cov⟩ := o.recordConstructors n family.indexFree m mF rows distinct absent off
     (cv := cv) rfl hit ⟨ds,strip⟩ visible
     (fun φ => (eval_congr_M (φ := φ) agF ConLeche.ρ₀ res).symm.trans (readType φ)) former mC agC covC leaves
-  refine ⟨out,?_,by rw [blocks,lfpC,lfpF],same ▸ offC,cov,?_,fun j => same ▸ leaves j⟩
+  refine ⟨out,?_,by rw [blocks,lfpC,lfpF],same ▸ offC,cov,?_,?_⟩
   · intro k hk; rw [same]; exact (agF _ hk).trans (agC _ (carries _ hk))
   · rw [same]; exact (agC _ (by rw [hit]; rfl)).symm.trans former
+  · intro j
+    refine ⟨same ▸ leaves j,?_,?_⟩
+    · intro d ct φ ys len
+      rw [same]
+      change FitsS (evalTele mC.M φ ConLeche.σ₀ ys.length ConLeche.ρ₀ (blkCtor p 0 j).1.type) ys ↔ _
+      rw [← evalTele_congr_M agC ys.length ConLeche.ρ₀ (Classical.choice (rows j)).refs]
+      exact (o.ctorRead n family.indexFree cc mF m.M rows off former j).2 _ _ len
+    · intro d pos φ ps hp hs
+      exact (Classical.choice (rows j)).small φ ps hp pos hs
 
 end VLean.Core.Families
