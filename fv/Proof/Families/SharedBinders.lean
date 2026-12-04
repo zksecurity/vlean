@@ -122,13 +122,12 @@ def BoundedFields (u : Nat) : {k : Nat} → Nat → TeleS V k → Prop
   | _, _+1, .nil => False
   | _, p+1, .cons A rest => ∀ x, x ∈ˢ A → BoundedFields u p (rest x)
 
-theorem Opens.fieldBounds {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
+theorem Opens.fieldUniverse {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
     {p : Nat} (h : Opens ann Γ true p t vars ds z) (m : EnvModel V env)
-    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (result : Level)
-    (nonprop : ∃ ψ, (level n result).eval ψ ≠ 0)
+    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (u : Nat)
     (formed : FormedAt m.M φ n w σ t) (params : SharedLocals m.M φ n w σ (vars.take p))
-    (bounds : ∀ a ∈ ds.drop p, ∃ l, HasSort Γ a l ∧ (Zero result ∨ Leq l result)) :
-    BoundedFields ((level n result).eval φ) p (evalTele m.M φ σ vars.length ConLeche.ρ₀ (term n w.index t)) := by
+    (bounds : ∀ a ∈ ds.drop p, ∃ l, HasSort Γ a l ∧ (level n l).eval φ ≤ u) :
+    BoundedFields u p (evalTele m.M φ σ vars.length ConLeche.ρ₀ (term n w.index t)) := by
   induction h generalizing w σ with
   | nil => trivial
   | @pi t A X B body z d shared xs ds head strip cv typed fresh scope _ inst tail ih =>
@@ -144,7 +143,7 @@ theorem Opens.fieldBounds {ann : Nat → Option Nat} {t z : Expr} {vars ds : Lis
         obtain ⟨eq,next⟩ := formed.openBody m ag x cv fresh.2 scope.2.2.1 inst
         obtain ⟨l,sort,bound⟩ := bounds A List.mem_cons_self
         constructor
-        · exact sort.fieldSmall (r := reindex w) bound m ag φ σ a.scope a.frame a.leaves nonprop
+        · exact univ_mono bound _ (sort.denotation m ag (reindex w) φ σ a.scope a.frame a.leaves).2
         · intro v hv
           change TeleIn _ (evalTele _ _ _ xs.length (ConLeche.push v ConLeche.ρ₀) (term n w.index B))
           rw [← tel x v]
@@ -157,6 +156,21 @@ theorem Opens.fieldBounds {ann : Nat → Option Nat} {t z : Expr} {vars ds : Lis
         rw [← tel x v]
         exact ih (next v (eq ▸ hv)) (rest v (eq ▸ hv)) bounds
     · contradiction
+
+theorem Opens.fieldBounds {ann : Nat → Option Nat} {t z : Expr} {vars ds : List Expr}
+    {p : Nat} (h : Opens ann Γ true p t vars ds z) (m : EnvModel V env)
+    (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (result : Level)
+    (nonprop : ∃ ψ, (level n result).eval ψ ≠ 0)
+    (formed : FormedAt m.M φ n w σ t) (params : SharedLocals m.M φ n w σ (vars.take p))
+    (bounds : ∀ a ∈ ds.drop p, ∃ l, HasSort Γ a l ∧ (Zero result ∨ Leq l result)) :
+    BoundedFields ((level n result).eval φ) p (evalTele m.M φ σ vars.length ConLeche.ρ₀ (term n w.index t)) := by
+  apply h.fieldUniverse m ag _ formed params
+  intro a ha
+  obtain ⟨l,sort,hz | le⟩ := bounds a ha
+  · obtain ⟨ψ,hψ⟩ := nonprop
+    have eq : (level n result).eval ψ = 0 := zeroEval _ _ hz
+    exact (hψ eq).elim
+  · exact ⟨l,sort,levelComparison n φ l result le⟩
 
 -- Read the annotated variables shared by the two declarations. Each
 -- following type sees exactly the variables before it.
