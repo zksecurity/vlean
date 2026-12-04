@@ -119,7 +119,13 @@ impl Comparison {
 
     // Import Infer facts explicitly so the rule is tested under the same premises as in a
     // cut proof. In the pi test the assumptions deliberately ascribe a proof type to a pi.
-    fn finish(mut self, inferred: &[(u64, u64)], a: u64, b: u64, rank: u64) -> Certificate {
+    fn finish(
+        mut self,
+        assumptions: &[(JudgmentKind, u64, u64)],
+        a: u64,
+        b: u64,
+        rank: u64,
+    ) -> Certificate {
         let mut boundary = MixedBoundary {
             imports: std::mem::take(&mut self.cert.imports)
                 .into_iter()
@@ -138,9 +144,9 @@ impl Comparison {
             kr: 0,
         };
         let start = boundary.imports.len();
-        for &(e, ty) in inferred {
+        for &(kind, e, ty) in assumptions {
             boundary.imports.push(ImportEntry::Judgment {
-                opening: judgment(JudgmentKind::Infer, e, ty),
+                opening: judgment(kind, e, ty),
                 core: hash::to_u32s(&hash::ZERO),
             });
         }
@@ -240,6 +246,8 @@ impl Comparison {
             ],
             false,
         );
+        // The codomains of both control function types are closed.
+        self.rule("inst-skip", &[("e", body), ("s", args), ("k", 0)], false);
         let normal = self.normal(f, 2);
         let rank = self.rule(
             "defeq-eta",
@@ -263,10 +271,18 @@ impl Comparison {
                 ("strict", 1),
                 ("premise_0_rank", 0),
                 ("premise_4_rank", normal),
+                ("U", body),
+                ("V", body),
+                ("premise_5_rank", 0),
             ],
             true,
         );
-        self.finish(&[(f, pi)], a, f, rank)
+        self.finish(
+            &[(JudgmentKind::Infer, f, pi), (JudgmentKind::Check, y, body)],
+            a,
+            f,
+            rank,
+        )
     }
 }
 
@@ -384,7 +400,16 @@ fn proof_irrelevance_cannot_skip_comparison_of_two_pi_types() {
             ],
             true,
         );
-        t.finish(&[(a, ty), (b, ty), (ty, prop)], a, b, rank)
+        t.finish(
+            &[
+                (JudgmentKind::Infer, a, ty),
+                (JudgmentKind::Infer, b, ty),
+                (JudgmentKind::Infer, ty, prop),
+            ],
+            a,
+            b,
+            rank,
+        )
     };
     assert_guard(
         &m,

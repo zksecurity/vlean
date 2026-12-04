@@ -321,7 +321,16 @@ impl Member<'_> {
                 F::ONE,
             );
         }
-        let len = self.levels(first)[3];
+        let [_, _, u, len, _] = self.levels(first);
+        if lift {
+            let check = self.inputs["check_rep"];
+            self.boolean(check);
+            let active = self.and(F::ONE, check);
+            self.lookup(Bus::Pos, [u], F::ONE - active);
+            let [x, ty, alpha] = self.names(["x", "rep_type", "alpha"]);
+            self.premise(6, Bus::Check, [x, ty], active);
+            self.optional_defeq(7, ty, alpha, F::ZERO);
+        }
         self.eq(len, F::ONE);
         self.optional(5, Bus::LevelEqArray, first, vs);
         let [p, cp] = self.names(["prefix", "ctor_args"]);
@@ -433,7 +442,19 @@ impl Member<'_> {
             "e", "c", "i", "x", "head", "k", "major", "np", "nf", "args", "e_prime",
         ]);
         let _ = self.expr(e, PROJ, &[id, i, x]);
-        let _ = self.expr(head, CONST, &[k]);
+        let [_, levels, _] = self.expr(head, CONST, &[k]);
+        let arity = self.levels(levels)[3];
+        let family = self.slot(id);
+        self.eq(arity, family[1]);
+        self.eq(self.inputs["j"], F::ZERO);
+        let count = self.array(args)[3];
+        self.eq(count, np + nf);
+        self.premise(
+            4,
+            Bus::IndData,
+            [id, np, F::ZERO, F::ONE, self.inputs["rec"]],
+            F::ONE,
+        );
         self.major(x, major, 0);
         self.premise(1, Bus::CtorData, [k, np, nf], F::ONE);
         self.range(F::ONE, nf - i - F::ONE);
@@ -476,6 +497,16 @@ impl Member<'_> {
         self.need(Bus::SlotPrivate, [r, F::ZERO]);
         self.need(Bus::SlotPrivate, [k, F::ZERO]);
         self.need(Bus::ExprPrivate, [rhs, F::ZERO]);
+        let ctor_np = self.array(self.inputs["ctor_prefix"])[3];
+        let ctor_nf = self.array(self.inputs["fields"])[3];
+        self.premise(4, Bus::CtorData, [k, ctor_np, ctor_nf], F::ONE);
+        self.premise(5, Bus::ConstType, [r, slot[1], slot[2]], F::ONE);
+        self.eq(self.inputs["premise_5_rank"], self.inputs["premise_0_rank"]);
+        let depth = self.array(through)[3];
+        self.need(Bus::PiTail, [slot[2], depth, self.inputs["rec_tail"]]);
+        let ind = self.inputs["family_slot"];
+        self.need(Bus::CtorOf, [k, ind, self.inputs["ordinal"]]);
+        self.premise(6, Bus::FormerPositive, [ind], F::ONE);
         let addr = self.record::<8>(Bus::Address, k);
         self.need(
             Bus::Spine,
