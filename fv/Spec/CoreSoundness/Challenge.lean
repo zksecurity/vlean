@@ -102,6 +102,7 @@ import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.RecursorGuard
+import Spec.CoreSoundness.Support
 import Spec.Rules.StructureRows
 import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
@@ -379,7 +380,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
-      RecursorGuardClaims source names env r := by
+      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r := by
   sorry
 
 -- Use the identity map when all available indices are below depth.
