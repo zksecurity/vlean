@@ -17,6 +17,16 @@ def PointRecordAt (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Prop :=
   | some (.opaqueDecl ..) => False
   | _ => True
 
+instance (k : ConLeche.Name) (ci : ConLeche.ConstantInfo) : Decidable (PointRecordAt k ci) := by
+  unfold PointRecordAt
+  split <;> infer_instance
+
+/-- Finite data comparison for a checker output. Its truth is independent
+of both the axiom valuation and the choice of a covered model. -/
+def pointRecordsOK (E : ConLeche.Env) : Bool :=
+  (E.find? .anonymous).isNone && E.consts.all fun ci =>
+    decide (ci.toConstantVal.levelParams.Nodup ∧ PointRecordAt ci.name ci)
+
 /-- Data used when the induction starts in an environment containing
 canonical declarations. A matched theorem only needs the original statement. -/
 structure CanonicalAuxiliary (V : Type _) [ConLeche.SetTheory V] where
@@ -25,6 +35,23 @@ structure CanonicalAuxiliary (V : Type _) [ConLeche.SetTheory V] where
   cover : LfpCover model []
   emptyName : env.find? .anonymous = none
   records : ∀ k ci, env.find? k = some ci → ci.toConstantVal.levelParams.Nodup ∧ PointRecordAt k ci
+
+def CanonicalAuxiliary.ofChecks {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
+    (m : EnvModel V E) (cover : LfpCover m []) (ok : pointRecordsOK E) : CanonicalAuxiliary V where
+  env := E
+  model := m
+  cover := cover
+  emptyName := Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp ok).1
+  records := by
+    intro k ci found
+    have facts := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).2 ci (ConLeche.Env.find?_mem found)
+    rw [← ConLeche.Env.find?_name found]
+    exact of_decide_eq_true facts
+
+/-- Unprotected points and the closed wrappers can start with the empty
+auxiliary model. Their theorem uses the same induction as a reserved basis. -/
+noncomputable def CanonicalAuxiliary.empty (V : Type _) [ConLeche.SetTheory V] : CanonicalAuxiliary V :=
+  .ofChecks EnvModel.base (lfpCover_empty EnvModel.base_lfpBlocks) rfl
 
 private theorem proofType {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
     {t : ConLeche.Expr} (resolved : t.constsResolve E)
@@ -98,12 +125,7 @@ theorem CanonicalAuxiliary.history {V : Type _} [ConLeche.SetTheory V] (base : C
     {xs final a} (hist : Admits xs final) (real : Realizers V xs a)
     (supported : ∀ p, Declaration.point p ∈ xs → p.name ∈ Reserved.protectedNames →
       PointInstallName p.name ∨ (base.env.find? p.name).isSome)
-    (family : ∀ {prior before after b}, (.family b :: prior) <:+ xs → Admits prior before →
-      (∀ e ∈ b.entries, Fresh before e.constant.index) → NewNames prior (.family b) →
-      (∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames → Reserved.blockMatches (canonical prior) b = true) →
-      Families.FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after →
-      HistoryModel V prior before (historyNames xs (base.env.consts.map (·.name))) a base.env →
-      Nonempty (HistoryModel V (.family b :: prior) after (historyNames xs (base.env.consts.map (·.name))) a base.env)) :
+    (family : FamilyExtensions V xs a base.env) :
     Nonempty (HistoryModel V xs final (historyNames xs (base.env.consts.map (·.name))) a base.env) := by
   apply buildHistory hist base.model base.cover real _ family
   intro prior before after p suffix prev step s matched retain blocked
@@ -125,5 +147,17 @@ theorem CanonicalAuxiliary.history {V : Type _} [ConLeche.SetTheory V] (base : C
     rcases supported p mem prot with ok | stored
     · exact (blocked.elim (fun h => h hit) (fun h => h ok)).elim
     · simp [hit] at stored
+
+theorem CanonicalAuxiliary.sound {V : Type _} [ConLeche.SetTheory V] (base : CanonicalAuxiliary V)
+    {Γ : Families.Context} (h : Admitted Γ) {a} (real : Realizers V h.declarations a)
+    (supported : ∀ p, Declaration.point p ∈ h.declarations → p.name ∈ Reserved.protectedNames →
+      PointInstallName p.name ∨ (base.env.find? p.name).isSome)
+    (family : FamilyExtensions V h.declarations a base.env) :
+    ∃ (n : Names) (E : ConLeche.Env) (m : EnvModel V E),
+      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
+  obtain ⟨s⟩ := base.history h.reaches real supported family
+  exact ⟨_,s.env,s.model,s.interprets,s.claims⟩
 
 end VLean.TermAdmission

@@ -56,6 +56,16 @@ theorem pointOnHistory {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ af
     next => contradiction
   · exact freshInstall absent (num ▸ PointInstallName.numeric j)
 
+/-- The extension lemma supplied by the installer for the family relation. -/
+abbrev FamilyExtensions (V : Type _) [ConLeche.SetTheory V] (xs : List Declaration)
+    (a : Nat → List Nat → V) (base : ConLeche.Env) : Prop :=
+  ∀ {prior before after b}, (.family b :: prior) <:+ xs → Admits prior before →
+      (∀ e ∈ b.entries, Fresh before e.constant.index) → NewNames prior (.family b) →
+      (∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames → Reserved.blockMatches (canonical prior) b = true) →
+      Families.FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after →
+      HistoryModel V prior before (naming xs base) a base →
+      Nonempty (HistoryModel V (.family b :: prior) after (naming xs base) a base)
+
 /-- Induction from the empty *source* with one naming and one auxiliary
 environment. The quotient case uses only its admission premises. The point
 handler is invoked only for authenticated declarations that already have a
@@ -70,12 +80,7 @@ theorem buildHistory {V : Type _} [ConLeche.SetTheory V] {xs final a base}
       p.name ∈ Reserved.protectedNames ++ base.consts.map (·.name) →
       (base.find? p.name ≠ none ∨ ¬PointInstallName p.name) →
       Nonempty (HistoryModel V (.point p :: prior) after (naming xs base) a base))
-    (families : ∀ {prior before after b}, (.family b :: prior) <:+ xs → Admits prior before →
-      (∀ e ∈ b.entries, Fresh before e.constant.index) → NewNames prior (.family b) →
-      (∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames → Reserved.blockMatches (canonical prior) b = true) →
-      Families.FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after →
-      HistoryModel V prior before (naming xs base) a base →
-      Nonempty (HistoryModel V (.family b :: prior) after (naming xs base) a base)) :
+    (families : FamilyExtensions V xs a base) :
     Nonempty (HistoryModel V xs final (naming xs base) a base) := by
   suffices fold : ∀ {prior Γ}, Admits prior Γ → prior <:+ xs →
       Nonempty (HistoryModel V prior Γ (naming xs base) a base) by

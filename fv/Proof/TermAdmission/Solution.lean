@@ -1,6 +1,6 @@
 import Proof.TermAdmission.Enumeration
 import Proof.TermAdmission.QuotientExample
-import Proof.TermAdmission.HistoryInduction
+import Proof.TermAdmission.Auxiliary
 import Spec.TermAdmission.Semantics
 import Proof.CoreSoundness.RecursorConversion
 import ConLeche.SetTheory.Derive.Univ
@@ -88,16 +88,19 @@ theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Contex
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
-  obtain ⟨s⟩ := pointQuotientModel h.reaches real (fun p mem hp => by
+  apply (CanonicalAuxiliary.empty V).sound h real
+  · intro p mem hp
     obtain ⟨q,eq,allowed⟩ := points _ mem
     obtain rfl := Declaration.point.inj eq
+    apply Or.inl
     apply PointInstallName.wrapper
     rcases List.mem_cons.mp (allowed hp) with eq | tail
     · exact List.mem_cons.mpr (.inl eq)
-    · exact .tail _ (.tail _ tail)) (fun b mem => by
-        obtain ⟨_,eq,_⟩ := points _ mem
-        contradiction)
-  exact ⟨_,s.env,s.model,s.interprets,s.claims⟩
+    · exact .tail _ (.tail _ tail)
+  · intro prior before after b suffix
+    obtain ⟨later,eq⟩ := suffix
+    obtain ⟨_,impossible,_⟩ := points (.family b) (eq ▸ List.mem_append_right _ (.head _))
+    contradiction
 
 theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
     let A : Expr := .sort (.param 0)
