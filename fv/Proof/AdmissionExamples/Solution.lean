@@ -1,4 +1,4 @@
-/- Proofs of the three row-local smoke tests in Spec.AdmissionExamples.Challenge. -/
+/- Proofs of the row-local smoke tests in Spec.AdmissionExamples.Challenge. -/
 import Spec.Rules.AdmissionExamples
 
 set_option autoImplicit false
@@ -49,5 +49,25 @@ theorem admitDefinition :
 theorem applyTwoArguments :
     Apps (.bvar 2) [.bvar 1, .bvar 0] (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)) := by
   exact Apps.apps_snoc _ _ _ [.bvar 1] (Apps.apps_snoc _ _ _ [] (Apps.apps_nil _))
+
+theorem emptyFamilyFields :
+    InductiveFamily exampleStore exampleInputs [⟨1, .free, .familyFields 0 0 0 0 0 1 1⟩] := by
+  apply InductiveFamily.family_fields_nil 0 0 0 0 0 1
+  all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
+
+theorem startNestedScan :
+    NestedTranslation exampleStore exampleInputs [⟨1, .free, .nestedScan emptyBlock 0 0 0 0 1⟩] := by
+  apply NestedTranslation.nested_scan_nil 0 0 0 0 0 0 0 0 0 1 emptyBlock
+  all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
+
+theorem checkEmptyTemplates :
+    NestedRestore exampleStore exampleInputs [⟨1, .free, .nestedTemplatesChecked 0 0 1⟩] := by
+  apply NestedRestore.nested_template_nil 0 0 1
+  all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
+
+theorem startNestedSpecification :
+    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec emptyBlock 0 0 (label 32) 0 1⟩] := by
+  apply NestedPublish.nested_spec_nil 0 0 0 0 0 0 0 0 0 1 (label 32) emptyBlock
+  all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
 
 end VLean.AdmissionRules.Examples
