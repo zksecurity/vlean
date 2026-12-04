@@ -1,7 +1,7 @@
 import Proof.Families.StructureTable
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name Env ProjTable IndCaps ConstantVal)
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
@@ -80,4 +80,4 @@ theorem recordedStructure {E : Env} (m : EnvModel V E) {d : BlockData V}
   · intro zero ts fit
     exact recordedFormerTower m recorded member indices found φ us len zero (fitsPars ψ ts fit)
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

@@ -3,7 +3,7 @@ import Proof.Families.MajorDomain
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness
+open CoreSoundness VLean.TermAdmission
 
 /-- All the equation checks and the recursor type use the same choice of
 parameters, motive and minors that supplies the constructor field bounds. -/

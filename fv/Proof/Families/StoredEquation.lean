@@ -2,7 +2,7 @@ import Proof.Families.RuleBinders
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel
+open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel
 open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 structure Equation {ann Γ b member} {o : FormerOpening ann Γ b member} (r : RecursorOpening o)

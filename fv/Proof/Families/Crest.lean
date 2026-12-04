@@ -5,7 +5,7 @@ import ConLeche.Model.Inductives.BlockHoleRead
 import ConLeche.Verify.Inductives.HoleBack
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name)
 open ConLeche.Model ConLeche.Sem
 
@@ -152,4 +152,4 @@ theorem plainCrest {p : ConLeche.BlockShape} {n : Name} (members : p.memberNames
   rw [blkIdxArgs,← stripPis_snd_eq_piBody _ st]
   rfl
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

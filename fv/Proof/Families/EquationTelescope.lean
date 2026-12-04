@@ -2,7 +2,7 @@ import Proof.Families.RuleInputs
 import Proof.Families.MajorPrefix
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name ConstantVal RecRule Level)
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
@@ -50,4 +50,4 @@ theorem plainRuleTelescope (extended : EnvExtS E F) {M : Name → List Nat → V
     change x ∈ˢ appList (m.M (D.member 0) (D.lps.map (Level.assign cv.levelParams (lv φ us)))) (xs.take D.nP ++ []) at hm
     simpa only [List.append_nil] using hm
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

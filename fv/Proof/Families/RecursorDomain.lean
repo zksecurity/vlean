@@ -3,7 +3,7 @@ import Proof.Families.MajorDomain
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness
+open CoreSoundness VLean.TermAdmission
 
 -- The closed recursor domain determines the universe and parameter comparisons
 -- used when its equation fires on a constructor.

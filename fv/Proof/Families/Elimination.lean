@@ -3,7 +3,7 @@ import Proof.Families.CarrierStage
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
+open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 /-- At a Prop instance, a large recursor has either no minor or a single
 minor whose fields are all proofs. The level test uses the same assignment

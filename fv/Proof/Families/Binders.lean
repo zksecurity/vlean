@@ -1,7 +1,7 @@
 import Spec.Rules.Families
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness
 
 def localDepth : VLean.Expr → Nat
@@ -103,4 +103,4 @@ theorem consecutiveBinders (names : Names) {xs : List VLean.Expr} (h : OrderedBi
   simp only [index,binderIndex,ite_eq_left (List.mem_of_getElem? hkey)]
   rw [← hi.2,nodup.idxOf_getElem _ hi.1]
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

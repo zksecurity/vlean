@@ -3,15 +3,22 @@ realizer of its axioms. The same model validates the full strengthened core
 relation and every published type. No closed subject checks at the literal
 type ∀ p : Prop, p. Ordinary names may be renamed by their indices. The
 admission relation authenticates protected names by their declaration values.
-The point witness admits an axiom and a definition whose body reads it. The
+ordinarySoundness and pointSoundness use the same history induction.
+pointSoundness includes the three
+annotation definitions optParam, outParam and semiOutParam, and eagerReduce with
+its reduction flag. Its witness admits
+outParam and a definition that uses it. The verifier compares the explicit
+outParam record with its first occurrence and checks every matching export.
+The ordinary point witness admits an axiom and a definition whose body reads it. The
 family witness reaches a two-constructor enumeration from the empty context
 and publishes both recursor equations in constructor order.
 
-The rules were compared by inspection with rule.rs, rule/quotient.rs and
-store.rs in vlean-circuit at c192d6dd. The reserved spellings come from
+PointDeclarations, QuotientAdmission and Families state term judgments over the
+preceding context. Their Rust sources are rule.rs, rule/{quotient,inductive,family}.rs
+and the reserved-name checks in store.rs, inspected at c192d6dd. The reserved spellings come from
 vlean-hash/src/reserved_pins.rs. The declaration values come from the Lean
 4.36.0 exports NatArithmetic, Step6String, KernelNames and QuotBase under
-tests/lean. The verifier compares the sandbox copies under fv/fixtures byte for byte.
+tests/lean. verify.py checks the copies read by Reserved under fv/fixtures byte for byte.
 The quotient witness starts from a context that publishes the Eq type and
 identifies it as inductive. Its model stores con-leche's Eq and the four
 canonical quotient records. Each step checks its type in the preceding
@@ -40,8 +47,29 @@ theorem ordinarySoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Con
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
 
+/-- The three annotation wrappers with closed signatures and eagerReduce may
+occur among ordinary points. Each definition checks in the preceding context. -/
+theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (points : ∀ d ∈ h.declarations, ∃ p, d = .point p ∧ (p.name ∈ Reserved.protectedNames →
+      p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
+        .str .anonymous "semiOutParam", ConLeche.eagerReduceName]))
+    (a : Nat → List Nat → V) (real : Realizers V h.declarations a) :
+    ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
+      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
+
+theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
+    let A : Expr := .sort (.param 0)
+    let w : Point := ⟨0,.str .anonymous "outParam",1,.pi A A,.definition (.lam A (.bvar 0))⟩
+    let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
+      canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
+      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
+
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
-    let decl (i : Nat) (k : AdmissionSoundness.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
+    let decl (i : Nat) (k : Core.Admission.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
     let known (count i : Nat) := ([ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName,
       ConLeche.quotLiftName].take count)[i]?
     ∃ (g₀ g₁ g₂ g₃ g₄ : Families.Context) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),

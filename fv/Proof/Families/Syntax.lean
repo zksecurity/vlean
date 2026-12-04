@@ -4,7 +4,7 @@ import Proof.Families.Carrier
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness ConLeche.Model
+open CoreSoundness VLean.TermAdmission ConLeche.Model
 
 private theorem rawBelow {B endTy : ConLeche.Expr} {ds : List ConLeche.Expr} {nf np : Nat}
     (hb : B.fvarsBelow np) (h : B.stripPis nf = some (ds,endTy)) : ∀ d ∈ ds, d.fvarsBelow np := by

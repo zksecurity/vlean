@@ -4,7 +4,7 @@ import ConLeche.Kernel.Install
 
 set_option autoImplicit false
 
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche
 
 -- Scope at a binder depth, factored per node for capture-avoiding substitution.
@@ -111,4 +111,4 @@ theorem pushedProjection {env : Env} {t : ProjTable} (stored : (env.find? t.stru
       if i < t.numFields then some (t.entry i) else none := by
   simp [Env.findProj?,Env.findTable?,Env.pushDelta,stored]
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

@@ -4,6 +4,8 @@
   "theorem_names": [
     "VLean.TermAdmission.pointWitness",
     "VLean.TermAdmission.ordinarySoundness",
+    "VLean.TermAdmission.pointSoundness",
+    "VLean.TermAdmission.outParamWitness",
     "VLean.TermAdmission.quotientWitness",
     "VLean.TermAdmission.familyWitness"
   ],

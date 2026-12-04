@@ -1,2 +1,0 @@
-import Proof.TermAdmission.QuotientTyping
-import Spec.AdmissionSoundness.Quotient

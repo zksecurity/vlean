@@ -2,7 +2,7 @@ import Proof.Families.RecursorBranch
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel
+open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel
 open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 /-- All motive, branch and large-elimination obligations for the semantic

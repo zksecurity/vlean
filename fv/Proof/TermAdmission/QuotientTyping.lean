@@ -2,7 +2,7 @@ import Proof.CoreSoundness.FamilyEmbedding
 import Spec.Rules.QuotientDeclarations
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness.QuotientPackage
+namespace VLean.Core.Admission.QuotientPackage
 open VLean.Core VLean.CoreSoundness
 
 -- Single-binder substitution on the Pi/application fragment used by the
@@ -479,4 +479,4 @@ theorem templateCheckable (k : Part) (E : Environment) {ds : RecursorRows.Declar
   | lift => exact liftChecked dep
   | ind => exact indChecked dep
 
-end VLean.AdmissionSoundness.QuotientPackage
+end VLean.Core.Admission.QuotientPackage

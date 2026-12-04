@@ -1,7 +1,7 @@
 import ConLeche.Model.Inductives.BlockOverride
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name)
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower ConLeche.Model
 
@@ -175,4 +175,4 @@ theorem constructorTypeAtFormer {env : ConLeche.Env} {M M' : Name â†’ List Nat â
   rw [lamZero hP,lamZero hI]
   rfl
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

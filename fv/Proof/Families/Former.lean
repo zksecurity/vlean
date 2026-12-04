@@ -61,7 +61,7 @@ theorem installFormer {b : Block} {member : Member} {roles : Roles} {Γ : Contex
   have res : cv.type.constsResolve env = true := by
     obtain ⟨_,check,_⟩ := formed
     rw [record]
-    exact VLean.AdmissionSoundness.closedCheckResolves m ag.environment check closed.1
+    exact VLean.TermAdmission.closedCheckResolves m ag.environment check closed.1
   have noVar : ∀ (n : Names) (t : Expr), t.fvb = 0 → (term n id t).hasFvar = false := by
     intro n t
     induction t <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]

@@ -1,6 +1,6 @@
 import Proof.TermAdmission.CanonicalDefinition
 import Proof.TermAdmission.QuotientPrefix
-import Proof.TermAdmission.OrdinaryModel
+import ConLeche.Model.Fold
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -141,7 +141,7 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
     · obtain rfl := Declaration.point.inj he
       cases step with
       | admit _ _ _ _ _ body =>
-        exact AdmissionSoundness.closedCheckResolves s.model (bindParameters s.agreements levels).environment
+        exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements levels).environment
           (body v hv).2.choose_spec.1 (body v hv).1.1
     · exact s.references p hp v hv levels
   · cases step
@@ -205,6 +205,40 @@ theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior fi
     cases k <;> dsimp only [QuotientEntry.quotKind] <;> decide
   · exact fun _ _ hit kept => historyNamesOnPrefix history suffix _ hit (List.mem_append_left _ kept)
 
+/-- Reusing a stored point consists of establishing its lookup agreements
+and the interpretation of its body or axiom at the new index. -/
+theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
+    (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
+    (pinned : PinnedNames (.point d :: xs) n) (ag : Recursive.Agreements after.1 after.2 n s.env)
+    (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
+      s.model.M (n.constant d.index) vs = match d.value.body? with
+        | none => a d.index vs
+        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v) :
+    Nonempty (HistoryModel V (.point d :: xs) after n a base) := by
+  have old := s.interprets
+  refine ⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
+  · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
+  · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
+  · intro p hp
+    rcases List.mem_cons.mp hp with he | prev
+    · obtain rfl := Declaration.point.inj he
+      have typed : after.1.constType p.index p.universes p.type 0 := by
+        cases step; exact .inr ⟨rfl,rfl,rfl⟩
+      obtain ⟨ci,hit,len,_,ty⟩ := ag.environment.typeLookup _ _ _ _ typed
+      exact ⟨ci,hit,len,ty,value _ hit⟩
+    · exact old.2.2.2.2 p prev
+  · intro p hp w hw ps
+    rcases List.mem_cons.mp hp with he | prev
+    · obtain rfl := Declaration.point.inj he
+      cases step with
+      | admit _ _ _ _ _ formation =>
+        exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements ps).environment
+          (formation w hw).2.choose_spec.1 (formation w hw).1.1
+    · exact s.references p prev w hw ps
+
+  · cases step
+    exact scopePublish s.scope (fun _ _ => rfl)
+
 /-- A stored definition with the authenticated type and value supplies the
 entire point case, including every interpretation assumed by later axioms.
 The auxiliary and current environments may use different models. -/
@@ -224,31 +258,10 @@ theorem HistoryModel.reusePoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after
   obtain ⟨ag,val⟩ := reuseMatchedDefinition earlier step s.model s.agreements body matched member
     fixture distinct bm emptyName names stored kept
   have found : s.env.find? (n.constant d.index) = some (.defnInfo cv rhs hint) := member ▸ kept.trans stored
-  have old := s.interprets
-  refine ⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
-  · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro p hp
-    rcases List.mem_cons.mp hp with he | prev
-    · obtain rfl := Declaration.point.inj he
-      have typed : after.1.constType p.index p.universes p.type 0 := by
-        cases step; exact .inr ⟨rfl,rfl,rfl⟩
-      obtain ⟨ci,hit,len,_,ty⟩ := ag.environment.typeLookup _ _ _ _ typed
-      have eq := Option.some.inj (hit.symm.trans found)
-      subst ci
-      exact ⟨_,found,len,ty,fun vs _ => by simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs⟩
-    · exact old.2.2.2.2 p prev
-  · intro p hp w hw ps
-    rcases List.mem_cons.mp hp with he | prev
-    · obtain rfl := Declaration.point.inj he
-      cases step with
-      | admit _ _ _ _ _ formation =>
-        exact AdmissionSoundness.closedCheckResolves s.model (bindParameters s.agreements ps).environment
-          (formation w hw).2.choose_spec.1 (formation w hw).1.1
-    · exact s.references p prev w hw ps
-
-  · cases step
-    exact scopePublish s.scope (fun _ _ => rfl)
+  apply s.reuse step pinned ag
+  intro ci hit vs _
+  obtain rfl := Option.some.inj (hit.symm.trans found)
+  simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
 
 /-- The family installer supplies its records, agreements and fixed-point
 coverage. Point and quotient predecessors are carried through its model
@@ -277,12 +290,21 @@ theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n
     obtain ⟨old,eq⟩ := unpublished i fresh
     exact eq.trans (s.scope i old)
 
+theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Context} {n E}
+    (m : EnvModel V E) (ag : EnvironmentAgreement Γ.1 n E) : PublishedTypes V Γ n E m := by
+  intro i u t q ht
+  obtain ⟨ci,hit,len,_,ty⟩ := ag.typeLookup _ _ _ _ ht
+  refine ⟨ci,hit,len,ty,fun vs h => ?_⟩
+  have mem := (m.const_ty _ ci hit vs (h.trans len.symm)).2
+  rw [ty] at mem
+  exact mem
+
 theorem HistoryModel.claims {V : Type _} [ConLeche.SetTheory V] {xs Γ n a baseEnv}
     (s : HistoryModel V xs Γ n a baseEnv) :
     PublishedTypes V Γ n s.env s.model ∧ (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n s.env s.model φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by
   let ag := s.agreements
-  exact ⟨Ordinary.publishedTypes s.model ag.environment,
+  exact ⟨publishedTypes s.model ag.environment,
     fun φ r => CoreSoundness.soundness V _ _ n s.env s.model φ ag r,
     noUniversalRecursiveProof V _ _ n s.env s.model ag.environment ag.projection ag.projectionBodies
       ag.structureEta ag.recursor ag.recursorDomain ag.recursorK ag.quotientLift ag.quotientInd⟩

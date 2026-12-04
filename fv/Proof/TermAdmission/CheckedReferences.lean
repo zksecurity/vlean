@@ -2,7 +2,7 @@ import Spec.CoreSoundness.RecursiveRecursor
 import Proof.CoreSoundness.LiteralSupport
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness
 
 -- A Check of an open expression may stop at a free variable. Its annotation
@@ -66,4 +66,4 @@ theorem closedCheckResolves {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.En
   induction e <;> simp_all [CheckedNames,Expr.fvb,term,ConLeche.Expr.constsResolve,
     ConLeche.natLitStored,ConLeche.strLitStored]
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

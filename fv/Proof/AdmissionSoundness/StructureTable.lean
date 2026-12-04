@@ -1,2 +1,0 @@
-import Proof.AdmissionSoundness.ProjectionGuard
-import Proof.Families.StructureTable

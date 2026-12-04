@@ -22,7 +22,7 @@ theorem bindParameters {Γ : Families.Context} {n : Names} {E : ConLeche.Env}
 
 private abbrev binaryNames := (List.range 14).map (fun i => primitiveName (i+1))
 
-private theorem pointAgreements {xs : List Declaration} {Γ : Families.Context} {d : Point} {n : Names}
+theorem pointAgreements {xs : List Declaration} {Γ : Families.Context} {d : Point} {n : Names}
     {E : ConLeche.Env} (earlier : Admits xs Γ) (fresh : Fresh Γ d.index)
     (ag : Recursive.Agreements Γ.1 Γ.2 n E)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)

@@ -46,6 +46,25 @@ private theorem sameTemplate {h : Reserved.History} {n : Names} {E : ConLeche.En
     obtain ⟨rt,rv⟩ := Bool.and_eq_true_iff.mp tv
     simp only [term,it rt,iv rv,ib rb]
 
+/-- The prior names in the statement of an authenticated axiom or theorem
+can be read through the common naming of the entire admission history. -/
+theorem matchedStatement {xs : List Declaration} {d : Point} {n : Names} {E : ConLeche.Env}
+    (emptyName : E.find? .anonymous = none)
+    (names : ∀ i k, canonical xs i = some k → (E.find? k).isSome = true → n.constant i = k)
+    {cv : ConLeche.ConstantVal} (resolved : cv.type.constsResolve E)
+    (matched : Reserved.pointMatches (canonical xs) d = true)
+    (record : (Reserved.record d.name = some (.axiomDecl cv) ∧ d.value = .axiomDecl) ∨
+      ∃ old v, Reserved.record d.name = some (.thmDecl cv old) ∧ d.value = .theoremDecl v) :
+    cv.levelParams.length = d.universes ∧ cv.type = term (declarationNames n cv.levelParams) id d.type := by
+  have ht : (((d.name == cv.name) && (d.universes == cv.levelParams.length)) &&
+      (term (fixtureNames (canonical xs) cv.levelParams) id d.type == cv.type)) = true := by
+    rcases record with ⟨hit,kind⟩ | ⟨old,v,hit,kind⟩ <;>
+      (simp only [Reserved.pointMatches,hit,kind] at matched; exact matched)
+  obtain ⟨ha,eq⟩ := Bool.and_eq_true_iff.mp ht
+  have translated := beq_iff_eq.mp eq
+  exact ⟨(beq_iff_eq.mp (Bool.and_eq_true_iff.mp ha).2).symm,
+    translated.symm.trans (sameTemplate emptyName names _ d.type (translated ▸ resolved))⟩
+
 /-- Matching the full declaration fixes the arity, translated type, and
 translated body of an installed primitive or other canonical definition. -/
 theorem reuseMatchedDefinition {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth}

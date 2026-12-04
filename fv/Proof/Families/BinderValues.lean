@@ -4,7 +4,7 @@ import ConLeche.Semantics.EvalKit
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness ConLeche.Model ConLeche.Model.Rules ConLeche.Sem ConLeche.SetModel
+open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Model.Rules ConLeche.Sem ConLeche.SetModel
 open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 variable {V : Type _} [ConLeche.SetTheory V] {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat}
@@ -58,7 +58,7 @@ theorem Opens.rawMembers {ann Γ p t z vars ds} (op : Opens ann Γ true p t vars
 
 end VLean.Core.Families
 
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche.Sem ConLeche.SetTheory ConLeche.SetTheory.Tower ConLeche.SetModel
 variable {V : Type _} [ConLeche.SetTheory V] {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat}
 
@@ -101,4 +101,4 @@ theorem OpensAs.applyValues {xs t u} (h : OpensAs xs t u) (σ ρ : Nat → V) (v
     rw [eval_inst0 (v := .fvar d A) rfl]
     exact app_mem_piV mem (values d A List.mem_cons_self)
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

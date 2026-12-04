@@ -6,7 +6,7 @@ import ConLeche.Model.BasisCover
 set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
-open VLean.AdmissionSoundness.QuotientPackage (Part template memberName)
+open VLean.Core.Admission.QuotientPackage (Part template memberName)
 open ConLeche.Model ConLeche.Sem
 
 private def qkind : Part → ConLeche.QuotKind
@@ -104,7 +104,7 @@ theorem installQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families
       obtain ⟨hn,_,q,hr⟩ := liftCtor h
       exact names _ _ hn (by decide) ▸ read _ _ _ _ hr
     obtain ⟨t,hc⟩ := checks
-    have res := AdmissionSoundness.closedCheckResolves m ag hc (by cases d.part <;> rfl)
+    have res := TermAdmission.closedCheckResolves m ag hc (by cases d.part <;> rfl)
     rw [same] at res
     have pre := predecessors E d.part (by simpa only [pin,kind] using res) eqFound mkFound
     rw [kind] at pre

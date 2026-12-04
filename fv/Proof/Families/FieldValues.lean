@@ -4,7 +4,7 @@ import ConLeche.Model.Inductives.GenFrame
 import ConLeche.Semantics.EvalGen
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche.Sem ConLeche.Model ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 variable {V : Type _} [ConLeche.SetTheory V]
@@ -132,4 +132,4 @@ theorem fieldOpeningSmall (n : VLean.CoreSoundness.Names) (index : Nat → Nat)
   rw [List.length_map] at h
   exact h
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

@@ -68,7 +68,7 @@ theorem FormerOpening.recordConstructors {ann Γ b member} (o : FormerOpening an
   have present : (EF.find? cv.name).isSome := by rw [found]; rfl
   have res := (mF.wf.consts _ (List.mem_of_find?_eq_some found)).2.2.1
   obtain ⟨ds,strip⟩ := shape
-  refine AdmissionSoundness.recordSingleFamily m mC p [[]] ms rfl indexFree ?_ (preparedLevel b n o.w) ds ?_
+  refine TermAdmission.recordSingleFamily m mC p [[]] ms rfl indexFree ?_ (preparedLevel b n o.w) ds ?_
     cv rfl visible ?_ (formalTerm_defined ..) EF (off.trans (AgreeOn.agreeOff agree)) (fun _ => rfl)
     caps ?_ (blockCapsAt_all ..) (blockCapsAt_ctors ..) ?_ (kept.trans found) ?_
     ((agree _ present).symm.trans former) ?_ ?_ cover

@@ -4,7 +4,7 @@ import Proof.Families.ProjectionBodies
 import ConLeche.Model.Inductives.StructBody
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness
 open ConLeche.Expr
 
@@ -172,4 +172,4 @@ theorem directMajorDomain (names : Names) (params more : List VLean.Expr)
       simpa [List.getElem?_map,List.getElem?_take,hi,inst,xs] using h.symm
     · simp [List.getElem?_take,hi]
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

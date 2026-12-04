@@ -3,7 +3,7 @@ import Spec.Rules.Families
 import ConLeche.Kernel.Inductives.Positivity
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness
 
 def memberNames (n : Names) (block : List Expr) : List ConLeche.Name :=
@@ -32,4 +32,4 @@ theorem occurrenceAtRoot (n : Names) (inj : Function.Injective n.constant) (inde
   | occurs_let => simp_all [term,ConLeche.Expr.nestOcc,Bool.or_comm,Bool.or_left_comm]
   | _ => simp_all [term,ConLeche.Expr.nestOcc]
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

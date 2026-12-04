@@ -3,7 +3,7 @@ import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Verify.TeleOpen
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name)
 open ConLeche.Model
 
@@ -190,4 +190,4 @@ theorem indexFreeOpening (n : Names) (params fs pd fd : List VLean.Expr)
     exact (occursAfterErase members _).trans (clear x hx))
   exact ⟨B,raw,hp,by simpa using h,absent,index,inj,vars,hd⟩
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

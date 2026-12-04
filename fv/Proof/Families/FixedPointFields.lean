@@ -37,7 +37,7 @@ theorem PlainConstructor.fixedPointFields {Γ ΓF ΓR : Context} {roles : Roles}
   let ψ := restrictLv ps φ
   have eqPrior := preparedParameters (w := w) fClosed family.formed shift opening n m ag φ
   obtain ⟨_,_,ck,_⟩ := family.formed
-  have refs := AdmissionSoundness.closedCheckResolves m (agreementsAtFormals (Γ := Γ) ag ps).environment ck fClosed.1
+  have refs := TermAdmission.closedCheckResolves m (agreementsAtFormals (Γ := Γ) ag ps).environment ck fClosed.1
   have kept := Locality.plainKept shift (resolvedNames (declarationNames n ps) _ id refs)
   have carry := parameterTele_agree ns params (opening.parameterReferences cl kept)
     (fun c h => agree _ h) literals ψ emptyWorld ConLeche.σ₀

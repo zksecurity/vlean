@@ -2,7 +2,7 @@ import Proof.CoreSoundness.Solution
 
 set_option autoImplicit false
 
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 
 open VLean.Core VLean.CoreSoundness
 open ConLeche.Model ConLeche.Sem ConLeche.SetTheory ConLeche.SetModel
@@ -93,4 +93,4 @@ theorem proofBodyAtZero (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreeme
   rw [zero hz] at hm
   exact mem_univ_zero hm (((pointSemantics m ag typed tyFv tyLb (fun _ => ⟨vFv,vLb⟩) φ).2 trivial).2)
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

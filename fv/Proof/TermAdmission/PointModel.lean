@@ -5,7 +5,7 @@ import ConLeche.Model.Inductives.BlockFormers
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
-open Core Core.Admission CoreSoundness AdmissionSoundness
+open Core Core.Admission CoreSoundness
 open ConLeche.Model ConLeche.SetTheory ConLeche.Sem
 
 private theorem levelsDefined (n : Names) (ps : List ConLeche.Name) (u : Level) (h : lpb u ≤ ps.length) :

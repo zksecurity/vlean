@@ -3,7 +3,7 @@ import Proof.CoreSoundness.Substitution
 import ConLeche.Semantics.EvalClose
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness
 
 def closePiAt (names : Names) (index : Nat → Nat) (xs : List Expr) (body : ConLeche.Expr) :
@@ -118,4 +118,4 @@ theorem OpensAs.typedBinders {V : Type _} [ConLeche.SetTheory V]
       exact ⟨⟨typed.1,typed.2.1⟩,ann⟩
     · exact ih wd opened (fun k C h => values k C (List.mem_cons_of_mem _ h)) k C later
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

@@ -29,7 +29,7 @@ theorem FormerOpening.ctorRead {ann Γ b member} (o : FormerOpening ann Γ b mem
   have one : p.k = 1 := rfl
   have count : (blkMem p 0).ctors.length = member.ctors.length := o.countCtors n
   have same (i : Nat) (hi : i < p.k) : i = 0 := by omega
-  exact AdmissionSoundness.constructorDenotation
+  exact TermAdmission.constructorDenotation
     (p := p) (c := 0) (by omega) (k := j.val) (by simpa only [count] using j.isLt)
     (row j).toConstructorSyntax (row j).noVar [[]] off (row j).domainRefs
     (o.levelsLocal n closed M)

@@ -23,7 +23,7 @@ theorem HasSort.denotation (h : HasSort Γ t u) (m : EnvModel V E)
   have sort : eval m.M φ σ ConLeche.ρ₀ (term n r.index a) = univ ((level n u).eval φ) := by
     rcases conv with rfl | hr
     · rfl
-    · have scope := (VLean.AdmissionSoundness.checkedScope m φ ag ck r.available sc)
+    · have scope := (VLean.TermAdmission.checkedScope m φ ag ck r.available sc)
       exact ((red _ _ hr scope fa).2.2 σ (fun f hf => ok f (sub f hf)) wa.1 wa.2.ne_pt).2
   rw [sort] at mem
   exact ⟨⟨wt, IsTy_of_mem_univ mem⟩,mem⟩
@@ -32,7 +32,7 @@ theorem HasSort.closedDenotation (h : HasSort Γ t u) (m : EnvModel V E)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n E) {arity : Nat} (closed : Closed arity t)
     (φ : ConLeche.Name → Nat) : WellDenotedTy m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id t) := by
   obtain ⟨a,ck,conv⟩ := h
-  obtain ⟨wd,mem⟩ := VLean.AdmissionSoundness.formedInUniverse m ag ck conv closed.1 closed.2.1 φ
+  obtain ⟨wd,mem⟩ := VLean.TermAdmission.formedInUniverse m ag ck conv closed.1 closed.2.1 φ
   exact ⟨wd,IsTy_of_mem_univ mem⟩
 
 -- A polymorphic result may evaluate to Prop at one assignment and to a

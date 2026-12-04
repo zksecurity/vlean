@@ -1,7 +1,7 @@
 import Proof.Families.RecursorArguments
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 inductive OpensLambdas : List ConLeche.Expr → ConLeche.Expr → ConLeche.Expr → Prop
@@ -126,4 +126,4 @@ theorem OpensLambdas.beta {xs t u} (hlam : OpensLambdas xs t u) (σ ρ : Nat →
     rw [app_lamV inDom]
     exact ⟨val,appliesTo_lamV isTy inDom,sp⟩
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission
