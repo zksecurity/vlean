@@ -7,8 +7,8 @@ These closed examples witness inhabitants; they establish no kernel soundness.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 crates/vlean-circuit/src/rule.rs: Rule::equality (sort, lam, red-ev),
 fresh, inst, defeq_conclusion; rule/guard.rs: Rule::reduction_sides.
-Assume the validated store and the one-to-one reading of identifiers in
-Spec.Rules.Term. Finite Lean derivations take the place of ranks.
+Assume the validated store of Spec.Rules.Term. Distinct identifiers may denote
+the same term. Finite Lean derivations take the place of ranks.
 The Rust link is by inspection only, with no CI link check. fv/verify.sh runs
 the sandboxed comparator on challenges/defeq-core.json. Outside fv/ the CI
 entry point is .github/workflows/ci.yml. The inspected Rust is named here

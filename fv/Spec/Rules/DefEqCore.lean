@@ -17,8 +17,9 @@ Ranks are dropped because inductive derivations are finite. The other buses
 are parameters (Infer is the typing grade consumed here). The Boolean strict
 is the rule row's flag; mode is the consumer's requested output.
 
-An implication x ≠ y → DefEq ... x y strict reads “omitted when the two sides
-are the same term”. defeq_optional disables the lookup exactly for equal IDs.
+For a standalone defeq_optional, unequal terms require a tail since their IDs
+must differ. In the two reduction rules, present retains the circuit's choice
+because the absence of the tail also enables terminal guards.
 Lean 4.36.0 rejects a recursive occurrence under Or with these local indices.
 For nonrecursive optional premises we write equality or the requested fact.
 The uniquely determined Normal presence flags in evidence rows are substituted
