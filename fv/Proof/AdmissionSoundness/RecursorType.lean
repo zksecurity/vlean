@@ -9,7 +9,7 @@ def closePiAt (names : Names) (index : Nat → Nat) (xs : List Expr) (body : Con
     | .fvar d a => .forallE (term names index a) (rest.abstract1 (index d) 0)
     | _ => rest) body
 
-private theorem closePiEq {abs} {e out : Expr} {xs : List Expr}
+theorem closePiEq {abs} {e out : Expr} {xs : List Expr}
     (decode : ∀ a s d k b, abs a s d k b → Abs a s d k b)
     (row : ClosePi abs e xs out) (names : Names) (index : Nat → Nat) (inj : Function.Injective index) :
     term names index out = closePiAt names index xs (term names index e) := by
