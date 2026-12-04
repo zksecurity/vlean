@@ -37,10 +37,9 @@ pub(crate) enum Bus {
     LInst,
     LInstL,
     LInstA,
-    /// Unused since the level case split was removed; kept so later bus indices stay put.
-    #[allow(dead_code)]
-    LSubst,
-    Spine,
+    // Bus 15 was the level substitution bus, removed with the level case split.
+    // Later buses keep their indices so the verifying keys do not change.
+    Spine = 16,
     Zero,
     Pos,
     Check,
