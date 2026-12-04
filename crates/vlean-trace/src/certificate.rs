@@ -1409,7 +1409,7 @@ fn record_inductive(
     ctors: &[ConstInfo],
     recs: &[ConstInfo],
 ) -> R<()> {
-    r.diagnostics.declaration = types.first().map(|c| c.name);
+    let _declaration = crate::emission::diagnostics::declaration(types.first().map(|c| c.name));
     let mut axioms = None;
     for c in types.iter().chain(ctors).chain(recs) {
         let frozen = boundary.get(c.name)?;

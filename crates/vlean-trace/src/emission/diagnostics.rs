@@ -7,7 +7,18 @@ use std::collections::BTreeMap;
 
 thread_local! {
     static ENABLED: Cell<bool> = Cell::new(std::env::var_os("VLEAN_PREMISE_STATS").is_some());
+    static DECLARATION: Cell<Option<N>> = const { Cell::new(None) };
     static TOTAL: RefCell<Option<Report>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn declaration(name: Option<N>) -> impl Drop {
+    struct Restore(Option<N>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            DECLARATION.set(self.0);
+        }
+    }
+    Restore(DECLARATION.replace(name))
 }
 
 /// Collect one report for all certificates materialized on the calling thread.
@@ -31,7 +42,6 @@ pub struct Work {
 pub(crate) struct Diagnostics {
     pub(super) work: Option<Work>,
     pub(super) samples: Vec<Sample>,
-    pub(crate) declaration: Option<N>,
     enabled: bool,
 }
 impl Diagnostics {
@@ -204,9 +214,8 @@ impl Recording {
                 });
                 sample.work = self.diagnostics.work.take().unwrap();
                 if let Err(error) = result {
-                    let decl = self
-                        .diagnostics
-                        .declaration
+                    let decl = DECLARATION
+                        .get()
                         .map(|n| tc.env.name_string(n))
                         .unwrap_or_default();
                     let subject = fields.iter().find(|f| matches!(f.0, "e" | "a")).unwrap().1 as E;

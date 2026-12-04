@@ -79,7 +79,7 @@ impl Recording {
         ) {
             return Self::unsupported("admission outside the base calculus");
         }
-        self.diagnostics.declaration = Some(c.name);
+        let _declaration = super::diagnostics::declaration(Some(c.name));
         let result = {
             let recording = std::mem::take(self);
             let mut tc = TypeChecker::with_recording(env, opts, recording);
