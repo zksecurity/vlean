@@ -1,4 +1,5 @@
 import Proof.AdmissionSoundness.Syntax
+import ConLeche.Model.Inductives.BlockFormers
 
 set_option autoImplicit false
 
@@ -23,11 +24,16 @@ structure PointBatch (s : Store) (j : Inputs s) (slots : List Cell) : Prop where
   checks : ∀ pre i ks, slots = pre ++ i :: ks →
     Typing (source s ks) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)
 
+private def Covered (s : Store) (ks : List Cell) (a : Digest → List Nat → V)
+    (m : EnvModel V (target s ks)) : Prop :=
+  Interprets V s ks a m.M ∧ OffBase (target s ks) m.M ∧ LfpCover m []
+
 private theorem install (valid : s.Valid j reserved b) (batch : PointBatch s j slots)
     (syn : PrefixSyntax s slots)
     (real : RealizesAxioms V s slots a) (parts : slots = before ++ i :: ks)
-    (m : EnvModel V (target s ks)) (values : Interprets V s ks a m.M) :
-    ∃ m' : EnvModel V (target s (i :: ks)), Interprets V s (i :: ks) a m'.M := by
+    (m : EnvModel V (target s ks)) (prefixModel : Covered s ks a m) :
+    ∃ m' : EnvModel V (target s (i :: ks)), Covered s (i :: ks) a m' := by
+  obtain ⟨values,off,cover⟩ := prefixModel
   let c := s.slot i
   have hi : i ∈ slots := by simp [parts]
   have hiStore := batch.stored i hi
@@ -90,12 +96,15 @@ private theorem install (valid : s.Valid j reserved b) (batch : PointBatch s j s
       have hv := sv (by change (s.slot i).kind ≠ 0; rw [hd]; decide)
       exact ⟨hv.noFvar,hv.levels,ConLeche.Expr.constsResolve_mono hv.resolves,hv.bound⟩
     · split at he <;> contradiction
-  obtain ⟨m',hM,_⟩ := harvestCons m L fresh hwf (by rw [recordName]; rfl) hnrec hnctor form body
+  obtain ⟨m',hM,blocks⟩ := harvestCons m L fresh hwf (by rw [recordName]; rfl) hnrec hnctor form body
     (reduceOpsS_cons_fresh m.laws.reduce_ops fresh hag (Or.inr (by rw [recordName]; exact of_decide_eq_false rfl)))
     (ownedLawsS_fresh m fresh hwf (by rw [recordName]; exact of_decide_eq_false rfl)
       (by rw [recordName]; exact of_decide_eq_false rfl) hnrec)
     (consTransport.lfp m fresh hwf hag)
-  refine ⟨m', ?_⟩
+  have hni : ∀ cv' caps, record s i ≠ .indInfo cv' caps := by
+    intro _ _; simp only [record]; repeat' split <;> simp
+  refine ⟨m', ?_, by rw [hM]; exact offBase_MWith off L,
+    cover.consValue fresh blocks hni hnctor⟩
   intro k hk vals
   rw [hM]
   rcases List.mem_cons.mp hk with rfl | mem
@@ -121,18 +130,34 @@ private theorem install (valid : s.Valid j reserved b) (batch : PointBatch s j s
         exact resolvesAppend s left (k :: right) _ (ConLeche.Expr.constsResolve_mono res)
       exact eval_congr_M hag _ inKs
 
-theorem modelOn (valid : s.Valid j reserved b) (batch : PointBatch s j slots)
+theorem modelOnCovered (valid : s.Valid j reserved b) (batch : PointBatch s j slots)
     (syn : PrefixSyntax s slots) (real : RealizesAxioms V s slots a) :
-    ∃ m : EnvModel V (target s slots), Interprets V s slots a m.M := by
+    ∃ m : EnvModel V (target s slots), Interprets V s slots a m.M ∧
+      OffBase (target s slots) m.M ∧ LfpCover m [] := by
   have aux (xs : List Cell) : ∀ pre, slots = pre ++ xs →
-      ∃ m : EnvModel V (target s xs), Interprets V s xs a m.M := by
+      ∃ m : EnvModel V (target s xs), Covered s xs a m := by
     induction xs with
-    | nil => exact fun _ _ => ⟨EnvModel.empty, fun _ h => nomatch h⟩
+    | nil => exact fun _ _ => ⟨EnvModel.base, (fun _ h => nomatch h), (fun _ _ => rfl),
+          lfpCover_empty EnvModel.base_lfpBlocks⟩
     | cons k ks ih =>
       intro pre part
       obtain ⟨m,hm⟩ := ih (pre ++ [k]) (by simpa using part)
       exact install valid batch syn real part m hm
   exact aux slots [] rfl
+
+theorem pointNatFacts (V : Type _) [ConLeche.SetTheory V] (s : Store) (ks : List Cell) :
+    NatFacts (target s ks) := by
+  apply NatFacts.append (env := ConLeche.Env.empty) (new := ks.map (record s))
+    (FoldInv.empty (V := V)).nat (by simp [target, ConLeche.Env.empty])
+  rintro _ mem
+  obtain ⟨i,_,rfl⟩ := List.mem_map.mp mem
+  exact nat_names_of_unreserved (by rw [recordName]; rfl)
+
+theorem modelOn (valid : s.Valid j reserved b) (batch : PointBatch s j slots)
+    (syn : PrefixSyntax s slots) (real : RealizesAxioms V s slots a) :
+    ∃ m : EnvModel V (target s slots), Interprets V s slots a m.M := by
+  obtain ⟨m,interp,_⟩ := modelOnCovered valid batch syn real
+  exact ⟨m,interp⟩
 
 theorem pointModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
     (bridge : CoreMessages s j slots) (syn : PrefixSyntax s slots) (real : RealizesAxioms V s slots a) :
