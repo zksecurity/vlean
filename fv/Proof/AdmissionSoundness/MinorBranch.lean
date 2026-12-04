@@ -36,7 +36,7 @@ theorem publishedMinorBranch {s : Store} {j : Inputs s} {reserved buses} (v : s.
       app (args.getD np empty) (appList (M (n.constant c.slot.val) ((formals s f.ind).map φ))
         (args.take np ++ fs)) := by
   let ns := declarationNames n (familyRecFormals s f)
-  obtain ⟨_,_,σr,params,motive,places⟩ := publishedMotiveSpine v groups ctors decode sealRow out pos
+  obtain ⟨_,_,_,σr,params,motive,places⟩ := publishedMotiveSpine v groups ctors decode sealRow out pos
     unindexed n φ σ ρ args major fit
   obtain ⟨_,member,ctx⟩ := pos.memberRow
   obtain ⟨_,_,_,_,_,_,_,_,motEntry,_,_,_,_,_,_,_,_,_,preStored,_⟩ :=

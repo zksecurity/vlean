@@ -21,7 +21,7 @@ theorem publishedMotiveSpine {s : Store} {j : Inputs s} {reserved buses} (v : s.
     let names := declarationNames n (familyRecFormals s f)
     let np := (s.terms f.params).length
     let carrier := appList (M (n.constant f.ind.val) ((formals s f.ind).map φ)) (args.take np)
-    major ∈ˢ carrier ∧
+    major ∈ˢ carrier ∧ (WellDenoted M φ σ ρ (familyRecType s n f) → IsTy carrier) ∧
       (∀ a, a ∈ˢ carrier → app (args.getD np empty) a ∈ˢ
         (univ (if f.large = 1 then φ (names.levelParam 0) else 0) : V)) ∧
       ∃ frame : Nat → V,
@@ -31,7 +31,7 @@ theorem publishedMotiveSpine {s : Store} {j : Inputs s} {reserved buses} (v : s.
           frame (localDepth x) = y ∧ y ∈ˢ eval M φ frame ρ (term names id (localDomain x)) := by
   let names := declarationNames n (familyRecFormals s f)
   let np := (s.terms f.params).length
-  obtain ⟨frame,binders,majorMem⟩ := publishedRecursorFrame v groups ctors decode sealRow out pos unindexed n φ σ ρ args major fit
+  obtain ⟨frame,binders,majorMem,grade⟩ := publishedRecursorFrame v groups ctors decode sealRow out pos unindexed n φ σ ρ args major fit
   obtain ⟨ps,row,ctx⟩ := pos.memberRow
   obtain ⟨_,_,_,_,_,_,_,_,atMot,_,_,_⟩ := familyRecursorType v decode row ctx names id Function.injective_id
   rw [pos.ordinal] at atMot
@@ -66,8 +66,8 @@ theorem publishedMotiveSpine {s : Store} {j : Inputs s} {reserved buses} (v : s.
     have var := ord.locals _ (List.mem_of_getElem? atM)
     conv => lhs; arg 5; arg 3; rw [var]
     simpa [List.getD_eq_getElem?_getD,List.getElem?_eq_getElem (by omega : np < args.length),term] using hm.1
-  rw [us,params] at majorMem
-  refine ⟨majorMem,?_,frame,params,motiveTerm,binders⟩
+  rw [us,params] at majorMem grade
+  refine ⟨majorMem,grade,?_,frame,params,motiveTerm,binders⟩
   intro a ha
   rw [← motiveTerm]
   apply motiveAtMajor v row ctx unindexed names id frame ρ

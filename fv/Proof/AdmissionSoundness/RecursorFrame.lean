@@ -93,7 +93,9 @@ private theorem fitBinders {V : Type _} [ConLeche.SetTheory V]
     (fit : FitsS (evalTele M φ σ xs.length ρ (closePiAt n id xs body)) args) :
     ∃ frame : Nat → V, (∀ l, l ∉ xs.map localDepth → frame l = σ l) ∧
       ∀ (i : Nat) x y, xs[i]? = some x → args[i]? = some y →
-        frame (localDepth x) = y ∧ y ∈ˢ eval M φ frame ρ (term n id (localDomain x)) := by
+        frame (localDepth x) = y ∧ y ∈ˢ eval M φ frame ρ (term n id (localDomain x)) ∧
+          (TeleTy (evalTele M φ σ xs.length ρ (closePiAt n id xs body)) →
+            IsTy (eval M φ frame ρ (term n id (localDomain x)))) := by
   induction xs generalizing σ args with
   | nil => exact ⟨σ,fun _ _ => rfl,by simp⟩
   | cons x xs ih =>
@@ -127,10 +129,15 @@ private theorem fitBinders {V : Type _} [ConLeche.SetTheory V]
             obtain rfl := Option.some.inj hy
             refine ⟨by simpa [localDepth,setF] using hd,?_⟩
             have sc := boundedFvars n a d (bounds _ List.mem_cons_self).2
-            change arg ∈ˢ eval M φ frame ρ (term n id a)
+            simp only [localDomain]
             rw [eval_congr_σ (σ := frame) (σ' := σ) (fun l hl => by rw [stable l (away (Nat.le_of_lt hl)),setF_lt _ hl]) ρ sc]
-            exact fa
-          | succ i => exact places i x y hx hy
+            exact ⟨fa,fun ht => ht.1⟩
+          | succ i =>
+            obtain ⟨atKey,atType,graded⟩ := places i x y hx hy
+            refine ⟨atKey,atType,fun grade => graded ?_⟩
+            have tail := grade.2 arg fa
+            change TeleTy (evalTele M φ σ xs.length (ConLeche.push arg ρ) ((closePiAt n id xs body).abstract1 d 0)) at tail
+            simpa only [← instE_zero,boundedAbstractTelescope arg xs.length hs ht] using tail
 
 -- Recover the common valuation used by the parameter, motive, minor and
 -- major premises from a fit of the stored recursor itself.
@@ -148,8 +155,9 @@ theorem publishedRecursorFrame {s : Store} {j : Inputs s} {reserved buses} (v : 
     ∃ frame : Nat → V,
       (∀ (k : Nat) x y, (s.terms f.pre)[k]? = some x → args[k]? = some y →
         frame (localDepth x) = y ∧ y ∈ˢ eval M φ frame ρ (term names id (localDomain x))) ∧
-      major ∈ˢ appList (M (n.constant f.ind.val) ((s.universes f.shifted).map (fun u => (level names u).eval φ)))
-        ((s.terms f.params).map (fun x => eval M φ frame ρ (term names id x))) := by
+      let carrier := appList (M (n.constant f.ind.val) ((s.universes f.shifted).map (fun u => (level names u).eval φ)))
+        ((s.terms f.params).map (fun x => eval M φ frame ρ (term names id x)))
+      major ∈ˢ carrier ∧ (WellDenoted M φ σ ρ (familyRecType s n f) → IsTy carrier) := by
   let names := declarationNames n (familyRecFormals s f)
   obtain ⟨ps,row,ctx⟩ := pos.memberRow
   obtain ⟨indices,_,d,A,_,_,size,rfl,mot,dom,ty,_,_,_,_,hd,_,lower,preStore,e,eStore,eEq⟩ :=
@@ -184,13 +192,22 @@ theorem publishedRecursorFrame {s : Store} {j : Inputs s} {reserved buses} (v : 
   have lengths : args.length = (s.terms f.pre).length := by simpa using fit.length_eq
   refine ⟨frame,?_,?_⟩
   · intro k z y hz hy
-    exact places k z y (by rwa [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hz).1])
+    have placed := places k z y (by rwa [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hz).1])
       (by rwa [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hy).1])
+    exact ⟨placed.1,placed.2.1⟩
   · have hm := (places (s.terms f.pre).length x major (by simp [xs])
       (by simp [← lengths])).2
-    change major ∈ˢ eval M φ frame ρ (term names id A) at hm
-    rw [dom,hd] at hm
+    have graded (wd : WellDenoted M φ σ ρ (familyRecType s n f)) : IsTy (eval M φ frame ρ (term names id A)) := by
+      apply hm.2
+      apply teleTy_of_WD _ (closedBinderShape names body bounded xs
+        (fun z hz => ⟨_,_,ord.locals _ hz,(allBounds _ hz).1⟩)).1
+      change WellDenoted M φ σ ρ (term names id _) at wd
+      rwa [ty] at wd
+    have both : major ∈ˢ eval M φ frame ρ (term names id A) ∧
+        (WellDenoted M φ σ ρ (familyRecType s n f) → IsTy (eval M φ frame ρ (term names id A))) :=
+      ⟨hm.1,graded⟩
+    rw [dom,hd] at both
     simpa only [List.append_nil,term,eval_mkAppN_appList,eval_const,List.map_map,Function.comp_def,names,
-      declarationNames] using hm
+      declarationNames] using both
 
 end VLean.AdmissionSoundness
