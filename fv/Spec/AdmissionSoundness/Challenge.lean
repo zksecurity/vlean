@@ -56,22 +56,26 @@ pointSoundness interprets every axiom in the batch. pointLocalSoundness uses
 the actual axiom addresses stored for the selected slot. Its environment contains
 the slots whose axiom sets are subsets of that set. An axiom row includes its
 own address by singleton and union membership.
-LocalCoreMessages assumes that each slot has an admission row whose enabled core reads can be
-rederived using the lower-ranked slots whose sets fit the consuming slot’s set.
-The lists retain the stored order of axiom addresses. Subset and membership
-ignore that order. The circuit has no locality check. Locality is expected to follow for
-import-free, unpinned point batches by induction over the core judgments.
+Both results assume the same global CoreMessages bridge. For each enabled point
+read, coreLocality replays its checked derivation in any sub-batch containing
+every slot ranked below the read’s provider rank whose axiom list is included
+in the consumer’s list. Membership and inclusion ignore list order. A Check
+establishes support for its output type. The optional Red or DefEq that consumes
+that type is replayed at its own provider rank.
 
-store.rs:166–314 gives bvars, sorts and literals the empty set, fvars
-their annotation’s set, constants their slot’s set and projections the target’s
-set alone. App, lam and pi union both children; let unions three. axiom.rs:108–136
-checks unions in both directions. slot_air supplies the slot record; rule.rs:1470,
-1493–1513 binds the point slot’s set to the type and body, or to the type and
-a singleton containing the axiom’s own address. No judgment read compares its
-terms’ sets with the consuming slot. The point locality proof must track the
-ConstType and ConstValue reads through intermediate terms. For inductive
-judgments the reads also include RecData, RecK, RecItem, IndData, CtorData
-and Address. CoreSoundness.noUniversalRecursiveProof excludes a closed proof of
+store.rs:166–314 makes a constant inherit its slot’s axiom list, a free variable
+its annotation’s and a projection its target’s. Composite expressions union
+their children, and the other leaves have empty lists. Store.Valid.expressionAxioms
+and axiom.rs:108–136 give these membership equations. The point admission row
+includes the published type’s list and the body’s list, or the axiom’s own
+address, in the slot’s list (rule.rs:1470,1493–1513). List inclusion therefore
+closes the slice under the type and value of each kept declaration. Point batches
+have empty family tables and disabled literal addresses. With address-selected
+literal reads, a bridge must supply PinTree derivations for pinLocality, including
+the per-use empty-set checks listed under “Required circuit change for
+pinLocality” in Spec/CoreSoundness/Challenge.lean. CoreMessages supplies
+ordinary strengthened derivations.
+CoreSoundness.noUniversalRecursiveProof excludes a closed proof of
 ∀ p : Prop, p once the nine agreements and a model have been established.
 
 The target stores a theorem as thmInfo and an opaque as axiomInfo, following
@@ -218,7 +222,7 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (unpinned : ∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i)
     (noImports : NoJudgmentImports s j)
-    (locality : LocalCoreMessages s j slots)
+    (bridge : CoreMessages s j slots)
     (root : Cell) (admitted : root ∈ slots) (a : Value → List Nat → V)
     (axiomsOk : LocalRealizers V s (dependencySlice s slots root) root a) :
     let ks := dependencySlice s slots root

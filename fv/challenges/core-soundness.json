@@ -53,7 +53,15 @@
     "VLean.CoreSoundness.quotientLiftAtProp",
     "VLean.CoreSoundness.universeSupport",
     "VLean.CoreSoundness.stringPrefixWitness",
-    "VLean.CoreSoundness.natPrefixWitness"
+    "VLean.CoreSoundness.natPrefixWitness",
+    "VLean.CoreSoundness.baseLocality",
+    "VLean.CoreSoundness.localityWitness",
+    "VLean.CoreSoundness.literalLocalityCounterexample",
+    "VLean.CoreSoundness.coreLocality",
+    "VLean.CoreSoundness.pinLocality",
+    "VLean.CoreSoundness.pinLocalityWitness",
+    "VLean.CoreSoundness.implicitPinsKept",
+    "VLean.CoreSoundness.recursorLocalityWitness"
   ],
   "permitted_axioms": [
     "propext",

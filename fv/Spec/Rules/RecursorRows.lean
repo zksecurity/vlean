@@ -128,9 +128,6 @@ inductive ReductionWith (firing : Row → Prop) (kCheck : Row → Expr → Prop)
 
 abbrev ReductionAt := ReductionWith (fun _ => True) (fun _ _ => True)
 
-def Reduction (env : Environment) (ds : Declarations) (b : Buses) (e t : Expr) : Prop :=
-  ∃ k, ReductionAt env ds b k e t
-
 -- rule/guard.rs Rule::stuck_recursor / stuck_opaque, through the optional major reduction.
 def Major (env : Environment) (j : Buses) (w m major : Expr) (r : Nat) : Prop :=
   w.lbr = 0 ∧ ∃ (us : List Level) (args preArgs indices tail : List Expr) (p : Nat),

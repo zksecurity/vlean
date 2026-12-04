@@ -61,7 +61,7 @@ private theorem fieldScope {P : Nat → Prop} {a : Expr} {c : Nat} {fs : List Ex
 
 theorem etaValue (pa : ProjectionAgreement ds.toDeclarations n env)
     (st : StructureAgreement ds.toDeclarations n env) (ih : ∀ {i}, facts i → Motive m n φ i)
-    {a b : Expr} (h : EtaStep ds.toDeclarations facts a b) :
+    {a b : Expr} (h : EtaExpansionRow ds.toDeclarations facts a b) :
     ScopeResult a b ∧ ∀ w : World, Scoped w.available a → RedSem m.M φ w.depth (term n w.index a) (term n w.index b) := by
   cases h with
   | eta_major ty f c k us ps fs ctor head it step fields _ ar =>

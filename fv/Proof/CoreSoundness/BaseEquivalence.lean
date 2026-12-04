@@ -142,7 +142,7 @@ theorem transcribedBase_iff {s : Environment} {f : Fact} :
       (motive_4 := fun str t _ => Raw s (.expansion str t)) (t := h) <;> rawBranch
 
 theorem ofProjectionStructure {s : Environment} {ds : RecursorRows.Declarations} {f : Fact}
-    (h : Provable s ds.toDeclarations f) : Full s ds f := by
+    (h : CoreTree s ds.toDeclarations f) : Full s ds f := by
   induction h with
   | step inputs row _ ih => exact .step inputs (.core row) ih
 

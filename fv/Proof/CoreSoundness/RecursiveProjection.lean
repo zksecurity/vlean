@@ -16,7 +16,7 @@ private theorem typeRestriction {s : Environment} {ds : ProjectionRows.Declarati
   exact ⟨ty,f,kt,shift,k,nf,q,rf,us,ps,is,fs,ar,ix,ord,sp,len,sub,xt,step,ind,cd,kty,res,trivial⟩
 
 private theorem fieldRestriction {ds : ProjectionRows.Declarations} {c i : Nat} {e out : Expr}
-    (row : ProjectionField ds c i e out) :
+    (row : CheckedField ds c i e out) :
     ProjectionRows.FieldRowWith (fun _ _ _ _ _ _ => True) ds c i e out := by
   obtain ⟨k,np,nf,j,q,us,args,cd,idx,ord,sp,get,_⟩ := row
   exact ⟨k,np,nf,j,q,us,args,cd,idx,ord,sp,get,trivial⟩
@@ -107,7 +107,7 @@ theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : Fact}
   case string_expand => apply BaseRow.string_expand <;> first | assumption | trivial
 
 theorem restrictRow {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
-    {inputs : Fact → Prop} (row : Row s ds inputs f) : Core.Recursive.Row s ds inputs f := by
+    {inputs : Fact → Prop} (row : CoreRow s ds inputs f) : Core.Recursive.CoreRow s ds inputs f := by
   cases row with
   | base r => exact .base (baseRestriction r)
   | structureEq r =>
@@ -126,7 +126,7 @@ theorem restrictRow {s : Environment} {ds : ProjectionRows.Declarations} {f : Fa
   | infer_proj c i x out row cl => exact .infer_proj c i x out (typeRestriction row) cl
 
 theorem restriction {s : Environment} {ds : ProjectionRows.Declarations} {f : Fact}
-    (h : Provable s ds f) : Core.Recursive.Provable s ds f := by
+    (h : CoreTree s ds f) : Core.Recursive.CoreTree s ds f := by
   induction h with
   | step inputs row premises ih =>
     exact Derivation.step inputs (restrictRow row) ih

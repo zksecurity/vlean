@@ -6,7 +6,7 @@ Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 Declaration lookups and recursive judgments are parameters. Fields decode in prefix
 order. Required and optional identifier equalities compare decoded terms: exact
 field comparison allows different identifiers for the same projection.
-Core.Recursive.Row places these comparisons on the shared DefEq bus. The strengthened
+Core.Recursive.RowWith places these comparisons on the shared DefEq bus. The strengthened
 structure and unit rules can occur inside typing derivations under the agreements in CoreSoundness.
 -/
 import Spec.Rules.ProjectionRows
@@ -72,7 +72,5 @@ inductive EqualityWith (headCondition : HeadCondition) (unitCondition : Expr →
       (leftNormal : normal a 2) (rightNormal : normal b 2)
       (checkedUnit : unitCondition b other)
       (output : DefEqOutput a b strict mode) : EqualityWith headCondition unitCondition env ds eq infer red normal .unit a b mode
-
-abbrev Equality := EqualityWith (fun _ _ _ _ => True) (fun _ _ => True)
 
 end VLean.Core.StructureRows

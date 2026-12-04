@@ -97,6 +97,4 @@ inductive ReductionWith (guard : FieldCondition) (ds : Declarations) (red : Expr
       (step : expanded = major ∨ red expanded major) (row : FieldRowWith guard ds c i major out)
       (closed : closedPair (.proj c i x) out) : ReductionWith guard ds red expansion .string (.proj c i x) out
 
-abbrev Reduction := ReductionWith (fun _ _ _ _ _ _ => True)
-
 end VLean.Core.ProjectionRows
