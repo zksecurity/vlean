@@ -1,6 +1,6 @@
 {
   "challenge_module": "Spec.BatchBoundary.Challenge",
-  "solution_module": "Proof.BatchBoundary.StoreTheorems",
+  "solution_module": "Proof.BatchBoundary.Solution",
   "theorem_names": ["VLean.AdmissionRules.Boundary.importPublications",
     "VLean.AdmissionRules.Boundary.importedRead",
     "VLean.AdmissionRules.Boundary.exportPublications",
