@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.LocalWitness
 import Proof.CoreSoundness.FamilyEquivalence
 import Proof.CoreSoundness.LargeElimination
 import Proof.CoreSoundness.PrefixModel
@@ -765,5 +766,44 @@ theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : 
   have mem := ((sem frame).2.2 ConLeche.σ₀ placed).2.2
   change _ ∈ˢ ConLeche.SetModel.piV (univ 0) (fun x : V => x) at mem
   exact not_mem_empty _ (ConLeche.SetModel.app_mem_piV mem (empty_mem_univ 0))
+
+-- Any sub-batch containing the kept slots can replay the base derivation at its
+-- original providers. Reduction and typing also certify the constants of their output.
+theorem baseLocality (s : Environment) (keep available : Nat → Prop)
+    (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Core.Recursive.Base s f → Locality.Output keep f ∧ Core.Recursive.Base (Locality.source s available) f) ∧
+    (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
+  exact ⟨fun h => Locality.replayBaseTree s keep available false closed included h subjects,
+    fun h => Locality.replayBaseTree s keep available true closed included h subjects⟩
+
+-- Two separate axiom providers and a definition whose body is the first axiom.
+-- The definition still unfolds after the second axiom provider is removed.
+theorem localityWitness :
+    ∃ (s : Environment) (keep : Nat → Prop),
+      s.kind 0 = .axiomSlot ∧ s.kind 1 = .axiomSlot ∧ s.kind 2 = .definition ∧
+      s.constType 0 0 (.sort .zero) 1 ∧ s.constType 1 0 (.sort .zero) 2 ∧
+      s.constType 2 0 (.sort .zero) 3 ∧ s.constValue 2 (.const 0 []) 3 ∧
+      keep 0 ∧ ¬keep 1 ∧ keep 2 ∧ Locality.Closed s RecursorRows.emptyDeclarations keep ∧
+      (∀ n t p, ¬(Locality.source s keep).constType 1 n t p) ∧
+      Checked.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
+      Checked.Red (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
+        (.const 2 []) (.const 0 []) := by
+  exact Locality.twoAxioms
+
+-- The zero literal has empty syntactic support. Even keeping its reported type
+-- cannot replay strengthened Check if the zero constructor provider is dropped.
+theorem literalLocalityCounterexample :
+    let s := Examples.natConstructorEnv
+    let ds := RecursorRows.emptyDeclarations
+    let e := Expr.natLit 0
+    let t := Expr.const 0 []
+    let keep := fun c : Nat => c ≠ 1
+    Locality.Kept keep e ∧ Locality.Kept keep t ∧
+      s.natCtorAddress 1 = some false ∧ s.constType 1 0 t 1 ∧
+      Checked.Check s ds e t ∧ ¬Checked.Check (Locality.source s keep) (Locality.tables ds keep) e t ∧
+      Circuit.Check s ds e t ∧ ¬Circuit.Check (Locality.source s (fun _ => False))
+        (Locality.tables ds (fun _ => False)) e t := by
+  exact Locality.literalRead
 
 end VLean.CoreSoundness
