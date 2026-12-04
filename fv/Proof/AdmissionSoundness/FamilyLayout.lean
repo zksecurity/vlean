@@ -249,13 +249,13 @@ inductive MemberOrder (s : Store) (j : Inputs s) (g : FamilyGroupContext) :
       MemberOrder s j g (fs ++ [f]) (o + (s.terms f.ctors).length)
 
 set_option maxHeartbeats 2000000 in
-theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+theorem licensedGroupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (groups : GroupProviders s j) (ctors : CtorProviders s j)
     {g : FamilyGroupContext} {n o ax rec er : Cell} {members : Value}
     (read : j.available (.familyGroupChain g n o ax rec er members)) :
     ∃ fs, fs.length = n.val ∧ MemberOrder s j g fs o.val ∧
-      (rec = 0 → ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length,
-        ∃ c : CtorPosition s j f i, c.SealedPlain) := by
+      (∀ f ∈ fs, ∀ i < (s.terms f.ctors).length,
+        ∃ c : CtorPosition s j f i, (rec = 0 → c.SealedPlain) ∧ (er = 1 → c.ErasableFields)) := by
   generalize he : n.val = count
   induction count using Nat.strongRecOn generalizing n o ax rec er members with
   | ind count ih =>
@@ -276,7 +276,7 @@ theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid 
       have hf := ‹family = _›
       have hg := ‹g = _›
       have countEq : family.ctors = ctors_1 := by rw [hf]
-      have constructors := ctorPositions v ctors ‹j.read (.familyChain ..)›.1
+      have constructors := licensedCtorPositions v ctors ‹j.read (.familyChain ..)›.1
       refine ⟨fs ++ [family],by simp [len,← he,step],?_,?_⟩
       · rw [endOffset,ct.2.1,← countEq]
         apply MemberOrder.snoc ordered
@@ -284,17 +284,34 @@ theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid 
           ⟨_,provider,by simp⟩,?_⟩
         rw [countEq,← ct.2.1]
         intro i hi
-        exact ⟨(ctorPositions v ctors ‹j.read (.familyChain ..)›.1 i hi).choose⟩
-      · intro flag f h i hi
-        have both : groupPrevRecursive = 0 ∧ recursive = 0 := by
+        exact ⟨(constructors i hi).choose⟩
+      · intro f h i hi
+        have both (flag : bitOr groupPrevRecursive recursive = 0) : groupPrevRecursive = 0 ∧ recursive = 0 := by
           rcases ‹IsBit groupPrevRecursive› with h | h <;> rcases ‹IsBit recursive› with k | k <;>
             simp +decide [bitOr,h,k] at flag ⊢
+        have erased (flag : groupPrevErasable * erasable = 1) : groupPrevErasable = 1 ∧ erasable = 1 := by
+          rcases ‹IsBit groupPrevErasable› with h | h <;> rcases ‹IsBit erasable› with k | k <;>
+            simp +decide [h,k] at flag ⊢
         rcases List.mem_append.mp h with early | last
-        · exact plain both.1 f early i hi
+        · obtain ⟨c,hr,he⟩ := plain f early i hi
+          exact ⟨c,fun z => hr (both z).1,fun e => he (erased e).1⟩
         · obtain rfl := List.mem_singleton.mp last
           rw [countEq,← ct.2.1] at hi
-          obtain ⟨c,hc⟩ := constructors i hi
-          exact ⟨c,hc both.2⟩
+          obtain ⟨c,hr,he,_⟩ := constructors i hi
+          exact ⟨c,fun z => hr (both z).2,fun e => he (erased e).2⟩
+
+theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    {g : FamilyGroupContext} {n o ax rec er : Cell} {members : Value}
+    (read : j.available (.familyGroupChain g n o ax rec er members)) :
+    ∃ fs, fs.length = n.val ∧ MemberOrder s j g fs o.val ∧
+      (rec = 0 → ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length,
+        ∃ c : CtorPosition s j f i, c.SealedPlain) := by
+  obtain ⟨fs,len,order,flags⟩ := licensedGroupPositions v groups ctors read
+  refine ⟨fs,len,order,?_⟩
+  intro zero f hf i hi
+  obtain ⟨c,plain,_⟩ := flags f hf i hi
+  exact ⟨c,plain zero⟩
 
 set_option maxHeartbeats 2000000 in
 theorem sealedPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
