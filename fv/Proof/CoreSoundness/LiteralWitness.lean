@@ -1,5 +1,5 @@
 import Spec.CoreSoundness.Model
-import Spec.Core.Examples
+import Proof.Core.NaturalExamples
 import ConLeche.Model.BasisBlocks
 import ConLeche.Model.Install
 import ConLeche.Model.Capstone
@@ -22,18 +22,37 @@ theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement source names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) := by
-  let names : Names := ⟨fun _ => ConLeche.natName, fun i => .num .anonymous i⟩
+      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) ∧
+      Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
+  let names : Names := ⟨fun c => match c with
+    | 1 => ConLeche.natZeroName | 2 => ConLeche.natSuccName | _ => ConLeche.natName,
+    fun i => .num .anonymous i⟩
   obtain ⟨m, inputs⟩ := targetModel V
-  refine ⟨Examples.natEnv, names, target, m, ?_, inputs, ?_, ?_⟩
+  refine ⟨Examples.natConstructorEnv, names, target, m, ?_, inputs, ?_, ?_,
+    Examples.zeroConstructor, Examples.packSuccessor⟩
   · constructor
-    · intro _ _ _ h; contradiction
-    · rintro _ _ _ _ ⟨h,_⟩; contradiction
-    · intro _ _ _ _ _; exact ⟨rfl, rfl⟩
-    · rintro c n p t ⟨rfl,rfl,rfl,rfl⟩
-      exact ⟨ConLeche.natI, rfl,rfl,.nil,rfl⟩
+    · rintro c p t k cls pos hi ⟨lt,_,_,_⟩
+      change (if c = 2 then 15 else 0) = k at cls
+      split at cls <;> omega
+    · intro _ _ _ _ addr; cases addr
+    · rintro c p t flag addr ⟨lt,_,_,_⟩
+      change c < 3 at lt
+      have cases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
+      rcases cases with rfl | rfl | rfl <;> cases addr <;> exact ⟨rfl,fun _ => rfl⟩
+    · intro _ _ _ address; cases address
+    · rintro _ _ _ _ ⟨address,_⟩; cases address
+    · intro c p t pin _
+      change (c == 0) = true at pin
+      have := beq_iff_eq.mp pin; subst c; exact ⟨rfl,rfl⟩
+    · rintro c _ _ _ ⟨lt,rfl,rfl,rfl⟩
+      change c < 3 at lt
+      have cases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
+      rcases cases with rfl | rfl | rfl
+      · exact ⟨ConLeche.natI,rfl,rfl,.nil,rfl⟩
+      · exact ⟨ConLeche.natZeroA,rfl,rfl,.nil,rfl⟩
+      · exact ⟨ConLeche.natSuccA,rfl,rfl,.nil,rfl⟩
     · intro _ _ _ _ _ _ h; contradiction
-  · exact .check_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
-  · exact .infer_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+  · exact .check_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+  · exact .infer_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
 
 end VLean.CoreSoundness.LiteralWitness

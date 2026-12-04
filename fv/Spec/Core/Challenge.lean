@@ -9,16 +9,23 @@ grades, parameter substitution and strict and non-strict equality. check-app con
 a strict delta equality for an argument with a convertible type. The two negative statements test substitution bounds
 and the absence of a reduction starting at a sort.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c: crates/vlean-circuit/src/rule.rs
-Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal.
+Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal and rule/natural.rs natural_constructor and natural_reduction.
 The link to Rust is by inspection only. Assumptions and omitted catalog rows are in the
 Spec.Rules headers. The examples include two-limb Nat typing, Unicode string expansion,
 substitution through a projection, cheap projection normalization, eta fields, partially
 applied recursors and an untyped Quot.ind reduction. Each example environment supplies
 its external declaration facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
+Natural examples exercise carry addition, multiplication, bounded power, comparison,
+both primitive delta reductions, delta equality, successor-stuck evidence, and both
+equality evidence variants. Oversize literals cannot be checked in any source environment.
+Separate examples exercise the projection, structure and iota transcriptions with local
+declaration facts, independently of semantic correctness.
 -/
+import Spec.Core.StandaloneExamples
 import Spec.Core.QuotientExamples
 import Spec.Rules.StructureRows
 
+import Spec.Core.NaturalExamples
 import Spec.Core.Examples
 import Spec.Core.StringExamples
 
@@ -176,5 +183,73 @@ theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq 
 
 theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 := by
   sorry
+
+theorem reduceSuccessorLiteral : Red natConstructorEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
+  by sorry
+
+theorem addWithCarry :
+    Red primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) :=
+  by sorry
+
+theorem compareUnequalNaturals :
+    Red primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
+  by sorry
+
+theorem multiplyLiterals : Red arithmeticEnv (Primitive.app₂ 8 (.natLit 3) (.natLit 5)) (.natLit 15) :=
+  by sorry
+
+theorem levelSignsAndParameters : Zero (.imax (.param 0) .zero) ∧ Pos (.succ .zero) ∧
+    LevelParams [.param 2] 2 :=
+  by sorry
+
+theorem powerWithinCap : Red arithmeticEnv (Primitive.app₂ 9 (.natLit 2) (.natLit 2)) (.natLit 4) :=
+  by sorry
+
+theorem unfoldStuckAddition :
+    Red fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+      (.app (.app fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) :=
+  by sorry
+
+theorem stuckSuccessorEvidence :
+    NatSafe natConstructorEnv (.app (.const 2 []) (.fvar 0 (.const 0 []))) (.fvar 0 (.const 0 [])) ∧
+    Normal natConstructorEnv (.app (.const 2 []) (.fvar 0 (.const 0 []))) 2 :=
+  by sorry
+
+theorem comparePrimitiveApplications :
+    DefEq primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1))
+      (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) true :=
+  by sorry
+
+theorem projectFirstField :
+    ProjectionRows.Reduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv)
+      (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
+  by sorry
+
+theorem fireSingleRecursorItem :
+    RecursorRows.Reduction rowEnv rowDeclarations rowBuses
+      (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort))
+      (.app (.app identity typeSort) propSort) :=
+  by sorry
+
+theorem rejectOversizeLiteral (source : Environment) (n : Nat) (ty : Expr)
+    (oversize : 64 * 16777216 ≤ n.log2) : ¬ Check source (.natLit n) ty :=
+  by sorry
+
+theorem compareUnfoldedPrimitive : DefEq fallbackEnv (.const 3 []) fallbackBody false :=
+  by sorry
+
+theorem unfoldRightOperand :
+    Red fallbackEnv (Primitive.app₂ 3 (.natLit 1) (.fvar 0 (.const 0 [])))
+      (.app (.app fallbackBody (.natLit 1)) (.fvar 0 (.const 0 []))) :=
+  by sorry
+
+theorem compareReducedPrimitive :
+    DefEq natConstructorEnv (.natLit 2) (.app (.const 2 []) (.natLit 1)) true :=
+  by sorry
+
+theorem compareUnitVariables :
+    StructureRows.Equality rowEnv unitDeclarations (DefEq rowEnv) (Infer rowEnv) (Red rowEnv) (Normal rowEnv)
+      (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true :=
+  by sorry
 
 end VLean.Core.Examples

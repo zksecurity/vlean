@@ -1,4 +1,5 @@
 /-
+Zero and Pos are transcribed, with no correctness theorem.
 Universe normalization, its list and domination witnesses, level-array equality,
 zero, positivity and comparison. The geq rows have zero in both offset operands.
 All catalog rows of these judgments are included. Imported Leq facts (including

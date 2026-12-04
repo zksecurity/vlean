@@ -1,9 +1,17 @@
 /-
+The iota reductions and stuck guards are transcribed, with no correctness theorem.
 Recursor and iota rows outside the closed reduction judgment. Rust sources are
 rule.rs (iota, iota_k, conclusion) and rule/{guard,string}.rs under crates/vlean-circuit/src
 at 389aed5b. This transcription is linked by inspection. Declaration, privacy and
 recursive judgments are inputs. recItem tests the authenticated item at (recursor,j):
 the REC_RULE tag of the field count, constructor address and RHS expression hash.
+recItem uses the constructor slot to identify its address in the authenticated item;
+this interpretation relies on unique addresses for validated slots. isInd represents
+Slot.kind = IND independently of env.kind. exprPrivate is observed on decoded terms,
+where the circuit looks up ExprPrivate for an identifier. In stuck-rec-one the circuit
+computes and(unindexed, 1 - recursive); IndData producers supply a boolean flag.
+The closed partial-recursor guard needs RecData in Environment. Only the standalone
+K and stuck-recursor rows query recK, so it lives in Declarations.
 List concatenation and foldl app decode Concat and Apps, in prefix-to-last order.
 -/
 import Spec.Rules.ProjectionRows
@@ -83,6 +91,7 @@ inductive Reduction (env : Environment) (ds : Declarations) (j : Buses) : Expr â
       (succ : env.natOpClass w.ctorSlot = 15) (safety : j.natSafe w.reduced safe)
       (ctor : CtorSpine w) (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out
   -- rule.rs iota ("iota-k"), iota_k
+  -- KMajor alone constrains w.reduced before the shared firing premises.
   | red_iota_k (e out : Expr) (w : Row) (pre : Prefix env ds e w) (pub : Public env ds w)
       (ctor : CtorSpine w) (major : KMajor ds j w) (noFields : w.fields.length = 0)
       (fire : Fire ds w out) (closed : closedPair e out) : Reduction env ds j e out

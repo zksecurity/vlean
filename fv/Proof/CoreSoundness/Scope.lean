@@ -17,7 +17,37 @@ theorem universeClosed {us : List Level} (h : LInstS e us t) : t.fvb = 0 := by
   induction h <;> simp_all [Expr.fvb]
 
 theorem redScope (h : Red env e t) (s : Scoped P e) : Scoped P t := by
-  induction h with
+  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
+  | stuck_fvar | stuck_const | stuck_proj | stuck_quot | stuck_succ => trivial
+  | red_nat_add => trivial
+  | red_nat_sub => trivial
+  | red_nat_sub_trunc => trivial
+  | red_nat_beq_true => trivial
+  | red_nat_beq_less => trivial
+  | red_nat_beq_greater => trivial
+  | red_nat_ble_true => trivial
+  | red_nat_ble_false => trivial
+  | red_nat_mul => trivial
+  | red_nat_div_zero => trivial
+  | red_nat_mod_zero => trivial
+  | red_nat_div => trivial
+  | red_nat_mod => trivial
+  | red_nat_gcd_left => trivial
+  | red_nat_gcd_right => trivial
+  | red_nat_land => trivial
+  | red_nat_lor => trivial
+  | red_nat_xor => trivial
+  | red_nat_pow => trivial
+  | red_nat_pow_base => trivial
+  | red_nat_shift_left_zero => trivial
+  | red_nat_shift_right_zero => trivial
+  | red_nat_shift_left => trivial
+  | red_nat_shift_right => trivial
+  | red_delta_nat_left | red_delta_nat_right =>
+    exact ⟨⟨closedScope _ (universeClosed (by assumption)),s.1.2⟩,s.2⟩
+  | red_nat_zero => trivial
+  | red_nat_succ => exact ⟨trivial,trivial⟩
+  | red_nat_succ_lit => trivial
   | red_beta _ _ _ _ op _ => exact substScope op _ s.1.2 (by simpa using s.2)
   | red_zeta _ _ _ _ op _ => exact substScope op _ s.2.2 (by simpa using s.2.1)
   | red_delta _ _ _ _ _ _ _ _ _ _ _ _ op _ => exact closedScope _ (universeClosed op)
@@ -28,6 +58,19 @@ theorem reduceScope (h : e = t ∨ Red env e t) (s : Scoped P e) : Scoped P t :=
   rcases h with rfl | step
   · exact s
   · exact redScope step s
+
+theorem replaceHeadScope {x y : Expr} (xs : List Expr) (source : Scoped P (xs.foldl Expr.app x))
+    (head : Scoped P y) : Scoped P (xs.foldl Expr.app y) := by
+  induction xs generalizing x y with
+  | nil => exact head
+  | cons a xs ih =>
+    have arg : Scoped P a := by
+      have proj (ys : List Expr) (f : Expr) (h : Scoped P (ys.foldl Expr.app f)) : Scoped P f := by
+        induction ys generalizing f with
+        | nil => exact h
+        | cons _ ys inner => exact (inner _ h).1
+      exact (proj xs (.app x a) source).2
+    exact ih source ⟨head,arg⟩
 
 theorem absScope {xs : List Expr} {d k : Nat} (h : Abs e xs d k t) (s : Scoped P e) :
     Scoped P t := by

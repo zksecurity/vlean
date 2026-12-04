@@ -27,11 +27,11 @@ theorem redOr (ag : EnvironmentAgreement s n env) (w : World) (h : e = t ∨ Red
   · exact redSound m ag _ _ hr
 
 private def canStep : Expr → Prop
-  | .app .. | .letE .. | .const .. => True
+  | .app .. | .letE .. | .const .. | .natLit .. => True
   | _ => False
 
 private theorem reducible (h : Red s e t) : canStep e := by
-  induction h <;> first | trivial | assumption
+  induction h using Red.rec (motive_2 := fun _ _ _ => True) <;> first | trivial | assumption
 
 private theorem rigid {a b : ConLeche.Expr} (r : Nat → Nat) (h : e = t ∨ Red s e t)
     (pi : term n r e = .forallE a b) : e = t := by

@@ -28,6 +28,8 @@ def env : Environment where
   recData _ _ _ _ := False
   slotType _ := .sort .zero
   natAddress _ := false
+  boolCtorAddress _ := none
+  natCtorAddress _ := none
   natOpClass _ := 0
   eliminator _ := false
   eagerReduce _ := false
@@ -42,6 +44,17 @@ def natEnv : Environment := { env with
   kind := fun _ => .other
   constType := fun c n t p => c = 0 ∧ n = 0 ∧ t = typeSort ∧ p = 1
   constValue := fun _ _ _ => False }
+
+-- Slots 0, 1 and 2 correspond to Nat, Nat.zero and Nat.succ respectively.
+def natConstructorType : Nat → Expr
+  | 0 => typeSort
+  | 1 => .const 0 []
+  | _ => .pi (.const 0 []) (.const 0 [])
+
+def natConstructorEnv : Environment := { natEnv with
+  natCtorAddress := fun c => match c with | 1 => some false | 2 => some true | _ => none
+  natOpClass := fun c => if c = 2 then 15 else 0
+  constType := fun c n t p => c < 3 ∧ n = 0 ∧ t = natConstructorType c ∧ p = 1 }
 
 -- A public recursor with one argument before the major and no indices.
 def recEnv : Environment := { env with

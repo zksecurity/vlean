@@ -1,3 +1,5 @@
+import Spec.Core.StandaloneExamples
+import Proof.Core.NaturalExamples
 import Proof.CoreSoundness.QuotientWitness
 import Spec.Rules.StructureRows
 import Spec.Core.Examples
@@ -159,9 +161,9 @@ theorem noSortReduction (out : Expr) :
     ¬ Red env propSort out := by
   intro h
   generalize he : propSort = e at h
-  induction h with
+  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
   | red_trans _ _ _ _ _ _ first _ => exact first he
-  | _ => cases he
+  | _ => first | trivial | cases he
 
 theorem inferUniverseArgument :
     Infer env (.const 1 [.zero]) propSort := by
@@ -328,5 +330,123 @@ theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq 
 theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 :=
   .normal_partial_quot _ _ _ _ [] false (Or.inl rfl)
     (.spine_head _ (fun _ _ h => nomatch h)) rfl (by decide)
+
+theorem reduceSuccessorLiteral : Red natConstructorEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
+  packSuccessor
+
+theorem addWithCarry :
+    Red primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) :=
+  additionCarries
+
+theorem compareUnequalNaturals :
+    Red primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
+  comparisonFires
+
+theorem multiplyLiterals : Red arithmeticEnv (Primitive.app₂ 8 (.natLit 3) (.natLit 5)) (.natLit 15) :=
+  multiplicationFires
+
+theorem levelSignsAndParameters : Zero (.imax (.param 0) .zero) ∧ Pos (.succ .zero) ∧
+    LevelParams [.param 2] 2 :=
+  ⟨.lz_imax _ _ .lz_zero, .lp_succ _, .lparams_snoc [] _ _ rfl (.lparams_nil _)⟩
+
+theorem powerWithinCap : Red arithmeticEnv (Primitive.app₂ 9 (.natLit 2) (.natLit 2)) (.natLit 4) :=
+  squareTwo
+
+theorem unfoldStuckAddition :
+    Red fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+      (.app (.app fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) :=
+  fallbackStep
+
+theorem stuckSuccessorEvidence :
+    NatSafe natConstructorEnv (.app (.const 2 []) (.fvar 0 (.const 0 []))) (.fvar 0 (.const 0 [])) ∧
+    Normal natConstructorEnv (.app (.const 2 []) (.fvar 0 (.const 0 []))) 2 :=
+  by
+  have st : Stuck natConstructorEnv (.app (.const 2 []) (.fvar 0 (.const 0 []))) false :=
+    .stuck_succ _ _ _ true rfl rfl rfl false (by simp) (fun _ => rfl)
+      (.stuck_fvar _ _ _ [] rfl (.spine_head _ (by intro f a eq; cases eq)))
+  exact ⟨.nat_safe_stuck _ _ st ⟨rfl,rfl⟩, .normal_stuck _ _ _ (.inr rfl) st⟩
+
+theorem comparePrimitiveApplications :
+    DefEq primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1))
+      (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) true :=
+  by
+  have evidence := NatSafe.nat_safe_red _ _ additionCarries ⟨rfl,rfl⟩
+  exact .defeq_app_ev _ _ _ _ (.natLit 16777216) (.natLit 16777216) true true
+    (by simp) (by simp) ⟨.inl evidence,.inl evidence,(fun h => nomatch h),(fun h => nomatch h)⟩ ⟨rfl,rfl,.inr rfl⟩
+
+theorem projectFirstField :
+    ProjectionRows.Reduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv)
+      (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
+  by
+  apply ProjectionRows.Reduction.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
+  exact ⟨9,0,1,0,2,[],[propSort],⟨rfl,rfl,rfl,rfl⟩,by decide,⟨rfl,rfl,rfl⟩,
+    .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h)),.get_last [] _ _ rfl⟩
+
+theorem fireSingleRecursorItem :
+    RecursorRows.Reduction rowEnv rowDeclarations rowBuses
+      (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort))
+      (.app (.app identity typeSort) propSort) :=
+  by
+  let major := Expr.app (.const 9 []) propSort
+  let w : RecursorRows.Row := ⟨8,9,2,0,[],[],[typeSort],[],[],major,major,[],[propSort],identity,identity⟩
+  apply RecursorRows.Reduction.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
+    (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ ⟨rfl,rfl⟩
+  · exact ⟨rfl,rfl,.spine_app _ _ _ [typeSort] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))),
+      rfl,rfl,rfl,rfl⟩
+  · exact ⟨rfl,rfl,by decide,⟨rfl,rfl,rfl,rfl,rfl⟩,.linsts_skip _ _ rfl rfl,rfl⟩
+
+theorem rejectOversizeLiteral (source : Environment) (n : Nat) (ty : Expr)
+    (oversize : 64 * 16777216 ≤ n.log2) : ¬ Check source (.natLit n) ty :=
+  by
+  intro h
+  cases h with
+  | check_nat _ _ _ _ bound _ _ _ =>
+    unfold natBounded at bound
+    omega
+
+theorem compareUnfoldedPrimitive : DefEq fallbackEnv (.const 3 []) fallbackBody false :=
+  by
+  apply DefEq.defeq_delta_nat (env := fallbackEnv) 3 1 fallbackBody (primitiveType 3) _ _ fallbackBody fallbackBody [] false false
+    (by decide) (by decide) ⟨rfl,rfl,rfl⟩ ⟨by decide,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl)
+    rfl (by decide) (by simp) (.inl rfl) (by simp) (by simp) (.inr ⟨rfl,by decide⟩) _ ⟨rfl,rfl,.inl rfl⟩
+  intro _
+  exact .normal_shape _ _ (.inr rfl) (.shape_const _ 8 [] [] (.spine_head _ (fun _ _ h => nomatch h))
+    rfl (by simp) (by simp))
+
+theorem unfoldRightOperand :
+    Red fallbackEnv (Primitive.app₂ 3 (.natLit 1) (.fvar 0 (.const 0 [])))
+      (.app (.app fallbackBody (.natLit 1)) (.fvar 0 (.const 0 []))) :=
+  .red_delta_nat_right 3 1 _ (primitiveType 3) _ _ _ (.natLit 1) ⟨[1],by decide⟩ true
+    (by decide) (by decide) ⟨rfl,rfl,rfl⟩ ⟨by decide,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl)
+    false (by simp) (fun _ => rfl) false (by simp) (fun _ => rfl) false (by simp) (fun _ => rfl)
+    (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h))) ⟨rfl,rfl⟩
+
+theorem compareReducedPrimitive :
+    DefEq natConstructorEnv (.natLit 2) (.app (.const 2 []) (.natLit 1)) true :=
+  by
+  let one : Primitive.Literal := ⟨[1],by decide⟩
+  have expand : Red natConstructorEnv (.natLit 2) (.app (.const 2 []) (.natLit 1)) :=
+    .red_nat_succ ⟨[2],by decide⟩ one one 2 1 _ (by unfold natBounded; decide)
+      rfl rfl (by decide) (.nat_add_snoc 0 false false .nat_add_nil rfl)
+      rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+  exact .defeq_red_ev _ _ _ _ (.natLit 2) propSort propSort propSort .zero true true false false
+    expand (by simp) (fun _ => rfl) (by simp) (fun _ => rfl) (.inl rfl)
+    (.inl (.nat_safe_red _ _ packSuccessor ⟨rfl,rfl⟩))
+    (fun h => nomatch h.2.2) (by simp) (by simp) (by simp) (fun _ => rfl)
+    (.inl rfl) (by simp) (by simp) ⟨rfl,rfl,.inr rfl⟩
+
+theorem compareUnitVariables :
+    StructureRows.Equality rowEnv unitDeclarations (DefEq rowEnv) (Infer rowEnv) (Red rowEnv) (Normal rowEnv)
+      (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true :=
+  by
+  let ty := Expr.const 10 []
+  have head (i : Nat) : Spine (.fvar i ty) (.fvar i ty) [] := .spine_head _ (fun _ _ h => nomatch h)
+  have noDelta (i : Nat) : StructureRows.DeltaFree rowEnv (.fvar i ty) := ⟨_,[],head i,trivial⟩
+  have normal (i : Nat) : Normal rowEnv (.fvar i ty) 2 :=
+    .normal_stuck _ _ true (.inr rfl) (.stuck_fvar _ _ _ [] rfl (head i))
+  exact .defeq_unit _ _ ty ty ty 10 9 2 [] [] true true (noDelta 0) (noDelta 1)
+    rfl (.spine_head _ (fun _ _ h => nomatch h)) ⟨rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
+    (.inl rfl) ⟨rfl,rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl,rfl,rfl⟩ (.infer_fvar _ _ ⟨rfl,rfl⟩)
+    (by simp) (normal 0) (normal 1) ⟨rfl,rfl,.inr rfl⟩
 
 end VLean.Core.Examples

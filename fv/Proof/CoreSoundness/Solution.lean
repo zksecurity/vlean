@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.QuotientLift
+import Proof.CoreSoundness.PrimitiveWitness
 import Proof.CoreSoundness.Quotient
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Recursor
@@ -153,6 +155,30 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
   exact ⟨fun _ _ => Renaming.red r.index, fun _ _ _ h => Renaming.mapEq h w,
     fun _ _ h => Renaming.mapCheck h w, fun _ _ h => Renaming.mapInfer h w⟩
 
+open ConLeche.SetTheory ConLeche.SetModel in
+theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
+    (carrier relation codomain fn coherence major representative : V)
+    (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
+    (codomainType : codomain ∈ˢ (univ v : V)) (fnType : fn ∈ˢ piV carrier (fun _ => codomain))
+    (invariant : coherence ∈ˢ quotInvSpace V carrier relation fn)
+    (majorType : major ∈ˢ quotSet 0 carrier relation) (checked : representative ∈ˢ carrier) :
+    appList (quotLiftV V 0 v) [carrier, relation, codomain, fn, coherence, major] =
+      app fn representative := by
+  obtain ⟨a, _, rfl⟩ := quotClass_surj majorType
+  simpa [quotClass] using ConLeche.Model.quotLiftV_fired carrierType relationType codomainType fnType invariant checked
+
+theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
+      StoreScoped (fun i => i < 2) Examples.Lift.call ∧
+      (∀ t mode, Check Examples.Lift.source Examples.propSort t →
+        ¬(t = Examples.Lift.carrier ∨ DefEq Examples.Lift.source t Examples.Lift.carrier mode)) ∧
+      QuotientRows.Reduction Examples.Lift.source (Red Examples.Lift.source)
+        (DefEq Examples.Lift.source) .lift Examples.Lift.call Examples.Lift.reduct ∧
+      ¬ConLeche.Model.Rules.RedSem m.M (fun _ => 0) 2
+        (term Examples.Lift.names id Examples.Lift.call) (term Examples.Lift.names id Examples.Lift.reduct) :=
+  QuotientLift.counterexample V
+
 theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
     ConLeche.Sem.Frame r.depth (term names r.index e) :=
@@ -187,11 +213,24 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) :=
   witnessDerivations V
 
+theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.primitiveEnv names env ∧ EnvironmentAgreement Examples.fallbackEnv names env ∧
+      Red Examples.fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+        (.app (.app Examples.fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      m.M (names.constant 6) [] ≠ m.M (names.constant 7) [] ∧
+      Red Examples.primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) ∧
+      Red Examples.primitiveEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) ∧
+      Red Examples.primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
+  PrimitiveWitness.installed V
+
 theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement source names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) :=
+      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) ∧
+      Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
   LiteralWitness.modelWithLiterals V
 
 theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :

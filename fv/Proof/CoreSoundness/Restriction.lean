@@ -28,6 +28,7 @@ macro "eraseRules" : tactic =>
     | (intros; apply Core.Infer.infer_pi <;> assumption)
     | (intros; apply Core.Infer.infer_let <;> assumption)
     | (intros; apply Core.Infer.infer_check <;> assumption)
+    | (intros; apply Core.DefEq.defeq_delta_nat <;> assumption)
     | (intros; apply Core.DefEq.defeq_proj <;> assumption)
     | (intros; apply Core.DefEq.defeq_string <;> assumption)
     | (intros; apply Core.DefEq.defeq_symm <;> assumption)

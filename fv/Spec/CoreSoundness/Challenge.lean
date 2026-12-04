@@ -3,7 +3,8 @@ For each set theory V and modeled environment, soundness relates the transcribed
 and strengthened Check, Infer and DefEq judgments to con-leche's set model. The pinned
 library supplies no SetTheory instance. Both soundness and noUniversalProof are
 relative to a supplied instance. The pinned syntax, substitution, evaluation and model definitions are trusted.
-The translation imports only kernel syntax. Model/Rules/Motive.lean imports Rules/Rel.lean, so that file remains in the source import closure. The four conclusions
+The translation imports kernel syntax. Both Model/Rules/Motive.lean and Model/Rules/IORel.lean
+bring Rules/Rel.lean into the source import closure. The four conclusions
 use the semantic claims RedSem, DefEqSem, InferSemFull
 and InferSemIO over Expr.eval, including its piV and lamV interpretations of binders.
 
@@ -25,12 +26,21 @@ of its well-denoted type annotation. At a valuation satisfying this condition:
 
 The lookup hypothesis uses Env.find?. All type providers for a slot must agree on
 the arity and translated type of its declaration, whose universe names are distinct.
-A type provider at the pinned Nat address identifies the name Nat and requires Nat,
-Nat.zero and Nat.succ to be stored. String's type provider must identify String and the
-stored literal package. The list, character and String.ofList heads must map to the
-corresponding package names when their slot types are supplied. Literal typing uses the pinned kinds of the model.
+Agreement is global. Admission of a typed Nat slot requires the Nat, zero and succ
+declarations. Admission of a typed String slot requires the entire literal package:
+Nat, zero, succ, String, String.ofList, List, nil, cons, Char and Char.ofNat.
+The circuit typing rows check only the literal's own pinned address and type fact.
+Consequently these obligations also apply to unrelated derivations in that environment.
+Keeping one agreement for the four mutually dependent judgments avoids inspecting
+a derivation to compute the set of declarations on which it depends.
+Typed constructor pins identify zero, succ and the Bool result names. The class of a
+typed binary primitive fixes its authenticated operation name. ConstType gives storedness,
+so Model.NatStep supplies the operation and head laws at that name. Literal typing uses
+the constructor kinds supplied by the model's basis pin. The list, character and
+String.ofList heads must match their package names when their slot types are supplied.
 Irrespective of slot kind, a value paired with a type from the same provider at class
-zero and with the eliminator off must belong to a definition. All such translated
+zero and with the eliminator off must belong to a definition. A binary primitive at
+arity zero with matching providers must also be a definition, for either eliminator flag. All such translated
 bodies must agree. EnvModel includes EnvWF, the constant typing and definition laws const_ty and defn,
 EnvLaws and LfpOk for the recorded blocks. Their dependency closure
 includes opaque or extern hash internals (mixHash, natBigHash, String.hash and the
@@ -59,10 +69,19 @@ that firing the recursor preserves denotation. RecData and SlotPrivate in the cl
 fragment only test whether a recursor is partially applied. The stuck and partial quotient
 guards recognize eliminators by slot kind. quotientIndSound covers one
 Quot.ind reduction with closed-core premises; the standalone row does not enlarge Red.
-Its head denotes the proof point, so the content here is frame and leaf preservation
-for the reduct. The named, typed Quot.ind pin must map to the basis name Quot.ind.
+The Quot.ind redex always denotes the proof point, so its conditional equality of
+values is vacuous. The reduct satisfies the frame and leaf conclusions. The named, typed Quot.ind pin must map to the basis name Quot.ind.
 quotientIndWitness installs Eq and the required quotient declarations in one model and fires an untyped reduction row.
-Quot.lift reduction remains outside the semantic results.
+quotientLiftCounterexample proves that the untyped Quot.lift row can fire in a
+modeled environment while RedSem fails. At universe zero, Quot.mk denotes the proof
+point even on an out-of-domain argument. In context P : Prop, p : P, the representative
+is Prop itself. The coherence argument is p, whose value satisfies the invariance law.
+With P valued at the true proposition, the lift denotes that proposition
+and its proposed reduct denotes the empty set. A full check of the representative
+against P rejects this input even with conversion in either mode. quotientLiftAtProp
+is an equation on model values at universe zero: the lift at any member of the
+quotient equals the function at any member of the carrier. Soundness of a strengthened
+source row remains open at every universe.
 
 modelWitness supplies one definition and a model with a delta step, a check of the
 identity lambda, inference for the constant, equality of lambdas with different open
@@ -70,20 +89,44 @@ bodies, and a checked store-scoped free variable at depth one. noModelUniversalC
 excludes a modeled declaration of type ∀ P : Prop, P, whose interpretation would
 require a member of the empty set. noUniversalProof rules out checking a closed term
 at that type. naturalLiteralWitness installs the Nat basis and witnesses both typing
-grades and the literal operation inputs at every universe assignment. stringLiteralWitness
-adds seven type-shaped declarations to the Nat basis and checks and expands a Unicode
-literal in one model. It witnesses the lookup assumptions without certifying admission.
+grades, zero expansion and successor packing. The witness supplies RulesInputs at every
+universe assignment; soundness itself takes no RulesInputs hypothesis. stringLiteralWitness
+adds seven axioms with trivial values to the Nat basis, and checks and expands a Unicode
+literal. All strings have the same value in this witness. It demonstrates joint
+satisfiability of the lookup hypotheses. Admission of the inductive String/List package
+is a separate obligation.
+
+Catalog coverage of the 373 unique rule names. The first class counts rows reachable from Claims.
+A derivation example alone does not count as a general theorem about its row.
+The link from literal word-count guards to literal.rs is by inspection.
+
+Class | Rows | Rule families
+Soundness | 175 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including all sixteen limb arithmetic rules. The 14 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
+Auxiliary theorem only | 36 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind, and the counterexample for Quot.lift.
+Transcribed, no theorem | 23 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota and stuck recursors.
+Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
+
+The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.
+primitiveOperationWitness jointly satisfies the soundness hypotheses with source
+derivations for carry addition, successor packing, a false comparison and a delta
+fallback. The model stores Bool, false, true and Nat.beq as axioms, with distinct
+Boolean values. Nat.add is a definition whose body is the axiom plusImpl, interpreted
+as addition. Both operations satisfy their model equations. The source supplies
+matching providers for the fallback, but gives no type fact for the helper slot.
+The semantic consequences of these source derivations follow by applying soundness.
 
 Index maps preserve strict order on available indices and map them below model depth.
 A fresh source binder can map to that depth. Red is reused, so its restriction is the identity.
 The circuit uses identifiers that may repeat where these rules use terms. The marked
 additional typing premises are proposed circuit checks. Admission, batch imports and
 families omitted in Spec.Rules are outside this claim. The Rust link is by inspection
-of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/string.rs,rule/order.rs,rule/simplify.rs,
-rule/projection.rs,rule/structure.rs,rule/quotient.rs,
+of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/natural.rs,rule/string.rs,rule/order.rs,rule/simplify.rs,
+rule/projection.rs,rule/structure.rs,rule/quotient.rs,rule/product.rs,rule/power.rs,rule/shift.rs,
 store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs,quotient.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
 -/
+import Spec.Core.QuotientLiftExample
+import Spec.Core.NaturalExamples
 import Spec.Core.QuotientExamples
 import Spec.Rules.RecursorRows
 import Spec.Rules.StructureRows
@@ -232,6 +275,29 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
     (∀ a t, Infer env a t → Scoped r.available a → Infer env (reindex r.index a) (reindex r.index t)) := by
   sorry
 
+open ConLeche.SetTheory ConLeche.SetModel in
+theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
+    (carrier relation codomain fn coherence major representative : V)
+    (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
+    (codomainType : codomain ∈ˢ (univ v : V)) (fnType : fn ∈ˢ piV carrier (fun _ => codomain))
+    (invariant : coherence ∈ˢ quotInvSpace V carrier relation fn)
+    (majorType : major ∈ˢ quotSet 0 carrier relation) (checked : representative ∈ˢ carrier) :
+    appList (quotLiftV V 0 v) [carrier, relation, codomain, fn, coherence, major] =
+      app fn representative := by
+  sorry
+
+theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
+      StoreScoped (fun i => i < 2) Examples.Lift.call ∧
+      (∀ t mode, Check Examples.Lift.source Examples.propSort t →
+        ¬(t = Examples.Lift.carrier ∨ DefEq Examples.Lift.source t Examples.Lift.carrier mode)) ∧
+      QuotientRows.Reduction Examples.Lift.source (Red Examples.Lift.source)
+        (DefEq Examples.Lift.source) .lift Examples.Lift.call Examples.Lift.reduct ∧
+      ¬ConLeche.Model.Rules.RedSem m.M (fun _ => 0) 2
+        (term Examples.Lift.names id Examples.Lift.call) (term Examples.Lift.names id Examples.Lift.reduct) :=
+  by sorry
+
 theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
     ConLeche.Sem.Frame r.depth (term names r.index e) := by
@@ -262,11 +328,24 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
   sorry
 
+theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.primitiveEnv names env ∧ EnvironmentAgreement Examples.fallbackEnv names env ∧
+      Red Examples.fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+        (.app (.app Examples.fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      m.M (names.constant 6) [] ≠ m.M (names.constant 7) [] ∧
+      Red Examples.primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) ∧
+      Red Examples.primitiveEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) ∧
+      Red Examples.primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
+  by sorry
+
 theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement source names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) := by
+      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) ∧
+      Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
   sorry
 
 theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :

@@ -52,6 +52,8 @@ private def source : Environment where
   recData _ _ _ _ := False
   slotType _ := .sort .zero
   natAddress _ := false
+  boolCtorAddress _ := none
+  natCtorAddress _ := none
   natOpClass := fun _ => 0
   eliminator := fun _ => false
   eagerReduce := fun _ => false
@@ -62,12 +64,15 @@ private def names : Names := ⟨fun i => .num .anonymous i, fun i => .num .anony
 
 private theorem agreement : EnvironmentAgreement source names target := by
   constructor
+  · intro c p t k cls _ _; change (0 : Nat) = k at cls; omega
+  · intro _ _ _ _ addr; cases addr
+  · intro _ _ _ _ address; cases address
   · intro _ _ _ h; contradiction
   · rintro _ _ _ _ ⟨h,_⟩; contradiction
   · intro _ _ _ h; contradiction
   · rintro c n p t ⟨rfl,rfl,rfl,rfl⟩
     exact ⟨decl, rfl,rfl,.nil,rfl⟩
-  · rintro c n p t v ⟨rfl,rfl,rfl,rfl⟩ ⟨_,rfl,_⟩ _ _
+  · rintro c n p t v ⟨rfl,rfl,rfl,rfl⟩ ⟨_,rfl,_⟩ _
     exact ⟨cv,.abbrev,rfl⟩
 
 theorem witnessDerivations (V : Type _) [ConLeche.SetTheory V] :

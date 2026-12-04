@@ -6,6 +6,8 @@ is the stored count. No canonicality assumption is needed for these helpers.
 The natural-number equations use the range checks of the cited rows. Boolean
 flags decode to Bool. LiteralValid and the NAT tag are implicit in the decoded
 inputs. Correspondence with the circuit is by inspection.
+Indices and literal sizes can exceed the circuit's 28-bit natural-field and literal
+word-count bounds. Such extra helper instances are unused by validated reduction rows.
 -/
 set_option autoImplicit false
 

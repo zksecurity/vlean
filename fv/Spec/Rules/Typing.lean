@@ -1,8 +1,7 @@
 /-
 Typing at both grades and closed definitional equality. The DefEq constructors transcribe
 the equality rows. The red-ev guard is written out
-to expose recursive Infer premises to mutual induction. Red is independently inductive
-in this fragment. Iota and quotient rules outside it can depend on typing and equality.
+to expose recursive Infer premises to mutual induction. Red and Stuck form a separate mutual judgment. Iota and quotient rules outside it can depend on typing and equality.
 crates/vlean-circuit/src/rule.rs: Rule::{typing,equality,fresh,singleton,inst,optional,
 defeq_optional,conclusion,defeq_conclusion,const_args,premise,premise_when,strict,delta_free,
 ex,lev}; rule/guard.rs: not_eager, congruence_sides, reduction_sides, other_side, safe_premise,
@@ -10,10 +9,9 @@ flagged_premise, primitive, subject_primitive, closed. Environment carries the e
 and slot observations described in Reduction. Without store/environment well-formedness
 the Lean relations may be larger on malformed terms and unavailable slots.
 Spec.Rules.ProjectionRows separately transcribes check-proj and infer-proj.
-Spec.Rules.StructureRows records structure and unit-like equality, and
-Spec.Rules.NatPrimitive records the natural primitive fallback.
+Spec.Rules.StructureRows records structure and unit-like equality.
 Omitted from this mutual block: check-proj, infer-proj,
-defeq-delta-nat, defeq-struct, defeq-unit. Omitting rows
+defeq-struct, defeq-unit. Omitting rows
 only removes derivations. Optional recursive premises are enabled by unequal IDs.
 For red and red-ev, present records the tail lookup even when distinct IDs decode equally.
 Natural literal typing uses literal.rs literal_hash and vlean-hash/src/{reserved.rs,lib.rs}
@@ -121,6 +119,20 @@ inductive Infer (env : Environment) : Expr → Expr → Prop where
   | infer_check (e t : Expr) (checked : Check env e t) (output : closedPair e t) : Infer env e t
 
 inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
+  -- rule/guard.rs delta_open, primitive_value and other_side.
+  | defeq_delta_nat (c p : Nat) (v t a b full safeB : Expr) (args : List Expr) (strict mode : Bool)
+      (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
+      (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)
+      (spine : args.foldl Expr.app (.const c []) = a) (arity : args.length ≤ 2)
+      (rest : args.foldl Expr.app v ≠ b → DefEq env (args.foldl Expr.app v) b strict)
+      (reduce : b = full ∨ Red env b full)
+      (openPair : args.length = 2 → ¬(a.fvb = 0 ∧ full.fvb = 0))
+      (lazy : args.length = 2 → strict = false)
+      (safety : safePremise (NatSafe env) full safeB (primitiveClass env.observations full ≠ 0 ∧
+        ((a.fvb = 0 ∧ full.fvb = 0) ∨ strict = true)))
+      (guard : primitiveClass env.observations full = 0 → Normal env full 2)
+      (output : DefEqOutput a b strict mode) : DefEq env a b mode
+
   -- rule.rs Rule::equality ("proj"), defeq_optional, defeq_conclusion
   | defeq_proj (c i : Nat) (x y : Expr) (strict mode : Bool)
       (targets : x ≠ y → DefEq env x y strict)

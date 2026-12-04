@@ -14,6 +14,12 @@ private def Change (J : Expr → Expr → Prop) (e t : Expr) :=
 private def ChangeEq (s : Environment) (e t : Expr) (m : Bool) :=
   ∀ w : World, Scoped w.available e → Scoped w.available t → DefEq s (reindex w.index e) (reindex w.index t) m
 
+private theorem mapApps (r : Nat → Nat) (args : List Expr) (e : Expr) :
+    (args.map (reindex r)).foldl Expr.app (reindex r e) = reindex r (args.foldl Expr.app e) := by
+  induction args generalizing e with
+  | nil => rfl
+  | cons a args ih => exact ih (.app e a)
+
 private theorem targetBound (w : World) {e : Expr} (sc : Scoped w.available e) :
     (reindex w.index e).fvb ≤ w.depth := bound _ sc w.below
 
@@ -108,6 +114,19 @@ termination_by structural h
 theorem mapEq {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : ChangeEq s a b mode := by
   intro w sa sb
   match h with
+  | .defeq_delta_nat c p v t a b full safeB args strict mode cls bin val decl op sp ar rest reduce openPair lazy safeB' norm cl =>
+    have fixed := closed w.index v (universeClosed op)
+    have unfolded := replaceHeadScope (y := v) args (sp ▸ sa) (closedScope v (universeClosed op))
+    have head := mapApps w.index args (.const c [])
+    have body := mapApps w.index args v
+    rw [fixed] at body
+    apply DefEq.defeq_delta_nat c p v t _ _ (reindex w.index full) (reindex w.index safeB)
+      (args.map (reindex w.index)) strict mode cls bin val decl op (head.trans (congrArg _ sp))
+      (by simpa using ar) _ (maybeRed _ reduce) _ (by simpa using lazy) _ _ (output _ cl)
+    · rw [body]; exact fun ne => mapEq (rest (neBefore w ne)) w unfolded sb
+    · simpa only [List.length_map,fvZero] using openPair
+    · simpa only [primitive,fvZero] using safe w.index safeB'
+    · simpa only [primitive] using fun cond => normal w.index (norm cond)
   | .defeq_proj _ _ _ _ _ _ targets nx ny cl =>
     exact .defeq_proj _ _ _ _ _ _ (fun ne => mapEq (targets (neBefore w ne)) w sa sb)
       (normal _ nx) (normal _ ny) (output _ cl)
