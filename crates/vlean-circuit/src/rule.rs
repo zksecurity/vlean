@@ -977,6 +977,18 @@ impl Rule<'_> {
         );
     }
 
+    fn empty_pin_axioms(&mut self, ax: E) {
+        let (_, _, digest) = crate::axiom::set(&mut self.s, ax, &self.g);
+        self.s
+            .digest_eq(&self.g, &digest, &crate::axiom::empty().map(E::constant));
+    }
+
+    fn implicit_pin(&mut self, id: E) -> crate::store::Slot {
+        let pinned = slot(&mut self.s, &self.g, id);
+        self.empty_pin_axioms(pinned.ax.clone());
+        pinned
+    }
+
     fn literal_member(
         &mut self,
         field: &str,
@@ -989,7 +1001,7 @@ impl Rule<'_> {
             Bus::Address,
             std::iter::once(id.clone()).chain(address.map(E::constant)),
         );
-        let ty = slot(&mut self.s, &self.g, id.clone()).ty;
+        let ty = self.implicit_pin(id.clone()).ty;
         self.premise(premise, Bus::ConstType, [id, c(arity), ty]);
     }
 
@@ -1111,6 +1123,7 @@ impl Rule<'_> {
                     Bus::Address,
                     std::iter::once(id.clone()).chain(address.map(E::constant)),
                 );
+                self.implicit_pin(id.clone());
                 self.premise(0, Bus::ConstType, [id, c(0), ty]);
                 self.literal_member("nat_zero", vlean_hash::nat_constructor_address(false), 0, 1);
                 self.literal_member("nat_succ", vlean_hash::nat_constructor_address(true), 0, 2);

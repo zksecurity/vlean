@@ -916,6 +916,14 @@ impl Replay<'_, '_> {
         Ok(Leq(u, 0, v, 0))
     }
 
+    fn implicit_pin(&self, id: Id) -> Result<()> {
+        let ax = self.stores.slots.get(id)?.ax;
+        require(
+            self.stores.axioms.get(ax)?.digest == hash::to_u32s(&hash::axiom_set(&[])?),
+            "implicit literal pin has a nonempty axiom set",
+        )
+    }
+
     fn literal_member(
         &self,
         hashes: &mut Digests<'_>,
@@ -929,6 +937,7 @@ impl Replay<'_, '_> {
             hashes.address(self.stores, id)? == address,
             "incorrect literal package member",
         )?;
+        self.implicit_pin(id)?;
         self.premise(
             premise,
             Fact::ConstType(id, arity, self.stores.slots.get(id)?.ty),
@@ -1104,6 +1113,7 @@ impl Replay<'_, '_> {
                         && hashes.address(self.stores, slot)? == address,
                     "incorrect primitive literal type",
                 )?;
+                self.implicit_pin(slot)?;
                 self.premise(0, Fact::ConstType(slot, 0, n("t")))?;
                 self.literal_member(
                     hashes,

@@ -365,7 +365,7 @@ impl Member<'_> {
         let [head, arg, _] = self.expr(id, APP, &[]);
         (head, arg)
     }
-    fn constant(&mut self, head: F, addr: [F; 8], list: bool, j: usize) {
+    fn constant<const IMPLICIT: bool>(&mut self, head: F, addr: [F; 8], list: bool, j: usize) {
         let [id, us, _] = self.expr(head, CONST, &[]);
         let [tag, _, level, len, _] = self.levels(us);
         if list {
@@ -376,7 +376,12 @@ impl Member<'_> {
             self.eq(tag, F::ZERO);
         }
         self.need(Bus::Address, std::iter::once(id).chain(addr));
-        let ty = self.slot(id)[2];
+        let pinned = self.slot(id);
+        if IMPLICIT {
+            let set = self.record::<10>(Bus::AxiomSet, pinned[5]);
+            self.digest_eq(&set[2..], &hash::axiom_set(&[]).unwrap());
+        }
+        let ty = pinned[2];
         self.premise(j, Bus::ConstType, [id, F::from_bool(list), ty], F::ONE);
     }
     fn string_list(&mut self, nil: bool) {
@@ -385,17 +390,17 @@ impl Member<'_> {
         let (head, arg) = self.app(xs);
         if nil {
             self.eq(i, count);
-            self.constant(head, hash::list_nil_address(), true, 0);
-            self.constant(arg, hash::char_address(), false, 1);
+            self.constant::<true>(head, hash::list_nil_address(), true, 0);
+            self.constant::<true>(arg, hash::char_address(), false, 1);
         } else {
             self.eq(arg, self.inputs["tail"]);
             self.premise(0, Bus::StringList, [s, i + F::ONE, arg], F::ONE);
             let (applied, ch) = self.app(head);
             let (cons, ty) = self.app(applied);
-            self.constant(cons, hash::list_cons_address(), true, 1);
-            self.constant(ty, hash::char_address(), false, 2);
+            self.constant::<true>(cons, hash::list_cons_address(), true, 1);
+            self.constant::<true>(ty, hash::char_address(), false, 2);
             let (of_nat, nat) = self.app(ch);
-            self.constant(of_nat, hash::char_of_nat_address(), false, 3);
+            self.constant::<true>(of_nat, hash::char_of_nat_address(), false, 3);
             let scalar = self.inputs["scalar"];
             self.need(Bus::StringScalar, [s, i, scalar]);
             let length = F::ONE - self.zero(scalar);
@@ -410,7 +415,7 @@ impl Member<'_> {
         let (head, arg) = self.app(expanded);
         self.eq(arg, list);
         self.premise(0, Bus::StringList, [s, F::ZERO, arg], F::ONE);
-        self.constant(head, hash::string_of_list_address(), false, 1);
+        self.constant::<true>(head, hash::string_of_list_address(), false, 1);
         self.premise(2, Bus::Check, [s, ty], F::ONE);
         self.conclusion(Bus::StringExpansion, &[s, expanded]);
     }
@@ -421,7 +426,7 @@ impl Member<'_> {
         let strict = self.and(F::ONE, strict);
         self.premise(0, Bus::StringExpansion, [a, expanded], F::ONE);
         let (head, _) = self.app(b);
-        self.constant(head, hash::string_of_list_address(), false, 3);
+        self.constant::<false>(head, hash::string_of_list_address(), false, 3);
         self.optional(1, Bus::Red, expanded, norm);
         self.optional_defeq(2, norm, b, strict);
         for &id in &[a, b] {

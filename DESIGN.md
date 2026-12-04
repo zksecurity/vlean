@@ -1296,6 +1296,10 @@ Open question 7 covers what remains to be confirmed here.
   `Nat.beq`, `Nat.sub`, `Nat.mul`, `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.pow`,
   `Nat.land`, `Nat.lor`, `Nat.xor`, `Nat.shiftLeft`, and `Nat.shiftRight`.
   String expansion adds `List.nil`, `List.cons`, `Char`, `Char.ofNat` and `String.ofList`.
+  Each implicit address selection authenticates the empty axiom set of the selected slot:
+  the literal former and package members, the output Nat or Bool constructor, the expansion
+  members, and the zero constructor used to pack a successor. The input constructor in
+  successor packing and the right-hand head in string equality are explicit occurrences.
   Each arithmetic rule looks up its slot with eight constant address limbs.
   The verifying key binds these identities by construction (decision 22).
   The importer's tests rederive them from the pinned Lean v4.36.0 exports.
@@ -3185,13 +3189,13 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 252 | 28,863 / 12,261 / 13,904 | 175,701 | 100.089831 |
-| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,667 | 100.011720 |
+| K | 252 | 29,073 / 12,295 / 14,176 | 176,925 | 100.089831 |
+| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,668 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
 K uses 191 buses. Its largest individual width, interaction count and scalar constraint count are
-791, 741 and 741. Every
+791, 741 and 761. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The
 `judgment_boundary_production_key_pins` test in `vlean-join` checks all four

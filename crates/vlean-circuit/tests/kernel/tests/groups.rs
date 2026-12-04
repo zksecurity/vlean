@@ -1102,7 +1102,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(38, 24), (70, 43), (32, 22), (49, 28), (77, 46), (123, 83)]
+        [(54, 26), (94, 46), (40, 23), (49, 28), (77, 46), (123, 83)]
     );
     for (n, i, interactions, constraints) in [
         ("literal-hash", 6, 129, 216),
@@ -1121,8 +1121,8 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         );
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
-    assert_eq!(key.constraints.constraint_idx.len(), 161);
-    assert_eq!(key.interactions.len(), 246);
+    assert_eq!(key.constraints.constraint_idx.len(), 209);
+    assert_eq!(key.interactions.len(), 252);
 }
 
 mod quotient_string;
