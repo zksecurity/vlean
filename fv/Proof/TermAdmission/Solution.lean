@@ -1,3 +1,4 @@
+import Proof.TermAdmission.QuotientExample
 import Proof.TermAdmission.OrdinaryModel
 import Spec.TermAdmission.Semantics
 import Proof.CoreSoundness.RecursorConversion
@@ -76,5 +77,17 @@ theorem ordinarySoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Con
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
       (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := Ordinary.sound h ordinary a real
+
+theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
+    let decl (i : Nat) (k : AdmissionSoundness.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
+    let known (count i : Nat) := ([ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName,
+      ConLeche.quotLiftName].take count)[i]?
+    ∃ (g₀ g₁ g₂ g₃ g₄ : Families.Context) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
+      QuotientStep (known 1) g₀ (decl 1 .former) g₁ ∧ QuotientStep (known 2) g₁ (decl 2 .ctor) g₂ ∧
+      QuotientStep (known 3) g₂ (decl 3 .lift) g₃ ∧ QuotientStep (known 4) g₃ (decl 4 .ind) g₄ ∧
+      E.find? (n.constant 0) = some ConLeche.eqI ∧
+      (∀ i k, (i,k) ∈ [(1,.former),(2,.ctor),(3,.lift),(4,.ind)] →
+        E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
+      PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := QuotientExample.witness V
 
 end VLean.TermAdmission
