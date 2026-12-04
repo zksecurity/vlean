@@ -12,8 +12,11 @@ open VLean.Core
 def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
   { names with levelParam := fun i => params[i]?.getD .anonymous }
 
--- A type fact supplies a declaration with the stated arity, distinct formal parameters and type template.
--- A value fact paired with its type provider supplies that definition's body.
+-- All type providers for a slot must give the arity and translated template of
+-- the single declaration returned by find?. Its universe formals are distinct.
+-- Independently of the source slot kind, every same-provider type/value pair at
+-- class zero with the eliminator off must match a definition at that name.
+-- Hence all such value providers must give the same translated body.
 -- The other slot observations occur only in guards of the retained fragment.
 structure EnvironmentAgreement (source : Environment) (names : Names) (env : ConLeche.Env) : Prop where
   typeLookup : ∀ (c n provider : Nat) (t : Expr), source.constType c n t provider →

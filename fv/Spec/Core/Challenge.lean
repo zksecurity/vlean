@@ -125,4 +125,10 @@ theorem equivalentProducts :
     DefEq env (.pi (.sort (.imax .zero .zero)) (.bvar 0)) (.pi propSort (.bvar 0)) true := by
   sorry
 
+theorem reflexiveLambda : DefEq env identity identity true := by
+  sorry
+
+theorem terminalBeta : DefEq env (.app identity propSort) propSort false := by
+  sorry
+
 end VLean.Core.Examples

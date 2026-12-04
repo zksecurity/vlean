@@ -13,9 +13,11 @@
     "VLean.CoreSoundness.restriction",
     "VLean.CoreSoundness.scopePreservation",
     "VLean.CoreSoundness.reindexDerivations",
+    "VLean.CoreSoundness.storeFrame",
     "VLean.CoreSoundness.soundness",
     "VLean.CoreSoundness.soundnessAtDepth",
     "VLean.CoreSoundness.modelWitness",
+    "VLean.CoreSoundness.noModelUniversalConstant",
     "VLean.CoreSoundness.noUniversalProof"
   ],
   "permitted_axioms": [

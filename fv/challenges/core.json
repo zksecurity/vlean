@@ -24,7 +24,9 @@
     "VLean.Core.Examples.checkProduct",
     "VLean.Core.Examples.checkLet",
     "VLean.Core.Examples.equivalentSorts",
-    "VLean.Core.Examples.equivalentProducts"
+    "VLean.Core.Examples.equivalentProducts",
+    "VLean.Core.Examples.reflexiveLambda",
+    "VLean.Core.Examples.terminalBeta"
   ],
   "permitted_axioms": [
     "propext",

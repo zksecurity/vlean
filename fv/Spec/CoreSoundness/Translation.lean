@@ -39,4 +39,14 @@ def Scoped (available : Nat → Prop) : Expr → Prop
   | .proj _ _ t => Scoped available t
   | _ => True
 
+-- store.rs expression_air, FVAR arm: the type has no loose bound variables
+-- (a.lbr = 0) and all its free variables precede this index (a.fvb ≤ i).
+-- Annotations themselves are validated expression rows, recursively.
+def StoreScoped (available : Nat → Prop) : Expr → Prop
+  | .fvar i t => available i ∧ t.lbr = 0 ∧ t.fvb ≤ i ∧ StoreScoped available t
+  | .app f x | .lam f x | .pi f x => StoreScoped available f ∧ StoreScoped available x
+  | .letE t v b => StoreScoped available t ∧ StoreScoped available v ∧ StoreScoped available b
+  | .proj _ _ t => StoreScoped available t
+  | _ => True
+
 end VLean.CoreSoundness
