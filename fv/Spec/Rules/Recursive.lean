@@ -723,23 +723,34 @@ inductive BaseRow (env : Environment) (binders : BinderConditions) (facts : Fact
       BaseRow env binders facts (.expansion s (.app (.const c []) list))
 
 -- Cursor and Result obtain Infer and Red from the very same recursive input bus.
-inductive ProjectionRow (env : Environment) (ds : ProjectionRows.Declarations)
+structure CoreConditions where
+  base : BinderConditions
+  field : ProjectionRows.FieldCondition
+  projection : ProjectionRows.TypeCondition
+  structureHead : StructureRows.HeadCondition
+  unit : Expr → Expr → Prop
+
+def transcribedCore : CoreConditions :=
+  ⟨transcribedBinders,fun _ _ _ _ _ _ => True,fun _ _ _ _ _ _ => True,fun _ _ _ _ => True,fun _ _ => True⟩
+
+inductive RowWith (conditions : CoreConditions) (env : Environment) (ds : ProjectionRows.Declarations)
     (facts : Fact → Prop) : Fact → Prop where
-  | reduction {e out : Expr} (row : ProjectionRows.Reduction ds (Red facts) (StringExpansion facts) e out) :
-      ProjectionRow env ds facts (.red e out)
-  | check {e t : Expr} (row : ProjectionRows.Typing env ds (Check facts) (Infer facts) (Red facts) true e t) :
-      ProjectionRow env ds facts (.check e t)
-  | infer {e t : Expr} (row : ProjectionRows.Typing env ds (Check facts) (Infer facts) (Red facts) false e t) :
-      ProjectionRow env ds facts (.infer e t)
-
-inductive Row (env : Environment) (ds : ProjectionRows.Declarations) (inputs : Fact → Prop) : Fact → Prop where
-  | base {f : Fact} (rule : BaseRow env transcribedBinders inputs f) : Row env ds inputs f
-  | projection {f : Fact} (rule : ProjectionRow env ds inputs f) : Row env ds inputs f
-
+  | base {f : Fact} (rule : BaseRow env conditions.base facts f) : RowWith conditions env ds facts f
   | structureEq {a b : Expr} {mode : Bool}
-      (rule : StructureRows.Equality env ds (DefEq inputs) (Infer inputs) (Red inputs) (Normal inputs) a b mode) :
-      Row env ds inputs (.defeq a b mode)
+      (row : StructureRows.EqualityWith conditions.structureHead conditions.unit env ds
+        (DefEq facts) (Infer facts) (Red facts) (Normal facts) a b mode) : RowWith conditions env ds facts (.defeq a b mode)
+  | reduce {a b : Expr} (row : ProjectionRows.ReductionWith conditions.field ds (Red facts) (StringExpansion facts) a b) :
+      RowWith conditions env ds facts (.red a b)
+  -- rule.rs Rule::typing(true, "proj"), projection_type and conclusion.
+  | check_proj (c i : Nat) (x out : Expr)
+      (row : ProjectionRows.TypeRowWith conditions.projection env ds (Check facts) (Infer facts) (Red facts) c i x out)
+      (closed : closedPair (.proj c i x) out) : RowWith conditions env ds facts (.check (.proj c i x) out)
+  -- rule.rs Rule::typing(false, "proj"), projection_type and conclusion.
+  | infer_proj (c i : Nat) (x out : Expr)
+      (row : ProjectionRows.TypeRowWith conditions.projection env ds (Infer facts) (Infer facts) (Red facts) c i x out)
+      (closed : closedPair (.proj c i x) out) : RowWith conditions env ds facts (.infer (.proj c i x) out)
 
+abbrev Row := RowWith transcribedCore
 abbrev Provable (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (Row env ds)
 
 end VLean.Core.Recursive

@@ -29,25 +29,19 @@ def binderConditions : VLean.Core.Recursive.BinderConditions where
     -- added: the opened body type converts to the application type in an independently chosen mode.
     (u ≠ expected → Core.Recursive.DefEq inputs u expected comparisonMode)
 
-inductive ProjectionStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : Fact → Prop where
-  | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ Core.Recursive.Red facts x major)
-      (row : ProjectionField ds c i major out) (closed : closedPair (.proj c i x) out) :
-      ProjectionStep ds facts (.red (.proj c i x) out)
-  | red_proj_string (c i : Nat) (x expanded major out : Expr) (str : String)
-      (literal : x = .strLit str ∨ Core.Recursive.Red facts x (.strLit str)) (expand : Core.Recursive.StringExpansion facts str expanded)
-      (step : expanded = major ∨ Core.Recursive.Red facts expanded major) (row : ProjectionField ds c i major out)
-      (closed : closedPair (.proj c i x) out) : ProjectionStep ds facts (.red (.proj c i x) out)
+def checkedCore (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :
+    Core.Recursive.CoreConditions where
+  base := binderConditions
+  field := projectionFieldCondition ds
+  projection := projectionTypeCondition env (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
+  structureHead := structureHeadCondition ds facts
+  unit := unitCondition facts
 
-inductive Row (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : Fact → Prop where
-  | base {f : Fact} (rule : BaseRow env binderConditions facts f) : Row env ds facts f
-  | structureEq {f : Fact} (rule : StructureStep env ds facts f) : Row env ds facts f
-  | reduce {f : Fact} (rule : ProjectionStep ds facts f) : Row env ds facts f
-  | check_proj (c i : Nat) (x out : Expr)
-      (row : ProjectionType env ds (Core.Recursive.Check facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts) c i x out)
-      (closed : closedPair (.proj c i x) out) : Row env ds facts (.check (.proj c i x) out)
-  | infer_proj (c i : Nat) (x out : Expr)
-      (row : ProjectionType env ds (Core.Recursive.Infer facts) (Core.Recursive.Infer facts) (Core.Recursive.Red facts) c i x out)
-      (closed : closedPair (.proj c i x) out) : Row env ds facts (.infer (.proj c i x) out)
+abbrev Row (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
+  Core.Recursive.RowWith (checkedCore env ds facts) env ds facts
+
+abbrev ProjectionStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :=
+  ProjectionRows.ReductionWith (projectionFieldCondition ds) ds (Core.Recursive.Red facts) (Core.Recursive.StringExpansion facts)
 
 abbrev Provable (env : Environment) (ds : ProjectionRows.Declarations) := Derivation (Row env ds)
 

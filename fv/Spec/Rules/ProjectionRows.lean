@@ -63,39 +63,37 @@ inductive Result (infer red : Expr → Expr → Prop) (c : Nat) (x family t : Ex
 -- reduction exposes the family. IndData gives the parameter and index counts.
 -- Provider q supplies both the field count in CtorData and the template in
 -- ConstType. Result walks the parameters and earlier fields to the selected type.
-def TypeRow (env : Environment) (ds : Declarations) (typing infer red : Expr → Expr → Prop)
+abbrev TypeCondition := Nat → Nat → Expr → List Level → List Expr → List Expr → Prop
+
+def TypeRowWith (guard : TypeCondition) (env : Environment) (ds : Declarations) (typing infer red : Expr → Expr → Prop)
     (c i : Nat) (x out : Expr) : Prop :=
   ∃ (ty family ctorTy shifted : Expr) (k nf q : Nat) (recFlag : Nat) (us : List Level)
     (params indices fields : List Expr), us.length = ds.universeCount c ∧ i < nf ∧
     ds.ctorOf k c 0 ∧ Spine family (.const c us) (params ++ indices) ∧ fields.length = i ∧
     LInstS ctorTy us shifted ∧ typing x ty ∧ (ty = family ∨ red ty family) ∧
     ds.indData c params.length indices.length 1 recFlag ∧ ds.ctorData k params.length nf q ∧
-    env.constType k us.length ctorTy q ∧ Result infer red c x family shifted (params ++ fields) params.length out
-
-inductive Typing (env : Environment) (ds : Declarations) (check infer red : Expr → Expr → Prop) :
-    Bool → Expr → Expr → Prop where
-  -- rule.rs Rule::typing(true, "proj"), rule/projection.rs Rule::projection_type, Rule::conclusion
-  | check_proj (c i : Nat) (x out : Expr) (row : TypeRow env ds check infer red c i x out)
-      (closed : closedPair (.proj c i x) out) : Typing env ds check infer red true (.proj c i x) out
-  -- rule.rs Rule::typing(false, "proj"), rule/projection.rs Rule::projection_type, Rule::conclusion
-  | infer_proj (c i : Nat) (x out : Expr) (row : TypeRow env ds infer infer red c i x out)
-      (closed : closedPair (.proj c i x) out) : Typing env ds check infer red false (.proj c i x) out
+    env.constType k us.length ctorTy q ∧ Result infer red c x family shifted (params ++ fields) params.length out ∧
+    guard c i ctorTy us params indices
 
 -- projection_reduction checks the selected field; the full constructor arity is not checked.
-def FieldRow (ds : Declarations) (c i : Nat) (major out : Expr) : Prop :=
-  ∃ (k np nf j q : Nat) (us : List Level) (args : List Expr), ds.ctorData k np nf q ∧
-    i < nf ∧ ds.ctorOf k c j ∧ Spine major (.const k us) args ∧ Get args (np + i) out
+abbrev FieldCondition := Nat → Nat → Nat → Nat → List Level → List Expr → Prop
 
-inductive Reduction (ds : Declarations) (red : Expr → Expr → Prop) (expansion : String → Expr → Prop) :
+def FieldRowWith (guard : FieldCondition) (ds : Declarations) (c i : Nat) (major out : Expr) : Prop :=
+  ∃ (k np nf j q : Nat) (us : List Level) (args : List Expr), ds.ctorData k np nf q ∧
+    i < nf ∧ ds.ctorOf k c j ∧ Spine major (.const k us) args ∧ Get args (np + i) out ∧ guard c j np nf us args
+
+inductive ReductionWith (guard : FieldCondition) (ds : Declarations) (red : Expr → Expr → Prop) (expansion : String → Expr → Prop) :
     Expr → Expr → Prop where
   -- rule/projection.rs Rule::projection_reduction(false), rule.rs Rule::conclusion
   | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ red x major)
-      (row : FieldRow ds c i major out) (closed : closedPair (.proj c i x) out) :
-      Reduction ds red expansion (.proj c i x) out
+      (row : FieldRowWith guard ds c i major out) (closed : closedPair (.proj c i x) out) :
+      ReductionWith guard ds red expansion (.proj c i x) out
   -- rule/projection.rs Rule::projection_reduction(true), rule/string.rs Rule::string_major, rule.rs Rule::conclusion
   | red_proj_string (c i : Nat) (x expanded major out : Expr) (s : String)
       (literal : x = .strLit s ∨ red x (.strLit s)) (expand : expansion s expanded)
-      (step : expanded = major ∨ red expanded major) (row : FieldRow ds c i major out)
-      (closed : closedPair (.proj c i x) out) : Reduction ds red expansion (.proj c i x) out
+      (step : expanded = major ∨ red expanded major) (row : FieldRowWith guard ds c i major out)
+      (closed : closedPair (.proj c i x) out) : ReductionWith guard ds red expansion (.proj c i x) out
+
+abbrev Reduction := ReductionWith (fun _ _ _ _ _ _ => True)
 
 end VLean.Core.ProjectionRows
