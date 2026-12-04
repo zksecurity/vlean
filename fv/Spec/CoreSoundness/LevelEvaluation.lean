@@ -22,4 +22,12 @@ def atAssignment (φ : ConLeche.Name → Nat) : ConLeche.Expr → ConLeche.Expr
   | .proj n i t => .proj n i (atAssignment φ t)
   | .lit l => .lit l
 
+-- Universe facts without independent challenge statements.
+open VLean.Core in
+structure UniverseSupport (names : Names) (φ : ConLeche.Name → Nat) : Prop where
+  zero : ∀ u, Core.Zero u → (level names u).eval φ = 0
+  positive : ∀ u, Pos u → 0 < (level names u).eval φ
+  parameters : ∀ us start, LevelParams us start →
+    us = (List.range us.length).map (fun i => Level.param (start + i))
+
 end VLean.CoreSoundness

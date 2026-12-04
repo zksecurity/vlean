@@ -54,11 +54,4 @@ structure SupportClaims (source : Environment) (names : Names) (env : ConLeche.E
           (w.levels.map (level names)))
         ((w.prefix ++ w.fields ++ w.tail).map (term names r.index)))
 
--- Universe facts without independent challenge statements.
-structure UniverseSupport (names : Names) (φ : ConLeche.Name → Nat) : Prop where
-  zero : ∀ u, Core.Zero u → (level names u).eval φ = 0
-  positive : ∀ u, Pos u → 0 < (level names u).eval φ
-  parameters : ∀ us start, LevelParams us start →
-    us = (List.range us.length).map (fun i => Level.param (start + i))
-
 end VLean.CoreSoundness

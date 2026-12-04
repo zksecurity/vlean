@@ -53,40 +53,125 @@ a typed Nat, Nat.succ or String slot imposes its obligation even on unrelated de
   and value providers, irrespective of slot kind, at class zero with the eliminator off
   or at binary classes 1–14 with arity zero. All eligible bodies must agree.
 
-Family-specific agreements are hypotheses on the corresponding conclusions only.
+The joint recursive claim assumes all family agreements. The smaller conclusions below it retain
+their original hypotheses.
 QuotientIndAgreement identifies the Quot.ind slot. QuotientLiftAgreement identifies
 both the Quot.lift and Quot.mk slots. ProjectionAgreement identifies the installed table and its arities. Projection
 typing also requires ProjectionBodiesAgree, identifying each installed projection body
 with its constructor field domain. StructureAgreement identifies the installed eta flag.
 RecursorAgreement identifies recursor and constructor lookups, the owning family,
 and the first matching rule with its RHS, field count and level-comparison arity.
-RecursorDomainAgreement ties the installed rule’s level and parameter comparands to the major binder of its recursor type.
+RecursorDomainAgreement ties the installed rule’s level and parameter comparands to the major binder of its recursor type at the declared universe arity, with the major as the only further argument.
 RecursorKAgreement identifies the K flag at the RecData provider rank.
 The witness theorems below exhibit these agreements together with concrete derivations.
 
-The final-step constructors mark circuit changes with `-- added:`. Quot.lift checks
-the representative against the eliminator carrier unless the first universe is certified
-positive. Projection reduction checks the constructor ordinal, family shape and both
-arities. Projection typing covers unindexed families with a syntactic former sort. When its
-zero flag is set, the selected field and every earlier dependent field must be
-propositions at the constructor telescope’s own variables. Constructor universe instantiation may simplify max and imax anywhere in the field telescope. Structure eta
-compares the two inferred family instances using level equality and pairwise parameter conversion. Unit equality checks a
-right-hand lambda at a syntactic Pi type. Ordinary, successor, string and eta iota
-check constructor data and recursor telescope depth. A positive raw former suffices. For any
-other former, a constructor certificate checks its levels, parameters, argument types and indices
-against the declared recursor and constructor telescopes. Eta fabrication checks the family universe arity. K iota checks constructor
-data, recursor telescope depth and that the original major's type inhabits Prop.
-The per-family files give the full conditions. Projection typing can exclude a field that becomes a proposition only at specific
-parameter values. The indexed projection table law is missing.
+Circuit changes required by the recursive theorem
 
-The mutual typing and equality rules have six premises marked `-- added:` today. For differing
-opened lambda bodies they require full typing of each body and definitional equality of their types
-when those differ. Eta requires full typing of its opened body, opening the expected
-Pi codomain and comparing the resulting types when they differ. The restriction theorem
-maps each strengthened judgment to its transcribed counterpart. Lambda comparison can
-require two full body checks and a type comparison for each differing pair. Eta can
-require a full body check even for fun x => f x against f. Proving unconditional equality
-for two syntactic lambdas could avoid repeated checks at outer lambda binders.
+The inputs below use the names in rule.rs and rule/{projection,structure,quotient}.rs.
+Lengths refer to the stored array lengths. New intermediate terms, levels and provider
+ranks are witnesses constrained by the indicated lookups. A comparison labelled optional
+uses the existing identifier-equality bypass. The transcribed rows omit these additions.
+
+Rule                            Added lookup or constraint and its eligibility
+defeq-lam                       If s_prime differs from t_prime, Check(s_prime,U) and
+                                Check(t_prime,V). Both opened bodies of a well-typed comparison
+                                are typable in the context extended by z.
+defeq-lam                       Under the same guard, optional DefEq(U,V,strict). Homogeneous
+                                comparison supplies convertible types. Derivability of this
+                                extra algorithmic comparison for every kernel trace is unproved.
+defeq-eta                       Check(s_prime,U), even if s_prime is exactly y = f z. The
+                                lambda body is typable under the already opened binder.
+defeq-eta                       Inst(B,[z],0,V), using the codomain of P and the existing z.
+                                This is the type of the application after domain conversion.
+defeq-eta                       Optional DefEq(U,V,strict). As for defeq-lam, this requires
+                                a type conversion which the kernel need not record separately.
+red-proj, red-proj-string       Set j = 0 in CtorOf(k,c,j). Read us from the CONST head
+                                of major. Require len(us) = Slot[c].u and len(args) = np + nf.
+                                A saturated, well-typed constructor of the selected structure
+                                has this ordinal and both arities.
+red-proj, red-proj-string       Require IndData(c,np,0,1,recFlag), using np from CtorData.
+                                The zero index count excludes indexed one-constructor families.
+check-proj, infer-proj          Set len(indices) = 0 in the existing Concat and IndData.
+                                The family spine consists of params. Same indexed restriction.
+check-proj, infer-proj          ConstType(c,len(us),ft), authenticating the family type. Every
+                                admitted family has a type provider at its declared arity.
+check-proj, infer-proj          Either PiTail(ft,count,Sort l) with Level[l].zero = 0, or
+                                certify the fields as follows. Use a separate plain
+                                LInst(ctor_ty,us,raw). At each j from 0 to i, open the first
+                                np+j binders of raw by Inst(body,[fvar d domain],0,next),
+                                starting at d=0. At its next Pi(domain,body), when j=i or
+                                body.lbr differs from zero, Infer(domain,S), optionally
+                                Red(S,Sort v), and require Level[v].zero = 1. This covers
+                                And.left and And.right. It can exclude a field that becomes
+                                a proof only at the actual parameters. LInstS still feeds
+                                ProjResult and its output can differ from raw.
+defeq-struct                    Optional Red(A,family), Spine(family,Const(c,vs),ps) and
+                                len(vs) = Slot[c].u. Compare constructor-head levels us
+                                against vs by optional LevelEqArray and zip params with ps
+                                using equal lengths and optional DefEq at strict per entry.
+                                A typed constructor and its eta expansion have convertible
+                                family instances. No syntactic equality of parameters or
+                                normalized universe expressions is required.
+defeq-unit                      When b.kind=LAM and B.kind=PI, Check(b,B). This branch is
+                                unreachable in a homogeneous well-typed comparison at a
+                                fieldless structure.
+red-iota, red-iota-succ,        CtorOf(k,c,ord) and CtorData(k,len(ctor_prefix),len(fields))
+red-iota-string, red-iota-eta   at rank q. ConstType(r,len(us),rt) at the existing RecData
+                                rank, and PiTail(rt,len(before_major)+1,rest). These are
+                                the constructor arities and generated recursor telescope.
+                                Then choose one of the following two certificates.
+  Positive family               ConstType(c,ar,ft), PiTail(ft,count,Sort l), Pos(l).
+                                This fast path is available when the raw former is positive.
+  Constructor certificate       LInst(rt,us,recInstance). Walk before_major in order,
+                                matching each Pi(A,B) and using Inst(B,[arg],0,next).
+                                The next domain must have Spine(dom,Const(c,vs),ps++is),
+                                len(ps) = len(ctor_prefix). Compare ctor_head's levels
+                                with vs by optional LevelEqArray and zip ctor_prefix with
+                                ps by optional DefEq in eager mode.
+  Constructor certificate       ConstType(k,len(vs),ct) at rank q, LInst(ct,vs,ctorInstance).
+                                Walk ctor_args with the same Pi/Inst operation. At each
+                                position Check(arg,t) and optionally DefEq(t,A,1).
+                                If indices is nonempty, split the residual's spine into
+                                len(ctor_prefix) parameters and result indices. Compare
+                                those indices with indices pairwise by optional DefEq(_,_,1).
+                                This checks the major at its recursor domain, including for
+                                large elimination from Prop and parameter universes. The
+                                walks require exposed Pi binders and family heads. A WHNF
+                                step needed to expose an intermediate binder or head is
+                                outside this certificate.
+eta-major                       Require len(us) = Slot[c].u at family_head. Typed instances
+                                of the structure have its declared universe arity.
+red-iota-k                      CtorData(k,len(ctor_prefix),len(fields)) with the existing
+                                empty fields. ConstType(r,len(us),rt) at the RecData rank
+                                and PiTail(rt,len(before_major)+1,rest), as for ordinary iota.
+red-iota-k                      Infer(major_type,S), optionally Red(S,Sort l), and require
+                                Level[l].zero = 1. The kernel's K flag requires a predicate
+                                with result level normalizing to zero, which includes imax u 0.
+red-quot-lift                   Let u be the sole member of first. Require Pos(u) or
+                                Check(x,t) and optional DefEq(t,alpha,1), with the existing
+                                Get(ctor_args,2,x) and Get(prefix,0,alpha). A typed Quot.mk
+                                representative belongs to its carrier, already compared with
+                                alpha. quotientLiftCounterexample refutes the unguarded row.
+
+The kernel's infer_proj checks dependent earlier fields and the selected field at
+the actual parameters. A projection law covering all such terms must type the field
+at a single fitting telescope, including when its value is pt. The pinned TowerGuardAt
+instead uses RowsAt over every fit. Indexed projection also needs a table law taking
+membership in the family applied to params ++ indices. TowerEntryLaw takes exactly
+numParams arguments. The generic proof-field path also works for a reducible former terminal.
+Data at such a former would require a FormerSort walk to its universe and a
+link between the installed family's caps.nparams + caps.nIdx and the walk length.
+TowerTableLaw does not supply that link. A universe that may vanish also needs
+field propositions at the assignments where it vanishes. Rule::family_type checks
+formation, and the family-member OpenTele check permits Red of the terminal to a sort.
+The circuit and kernel checks of the instance field sort remain in force.
+
+A differing lambda pair costs up to two full Check derivations and a type comparison.
+Eta costs one full body Check, an opening and possibly a type comparison, including for
+fun x => f x against f. Proving unconditional equality for two syntactic lambdas could
+avoid repeated checks at outer binders. The restriction theorem maps every strengthened
+recursive derivation to the transcribed recursive judgments.
+
 The free-variable map preserves strict order on available indices and maps them below
 the target depth. Store-scoped terms have closed variable annotations whose free
 indices precede their owner. With top-level bound-variable closure, storeFrame proves Frame.
@@ -140,11 +225,10 @@ import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
+import Spec.CoreExamples.StringExamples
 import Spec.CoreExamples.QuotientExamples
-import Spec.CoreSoundness.RecursorGuard
 import Spec.CoreSoundness.RecursorEta
 import Spec.CoreSoundness.RecursorK
-import Spec.CoreSoundness.Support
 import Spec.Rules.StructureRows
 import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
@@ -456,7 +540,7 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
       StructureEquality source ds a (.app (.const 9 []) (.proj 10 0 a)) true := by
   sorry
 
--- The installed field body supports both grades of projection typing of a structure variable.
+-- A checked application consumes a projection reduction through conversion.
 theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Environment) (ds : ProjectionRows.Declarations) (n : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
@@ -471,6 +555,40 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
       Recursive.Provable s ds (.defeq (.app f x) (.app f a) true) ∧
       StoreScoped (fun i => i < 4) (.app fn arg) ∧
       Recursive.Provable s ds (.check (.app fn arg) (.sort .zero)) := by
+  sorry
+
+-- One declaration stream supplies data projections, structure eta and both string reductions.
+-- The two projected proposition values distinguish the constructor applications in the chosen model.
+theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env)
+      (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement s n env ∧ ProjectionAgreement ds.toDeclarations n env ∧
+      ProjectionBodiesAgree ds.toDeclarations n env ∧ StructureAgreement ds.toDeclarations n env ∧
+      RecursorAgreement s ds n env ∧ Recursive.RecursorDomainAgreement s ds n env ∧
+      RecursorKAgreement s ds n env ∧ QuotientLiftAgreement s n ∧ QuotientIndAgreement s n ∧
+      (∀ nm ∈ [ConLeche.natName,ConLeche.eqName,ConLeche.listName,ConLeche.charName,
+        ConLeche.stringName,n.constant 9,n.constant 10], (env.find? nm).isSome = true) ∧
+      n.constant 0 = ConLeche.stringName ∧ n.constant 1 = ConLeche.stringOfListName ∧
+      n.constant 8 = ConLeche.stringName.str "rec" ∧
+      let prop := Expr.sort .zero
+      let pp := Expr.app (.app (.const 9 []) prop) prop
+      let x := Expr.fvar 0 pp
+      let y := Expr.fvar 1 (.app (.app (.const 9 []) pp) prop)
+      let ctor := [prop,prop,.proj 9 0 x,.proj 9 1 x].foldl Expr.app (.const 10 [])
+      let field := Expr.app (.const 7 [.zero]) (.const 4 [])
+      let chars := Examples.charCons 'λ' Examples.charNil
+      let stringCall := [Expr.lam (.const 0 []) field,Expr.lam field (.bvar 0),.strLit "λ"].foldl Expr.app
+        (.const 8 [.succ .zero])
+      StoreScoped (fun i => i < 2) x ∧ StoreScoped (fun i => i < 2) y ∧
+      StoreScoped (fun i => i < 2) (.lam pp (.proj 9 1 (.bvar 0))) ∧
+      Recursive.Full s ds (.check (.proj 9 1 x) prop) ∧
+      Recursive.Full s ds (.check (.proj 9 0 (.proj 9 0 y)) prop) ∧
+      Recursive.Full s ds (.check (.lam pp (.proj 9 1 (.bvar 0))) (.pi pp prop)) ∧
+      Recursive.Full s ds (.defeq x ctor true) ∧ Recursive.Full s ds (.red (.proj 0 0 (.strLit "λ")) chars) ∧
+      Recursive.Full s ds (.red stringCall chars) ∧
+      let U := (ConLeche.SetTheory.univ 0 : V)
+      ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.unitSet] ≠
+        ConLeche.SetModel.appList (m.M (n.constant 10) []) [U,U,ConLeche.SetTheory.unitSet,ConLeche.SetTheory.empty] := by
   sorry
 
 -- And.rec eliminates into Type, the result is Prop itself, and the second proof field projects.
@@ -535,6 +653,7 @@ theorem structureConversionWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 4) (.app fn arg) ∧
       Recursive.Provable s ds (.check (.app fn arg) (.sort .zero)) := by sorry
 
+-- The installed field body supports both grades of projection typing of a structure variable.
 theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
@@ -676,6 +795,17 @@ theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environme
     (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
     (facts : EnvironmentAgreement source names env) (e : Expr)
     (noFree : e.fvb = 0) : ¬Check source e (.pi (.sort .zero) (.bvar 0)) := by
+  sorry
+
+-- No closed term proves every proposition, even with all recursive rows available.
+theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
+    (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
+    (facts : EnvironmentAgreement source names env) (pa : ProjectionAgreement ds.toDeclarations names env)
+    (ba : ProjectionBodiesAgree ds.toDeclarations names env) (st : StructureAgreement ds.toDeclarations names env)
+    (ra : RecursorAgreement source ds names env) (da : Recursive.RecursorDomainAgreement source ds names env)
+    (ka : RecursorKAgreement source ds names env) (ql : QuotientLiftAgreement source names)
+    (qi : QuotientIndAgreement source names) (e : Expr) (noFree : e.fvb = 0) :
+    ¬ Recursive.Full source ds (.check e (.pi (.sort .zero) (.bvar 0))) := by
   sorry
 
 end VLean.CoreSoundness
