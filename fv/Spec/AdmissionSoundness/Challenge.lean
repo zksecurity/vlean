@@ -17,7 +17,8 @@ in Store.Valid, and point admission reads set zero in its union.
 These are shared assumptions of the admission theorems. All stored axiom lists
 are sublists of a common duplicate-free address list. canonical_axioms in
 vlean-hash/src/lib.rs sorts and deduplicates, and axiom.rs:79 orders successive
-entries of an opened set. Stored sets with equal members therefore have the
+entries of an opened set. For an unopened set its canonical member order
+comes from the producer. Stored sets with equal members therefore have the
 same ordering in exported cores.
 Store.termValue represents fvars too. The expression opening in hash_air.rs has
 no fvar case, so a row may compare more terms in this model.
