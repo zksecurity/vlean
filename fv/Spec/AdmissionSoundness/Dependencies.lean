@@ -39,8 +39,9 @@ def LocalRead (s : Store) (slots : List Cell)
         pointJudgments (source s prior) (.defeq (s.term e) (s.term t) (mode == 1))
     | _ => True
 
--- Reuse the admission row to select its enabled reads, including its optional
--- conversions. Each read must be available in j and satisfy LocalRead.
+-- The witness records which enabled reads of the point row, including optional
+-- conversions, replay on a slice. PointLocality.messages proves this property
+-- for every valid point trace from the global CoreMessages bridge.
 def LocalCoreMessages (s : Store) (j : Inputs s) (slots : List Cell) : Prop :=
   ∀ i ∈ slots, ∃ core, Admission s
     { j with available := fun f => j.available f ∧ LocalRead s slots (slotSet s i) f }
