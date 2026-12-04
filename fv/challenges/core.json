@@ -47,7 +47,16 @@
     "VLean.Core.Examples.multiplyLiterals",
     "VLean.Core.Examples.levelSignsAndParameters",
     "VLean.Core.Examples.powerWithinCap",
-    "VLean.Core.Examples.unfoldStuckAddition"
+    "VLean.Core.Examples.unfoldStuckAddition",
+    "VLean.Core.Examples.stuckSuccessorEvidence",
+    "VLean.Core.Examples.comparePrimitiveApplications",
+    "VLean.Core.Examples.projectFirstField",
+    "VLean.Core.Examples.fireSingleRecursorItem",
+    "VLean.Core.Examples.rejectOversizeLiteral",
+    "VLean.Core.Examples.compareUnfoldedPrimitive",
+    "VLean.Core.Examples.unfoldRightOperand",
+    "VLean.Core.Examples.compareReducedPrimitive",
+    "VLean.Core.Examples.compareUnitVariables"
   ],
   "permitted_axioms": [
     "propext",

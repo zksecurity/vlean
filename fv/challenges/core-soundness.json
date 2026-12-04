@@ -29,7 +29,8 @@
     "VLean.CoreSoundness.etaMajorConstructor",
     "VLean.CoreSoundness.recursorApplication",
     "VLean.CoreSoundness.quotientIndSound",
-    "VLean.CoreSoundness.quotientIndWitness"
+    "VLean.CoreSoundness.quotientIndWitness",
+    "VLean.CoreSoundness.primitiveOperationWitness"
   ],
   "permitted_axioms": [
     "propext",

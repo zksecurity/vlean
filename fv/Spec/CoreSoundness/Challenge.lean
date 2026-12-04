@@ -87,25 +87,32 @@ literal. All strings have the same value in this witness. It demonstrates joint
 satisfiability of the lookup hypotheses. Admission of the inductive String/List package
 is a separate obligation.
 
-Catalog coverage, counting unique rule names reachable from the four Claims judgments:
+Catalog coverage of the 373 unique rule names. The first class counts rows reachable from Claims.
+The link from literal word-count guards to literal.rs is by inspection.
 
 Class | Rows | Rule families
-Soundness | 174 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including all sixteen limb arithmetic rules. The 13 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
+Soundness | 175 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including all sixteen limb arithmetic rules. The 14 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
 Auxiliary theorem only | 35 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind.
-Transcribed, no correctness theorem | 25 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, Quot.lift and remaining standalone NatPrimitive rows.
+Transcribed, no correctness theorem | 24 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, and Quot.lift.
 Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
 
 The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.
+primitiveOperationWitness installs Nat.add as a definition of a helper and Nat.beq as an axiom.
+Both satisfy their operation equations. The shared type/value provider supports a delta fallback.
+It witnesses carry addition, successor packing and a false comparison in one model,
+with distinct values for Bool.false and Bool.true. It does not certify their admission.
+
 Index maps preserve strict order on available indices and map them below model depth.
 A fresh source binder can map to that depth. Red is reused, so its restriction is the identity.
 The circuit uses identifiers that may repeat where these rules use terms. The marked
 additional typing premises are proposed circuit checks. Admission, batch imports and
 families omitted in Spec.Rules are outside this claim. The Rust link is by inspection
 of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/natural.rs,rule/string.rs,rule/order.rs,rule/simplify.rs,
-rule/projection.rs,rule/structure.rs,rule/quotient.rs,
+rule/projection.rs,rule/structure.rs,rule/quotient.rs,rule/product.rs,rule/power.rs,rule/shift.rs,
 store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs,quotient.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
 -/
+import Spec.Core.NaturalExamples
 import Spec.Core.QuotientExamples
 import Spec.Rules.RecursorRows
 import Spec.Rules.StructureRows
@@ -283,6 +290,18 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       Check source (.fvar 0 (.sort .zero)) (.sort .zero) ∧
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
   sorry
+
+theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.primitiveEnv names env ∧ EnvironmentAgreement Examples.fallbackEnv names env ∧
+      Red Examples.fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+        (.app (.app Examples.fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      m.M (names.constant 6) [] ≠ m.M (names.constant 7) [] ∧
+      Red Examples.primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) ∧
+      Red Examples.primitiveEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) ∧
+      Red Examples.primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
+  by sorry
 
 theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),

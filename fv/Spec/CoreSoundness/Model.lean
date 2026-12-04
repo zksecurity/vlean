@@ -44,7 +44,8 @@ def primitiveName : Nat → ConLeche.Name
 -- the single declaration returned by find?. Its universe formals are distinct.
 -- Independently of the source slot kind, every same-provider type/value pair at
 -- class zero with the eliminator off must match a definition at that name.
--- Hence all such value providers must give the same translated body.
+-- The zero-universe binary primitive fallbacks require the same match independently
+-- of the eliminator flag. Hence all such value providers must give the same translated body.
 -- The package head lookups below use slotType to select the declaration provider.
 -- No additional restriction on slotType is needed.
 structure EnvironmentAgreement (source : Environment) (names : Names) (env : ConLeche.Env) : Prop where

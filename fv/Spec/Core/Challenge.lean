@@ -17,6 +17,7 @@ applied recursors and an untyped Quot.ind reduction. Each example environment su
 its external declaration facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
 The natural examples include carry addition and a false Nat.beq comparison.
 -/
+import Spec.Core.StandaloneExamples
 import Spec.Core.QuotientExamples
 import Spec.Rules.StructureRows
 
@@ -203,6 +204,48 @@ theorem powerWithinCap : Red arithmeticEnv (Primitive.app₂ 9 (.natLit 2) (.nat
 theorem unfoldStuckAddition :
     Red fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
       (.app (.app fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) :=
+  by sorry
+
+theorem stuckSuccessorEvidence :
+    NatSafe natConstructorEnv (.app (.const 2 []) (.fvar 0 (.const 0 []))) (.fvar 0 (.const 0 [])) ∧
+    Normal natConstructorEnv (.app (.const 2 []) (.fvar 0 (.const 0 []))) 2 :=
+  by sorry
+
+theorem comparePrimitiveApplications :
+    DefEq primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1))
+      (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) true :=
+  by sorry
+
+theorem projectFirstField :
+    ProjectionRows.Reduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv)
+      (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
+  by sorry
+
+theorem fireSingleRecursorItem :
+    RecursorRows.Reduction rowEnv rowDeclarations rowBuses
+      (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort))
+      (.app (.app identity typeSort) propSort) :=
+  by sorry
+
+theorem rejectOversizeLiteral (source : Environment) (n : Nat) (ty : Expr)
+    (oversize : 64 * 16777216 ≤ n.log2) : ¬ Check source (.natLit n) ty :=
+  by sorry
+
+theorem compareUnfoldedPrimitive : DefEq fallbackEnv (.const 3 []) fallbackBody false :=
+  by sorry
+
+theorem unfoldRightOperand :
+    Red fallbackEnv (Primitive.app₂ 3 (.natLit 1) (.fvar 0 (.const 0 [])))
+      (.app (.app fallbackBody (.natLit 1)) (.fvar 0 (.const 0 []))) :=
+  by sorry
+
+theorem compareReducedPrimitive :
+    DefEq natConstructorEnv (.natLit 2) (.app (.const 2 []) (.natLit 1)) true :=
+  by sorry
+
+theorem compareUnitVariables :
+    StructureRows.Equality rowEnv unitDeclarations (DefEq rowEnv) (Infer rowEnv) (Red rowEnv) (Normal rowEnv)
+      (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true :=
   by sorry
 
 end VLean.Core.Examples

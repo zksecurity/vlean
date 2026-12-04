@@ -1,6 +1,7 @@
 /-
 Canonical 24-bit natural literals and the completed addition bus used by the
-natural reductions in rule/natural.rs. LiteralValid forbids a leading zero
+natural reductions in rule/natural.rs. PowerSize and ShiftCount mirror the bounded
+operand splits in rule/power.rs and rule/shift.rs. LiteralValid forbids a leading zero
 limb. Literal.words follows the byte count in literal.rs. Inspected at 389aed5b.
 -/
 import Spec.Rules.Term

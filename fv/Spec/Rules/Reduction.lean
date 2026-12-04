@@ -11,10 +11,9 @@ No well-formedness is assumed of Environment. In particular classes may exceed 1
 observations do not establish slot existence. Expr allows unranged indices and fvars
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
-The closed guards omit stuck-succ and the three recursor guards.
+The closed guards omit the three recursor guards.
 ProjectionRows, RecursorRows and QuotientRows transcribe the projection, iota and
 quotient reductions separately. The three stuck-recursor rows are in RecursorRows.
-NatPrimitive also transcribes stuck-succ outside the closed guards.
 Optional recursive reads use the circuit identifier comparison as a presence flag.
 Binary operation addresses are represented by their store.rs nat_primitive_class
 values, in reserved.rs order. The constructor address and class observations on
@@ -443,6 +442,14 @@ inductive Stuck (env : Environment) : Expr → Bool → Prop where
       (length : preArgs.length = 4 + lift.toNat) (split : args = (preArgs ++ [major]) ++ tail)
       (present : Bool)
       (step : present = true → Red env major m) (same : present = false → major = m) (stuck : Stuck env m neutral) : Stuck env w true
+
+  -- rule/guard.rs stuck("succ")
+  | stuck_succ (c : Nat) (v w : Expr) (inner : Bool) (closed : (Expr.app (.const c []) v).lbr = 0)
+      (succClass : env.natOpClass c = 15) (elim : env.eliminator c = false)
+      (present : Bool) (step : present = true → Red env v w)
+      (same : present = false → v = w) (halt : Stuck env w inner) :
+      Stuck env (.app (.const c []) v) false
+
 
 end
 
