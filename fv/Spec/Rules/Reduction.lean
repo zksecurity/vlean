@@ -1,0 +1,122 @@
+/-
+Guards and reduction for four declaration kinds. Rust paths below are relative to
+crates/vlean-circuit/src. Environment bundles the two external judgments, ConstType and
+ConstValue (admission/boundary providers), and the slot observations. The shared provider
+index in red-delta preserves equality of the two supplied ranks after erasing height bounds.
+No well-formedness is assumed of Environment. In particular classes may exceed 15 and
+observations do not establish slot existence. Expr allows unranged indices and fvars
+with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
+the circuit's. Soundness requires store and environment well-formedness hypotheses.
+Omitted guards: stuck-succ, stuck-proj, stuck-rec, stuck-rec-one, stuck-rec-opaque,
+stuck-quot, normal-partial-rec, normal-partial-quot, normal-proj. Omitted reductions:
+red-nat-zero, red-nat-succ, red-nat-ble-true, red-nat-ble-false, red-nat-succ-lit, 
+red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc, 
+red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left, 
+red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red-nat-pow, 
+red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-right-zero, 
+red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ, 
+red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
+Omissions only remove derivations. The shared shape-other and NatSafe rows retain
+their actual tests. No retained Stuck constructor supplies false.
+Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
+Assume validated, injectively decoded store rows and ranged arithmetic as in Term.
+Ranks are erased for finite derivations. Lists are in prefix-to-last order.
+-/
+
+import Spec.Rules.Substitution
+import Spec.Rules.DefEqCore
+
+set_option autoImplicit false
+
+namespace VLean.Core
+
+inductive SlotKind where
+  | definition | theoremSlot | opaqueSlot | axiomSlot
+
+-- Slot.kind, NatOp.class and NatOp.elim, and equality of Address to the eagerReduce pin.
+-- ConstType and ConstValue are the available ranked bus facts (slot.u, slot.ty, slot.value).
+structure Environment where
+  kind : Nat → SlotKind
+  natOpClass : Nat → Nat
+  eliminator : Nat → Bool
+  eagerReduce : Nat → Bool
+  constType : Nat → Nat → Expr → Nat → Prop
+  constValue : Nat → Expr → Nat → Prop
+
+def Environment.observations (env : Environment) : ConstEnv where
+  isDefOrThm c := match env.kind c with
+    | .definition | .theoremSlot => true
+    | .opaqueSlot | .axiomSlot => false
+  natOpClass := env.natOpClass
+
+-- rule/guard.rs Rule::not_eager compares the address irrespective of the level array.
+def notEager (env : Environment) : Expr → Prop
+  | .app (.app (.const c _) _) _ => env.eagerReduce c = false
+  | _ => True
+
+-- rule/guard.rs Rule::shape: the shared row also recognizes literal heads.
+def otherHead (head : Expr) (args : List Expr) : Prop :=
+  match head with
+  | .fvar .. | .sort _ | .pi .. | .natLit _ | .strLit _ => True
+  | .lam .. => args.length = 0
+  | _ => False
+
+inductive Shape (env : Environment) : Expr → Prop where
+  -- rule/guard.rs Rule::shape (shape-const)
+  | shape_const (e : Expr) (c : Nat) (us : List Level) (args : List Expr)
+      (spine : Spine e (.const c us) args) (elim : env.eliminator c = false)
+      (binary : env.natOpClass c ≠ 0 → env.natOpClass c ≠ 15 → args.length ≠ 2)
+      (unary : env.natOpClass c = 15 → args.length ≠ 1) : Shape env e
+  -- rule/guard.rs Rule::shape (shape-other)
+  | shape_other (e head : Expr) (args : List Expr) (spine : Spine e head args)
+      (allowed : otherHead head args) : Shape env e
+
+inductive Stuck (env : Environment) : Expr → Bool → Prop where
+  -- rule/guard.rs Rule::stuck (stuck-fvar)
+  | stuck_fvar (w ty : Expr) (level : Nat) (args : List Expr) (closed : w.lbr = 0)
+      (spine : Spine w (.fvar level ty) args) : Stuck env w true
+  -- rule/guard.rs Rule::stuck (stuck-const)
+  | stuck_const (w : Expr) (c : Nat) (us : List Level) (args : List Expr) (closed : w.lbr = 0)
+      (spine : Spine w (.const c us) args)
+      (kind : env.kind c = .axiomSlot ∨ env.kind c = .opaqueSlot) : Stuck env w true
+
+inductive Normal (env : Environment) : Expr → Nat → Prop where
+  -- rule/guard.rs Rule::normal (normal-shape)
+  | normal_shape (e : Expr) (l : Nat) (mode : l = 1 ∨ l = 2)
+      (shape : Shape env e) : Normal env e l
+  -- rule/guard.rs Rule::normal (normal-stuck)
+  | normal_stuck (e : Expr) (l : Nat) (neutral : Bool) (mode : l = 1 ∨ l = 2)
+      (stuck : Stuck env e neutral) : Normal env e l
+
+-- rule.rs Rule::conclusion checks both expression operands on Check, Infer and Red.
+def closedPair (e t : Expr) : Prop := e.lbr = 0 ∧ t.lbr = 0
+
+inductive Red (env : Environment) : Expr → Expr → Prop where
+  -- rule.rs Rule::reduction (red-beta), singleton, inst, conclusion
+  | red_beta (a b x out : Expr) (openBody : Inst b [x] 0 out)
+      (output : closedPair (.app (.lam a b) x) out) : Red env (.app (.lam a b) x) out
+  -- rule.rs Rule::reduction (red-zeta), singleton, inst, conclusion
+  | red_zeta (a v b out : Expr) (openBody : Inst b [v] 0 out)
+      (output : closedPair (.letE a v b) out) : Red env (.letE a v b) out
+  -- rule.rs Rule::reduction (red-delta), const_args, premise, conclusion
+  | red_delta (c n provider : Nat) (us : List Level) (v t out : Expr)
+      (arity : us.length = n) (classZero : env.natOpClass c = 0)
+      (elim : env.eliminator c = false) (value : env.constValue c v provider)
+      (typeFact : env.constType c n t provider) (instantiate : LInstS v us out)
+      (output : closedPair (.const c us) out) : Red env (.const c us) out
+  -- rule.rs Rule::reduction (red-app), premise, conclusion
+  | red_app (f f' a : Expr) (step : Red env f f')
+      (output : closedPair (.app f a) (.app f' a)) : Red env (.app f a) (.app f' a)
+  -- rule.rs Rule::reduction (red-trans), premise, conclusion
+  | red_trans (e mid out : Expr) (first : Red env e mid) (second : Red env mid out)
+      (output : closedPair e out) : Red env e out
+
+inductive NatSafe (env : Environment) : Expr → Expr → Prop where
+  -- rule/guard.rs Rule::nat_safe (nat-safe-red)
+  | nat_safe_red (e w : Expr) (step : Red env e w)
+      (closed : closedPair e w) : NatSafe env e w
+  -- rule/guard.rs Rule::nat_safe (nat-safe-stuck)
+  | nat_safe_stuck (head w : Expr) (neutral : Stuck env (.app head w) false)
+      (closed : closedPair (.app head w) w) : NatSafe env (.app head w) w
+
+end VLean.Core
