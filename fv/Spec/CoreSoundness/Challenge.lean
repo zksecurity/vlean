@@ -1,15 +1,25 @@
 /-
-The strengthened closed-core derivations satisfy con-leche's RedSem, DefEqSem,
-InferSemFull and InferSemIO for an EnvModel. The conclusion mentions the model
-claims directly. Con-leche's relational derivations are not premises or conclusions.
-The import closure still contains Rules/Rel.lean through con-leche's modules.
-VLean.CoreSoundness.Model describes the type and value lookup hypotheses.
-Circuit admission, imported batch facts and the omitted families listed in
-Spec.Rules.Typing and Spec.Rules.Reduction are outside the claim. The circuit
-uses identifiers that may repeat where the transcription uses terms.
-The link to rule.rs and store.rs is by inspection only. The circuit does not
-check the premises marked added today. The trusted external definitions are
-pinned by the Lake manifest. CI runs fv/verify.sh.
+Each strengthened reduction, equality, check and inference satisfies the corresponding
+con-leche set-model claim (RedSem, DefEqSem, InferSemFull and InferSemIO). These
+definitions, EnvModel, SetTheory, the expression and universe syntax, evaluation and
+substitution in the pinned con-leche package form part of the trusted statement.
+Rules/Rel.lean occurs in their import closure, but no con-leche relational judgment
+occurs in the statement. Every compatible source index map is allowed: it preserves
+strict order on the available indices and maps them below the target depth. Under a
+binder the fresh source index can therefore stand for the current model depth.
+
+An admitted type must match the declaration found by name, including its universe arity.
+That declaration's universe names are distinct. An eligible value from the same
+provider must match the stored definition's body. The source addresses and ambient
+universe indices have explicit name maps. The witness builds a one-definition model
+relative to every supplied SetTheory, with a lambda check, delta reduction and inference.
+A closed proof of every proposition would in particular supply a member of the empty set.
+
+The transcription is tied to crates/vlean-circuit/src/rule.rs, rule/guard.rs and store.rs
+by inspection only. The circuit uses identifiers that may repeat where these rules use
+terms. The circuit does not check the premises marked added today. Admission of
+constType and constValue, imported batch facts and the rule families omitted in
+Spec.Rules.Typing and Spec.Rules.Reduction are outside this challenge. CI runs fv/verify.sh.
 -/
 import Spec.CoreSoundness.UniverseSubstitution
 
