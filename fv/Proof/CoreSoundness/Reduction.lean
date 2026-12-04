@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.BitValues
 import Proof.CoreSoundness.Binary
 import Proof.CoreSoundness.Scope
 import Proof.CoreSoundness.UniverseSubstitution
@@ -194,6 +195,64 @@ theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMode
       (Or.inr (by simpa only [Arithmetic.multiplication _ _ _ leftMultiple,
         Arithmetic.multiplication _ _ _ rightMultiple] using Natural.sumValue difference))
     simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,eq]
+  | red_nat_land c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips logic cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have val := Natural.logicValue logic (by omega) (by omega) (by omega)
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    exact val.symm
+  | red_nat_lor c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips logic cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have val := Natural.logicValue logic (by omega) (by omega) (by omega)
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    exact val.symm
+  | red_nat_xor c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips logic cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have val := Natural.logicValue logic (by omega) (by omega) (by omega)
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    exact val.symm
+  | red_nat_pow c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips length high size power cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    rw [Arithmetic.exponentiation _ _ _ _ power,Natural.twoDigits _ length]
+  | red_nat_pow_base c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips length high shortBase smallBase atZero atPositive cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    by_cases hz : y.digits.length = 0
+    · obtain ⟨one,dig⟩ := atZero hz
+      simp [Natural.emptyValue hz, Arithmetic.oneDigit _ (Nat.le_of_eq one),dig]
+    · have pos := Natural.positiveValue (x := y) (by omega)
+      have val := atPositive hz
+      simp only [Primitive.Literal.expr,Expr.natLit.injEq] at val
+      rw [val,Arithmetic.oneDigit _ shortBase]
+      rcases (show Arithmetic.digit x.digits 0 = 0 ∨ Arithmetic.digit x.digits 0 = 1 by omega) with z | z <;>
+        simp [z,Nat.ne_of_gt pos]
+  | red_nat_shift_left_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero result cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have zeroVal := Natural.emptyValue zero
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    simp [zeroVal,Natural.emptyValue result]
+  | red_nat_shift_right_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips bl bh zero count high low cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have zeroVal := Natural.emptyValue zero
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    rw [Natural.rightZeroValue count high low,zeroVal]
+  | red_nat_shift_left c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips q s length bits count words wordShift size fits shift cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    rw [Natural.twoDigits _ length, ← Natural.countValue count, Natural.leftValue shift bits fits]
+  | red_nat_shift_right c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips q s length bits count inside fits shift cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
+    rw [Natural.twoDigits _ length, ← Natural.countValue count, Natural.rightValue shift inside fits]
   | red_nat_zero x c p t empty pin decl _ =>
     have name := (ag.natCtorLookup c p t false pin decl).1
     have zero := List.length_eq_zero_iff.mp empty

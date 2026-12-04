@@ -348,4 +348,7 @@ theorem levelSignsAndParameters : Zero (.imax (.param 0) .zero) ∧ Pos (.succ .
     LevelParams [.param 2] 2 :=
   ⟨.lz_imax _ _ .lz_zero, .lp_succ _, .lparams_snoc [] _ _ rfl (.lparams_nil _)⟩
 
+theorem powerWithinCap : Red arithmeticEnv (Primitive.app₂ 9 (.natLit 2) (.natLit 2)) (.natLit 4) :=
+  squareTwo
+
 end VLean.Core.Examples

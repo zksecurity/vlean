@@ -134,6 +134,24 @@ theorem red (h : Red s e t) : Red s (reindex r e) (reindex r t) := by
     exact .red_nat_gcd_left c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v fx fy u w ua productB bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) factorX factorY leftMultiple rightMultiple difference (pair r cl)
   | red_nat_gcd_right c p t a b wa wb x y v fx fy u w ua productB bounded address decl left right leftSteps leftSkips rightSteps rightSkips factorX factorY leftMultiple rightMultiple difference cl iha ihb =>
     exact .red_nat_gcd_right c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v fx fy u w ua productB bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) factorX factorY leftMultiple rightMultiple difference (pair r cl)
+  | red_nat_land c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips logic cl iha ihb =>
+    exact .red_nat_land c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) logic (pair r cl)
+  | red_nat_lor c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips logic cl iha ihb =>
+    exact .red_nat_lor c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) logic (pair r cl)
+  | red_nat_xor c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips logic cl iha ihb =>
+    exact .red_nat_xor c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) logic (pair r cl)
+  | red_nat_pow c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips length high size power cl iha ihb =>
+    exact .red_nat_pow c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) length high size power (pair r cl)
+  | red_nat_pow_base c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips length high shortBase smallBase atZero atPositive cl iha ihb =>
+    exact .red_nat_pow_base c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) length high shortBase smallBase atZero atPositive (pair r cl)
+  | red_nat_shift_left_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero result cl iha ihb =>
+    exact .red_nat_shift_left_zero c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) zero result (pair r cl)
+  | red_nat_shift_right_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips bl bh zero count high low cl iha ihb =>
+    exact .red_nat_shift_right_zero c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) bl bh zero count high low (pair r cl)
+  | red_nat_shift_left c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips q s length bits count words wordShift size fits shift cl iha ihb =>
+    exact .red_nat_shift_left c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) q s length bits count words wordShift size fits shift (pair r cl)
+  | red_nat_shift_right c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips q s length bits count inside fits shift cl iha ihb =>
+    exact .red_nat_shift_right c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) q s length bits count inside fits shift (pair r cl)
   | red_nat_zero x c p t empty pin decl cl => exact .red_nat_zero x c p t empty pin decl cl
   | red_nat_succ x pred one c p t bd len unit nz sum pin decl cl =>
     exact .red_nat_succ x pred one c p t bd len unit nz sum pin decl cl

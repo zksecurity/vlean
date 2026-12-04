@@ -42,4 +42,18 @@ theorem multiplicationFires : Red arithmeticEnv (app₂ 8 (.natLit 3) (.natLit 5
     (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl⟩ absent absent noRead (skipped _) noRead (skipped _)
     productExample ⟨rfl,rfl⟩
 
+theorem squareTwo : Red arithmeticEnv (app₂ 9 (.natLit 2) (.natLit 2)) (.natLit 4) := by
+  have one : NatProduct [1] [1] [1] := .nat_product_small (by decide) (by decide) (by decide)
+    ⟨1,0,1,0,0,0,0,by decide⟩
+  have twice : NatProduct [1] [2] [2] := .nat_product_small (by decide) (by decide) (by decide)
+    ⟨1,0,2,0,0,0,0,by decide⟩
+  have sq : NatProduct [2] [2] [4] := .nat_product_small (by decide) (by decide) (by decide)
+    ⟨2,0,2,0,0,0,0,by decide⟩
+  have first : NatPower [2] 1 0 [2] :=
+    .nat_power_odd 1 0 0 0 false [1] [1] [2] (by unfold PowerStep; decide) (.nat_power_zero _ rfl rfl) one twice
+  exact .red_nat_pow 9 1 _ _ _ _ _ lit2 lit2 ⟨[4],by decide⟩ (by unfold natBounded; decide)
+    rfl ⟨rfl,rfl,rfl⟩ absent absent noRead (skipped _) noRead (skipped _)
+    (by decide) (by decide) (by unfold PowerSize; decide)
+    (.nat_power_even 2 0 1 0 false [2] [4] (by unfold PowerStep; decide) first sq) ⟨rfl,rfl⟩
+
 end VLean.Core.Examples
