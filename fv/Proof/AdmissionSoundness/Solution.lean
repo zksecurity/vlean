@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.FamilyTelescope
 import Proof.AdmissionSoundness.ProjectionGuard
 import Proof.AdmissionSoundness.StructureTable
 import Proof.AdmissionSoundness.LocalLayout
