@@ -18,14 +18,14 @@ structure ProjectionAgreement (ds : ProjectionRows.Declarations) (names : Names)
 def ProjectionField (ds : ProjectionRows.Declarations) (c i : Nat) (major out : Expr) : Prop :=
   ∃ (k np nf q recFlag : Nat) (us : List Level) (args : List Expr),
     ds.ctorData k np nf q ∧ i < nf ∧
-    -- added: select constructor ordinal zero in CtorOf.
+    -- added: a one-constructor family has constructor ordinal zero.
     ds.ctorOf k c 0 ∧ Spine major (.const k us) args ∧
     Get args (np + i) out ∧
-    -- added: the projection table exists for an unindexed family with one constructor.
+    -- added: known restriction for indexed single-constructor families, which lack the indexed table law.
     ds.indData c np 0 1 recFlag ∧
-    -- added: the argument array saturates the constructor.
+    -- added: a constructor at the projected family type is saturated.
     args.length = np + nf ∧
-    -- added: the constructor levels have the family's universe arity.
+    -- added: an admitted constructor shares its family's universe arity.
     us.length = ds.universeCount c
 
 inductive ProjectionReduction (s : Environment) (ds : ProjectionRows.Declarations) : Expr → Expr → Prop where

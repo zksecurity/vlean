@@ -17,7 +17,7 @@ inductive StructureStep (env : Environment) (ds : ProjectionRows.Declarations) (
       (strict mode : Bool) (head : DeltaFree env a) (constructor : Constructor ds b ind k us params fields)
       (leftType : Core.Recursive.Infer facts a ta) (rightType : Core.Recursive.Infer facts b tb) (types : ta ≠ tb → Core.Recursive.DefEq facts ta tb strict)
       (projections : EtaFields (Core.Recursive.DefEq facts) ind a false fields) (leftNormal : Core.Recursive.Normal facts a 2) (rightNormal : Core.Recursive.Normal facts b 2)
-      -- added: expose the inferred type of the non-constructor side.
+      -- added: the inferred type of a well-typed structure major reduces to its family head.
       (reduceType : ta = family ∨ Core.Recursive.Red facts ta family)
       -- added: a typed structure major reduces to its family with its own parameters and levels.
       (vs : List Level) (ps : List Expr) (familyHead : Spine family (.const ind vs) ps)
@@ -36,7 +36,7 @@ inductive StructureStep (env : Environment) (ds : ProjectionRows.Declarations) (
       (decl : ds.indData ind params.length 0 1 0) (ctorData : ds.ctorData k params.length 0 q)
       (rightType : Core.Recursive.Infer facts b other) (types : family ≠ other → Core.Recursive.DefEq facts family other strict)
       (leftNormal : Core.Recursive.Normal facts a 2) (rightNormal : Core.Recursive.Normal facts b 2)
-      -- added: a lambda at a Pi type needs full typing for unit comparison.
+      -- added: a well-typed unit-like structure value cannot be a lambda at a Pi type.
       (typedLambda : b.isLam = true → other.isPi = true → Core.Recursive.Check facts b other)
       (output : DefEqOutput a b strict mode) : StructureStep env ds facts (.defeq a b mode)
 

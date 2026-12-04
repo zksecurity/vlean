@@ -19,7 +19,7 @@ inductive EtaStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : E
       (arity : us.length = ds.universeCount ind) : EtaStep ds facts a b
 
 -- The installed rule's level and parameter comparands are the arguments of the major
--- binder in the recursor type, after the recursor prefix and indices have been supplied.
+-- binder in the recursor type, at the declared universe arity, after supplying the prefix, indices and major.
 -- This identifies declaration syntax, including the pins on a nested recursor rule.
 structure RecursorDomainAgreement (s : Environment) (ds : RecursorRows.Declarations)
     (n : Names) (env : ConLeche.Env) : Prop where
@@ -28,10 +28,10 @@ structure RecursorDomainAgreement (s : Environment) (ds : RecursorRows.Declarati
     env.find? (n.constant r) = some (.recInfo cv (p + i) p ik rules) →
     env.find? (n.constant k) = some (.ctorInfo cc np count (n.constant c)) →
     rules.find? (fun v => v.ctor == n.constant k) = some rl →
-    ∀ us args extra dom body lvls, args.length = p + i → (∀ a ∈ args, a.looseBVarsBounded 0 = true) →
+    ∀ us args major dom body lvls, us.length = cv.levelParams.length → args.length = p + i → (∀ a ∈ args, a.looseBVarsBounded 0 = true) →
       ConLeche.piResidual (cv.type.instantiateLevelParams cv.levelParams us) args = some (.forallE dom body) →
       dom.getAppFn = .const (n.constant c) lvls →
-      ConLeche.recFireComparands rl np cv.levelParams us cc.levelParams (args ++ extra) p =
+      ConLeche.recFireComparands rl np cv.levelParams us cc.levelParams (args ++ [major]) p =
         (lvls, dom.getAppArgs.take np)
 
 -- Walk an instantiated telescope in application order, recording each opened body.
@@ -47,13 +47,13 @@ def IotaCertificate (s : Environment) (ds : RecursorRows.Declarations) (facts : 
     -- added: the admitted recursor and constructor lookups fix the two telescopes and constructor arities.
     ds.ctorOf d.ctorSlot c j ∧ ds.ctorData d.ctorSlot d.ctorPrefix.length d.fields.length q ∧
     s.constType d.recSlot d.levels.length rt d.provider ∧ PiTail rt (d.prefix.length + d.indices.length + 1) recTail ∧
-    -- added: the recursor's prefix and indices open its declared major domain.
+    -- added: the generated recursor type has exposed Pi binders for its prefix, indices and major.
     LInst rt d.levels recInstance ∧ PeelArgs (fun _ _ => True) recInstance (d.prefix ++ d.indices) (.pi dom body) ∧
     -- added: a well-typed major has its family's universe instance and definitionally equal parameters.
     Spine dom (.const c vs) (params ++ indices) ∧ params.length = d.ctorPrefix.length ∧
     (d.ctorLevels = vs ∨ LevelEqArray d.ctorLevels vs) ∧
     ParameterPairs (fun x y => Core.Recursive.DefEq facts x y true) d.ctorPrefix params ∧
-    -- added: each argument of the prepared constructor checks at the corresponding field domain.
+    -- added: typed constructor arguments check at their domains; this walk requires exposed Pi binders.
     s.constType d.ctorSlot vs.length ct q ∧ LInst ct vs ctorInstance ∧
     PeelArgs (fun x a => ∃ t, Core.Recursive.Check facts x t ∧
       (t ≠ a → Core.Recursive.DefEq facts t a true)) ctorInstance (d.ctorPrefix ++ d.fields) residual ∧
@@ -108,7 +108,7 @@ inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (facts : F
       -- added: the stored recursor type has binders through the major position.
       (rt rest : Expr) (decl : s.constType w.recSlot w.levels.length rt w.provider)
       (tele : PiTail rt (w.prefix.length + w.indices.length + 1) rest)
-      -- added: certify that the inferred type of the original major inhabits Prop.
+      -- added: the kernel sets K only for a predicate whose result universe normalizes to zero.
       (sort : Expr) (inferProp : Core.Recursive.Infer facts ty sort) (prop : ∃ l, (sort = .sort l ∨ Core.Recursive.Red facts sort (.sort l)) ∧ l.isZero = true)
       (closed : closedPair e out) : IotaStep s ds facts e out
 
@@ -121,7 +121,7 @@ inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Ex
       (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
       (params : QuotientRows.Parameters (Core.Recursive.DefEq inputs) w)
       (fire : QuotientRows.Fire (Core.Recursive.Red inputs) w (w.first ++ [v]) 5 e out)
-      -- added: certify positivity, or check the representative against the eliminator's carrier.
+      -- added: a typed representative checks at its constructor carrier, already compared with the eliminator carrier.
       (representative : Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧
         (t ≠ a → Core.Recursive.DefEq inputs t a true))
       (closed : closedPair e out) : LiftStep source inputs e out
