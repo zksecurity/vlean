@@ -80,4 +80,22 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
   · change ¬(_ ∈ Conversion.members _); decide
   · change _ ∈ Conversion.members _; decide
 
+open QuotientPackage in
+theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.Env)
+    (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (slot : Part → Cell)
+    (names : Names) (order : List Part) (trace : RankedPackage s j slot names base order) :
+    ∃ m' : ConLeche.Model.EnvModel V (prefixEnv base order),
+      ConLeche.Sem.AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
+      ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
+        (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
+        decoded s names (slot k) k = (pin k).toConstantVal.type := by
+  exact rankedModel m trace
+
+open QuotientPackage in
+theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Store) (j : Inputs s) (slot : Part → Cell) (names : Names) (base : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
+      RankedPackage s j slot names base [.former,.ctor,.lift,.ind] := by
+  exact QuotientPackage.Example.rankedExample V
+
 end VLean.AdmissionSoundness

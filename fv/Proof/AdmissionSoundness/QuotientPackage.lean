@@ -1,3 +1,4 @@
+import Spec.AdmissionSoundness.Quotient
 import Proof.AdmissionSoundness.Install
 import ConLeche.Model.BasisQuot
 import ConLeche.Model.BasisEq
@@ -7,34 +8,6 @@ namespace VLean.AdmissionSoundness.QuotientPackage
 open VLean.AdmissionRules VLean.CoreSoundness
 open ConLeche (Name)
 open ConLeche.Model ConLeche.Sem
-
--- Four circuit roles. Quot.sound is an axiom and has no quotient admission row.
-inductive Part where | former | ctor | lift | ind deriving DecidableEq
-
-def kind : Part → Cell | .former => 7 | .ctor => 8 | .lift => 9 | .ind => 10
-def qkind : Part → ConLeche.QuotKind | .former => .type | .ctor => .ctor | .lift => .lift | .ind => .ind
-def pin (k : Part) := ConLeche.quotPin (qkind k)
-
-def typeHash (s : Store) : Part → Digest
-  | .former => s.quot0Type | .ctor => s.quot1Type | .lift => s.quot2Type | .ind => s.quot3Type
-def address (s : Store) : Part → Digest
-  | .former => s.quot0Address | .ctor => s.quot1Address | .lift => s.quot2Address | .ind => s.quot3Address
-
--- The type digests computed by vlean_hash::quotient::package() at c192d6dd.
-def rustType : Part → Digest
-  | .former => #v[0x4afc9ac2, 0x239e6091, 0x6265f39d, 0x4cebaece,
-      0x23319169, 0x3e69ce1d, 0x330a1cf8, 0x6bfb7b27]
-  | .ctor => #v[0x392fba3d, 0x5e365a18, 0x23e7a0de, 0x3ca09c8e,
-      0x1810fd7a, 0x47b2e589, 0x1bf32cf9, 0x311dba55]
-  | .lift => #v[0x73e27d27, 0x72956054, 0x13d414c5, 0x31f48861,
-      0x6c5eea4b, 0x02fcd525, 0x31de82cd, 0x45f1d55a]
-  | .ind => #v[0x02444cce, 0x0639bb85, 0x286f97c2, 0x5dfccad6,
-      0x3fd1b088, 0x07b60a90, 0x502d85a1, 0x2f500abe]
-
-def publication (s : Store) (i : Cell) (core : Digest) : List Publication :=
-  let c := s.slot i
-  [⟨1,.free,.address i c.address⟩,⟨1,.free,.exportCore i core⟩,
-   ⟨1,.free,.constType i c.u c.ty c.rank⟩,⟨1,.free,.admitted i c.rank⟩]
 
 set_option maxHeartbeats 1500000 in
 theorem quotientReads {s : Store} {j : Inputs s} (k : Part) (i : Cell) {core : Digest}
@@ -228,5 +201,99 @@ theorem installQuotientPackage {V : Type _} [ConLeche.SetTheory V] {E : ConLeche
     · cases k <;> rfl
     · rw [hm4,hm3,hm2,hm1]
       cases k <;> rfl
+
+private theorem rangedPublication {s : Store} {j : Inputs s} {i : Cell} {core : Digest}
+    (row : Admission s j (publication s i core)) : Ranged (s.slot i).rank := by
+  have head : (publication s i core).head?.map Publication.fact = some (.address i (s.slot i).address) := rfl
+  generalize he : publication s i core = pubs at row head
+  cases row <;> try (cases head; done)
+  all_goals
+    injection head with eq
+    injection eq with eqId eqAddr
+    subst i
+    expose_names
+    rwa [‹(s.slot c).rank = rank›]
+
+private theorem prefixPin (E : ConLeche.Env) (parts : List Part) (k : Part) :
+    (prefixEnv E parts).find? (pin k).name = if k ∈ parts then some (pin k) else E.find? (pin k).name := by
+  induction parts generalizing E with
+  | nil => simp [prefixEnv]
+  | cons a xs ih =>
+    change (prefixEnv (E.consC (pin a)) xs).find? _ = _
+    rw [ih]
+    by_cases h : k ∈ xs
+    · simp [h]
+    · by_cases eq : a = k
+      · subst a; simp [h,ConLeche.Env.find?_cons_self]
+      · have diff : (pin a).name ≠ (pin k).name := by
+          cases a <;> cases k <;> first | contradiction | decide
+        simp [h,Ne.symm eq,find?_consC_ne diff]
+
+private theorem prefixEq (E : ConLeche.Env) (parts : List Part) :
+    (prefixEnv E parts).find? ConLeche.eqName = E.find? ConLeche.eqName := by
+  induction parts generalizing E with
+  | nil => rfl
+  | cons a xs ih =>
+    change (prefixEnv (E.consC (pin a)) xs).find? _ = _
+    rw [ih,find?_consC_ne (c₀ := pin a) (by cases a <;> decide)]
+
+theorem rankedModel {V : Type _} [ConLeche.SetTheory V] {base : ConLeche.Env}
+    (m : EnvModel V base) {s : Store} {j : Inputs s} {slot : Part → Cell} {names : Names}
+    {order : List Part} (trace : RankedPackage s j slot names base order) :
+    ∃ m' : EnvModel V (prefixEnv base order), AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
+      ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
+        (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
+        decoded s names (slot k) k = (pin k).toConstantVal.type := by
+  have reads k := quotientReads k (slot k) (trace.kinds k) (trace.rows k).1.choose_spec
+  have matching k := trace.binds k (trace.typePins k ▸ (reads k).1) (reads k).2.1
+  have covered (k : Part) : k ∈ order := trace.complete.mem_iff.mpr (by cases k <;> simp)
+  have range k := rangedPublication (trace.rows k).1.choose_spec
+  let Good (parts : List Part) := ∃ m' : EnvModel V (prefixEnv base parts),
+    AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks
+  have grow (post pre : List Part) (layout : order = pre ++ post) (good : Good pre) : Good order := by
+    induction post generalizing pre with
+    | nil => simpa [layout] using good
+    | cons k ks ih =>
+      have nodup : (pre ++ k :: ks).Nodup := layout ▸ trace.complete.nodup_iff.mpr (by decide)
+      have before : k ∉ pre := fun hk => (List.nodup_append.mp nodup).2.2 _ hk _ List.mem_cons_self rfl
+      have fresh : (prefixEnv base pre).find? (pin k).name = none := by
+        rw [prefixPin,ite_eq_right before,trace.fresh]
+      obtain ⟨eq,q,role,addr,hash,typed,_⟩ := (reads k).2.2.2.2.2
+      obtain ⟨name,found⟩ := trace.eqPrefix eq q role addr hash typed
+      have eqFound : ((prefixEnv base pre).find? ConLeche.eqName).isSome := by
+        rwa [prefixEq,← name]
+      have mkFound (hk : k = .lift) : ((prefixEnv base pre).find? ConLeche.quotMkName).isSome := by
+        obtain ⟨mk,r,_,kind,address,ty,lt⟩ := (trace.rows k).2 hk
+        obtain ⟨rfl,rfl⟩ := trace.mkProvider mk r kind address.1 ty.1
+        have less := earlierRank (range .ctor) (range k) lt
+        have all := covered .ctor
+        rw [layout,List.mem_append,List.mem_cons] at all
+        have early : Part.ctor ∈ pre := by
+          rcases all with early | eq | later
+          · exact early
+          · exact nomatch eq.trans hk
+          · have sorted := (List.pairwise_append.mp (layout ▸ trace.ranked)).2.1
+            exact (Nat.not_lt_of_ge ((List.pairwise_cons.mp sorted).1 .ctor later) less).elim
+        change ((prefixEnv base pre).find? (pin .ctor).name).isSome = true
+        rw [prefixPin,ite_eq_left early]; rfl
+      obtain ⟨mp,agree,blocks⟩ := good
+      have res := trace.resolves pre k ks layout
+      rw [matching] at res
+      obtain ⟨mq,val,same⟩ := declQuot consTransport mp (predecessors _ k res eqFound mkFound)
+        (Option.isNone_iff_eq_none.mpr fresh)
+      apply ih (pre ++ [k]) (by simpa using layout)
+      have envNext : prefixEnv base (pre ++ [k]) = (prefixEnv base pre).consC (pin k) := by
+        simp [prefixEnv,List.foldl_append]
+      dsimp only [Good]
+      rw [envNext]
+      refine ⟨mq,?_,same.trans blocks⟩
+      intro n hn
+      have diff : n ≠ (pin k).name := by
+        rintro rfl; rw [trace.fresh] at hn; contradiction
+      rw [val]
+      exact (agree _ hn).trans (MWith_ne _ _ diff).symm
+  obtain ⟨out,agree,blocks⟩ := grow order [] rfl ⟨m,fun _ _ => rfl,rfl⟩
+  refine ⟨out,agree,blocks,fun k => ⟨?_,(reads k).2.2.1,matching k⟩⟩
+  rw [trace.maps,prefixPin,ite_eq_left (covered k)]
 
 end VLean.AdmissionSoundness.QuotientPackage

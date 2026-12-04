@@ -205,4 +205,59 @@ theorem packageExample (V : Type _) [ConLeche.SetTheory V] :
     (by intros; exact congrArg Option.isSome heq) (by intro k; cases k <;> rfl)
   exact ⟨m',fun k => ⟨(pins k).1,(pins k).2.2.2⟩⟩
 
+private def eachResolves (E : ConLeche.Env) : List Part → Prop
+  | [] => True
+  | k :: ks => (decoded store names (slotId k) k).constsResolve E ∧ eachResolves (E.consC (pin k)) ks
+
+private theorem resolvesBefore (E : ConLeche.Env) (pre : List Part) (k : Part) (post : List Part)
+    (all : eachResolves E (pre ++ k :: post)) :
+    (decoded store names (slotId k) k).constsResolve (prefixEnv E pre) := by
+  induction pre generalizing E with
+  | nil => exact all.1
+  | cons a xs ih => exact ih (E.consC (pin a)) all.2
+
+theorem rankedExample (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Store) (j : Inputs s) (slot : Part → Cell) (names : Names) (base : ConLeche.Env),
+      Nonempty (EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
+        RankedPackage s j slot names base [.former,.ctor,.lift,.ind] := by
+  let base := eqEnv₃ ConLeche.Env.empty
+  obtain ⟨m,_,_,found⟩ := installEqPins (EnvModel.empty (V := V)) (by intros; rfl)
+  have heq := found ConLeche.eqI (by simp)
+  refine ⟨store,inputs,slotId,names,base,⟨m⟩,heq,?_⟩
+  constructor
+  case complete => rfl
+  case ranked => decide
+  case kinds => intro k; cases k <;> rfl
+  case rows =>
+    intro k
+    refine ⟨⟨_,rows k⟩,?_⟩
+    rintro rfl
+    refine ⟨2,5,by exact Nat.le_of_lt (by decide : 2 < 4),rfl,⟨⟨by decide,rfl⟩,trivial⟩,
+      ⟨⟨by decide,rfl,rfl,rfl⟩,trivial⟩,?_⟩
+    unfold Lt28 Ranged; decide
+  case maps => intro k; cases k <;> rfl
+  case fresh => intro k; cases k <;> rfl
+  case typePins => intro k; cases k <;> rfl
+  case binds => intro k _ _; cases k <;> rfl
+  case eqPrefix =>
+    intro e q kind _ _ _
+    by_cases zero : e = 0
+    · subst e; exact ⟨rfl,congrArg Option.isSome heq⟩
+    · change (ite (e = 0) eqSlot (memberSlot (part e.val))).kind = 4 at kind
+      rw [ite_eq_right zero] at kind
+      cases h : part e.val <;> rw [h] at kind <;> exact (of_decide_eq_false rfl kind).elim
+  case mkProvider =>
+    intro mk q kind a typed
+    have small : mk.val ≤ 4 := a.1
+    have ids : mk = 0 ∨ mk = 1 ∨ mk = 2 ∨ mk = 3 ∨ mk = 4 := by
+      simp only [Fin.ext_iff]; change mk.val = 0 ∨ mk.val = 1 ∨ mk.val = 2 ∨ mk.val = 3 ∨ mk.val = 4
+      omega
+    rcases ids with rfl | rfl | rfl | rfl | rfl <;>
+      first | exact ⟨rfl,typed.2.2.2⟩ | exact (of_decide_eq_false rfl kind).elim
+  case resolves =>
+    intro pre k post layout
+    apply resolvesBefore
+    rw [← layout]
+    exact ⟨rfl,rfl,rfl,rfl,trivial⟩
+
 end VLean.AdmissionSoundness.QuotientPackage.Example
