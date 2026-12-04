@@ -1,12 +1,12 @@
 /-
 The quotient package installs over a modeled equality prefix. The four kinds,
 universe counts, digests and raw reads are those of rule/quotient.rs and
-crates/vlean-hash/src/quotient.rs at c192d6dd, by inspection. The interpreted ExprHash bus, address origins
-and the four Rust fixtures are
-explicit hypotheses. The equality of the decoded types is a conclusion.
+crates/vlean-hash/src/quotient.rs at c192d6dd, by inspection. The two finite hash interpretations bind the
+opened declaration addresses and expression payloads to their fixtures.
 -/
 import Spec.AdmissionSoundness.Trace
 import Spec.AdmissionSoundness.ExpressionHash
+import Spec.AdmissionSoundness.AddressHash
 
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness.QuotientPackage
@@ -68,6 +68,27 @@ def rustAddress : Part → Digest
   | .ind => #v[0x27f293e5, 0x1f8b01d3, 0x60547bce, 0x120922da,
       0x37c9962d, 0x54677adc, 0x5fa5dfcf, 0x5031fc29]
 
+def partIndex : Part → Fin 4 | .former => 0 | .ctor => 1 | .lift => 2 | .ind => 3
+
+-- The structural specification and bound public interface of Eq in
+-- tests/lean/QuotBase.ndjson. Stored type digests inside IND_SPEC are block-relative.
+def rustEqName : Digest := #v[0x0fabe08e, 0x23a7e8cb, 0x09e32512, 0x30cc3a0d,
+      0x523337cb, 0x20ffaaae, 0x5cf3c021, 0x270a6812]
+def eqSpec : FamilySpecOpening := ⟨rustEqName,
+    #v[0x4012c7c3, 0x62792783, 0x293dc25a, 0x46abb067,
+      0x4f0b2da9, 0x3fde6d75, 0x01aadca5, 0x05dc053f],
+    [(#v[0x3c6dff0d, 0x739d28d5, 0x03e3358d, 0x1880f4ff,
+      0x2850bfaf, 0x28f5ba70, 0x0978ef04, 0x3c51de1d],
+    #v[0x02853d78, 0x35d2a502, 0x54f46281, 0x219573e4,
+      0x290f773b, 0x66cb312b, 0x77a0ede4, 0x3bacd3c9])]⟩
+def eqOpening : AddressPreimage := .member 1 2 [eqSpec] (some
+    #v[0x72f5279a, 0x55112a37, 0x591ba86f, 0x63d86593,
+      0x2678cf77, 0x343a3f7a, 0x2cd576ac, 0x227665e6]) 0 0 0
+
+def addressFixtures : List (AddressPreimage × Digest) :=
+  (eqOpening,rustEqAddress) :: [.former,.ctor,.lift,.ind].map (fun k =>
+    (.quotient (partIndex k) rustEqAddress,rustAddress k))
+
 def publication (s : Store) (i : Cell) (core : Digest) : List Publication :=
   let c := s.slot i
   [⟨1,.free,.address i c.address⟩,⟨1,.free,.exportCore i core⟩,
@@ -93,20 +114,9 @@ def fixtures : List (Expr × Digest) := [.former,.ctor,.lift,.ind].map (fun k =>
   (template (addressNumber rustEqAddress) (addressNumber (rustAddress .former))
     (addressNumber (rustAddress .ctor)) k, rustType k))
 
-def publicName (s : Store) : Part → Digest
-  | .former => s.quot0Name | .ctor => s.quot1Name | .lift => s.quot2Name | .ind => s.quot3Name
-
--- The raw slot kind and address classification used by the quotient consumers.
+-- Only the published ConstType projection is used in the provider conclusion.
 def observed (s : Store) (j : Inputs s) : Core.Environment :=
   { source s [] with
-    kind := fun c => match (s.slot (Fin.ofNat _ c)).kind.val with
-      | 5 => .ctorSlot | 6 => .recursorSlot
-      | 8 => .quotMkSlot | 9 => .quotLiftSlot | 10 => .quotIndSlot
-      | _ => (source s []).kind c
-    quotAddress := fun c =>
-      let a := (s.slot (Fin.ofNat _ c)).address
-      if a = rustAddress .ctor then some .mk else if a = rustAddress .lift then some .lift
-      else if a = rustAddress .ind then some .ind else none
     constType := fun c u t q => ∃ (i ar e r : Cell), i.val = c ∧ ar.val = u ∧
       s.term e = t ∧ r.val = q ∧ j.available (.constType i ar e r) }
 
@@ -119,7 +129,8 @@ def PackageChecks (s : Store) (j : Inputs s) (slots : List Cell) (slot : Part �
       (s.term (s.slot (slot k)).ty) (s.term t)
 
 structure CheckedPackage (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
-    (base : ConLeche.Env) (order : List Part) (hash : Expr → Digest) : Prop where
+    (base : ConLeche.Env) (order : List Part) (hash : Expr → Digest) (addrHash : AddressPreimage → Digest)
+    (reserved : Digest → Option Digest) (buses : StoreBuses) : Prop where
   slots : ∃ all : List Cell, (∀ i, i ∈ all ↔ s.stored .slot i) ∧ PackageChecks s j all slot
   complete : order.Perm [.former,.ctor,.lift,.ind]
   ranked : order.Pairwise (fun a b => (s.slot (slot a)).rank.val ≤ (s.slot (slot b)).rank.val)
@@ -130,25 +141,16 @@ structure CheckedPackage (s : Store) (j : Inputs s) (eq : Cell) (slot : Part →
   pins : ∀ k, typeHash s k = rustType k ∧ address s k = rustAddress k
   eqPin : s.eqAddress = rustEqAddress
   addresses : ∀ i d, j.available (.address i d) → s.stored .slot i ∧ d = (s.slot i).address
-  equality : s.stored .slot eq ∧ s.privateSlot eq = false ∧ (s.slot eq).kind = 4 ∧ (s.slot eq).address = rustEqAddress ∧
+  equality : s.stored .slot eq ∧ (s.slot eq).address = rustEqAddress ∧
     names.constant eq.val = ConLeche.eqName ∧ (base.find? ConLeche.eqName).isSome
   hashes : ExprHashInterpretation s j fixtures hash
-  -- Finite address-hash assumptions on declaration preimages (ADDR_*):
-  -- the quotient tags determine their role; the pinned Eq preimage is public
-  -- and commits to the same name as the supplied Eq declaration.
-  addressOrigins : ∀ i, s.stored .slot i →
-    ((s.slot i).address = rustEqAddress → (s.slot i).name = (s.slot eq).name ∧ s.privateSlot i = false) ∧
-    ∀ k, (s.slot i).address = rustAddress k → (s.slot i).kind = kind k
+  addressHashes : ∃ payload, AddressHashInterpretation s addressFixtures payload addrHash
   admissions : ∀ i, s.stored .slot i → ∀ k, (s.slot i).kind = kind k →
     ∃ core, Admission s j (publication s i core)
   -- Import-free quotient type messages come from the corresponding declaration row.
   producers : ∀ k i u t q, (s.slot i).kind = kind k → j.available (.constType i u t q) →
     ∃ core, Admission s j (publication s i core) ∧
       (⟨1,.free,.constType i u t q⟩ : Publication) ∈ publication s i core
-  -- These two slot AIR observations are projections of Store.Valid.
-  privateKinds : ∀ i, s.stored .slot i → s.privateSlot i = true →
-    Ranged (s.slot i).kind ∧ Le28 (s.slot i).kind 6
-  publicNames : ∀ a b, s.stored .slot a → s.stored .slot b →
-    s.privateSlot a = false → s.privateSlot b = false → (s.slot a).name = (s.slot b).name → a = b
+  valid : s.Valid j reserved buses
 
 end VLean.AdmissionSoundness.QuotientPackage
