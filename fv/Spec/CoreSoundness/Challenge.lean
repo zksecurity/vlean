@@ -11,7 +11,7 @@ The link to rule.rs and store.rs is by inspection only. The circuit does not
 check the premises marked added today. The trusted external definitions are
 pinned by the Lake manifest. CI runs fv/verify.sh.
 -/
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.UniverseSubstitution
 
 set_option autoImplicit false
 
@@ -31,6 +31,14 @@ theorem levelArrayEquality (names : Names) (φ : ConLeche.Name → Nat) (us vs :
     (h : LevelEqArray us vs) :
     (us.map (level names)).map (ConLeche.Level.eval φ) =
       (vs.map (level names)).map (ConLeche.Level.eval φ) := by
+  sorry
+
+theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
+    (ps : List ConLeche.Name) (us : List Level) (nodup : ps.Nodup) (arity : us.length = ps.length)
+    (e out : Expr) (h : LInstS e us out) :
+    atAssignment φ (term names id out) =
+      atAssignment φ ((term (declarationNames names ps) id e).instantiateLevelParams ps
+        (us.map (level names))) := by
   sorry
 
 theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
