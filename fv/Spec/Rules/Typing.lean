@@ -1,10 +1,12 @@
 /-
 Typing at both grades and closed definitional equality. The eleven DefEq constructors
 transcribe the same rows as Spec.Rules.DefEqCore. The red-ev guard is written out
-to expose recursive Infer premises to mutual induction. Red is independently inductive.
+to expose recursive Infer premises to mutual induction. Red is independently inductive
+in this fragment. Iota and quotient rules outside it can depend on typing and equality.
 crates/vlean-circuit/src/rule.rs: Rule::{typing,equality,fresh,singleton,inst,optional,
-defeq_optional,conclusion,defeq_conclusion}; rule/guard.rs: not_eager, congruence_sides,
-reduction_sides. Environment carries the external ConstType and ConstValue buses
+defeq_optional,conclusion,defeq_conclusion,const_args,premise,premise_when,strict,delta_free,
+ex,lev}; rule/guard.rs: not_eager, congruence_sides, reduction_sides, other_side, safe_premise,
+flagged_premise, primitive, subject_primitive, closed. Environment carries the external ConstType and ConstValue buses
 and slot observations described in Reduction. Without store/environment well-formedness
 the Lean relations may be larger on malformed terms and unavailable slots.
 Omitted: check-nat, check-string, check-proj, infer-nat, infer-string, infer-proj,
