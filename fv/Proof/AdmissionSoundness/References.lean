@@ -40,6 +40,12 @@ private theorem resolved {s : Store} {ks : List Cell} (n : Names) (names : n.con
     obtain ⟨i,hi,rfl⟩ := refs
     rw [foundSlot hi]; rfl
 
+theorem resolvesChecked {s : Store} {ks : List Cell} {e t : Expr}
+    (h : CoreSoundness.Check (source s ks) e t) (hf : e.fvb = 0)
+    (n : Names) (names : n.constant = slotNames.constant) :
+    (term n id e).constsResolve (target s ks) = true :=
+  resolved n names _ (checkedRefs h) hf
+
 theorem referencesOn {s : Store} {j : Inputs s} {reserved : Digest → Option Digest}
     {buses : StoreBuses} {slots : List Cell} (valid : s.Valid j reserved buses)
     (stored : ∀ i ∈ slots, s.stored .slot i)
