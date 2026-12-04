@@ -424,5 +424,10 @@ fn iota_firing_selects_a_fact_at_the_same_required_rank_on_both_routes() {
             r.fields.remove(&format!("premise_{index}_rank"));
             assert!(catalog().validate_rule_shape(&r).is_err(), "{name} {flag}");
         }
+        fields.insert("certificate".into(), Field::Integer(2));
+        let error = catalog()
+            .validate_rule_shape(&rule(name, fields, Some(1)))
+            .unwrap_err();
+        assert_eq!(error.0, "invalid schema flag field certificate", "{name}");
     }
 }
