@@ -5,7 +5,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.AdmissionRules VLean.CoreSoundness
 
-private def pointPayload : Value → Option (Cell × Cell × Value × Option Value)
+def pointPayload : Value → Option (Cell × Cell × Value × Option Value)
   | .snoc (.snoc (.start .addrAxiom [u]) (.name _)) t => some (0,u,t,none)
   | .snoc (.snoc (.start .addrThm [u]) (.name _)) t => some (2,u,t,none)
   | .snoc (.snoc (.snoc (.start .addrDef [u]) (.name _)) t) b => some (1,u,t,some b)
@@ -13,7 +13,7 @@ private def pointPayload : Value → Option (Cell × Cell × Value × Option Val
   | _ => none
 
 set_option maxHeartbeats 800000 in
-private theorem payloadOfRow {s : Store} {j : Inputs s} {i : Cell} {v : Value}
+theorem pointPayloadOfRow {s : Store} {j : Inputs s} {i : Cell} {v : Value}
     (point : (s.slot i).kind.val ≤ 3) (row : Admission s j (publications s i v)) :
     let c := s.slot i
     pointPayload c.address = some (c.kind,c.u,s.termValue c.ty,
@@ -62,6 +62,14 @@ private theorem decoded (name : Value → ConLeche.Name) (s : Store) (ps : List 
     funext levels
   induction e <;> simp only [Value.ofTerm, decodeTerm, term, ls, id_eq, *] <;> rfl
 
+theorem batchTemplatesEqual {s t : Store} {i k e f : Cell} (name : Value → ConLeche.Name)
+    (u : (s.slot i).u = (t.slot k).u) (h : s.termValue e = t.termValue f) :
+    batchTemplate s name i e = batchTemplate t name k f := by
+  have ps : formals s i = formals t k := by simp only [formals,u]
+  unfold batchTemplate
+  rw [← decoded, ← decoded, ps]
+  exact congrArg (decodeTerm name _) h
+
 theorem samePointRecord {s t : Store} {j : Inputs s} {k : Inputs t} {i h : Cell} {v w : Value}
     (name : Value → ConLeche.Name)
     (one : Admission s j (publications s i v)) (two : Admission t k (publications t h w))
@@ -70,9 +78,9 @@ theorem samePointRecord {s t : Store} {j : Inputs s} {k : Inputs t} {i h : Cell}
     (s.slot i).kind = (t.slot h).kind ∧ batchRecord s name i = batchRecord t name h ∧
     ((s.slot i).kind = 1 ∨ (s.slot i).kind = 3 →
       batchTemplate s name i (s.slot i).value = batchTemplate t name h (t.slot h).value) := by
-  have ha := payloadOfRow point one
+  have ha := pointPayloadOfRow point one
   dsimp only at ha
-  rw [same, payloadOfRow otherPoint two] at ha
+  rw [same, pointPayloadOfRow otherPoint two] at ha
   obtain ⟨hk,hu,ht,hb⟩ := (by simpa only [Option.some.injEq,Prod.mk.injEq] using ha.symm :
       (s.slot i).kind = (t.slot h).kind ∧ _ ∧ _ ∧ _)
   have ps : formals s i = formals t h := by simp only [formals,hu]
