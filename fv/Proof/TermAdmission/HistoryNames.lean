@@ -23,8 +23,8 @@ private theorem namesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).
   | point _ names _ ih => exact cons names (by simp [Declaration.constants]) ih
   | quotient _ names _ ih => exact cons names (by simp [Declaration.constants]) ih
   | family _ _ names _ step ih =>
-    cases step with
-    | plain m rel idx named => exact cons names (by simpa [Declaration.constants,List.map_map,Function.comp_def] using named) ih
+    exact cons names
+      (by simpa [Declaration.constants,List.map_map,Function.comp_def] using familyNamesDistinct step) ih
 
 private theorem typeAtPublish {Γ : Context} {j ar t v k prim eager elim sp qp i} :
     HasType (publish Γ j ar t v k prim eager elim sp qp) i ↔ HasType Γ i ∨ i = j := by
@@ -64,7 +64,7 @@ theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
     cases k <;> simp only [publishQuotient,typeAtPublish,join,Declaration.constants,List.mem_singleton,
       Prod.mk.injEq,exists_and_left,exists_eq,and_true,ih]
   | family _ _ _ _ step ih =>
-    cases step
+    rw [familyResult step]
     simp only [typeAtFamily,join,ih]
     simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
     grind
