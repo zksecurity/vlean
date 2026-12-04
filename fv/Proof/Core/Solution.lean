@@ -193,4 +193,60 @@ theorem checkConstantTypes :
       (Or.inr ⟨rfl, rfl, rfl, rfl⟩)
       (.linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ 0 rfl))) ⟨rfl, rfl⟩
 
+theorem dependentLambda :
+    let f := Expr.fvar 0 (.pi propSort (.bvar 0))
+    let body := Expr.app f (.bvar 0)
+    Check env (.lam propSort body) (.pi propSort (.bvar 0)) ∧
+      Infer env (.lam propSort body) (.pi propSort (.bvar 0)) := by
+  let f := Expr.fvar 0 (.pi propSort (.bvar 0))
+  let x := Expr.fvar 1 propSort
+  have opened : Inst (.app f (.bvar 0)) [x] 0 (.app f x) :=
+    .inst_app _ _ _ _ _ _ rfl (.inst_skip _ _ _ rfl (by decide)) (openVar _ rfl)
+  have body : Check env (.app f x) x :=
+    .check_app _ _ _ propSort (.bvar 0) propSort _ (.check_fvar _ _ ⟨rfl, rfl⟩)
+      (Or.inl rfl) (.check_fvar _ _ ⟨rfl, rfl⟩) (fun h => (h rfl).elim)
+      (openVar _ rfl) ⟨rfl, rfl⟩
+  have abstracted : Abs x [x] 1 0 (.bvar 0) :=
+    .abs_hit 1 0 propSort _ 1 0 (.snoc [] 1 _ (.nil 2)) (.get_last [] _ 0 rfl)
+  constructor
+  · exact .check_lam _ _ _ _ _ _ 1 (.succ .zero) (by decide) opened
+      (.check_sort _ ⟨rfl, rfl⟩) (Or.inl rfl) body abstracted (by decide) ⟨rfl, rfl⟩
+  · exact .infer_lam _ _ _ _ _ 1 (by decide) opened (.infer_check _ _ body ⟨rfl, rfl⟩)
+      abstracted (by decide) ⟨rfl, rfl⟩
+
+theorem abstractUnderLambda :
+    let x := Expr.fvar 0 propSort
+    Abs (.lam propSort x) [x] 0 0 (.lam propSort (.bvar 1)) := by
+  have scope := AbstractionScope.snoc [] 0 propSort (.nil 1)
+  exact .abs_lam _ _ _ _ _ _ _ scope (.abs_skip _ _ _ _ scope (by decide))
+    (.abs_hit 0 0 _ _ 0 1 scope (.get_last [] _ 0 rfl))
+
+theorem instantiateUnderLambda :
+    Inst (.lam propSort (.bvar 1)) [typeSort] 0 (.lam propSort typeSort) := by
+  exact .inst_lam _ _ _ _ _ _ rfl (.inst_skip _ _ _ rfl (by decide))
+    (.inst_var 1 _ _ 1 rfl (by decide) (by decide) (.get_last [] _ 0 rfl))
+
+theorem checkProduct :
+    Check env (.pi propSort propSort) typeSort := by
+  exact .check_pi _ _ propSort _ _ 0 (.succ .zero) (.succ .zero) _ (by decide)
+    (.inst_skip _ _ _ rfl (by decide)) (.check_sort _ ⟨rfl, rfl⟩) (Or.inl rfl)
+    (.check_sort _ ⟨rfl, rfl⟩) (Or.inl rfl) (.limax_same _) ⟨rfl, rfl⟩
+
+theorem checkLet :
+    Check env (.letE typeSort propSort (.bvar 0)) typeSort := by
+  exact .check_let _ _ _ propSort _ _ typeSort (.succ (.succ .zero)) (openVar _ rfl)
+    (.check_sort _ ⟨rfl, rfl⟩) (Or.inl rfl) (.check_sort _ ⟨rfl, rfl⟩)
+    (fun h => (h rfl).elim) (.check_sort _ ⟨rfl, rfl⟩) ⟨rfl, rfl⟩
+
+theorem equivalentSorts :
+    DefEq env (.sort (.imax .zero .zero)) propSort true := by
+  exact .defeq_sort _ _ .zero true true normalizeIMax normZero ⟨rfl, rfl, Or.inr rfl⟩
+
+theorem equivalentProducts :
+    DefEq env (.pi (.sort (.imax .zero .zero)) (.bvar 0)) (.pi propSort (.bvar 0)) true := by
+  let x := Expr.fvar 0 (.sort (.imax .zero .zero))
+  exact .defeq_pi _ _ _ _ x x 0 true true (fun _ => equivalentSorts) (by decide)
+    (by decide) (openVar _ rfl) (openVar _ rfl) (fun h => (h rfl).elim)
+    ⟨rfl, rfl, Or.inr rfl⟩
+
 end VLean.Core.Examples
