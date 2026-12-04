@@ -25,6 +25,7 @@ deriving instance DecidableEq for Level
 deriving instance DecidableEq for Expr
 
 inductive Value where
+  | declaration (name : ConLeche.Name) (kind arity : Cell) (isPrivate : Bool) (opening : Value)
   | name (value : ConLeche.Name)
   | leaf (value : Expr)
   | fvar (depth : Nat) (type : Value)
