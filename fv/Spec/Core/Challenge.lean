@@ -1,4 +1,3 @@
-import Spec.Rules.StructureRows
 /-
 The examples include reflexive lambda comparison and terminal non-strict beta reduction.
 Usability smoke tests for the closed rules on concrete payloads and available declarations.
@@ -12,10 +11,13 @@ and the absence of a reduction starting at a sort.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c: crates/vlean-circuit/src/rule.rs
 Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal.
 The link to Rust is by inspection only. Assumptions and omitted catalog rows are in the
-Spec.Rules headers. In particular these examples do not exercise substitution through
-projections or imported judgments. Examples.env fixes the external ConstType and ConstValue
-facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
+Spec.Rules headers. The examples include two-limb Nat typing, Unicode string expansion,
+substitution through a projection, cheap projection normalization, eta fields, partially
+applied recursors and an untyped Quot.ind reduction. Each example environment supplies
+its external declaration facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
 -/
+import Spec.Core.QuotientExamples
+import Spec.Rules.StructureRows
 
 import Spec.Core.Examples
 import Spec.Core.StringExamples
@@ -166,6 +168,13 @@ theorem partialRecursor : Normal recEnv (.const 8 []) 2 := by
   sorry
 
 theorem partialAppliedRecursor : Normal recEnv (.app (.const 8 []) propSort) 1 := by
+  sorry
+
+theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq quotEnv) .ind
+    quotIndCall (.app identity typeSort) := by
+  sorry
+
+theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 := by
   sorry
 
 end VLean.Core.Examples

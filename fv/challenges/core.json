@@ -38,7 +38,9 @@
     "VLean.Core.Examples.oneEtaField",
     "VLean.Core.Examples.universeEtaData",
     "VLean.Core.Examples.partialRecursor",
-    "VLean.Core.Examples.partialAppliedRecursor"
+    "VLean.Core.Examples.partialAppliedRecursor",
+    "VLean.Core.Examples.reduceQuotientInd",
+    "VLean.Core.Examples.partialQuotientInd"
   ],
   "permitted_axioms": [
     "propext",

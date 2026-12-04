@@ -10,6 +10,8 @@ flagged_premise, primitive, subject_primitive, closed. Environment carries the e
 and slot observations described in Reduction. Without store/environment well-formedness
 the Lean relations may be larger on malformed terms and unavailable slots.
 Spec.Rules.ProjectionRows separately transcribes check-proj and infer-proj.
+Spec.Rules.StructureRows records structure and unit-like equality, and
+Spec.Rules.NatPrimitive records the natural primitive fallback.
 Omitted from this mutual block: check-proj, infer-proj,
 defeq-delta-nat, defeq-struct, defeq-unit. Omitting rows
 only removes derivations. Optional recursive premises are enabled by unequal IDs.

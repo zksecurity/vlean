@@ -50,6 +50,12 @@ structure EnvironmentAgreement (source : Environment) (names : Names) (env : Con
     ∃ cv hint, env.find? (names.constant c) = some (.defnInfo cv
       (term (declarationNames names cv.levelParams) id v) hint)
 
+-- A type fact used at the pinned Quot.ind slot identifies the basis name.
+-- Only the separate quotient reduction theorem requires this admission fact.
+structure QuotientIndAgreement (source : Environment) (names : Names) : Prop where
+  indLookup : ∀ (c p : Nat), source.kind c = .quotIndSlot → source.quotAddress c = some .ind →
+    source.constType c 1 (source.slotType c) p → names.constant c = ConLeche.quotIndName
+
 -- The map preserves dependencies of annotations on the available indices.
 structure Reindexing where
   available : Nat → Prop

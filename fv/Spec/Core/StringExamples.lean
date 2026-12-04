@@ -33,6 +33,7 @@ def stringEnv : Environment where
   eagerReduce _ := false
   natAddress c := c == 6
   stringAddress := stringPinAt
+  quotAddress _ := none
   slotPrivate _ := false
   recData _ _ _ _ := False
   slotType := stringSlotType

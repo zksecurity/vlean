@@ -23,6 +23,7 @@ def identityType : Expr := .pi typeSort typeSort
 def env : Environment where
   kind c := if c = 0 then .definition else .axiomSlot
   stringAddress _ := none
+  quotAddress _ := none
   slotPrivate _ := false
   recData _ _ _ _ := False
   slotType _ := .sort .zero

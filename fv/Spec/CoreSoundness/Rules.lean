@@ -168,8 +168,10 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (openLeft : Inst s [.fvar d a] 0 s')
       (openRight : Inst t [.fvar d a] 0 t')
       (bodies : s' ≠ t' → DefEq env s' t' strict)
-      -- added: full typing for each unequal open body supplies membership in its type.
-      (u v : Expr) (leftType : s' ≠ t' → Check env s' u) (rightType : s' ≠ t' → Check env t' v)
+      -- added: full typing gives membership for the left opened body when the bodies differ.
+      (u v : Expr) (leftType : s' ≠ t' → Check env s' u)
+      -- added: the right opened body also needs membership when the bodies differ.
+      (rightType : s' ≠ t' → Check env t' v)
       -- added: the two memberships must be in definitionally equal types.
       (bodyTypes : s' ≠ t' → u ≠ v → DefEq env u v strict)
       (output : DefEqOutput (.lam a s) (.lam a' t) strict mode) :

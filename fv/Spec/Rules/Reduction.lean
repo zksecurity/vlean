@@ -11,8 +11,7 @@ No well-formedness is assumed of Environment. In particular classes may exceed 1
 observations do not establish slot existence. Expr allows unranged indices and fvars
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
-Omitted guards: stuck-succ, stuck-rec, stuck-rec-one, stuck-rec-opaque,
-stuck-quot, normal-partial-quot. Omitted reductions:
+Omitted guards: stuck-succ, stuck-rec, stuck-rec-one and stuck-rec-opaque. Omitted reductions:
 red-nat-zero, red-nat-succ, red-nat-ble-true, red-nat-ble-false, red-nat-succ-lit,
 red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc,
 red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left,
@@ -20,6 +19,8 @@ red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red
 red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-right-zero,
 red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ,
 red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
+Spec.Rules.NatPrimitive records the natural primitive and fallback rows.
+Spec.Rules.QuotientRows records both quotient eliminator reductions.
 Spec.Rules.ProjectionRows transcribes red-proj and red-proj-string separately.
 Spec.Rules.RecursorRows records the five iota and three stuck-recursor rows separately.
 Omissions only remove derivations. The shared shape-other and NatSafe rows retain
@@ -41,13 +42,16 @@ set_option autoImplicit false
 namespace VLean.Core
 
 inductive SlotKind where
-  | definition | theoremSlot | opaqueSlot | axiomSlot | ctorSlot | recursorSlot | other
+  | definition | theoremSlot | opaqueSlot | axiomSlot | ctorSlot | recursorSlot | quotMkSlot | quotLiftSlot | quotIndSlot | other
 
--- Slot.kind, NatOp.class and NatOp.elim, and equality of Address to the eagerReduce pin.
--- ConstType and ConstValue are the available ranked bus facts (slot.u, slot.ty, slot.value).
 inductive StringPin where
   | stringType | ofList | listNil | listCons | charType | charOfNat
 
+inductive QuotPin where
+  | mk | lift | ind
+
+-- Slot.kind, NatOp.class and NatOp.elim, and equality of Address to the eagerReduce pin.
+-- ConstType and ConstValue are the available ranked bus facts (slot.u, slot.ty, slot.value).
 structure Environment where
   kind : Nat → SlotKind
   natOpClass : Nat → Nat
@@ -58,6 +62,8 @@ structure Environment where
   -- Address equals vlean_hash::nat_address() on this validated slot.
   natAddress : Nat → Bool
   stringAddress : Nat → Option StringPin
+  -- Address matches the fixed quotient package member of this name.
+  quotAddress : Nat → Option QuotPin
   slotType : Nat → Expr
   -- SlotPrivate and RecData from the declaration providers. The last operand
   -- of recData is the premise's rank; its two counts locate the major argument.
@@ -71,7 +77,7 @@ def natBounded (n : Nat) : Prop := (n.log2 / 8 + 1 + 7) / 8 ≤ 16777216
 def Environment.observations (env : Environment) : ConstEnv where
   isDefOrThm c := match env.kind c with
     | .definition | .theoremSlot => true
-    | .opaqueSlot | .axiomSlot | .ctorSlot | .recursorSlot | .other => false
+    | .opaqueSlot | .axiomSlot | .ctorSlot | .recursorSlot | .quotMkSlot | .quotLiftSlot | .quotIndSlot | .other => false
   natOpClass := env.natOpClass
 
 -- rule/guard.rs Rule::not_eager compares the address irrespective of the level array.
@@ -133,6 +139,13 @@ inductive Stuck (env : Environment) : Expr → Bool → Prop where
       (spine : Spine w (.proj c i x) args) (step : x = reduced ∨ Red env x reduced)
       (neutral : Stuck env reduced true) : Stuck env w true
 
+  -- rule/guard.rs Rule::stuck ("quot")
+  | stuck_quot (w major m : Expr) (c : Nat) (us : List Level) (args preArgs tail : List Expr)
+      (lift neutral : Bool) (closed : w.lbr = 0) (spine : Spine w (.const c us) args)
+      (kind : env.kind c = (if lift then .quotLiftSlot else .quotIndSlot))
+      (length : preArgs.length = 4 + lift.toNat) (split : args = (preArgs ++ [major]) ++ tail)
+      (step : major = m ∨ Red env major m) (stuck : Stuck env m neutral) : Stuck env w true
+
 -- rule/guard.rs Rule::normal, projection head tests on the reduced subject.
 def cheapProjHead (env : Environment) : Expr → Prop
   | .strLit _ => False
@@ -157,6 +170,12 @@ inductive Normal (env : Environment) : Expr → Nat → Prop where
       (mode : l = 1 ∨ l = 2) (spine : Spine e (.const r us) args)
       (recursor : env.kind r = .recursorSlot) (publicSlot : env.slotPrivate r = false)
       (data : env.recData r np ni p) (partialSpine : args.length ≤ np + ni) : Normal env e l
+
+  -- rule/guard.rs Rule::normal ("partial-quot")
+  | normal_partial_quot (e : Expr) (l c : Nat) (us : List Level) (args : List Expr) (lift : Bool)
+      (mode : l = 1 ∨ l = 2) (spine : Spine e (.const c us) args)
+      (kind : env.kind c = (if lift then .quotLiftSlot else .quotIndSlot))
+      (partialSpine : args.length ≤ 4 + lift.toNat) : Normal env e l
 
 inductive NatSafe (env : Environment) : Expr → Expr → Prop where
   -- rule/guard.rs Rule::nat_safe (nat-safe-red)

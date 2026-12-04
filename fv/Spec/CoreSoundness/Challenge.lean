@@ -1,5 +1,3 @@
-import Spec.Rules.RecursorRows
-import Spec.Rules.StructureRows
 /-
 For each set theory V and modeled environment, soundness relates the transcribed Red
 and strengthened Check, Infer and DefEq judgments to con-leche's set model. The pinned
@@ -54,11 +52,17 @@ use open inference and reduction buses. Projection typing and reduction are outs
 exactEtaFields identifies the ordered list of projections in an exact eta expansion.
 etaFieldValues compares the value of each supplied field to its projection, under the
 model conditions in DefEqListSem. etaMajorConstructor recovers the fabricated head
-and arguments. Structure and unit-like equality are outside Claims.
+and arguments, the inductive shape and the constructor arity. Structure and unit-like equality are outside Claims.
 recursorApplication proves that the iota RHS is universe-instantiated and applied
 to the recursor prefix, constructor fields and tail, in that order. It does not assert
 that firing the recursor preserves denotation. RecData and SlotPrivate in the closed
-fragment only test whether a recursor is partially applied.
+fragment only test whether a recursor is partially applied. The stuck and partial quotient
+guards recognize eliminators by slot kind. quotientIndSound covers one
+Quot.ind reduction with closed-core premises; the standalone row does not enlarge Red.
+Its head denotes the proof point, so the content here is frame and leaf preservation
+for the reduct. The named, typed Quot.ind pin must map to the basis name Quot.ind.
+quotientIndWitness installs Eq and the required quotient declarations in one model and fires an untyped reduction row.
+Quot.lift reduction remains outside the semantic results.
 
 modelWitness supplies one definition and a model with a delta step, a check of the
 identity lambda, inference for the constant, equality of lambdas with different open
@@ -76,9 +80,13 @@ The circuit uses identifiers that may repeat where these rules use terms. The ma
 additional typing premises are proposed circuit checks. Admission, batch imports and
 families omitted in Spec.Rules are outside this claim. The Rust link is by inspection
 of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/string.rs,rule/order.rs,rule/simplify.rs,
-store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs} and crates/vlean-cert/src/lib.rs.
+rule/projection.rs,rule/structure.rs,rule/quotient.rs,
+store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs,quotient.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
 -/
+import Spec.Core.QuotientExamples
+import Spec.Rules.RecursorRows
+import Spec.Rules.StructureRows
 import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
 import Spec.CoreSoundness.UniverseSubstitution
@@ -160,8 +168,8 @@ theorem exactEtaFields (names : Names) (index : Nat → Nat) (eq : Expr → Expr
 theorem etaFieldValues (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing)
-    (c : Nat) (a : Expr) (strictFields : Bool) (fields : List Expr)
-    (h : StructureRows.EtaFields (DefEq source) c a strictFields fields)
+    (c : Nat) (a : Expr) (exactFields : Bool) (fields : List Expr)
+    (h : StructureRows.EtaFields (DefEq source) c a exactFields fields)
     (subject : Scoped r.available a) (fieldScope : ∀ f ∈ fields, Scoped r.available f) :
     ConLeche.Model.Rules.DefEqListSem m.M φ r.depth (fields.map (term names r.index))
       (ConLeche.etaProjs (names.constant c) (term names r.index a) fields.length) := by
@@ -171,6 +179,7 @@ theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : Projecti
     (eq : Expr → Expr → Bool → Prop) (infer red : Expr → Expr → Prop) (a b : Expr)
     (h : StructureRows.EtaMajor ds eq infer red a b) :
     ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
+      ds.indData c params.length 0 1 0 ∧ (∃ q, ds.ctorData k params.length nf q) ∧
       term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
         (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) := by
   sorry
@@ -184,6 +193,22 @@ theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche
         ((term (declarationNames names params) id w.rhs).instantiateLevelParams params
           (w.levels.map (level names)))
         ((w.prefix ++ w.fields ++ w.tail).map (term names index))) := by
+  sorry
+
+theorem quotientIndSound (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
+    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (facts : EnvironmentAgreement source names env) (pin : QuotientIndAgreement source names)
+    (index : Nat → Nat) (depth : Nat) (e out : Expr)
+    (h : QuotientRows.Reduction source (Red source) (DefEq source) .ind e out) :
+    ConLeche.Model.Rules.RedSem m.M φ depth (term names index e) (term names index out) := by
+  sorry
+
+theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.quotEnv names env ∧ QuotientIndAgreement Examples.quotEnv names ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      QuotientRows.Reduction Examples.quotEnv (Red Examples.quotEnv) (DefEq Examples.quotEnv) .ind
+        Examples.quotIndCall (.app Examples.identity Examples.typeSort) := by
   sorry
 
 theorem restriction (env : Environment) :

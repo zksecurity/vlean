@@ -27,7 +27,9 @@
     "VLean.CoreSoundness.exactEtaFields",
     "VLean.CoreSoundness.etaFieldValues",
     "VLean.CoreSoundness.etaMajorConstructor",
-    "VLean.CoreSoundness.recursorApplication"
+    "VLean.CoreSoundness.recursorApplication",
+    "VLean.CoreSoundness.quotientIndSound",
+    "VLean.CoreSoundness.quotientIndWitness"
   ],
   "permitted_axioms": [
     "propext",

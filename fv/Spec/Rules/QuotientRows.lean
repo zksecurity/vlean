@@ -1,0 +1,60 @@
+/-
+The two quotient reduction rows, inspected at 389aed5b in rule/quotient.rs,
+rule.rs and crates/vlean-hash/src/quotient.rs. These reductions are outside the
+closed semantic theorem. The address comes from the source environment. Recursive bus facts are parameters. The
+pinned package has two universes on lift and one each on induction and mk.
+Arrays decode to prefix-ordered lists. The Rust link is by inspection.
+-/
+import Spec.Rules.Typing
+set_option autoImplicit false
+namespace VLean.Core.QuotientRows
+
+-- quotient_reduction checks the member kind and pinned package address, and
+-- asks ConstType for the validated slot's own type at the member's fixed arity.
+def Head (env : Environment) (c p : Nat) (m : QuotPin) : Prop :=
+  env.kind c = (match m with | .mk => .quotMkSlot | .lift => .quotLiftSlot | .ind => .quotIndSlot) ∧
+  env.quotAddress c = some m ∧ env.constType c (match m with | .lift => 2 | _ => 1) (env.slotType c) p
+
+structure Row where
+  elim : Nat
+  ctor : Nat
+  recProvider : Nat
+  ctorProvider : Nat
+  first : List Level
+  ctorLevels : List Level
+  args : List Expr
+  «prefix» : List Expr
+  tail : List Expr
+  ctorArgs : List Expr
+  major : Expr
+  constructorApp : Expr
+  fn : Expr
+  x : Expr
+
+-- quotient_reduction reads both parameters from the eliminator and constructor
+-- arrays. Each comparison is in eager mode regardless of the enclosing usage.
+def Parameters (eq : Expr → Expr → Bool → Prop) (w : Row) : Prop :=
+  ∃ (a b rel rel' : Expr), Get w.prefix 0 a ∧ Get w.ctorArgs 0 b ∧ (a ≠ b → eq a b true) ∧
+    Get w.prefix 1 rel ∧ Get w.ctorArgs 1 rel' ∧ (rel ≠ rel' → eq rel rel' true)
+
+def Fire (red : Expr → Expr → Prop) (w : Row) (us : List Level) (nPrefix : Nat) (e out : Expr) : Prop :=
+  Spine e (.const w.elim us) w.args ∧ w.prefix.length = nPrefix ∧ w.args = (w.prefix ++ [w.major]) ++ w.tail ∧
+  Get w.prefix 3 w.fn ∧ (w.major = w.constructorApp ∨ red w.major w.constructorApp) ∧ Spine w.constructorApp (.const w.ctor w.ctorLevels) w.ctorArgs ∧
+  w.ctorArgs.length = 3 ∧ Get w.ctorArgs 2 w.x ∧ out = w.tail.foldl Expr.app (.app w.fn w.x)
+
+inductive Reduction (env : Environment)
+    (red : Expr → Expr → Prop) (eq : Expr → Expr → Bool → Prop) : QuotPin → Expr → Expr → Prop where
+  -- quotient.rs quotient_reduction (lift), rule.rs conclusion
+  | red_quot_lift (w : Row) (v : Level) (e out : Expr) (recHead : Head env w.elim w.recProvider .lift)
+      (ctorHead : Head env w.ctor w.ctorProvider .mk) (arity : w.first.length = 1)
+      (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
+      (params : Parameters eq w) (fire : Fire red w (w.first ++ [v]) 5 e out)
+      (closed : closedPair e out) : Reduction env red eq .lift e out
+  -- quotient.rs quotient_reduction (ind), rule.rs conclusion
+  | red_quot_ind (w : Row) (e out : Expr) (recHead : Head env w.elim w.recProvider .ind)
+      (ctorHead : Head env w.ctor w.ctorProvider .mk) (arity : w.first.length = 1)
+      (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
+      (params : Parameters eq w) (fire : Fire red w w.first 4 e out)
+      (closed : closedPair e out) : Reduction env red eq .ind e out
+
+end VLean.Core.QuotientRows
