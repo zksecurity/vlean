@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.StructureEquality
 import Proof.CoreSoundness.ProjectionReduction
 import Proof.CoreSoundness.StructureModel
 import Proof.CoreSoundness.LiftReduction
@@ -195,6 +196,16 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) :=
   frameOfValidStore names r e valid closed
 
+-- The same installed table supports comparing a variable with its constructor at its projection.
+theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds names env ∧ StructureAgreement ds names env ∧
+      let a : Expr := .fvar 0 (.const 10 [])
+      StructureEquality source ds a (.app (.const 9 []) (.proj 10 0 a)) true := by
+  exact ⟨StructureModel.source,_,StructureModel.names,StructureModel.target,StructureModel.modeled V,
+    StructureModel.agrees,StructureModel.projectionFacts,StructureModel.structureFacts,StructureModel.compares⟩
+
 -- A modeled one-field structure projects the argument of its constructor.
 theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -216,11 +227,15 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         QuotientRows.Reduction source (Red source) (DefEq source) .ind e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
       (∀ ds, ProjectionAgreement ds names env → ∀ e out, ProjectionReduction source ds e out →
-        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, ProjectionAgreement ds names env → StructureAgreement ds names env →
+        ∀ a b mode, StructureEquality source ds a b mode → Scoped r.available a → Scoped r.available b →
+        ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
-    fun _ pa _ _ h => ProjectionProof.sound m facts pa w h⟩
+    fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
+    fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h⟩
   exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,

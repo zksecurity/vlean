@@ -1,3 +1,4 @@
+import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.Projection
 import Spec.CoreExamples.StandaloneExamples
 import Proof.CoreSoundness.QuotientLift
@@ -197,5 +198,37 @@ theorem projects : ProjectionReduction source rowDeclarations.toDeclarations
     · exact .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))
     · exact .get_last [] _ _ rfl
   · exact ⟨rfl,rfl⟩
+
+theorem structureFacts : StructureAgreement rowDeclarations.toDeclarations names target := by
+  constructor
+  rintro _ _ ⟨rfl,_⟩ cv caps h
+  change some family = some (.indInfo cv caps) at h
+  cases h
+  rfl
+
+theorem compares : StructureEquality source rowDeclarations.toDeclarations
+    (.fvar 0 (.const 10 [])) (.app (.const 9 []) (.proj 10 0 (.fvar 0 (.const 10 [])))) true := by
+  let ty := VLean.Expr.const 10 []
+  let a := VLean.Expr.fvar 0 ty
+  let f := VLean.Expr.proj 10 0 a
+  let ct := VLean.Expr.pi (.pi propSort (.pi (.bvar 0) (.bvar 1))) ty
+  have ah : Spine a a [] := .spine_head _ (fun _ _ h => nomatch h)
+  have bs : Spine (.app (.const 9 []) f) (.const 9 []) [f] :=
+    .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))
+  have inf : Infer source (.const 9 []) ct := .infer_const 9 0 2 [] ct ct rfl
+    ⟨rfl,rfl,.inr ⟨rfl,rfl⟩⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩
+  apply StructureEquality.defeq_struct a _ ty ty ty 10 9 [] [] [f] true true
+  · exact ⟨a,[],ah,trivial⟩
+  · exact ⟨bs,⟨rfl,rfl,rfl⟩,⟨rfl,rfl,rfl,rfl,rfl⟩,2,⟨rfl,rfl,rfl,rfl⟩⟩
+  · exact .infer_fvar _ _ ⟨rfl,rfl⟩
+  · exact .infer_app _ _ ct _ ty _ inf (.inl rfl) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩
+  · exact fun h => (h rfl).elim
+  · exact .eta_fields_snoc [] _ .eta_fields_nil (fun _ => rfl) (fun h => (h rfl).elim)
+  · exact .normal_stuck _ _ true (.inr rfl) (.stuck_fvar _ _ _ [] rfl ah)
+  · exact .normal_shape _ _ (.inr rfl) (.shape_const _ _ _ _ bs rfl (by decide) (by decide))
+  · exact .inl rfl
+  · exact .spine_head _ (fun _ _ h => nomatch h)
+  · rfl
+  · exact ⟨rfl,rfl,.inr rfl⟩
 
 end VLean.CoreSoundness.StructureModel
