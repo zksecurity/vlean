@@ -6,7 +6,7 @@ import ConLeche.Model.BasisEq
 set_option autoImplicit false
 namespace VLean.TermAdmission.QuotientExample
 open Core Core.Admission CoreSoundness
-open VLean.AdmissionSoundness.QuotientPackage (Part template memberName eqType templateType templateCheckable)
+open VLean.Core.Admission.QuotientPackage (Part template memberName eqType templateType templateCheckable)
 open ConLeche.Model
 
 def decl (i : Nat) (k : Part) : QuotientEntry := ⟨i,k,0,1,2⟩

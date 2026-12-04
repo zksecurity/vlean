@@ -8,7 +8,7 @@ import ConLeche.Verify.InstLevels
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open VLean.CoreSoundness VLean.AdmissionSoundness
+open VLean.CoreSoundness VLean.TermAdmission
 
 theorem familyFormalsDistinct (k : Nat) : (familyFormals k).Nodup := by
   apply List.Pairwise.map _ _ List.nodup_range

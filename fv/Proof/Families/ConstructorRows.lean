@@ -64,7 +64,7 @@ theorem FormerOpening.constructorRows {roles ann Γ b member} (family : PlainMem
   obtain ⟨u,formed⟩ := row.formed
   obtain ⟨_,check,_⟩ := (show HasSort _ _ _ from formed)
   have sg := agreementsAtFormals (Γ := withTypes Γ b roles b.formers) staged p.lps
-  have resolved : T.constsResolve EF = true := AdmissionSoundness.closedCheckResolves mF sg.environment check (cc c mem).1
+  have resolved : T.constsResolve EF = true := TermAdmission.closedCheckResolves mF sg.environment check (cc c mem).1
   have noVar : T.hasFvar = false := by
     suffices ∀ e : Expr, e.fvb = 0 → (term ns id e).hasFvar = false from this c.type (cc c mem).1
     intro e; induction e <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]

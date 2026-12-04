@@ -4,7 +4,7 @@ import ConLeche.Model.Inductives.GenFitRun
 import ConLeche.Model.RuleEqsSound
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 -- The raw recursor's last domain applies the recorded former to the
@@ -55,4 +55,4 @@ theorem gradedMajorPrefix {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env}
     rw [residual]
     exact ⟨dom.symm ▸ hx,trivial⟩
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

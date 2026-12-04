@@ -3,7 +3,7 @@ import ConLeche.Model.Inductives.GenExtraRows
 import ConLeche.Model.RuleEqsSound
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name)
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
@@ -149,4 +149,4 @@ theorem plainRecursorTyped {E : ConLeche.Env} (m : EnvModel V E)
   · exact TeleEq.refl _
   · exact plainRecursorBody m D recorded member ψ type ℓ result
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

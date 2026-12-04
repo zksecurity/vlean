@@ -141,7 +141,7 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
     · obtain rfl := Declaration.point.inj he
       cases step with
       | admit _ _ _ _ _ body =>
-        exact AdmissionSoundness.closedCheckResolves s.model (bindParameters s.agreements levels).environment
+        exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements levels).environment
           (body v hv).2.choose_spec.1 (body v hv).1.1
     · exact s.references p hp v hv levels
   · cases step
@@ -232,7 +232,7 @@ theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
     · obtain rfl := Declaration.point.inj he
       cases step with
       | admit _ _ _ _ _ formation =>
-        exact AdmissionSoundness.closedCheckResolves s.model (bindParameters s.agreements ps).environment
+        exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements ps).environment
           (formation w hw).2.choose_spec.1 (formation w hw).1.1
     · exact s.references p prev w hw ps
 

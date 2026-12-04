@@ -1,7 +1,7 @@
 import Proof.Families.ProjectionGuard
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name Env ProjTable IndCaps ConstantVal)
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
@@ -75,4 +75,4 @@ theorem installStructureTable {E : Env} (m : EnvModel V E) (t : ProjTable)
     (fun t' h => List.mem_singleton.mp h ▸ head) tower
   exact ⟨out,same,blocks,pushedProjection present⟩
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

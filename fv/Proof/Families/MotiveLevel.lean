@@ -3,7 +3,7 @@ import Proof.Families.EquationTelescope
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness ConLeche.Model ConLeche.Sem
+open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem
 
 -- In the index-free case the motive binder is exactly a function into a
 -- sort. Closing any earlier parameter preserves that sort in its codomain.

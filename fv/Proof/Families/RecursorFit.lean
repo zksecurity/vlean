@@ -2,7 +2,7 @@ import Proof.Families.MotiveLevel
 
 set_option autoImplicit false
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness ConLeche.Model ConLeche.Sem ConLeche.SetModel
+open CoreSoundness VLean.TermAdmission ConLeche.Model ConLeche.Sem ConLeche.SetModel
 
 theorem RecursorOpening.Checked.majorType {ann Γ b member roles} {o : FormerOpening ann Γ b member}
     {r : RecursorOpening o} (h : r.Checked roles) (single : b.members = [member]) (n : Names) :

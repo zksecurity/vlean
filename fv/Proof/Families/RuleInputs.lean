@@ -3,7 +3,7 @@ import ConLeche.Model.Inductives.GenFitWire
 import ConLeche.Model.Inductives.BlockTables
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name ConstantVal RecRule Level)
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
 
@@ -192,4 +192,4 @@ theorem plainRuleExtra (extended : EnvExtS E F) (wf : ConLeche.EnvWF F)
       (fun _ => unindexed.trans (Nat.sub_self _).symm) (fun _ => shape)
       (plainRuleParameters m D recorded member cv grade M φ plain).2
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

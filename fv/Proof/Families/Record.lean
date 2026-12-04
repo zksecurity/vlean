@@ -2,7 +2,7 @@ import Proof.Families.ConstructorDenotation
 import ConLeche.Model.Inductives.BlockInstall
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name)
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
@@ -187,4 +187,4 @@ theorem recordSingleFamily {env envC : ConLeche.Env} (m : EnvModel V env) (mC : 
   · intro c hc
     rw [atZero c hc,first]; exact distinct
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

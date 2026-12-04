@@ -3,7 +3,7 @@ import ConLeche.Model.Inductives.BlockTables
 import ConLeche.Model.Inductives.BlockPush
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name Level Expr Env ConstantVal IndCaps ProjTable)
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
@@ -87,4 +87,4 @@ theorem projectionAtZero {E : Env} {M : Name → List Nat → V} {φ : Name → 
     obtain rfl := (tower ts hp).eq_zero ht
     exact hrows (cond.resolve_left (by simp))
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

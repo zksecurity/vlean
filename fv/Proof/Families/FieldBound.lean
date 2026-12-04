@@ -2,7 +2,7 @@ import Proof.Families.FieldValues
 import Proof.Families.Syntax
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
@@ -61,4 +61,4 @@ theorem carrierFieldBound {E : ConLeche.Env} {M M' : ConLeche.Name → List Nat 
   rw [domainValues agree φ frame crest body scope res clear]
   exact hb
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

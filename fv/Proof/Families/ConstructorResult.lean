@@ -3,7 +3,7 @@ import ConLeche.Model.Inductives.StructBody
 import ConLeche.Semantics.EvalGen
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche (Name)
 open ConLeche.Sem ConLeche.Model
 
@@ -100,4 +100,4 @@ theorem storedParameterSpine {T B : ConLeche.Expr} {ds : List ConLeche.Expr}
   apply recoverParams n us np 0 (ConLeche.Expr.WScoped.of_not_hasFvar fv).fvarsBelow bv _ (by simpa using result)
   simpa [variables,ConLeche.nestPhs,List.range_eq_range'] using opening
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

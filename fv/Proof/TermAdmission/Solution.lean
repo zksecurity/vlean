@@ -170,7 +170,7 @@ theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
   rcases mem with rfl | rfl <;> contradiction
 
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
-    let decl (i : Nat) (k : AdmissionSoundness.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
+    let decl (i : Nat) (k : Core.Admission.QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,1,2⟩
     let known (count i : Nat) := ([ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName,
       ConLeche.quotLiftName].take count)[i]?
     ∃ (g₀ g₁ g₂ g₃ g₄ : Families.Context) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),

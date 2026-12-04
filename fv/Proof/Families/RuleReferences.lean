@@ -1,7 +1,7 @@
 import Proof.Families.StoredEquation
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open VLean.Core VLean.CoreSoundness
 
 theorem OpensAs.references {xs t u E} (op : OpensAs xs t u) (refs : t.constsResolve E = true) :
@@ -46,10 +46,10 @@ theorem OpensLambdas.spine {xs t u} (op : OpensLambdas xs t u) : (t.stripLams xs
   | nil => rfl
   | cons _ ih => exact (Option.isSome_map ..).trans (lamSpineBeforeOpen _ _ _ ih)
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission
 
 namespace VLean.Core.Families
-open CoreSoundness VLean.AdmissionSoundness
+open CoreSoundness VLean.TermAdmission
 
 private theorem applicationResolves {E : ConLeche.Env} (args : List ConLeche.Expr) (head : ConLeche.Expr)
     (fn : head.constsResolve E = true) (fields : ∀ x ∈ args, x.constsResolve E = true) :

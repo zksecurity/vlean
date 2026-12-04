@@ -103,7 +103,7 @@ theorem PlainMember.carrierStage {roles ann Γ b member} (family : PlainMember r
   have carries (k) (hk : (E.find? k).isSome = true) : (EF.find? k).isSome = true := by
     have ne : ci.name ≠ k := by rintro rfl; change (E.find? (n.constant member.former.index)).isSome = true at hk; rw [vacant] at hk; contradiction
     rwa [show EF.find? k = E.find? k from find?_consC_ne ne]
-  have res := AdmissionSoundness.closedCheckResolves m (agreementsAtFormals (Γ := Γ) ag p.lps).environment
+  have res := TermAdmission.closedCheckResolves m (agreementsAtFormals (Γ := Γ) ag p.lps).environment
     family.formed.choose_spec.choose_spec.1 fc.1
   obtain ⟨out,same,blocks,cov⟩ := o.recordConstructors n family.indexFree m mF rows distinct absent off
     (cv := cv) rfl hit ⟨ds,strip⟩ visible

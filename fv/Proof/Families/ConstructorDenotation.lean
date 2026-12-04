@@ -2,7 +2,7 @@ import Proof.Families.Syntax
 import ConLeche.Model.Inductives.BlockOverride
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 theorem stripResolves {env : ConLeche.Env} {k : Nat} {e r : ConLeche.Expr}
@@ -83,4 +83,4 @@ theorem constructorDenotation
       (ψ := φ) (fun i hi => by rw [former i hi]; rfl) noFvars strip canonical
       (by rw [crest]; rfl) crestStored clear (params φ) ys len
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission

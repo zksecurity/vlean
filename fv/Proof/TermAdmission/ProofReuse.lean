@@ -35,9 +35,9 @@ theorem HistoryModel.reuseTheorem {V : Type _} [ConLeche.SetTheory V] {xs Γ aft
     obtain ⟨T,ct,rt⟩ := sort
     obtain ⟨sc,cv⟩ := bodies v (by simp [body,PointValue.body?])
     have zero := prop v body
-    have mem := (AdmissionSoundness.formedInUniverse s.model ag ct rt closed.1 closed.2.1 φ).2
+    have mem := (TermAdmission.formedInUniverse s.model ag ct rt closed.1 closed.2.1 φ).2
     rw [zeroLevel _ _ _ zero] at mem
-    have point := AdmissionSoundness.proofBodyAtZero s.model ag ct rt zero
+    have point := TermAdmission.proofBodyAtZero s.model ag ct rt zero
       (v := v) ⟨⟨T,u,ct,rt⟩,fun _ => cv⟩ closed.1 closed.2.1 sc.1 sc.2.1 φ
     simpa only [body,PointValue.body?,evaluate,ConLeche.Model.evalS,φ,ps] using
       (mem_univ_zero mem mval).trans point.symm

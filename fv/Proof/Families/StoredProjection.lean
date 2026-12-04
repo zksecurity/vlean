@@ -103,7 +103,7 @@ theorem FormerOpening.installProjection {ann Γ b member} (o : FormerOpening ann
   let t : ConLeche.ProjTable := ⟨cv.name,p.lps,b.numParams,ct.name,ctor.numFields,bs⟩
   have fcount : d.nF 0 0 = ctor.numFields := congrArg Prod.snd hitC
   have idx : d.nIdx 0 = 0 := indexFree
-  have instances := AdmissionSoundness.recordedStructure m (d := d) recorded present count idx t cv ct caps
+  have instances := TermAdmission.recordedStructure m (d := d) recorded present count idx t cv ct caps
     found hit rfl fcount rfl rfl (fun vs => congrFun formerLeaf.symm vs)
     (fun vs len => by change d.ctorLeaf 0 0 vs = m.M (n.constant ctor.index) vs; rw [ctorLeaf]; exact (if_pos len).symm)
     (fun ψ ts h => h)
@@ -112,7 +112,7 @@ theorem FormerOpening.installProjection {ann Γ b member} (o : FormerOpening ann
       change FitsS (teleS m.M ψ ys.length (blkCtor p 0 0).1.type) ys ↔ _ at fits
       rw [hitC] at fits; exact fits)
     (fun _ hu => o.visibleResult n closed hu) read.small
-  obtain ⟨out,same,blocks,_⟩ := AdmissionSoundness.installStructureTable m t cv ct caps found hit rfl rfl
+  obtain ⟨out,same,blocks,_⟩ := TermAdmission.installStructureTable m t cv ct caps found hit rfl rfl
     plain plainCtor st bodies instances
   refine ⟨t,?_,rfl,rfl,rfl,rfl,rfl,bodies,out,same,blocks⟩
   have noIdx : ms.nIdx = 0 := indexFree

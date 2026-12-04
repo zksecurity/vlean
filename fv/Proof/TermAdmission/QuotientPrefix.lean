@@ -5,7 +5,7 @@ import Proof.TermAdmission.QuotientModel
 set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
-open VLean.AdmissionSoundness.QuotientPackage (template)
+open VLean.Core.Admission.QuotientPackage (template)
 open ConLeche.Model ConLeche.Sem
 
 private theorem quotientAgreements {Γ after : Families.Context} {d : QuotientEntry} {known : Nat → Option ConLeche.Name}

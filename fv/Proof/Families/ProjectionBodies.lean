@@ -2,7 +2,7 @@ import Proof.Families.ProjectionTable
 import ConLeche.Verify.Inductives.DirectGen
 
 set_option autoImplicit false
-namespace VLean.AdmissionSoundness
+namespace VLean.TermAdmission
 open ConLeche
 open ConLeche.Expr
 
@@ -126,4 +126,4 @@ theorem generatedProjectionBody {tbl : ProjTable} {T : ConLeche.Expr} {idx : Nat
   rw [ls,collapse,← la]
   exact (ConLeche.Expr.forallE.inj head).1.symm
 
-end VLean.AdmissionSoundness
+end VLean.TermAdmission
