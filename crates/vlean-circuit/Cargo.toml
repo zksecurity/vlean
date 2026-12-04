@@ -22,6 +22,7 @@ rustc-hash.workspace = true
 test-utils = []
 
 [dev-dependencies]
+serde_json.workspace = true
 openvm-cpu-backend = { workspace = true, features = ["parallel"] }
 eyre.workspace = true
 vlean-circuit = { path = ".", features = ["test-utils"] }
