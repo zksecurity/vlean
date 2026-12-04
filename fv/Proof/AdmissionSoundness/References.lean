@@ -40,13 +40,15 @@ private theorem resolved {s : Store} {ks : List Cell} (n : Names) (names : n.con
     obtain ⟨i,hi,rfl⟩ := refs
     rw [foundSlot hi]; rfl
 
-theorem prefixReferences {s : Store} {j : Inputs s} {reserved : Digest → Option Digest}
+theorem referencesOn {s : Store} {j : Inputs s} {reserved : Digest → Option Digest}
     {buses : StoreBuses} {slots : List Cell} (valid : s.Valid j reserved buses)
-    (trace : PointTrace s j slots) (bridge : CoreMessages s j slots) : PrefixSyntax s slots := by
+    (stored : ∀ i ∈ slots, s.stored .slot i)
+    (checks : ∀ pre i ks, slots = pre ++ i :: ks →
+      Typing (source s ks) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)) : PrefixSyntax s slots := by
   intro before i prior parts e he
-  have typed := decodePoint valid trace bridge parts
+  have typed := checks _ _ _ parts
   have hi : i ∈ slots := by simp [parts]
-  have hs := valid.slots i ((trace.slotsExact i).mpr hi)
+  have hs := valid.slots i (stored i hi)
   have pick : ∃ t, CoreSoundness.Check (source s prior) (s.term e) t := by
     rcases he with rfl | ⟨value,rfl⟩
     · obtain ⟨t,_,check,_⟩ := typed.formation; exact ⟨t,check⟩
@@ -64,5 +66,10 @@ theorem prefixReferences {s : Store} {j : Inputs s} {reserved : Digest → Optio
     · exact (hs.2.2.2.2.2.2.2.1 value).1
   apply resolved (s := s) (declarationNames slotNames (formals s i)) rfl _ (checkedRefs chk)
   rw [← (valid.expressions e closed.1).2.2.1, closed.2.2.1]; rfl
+
+theorem prefixReferences {s : Store} {j : Inputs s} {reserved buses} {slots : List Cell}
+    (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
+    (bridge : CoreMessages s j slots) : PrefixSyntax s slots :=
+  referencesOn valid (fun i => (trace.slotsExact i).mpr) (fun _ _ _ => decodePoint valid trace bridge)
 
 end VLean.AdmissionSoundness

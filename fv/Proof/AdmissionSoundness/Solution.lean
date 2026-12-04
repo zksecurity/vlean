@@ -1,8 +1,4 @@
-import Proof.AdmissionSoundness.References
-import Proof.AdmissionSoundness.Install
-import Proof.AdmissionSoundness.Witness
-import Proof.AdmissionSoundness.Consistency
-
+import Proof.AdmissionSoundness.ConversionWitness
 
 set_option autoImplicit false
 
@@ -13,34 +9,61 @@ theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inpu
     (reserved : Digest → Option Digest) (buses : StoreBuses) (slots : List Cell)
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (_unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
-    (bridge : CoreMessages s j slots)
+    (_noImports : NoJudgmentImports s j) (bridge : CoreMessages s j slots)
     (a : Digest → List Nat → V) (axiomsOk : RealizesAxioms V s slots a) :
     ∃ (env : ConLeche.Env) (names : Names),
       env = target s slots ∧ names = slotNames ∧
-      (∃ m : ConLeche.Model.EnvModel V env, Interprets V s slots a m.M) ∧
-      EnvironmentAgreement (source s slots) names env ∧ PrefixSyntax s slots ∧
-      ∀ i u t r, j.available (.constType i u t r) → s.term t ≠ .pi (.sort .zero) (.bvar 0) := by
-  have syntaxOk := prefixReferences valid trace bridge
-  obtain ⟨m,interp⟩ := pointModel valid trace bridge syntaxOk axiomsOk
-  have ag := agrees s slots slotNames rfl
-  refine ⟨target s slots,slotNames,rfl,rfl,⟨m,interp⟩,ag,syntaxOk,?_⟩
-  intro i u t r fact eq
+      (∃ m : ConLeche.Model.EnvModel V env, Interprets V s slots a m.M ∧
+        PublishedTypesInhabited V s j m.M) ∧
+      EnvironmentAgreement (source s slots) names env ∧ PrefixSyntax s slots := by
+  have syn := prefixReferences valid trace bridge
+  obtain ⟨m,interp⟩ := pointModel valid trace bridge syn axiomsOk
+  refine ⟨target s slots,slotNames,rfl,rfl,⟨m,interp,?_⟩,agrees s slots slotNames rfl,syn⟩
+  intro i u t r fact vals len
   obtain ⟨hi,rfl,rfl,rfl⟩ := (trace.types _ _ _ _).mp fact
-  exact noFalseType m ag i.val (s.slot i).u.val (s.slot i).rank.val ⟨i,hi,rfl,rfl,eq,rfl⟩
+  exact publishedMember m hi vals len
+
+theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inputs s)
+    (reserved : Digest → Option Digest) (buses : StoreBuses) (slots : List Cell)
+    (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
+    (_unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
+    (_noImports : NoJudgmentImports s j) (member : Digest → Digest → Prop)
+    (sets : AxiomSets s j buses member) (support : Fact → Cell → Prop)
+    (rows : SupportedRows s j slots support) (bridge : SupportedCoreMessages s j slots member support)
+    (root : Cell) (admitted : root ∈ slots) (a : Digest → List Nat → V)
+    (axiomsOk : LocalRealizers V s (dependencySlice s member slots root) member root a) :
+    let ks := dependencySlice s member slots root
+    root ∈ ks ∧ EnvironmentAgreement (source s ks) slotNames (target s ks) ∧
+    ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M ∧
+      ∀ vals : List Nat, vals.length = (s.slot root).u.val →
+        ConLeche.SetTheory.Mem (m.M (slotNames.constant root.val) vals)
+          (ConLeche.Sem.eval m.M (ConLeche.Level.assign (formals s root) vals)
+            ConLeche.σ₀ ConLeche.ρ₀ (template s root (s.slot root).ty)) := by
+  obtain ⟨hi,m,interp⟩ := localModel valid trace sets rows bridge admitted axiomsOk
+  exact ⟨hi,agrees _ _ slotNames rfl,m,interp,publishedMember m hi⟩
 
 theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (s : Store) (j : Inputs s) (reserved : Digest → Option Digest) (buses : StoreBuses)
-      (slots : List Cell) (a : Digest → List Nat → V),
-      s.Valid j reserved buses ∧ PointTrace s j slots ∧
-      (∀ i ∈ slots, unpinnedAddress (s.slot i).address) ∧
+      (slots : List Cell) (a : Digest → List Nat → V) (member : Digest → Digest → Prop)
+      (support : Fact → Cell → Prop), s.Valid j reserved buses ∧ PointTrace s j slots ∧
+      (∀ i ∈ slots, unpinnedAddress (s.slot i).address) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      ∃ d p, d ∈ slots ∧ p ∈ slots ∧ (s.slot d).kind = 1 ∧ (s.slot p).kind = 0 ∧
-        (s.slot d).rank.val < (s.slot p).rank.val ∧ s.term (s.slot p).ty = .const d.val [] := by
-  refine ⟨Witness.store,Witness.inputs,fun _ => none,Witness.buses,[1,0],_,
-    Witness.valid,Witness.pointTrace,?_,Witness.coreMessages,Witness.syntaxOk,Witness.axiomsOk V,
-    0,1,by simp,by simp,rfl,rfl,by decide,rfl⟩
-  intro i hi
-  simp at hi
-  rcases hi with rfl | rfl <;> unfold unpinnedAddress <;> decide
+      AxiomSets s j buses member ∧ SupportedRows s j slots support ∧
+      SupportedCoreMessages s j slots member support ∧
+      (∀ root ∈ slots, LocalRealizers V s (dependencySlice s member slots root) member root a) ∧
+      (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
+        ¬member (slotSet s root) (s.slot outside).address ∧ (∃ x, member (slotSet s root) x) ∧
+        ∃ other : Digest → List Nat → V,
+          LocalRealizers V s (dependencySlice s member slots root) member root other ∧
+          ¬RealizesAxioms V s slots other) ∧ ConversionExample s j slots := by
+  refine ⟨Conversion.store,Conversion.inputs,(fun _ => none),Conversion.buses,Conversion.slots,
+    Conversion.valuation V,Conversion.member,Conversion.supports,Conversion.valid,Conversion.trace,
+    Conversion.unpinned,Conversion.noImports,Conversion.messages,
+    prefixReferences Conversion.valid Conversion.trace Conversion.messages,Conversion.realizes V,
+    Conversion.sets,Conversion.rows,Conversion.scopedMessages,Conversion.everyRoot V,?_,Conversion.conversions⟩
+  refine ⟨2,by decide,3,by decide,rfl,?_,⟨VLean.AdmissionRules.Examples.label 11,?_⟩,
+    (fun _ _ => ConLeche.SetTheory.empty),(Conversion.separate V).1,(Conversion.separate V).2⟩
+  · change ¬(_ ∈ Conversion.members _); decide
+  · change _ ∈ Conversion.members _; decide
 
 end VLean.AdmissionSoundness

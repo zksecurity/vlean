@@ -16,25 +16,31 @@ private theorem resolvesAppend (s : Store) (pre ks : List Cell) (e : ConLeche.Ex
   | nil => exact h
   | cons _ _ ih => exact ConLeche.Expr.constsResolve_mono ih
 
-private theorem install (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
-    (bridge : CoreMessages s j slots) (syn : PrefixSyntax s slots)
+structure PointBatch (s : Store) (j : Inputs s) (slots : List Cell) : Prop where
+  stored : ∀ i ∈ slots, s.stored .slot i
+  distinct : slots.Nodup
+  hasBody : ∀ i ∈ slots, (s.slot i).kind ≠ 0 → (s.slot i).hasValue = 1
+  checks : ∀ pre i ks, slots = pre ++ i :: ks →
+    Typing (source s ks) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)
+
+private theorem install (valid : s.Valid j reserved b) (batch : PointBatch s j slots)
+    (syn : PrefixSyntax s slots)
     (real : RealizesAxioms V s slots a) (parts : slots = before ++ i :: ks)
     (m : EnvModel V (target s ks)) (values : Interprets V s ks a m.M) :
     ∃ m' : EnvModel V (target s (i :: ks)), Interprets V s (i :: ks) a m'.M := by
   let c := s.slot i
   have hi : i ∈ slots := by simp [parts]
-  have hiStore := (trace.slotsExact i).mpr hi
-  obtain ⟨_, row⟩ := trace.rows i hi
-  have has (h : c.kind ≠ 0) := ((readPoint (trace.ordinary i hi) row).body h).1
+  have hiStore := batch.stored i hi
+  have has := batch.hasBody i hi
   have st := syntaxAt valid hiStore (.inl rfl) (syn _ i _ parts _ (.inl rfl))
   have sv (h : c.kind ≠ 0) := syntaxAt valid hiStore (.inr ⟨has h,rfl⟩) (syn _ i _ parts _ (.inr ⟨has h,rfl⟩))
   let n := declarationNames slotNames (formals s i)
-  have sem := pointSemantics m (agrees s ks n rfl) (decodePoint valid trace bridge parts)
+  have sem := pointSemantics m (agrees s ks n rfl) (batch.checks _ _ _ parts)
     st.fv st.lb (fun h => ⟨(sv h).fv,(sv h).lb⟩)
   let L : List Nat → V := fun vals =>
     if c.kind = 0 then a c.address vals else valueLeaf m.M (formals s i) (template s i c.value) vals
   have fresh := freshSlot (s := s) (i := i) (ks := ks) (by
-    have nd := trace.distinct
+    have nd := batch.distinct
     rw [parts,List.nodup_append] at nd
     exact (List.nodup_cons.mp nd.2.1).1)
   have hag := agreeOn_MWith (M := m.M) L fresh
@@ -108,16 +114,15 @@ private theorem install (valid : s.Valid j reserved b) (trace : PointTrace s j s
       obtain ⟨left,right,he⟩ := List.append_of_mem mem
       have part : slots = (before ++ i :: left) ++ k :: right := by simp [parts,he]
       have hks : k ∈ slots := by simp [parts,mem]
-      obtain ⟨_,kr⟩ := trace.rows k hks
-      have hv := ((readPoint (trace.ordinary k hks) kr).body nonax).1
+      have hv := batch.hasBody k hks nonax
       have res := syn _ k _ part _ (.inr ⟨hv,rfl⟩)
       have inKs : (template s k (s.slot k).value).constsResolve (target s ks) = true := by
         rw [he]
         exact resolvesAppend s left (k :: right) _ (ConLeche.Expr.constsResolve_mono res)
       exact eval_congr_M hag _ inKs
 
-theorem pointModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
-    (bridge : CoreMessages s j slots) (syn : PrefixSyntax s slots) (real : RealizesAxioms V s slots a) :
+theorem modelOn (valid : s.Valid j reserved b) (batch : PointBatch s j slots)
+    (syn : PrefixSyntax s slots) (real : RealizesAxioms V s slots a) :
     ∃ m : EnvModel V (target s slots), Interprets V s slots a m.M := by
   have aux (xs : List Cell) : ∀ pre, slots = pre ++ xs →
       ∃ m : EnvModel V (target s xs), Interprets V s xs a m.M := by
@@ -126,7 +131,16 @@ theorem pointModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
     | cons k ks ih =>
       intro pre part
       obtain ⟨m,hm⟩ := ih (pre ++ [k]) (by simpa using part)
-      exact install valid trace bridge syn real part m hm
+      exact install valid batch syn real part m hm
   exact aux slots [] rfl
+
+theorem pointModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
+    (bridge : CoreMessages s j slots) (syn : PrefixSyntax s slots) (real : RealizesAxioms V s slots a) :
+    ∃ m : EnvModel V (target s slots), Interprets V s slots a m.M := by
+  apply modelOn valid _ syn real
+  refine ⟨fun i => (trace.slotsExact i).mpr,trace.distinct,?_,fun _ _ _ => decodePoint valid trace bridge⟩
+  intro i hi h
+  obtain ⟨_,row⟩ := trace.rows i hi
+  exact ((readPoint (trace.ordinary i hi) row).body h).1
 
 end VLean.AdmissionSoundness

@@ -37,33 +37,40 @@ structure Typing (env : Environment) (ty v : Expr) (hasBody : Prop) : Prop where
   formation : ∃ T u, CoreSoundness.Check env ty T ∧ (T = .sort u ∨ Core.Red env T (.sort u))
   body : hasBody → ∃ T, CoreSoundness.Check env v T ∧ (T = ty ∨ CoreSoundness.DefEq env T ty false)
 
+theorem decodeReads {msgs : Inputs s} (read : Reads s msgs i)
+    (valid : s.Valid j reserved buses) (stored : s.stored .slot i)
+    (ordered : slots.Pairwise (fun i k => (s.slot k).rank.val ≤ (s.slot i).rank.val))
+    (bridge : CoreMessages s msgs slots) (parts : slots = before ++ i :: prior) :
+    Typing (source s prior) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0) := by
+  have range := (valid.slots i stored).2.2.2.1
+  obtain ⟨T,sortId,l,hs,hk,hx,ht,hr⟩ := read.formation
+  have view := (valid.expressions sortId hs).1
+  simp only [Store.exprView, hk] at view
+  have sort : s.term sortId = .sort (s.decodeLevel l) := by exact hx ▸ view.2
+  constructor
+  · refine ⟨s.term T,s.decodeLevel l, fromEarlier ordered parts range ht (fun q h ks sub all =>
+        (bridge ks q sub all).1 _ _ h), ?_⟩
+    by_cases eq : T = sortId
+    · exact Or.inl (eq ▸ sort)
+    · rw [← sort]
+      exact Or.inr (fromEarlier ordered parts range (hr eq) fun q h ks sub all =>
+        (bridge ks q sub all).2.2.1 _ _ h)
+  · intro nonax
+    obtain ⟨_,U,hu,he⟩ := read.body nonax
+    refine ⟨_, fromEarlier ordered parts range hu (fun q h ks sub all =>
+      (bridge ks q sub all).1 _ _ h), ?_⟩
+    by_cases eq : U = (s.slot i).ty
+    · exact Or.inl (congrArg s.term eq)
+    · exact Or.inr (fromEarlier ordered parts range (he eq) fun q h ks sub all =>
+        (bridge ks q sub all).2.2.2 _ _ _ h)
+
 theorem decodePoint (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (bridge : CoreMessages s j slots) (parts : slots = before ++ i :: prior) :
     Typing (source s prior) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0) := by
   have hi : i ∈ slots := by simp [parts]
   obtain ⟨core, row⟩ := trace.rows i hi
   have read := readPoint (trace.ordinary i hi) row
-  have range := (valid.slots i ((trace.slotsExact i).mpr hi)).2.2.2.1
-  obtain ⟨T,sortId,l,hs,hk,hx,ht,hr⟩ := read.formation
-  have view := (valid.expressions sortId hs).1
-  simp only [Store.exprView, hk] at view
-  have sort : s.term sortId = .sort (s.decodeLevel l) := by exact hx ▸ view.2
-  constructor
-  · refine ⟨s.term T,s.decodeLevel l, fromEarlier trace.ranked parts range ht (fun q h ks sub all =>
-        (bridge ks q sub all).1 _ _ h), ?_⟩
-    by_cases eq : T = sortId
-    · exact Or.inl (eq ▸ sort)
-    · rw [← sort]
-      exact Or.inr (fromEarlier trace.ranked parts range (hr eq) fun q h ks sub all =>
-        (bridge ks q sub all).2.2.1 _ _ h)
-  · intro nonax
-    obtain ⟨_,U,hu,he⟩ := read.body nonax
-    refine ⟨_, fromEarlier trace.ranked parts range hu (fun q h ks sub all =>
-      (bridge ks q sub all).1 _ _ h), ?_⟩
-    by_cases eq : U = (s.slot i).ty
-    · exact Or.inl (congrArg s.term eq)
-    · exact Or.inr (fromEarlier trace.ranked parts range (he eq) fun q h ks sub all =>
-        (bridge ks q sub all).2.2.2 _ _ _ h)
+  exact decodeReads read valid ((trace.slotsExact i).mpr hi) trace.ranked bridge parts
 
 variable {V : Type _} [ConLeche.SetTheory V] {env : Environment} {n : Names} {E : ConLeche.Env}
 variable {ty v : Expr} {nonax : Prop}
