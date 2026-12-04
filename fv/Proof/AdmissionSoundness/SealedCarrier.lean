@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.ConstructorResult
 import Proof.AdmissionSoundness.MemberConstructor
 import Proof.AdmissionSoundness.NonrecursiveCarrier
 
@@ -5,17 +6,6 @@ set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
 open ConLeche.Model ConLeche.SetModel ConLeche.SetTheory ConLeche.SetTheory.Tower
-
-private theorem openedBelow {as : List ConLeche.Expr} {T B : ConLeche.Expr} {np : Nat}
-    (xs : ∀ a ∈ as, a.fvarsBelow np) (initial : T.fvarsBelow np) (op : ConLeche.instPisWith as T = some B) :
-    B.fvarsBelow np := by
-  induction as generalizing T with
-  | nil => exact Option.some.inj op ▸ initial
-  | cons x as ih =>
-    cases T <;> try contradiction
-    case forallE d b =>
-      exact ih (fun a h => xs a (List.mem_cons_of_mem _ h))
-        (ConLeche.Expr.fvarsBelow_instantiate1_gen (xs x List.mem_cons_self) 0 initial.2) op
 
 private theorem rawBelow {B endTy : ConLeche.Expr} {ds : List ConLeche.Expr} {nf np : Nat}
     (hb : B.fvarsBelow np) (h : B.stripPis nf = some (ds,endTy)) : ∀ d ∈ ds, d.fvarsBelow np := by
@@ -29,7 +19,7 @@ private theorem rawBelow {B endTy : ConLeche.Expr} {ds : List ConLeche.Expr} {nf
       intro d hd
       exact (List.mem_cons.mp hd).elim (fun eq => eq ▸ hb.1) (ih hb.2 ht _)
 
-private theorem paramCount {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+theorem familyParamCount {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     {ms : List Publication} {f : FamilyContext} (member : Admission s j ms)
     (context : (⟨1,.free,.familyContext f⟩ : Publication) ∈ ms) :
     (s.exprArray f.params).len.val = (s.terms f.params).length := by
@@ -44,6 +34,35 @@ def assembledMember {s : Store} {j : Inputs s} {f : FamilyContext} (n : Names)
     (rows : (i : Fin (s.terms f.ctors).length) → CtorPosition s j f i.val) : ConLeche.MemberShape :=
   let F := familyFormer s n f
   ⟨F,F,f.indexCount.val,(familyCtors n rows).map fun (nm,t,nf) => (⟨nm,F.levelParams,t⟩,nf)⟩
+
+-- All observations concern the same constructor in the same sealed row.
+structure SealedFields (s : Store) (j : Inputs s) (f : FamilyContext) (n : Names)
+    (p : ConLeche.BlockShape) (c k : Nat) where
+  B : ConLeche.Expr
+  ds : List ConLeche.Expr
+  fieldVars : Cell
+  fieldTypes : Cell
+  indices : Cell
+  erasable : Cell
+  rank : Cell
+  index : Nat → Nat
+  injective : Function.Injective index
+  checkFields : j.available (.familyFields f.block fieldVars fieldTypes indices f.level erasable rank)
+  before : Lt28 rank f.rank
+  ready : Le28 rank f.ready
+  count : (s.terms fieldVars).length = (blkCtor p c k).2
+  openParams : ConLeche.instPisWith (ConLeche.nestPhs p.nP) (blkCtor p c k).1.type = some B
+  openFields : FieldOpeningAt (declarationNames n (familyRecFormals s f)) index (s.terms f.params)
+    (s.terms fieldVars) (s.terms fieldTypes) B
+  raw : B.stripPis (blkCtor p c k).2 = some (ds, ConLeche.Expr.mkAppN
+    (.const (p.memberNames.getD c .anonymous) (p.lps.map .param)) (ConLeche.nestPhs p.nP))
+  crest : (blkCrest p c k).stripPis (blkCtor p c k).2 = some
+    (ds,ConLeche.Expr.fvar (p.nP+c) (.sort .zero))
+  scope : B.fvarsBelow p.nP
+  clear : ∀ a ∈ ds, a.nestOcc p.memberNames 0 0 = false
+  storedResult : ∃ bs, (blkCtor p c k).1.type.stripPis (p.nP + (blkCtor p c k).2) = some
+    (bs,ConLeche.Expr.mkAppN (.const (p.memberNames.getD c .anonymous) (p.lps.map .param))
+      (ConLeche.structPsAt (blkCtor p c k).2 p.nP))
 
 -- For every constructor of the assembled member, the canonical field domains
 -- use only parameter variables. This ties the authenticated field-chain flags
@@ -61,8 +80,7 @@ theorem sealedCarrierShape {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
     ∀ c, c < p.k → (blkMem p c).nIdx = 0 ∧ ∀ k, k < (blkMem p c).ctors.length →
       ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c k).1.type =
         some (blkCrest p c k) ∧ (blkCrest p c k).nestOcc p.memberNames 0 0 = false ∧
-      blkIdxArgs p c k = [] ∧ ∃ ds r, (blkCrest p c k).stripPis (blkCtor p c k).2 = some (ds,r) ∧
-        ∀ d ∈ ds, d.fvarsBelow p.nP := by
+      blkIdxArgs p c k = [] ∧ Nonempty (SealedFields s j f n p c k) := by
   intro c hc
   obtain rfl : c = 0 := by simpa [ConLeche.BlockShape.k,members] using hc
   have mem : blkMem p 0 = assembledMember n rows := by simp [blkMem,members,List.getD]
@@ -71,7 +89,7 @@ theorem sealedCarrierShape {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
   let i : Fin (s.terms f.ctors).length := ⟨k,by simpa [mem,assembledMember,familyCtors] using hk⟩
   let row := rows i
   obtain ⟨q,ax,er,nl,spec,rules,out⟩ := (flags i).2
-  obtain ⟨B,ds,op,body,clear,_⟩ := publishedPlainConstructor v opens plain inst linst member ctx hidx row.row out row.dataAt n names
+  obtain ⟨B,ds,op,body,clear,fs,fd,ix,er,r,index,checks,before,ready,nf,inj,opening⟩ := publishedPlainConstructor v opens plain inst linst member ctx hidx row.row out row.dataAt n names
   let T := term (declarationNames n (formals s f.ind)) id (s.term (s.slot row.slot).ty)
   have atCtor : blkCtor p 0 k =
       (⟨n.constant row.slot.val,formals s f.ind,T⟩,(s.exprArray row.fields).len.val) := by
@@ -80,7 +98,7 @@ theorem sealedCarrierShape {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
     simp [lt,blkCtor,mem,assembledMember,familyCtors,familyFormer,List.getD_eq_getElem?_getD,List.getElem?_ofFn,i,row,T]
   have atNames : p.memberNames = [n.constant f.ind.val] := by simp [ConLeche.BlockShape.memberNames,members,assembledMember,familyFormer]
   have atLevels : p.lps = formals s f.ind := by simp [ConLeche.BlockShape.lps,members,assembledMember,familyFormer]
-  have count := (paramCount v member ctx).trans np.symm
+  have count := (familyParamCount v member ctx).trans np.symm
   rw [count] at op body
   rw [singleMemberNames v member ctx one n,← atNames] at clear
   have raw : B.stripPis (blkCtor p 0 k).2 = some (ds,
@@ -89,15 +107,20 @@ theorem sealedCarrierShape {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
   have ho : ConLeche.instPisWith (ConLeche.nestPhs p.nP) (blkCtor p 0 k).1.type = some B := by rw [atCtor]; exact op
   obtain ⟨hcrest,strip,clearAll,idx⟩ := parameterizedPlainCrest (by simp [atNames]) (c := 0)
     (by simp [atNames]) k ho raw clear (by simp)
-  refine ⟨hcrest,clearAll,idx,ds,_,strip,rawBelow (openedBelow (as := ConLeche.nestPhs p.nP) ?_ ?_ op) body⟩
-  · intro x hx
-    obtain ⟨j,hj,rfl⟩ := List.mem_map.mp hx
-    exact List.mem_range.mp hj
-  · have fv := (templateBounds v row.stored (.inl rfl)).1
-    have cl (t : Expr) (f : t.fvb = 0) : (term (declarationNames n (formals s row.slot)) id t).hasFvar = false := by
-      induction t <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]
-    have same : formals s row.slot = formals s f.ind := by simp [formals,row.universes]
-    exact ConLeche.Expr.fvarsBelow_mono (Nat.zero_le _) (fvarsBelow_zero_of_hasFvar (same ▸ cl _ fv))
+  have cl (n : Names) (t : Expr) (bound : t.fvb = 0) : (term n id t).hasFvar = false := by
+    induction t <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]
+  have bounds := templateBounds v row.stored (.inl rfl)
+  have noFvar : (blkCtor p 0 k).1.type.hasFvar = false := by
+    rw [atCtor]; exact cl _ _ bounds.1
+  have closed : (blkCtor p 0 k).1.type.looseBVarsBounded 0 = true := by
+    rw [atCtor]
+    exact ConLeche.Expr.looseBVarsBounded_iff.mpr (by simp [T,boundedTerm,bounds.2.1])
+  have scope := (wscoped_instPisWith_phs noFvar ho).fvarsBelow
+  have raw' := raw
+  rw [List.append_nil] at raw'
+  exact ⟨hcrest,clearAll,idx,⟨⟨B,ds,fs,fd,ix,er,r,index,inj,checks,before,ready,
+    (by simpa [atCtor] using nf),ho,opening,raw',(by simpa [ConLeche.Expr.mkAppN] using strip),
+    scope,clear,storedParameterSpine _ _ _ _ noFvar closed ho raw'⟩⟩⟩
 
 -- This is the accessibility input to the least-fixed-point constructor
 -- membership lemma. Its index and hole-independence facts are consequences
@@ -120,6 +143,8 @@ theorem sealedCarrierAccess {s : Store} {j : Inputs s} {reserved buses} (v : s.V
       ∀ c, c < d.k → ∀ j, j < d.nctors c → ∀ hs fs, FitsS (d.ids c φ ps) (d.resIdx φ c j ps hs fs) := by
   have shape := sealedCarrierShape v opens plain inst linst member ctx hidx one n names rows flags p np members
   exact nonrecursiveFitAcc M p isorts (fun c hc => (shape c hc).1)
-    (fun c hc k hk => ((shape c hc).2 k hk).2.2.1) (fun c hc k hk => ((shape c hc).2 k hk).2.2.2) φ ps fit
+    (fun c hc k hk => ((shape c hc).2 k hk).2.2.1) (fun c hc k hk => by
+      obtain ⟨field⟩ := ((shape c hc).2 k hk).2.2.2
+      exact ⟨_,_,field.crest,rawBelow field.scope field.raw⟩) φ ps fit
 
 end VLean.AdmissionSoundness

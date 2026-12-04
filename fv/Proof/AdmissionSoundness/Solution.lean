@@ -1,3 +1,5 @@
+import Proof.AdmissionSoundness.AssembledTable
+import Proof.AdmissionSoundness.FamilyNames
 import Proof.AdmissionSoundness.CarrierFields
 import Proof.AdmissionSoundness.FieldAnnotations
 import Proof.AdmissionSoundness.FamilyTelescope
