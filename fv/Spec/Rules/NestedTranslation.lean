@@ -16,6 +16,11 @@ feeds its fold and its seal. NestedCtorList serves auxiliary scan steps.
 NestedVisit feeds the scan. NestedScan feeds subsequent scan steps, scan finish,
 recursor restoration and specification folding. NestedCompiled serves both
 nested-map-seal and nested-spec-root.
+Rust field names j, from and prefix are written ctorIndex, src and pre where present.
+A named private flag is the SlotPrivate record for the indicated slot. Type, value
+and RHS digests are ExprHash records of the named terms. Member addresses, cores
+and interface roots name the address, core and bound in publish_inductive_member.
+SpecWithName and nextSpec/nextRules name successive compress results in the folds.
 -/
 import Spec.Rules.AdmissionTrace
 

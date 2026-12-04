@@ -17,6 +17,11 @@ Public slots supply Admitted to slot checks, ConstType to typing and staging,
 Address to address-sensitive rules and ExportCore to the boundary. InterfaceFields,
 InterfaceRule and InterfaceCoordinate feed public interface commitments. RecItem,
 IndData, RecData and CtorData feed iota, projections, guards and recursor checks.
+Rust field names j, from and prefix are written ctorIndex, src and pre where present.
+A named private flag is the SlotPrivate record for the indicated slot. Type, value
+and RHS digests are ExprHash records of the named terms. Member addresses, cores
+and interface roots name the address, core and bound in publish_inductive_member.
+SpecWithName and nextSpec/nextRules name successive compress results in the folds.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -85,8 +90,8 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (nctors offset parent member entry ctorIndex ctorEntry rank typeAxioms premise0Rank : Cell)
       (previousAxioms nextAxioms : Cell)
       (relative previous : Digest)
-      (chainHash : Digest)
-      (chainHash2 : Digest)
+      (specWithName : Digest)
+      (nextCtorSpec : Digest)
       (blockContext : NestedBlockContext) :
       blockContext = {
         block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
@@ -118,11 +123,11 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.expr ctorEntry).x = member →
       (s.slot member).kind = 5 →
       j.read (.axiomUnion nextAxioms previousAxioms typeAxioms 0) →
-      chainHash = s.compress previous (s.slot member).name →
-      chainHash2 = s.compress chainHash relative →
+      specWithName = s.compress previous (s.slot member).name →
+      nextCtorSpec = s.compress specWithName relative →
       NestedPublish s j [
         ⟨1, .free, .nestedCtorSpec blockContext
-            i offset nctors (ctorIndex + 1) chainHash2 nextAxioms rank⟩]
+            i offset nctors (ctorIndex + 1) nextCtorSpec nextAxioms rank⟩]
 
   -- rule/nested/publish.rs Rule::nested_spec
   | nested_spec_member
@@ -130,7 +135,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (offset nctors before after rank premise0Rank previousAxioms premise1Rank premise2Rank : Cell)
       (premise3Rank memberAxioms nextAxioms : Cell)
       (previous ctorSpec : Digest)
-      (chainHash : Digest)
+      (nextBlockSpec : Digest)
       (blockContext : NestedBlockContext) :
       blockContext = {
         block := block, shadows := shadows, templates := templates, publicCtors := publicCtors,
@@ -160,10 +165,10 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Lt28 premise3Rank rank →
       j.read (.nestedCtorSpec blockContext i
           offset nctors nctors ctorSpec memberAxioms premise3Rank) →
-      chainHash = s.compress previous ctorSpec →
+      nextBlockSpec = s.compress previous ctorSpec →
       j.read (.axiomUnion nextAxioms previousAxioms memberAxioms 0) →
       NestedPublish s j [
-        ⟨1, .free, .nestedBlockSpec blockContext (i + 1) (offset + nctors) chainHash nextAxioms rank⟩]
+        ⟨1, .free, .nestedBlockSpec blockContext (i + 1) (offset + nctors) nextBlockSpec nextAxioms rank⟩]
 
   -- rule/nested/publish.rs Rule::nested_spec
   | nested_spec_root
@@ -212,18 +217,18 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
       (count nminors isRec large privateRank first ax i offset total c entry r ni nctors rank : Cell)
-      (premise0Rank premise1Rank ctorAxioms premise2Rank slotPrivateOfSlot slotPrivateOfSlot2 : Cell)
-      (root spec ctorSpec exprHashWitness rules interfaces exprHashWitness2 : Digest)
-      (chainHash : Digest)
+      (premise0Rank premise1Rank ctorAxioms premise2Rank recursorPrivate inductivePrivate : Cell)
+      (root spec ctorSpec recursorTypeDigest rules interfaces inductiveTypeDigest : Digest)
+      (nextBlockSpec : Digest)
       (infoRecHash : Digest)
       (nameStrHash : Digest)
-      (blockInterfaceHash : Digest)
-      (addrMemberHash : Digest)
-      (coreHash : Digest)
+      (recursorInterfaceRoot : Digest)
+      (recursorAddress : Digest)
+      (recursorCore : Digest)
       (infoIndHash : Digest)
-      (blockInterfaceHash2 : Digest)
-      (addrMemberHash2 : Digest)
-      (coreHash2 : Digest)
+      (inductiveInterfaceRoot : Digest)
+      (inductiveAddress : Digest)
+      (inductiveCore : Digest)
       (blockContext : NestedBlockContext)
       (restore : RestoreContext)
       (maps : MapsContext)
@@ -279,12 +284,12 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Lt28 premise1Rank rank →
       j.read (.nestedCtorSpec blockContext i
           offset nctors nctors ctorSpec ctorAxioms premise1Rank) →
-      chainHash = s.compress spec ctorSpec →
+      nextBlockSpec = s.compress spec ctorSpec →
       j.read (.slotPrivate r 0) →
       Lt28 premise2Rank rank →
       j.read (.check (s.slot r).ty S premise2Rank) →
-      j.read (.exprHash (s.slot r).ty exprHashWitness) →
-      infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, exprHashWitness] →
+      j.read (.exprHash (s.slot r).ty recursorTypeDigest) →
+      infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, recursorTypeDigest] →
       j.read (.nestedInner sealContext i nctors offset rules) →
       Lt28 0 (s.slot c).rank →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
@@ -296,19 +301,19 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.slot r).hasValue = 0 →
       s.stored .axiomSet (s.slot r).axioms →
       (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet ax).digest →
-      j.read (.slotPrivate r slotPrivateOfSlot) →
-      ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [2, i, 0] [(if slotPrivateOfSlot = 1 then root else blockInterfaceHash)] →
-      addrMemberHash = (s.slot r).address →
-      coreHash = s.tagged .core [] [addrMemberHash, rules, (s.axiomSet (s.slot r).axioms).digest] →
+      j.read (.slotPrivate r recursorPrivate) →
+      ((1 - recursorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      recursorInterfaceRoot = s.tagged .blockInterface [] [root, interfaces] →
+      recursorAddress = s.tagged .addrMember [2, i, 0] [(if recursorPrivate = 1 then root else recursorInterfaceRoot)] →
+      recursorAddress = (s.slot r).address →
+      recursorCore = s.tagged .core [] [recursorAddress, rules, (s.axiomSet (s.slot r).axioms).digest] →
       j.read (.slotPrivate c 0) →
       (s.slot c).kind = 4 →
       (s.slot c).u = u →
       j.read (.familyType block c rank first) →
       j.read (.scopeClear (s.slot c).ty hidden) →
-      j.read (.exprHash (s.slot c).ty exprHashWitness2) →
-      infoIndHash = s.tagged .infoInd [u, np, ni, nctors, isRec] [(s.slot c).name, exprHashWitness2] →
+      j.read (.exprHash (s.slot c).ty inductiveTypeDigest) →
+      infoIndHash = s.tagged .infoInd [u, np, ni, nctors, isRec] [(s.slot c).name, inductiveTypeDigest] →
       s.stored .expr (s.slot c).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot c).ty).axioms 0) →
       j.read (.familyName block c (s.slot c).name) →
@@ -316,29 +321,29 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.slot c).hasValue = 0 →
       s.stored .axiomSet (s.slot c).axioms →
       (s.axiomSet (s.slot c).axioms).digest = (s.axiomSet ax).digest →
-      j.read (.slotPrivate c slotPrivateOfSlot2) →
-      ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      blockInterfaceHash2 = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash2 = s.tagged .addrMember [0, i, 0] [(if slotPrivateOfSlot2 = 1 then root else blockInterfaceHash2)] →
-      addrMemberHash2 = (s.slot c).address →
-      coreHash2 = s.tagged .core [] [addrMemberHash2, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
+      j.read (.slotPrivate c inductivePrivate) →
+      ((1 - inductivePrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      inductiveInterfaceRoot = s.tagged .blockInterface [] [root, interfaces] →
+      inductiveAddress = s.tagged .addrMember [0, i, 0] [(if inductivePrivate = 1 then root else inductiveInterfaceRoot)] →
+      inductiveAddress = (s.slot c).address →
+      inductiveCore = s.tagged .core [] [inductiveAddress, infoIndHash, (s.axiomSet (s.slot c).axioms).digest] →
       NestedPublish s j [
         ⟨1, .fixed, .nestedOuter sealContext (i + 1) (offset + nctors) (total +
-            nctors) chainHash⟩,
+            nctors) nextBlockSpec⟩,
         ⟨1, .free, .nestedStageSlot block r first rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u np ni count nminors 0 nctors⟩,
         ⟨1, .fixed, .nestedInner sealContext i 0 offset infoRecHash⟩,
         ⟨1, .free, .recData r ((np + count) + nminors) ni rank⟩,
-        ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank r 2 i 0⟩,
-        ⟨1, .free, .address r addrMemberHash⟩,
-        ⟨1, .free, .exportCore r coreHash⟩,
+        ⟨(1 - recursorPrivate), .free, .interfaceCoordinate rank r 2 i 0⟩,
+        ⟨1, .free, .address r recursorAddress⟩,
+        ⟨1, .free, .exportCore r recursorCore⟩,
         ⟨1, .free, .admitted r rank⟩,
         ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank c 0 i 0 u np ni nctors isRec 0 0⟩,
         ⟨1, .free, .indData c np ni nctors isRec rank⟩,
-        ⟨(1 - slotPrivateOfSlot2), .free, .interfaceCoordinate rank c 0 i 0⟩,
-        ⟨1, .free, .address c addrMemberHash2⟩,
-        ⟨1, .free, .exportCore c coreHash2⟩,
+        ⟨(1 - inductivePrivate), .free, .interfaceCoordinate rank c 0 i 0⟩,
+        ⟨1, .free, .address c inductiveAddress⟩,
+        ⟨1, .free, .exportCore c inductiveCore⟩,
         ⟨1, .free, .admitted c rank⟩,
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩]
 
@@ -347,13 +352,13 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
       (count nminors isRec large privateRank first ax i offset total c entry r ni nctors rank : Cell)
-      (premise0Rank premise1Rank recTwoDigits recTens recOnes slotPrivateOfSlot : Cell)
-      (root spec exprHashWitness rules interfaces : Digest)
+      (premise0Rank premise1Rank recTwoDigits recTens recOnes recursorPrivate : Cell)
+      (root spec recursorTypeDigest rules interfaces : Digest)
       (infoRecHash : Digest)
       (nameStrHash : Digest)
-      (blockInterfaceHash : Digest)
-      (addrMemberHash : Digest)
-      (coreHash : Digest)
+      (recursorInterfaceRoot : Digest)
+      (recursorAddress : Digest)
+      (recursorCore : Digest)
       (blockContext : NestedBlockContext)
       (restore : RestoreContext)
       (maps : MapsContext)
@@ -409,8 +414,8 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.slotPrivate r 0) →
       Lt28 premise1Rank rank →
       j.read (.check (s.slot r).ty S premise1Rank) →
-      j.read (.exprHash (s.slot r).ty exprHashWitness) →
-      infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, exprHashWitness] →
+      j.read (.exprHash (s.slot r).ty recursorTypeDigest) →
+      infoRecHash = s.tagged .infoRec [(s.slot r).u, np, ni, count, nminors, 0, nctors] [(s.slot r).name, recursorTypeDigest] →
       j.read (.nestedInner sealContext i nctors offset rules) →
       Lt28 0 (s.slot c).rank →
       IsBit recTwoDigits →
@@ -431,21 +436,21 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.slot r).hasValue = 0 →
       s.stored .axiomSet (s.slot r).axioms →
       (s.axiomSet (s.slot r).axioms).digest = (s.axiomSet ax).digest →
-      j.read (.slotPrivate r slotPrivateOfSlot) →
-      ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [2, i, 0] [(if slotPrivateOfSlot = 1 then root else blockInterfaceHash)] →
-      addrMemberHash = (s.slot r).address →
-      coreHash = s.tagged .core [] [addrMemberHash, rules, (s.axiomSet (s.slot r).axioms).digest] →
+      j.read (.slotPrivate r recursorPrivate) →
+      ((1 - recursorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      recursorInterfaceRoot = s.tagged .blockInterface [] [root, interfaces] →
+      recursorAddress = s.tagged .addrMember [2, i, 0] [(if recursorPrivate = 1 then root else recursorInterfaceRoot)] →
+      recursorAddress = (s.slot r).address →
+      recursorCore = s.tagged .core [] [recursorAddress, rules, (s.axiomSet (s.slot r).axioms).digest] →
       NestedPublish s j [
         ⟨1, .fixed, .nestedOuter sealContext (i + 1) offset (total + nctors) spec⟩,
         ⟨1, .free, .nestedStageSlot block r first rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank r 2 i 0 (s.slot r).u np ni count nminors 0 nctors⟩,
         ⟨1, .fixed, .nestedInner sealContext i 0 offset infoRecHash⟩,
         ⟨1, .free, .recData r ((np + count) + nminors) ni rank⟩,
-        ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank r 2 i 0⟩,
-        ⟨1, .free, .address r addrMemberHash⟩,
-        ⟨1, .free, .exportCore r coreHash⟩,
+        ⟨(1 - recursorPrivate), .free, .interfaceCoordinate rank r 2 i 0⟩,
+        ⟨1, .free, .address r recursorAddress⟩,
+        ⟨1, .free, .exportCore r recursorCore⟩,
         ⟨1, .free, .admitted r rank⟩,
         ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩]
 
@@ -454,14 +459,14 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (S ctorS block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
       (count nminors isRec large privateRank first ax i offset ctorIndex r k entry nfields rhs : Cell)
-      (rank premise0Rank premise1Rank premise2Rank slotPrivateOfSlot : Cell)
-      (addressWitness exprHashWitness root previous exprHashWitness2 interfaces : Digest)
+      (rank premise0Rank premise1Rank premise2Rank constructorPrivate : Cell)
+      (addressWitness rhsDigest root previous constructorTypeDigest interfaces : Digest)
       (recRuleHash : Digest)
-      (chainHash : Digest)
+      (nextRules : Digest)
       (infoCtorHash : Digest)
-      (blockInterfaceHash : Digest)
-      (addrMemberHash : Digest)
-      (coreHash : Digest)
+      (constructorInterfaceRoot : Digest)
+      (constructorAddress : Digest)
+      (constructorCore : Digest)
       (blockContext : NestedBlockContext)
       (restore : RestoreContext)
       (maps : MapsContext)
@@ -516,19 +521,19 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Lt28 premise1Rank rank →
       j.read (.check rhs S premise1Rank) →
       j.read (.exprPrivate rhs 0) →
-      j.read (.exprHash rhs exprHashWitness) →
-      recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
+      j.read (.exprHash rhs rhsDigest) →
+      recRuleHash = s.tagged .recRule [nfields] [addressWitness, rhsDigest] →
       j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
       j.read (.nestedInner sealContext i ctorIndex offset previous) →
-      chainHash = s.compress previous recRuleHash →
+      nextRules = s.compress previous recRuleHash →
       j.read (.slotPrivate k 0) →
       (s.slot k).kind = 5 →
       (s.slot k).u = u →
       Lt28 premise2Rank rank →
       j.read (.check (s.slot k).ty ctorS premise2Rank) →
       j.read (.scopeClear (s.slot k).ty hidden) →
-      j.read (.exprHash (s.slot k).ty exprHashWitness2) →
-      infoCtorHash = s.tagged .infoCtor [u, np, nfields] [(s.slot k).name, exprHashWitness2] →
+      j.read (.exprHash (s.slot k).ty constructorTypeDigest) →
+      infoCtorHash = s.tagged .infoCtor [u, np, nfields] [(s.slot k).name, constructorTypeDigest] →
       s.stored .expr (s.slot k).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot k).ty).axioms 0) →
       j.read (.familyName block k (s.slot k).name) →
@@ -536,23 +541,23 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (s.slot k).hasValue = 0 →
       s.stored .axiomSet (s.slot k).axioms →
       (s.axiomSet (s.slot k).axioms).digest = (s.axiomSet ax).digest →
-      j.read (.slotPrivate k slotPrivateOfSlot) →
-      ((1 - slotPrivateOfSlot) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [1, i, ctorIndex] [(if slotPrivateOfSlot = 1 then root else
-          blockInterfaceHash)] →
-      addrMemberHash = (s.slot k).address →
-      coreHash = s.tagged .core [] [addrMemberHash, infoCtorHash, (s.axiomSet (s.slot k).axioms).digest] →
+      j.read (.slotPrivate k constructorPrivate) →
+      ((1 - constructorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      constructorInterfaceRoot = s.tagged .blockInterface [] [root, interfaces] →
+      constructorAddress = s.tagged .addrMember [1, i, ctorIndex] [(if constructorPrivate = 1 then root else
+          constructorInterfaceRoot)] →
+      constructorAddress = (s.slot k).address →
+      constructorCore = s.tagged .core [] [constructorAddress, infoCtorHash, (s.axiomSet (s.slot k).axioms).digest] →
       NestedPublish s j [
         ⟨(1 - 0), .fixed, .interfaceRule rank r ctorIndex k nfields rhs⟩,
         ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
-        ⟨1, .fixed, .nestedInner sealContext i (ctorIndex + 1) offset chainHash⟩,
+        ⟨1, .fixed, .nestedInner sealContext i (ctorIndex + 1) offset nextRules⟩,
         ⟨1, .free, .nestedStageSlot block k first rank⟩,
         ⟨(1 - 0), .fixed, .interfaceFields rank k 1 i ctorIndex u np nfields 0 0 0 0⟩,
         ⟨1, .free, .ctorData k np nfields rank⟩,
-        ⟨(1 - slotPrivateOfSlot), .free, .interfaceCoordinate rank k 1 i ctorIndex⟩,
-        ⟨1, .free, .address k addrMemberHash⟩,
-        ⟨1, .free, .exportCore k coreHash⟩,
+        ⟨(1 - constructorPrivate), .free, .interfaceCoordinate rank k 1 i ctorIndex⟩,
+        ⟨1, .free, .address k constructorAddress⟩,
+        ⟨1, .free, .exportCore k constructorCore⟩,
         ⟨1, .free, .admitted k rank⟩,
         ⟨1, .free, .constType k (s.slot k).u (s.slot k).ty rank⟩]
 
@@ -562,9 +567,9 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
       (count nminors isRec large privateRank first ax i offset ctorIndex r k nfields rhs rank : Cell)
       (premise0Rank premise1Rank : Cell)
-      (addressWitness exprHashWitness root previous : Digest)
+      (addressWitness rhsDigest root previous : Digest)
       (recRuleHash : Digest)
-      (chainHash : Digest)
+      (nextRules : Digest)
       (blockContext : NestedBlockContext)
       (restore : RestoreContext)
       (maps : MapsContext)
@@ -614,14 +619,14 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       Lt28 premise1Rank rank →
       j.read (.check rhs S premise1Rank) →
       j.read (.exprPrivate rhs 0) →
-      j.read (.exprHash rhs exprHashWitness) →
-      recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
+      j.read (.exprHash rhs rhsDigest) →
+      recRuleHash = s.tagged .recRule [nfields] [addressWitness, rhsDigest] →
       j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
       j.read (.nestedInner sealContext i ctorIndex offset previous) →
-      chainHash = s.compress previous recRuleHash →
+      nextRules = s.compress previous recRuleHash →
       NestedPublish s j [
         ⟨(1 - 0), .fixed, .interfaceRule rank r ctorIndex k nfields rhs⟩,
         ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
-        ⟨1, .fixed, .nestedInner sealContext i (ctorIndex + 1) offset chainHash⟩]
+        ⟨1, .fixed, .nestedInner sealContext i (ctorIndex + 1) offset nextRules⟩]
 
 end VLean.AdmissionRules

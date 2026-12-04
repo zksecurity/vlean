@@ -21,6 +21,11 @@ Its InterfaceRule, InterfaceFields and InterfaceCoordinate serve interface AIRs.
 RecItem, PrivateRecItem and CtorData serve iota, nested restoration and structural
 checks. Its Address, ExportCore, Admitted and ConstType serve address-sensitive
 rules, boundary exports, slot validation and constant typing respectively.
+Rust field names j, from and prefix are written ctorIndex, src and pre where present.
+A named private flag is the SlotPrivate record for the indicated slot. Type, value
+and RHS digests are ExprHash records of the named terms. Member addresses, cores
+and interface roots name the address, core and bound in publish_inductive_member.
+SpecWithName and nextSpec/nextRules name successive compress results in the folds.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -95,15 +100,15 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
 
   -- rule.rs Rule::ctor_parent
   | ctor_parent
-      (c k i ctorIndex slotPrivateOfSlot : Cell)
+      (c k i ctorIndex inductivePrivate : Cell)
       (root : Digest)
       (addrMemberHash : Digest)
       (addrMemberHash2 : Digest) :
       s.allStored .slot [c, k] →
       Ranged i →
       Ranged ctorIndex →
-      j.read (.slotPrivate c slotPrivateOfSlot) →
-      j.read (.slotPrivate k slotPrivateOfSlot) →
+      j.read (.slotPrivate c inductivePrivate) →
+      j.read (.slotPrivate k inductivePrivate) →
       (s.slot c).kind = 4 →
       addrMemberHash = s.tagged .addrMember [0, i, 0] [root] →
       j.read (.address c addrMemberHash) →
@@ -282,18 +287,18 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (ctorConst fields fullFields result resultIndices fullResultIndices constructor atResult : Cell)
       (minorResult minorTy minor hyps calls minorBinders rhsBinders rhsBody rhsTail rhs : Cell)
       (erasable ctors minors rhses ctorEntry ctorIndex nidx recEntries motives large i offset : Cell)
-      (isRec paramDomains domains fullDomains ready recConst rank slotPrivateOfSlot : Cell)
+      (isRec paramDomains domains fullDomains ready recConst rank inductivePrivate : Cell)
       (premise0Rank premise1Rank premise3Rank premise2Rank premise4Rank prevRecursive : Cell)
-      (prevErasable prevNullary previousMemberAxioms typeAxioms memberAxioms slotPrivateOfSlot2 : Cell)
-      (root specChain ruleChain ctorBlock exprHashWitness exprHashWitness2 interfaces : Digest)
-      (chainHash : Digest)
-      (chainHash2 : Digest)
+      (prevErasable prevNullary previousMemberAxioms typeAxioms memberAxioms constructorPrivate : Cell)
+      (root specChain ruleChain ctorBlock rhsDigest constructorTypeDigest interfaces : Digest)
+      (specWithName : Digest)
+      (nextSpec : Digest)
       (recRuleHash : Digest)
-      (chainHash3 : Digest)
+      (nextRules : Digest)
       (infoCtorHash : Digest)
-      (blockInterfaceHash : Digest)
-      (addrMemberHash : Digest)
-      (coreHash : Digest)
+      (constructorInterfaceRoot : Digest)
+      (constructorAddress : Digest)
+      (constructorCore : Digest)
       (family : FamilyContext) :
       family = {
         block := block, recEntries := recEntries, params := params, shifted := shifted, pre := pre,
@@ -322,9 +327,9 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       Lt28 0 rank →
       (s.slot k).kind = 5 →
       (s.slot k).u = (s.slot c).u →
-      j.read (.slotPrivate c slotPrivateOfSlot) →
-      j.read (.slotPrivate k slotPrivateOfSlot) →
-      ((1 - slotPrivateOfSlot) = 1 → j.read (.exprPrivate rhs 0)) →
+      j.read (.slotPrivate c inductivePrivate) →
+      j.read (.slotPrivate k inductivePrivate) →
+      ((1 - inductivePrivate) = 1 → j.read (.exprPrivate rhs 0)) →
       j.read (.familyContext family) →
       j.read (.get ctors ctorIndex ctorEntry) →
       j.read (.get rhses ctorIndex rhs) →
@@ -383,18 +388,18 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.familyChain family ctorIndex previousMemberAxioms prevRecursive
           prevErasable prevNullary specChain ruleChain) →
       j.read (.blockHash block (s.slot k).ty ctorBlock) →
-      chainHash = s.compress specChain (s.slot k).name →
-      chainHash2 = s.compress chainHash ctorBlock →
-      j.read (.exprHash rhs exprHashWitness) →
+      specWithName = s.compress specChain (s.slot k).name →
+      nextSpec = s.compress specWithName ctorBlock →
+      j.read (.exprHash rhs rhsDigest) →
       j.read (.axiomUnion ax ax (s.expr rhs).axioms 0) →
-      recRuleHash = s.tagged .recRule [(s.exprArray fields).len] [(s.slot k).address, exprHashWitness] →
-      chainHash3 = s.compress ruleChain recRuleHash →
+      recRuleHash = s.tagged .recRule [(s.exprArray fields).len] [(s.slot k).address, rhsDigest] →
+      nextRules = s.compress ruleChain recRuleHash →
       IsBit isRec →
       j.read (.blockAxioms block (s.slot k).ty typeAxioms) →
       j.read (.axiomUnion memberAxioms previousMemberAxioms typeAxioms 0) →
-      j.read (.exprHash (s.slot k).ty exprHashWitness2) →
+      j.read (.exprHash (s.slot k).ty constructorTypeDigest) →
       infoCtorHash = s.tagged .infoCtor [(s.slot k).u, (s.exprArray params).len, (s.exprArray fields).len] [(s.slot
-          k).name, exprHashWitness2] →
+          k).name, constructorTypeDigest] →
       s.stored .expr (s.slot k).ty →
       j.read (.axiomUnion ax ax (s.expr (s.slot k).ty).axioms 0) →
       j.read (.familyName block k (s.slot k).name) →
@@ -402,27 +407,27 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (s.slot k).hasValue = 0 →
       s.stored .axiomSet (s.slot k).axioms →
       (s.axiomSet (s.slot k).axioms).digest = (s.axiomSet ax).digest →
-      j.read (.slotPrivate k slotPrivateOfSlot2) →
-      ((1 - slotPrivateOfSlot2) = 1 → j.read (.interfaceRoot rank interfaces)) →
-      blockInterfaceHash = s.tagged .blockInterface [] [root, interfaces] →
-      addrMemberHash = s.tagged .addrMember [1, i, ctorIndex] [(if slotPrivateOfSlot2 = 1 then root else
-          blockInterfaceHash)] →
-      addrMemberHash = (s.slot k).address →
-      coreHash = s.tagged .core [] [addrMemberHash, infoCtorHash, (s.axiomSet (s.slot k).axioms).digest] →
+      j.read (.slotPrivate k constructorPrivate) →
+      ((1 - constructorPrivate) = 1 → j.read (.interfaceRoot rank interfaces)) →
+      constructorInterfaceRoot = s.tagged .blockInterface [] [root, interfaces] →
+      constructorAddress = s.tagged .addrMember [1, i, ctorIndex] [(if constructorPrivate = 1 then root else
+          constructorInterfaceRoot)] →
+      constructorAddress = (s.slot k).address →
+      constructorCore = s.tagged .core [] [constructorAddress, infoCtorHash, (s.axiomSet (s.slot k).axioms).digest] →
       InductiveFamily s j [
         ⟨1, .free, .nestedStageSlot block k ready rank⟩,
-        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceRule rank r ctorIndex k (s.exprArray fields).len rhs⟩,
-        ⟨(1 - slotPrivateOfSlot), .fixed, .interfaceFields rank k 1 i ctorIndex (s.slot k).u (s.exprArray
+        ⟨(1 - inductivePrivate), .fixed, .interfaceRule rank r ctorIndex k (s.exprArray fields).len rhs⟩,
+        ⟨(1 - inductivePrivate), .fixed, .interfaceFields rank k 1 i ctorIndex (s.slot k).u (s.exprArray
             params).len (s.exprArray fields).len 0 0 0 0⟩,
         ⟨1, .free, .recItem r ctorIndex recRuleHash⟩,
-        ⟨slotPrivateOfSlot, .free, .privateRecItem r ctorIndex k (s.exprArray fields).len rhs rank⟩,
+        ⟨inductivePrivate, .free, .privateRecItem r ctorIndex k (s.exprArray fields).len rhs rank⟩,
         ⟨1, .free, .familyChain family (ctorIndex + 1) memberAxioms (bitOr
             prevRecursive isRec) (prevErasable * erasable) (prevNullary * (bit ((s.exprArray fields).len = 0)))
-            chainHash2 chainHash3⟩,
+            nextSpec nextRules⟩,
         ⟨1, .free, .ctorData k (s.exprArray params).len (s.exprArray fields).len rank⟩,
-        ⟨(1 - slotPrivateOfSlot2), .free, .interfaceCoordinate rank k 1 i ctorIndex⟩,
-        ⟨1, .free, .address k addrMemberHash⟩,
-        ⟨1, .free, .exportCore k coreHash⟩,
+        ⟨(1 - constructorPrivate), .free, .interfaceCoordinate rank k 1 i ctorIndex⟩,
+        ⟨1, .free, .address k constructorAddress⟩,
+        ⟨1, .free, .exportCore k constructorCore⟩,
         ⟨1, .free, .admitted k rank⟩,
         ⟨1, .free, .constType k (s.slot k).u (s.slot k).ty rank⟩]
 

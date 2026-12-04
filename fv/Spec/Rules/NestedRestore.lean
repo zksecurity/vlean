@@ -15,6 +15,11 @@ compiled block to the private family seal and restoration arrays, and serves
 adm-nested-block and both recursor checks. NestedTemplatesChecked supplies its
 fold and adm-nested-block. NestedRecType feeds nested-publish-type and -aux.
 NestedRecRule feeds nested-publish-ctor and -rule.
+Rust field names j, from and prefix are written ctorIndex, src and pre where present.
+A named private flag is the SlotPrivate record for the indicated slot. Type, value
+and RHS digests are ExprHash records of the named terms. Member addresses, cores
+and interface roots name the address, core and bound in publish_inductive_member.
+SpecWithName and nextSpec/nextRules name successive compress results in the folds.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -548,7 +553,7 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (nminors isRec large privateRank i ni nctors parent old r shadowTypeEntry oldEntry : Cell)
       (recEntry ctorIndex nfields before offset shadowOffset k source ctorEntry rhs oldRhs : Cell)
       (sourceEntry rank premise0Rank premise1Rank premise2Rank premise3Rank premise4Rank : Cell)
-      (addressWitness exprHashWitness : Digest)
+      (addressWitness oldRhsDigest : Digest)
       (recRuleHash : Digest)
       (blockContext : NestedBlockContext)
       (restore : RestoreContext)
@@ -619,8 +624,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       premise3Rank = privateRank →
       j.read (.privateRecItem old ctorIndex k nfields oldRhs privateRank) →
       j.read (.address k addressWitness) →
-      j.read (.exprHash oldRhs exprHashWitness) →
-      recRuleHash = s.tagged .recRule [nfields] [addressWitness, exprHashWitness] →
+      j.read (.exprHash oldRhs oldRhsDigest) →
+      recRuleHash = s.tagged .recRule [nfields] [addressWitness, oldRhsDigest] →
       j.read (.recItem old ctorIndex recRuleHash) →
       Lt28 premise4Rank rank →
       j.read (.nestedRestored restore np oldRhs
