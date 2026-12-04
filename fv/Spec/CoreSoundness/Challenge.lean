@@ -3,12 +3,13 @@ For any set theory V and any con-leche environment with a model, assume the circ
 declaration facts agree with the model's environment. Then, for every universe
 assignment φ and every reindexing r, each Red, DefEq, Check or Infer fact whose
 subjects are Scoped in r.available satisfies con-leche's semantic claim on the
-translated terms. Red uses the closed transcription. DefEq, Check and Infer use
-the mutual rules with six extra premises. Over those judgments soundness also covers
-a final projection (at either typing grade or by reduction), structure or unit-like
-comparison, all five iota reductions, and either quotient reduction. Their recursive
-premises use the original four judgments. Consequently a projection, structure, iota
-or quotient step cannot feed a recursive premise of another step. The three stuck
+translated terms. Recursive.Claims uses a single inductive tree of bus facts. Each
+node supplies a circuit row and smaller derivations for its input facts. Both projection
+typing grades and both projection reductions can occur anywhere in such a tree, including
+a conversion inside Check. The previous core claim and its final-step corollaries have
+their original weaker environment requirements. Structure/unit comparison, the five
+iota reductions and the two quotient reductions currently have only final-step semantics.
+The three stuck
 recursor conclusions identify neutral heads and the installed major position. Their recursive buses
 are parameters. Quot.ind, projection reduction and ordinary/successor/string iota hold
 for every reindexing without an additional source-scope hypothesis.
@@ -91,17 +92,16 @@ V. Soundness takes no RulesInputs hypothesis: the model provides the stored-oper
 
 Catalog coverage
 Class                                          Rows   Scope
-Recursive core and its premises                 175   Claims: mutual typing/equality and closed reduction.
-Additional final semantic rows                   13   Two quotient reductions, four projection rows, structure and unit equality, five iota rows.
+Recursive core and its premises                 203   Original 175, four projection rows, six cursor/result rows, sixteen plain level/term instantiations and two PiTail rows.
+Additional final semantic rows                    9   Two quotient reductions, structure and unit equality, five iota rows.
 Additional stuck recursor rows                    3   Neutral head and installed major position.
-Additional support rows                          43   Levels, plain substitution, projection cursors/results and eta.
-Additional telescope premises                     2   PiTail nil and step.
+Additional support rows                          21   Remaining universe and structure/recursor support rows.
 Total reachable from soundness                  236
 Transcribed outside soundness                   133   Admission, inductive families, nested declarations and supporting rows.
 Untranscribed                                     4   digest, ldigest, bldigest and ladigest.
 Catalog total                                   373
 
-The 13 final rows carry the restrictions described above. The Prop projection certificate permits fields such as And.left and And.right, whose
+The final and recursive rows carry the restrictions described above. The Prop projection certificate permits fields such as And.left and And.right, whose
 domains are propositions at arbitrary parameters. Ordinary iota for Or and for a raw Sort u
 former is outside the positive-family result. The proof cursor and proof result have
 a telescope conclusion even where the semantic projection typing rule cannot apply.
@@ -136,6 +136,7 @@ statements use semantic claims, with no rule derivations from that file. Opaque
 or extern hash internals include mixHash, natBigHash, String.hash and the platform
 word size. The comparator checks their identity across challenge and solution.
 -/
+import Spec.CoreSoundness.Recursive
 import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.ProjectionTyping
@@ -291,8 +292,9 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
         Examples.quotIndCall (.app Examples.identity Examples.typeSort) := by
   sorry
 
--- Red is reused directly. Erasing the six extra premises recovers transcribed typing and equality.
+-- Erasing the added premises maps the recursive row tree and the original core back to their transcriptions.
 theorem restriction (env : Environment) :
+    (∀ ds f, Recursive.Provable env ds f → Core.Recursive.Provable env ds f) ∧
     (∀ a b, Red env a b → Core.Red env a b) ∧
     (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
     (∀ a t, Check env a t → Core.Check env a t) ∧
@@ -435,6 +437,22 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
   sorry
 
 -- The installed field body supports both grades of projection typing of a structure variable.
+theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : ProjectionRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds n env ∧ ProjectionBodiesAgree ds n env ∧
+      let t := Expr.pi (.sort .zero) (.pi (.bvar 0) (.bvar 1))
+      let a := Expr.fvar 0 t
+      let x := Expr.proj 10 0 (.app (.const 9 []) a)
+      let f := Expr.fvar 1 (.pi t (.sort (.succ .zero)))
+      let arg := Expr.fvar 2 (.app f x)
+      let fn := Expr.fvar 3 (.pi (.app f a) (.sort .zero))
+      Recursive.Provable s ds (.red x a) ∧ .app f x ≠ Expr.app f a ∧
+      Recursive.Provable s ds (.defeq (.app f x) (.app f a) true) ∧
+      StoreScoped (fun i => i < 4) (.app fn arg) ∧
+      Recursive.Provable s ds (.check (.app fn arg) (.sort .zero)) := by
+  sorry
+
 theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
@@ -456,6 +474,8 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
+    (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
+      Recursive.Claims V source ds names env m φ r) ∧
     Claims V source names env m φ r ∧
       (QuotientLiftAgreement source names → ∀ e out, LiftReduction source e out →
         Scoped r.available e → ConLeche.Model.Rules.RedSem m.M φ r.depth
