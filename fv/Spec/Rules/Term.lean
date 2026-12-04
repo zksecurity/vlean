@@ -80,7 +80,9 @@ def Expr.fvb : Expr → Nat
   | .letE t v b => max t.fvb (max v.fvb b.fvb)
   | .proj _ _ t => t.fvb
 
--- Projections of the validated Slot and NatOp records for each slot in use.
+-- Projections of Slot.kind and the NatOp class for the same validated slot.
+-- nat_primitive_class assigns 0 or the pinned address's class in 1 through 15.
+-- ConstEnv exposes these observations; store validation is assumed above.
 structure ConstEnv where
   isDefOrThm : Nat → Bool
   natOpClass : Nat → Nat

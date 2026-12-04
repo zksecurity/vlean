@@ -1,8 +1,9 @@
 /-
 Core DefEq rule rows, including the distinct red-ev and app-ev catalog entries.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c:
-  crates/vlean-circuit/src/rule.rs: build, Rule::{equality, ex, optional,
-    defeq_optional, strict, defeq_conclusion, fresh, singleton, inst, delta_free}
+  crates/vlean-circuit/src/rule.rs: build, Rule::{equality, ex, need, give, premise,
+    premise_when, optional, defeq_optional, strict, defeq_conclusion, fresh,
+    singleton, ea, array, inst, delta_free}
   crates/vlean-circuit/src/rule/guard.rs: Rule::{primitive, subject_primitive,
     closed, congruence_sides, reduction_sides, other_side, flagged_premise, safe_premise}
   crates/vlean-circuit/src/store.rs: expression_air, composite, level_air, nat_primitive_class
