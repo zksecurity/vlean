@@ -1,3 +1,4 @@
+import ConLeche.Kernel.Level
 import Spec.CoreSoundness.Translation
 import Spec.Rules.LevelOrder
 

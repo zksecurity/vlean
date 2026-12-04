@@ -249,4 +249,16 @@ theorem equivalentProducts :
     (by decide) (openVar _ rfl) (openVar _ rfl) (fun h => (h rfl).elim)
     ⟨rfl, rfl, Or.inr rfl⟩
 
+theorem reflexiveLambda : DefEq env identity identity true := by
+  let z := Expr.fvar 0 typeSort
+  exact .defeq_lam _ _ _ _ z z 0 true true (fun ne => (ne rfl).elim) (by decide)
+    (by decide) (openVar _ rfl) (openVar _ rfl) (fun ne => (ne rfl).elim) ⟨rfl,rfl,Or.inr rfl⟩
+
+theorem terminalBeta : DefEq env (.app identity propSort) propSort false := by
+  exact .defeq_red_ev _ _ _ propSort propSort propSort propSort propSort .zero true false false false
+    betaIdentity (by simp) (fun _ => rfl) (by simp) (fun _ => rfl) (Or.inl rfl)
+    (Or.inr ⟨rfl, by simp [propSort, primitiveClass]⟩)
+    (fun _ => .normal_shape _ _ (Or.inr rfl) sortShape) (by simp) (by simp) (by simp)
+    (fun _ => rfl) (Or.inl rfl) (by simp) (by simp) ⟨rfl,rfl,Or.inl rfl⟩
+
 end VLean.Core.Examples

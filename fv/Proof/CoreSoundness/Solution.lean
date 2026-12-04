@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations
 import Proof.CoreSoundness.ReindexDerivations
 import Proof.CoreSoundness.Restriction
@@ -55,6 +56,17 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
     Claims V source names env m φ
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
   exact soundness V source names env m φ facts _
+
+theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConLeche.Env)
+    (name : ConLeche.Name) (ci : ConLeche.ConstantInfo) (found : env.find? name = some ci)
+    (type : ci.toConstantVal.type = .forallE (.sort .zero) (.bvar 0)) :
+    ¬Nonempty (ConLeche.Model.EnvModel V env) := by
+  rintro ⟨m⟩
+  let vals := ci.toConstantVal.levelParams.map (fun _ => 0)
+  have h := (m.const_ty name ci found vals (by simp [vals])).2
+  rw [type] at h
+  change _ ∈ˢ ConLeche.SetModel.piV (univ 0) (fun x : V => x) at h
+  exact not_mem_empty _ (ConLeche.SetModel.app_mem_piV h (empty_mem_univ 0))
 
 theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
