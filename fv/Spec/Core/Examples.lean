@@ -1,0 +1,33 @@
+/-
+Concrete inputs for the Core comparator challenge. Slot 0 is a definition of Prop,
+with type Sort 1. Slot 1 is an axiom with one universe parameter and type Sort u.
+Only those two slots have type facts, and only slot 0 has a value fact. The provider
+number is shared for the definition's type and value. The total kind and class
+observations are read only for these slots in the examples.
+Rust link by inspection only at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c,
+crates/vlean-circuit/src/rule.rs Rule::{typing,reduction,equality}. Assumes the
+store interpretation in Spec.Rules.Term. No additional rules or judgment parameters.
+-/
+
+import Spec.Rules.Typing
+
+set_option autoImplicit false
+
+namespace VLean.Core.Examples
+
+def propSort : Expr := .sort .zero
+def typeSort : Expr := .sort (.succ .zero)
+def identity : Expr := .lam typeSort (.bvar 0)
+def identityType : Expr := .pi typeSort typeSort
+
+def env : Environment where
+  kind c := if c = 0 then .definition else .axiomSlot
+  natOpClass _ := 0
+  eliminator _ := false
+  eagerReduce _ := false
+  constType c n t rank :=
+    (c = 0 ∧ n = 0 ∧ t = typeSort ∧ rank = 1) ∨
+    (c = 1 ∧ n = 1 ∧ t = .sort (.param 0) ∧ rank = 2)
+  constValue c v rank := c = 0 ∧ v = propSort ∧ rank = 1
+
+end VLean.Core.Examples
