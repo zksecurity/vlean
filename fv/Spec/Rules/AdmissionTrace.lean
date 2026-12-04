@@ -48,13 +48,14 @@ installed row specification before grouping. Consumers are grouped by family for
 widely shared buses. A dash in the provider column denotes a lookup-only AIR.
 The four catalog claims digest, ldigest, ladigest and bldigest each have a
 dedicated hash AIR. They read ExprHash, LevelHash, LevelsHash and BlockHash,
-respectively. The catalog dispatcher skips them.
+respectively. Rule::build also delegates admission-span and inductive-interfaces
+to dedicated AIRs.
 
 Rust class | AIR | Buses provided | Consumers of those buses
 --- | --- | --- | ---
 boundary.rs | export-leaf | ExportTree | export-node, exports
 boundary.rs | export-node | ExportTree | export-node, exports
-boundary.rs | exports | BatchMode | adm family, judgment-export family, judgment-import family, slot-store
+boundary.rs | exports | BatchMode | adm-family-block, adm-nested-block, judgment-export family, judgment-import family, slot-store
 boundary.rs | import-opening-0 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
 boundary.rs | import-opening-1 | Address, ConstType, ConstValue, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
 boundary.rs | import-opening-2 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
@@ -144,7 +145,7 @@ judgment.rs | open-expression-7 | OpenExprHash | judgment-export family, judgmen
 judgment.rs | open-expression-8 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
 judgment.rs | open-expression-9 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
 judgment.rs | open-expression-10 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-interface.rs | inductive-interfaces | InterfaceFold, InterfaceRoot | adm family, direct family, family-ctor, inductive-interfaces, interface-step, nested-publish family
+interface.rs | inductive-interfaces | InterfaceFold, InterfaceRoot | adm-{direct,direct-prop,empty,family}, direct-{field,nullary,unary}, family-ctor, inductive-interfaces, interface-step, nested-publish-{aux,ctor,type}
 interface.rs | interface-expression-0 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
 interface.rs | interface-expression-2 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
 interface.rs | interface-expression-3 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
@@ -163,10 +164,10 @@ interface.rs | interface-step | InterfaceFold | inductive-interfaces, interface-
 literal.rs | literal-chunk | LiteralChunks, NatDigit, StringScalar | literal family, nat family, red-nat family, string-list-cons
 literal.rs | literal-hash | ExprHash, LiteralValid, NatBounded, NatDigit, NatWords, StringScalar | adm family, block-digest family, check family, digest, digest-expression family, direct family, family-ctor, import-opening family, infer family, interface-expression family, literal-hash, nat family, nested-expand family, nested-publish family, nested-recursor-rule, open-expression family, red-delta-nat-right, red-iota family, red-nat family, string-list-cons, template-absent-step
 rule/inductive.rs | direct-ctor-name | CtorName | direct-field, direct-nullary, direct-unary
-rule/inductive.rs | direct-field | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, iota, staging, slot-store, typing, nested recursors and exports
-rule/inductive.rs | direct-nullary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, iota, staging, slot-store, typing, nested recursors and exports
+rule/inductive.rs | direct-field | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
+rule/inductive.rs | direct-nullary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
 rule/inductive.rs | direct-start | DirectPrefix | adm-direct, adm-direct-prop, direct-field, direct-nullary, direct-unary
-rule/inductive.rs | direct-unary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, iota, staging, slot-store, typing, nested recursors and exports
+rule/inductive.rs | direct-unary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
 rule/inductive.rs | family-member-name | FamilyName | adm-family, family-ctor, nested-publish-aux, nested-publish-ctor, nested-publish-type
 vlean-spike RangeAir | range16 | Range | limb and field range checks
 vlean-spike RangeAir | range12 | Range12 | high limbs of 28-bit range checks
@@ -200,6 +201,7 @@ serve iota and stuck guards. RecItem serves iota and nested-recursor-rule.
 IndData and CtorData serve equality, structure eta, projections and guards.
 Address also feeds expression, interface and block hashes, iota, guards and
 Nat and String pins. Rank-zero imports can supply these same observations.
+The sorted public-slot-names AIR reads PublicSlotName once per public slot.
 
 AdmissionDirect states the six dedicated direct and family-name rows.
 InductiveFamily states inductive-interfaces, Admission states admission-span,
