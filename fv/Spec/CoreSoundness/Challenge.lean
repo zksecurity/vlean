@@ -217,6 +217,14 @@ indices precede their owner. With top-level bound-variable closure, storeFrame p
 The library supplies no SetTheory instance. All model results are relative to the supplied
 V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
 
+Locality is a separate, model-free statement about replay in one validated store.
+It filters declaration publications and preserves the store observations. A slot in
+the slice may refer to other kept slots in its type and value. Literal rows also
+read slots by address. For use-dependent locality, pinSource exposes those addresses
+when their slot set is empty. This is a proposed call-site check, not a condition
+on ordinary references to the slot. The counterexample isolates the implicit read
+of Nat.zero even when the literal and its reported type are both kept.
+
 Catalog coverage
 Kind of conclusion in soundness                   Rows
 Semantic Red, DefEq, Check or Infer                  81   68 original rules plus 13 recursive projection, structure, iota and quotient rules.
@@ -256,6 +264,7 @@ statements use semantic claims, with no rule derivations from that file. Opaque
 or extern hash internals include mixHash, natBigHash, String.hash and the platform
 word size. The comparator checks their identity across challenge and solution.
 -/
+import Spec.CoreSoundness.Locality
 import Spec.CoreSoundness.RecursiveRecursor
 import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.Structure
@@ -842,6 +851,44 @@ theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : 
     (ka : RecursorKAgreement source ds names env) (ql : QuotientLiftAgreement source names)
     (qi : QuotientIndAgreement source names) (e : Expr) (noFree : e.fvb = 0) :
     ¬ Recursive.Full source ds (.check e (.pi (.sort .zero) (.bvar 0))) := by
+  sorry
+
+-- Any sub-batch containing the kept slots can replay the base derivation at its
+-- original providers. Reduction and typing also certify the constants of their output.
+theorem baseLocality (s : Environment) (keep available : Nat → Prop)
+    (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Core.Recursive.Base s f → Locality.Output keep f ∧ Core.Recursive.Base (Locality.source s available) f) ∧
+    (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
+  sorry
+
+-- Two separate axiom providers and a definition whose body is the first axiom.
+-- The definition still unfolds after the second axiom provider is removed.
+theorem localityWitness :
+    ∃ (s : Environment) (keep : Nat → Prop),
+      s.kind 0 = .axiomSlot ∧ s.kind 1 = .axiomSlot ∧ s.kind 2 = .definition ∧
+      s.constType 0 0 (.sort .zero) 1 ∧ s.constType 1 0 (.sort .zero) 2 ∧
+      s.constType 2 0 (.sort .zero) 3 ∧ s.constValue 2 (.const 0 []) 3 ∧
+      keep 0 ∧ ¬keep 1 ∧ keep 2 ∧ Locality.Closed s RecursorRows.emptyDeclarations keep ∧
+      (∀ n t p, ¬(Locality.source s keep).constType 1 n t p) ∧
+      Checked.Red s RecursorRows.emptyDeclarations (.const 2 []) (.const 0 []) ∧
+      Checked.Red (Locality.source s keep) (Locality.tables RecursorRows.emptyDeclarations keep)
+        (.const 2 []) (.const 0 []) := by
+  sorry
+
+-- The zero literal has empty syntactic support. Even keeping its reported type
+-- cannot replay strengthened Check if the zero constructor provider is dropped.
+theorem literalLocalityCounterexample :
+    let s := Examples.natConstructorEnv
+    let ds := RecursorRows.emptyDeclarations
+    let e := Expr.natLit 0
+    let t := Expr.const 0 []
+    let keep := fun c : Nat => c ≠ 1
+    Locality.Kept keep e ∧ Locality.Kept keep t ∧
+      s.natCtorAddress 1 = some false ∧ s.constType 1 0 t 1 ∧
+      Checked.Check s ds e t ∧ ¬Checked.Check (Locality.source s keep) (Locality.tables ds keep) e t ∧
+      Circuit.Check s ds e t ∧ ¬Circuit.Check (Locality.source s (fun _ => False))
+        (Locality.tables ds (fun _ => False)) e t := by
   sorry
 
 end VLean.CoreSoundness
