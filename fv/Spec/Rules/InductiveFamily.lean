@@ -34,7 +34,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionRules
 
 inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop where
-  -- interface.rs fold (root)
+  -- interface.rs fold (root) ("interfaces")
   | inductive_interfaces
       (total admission hasNext nextAdmission role i ctorIndex : Cell)
       (interfaces : Digest)
@@ -51,7 +51,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
         ⟨1, .fixed, .interfaceFold admission total 0 0 0 0 memberInterfacesHash⟩,
         ⟨1, .free, .interfaceRoot admission interfaces⟩]
 
-  -- rule/inductive.rs Rule::recursor_check
+  -- rule/inductive.rs Rule::recursor_check ("rule")
   | recursor_rule
       (recId recApplied major atIndices lhs rhs rhsShifted rhsTail reduct expected actual pre : Cell)
       (indices binders reversed rank premise0Rank premise1Rank premise2Rank : Cell) :
@@ -78,7 +78,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .recursorRuleCheck recId pre indices major binders rhs rank⟩]
 
-  -- rule/inductive.rs Rule::recursor_check
+  -- rule/inductive.rs Rule::recursor_check ("direct-rule")
   | recursor_direct_rule
       (recId entry rhs rhsOpen major pre fields binders indices count nfields rank : Cell) :
       s.allStored .expr [recId, entry, rhs, rhsOpen, major] →
@@ -98,7 +98,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .directRuleCheck recId entry rhs count nfields rank⟩]
 
-  -- rule.rs Rule::ctor_parent
+  -- rule.rs Rule::ctor_parent ("parent")
   | ctor_parent
       (c k i ctorIndex inductivePrivate : Cell)
       (root : Digest)
@@ -118,7 +118,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .ctorOf k c ctorIndex⟩]
 
-  -- rule/nested.rs Rule::block_type
+  -- rule/nested.rs Rule::block_type ("type")
   | block_type
       (c u params count i : Cell)
       (root interfaces : Digest)
@@ -139,7 +139,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .blockType root u params count i c⟩]
 
-  -- rule/nested/group.rs Rule::template_absent
+  -- rule/nested/group.rs Rule::template_absent ("absent-nil")
   | template_absent_nil
       (templates nparams : Cell)
       (D : Digest) :
@@ -148,7 +148,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .templateAbsent templates nparams 0 D⟩]
 
-  -- rule/nested/group.rs Rule::template_absent
+  -- rule/nested/group.rs Rule::template_absent ("absent-step")
   | template_absent_step
       (templates nparams i entry tail : Cell)
       (D entryDigest : Digest) :
@@ -164,14 +164,13 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .templateAbsent templates nparams (i + 1) D⟩]
 
-  -- rule/inductive.rs Rule::ctor_field
+  -- rule/inductive.rs Rule::ctor_field ("field")
   | ctor_field
       (c k A selfId block S sortA lA lI rank premise0Rank premise1Rank premise2Rank : Cell) :
       s.allStored .slot [c, k] →
       s.allStored .expr [A, selfId, S, sortA] →
       s.allStored .exprArray [block] →
       s.allStored .level [lA, lI] →
-      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       (s.slot c).kind = 4 →
@@ -202,7 +201,111 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .ctorField c k A rank⟩]
 
-  -- rule/family.rs Rule::family_fields
+  -- rule.rs Rule::telescope ("tele-nil")
+  | open_tele_nil
+      (t xs raw block params domains rank : Cell) :
+      s.allStored .expr [t] →
+      s.allStored .exprArray [xs, block, params, domains] →
+      Ranged raw →
+      Ranged rank →
+      Lt28 0 rank →
+      IsBit raw →
+      (s.exprArray xs).snoc = 0 →
+      (s.exprArray domains).snoc = 0 →
+      (s.expr t).lbr = 0 →
+      (s.expr t).lbr = 0 →
+      InductiveFamily s j [
+        ⟨1, .free, .openTele t block params raw xs domains t rank⟩]
+
+  -- rule.rs Rule::telescope ("tele-snoc")
+  | open_tele_snoc
+      (t p xs cursor pi A X body x d nil args result raw block params shared domains : Cell)
+      (previousDomains stripped rank premise0Rank premise1Rank premise2Rank : Cell) :
+      s.allStored .expr [t, cursor, pi, A, X, body, x, result, stripped] →
+      s.allStored .exprArray [p, xs, nil, args, block, params, domains, previousDomains] →
+      Ranged d →
+      Ranged raw →
+      Ranged shared →
+      Ranged rank →
+      Lt28 0 rank →
+      IsBit raw →
+      (s.expr pi).kind = 6 →
+      (s.expr pi).x = A →
+      (s.expr pi).y = body →
+      Lt28 premise0Rank rank →
+      j.read (.openTele t block params raw p previousDomains cursor premise0Rank) →
+      (cursor ≠ pi → Lt28 premise1Rank rank) →
+      (cursor ≠ pi → j.read (.red cursor pi premise1Rank)) →
+      (A ≠ X → Lt28 premise2Rank rank) →
+      (A ≠ X → j.read (.defEq A X 0 premise2Rank)) →
+      (raw = 1 → cursor = pi) →
+      IsBit shared →
+      (shared = 1 → Lt28 (s.exprArray p).len (s.exprArray params).len) →
+      (shared = 0 → Le28 (s.exprArray params).len (s.exprArray p).len) →
+      (shared = 1 → j.read (.get params (s.exprArray p).len x)) →
+      (shared = 1 → j.read (.occurs A block 0)) →
+      j.read (.annotation A stripped) →
+      (shared = 0 → stripped = X) →
+      (s.exprArray domains).snoc = 1 →
+      (s.exprArray domains).prev = previousDomains →
+      (s.exprArray domains).entry = A →
+      Le28 (s.exprArray p).fvb d →
+      Le28 (s.expr t).fvb d →
+      Le28 (s.expr pi).fvb d →
+      (s.expr x).kind = 1 →
+      (s.expr x).x = d →
+      (s.expr x).y = X →
+      (s.exprArray nil).snoc = 0 →
+      (s.exprArray args).snoc = 1 →
+      (s.exprArray args).prev = nil →
+      (s.exprArray args).entry = x →
+      (s.exprArray xs).snoc = 1 →
+      (s.exprArray xs).prev = p →
+      (s.exprArray xs).entry = x →
+      j.read (.inst body args 0 result) →
+      (s.expr t).lbr = 0 →
+      (s.expr result).lbr = 0 →
+      InductiveFamily s j [
+        ⟨1, .free, .openTele t block params raw xs domains result rank⟩]
+
+  -- rule/family.rs Rule::family_hyps ("hyps-erased")
+  | family_hyps_erased
+      (block params fields hyps calls minDepth previousFields x recEntries pre motives shifted : Cell)
+      (priorRec args nil domain cursor terminal domains previousDomains argumentDomains rank : Cell)
+      (premise1Rank premise2Rank premise0Rank : Cell) :
+      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, recEntries, pre, motives, args,
+          nil, domains, previousDomains, argumentDomains] →
+      s.allStored .expr [x, domain, cursor, terminal] →
+      s.allStored .levelArray [shifted] →
+      Ranged minDepth →
+      Ranged priorRec →
+      Ranged rank →
+      Lt28 0 rank →
+      (s.exprArray fields).snoc = 1 →
+      (s.exprArray fields).prev = previousFields →
+      (s.exprArray fields).entry = x →
+      (s.expr x).kind = 1 →
+      (s.exprArray domains).snoc = 1 →
+      (s.exprArray domains).prev = previousDomains →
+      (s.exprArray domains).entry = domain →
+      IsBit priorRec →
+      j.read (.occurs domain block 1) →
+      j.read (.uniform domain block params shifted) →
+      (s.exprArray nil).snoc = 0 →
+      j.read (.localsAfter args minDepth) →
+      Lt28 premise1Rank rank →
+      j.read (.openTele domain block nil 0 args argumentDomains cursor premise1Rank) →
+      (cursor ≠ terminal → Lt28 premise2Rank rank) →
+      (cursor ≠ terminal → j.read (.red cursor terminal premise2Rank)) →
+      j.read (.arrayOccurs argumentDomains block 0) →
+      j.read (.occurs terminal block 0) →
+      Lt28 premise0Rank rank →
+      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains hyps
+          calls priorRec premise0Rank) →
+      InductiveFamily s j [
+        ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 1 rank⟩]
+
+  -- rule/family.rs Rule::family_fields ("fields-nil")
   | family_fields_nil
       (block fields l resultIndices domains rank : Cell) :
       s.allStored .exprArray [block, fields, resultIndices, domains] →
@@ -214,7 +317,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyFields block fields domains resultIndices l 1 rank⟩]
 
-  -- rule/family.rs Rule::family_fields
+  -- rule/family.rs Rule::family_fields ("fields-prop")
   | family_fields_prop
       (block p fields x A S sortId l fieldLevel resultIndices visible erasable prefixErasable : Cell)
       (domains previousDomains rank premise0Rank premise1Rank premise2Rank : Cell) :
@@ -247,7 +350,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyFields block fields domains resultIndices l erasable rank⟩]
 
-  -- rule/family.rs Rule::family_fields
+  -- rule/family.rs Rule::family_fields ("fields-snoc")
   | family_fields_snoc
       (block p fields x A S sortId l fieldLevel resultIndices visible erasable prefixErasable : Cell)
       (domains previousDomains rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell) :
@@ -281,7 +384,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyFields block fields domains resultIndices l erasable rank⟩]
 
-  -- rule/family.rs Rule::family_constructor
+  -- rule/family.rs Rule::family_constructor ("ctor")
   | family_ctor
       (c r ax block params indConst motive recApplied pre shifted l k S sortId kShifted : Cell)
       (ctorConst fields fullFields result resultIndices fullResultIndices constructor atResult : Cell)
@@ -431,7 +534,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
         ⟨1, .free, .ctorData k (s.exprArray params).len (s.exprArray fields).len rank⟩] ++
         constructorMember.outputs s)
 
-  -- rule/family.rs Rule::family_hyps
+  -- rule/family.rs Rule::family_hyps ("hyps-nil")
   | family_hyps_nil
       (block params fields hyps calls minDepth recEntries pre motives shifted domains rank : Cell) :
       s.allStored .exprArray [block, params, fields, hyps, calls, recEntries, pre, motives, domains] →
@@ -446,7 +549,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 0 rank⟩]
 
-  -- rule/family.rs Rule::family_hyps
+  -- rule/family.rs Rule::family_hyps ("hyps-plain")
   | family_hyps_plain
       (block params fields hyps calls minDepth previousFields x recEntries pre motives shifted : Cell)
       (priorRec domains previousDomains domain rank premise0Rank : Cell) :
@@ -474,7 +577,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls
             priorRec rank⟩]
 
-  -- rule/family.rs Rule::family_hyps
+  -- rule/family.rs Rule::family_hyps ("hyps-rec")
   | family_hyps_rec
       (block params fields hyps calls minDepth previousFields x previousHyps previousCalls args : Cell)
       (recursiveIndices fullRecursiveIndices h hypTy recurCall domain terminal argument : Cell)
@@ -540,111 +643,7 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       InductiveFamily s j [
         ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 1 rank⟩]
 
-  -- rule.rs Rule::telescope
-  | open_tele_nil
-      (t xs raw block params domains rank : Cell) :
-      s.allStored .expr [t] →
-      s.allStored .exprArray [xs, block, params, domains] →
-      Ranged raw →
-      Ranged rank →
-      Lt28 0 rank →
-      IsBit raw →
-      (s.exprArray xs).snoc = 0 →
-      (s.exprArray domains).snoc = 0 →
-      (s.expr t).lbr = 0 →
-      (s.expr t).lbr = 0 →
-      InductiveFamily s j [
-        ⟨1, .free, .openTele t block params raw xs domains t rank⟩]
-
-  -- rule.rs Rule::telescope
-  | open_tele_snoc
-      (t p xs cursor pi A X body x d nil args result raw block params shared domains : Cell)
-      (previousDomains stripped rank premise0Rank premise1Rank premise2Rank : Cell) :
-      s.allStored .expr [t, cursor, pi, A, X, body, x, result, stripped] →
-      s.allStored .exprArray [p, xs, nil, args, block, params, domains, previousDomains] →
-      Ranged d →
-      Ranged raw →
-      Ranged shared →
-      Ranged rank →
-      Lt28 0 rank →
-      IsBit raw →
-      (s.expr pi).kind = 6 →
-      (s.expr pi).x = A →
-      (s.expr pi).y = body →
-      Lt28 premise0Rank rank →
-      j.read (.openTele t block params raw p previousDomains cursor premise0Rank) →
-      (cursor ≠ pi → Lt28 premise1Rank rank) →
-      (cursor ≠ pi → j.read (.red cursor pi premise1Rank)) →
-      (A ≠ X → Lt28 premise2Rank rank) →
-      (A ≠ X → j.read (.defEq A X 0 premise2Rank)) →
-      (raw = 1 → cursor = pi) →
-      IsBit shared →
-      (shared = 1 → Lt28 (s.exprArray p).len (s.exprArray params).len) →
-      ((1 - shared) = 1 → Le28 (s.exprArray params).len (s.exprArray p).len) →
-      (shared = 1 → j.read (.get params (s.exprArray p).len x)) →
-      (shared = 1 → j.read (.occurs A block 0)) →
-      j.read (.annotation A stripped) →
-      ((1 - shared) = 1 → stripped = X) →
-      (s.exprArray domains).snoc = 1 →
-      (s.exprArray domains).prev = previousDomains →
-      (s.exprArray domains).entry = A →
-      Le28 (s.exprArray p).fvb d →
-      Le28 (s.expr t).fvb d →
-      Le28 (s.expr pi).fvb d →
-      (s.expr x).kind = 1 →
-      (s.expr x).x = d →
-      (s.expr x).y = X →
-      (s.exprArray nil).snoc = 0 →
-      (s.exprArray args).snoc = 1 →
-      (s.exprArray args).prev = nil →
-      (s.exprArray args).entry = x →
-      (s.exprArray xs).snoc = 1 →
-      (s.exprArray xs).prev = p →
-      (s.exprArray xs).entry = x →
-      j.read (.inst body args 0 result) →
-      (s.expr t).lbr = 0 →
-      (s.expr result).lbr = 0 →
-      InductiveFamily s j [
-        ⟨1, .free, .openTele t block params raw xs domains result rank⟩]
-
-  -- rule/family.rs Rule::family_hyps
-  | family_hyps_erased
-      (block params fields hyps calls minDepth previousFields x recEntries pre motives shifted : Cell)
-      (priorRec args nil domain cursor terminal domains previousDomains argumentDomains rank : Cell)
-      (premise1Rank premise2Rank premise0Rank : Cell) :
-      s.allStored .exprArray [block, params, fields, hyps, calls, previousFields, recEntries, pre, motives, args,
-          nil, domains, previousDomains, argumentDomains] →
-      s.allStored .expr [x, domain, cursor, terminal] →
-      s.allStored .levelArray [shifted] →
-      Ranged minDepth →
-      Ranged priorRec →
-      Ranged rank →
-      Lt28 0 rank →
-      (s.exprArray fields).snoc = 1 →
-      (s.exprArray fields).prev = previousFields →
-      (s.exprArray fields).entry = x →
-      (s.expr x).kind = 1 →
-      (s.exprArray domains).snoc = 1 →
-      (s.exprArray domains).prev = previousDomains →
-      (s.exprArray domains).entry = domain →
-      IsBit priorRec →
-      j.read (.occurs domain block 1) →
-      j.read (.uniform domain block params shifted) →
-      (s.exprArray nil).snoc = 0 →
-      j.read (.localsAfter args minDepth) →
-      Lt28 premise1Rank rank →
-      j.read (.openTele domain block nil 0 args argumentDomains cursor premise1Rank) →
-      (cursor ≠ terminal → Lt28 premise2Rank rank) →
-      (cursor ≠ terminal → j.read (.red cursor terminal premise2Rank)) →
-      j.read (.arrayOccurs argumentDomains block 0) →
-      j.read (.occurs terminal block 0) →
-      Lt28 premise0Rank rank →
-      j.read (.familyHyps block recEntries params shifted pre motives minDepth previousFields previousDomains hyps
-          calls priorRec premise0Rank) →
-      InductiveFamily s j [
-        ⟨1, .free, .familyHyps block recEntries params shifted pre motives minDepth fields domains hyps calls 1 rank⟩]
-
-  -- rule/nested/map.rs Rule::scope_clear
+  -- rule/nested/map.rs Rule::scope_clear ("clear")
   | scope_clear
       (e hidden : Cell) :
       s.allStored .expr [e] →

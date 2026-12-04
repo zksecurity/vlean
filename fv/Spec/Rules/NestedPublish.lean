@@ -30,7 +30,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionRules
 
 inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop where
-  -- rule/nested/publish.rs Rule::nested_spec
+  -- rule/nested/publish.rs Rule::nested_spec ("spec-nil")
   | nested_spec_nil
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np rank : Cell)
       (addrBlockHash : Digest)
@@ -49,7 +49,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedPublish s j [
         ⟨1, .free, .nestedBlockSpec blockContext 0 0 addrBlockHash 0 rank⟩]
 
-  -- rule/nested/publish.rs Rule::nested_spec
+  -- rule/nested/publish.rs Rule::nested_spec ("spec-ctor-nil")
   | nested_spec_ctor_nil
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np i : Cell)
       (nctors offset parent member entry rank typeAxioms : Cell)
@@ -84,7 +84,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedCtorSpec blockContext
             i offset nctors 0 indSpecHash typeAxioms rank⟩]
 
-  -- rule/nested/publish.rs Rule::nested_spec
+  -- rule/nested/publish.rs Rule::nested_spec ("spec-ctor-step")
   | nested_spec_ctor_step
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np i : Cell)
       (nctors offset parent member entry ctorIndex ctorEntry rank typeAxioms premise0Rank : Cell)
@@ -129,7 +129,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedCtorSpec blockContext
             i offset nctors (ctorIndex + 1) nextCtorSpec nextAxioms rank⟩]
 
-  -- rule/nested/publish.rs Rule::nested_spec
+  -- rule/nested/publish.rs Rule::nested_spec ("spec-member")
   | nested_spec_member
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np i : Cell)
       (offset nctors before after rank premise0Rank previousAxioms premise1Rank premise2Rank : Cell)
@@ -170,7 +170,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedPublish s j [
         ⟨1, .free, .nestedBlockSpec blockContext (i + 1) (offset + nctors) nextBlockSpec nextAxioms rank⟩]
 
-  -- rule/nested/publish.rs Rule::nested_spec
+  -- rule/nested/publish.rs Rule::nested_spec ("spec-root")
   | nested_spec_root
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes levels np rank : Cell)
       (premise0Rank premise1Rank blockAxioms : Cell)
@@ -196,7 +196,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .nestedRoot blockContext
             chain blockAxioms rank⟩]
 
-  -- rule/nested/publish.rs Rule::nested_stage
+  -- rule/nested/publish.rs Rule::nested_stage ("stage")
   | nested_stage
       (block c first last rank : Cell) :
       s.allStored .exprArray [block] →
@@ -212,7 +212,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       NestedPublish s j [
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩]
 
-  -- rule/nested/publish.rs Rule::nested_publish
+  -- rule/nested/publish.rs Rule::nested_publish ("publish-type")
   | nested_publish_type
       (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
@@ -342,7 +342,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .indData c np ni nctors isRec rank⟩] ++
         inductiveMember.outputs s)
 
-  -- rule/nested/publish.rs Rule::nested_publish
+  -- rule/nested/publish.rs Rule::nested_publish ("publish-aux")
   | nested_publish_aux
       (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
@@ -419,7 +419,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
       j.read (.range (recTens + 65526)) →
       j.read (.range recOnes) →
       j.read (.range (recOnes + 65526)) →
-      ((1 - recTwoDigits) = 1 → recTens = 0) →
+      (recTwoDigits = 0 → recTens = 0) →
       j.read (.range (recTwoDigits * (recTens - 1))) →
       ((i - (s.exprArray block).len) + 1) = ((recTens * 10) + recOnes) →
       nameStrHash = s.tagged .nameStr [(5 + recTwoDigits), 114, 101, 99, 95, ((48 + recOnes) + (recTwoDigits *
@@ -447,7 +447,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .recData r ((np + count) + nminors) ni rank⟩] ++
         recursorMember.outputs s)
 
-  -- rule/nested/publish.rs Rule::nested_publish
+  -- rule/nested/publish.rs Rule::nested_publish ("publish-ctor")
   | nested_publish_ctor
       (S ctorS block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)
@@ -552,7 +552,7 @@ inductive NestedPublish (s : Store) (j : Inputs s) : List Publication → Prop w
         ⟨1, .free, .ctorData k np nfields rank⟩] ++
         constructorMember.outputs s)
 
-  -- rule/nested/publish.rs Rule::nested_publish
+  -- rule/nested/publish.rs Rule::nested_publish ("publish-rule")
   | nested_publish_rule
       (S block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases : Cell)
       (targets auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u : Cell)

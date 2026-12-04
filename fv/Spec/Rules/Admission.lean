@@ -36,7 +36,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionRules
 
 inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
-  -- rule.rs Rule::admission, declaration
+  -- rule.rs Rule::admission, declaration ("axiom")
   | adm_axiom
       (c u t S sortL l ax rank premise0Rank premise1Rank singleton : Cell)
       (declarationTypeDigest : Digest)
@@ -78,7 +78,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .admitted c rank⟩,
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩]
 
-  -- rule.rs Rule::admission, declaration
+  -- rule.rs Rule::admission, declaration ("def")
   | adm_def
       (c u t S sortL l ax v V rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell)
       (declarationTypeDigest declarationValueDigest : Digest)
@@ -127,7 +127,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
         ⟨1, .free, .constValue c (s.slot c).value rank⟩]
 
-  -- rule.rs Rule::admission, declaration
+  -- rule.rs Rule::admission, declaration ("thm")
   | adm_thm
       (c u t S sortL l ax v V rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell)
       (declarationTypeDigest : Digest)
@@ -175,7 +175,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .admitted c rank⟩,
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩]
 
-  -- rule.rs Rule::admission, declaration
+  -- rule.rs Rule::admission, declaration ("opaque")
   | adm_opaque
       (c u t S sortL l ax v V rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell)
       (declarationTypeDigest declarationValueDigest : Digest)
@@ -223,7 +223,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .admitted c rank⟩,
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩]
 
-  -- rule/inductive.rs Rule::empty_admission
+  -- rule/inductive.rs Rule::empty_admission ("empty")
   | adm_empty
       (c r first recS rank premise0Rank inductivePrivate recursorPrivate : Cell)
       (inductiveTypeDigest recursorTypeDigest interfaces : Digest)
@@ -243,9 +243,6 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorMember : MemberPublication) :
       s.allStored .slot [c, r] →
       s.allStored .expr [recS] →
-      s.allStored .levelArray [] →
-      s.allStored .level [] →
-      s.allStored .axiomSet [] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -337,7 +334,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         inductiveMember.outputs s ++
         recursorMember.outputs s)
 
-  -- rule/inductive.rs Rule::direct_admission
+  -- rule/inductive.rs Rule::direct_admission ("direct")
   | adm_direct
       (c r ctors rules levels recId first recS rank premise0Rank result recursive : Cell)
       (inductivePrivate recursorPrivate : Cell)
@@ -358,8 +355,6 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
       s.allStored .expr [recId, recS] →
-      s.allStored .level [] →
-      s.allStored .axiomSet [] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -466,7 +461,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         [
         ⟨1, .free, .directBlock c r ctors levels recId major 0 rank first addrBlockHash⟩])
 
-  -- rule/inductive.rs Rule::direct_admission
+  -- rule/inductive.rs Rule::direct_admission ("direct-prop")
   | adm_direct_prop
       (c r ctors rules levels recId first recS rank premise0Rank result recursive : Cell)
       (inductivePrivate recursorPrivate : Cell)
@@ -487,8 +482,6 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
       s.allStored .expr [recId, recS] →
-      s.allStored .level [] →
-      s.allStored .axiomSet [] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -595,7 +588,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         [
         ⟨1, .free, .directBlock c r ctors levels recId major 1 rank first addrBlockHash⟩])
 
-  -- rule/nested/publish.rs Rule::nested_seal
+  -- rule/nested/publish.rs Rule::nested_seal ("nested-block")
   | adm_nested_block
       (block shadows templates publicCtors shadowCtors sourceCtors ctorRecipes aliases targets : Cell)
       (auxTypes auxCtors ctorSources shadowRecs publicRecs hidden levels shifted np u count : Cell)
@@ -661,15 +654,15 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .fixed, .nestedOuter sealContext 0 0 0 addrBlockHash⟩,
         ⟨1, .free, .blockDone block first rank 1⟩]
 
-  -- rule.rs admission_spans
+  -- rule.rs admission_spans ("span")
   | admission_span
       (staged first last owner hasNext nextFirst : Cell) :
       IsBit staged →
       Ranged first →
       Ranged last →
       Lt28 0 first →
-      ((1 - staged) = 1 → first = last) →
-      ((1 - staged) = 1 → owner = 0) →
+      (staged = 0 → first = last) →
+      (staged = 0 → owner = 0) →
       (staged = 1 → Lt28 first last) →
       (staged = 1 → s.stored .exprArray owner) →
       (hasNext = 1 → Lt28 last nextFirst) →
@@ -678,13 +671,12 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       Admission s j [
         ⟨1, .free, .admissionSpan staged owner first last⟩]
 
-  -- rule/family.rs Rule::family_type
+  -- rule/family.rs Rule::family_type ("family-type")
   | adm_family_type
       (c block S sortId last entry i rank sealKind premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c] →
       s.allStored .exprArray [block] →
       s.allStored .expr [S, sortId, entry] →
-      s.allStored .levelArray [] →
       Ranged last →
       Ranged i →
       Ranged rank →
@@ -709,7 +701,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
         ⟨1, .free, .familyType block c last rank⟩]
 
-  -- rule/family.rs Rule::family_admission
+  -- rule/family.rs Rule::family_admission ("family")
   | adm_family
       (c r ax block params indices fullIndices majorArgs majorArray pre tShifted resultSort : Cell)
       (indConst majorType major motiveSort motiveTail motiveTy motive atMajor conclusion : Cell)
@@ -912,7 +904,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .familyTarget block recEntries params shifted pre motives i indConst motive recApplied
             (s.exprArray indices).len⟩])
 
-  -- rule/family.rs Rule::family_block
+  -- rule/family.rs Rule::family_block ("family-block")
   | adm_family_block
       (ax block recEntries params motives minors pre shifted l large first prefixWithMotives : Cell)
       (ready rank isPrivate groupRecursive groupErasable groupAxioms : Cell)
@@ -966,12 +958,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
             groupErasable)))) isPrivate rank⟩,
         ⟨1, .free, .blockDone block first rank 0⟩]
 
-  -- rule/quotient.rs Rule::quotient_admission
+  -- rule/quotient.rs Rule::quotient_admission ("quot-type")
   | adm_quot_type
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
       s.allStored .expr [S] →
-      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →
@@ -999,12 +990,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
         ⟨1, .free, .admitted c rank⟩]
 
-  -- rule/quotient.rs Rule::quotient_admission
+  -- rule/quotient.rs Rule::quotient_admission ("quot-mk")
   | adm_quot_mk
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
       s.allStored .expr [S] →
-      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →
@@ -1032,12 +1022,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
         ⟨1, .free, .admitted c rank⟩]
 
-  -- rule/quotient.rs Rule::quotient_admission
+  -- rule/quotient.rs Rule::quotient_admission ("quot-lift")
   | adm_quot_lift
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
       s.allStored .expr [S] →
-      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →
@@ -1065,12 +1054,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .constType c (s.slot c).u (s.slot c).ty rank⟩,
         ⟨1, .free, .admitted c rank⟩]
 
-  -- rule/quotient.rs Rule::quotient_admission
+  -- rule/quotient.rs Rule::quotient_admission ("quot-ind")
   | adm_quot_ind
       (c eq S rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, eq] →
       s.allStored .expr [S] →
-      s.allStored .axiomSet [] →
       Ranged rank →
       Lt28 0 rank →
       j.read (.admissionSpan 0 0 rank rank) →

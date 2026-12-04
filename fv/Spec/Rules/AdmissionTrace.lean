@@ -29,6 +29,7 @@ In particular ExprHash membership relies on the hash AIRs for closedness under
 free variables, and FamilyName membership relies on a sorted (block,name) table.
 In particular, lookup membership is simultaneous. Requiring a finite derivation
 through every unranked lookup would lose staged declarations that read their seal.
+For bit flags the complementary lookup gate (1 - flag) = 1 is written flag = 0.
 Ranks on the wire identify providers and stage boundaries. The external typing
 judgments erase derivation height and retain their usual decoded arities. A full
 soundness theorem must connect ranked membership to derivations at the cited ranks.

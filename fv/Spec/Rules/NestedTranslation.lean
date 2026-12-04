@@ -29,7 +29,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionRules
 
 inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Prop where
-  -- rule/nested.rs Rule::nested_copy
+  -- rule/nested.rs Rule::nested_copy ("copy-type")
   | nested_copy_type
       (c u np count i t us args params shifted tail instanceId out reversed rank premise0Rank : Cell)
       (root : Digest) :
@@ -60,7 +60,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedCopy c c us args params out rank⟩]
 
-  -- rule/nested.rs Rule::nested_copy
+  -- rule/nested.rs Rule::nested_copy ("copy-ctor")
   | nested_copy_ctor
       (c k ctorIndex u np count i t us args params shifted tail instanceId out reversed rank : Cell)
       (ctorCount premise0Rank : Cell)
@@ -100,7 +100,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedCopy c k us args params out rank⟩]
 
-  -- rule/nested.rs Rule::nested_miss
+  -- rule/nested.rs Rule::nested_miss ("miss-head")
   | nested_miss_head
       (e head block args rank : Cell) :
       s.allStored .expr [e, head] →
@@ -113,7 +113,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedMiss e block rank⟩]
 
-  -- rule/nested.rs Rule::nested_miss
+  -- rule/nested.rs Rule::nested_miss ("miss-constant")
   | nested_miss_constant
       (e head block args c rank : Cell) :
       s.allStored .expr [e, head] →
@@ -129,7 +129,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedMiss e block rank⟩]
 
-  -- rule/nested.rs Rule::nested_site
+  -- rule/nested.rs Rule::nested_site ("site-short")
   | nested_site_short
       (e head block all c np ni nctors isRec rank premise0Rank : Cell) :
       s.allStored .expr [e, head] →
@@ -153,7 +153,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedMiss e block rank⟩]
 
-  -- rule/nested.rs Rule::nested_site
+  -- rule/nested.rs Rule::nested_site ("site-clear")
   | nested_site_clear
       (e head block all c np ni nctors isRec params indices rank premise0Rank : Cell) :
       s.allStored .expr [e, head] →
@@ -179,7 +179,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedMiss e block rank⟩]
 
-  -- rule/nested.rs Rule::nested_site
+  -- rule/nested.rs Rule::nested_site ("site-replace")
   | nested_site_replace
       (e head block all c np ni nctors isRec params indices rank premise0Rank : Cell) :
       s.allStored .expr [e, head] →
@@ -206,7 +206,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedSite e block c (s.expr head).y params indices rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-leaf")
   | nested_expand_leaf
       (e out block shadows templates params levels before after rank : Cell) :
       s.allStored .expr [e, out] →
@@ -225,7 +225,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-const")
   | nested_expand_const
       (e out block shadows templates params levels before after c rank : Cell) :
       s.allStored .expr [e, out] →
@@ -246,7 +246,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-shadow")
   | nested_expand_shadow
       (e out block shadows templates params levels before after c target i entry replacement : Cell)
       (rank : Cell) :
@@ -277,7 +277,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-app")
   | nested_expand_app
       (e out block shadows templates params levels before after x xNew y yNew middle rank : Cell)
       (premise0Rank premise1Rank premise2Rank : Cell) :
@@ -306,7 +306,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-lam")
   | nested_expand_lam
       (e out block shadows templates params levels before after x xNew y yNew middle rank : Cell)
       (premise0Rank premise1Rank : Cell) :
@@ -333,7 +333,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-pi")
   | nested_expand_pi
       (e out block shadows templates params levels before after x xNew y yNew middle rank : Cell)
       (premise0Rank premise1Rank : Cell) :
@@ -360,7 +360,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-let")
   | nested_expand_let
       (e out block shadows templates params levels before after x xNew y yNew z zNew middle : Cell)
       (next rank premise0Rank premise1Rank premise2Rank : Cell) :
@@ -392,7 +392,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-proj")
   | nested_expand_proj
       (e out block shadows templates params levels before after x xNew owner i rank : Cell)
       (premise0Rank : Cell) :
@@ -420,7 +420,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-reuse")
   | nested_expand_reuse
       (e out block shadows templates params levels before after i matched recipe head app : Cell)
       (abstracted entry targetHead applied c target us args indices probe rank premise0Rank : Cell)
@@ -462,7 +462,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/group.rs Rule::nested_type_group
+  -- rule/nested/group.rs Rule::nested_type_group ("group-nil")
   | nested_group_nil
       (block shadows templates params args us start u np count rank : Cell)
       (root : Digest) :
@@ -477,7 +477,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedTypeGroup block shadows templates params args us start u np count root 0 rank⟩]
 
-  -- rule/nested/group.rs Rule::nested_type_group
+  -- rule/nested/group.rs Rule::nested_type_group ("group-step")
   | nested_group_step
       (block shadows templates params args us start u np count i source target out entry head : Cell)
       (app recipe rank premise0Rank premise1Rank : Cell)
@@ -512,7 +512,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedTypeGroup block shadows templates params args us start u np count root (i + 1) rank⟩]
 
-  -- rule/nested/expand.rs Rule::nested_expand
+  -- rule/nested/expand.rs Rule::nested_expand ("expand-new")
   | nested_expand_new
       (e out block shadows templates params levels before after i position count u np matched : Cell)
       (recipe head app abstracted entry targetHead applied c target us args indices probe rank : Cell)
@@ -563,7 +563,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedExpand block shadows templates params levels e out before after rank⟩]
 
-  -- rule/nested/group.rs Rule::nested_ctor_list
+  -- rule/nested/group.rs Rule::nested_ctor_list ("ctors-nil")
   | nested_ctors_nil
       (c us args params raw ctors rank : Cell) :
       s.allStored .slot [c] →
@@ -574,7 +574,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedCtorCopies c us args params raw ctors 0 rank⟩]
 
-  -- rule/nested/group.rs Rule::nested_ctor_list
+  -- rule/nested/group.rs Rule::nested_ctor_list ("ctors-step")
   | nested_ctors_step
       (c us args params raw ctors k entry ty ctorIndex rank premise0Rank premise1Rank : Cell) :
       s.allStored .slot [c, k] →
@@ -596,7 +596,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedCtorCopies c us args params raw ctors (ctorIndex + 1) rank⟩]
 
-  -- rule/nested/group.rs Rule::nested_ctor_list
+  -- rule/nested/group.rs Rule::nested_ctor_list ("ctors-seal")
   | nested_ctors_seal
       (c us args params raw ctors recipe head app np ni nctors isRec rank premise0Rank : Cell)
       (premise1Rank : Cell) :
@@ -626,7 +626,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       NestedTranslation s j [
         ⟨1, .free, .nestedCtorList recipe raw ctors rank⟩]
 
-  -- rule/nested/scan.rs Rule::nested_visit
+  -- rule/nested/scan.rs Rule::nested_visit ("visit-nil")
   | nested_visit_nil
       (block shadows templates publicCtors levels np parent raw start offset original : Cell)
       (shadowCtors sourceCtors ctorRecipes shadowOffset localSources recipe rank : Cell)
@@ -654,7 +654,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
             parent raw start offset original shadowOffset (localSources * (1 - original)) (recipe * (1 - original))
             0 start rank⟩]
 
-  -- rule/nested/scan.rs Rule::nested_visit
+  -- rule/nested/scan.rs Rule::nested_visit ("visit-step")
   | nested_visit_step
       (block shadows templates publicCtors levels np parent raw start offset original k : Cell)
       (originalCtor params ty newTy body out entry ctorIndex before after u shadowCtors : Cell)
@@ -715,16 +715,16 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
       (original = 1 → (s.slot originalCtor).u = u) →
       (original = 1 → (s.slot originalCtor).ty = ty) →
       (original = 1 → j.read (.uniform body block params levels)) →
-      ((1 - original) = 1 → j.read (.get localSources ctorIndex sourceEntry)) →
-      ((1 - original) = 1 → Le28 offset shadowOffset) →
-      ((1 - original) = 1 → j.read (.get sourceCtors ((shadowOffset - offset) + ctorIndex) sourceEntry)) →
-      ((1 - original) = 1 → j.read (.get ctorRecipes ((shadowOffset - offset) + ctorIndex) recipe)) →
+      (original = 0 → j.read (.get localSources ctorIndex sourceEntry)) →
+      (original = 0 → Le28 offset shadowOffset) →
+      (original = 0 → j.read (.get sourceCtors ((shadowOffset - offset) + ctorIndex) sourceEntry)) →
+      (original = 0 → j.read (.get ctorRecipes ((shadowOffset - offset) + ctorIndex) recipe)) →
       NestedTranslation s j [
         ⟨1, .free, .nestedVisit blockContext
             parent raw start offset original shadowOffset (localSources * (1 - original)) (recipe * (1 - original))
             (ctorIndex + 1) after rank⟩]
 
-  -- rule/nested/scan.rs Rule::nested_scan
+  -- rule/nested/scan.rs Rule::nested_scan ("scan-nil")
   | nested_scan_nil
       (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes rank : Cell)
       (blockContext : NestedBlockContext) :
@@ -742,7 +742,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
         ⟨1, .free, .nestedScan blockContext 0 0
             0 0 rank⟩]
 
-  -- rule/nested/scan.rs Rule::nested_scan
+  -- rule/nested/scan.rs Rule::nested_scan ("scan-original")
   | nested_scan_original
       (block shadows templates publicCtors levels np parent raw entry i before after offset ni : Cell)
       (count isRec c originalEntry shadowCtors sourceCtors ctorRecipes shadowOffset rank : Cell)
@@ -793,7 +793,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
         ⟨1, .free, .nestedScan blockContext (i
             + 1) after (offset + count) (shadowOffset + count) rank⟩]
 
-  -- rule/nested/scan.rs Rule::nested_scan
+  -- rule/nested/scan.rs Rule::nested_scan ("scan-aux")
   | nested_scan_aux
       (block shadows templates publicCtors levels np parent raw entry i before after offset ni : Cell)
       (count isRec recipe ctorSources shadowCtors sourceCtors ctorRecipes shadowOffset rank : Cell)
@@ -841,7 +841,7 @@ inductive NestedTranslation (s : Store) (j : Inputs s) : List Publication → Pr
         ⟨1, .free, .nestedScan blockContext (i
             + 1) after offset (shadowOffset + count) rank⟩]
 
-  -- rule/nested/scan.rs Rule::nested_scan
+  -- rule/nested/scan.rs Rule::nested_scan ("scan-finish")
   | nested_scan_finish
       (block shadows templates publicCtors levels np shadowCtors sourceCtors ctorRecipes rank : Cell)
       (premise0Rank : Cell)
