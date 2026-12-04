@@ -1,5 +1,11 @@
-/- Proofs of the row-local smoke tests in Spec.AdmissionExamples.Challenge. -/
-import Spec.Rules.AdmissionExamples
+/-
+Proofs of the eight non-vacuity examples in Spec.AdmissionExamples.Challenge.
+No theorem covers this file as a general result about admission. The comparator
+checks these proofs against the challenge statements. The Rust correspondence
+below concerns the trusted rules exercised by those statements.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
+-/
+import Spec.AdmissionExamples.Inputs
 
 set_option autoImplicit false
 

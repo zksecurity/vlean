@@ -1,7 +1,10 @@
 /-
-Row-local smoke tests for Rule::admission, family_fields, nested_scan,
-nested_check_templates, nested_spec and admission_airs in crates/vlean-circuit.
-Link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+Concrete inputs for the admission examples. Rust paths below are relative to
+crates/vlean-circuit/src/. The examples exercise rule.rs Rule::admission,
+rule/family.rs Rule::family_fields,
+rule/nested/scan.rs Rule::nested_scan, rule/nested/map.rs Rule::nested_check_templates,
+rule/nested/publish.rs Rule::nested_spec and rule/inductive.rs admission_airs.
+
 Slot 0 declares an axiom of type Sort 0, and slot 1 defines Sort 0 at type
 Sort 1. IDs 5 and 13 both decode to Sort 1. The definition's value check
 returns 13, enabling DefEq against declared type ID 5. Check, Infer, Red and
@@ -11,6 +14,10 @@ and level array 1 contains level zero. The initial spec hashes [1, 2, 0].
 The family-name example compares two adjacent names in one block. Small digest
 labels stand for observed hashes. Unread pins and observations outside the
 displayed domains have dummy values. These inputs describe individual rows.
+
+No theorem covers this file. The examples establish that particular rows can
+be derived. The Rust correspondence below concerns the rules they exercise.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.Admission
 import Spec.Rules.AdmissionDirect

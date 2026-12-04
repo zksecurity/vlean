@@ -1,13 +1,17 @@
 /-
-Row-local smoke tests for point admission, application, family fields, nested
-scan, template and specification rows, and the sorted family-member-name row.
-Rust link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
-See crates/vlean-circuit/src/rule.rs Rule::{admission,construction},
-rule/family.rs family_fields, rule/nested/{scan,map,publish}.rs and
-rule/inductive.rs admission_airs. Store and hash observations are defined in
-Spec.Rules.AdmissionExamples. Comparator checks these statements.
+Admission non-vacuity examples, no soundness claim. The comparator checks
+eight concrete derivations. Seven use the observations in Inputs.lean, and one
+uses the decoded Apps helper directly.
+No theorem covers this file as a general statement about admission.
+
+Rust paths below are relative to crates/vlean-circuit/src/. The examples use
+rule.rs Rule::admission and Rule::construction,
+rule/family.rs Rule::family_fields, rule/nested/scan.rs Rule::nested_scan,
+rule/nested/map.rs Rule::nested_check_templates, rule/nested/publish.rs
+Rule::nested_spec and rule/inductive.rs admission_airs.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
-import Spec.Rules.AdmissionExamples
+import Spec.AdmissionExamples.Inputs
 
 set_option autoImplicit false
 
@@ -28,6 +32,7 @@ theorem admitDefinition :
       ⟨1, .free, .constValue 1 1 3⟩] := by
   sorry
 
+-- The decoded Apps helper applies the two arguments in array order.
 theorem applyTwoArguments :
     Apps (.bvar 2) [.bvar 1, .bvar 0] (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)) := by
   sorry

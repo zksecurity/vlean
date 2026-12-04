@@ -1,213 +1,34 @@
 /-
-Store observations and bus messages for declaration admission and inductive families.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Rust sources in crates/vlean-circuit/src include air.rs (range, lt, le, provide,
-provide_once), rule.rs (build, premise_when, optional, defeq_optional), store.rs
-(expression_air, level_air, array_air, slot_air), axiom.rs (set), judgment.rs
-and boundary.rs. Rust field maps come from vlean-cert/src/schema.rs loading
-docs/rule-fields.json. lib.rs installs the 16-bit and 12-bit RangeAir tables
-from vlean-spike/src/kernel/airs.rs. Hash tags and the quotient pins come from crates/vlean-hash/src.
-AdmissionStore states Store.Valid separately for later results about validated
-store tables and faithful decoders. No row constructor takes that hypothesis.
-Raw rows retain child IDs and scope attributes. Decode and the store observations
-must describe the same rows, with constant and projection slots decoded by Cell.val.
-Store.successor witnesses the actual next valid row or the end of its ordered table. The digest type represents an eight-limb value.
-Tagged hashes, compression and reserved pins are supplied by the interpretation.
-An interpretation of tagged must start by compressing the zero digest with the
-tag and zero-padded scalar header, then fold compress over the payload in order.
-Trailing zero scalars do not distinguish headers. emptyAxioms denotes the hash
-of the empty axiom set. No injectivity of tagged or compress is assumed.
+Store records, lookup messages and publications for admission and inductive families.
+A row predicate says which messages one row reads and which facts it publishes.
+It takes trace membership as a parameter. It does not check that the producers and
+consumers of each message balance over the whole trace.
 
-Each row consumes trace membership in individual messages and offers all of its
-enabled outputs together. An enabled free provider can serve multiple lookups.
-A fixed provider contributes its boolean enable bit. A global trace interpretation must balance
-multiplicities, check ordered neighbors, instantiate the hash observations and
-validate the other AIRs, including the direct constructor and interface folds.
-A complete trace must bind every enabled lookup to its bus, payload and count.
-Fixed-only buses balance exact counts under the trace-size bound. Treating
-individual reads as propositions does not itself enforce the multiset equation.
-In particular ExprHash membership relies on the hash AIRs for closedness under
-free variables, and FamilyName membership relies on a sorted (block,name) table.
-In particular, lookup membership is simultaneous. Requiring a finite derivation
-through every unranked lookup would lose staged declarations that read their seal.
-For bit flags the complementary lookup gate (1 - flag) = 1 is written flag = 0.
-Ranks on the wire identify providers and stage boundaries. The external typing
-judgments erase derivation height and retain their usual decoded arities. A full
-soundness theorem must connect ranked membership to derivations at the cited ranks.
-Batch imports and the independent hashing rules are outside these definitions.
+These files describe circuit rows using field elements, raw identifiers and ranks
+kept as data. Term.lean, Reduction.lean and Typing.lean describe decoded terms and
+their derivations. The core sees admission only through published facts such as
+ConstType and ConstValue and through slot observations. It reads them through
+Environment.constType, Environment.constValue and the other Environment fields.
+The soundness theorem in Spec/CoreSoundness assumes EnvironmentAgreement with a
+model. It does not derive that agreement from these rows. The exampleInputs definition in
+Spec/AdmissionExamples/Inputs.lean uses the transcribed VLean.Core.Check, Infer,
+Red and DefEq. The soundness theorem uses the same Red and strengthened versions
+of Check, Infer and DefEq.
 
-Inputs supplies Check, Infer, Red and DefEq. Its substitution fields default to
-Inst, Abs, LInst and LInstS from Spec.Rules.Substitution, including their
-projection constructors. Keeping the fields explicit preserves the statements
-for arbitrary interpretations of the lookup buses. Other decoded structural and
-level premises use Spec.Rules directly. The validated store and the address match count and
-earlier-inner observations have the meanings given in InductiveStructural.
+Reading the rows as circuit observations assumes validated store tables, faithful
+decoding, the circuit's hash functions and pins, and matching lookups across the
+trace. The rows use the field types compiled from docs/rule-fields.json. The
+display descriptions are outside the model. Batch imports and the four hash
+claims are outside the admission rules. See the dedicated AIR inventory below.
 
-Dedicated AIRs in lib.rs KernelCircuit::{with_groups,airs}. Each line names one
-installed row specification before grouping. Consumers are grouped by family for
-widely shared buses. A dash in the provider column denotes a lookup-only AIR.
-The four catalog claims digest, ldigest, ladigest and bldigest each have a
-dedicated hash AIR. They read ExprHash, LevelHash, LevelsHash and BlockHash,
-respectively. Rule::build also delegates admission-span and inductive-interfaces
-to dedicated AIRs.
+Rust citations are relative to crates/vlean-circuit/src/. Shared checks come from
+rule.rs build and rule.rs Rule::premise_when, air.rs Spec::provide and
+air.rs Spec::provide_once, and the providers in store.rs, axiom.rs, judgment.rs and
+boundary.rs installed by lib.rs KernelCircuit::with_groups.
 
-Rust class | AIR | Buses provided | Consumers of those buses
---- | --- | --- | ---
-boundary.rs | export-leaf | ExportTree | export-node, exports
-boundary.rs | export-node | ExportTree | export-node, exports
-boundary.rs | exports | BatchMode | adm-family-block, adm-nested-block, judgment-export family, judgment-import family, slot-store
-boundary.rs | import-opening-0 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-1 | Address, ConstType, ConstValue, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-2 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-3 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-4 | Address, ConstType, Imported, IndData, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-5 | Address, ConstType, CtorData, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-6 | Address, ConstType, Imported, RecData, RecK, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-7 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-8 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-9 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | import-opening-10 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
-boundary.rs | imports | ImportCore | import-opening family
-boundary.rs | powers-of-two | Power | export-node
-boundary.rs | recursor-rule-chain | RecChain, RecItem | import-opening-6, nested-recursor-rule, recursor-rule-chain, red-iota, red-iota-eta, red-iota-k, red-iota-string, red-iota-succ
-store.rs | expression-0 | Expr, ExprPrivate | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below
-store.rs | expression-1 | Expr, ExprPrivate, LiteralCommit | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below, literal-hash
-store.rs | expression-2 | Expr, ExprPrivate | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below
-store.rs | expression-3 | Expr, ExprPrivate | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below
-store.rs | expression-array-store | ExprArray | array field validation, structural, typing, reduction, admission and commitment rows
-store.rs | level-array-store | LevelArray | level-array field validation, substitution, typing, reduction, admission and commitment rows
-store.rs | level-store | Level | level field validation, level operations, expression, typing, admission and commitment rows
-store.rs | public-slot-names | — | —
-store.rs | slot-store | DeclarationExportOccurrence, DeclarationImportOccurrence, NatOp, PublicSlotName, Slot, SlotPrivate | Slot and SlotPrivate readers below, primitive operations, imports, export leaves and public-slot-names
-names.rs | name-chunk | NameChunks, NamePrefix | name-chunk, name-component, slot-store
-names.rs | name-component | NameChunks, NamePrefix | name-chunk, name-component, slot-store
-names.rs | nested-name-chunk | NestedNameChild, NestedNameChunks | nested-copy-ctor, nested-name-chunk
-names.rs | nested-name-component | NestedNameChild, NestedNameChunks | nested-copy-ctor, nested-name-chunk
-names.rs | nested-selected-block | NestedSelectedBlock | nested-copy-ctor, nested-selected-block
-names.rs | nested-selected-member | NestedSelectedSpec | nested-copy-ctor, nested-selected-member
-rule.rs | abstraction-scope | AbstractionScope | abs-app, abs-hit, abs-keep, abs-lam, abs-let, abs-pi, abs-proj, abs-skip, abstraction-scope
-rule.rs | admission-span | AdmissionSpan | adm family
-axiom.rs | axiom-set-prefix | AxiomMember, AxiomPrefix | axiom-set-prefix, axiom-set-store, axiom-subset
-axiom.rs | axiom-set-store | AxiomSet | AxiomSet field validation, stores, openings, axiom checks, declarations, seals and ctor-field
-axiom.rs | axiom-singleton | AxiomSingleton | adm-axiom
-axiom.rs | axiom-subset | AxiomSubset | axiom-subset, axiom-union
-axiom.rs | axiom-union | AxiomUnion | adm family, block-digest family, expression family, family-ctor, nested-publish family, nested-spec family
-hash_air.rs | bldigest | — | —
-hash_air.rs | block-digest-0 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-2 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-3 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-4 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-5 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-6 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-7 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-8 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-9 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-10 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-digest-self | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
-hash_air.rs | block-index-nil | BlockIndex | block-digest-3, block-digest-8, block-digest-self, block-index-snoc
-hash_air.rs | block-index-snoc | BlockIndex | block-digest-3, block-digest-8, block-digest-self, block-index-snoc
-hash_air.rs | block-spec-prefix | BlockSpecPrefix | block-spec-prefix, block-type
-hash_air.rs | digest | — | —
-hash_air.rs | digest-expression-0 | ExprHash | ExprHash readers below
-hash_air.rs | digest-expression-2 | ExprHash | ExprHash readers below
-hash_air.rs | digest-expression-3 | ExprHash | ExprHash readers below
-hash_air.rs | digest-expression-4 | ExprHash | ExprHash readers below
-hash_air.rs | digest-expression-5 | ExprHash | ExprHash readers below
-hash_air.rs | digest-expression-6 | ExprHash | ExprHash readers below
-hash_air.rs | digest-expression-7 | ExprHash | ExprHash readers below
-hash_air.rs | digest-expression-8 | ExprHash | ExprHash readers below
-hash_air.rs | digest-level-0 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
-hash_air.rs | digest-level-1 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
-hash_air.rs | digest-level-2 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
-hash_air.rs | digest-level-3 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
-hash_air.rs | digest-level-4 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
-hash_air.rs | digest-level-list | LevelChain, LevelsHash | block-digest-self, digest-expression-3, digest-level-list, direct-field, direct-nullary, direct-unary, interface-expression-3, ladigest, open-expression-3
-hash_air.rs | ladigest | — | —
-hash_air.rs | ldigest | — | —
-judgment.rs | judgment-export-1 | JudgmentExport | export-leaf
-judgment.rs | judgment-export-2 | JudgmentExport | export-leaf
-judgment.rs | judgment-export-3 | JudgmentExport | export-leaf
-judgment.rs | judgment-export-4 | JudgmentExport | export-leaf
-judgment.rs | judgment-export-5 | JudgmentExport | export-leaf
-judgment.rs | judgment-import-1 | Check, JudgmentImport | imports and ranked Check readers
-judgment.rs | judgment-import-2 | Infer, JudgmentImport | imports and ranked Infer readers
-judgment.rs | judgment-import-3 | JudgmentImport, Red | imports and ranked Red readers
-judgment.rs | judgment-import-4 | DefEq, JudgmentImport | imports and ranked DefEq readers
-judgment.rs | judgment-import-5 | JudgmentImport, Leq | imports and ranked Leq readers
-judgment.rs | open-expression-0 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-1 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-2 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-3 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-4 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-5 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-6 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-7 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-8 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-9 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-judgment.rs | open-expression-10 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
-interface.rs | inductive-interfaces | InterfaceFold, InterfaceRoot | adm-{direct,direct-prop,empty,family}, direct-{field,nullary,unary}, family-ctor, inductive-interfaces, interface-step, nested-publish-{aux,ctor,type}
-interface.rs | interface-expression-0 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-2 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-3 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-4 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-5 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-6 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-7 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-8 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-9 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-expression-10 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
-interface.rs | interface-member-0 | InterfaceItem | interface-step
-interface.rs | interface-member-1 | InterfaceItem | interface-step
-interface.rs | interface-member-2 | InterfaceItem, InterfaceRecFold | interface-member-2, interface-rec-rule, interface-step
-interface.rs | interface-rec-rule | InterfaceRecFold | interface-member-2, interface-rec-rule
-interface.rs | interface-step | InterfaceFold | inductive-interfaces, interface-step
-literal.rs | literal-chunk | LiteralChunks, NatDigit, StringScalar | literal family, nat family, red-nat family, string-list-cons
-literal.rs | literal-hash | ExprHash, LiteralValid, NatBounded, NatDigit, NatWords, StringScalar | adm family, block-digest family, check family, digest, digest-expression family, direct family, family-ctor, import-opening family, infer family, interface-expression family, literal-hash, nat family, nested-expand family, nested-publish family, nested-recursor-rule, open-expression family, red-delta-nat-right, red-iota family, red-nat family, string-list-cons, template-absent-step
-rule/inductive.rs | direct-ctor-name | CtorName | direct-field, direct-nullary, direct-unary
-rule/inductive.rs | direct-field | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
-rule/inductive.rs | direct-nullary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
-rule/inductive.rs | direct-start | DirectPrefix | adm-direct, adm-direct-prop, direct-field, direct-nullary, direct-unary
-rule/inductive.rs | direct-unary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
-rule/inductive.rs | family-member-name | FamilyName | adm-family, family-ctor, nested-publish-aux, nested-publish-ctor, nested-publish-type
-vlean-spike RangeAir | range16 | Range | limb and field range checks
-vlean-spike RangeAir | range12 | Range12 | high limbs of 28-bit range checks
-kernel_poseidon2_air | poseidon2 | Compress | hash headers and payload folds
-
-Slot readers are all Rule::build rows with a Slot field (including admission,
-quotient, projection, iota, guards and nested checks), plus block-index-{nil,snoc},
-defeq-{eta,string}, direct-{start,nullary,unary,field}, expression-{2,3},
-import-opening-{0..10}, interface-expression-{3,8}, interface-member-{0..2},
-interface-rec-rule, open-expression-{3,8}, string-expand and string-list-{nil,cons}.
-SlotPrivate readers are adm-{empty,direct,direct-prop,family}, ctor-parent,
-direct-{nullary,unary,field}, expression-{2,3}, family-ctor, nested-copy-{type,ctor},
-nested-publish-{type,aux,ctor}, nested-scan-original, nested-site-{clear,replace,short},
-nested-visit-step, normal-partial-rec, red-iota and red-iota-{eta,k,string,succ},
-and stuck-{rec,rec-one,rec-opaque}.
-ExprPrivate is read by family-ctor, nested-copy-{type,ctor}, nested-visit-step,
-nested-template-snoc, nested-publish-{ctor,rule}, slot-store, parent expression
-rows and iota.
-
-ExprHash readers include point, quotient, empty, direct and family admission,
-the direct steps, family-ctor, template-absent-step, nested-expand-{new,reuse},
-nested-recursor-rule, nested-publish-{type,aux,ctor,rule}, import openings,
-digest, expression, block, interface and open-expression hashes and iota.
-Expression hashing has no FVAR form. Imported declaration facts also reach
-quotient checks, nested copying, constructor visits, container sites and scans,
-constructor seals and nested recursor checks. Address serves quotient checks,
-block-type, ctor-parent and nested recursor and publication checks. ConstType
-also feeds constant inference, delta, projections, literals, Nat constructors
-and reduction, delta-nat and string equality and expansion. RecData and RecK
-serve iota and stuck guards. RecItem serves iota and nested-recursor-rule.
-IndData and CtorData serve equality, structure eta, projections and guards.
-Address also feeds expression, interface and block hashes, iota, guards and
-Nat and String pins. Rank-zero imports can supply these same observations.
-The sorted public-slot-names AIR reads PublicSlotName once per public slot.
-
-AdmissionDirect states the six dedicated direct and family-name rows.
-InductiveFamily states inductive-interfaces, Admission states admission-span,
-and Substitution models the decoded abstraction-scope fold. AdmissionStore
-states consequences of the stores. A completed trace supplies the remaining
-dedicated providers and balances their lookups.
+No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+invariants a future admission theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.InductiveStructural
 import Spec.Rules.LevelOrder
@@ -292,6 +113,12 @@ structure AxiomSetRow where
   openFlag : Cell
   digest : Digest
 
+-- Separate identifiers can decode to equal terms. Constant and projection slots
+-- decode to Cell.val. successor describes adjacent valid rows, including the end
+-- of each table. tagged compresses a zero digest with a zero-padded header, then
+-- folds compress over each payload digest in order. Trailing zero scalars leave
+-- the header unchanged. emptyAxioms denotes the empty-set hash. These definitions
+-- assume no hash injectivity.
 structure Store where
   stored : Table → Cell → Prop
   successor : OrderedTable → Cell → Cell → Cell → Prop
@@ -544,12 +371,22 @@ structure Publication where
   multiplicity : Multiplicity
   fact : Fact
 
--- air.rs Spec::provide and Spec::provide_once, on a valid row.
+-- air.rs Spec::provide and air.rs Spec::provide_once. This predicate describes
+-- how much one publication can contribute to the count for a bus message.
+-- A future trace model could sum those counts and compare them with lookups.
+-- On a bus with only fixed providers, each enabled row contributes one. The
+-- circuit's trace-size bound prevents that count from wrapping in the field.
+-- Nothing uses allowsCount yet.
 def Publication.allowsCount (p : Publication) (count : Cell) : Prop :=
   match p.multiplicity with
   | .free => (1 - p.enabled) * count = 0
   | .fixed => IsBit p.enabled ∧ count = p.enabled
 
+-- Ranks identify providers and stage boundaries. A staged row can read the
+-- seal that completes its block, so membership can refer to a later row.
+-- Typing relations take decoded terms. A separate trace argument would have
+-- to connect their derivations to the ranks on the raw messages. Substitution
+-- defaults to the core relations, including their projection constructors.
 structure Inputs (s : Store) where
   available : Fact → Prop
   check : Expr → Expr → Prop
@@ -593,13 +430,187 @@ def Inputs.meaning {s : Store} (j : Inputs s) : Fact → Prop
   | .closeLam x0 x1 x2 => (CloseLam j.abs) (s.term x0) (s.terms x1) (s.term x2)
   | .closePi x0 x1 x2 => (ClosePi j.abs) (s.term x0) (s.terms x1) (s.term x2)
 
-  -- Current admission lookups have zero offsets. Batch judgment imports are omitted.
+  -- rule/inductive.rs Rule::ctor_field and rule/family.rs Rule::family_fields("fields-snoc")
+  -- both compare the levels themselves. Each puts zero in both Leq offset fields.
   | .leq small 0 large 0 _ => Leq (s.decodeLevel small) (s.decodeLevel large)
   | .slotPrivate slot p => p = (if s.privateSlot slot then 1 else 0)
   | .range x => x.val < 2 ^ 16
   | _ => True
 
+-- The raw lookup preserves the identifiers and rank even when several rows
+-- decode to the same terms. On a boolean gate, flag = 0 represents 1 - flag = 1.
+-- Constructor binders ctorIndex, src and pre denote the Rust fields j, from and prefix.
 def Inputs.read {s : Store} (j : Inputs s) (fact : Fact) : Prop :=
   j.available fact ∧ j.meaning fact
 
 end VLean.AdmissionRules
+
+/-
+Dedicated AIR inventory
+
+lib.rs KernelCircuit::with_groups and lib.rs KernelCircuit::airs install the row
+specifications listed below. Each line names one AIR before grouping. For widely
+shared buses the table groups consumers by family. A dash in the provider column denotes a lookup-only AIR.
+The four catalog claims digest, ldigest, ladigest and bldigest each have a
+dedicated hash AIR. They read ExprHash, LevelHash, LevelsHash and BlockHash,
+respectively. rule.rs build also skips admission-span and inductive-interfaces,
+which have dedicated AIRs.
+
+Rust class | AIR | Buses provided | Consumers of those buses
+--- | --- | --- | ---
+boundary.rs | export-leaf | ExportTree | export-node, exports
+boundary.rs | export-node | ExportTree | export-node, exports
+boundary.rs | exports | BatchMode | adm-family-block, adm-nested-block, judgment-export family, judgment-import family, slot-store
+boundary.rs | import-opening-0 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-1 | Address, ConstType, ConstValue, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-2 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-3 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-4 | Address, ConstType, Imported, IndData, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-5 | Address, ConstType, CtorData, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-6 | Address, ConstType, Imported, RecData, RecK, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-7 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-8 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-9 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | import-opening-10 | Address, ConstType, Imported, VerifiedImport | imports, slot-store, address and ranked declaration readers below
+boundary.rs | imports | ImportCore | import-opening family
+boundary.rs | powers-of-two | Power | export-node
+boundary.rs | recursor-rule-chain | RecChain, RecItem | import-opening-6, nested-recursor-rule, recursor-rule-chain, red-iota, red-iota-eta, red-iota-k, red-iota-string, red-iota-succ
+store.rs | expression-0 | Expr, ExprPrivate | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below
+store.rs | expression-1 | Expr, ExprPrivate, LiteralCommit | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below, literal-hash
+store.rs | expression-2 | Expr, ExprPrivate | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below
+store.rs | expression-3 | Expr, ExprPrivate | expression field validation, structural, typing, reduction, admission and hash rows, privacy readers below
+store.rs | expression-array-store | ExprArray | array field validation, structural, typing, reduction, admission and commitment rows
+store.rs | level-array-store | LevelArray | level-array field validation, substitution, typing, reduction, admission and commitment rows
+store.rs | level-store | Level | level field validation, level operations, expression, typing, admission and commitment rows
+store.rs | public-slot-names | — | —
+store.rs | slot-store | DeclarationExportOccurrence, DeclarationImportOccurrence, NatOp, PublicSlotName, Slot, SlotPrivate | Slot and SlotPrivate readers below, primitive operations, imports, export leaves and public-slot-names
+names.rs | name-chunk | NameChunks, NamePrefix | name-chunk, name-component, slot-store
+names.rs | name-component | NameChunks, NamePrefix | name-chunk, name-component, slot-store
+names.rs | nested-name-chunk | NestedNameChild, NestedNameChunks | nested-copy-ctor, nested-name-chunk
+names.rs | nested-name-component | NestedNameChild, NestedNameChunks | nested-copy-ctor, nested-name-chunk
+names.rs | nested-selected-block | NestedSelectedBlock | nested-copy-ctor, nested-selected-block
+names.rs | nested-selected-member | NestedSelectedSpec | nested-copy-ctor, nested-selected-member
+rule.rs | abstraction-scope | AbstractionScope | abs-app, abs-hit, abs-keep, abs-lam, abs-let, abs-pi, abs-proj, abs-skip, abstraction-scope
+rule.rs | admission-span | AdmissionSpan | adm family
+axiom.rs | axiom-set-prefix | AxiomMember, AxiomPrefix | axiom-set-prefix, axiom-set-store, axiom-subset
+axiom.rs | axiom-set-store | AxiomSet | AxiomSet field validation, stores, openings, axiom checks, declarations, seals and ctor-field
+axiom.rs | axiom-singleton | AxiomSingleton | adm-axiom
+axiom.rs | axiom-subset | AxiomSubset | axiom-subset, axiom-union
+axiom.rs | axiom-union | AxiomUnion | adm family, block-digest family, expression family, family-ctor, nested-publish family, nested-spec family
+hash_air.rs | bldigest | — | —
+hash_air.rs | block-digest-0 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-2 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-3 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-4 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-5 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-6 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-7 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-8 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-9 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-10 | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-digest-self | BlockAxioms, BlockHash | adm-family, bldigest, block-digest family, family-ctor, nested-spec family
+hash_air.rs | block-index-nil | BlockIndex | block-digest-3, block-digest-8, block-digest-self, block-index-snoc
+hash_air.rs | block-index-snoc | BlockIndex | block-digest-3, block-digest-8, block-digest-self, block-index-snoc
+hash_air.rs | block-spec-prefix | BlockSpecPrefix | block-spec-prefix, block-type
+hash_air.rs | digest | — | —
+hash_air.rs | digest-expression-0 | ExprHash | ExprHash readers below
+hash_air.rs | digest-expression-2 | ExprHash | ExprHash readers below
+hash_air.rs | digest-expression-3 | ExprHash | ExprHash readers below
+hash_air.rs | digest-expression-4 | ExprHash | ExprHash readers below
+hash_air.rs | digest-expression-5 | ExprHash | ExprHash readers below
+hash_air.rs | digest-expression-6 | ExprHash | ExprHash readers below
+hash_air.rs | digest-expression-7 | ExprHash | ExprHash readers below
+hash_air.rs | digest-expression-8 | ExprHash | ExprHash readers below
+hash_air.rs | digest-level-0 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
+hash_air.rs | digest-level-1 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
+hash_air.rs | digest-level-2 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
+hash_air.rs | digest-level-3 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
+hash_air.rs | digest-level-4 | LevelHash | digest-expression-2, digest-level-2, digest-level-3, digest-level-4, digest-level-list, judgment-export-5, judgment-import-5, ldigest
+hash_air.rs | digest-level-list | LevelChain, LevelsHash | block-digest-self, digest-expression-3, digest-level-list, direct-field, direct-nullary, direct-unary, interface-expression-3, ladigest, open-expression-3
+hash_air.rs | ladigest | — | —
+hash_air.rs | ldigest | — | —
+judgment.rs | judgment-export-1 | JudgmentExport | export-leaf
+judgment.rs | judgment-export-2 | JudgmentExport | export-leaf
+judgment.rs | judgment-export-3 | JudgmentExport | export-leaf
+judgment.rs | judgment-export-4 | JudgmentExport | export-leaf
+judgment.rs | judgment-export-5 | JudgmentExport | export-leaf
+judgment.rs | judgment-import-1 | Check, JudgmentImport | imports and ranked Check readers
+judgment.rs | judgment-import-2 | Infer, JudgmentImport | imports and ranked Infer readers
+judgment.rs | judgment-import-3 | JudgmentImport, Red | imports and ranked Red readers
+judgment.rs | judgment-import-4 | DefEq, JudgmentImport | imports and ranked DefEq readers
+judgment.rs | judgment-import-5 | JudgmentImport, Leq | imports and ranked Leq readers
+judgment.rs | open-expression-0 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-1 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-2 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-3 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-4 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-5 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-6 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-7 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-8 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-9 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+judgment.rs | open-expression-10 | OpenExprHash | judgment-export family, judgment-import family, open-expression family
+interface.rs | inductive-interfaces | InterfaceFold, InterfaceRoot | adm-{direct,direct-prop,empty,family}, direct-{field,nullary,unary}, family-ctor, inductive-interfaces, interface-step, nested-publish-{aux,ctor,type}
+interface.rs | interface-expression-0 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-2 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-3 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-4 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-5 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-6 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-7 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-8 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-9 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-expression-10 | InterfaceExpr | interface-expression-4, interface-expression-5, interface-expression-6, interface-expression-7, interface-expression-8, interface-member-0, interface-member-1, interface-member-2, interface-rec-rule
+interface.rs | interface-member-0 | InterfaceItem | interface-step
+interface.rs | interface-member-1 | InterfaceItem | interface-step
+interface.rs | interface-member-2 | InterfaceItem, InterfaceRecFold | interface-member-2, interface-rec-rule, interface-step
+interface.rs | interface-rec-rule | InterfaceRecFold | interface-member-2, interface-rec-rule
+interface.rs | interface-step | InterfaceFold | inductive-interfaces, interface-step
+literal.rs | literal-chunk | LiteralChunks, NatDigit, StringScalar | literal family, nat family, red-nat family, string-list-cons
+literal.rs | literal-hash | ExprHash, LiteralValid, NatBounded, NatDigit, NatWords, StringScalar | adm family, block-digest family, check family, digest, digest-expression family, direct family, family-ctor, import-opening family, infer family, interface-expression family, literal-hash, nat family, nested-expand family, nested-publish family, nested-recursor-rule, open-expression family, red-delta-nat-right, red-iota family, red-nat family, string-list-cons, template-absent-step
+rule/inductive.rs | direct-ctor-name | CtorName | direct-field, direct-nullary, direct-unary
+rule/inductive.rs | direct-field | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
+rule/inductive.rs | direct-nullary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
+rule/inductive.rs | direct-start | DirectPrefix | adm-direct, adm-direct-prop, direct-field, direct-nullary, direct-unary
+rule/inductive.rs | direct-unary | Address, Admitted, ConstType, CtorData, DirectPrefix, ExportCore, InterfaceCoordinate, InterfaceFields, InterfaceRule, NestedStageSlot, RecItem | direct seal and steps, interface commitments, staging, slot-store, exports, address and ranked declaration readers below
+rule/inductive.rs | family-member-name | FamilyName | adm-family, family-ctor, nested-publish-aux, nested-publish-ctor, nested-publish-type
+vlean-spike RangeAir | range16 | Range | limb and field range checks
+vlean-spike RangeAir | range12 | Range12 | high limbs of 28-bit range checks
+kernel_poseidon2_air | poseidon2 | Compress | hash headers and payload folds
+
+Slot readers are all rows built by rule.rs build with a Slot field (including admission,
+quotient, projection, iota, guards and nested checks), plus block-index-{nil,snoc},
+defeq-{eta,string}, direct-{start,nullary,unary,field}, expression-{2,3},
+import-opening-{0..10}, interface-expression-{3,8}, interface-member-{0..2},
+interface-rec-rule, open-expression-{3,8}, string-expand and string-list-{nil,cons}.
+SlotPrivate readers are adm-{empty,direct,direct-prop,family}, ctor-parent,
+direct-{nullary,unary,field}, expression-{2,3}, family-ctor, nested-copy-{type,ctor},
+nested-publish-{type,aux,ctor}, nested-scan-original, nested-site-{clear,replace,short},
+nested-visit-step, normal-partial-rec, red-iota and red-iota-{eta,k,string,succ},
+and stuck-{rec,rec-one,rec-opaque}.
+ExprPrivate is read by family-ctor, nested-copy-{type,ctor}, nested-visit-step,
+nested-template-snoc, nested-publish-{ctor,rule}, slot-store, parent expression
+rows and iota.
+
+ExprHash readers include point, quotient, empty, direct and family admission,
+the direct steps, family-ctor, template-absent-step, nested-expand-{new,reuse},
+nested-recursor-rule, nested-publish-{type,aux,ctor,rule}, import openings,
+digest, expression, block, interface and open-expression hashes and iota.
+Expression hashing has no FVAR form. Imported declaration facts also reach
+quotient checks, nested copying, constructor visits, container sites and scans,
+constructor seals and nested recursor checks. Address serves quotient checks,
+block-type, ctor-parent and nested recursor and publication checks. ConstType
+also feeds constant inference, delta, projections, literals, Nat constructors
+and reduction, delta-nat and string equality and expansion. RecData and RecK
+serve iota and stuck guards. RecItem serves iota and nested-recursor-rule.
+IndData and CtorData serve equality, structure eta, projections and guards.
+Address also feeds expression, interface and block hashes, iota, guards and
+Nat and String pins. Rank-zero imports can supply these same observations.
+The sorted public-slot-names AIR reads PublicSlotName once per public slot.
+
+AdmissionDirect states the six dedicated direct and family-name rows.
+InductiveFamily states inductive-interfaces, Admission states admission-span,
+and Substitution models the decoded abstraction-scope fold. AdmissionStore
+states consequences of the stores. A completed trace supplies the remaining
+dedicated providers and balances their lookups.
+-/

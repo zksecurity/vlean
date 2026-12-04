@@ -1,12 +1,10 @@
 /-
-Store and trace observations used by admission, family and nested rules.
-Rust store.rs expression_air, composite, level_air, array_air, slot_air and
-declaration_expr, axiom.rs set_air and prefix_air, air.rs sequence and rule providers cited below. Inspected at
-389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Store.Valid collects the consequences used on this side of the decoding boundary.
-It is an explicit hypothesis available to a later soundness theorem. No catalog
-constructor requires it. The reserved-name table parameter gives the full name
-digest to optional pinned address map from vlean-hash/src/reserved.rs reserved_names.
+Store.Valid records properties of validated store rows and the trace messages
+they use. The per-row conditions come from store.rs expression_air, composite,
+level_air, array_air, slot_air and declaration_expr, and axiom.rs set_air and
+prefix_air. The reserved-name parameter maps a full name digest to its optional
+pinned address in crates/vlean-hash/src/reserved.rs reserved_names.
+
 Trace availability refers to actual provided messages. Literal payloads are
 decoded by the external literal AIRs. Exact multiplicities, hashes and the
 construction of these observations from a completed circuit trace remain open.
@@ -23,6 +21,10 @@ function on those inputs, which Rust evaluates outside the lookup table.
 Public-name uniqueness follows from strict ordering in public-slot-names and
 exact balance with slot-store. The name-component and boundary derivations,
 primitive pin generation and global balance are external to this predicate.
+
+No theorem covers this file. Store.Valid states the store invariants a future admission
+theorem would assume. Nothing uses it yet.
+Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -85,7 +87,7 @@ def Store.levelView (s : Store) (id : Cell) : Prop :=
 def Store.closedDeclaration (s : Store) (id universes : Cell) : Prop :=
   s.stored .expr id ∧ (s.expr id).lbr = 0 ∧ (s.expr id).fvb = 0 ∧ Le28 (s.expr id).lpb universes
 
--- rule/family.rs annotation and vlean-hash/src/{reserved,reserved_pins}.rs.
+-- rule/family.rs Rule::annotation and crates/vlean-hash/src/reserved.rs binder_annotations.
 -- The four digests are optParam, autoParam, outParam and semiOutParam.
 def annotationPins : List (Digest × Nat) := [
   (#v[0x11f90570, 0x550310ab, 0x35ad0574, 0x55463be3,
@@ -100,7 +102,7 @@ def annotationPins : List (Digest × Nat) := [
 def Store.binderAnnotationCount (s : Store) (slot : Cell) (arity : Nat) : Nat :=
   annotationPins.countP fun pin => (s.slot slot).address == pin.1 && arity == pin.2
 
--- rule/family.rs annotation ("step"). Distinct use sites can witness the
+-- rule/family.rs Rule::annotation("step"). Distinct use sites can witness the
 -- decoded comparison with different pairs of expression IDs.
 def Store.earlierDecoded (s : Store) (inner outer : Expr) : Prop :=
   ∃ i e, s.stored .expr i ∧ s.stored .expr e ∧ s.term i = inner ∧ s.term e = outer ∧ Lt28 i e
@@ -117,8 +119,8 @@ structure StoreBuses where
   macroScoped : Cell → Bool
   namePrefix : Cell → Cell → Digest → Prop
 
--- vlean-hash/src/reserved.rs nat_primitive_addresses, in class order.
--- vlean-hash/src/lib.rs selects the spellings in reserved_pins.rs ADDRESSES.
+-- crates/vlean-hash/src/reserved.rs nat_primitive_addresses, in class order.
+-- The getter functions in crates/vlean-hash/src/lib.rs use crates/vlean-hash/src/reserved_pins.rs ADDRESSES.
 def natPrimitiveAddresses : List Digest := [
   -- Nat.add
   #v[0x40e8ae48, 0x22a2b2e7, 0x2a44915d, 0x1dacf6ac,
@@ -166,7 +168,7 @@ def natPrimitiveAddresses : List Digest := [
   #v[0x21ae843d, 0x5dbcf1fd, 0x2be6e1fb, 0x13ec5ebf,
      0x43a3cebd, 0x39a15439, 0x5306a63b, 0x4e5dddb6]]
 
--- vlean-hash/src/lib.rs axiom_set, air.rs hash_start. AXSET is tag 80.
+-- crates/vlean-hash/src/lib.rs axiom_set, air.rs Spec::hash_start. AXSET is tag 80.
 def Store.axiomSeed (s : Store) (len : Cell) : Digest :=
   s.compress (Vector.replicate 8 0) #v[80, len, 0, 0, 0, 0, 0, 0]
 
@@ -190,7 +192,7 @@ def Store.exprAxioms (s : Store) (j : Inputs s) (id : Cell) : Prop :=
 
 structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option Digest)
     (buses : StoreBuses) : Prop where
-  -- axiom.rs empty and vlean-hash/src/lib.rs axiom_set on the empty list.
+  -- axiom.rs empty and crates/vlean-hash/src/lib.rs axiom_set on the empty list.
   emptyAxiomsHash : s.emptyAxioms = s.axiomSeed 0
   -- axiom.rs set_air, enforce_empty.
   emptyAxiomSet : s.stored .axiomSet 0 → (s.axiomSet 0).digest = s.emptyAxioms
@@ -203,7 +205,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
   nonemptyAxiomSet : ∀ id, s.stored .axiomSet id →
     let a := s.axiomSet id
     a.openFlag = 1 → a.len ≠ 0 → ∃ last, buses.axiomPrefix id a.len last a.digest
-  -- axiom.rs prefix_air, pair_sequence, first and more. Each address is
+  -- axiom.rs prefix_air and air.rs Spec::pair_sequence (first and later entries). Each address is
   -- compressed after either the AXSET header or a strictly smaller address.
   axiomPrefixes : ∀ id i address chain, buses.axiomPrefix id i address chain →
     s.stored .axiomSet id ∧ (s.axiomSet id).openFlag = 1 ∧ Ranged i ∧
@@ -211,7 +213,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
     (i = 1 → chain = s.compress (s.axiomSeed (s.axiomSet id).len) address) ∧
     (i ≠ 1 → ∃ prev prior, buses.axiomPrefix id (i - 1) prev prior ∧
       prev.toList < address.toList ∧ chain = s.compress prior address)
-  -- axiom.rs prefix_air and air.rs pair_sequence, strictly increasing (set, index).
+  -- axiom.rs prefix_air and air.rs Spec::pair_sequence, strictly increasing (set, index).
   axiomPrefixUnique : ∀ id i last chain otherLast otherChain,
     buses.axiomPrefix id i last chain → buses.axiomPrefix id i otherLast otherChain →
     last = otherLast ∧ chain = otherChain
@@ -269,7 +271,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
   inductiveBatchMode : ∀ id, s.stored .slot id → (s.slot id).rank ≠ 0 →
     (s.slot id).kind ∈ [4, 5, 6] → j.read (.batchMode 0)
   -- store.rs slot_air, name-depth, anon, scoped_inductive and NamePrefix.
-  -- vlean-hash/src/lib.rs name_anon hashes the empty NAME_ANON header (tag 32).
+  -- crates/vlean-hash/src/lib.rs name_anon hashes the empty NAME_ANON header (tag 32).
   admittedNames : ∀ id, s.stored .slot id → (s.slot id).rank ≠ 0 →
     let c := s.slot id
     let depth := buses.nameDepth id
@@ -285,16 +287,16 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
   -- store.rs slot_air and public_slot_names, strict digest order and fixed counts.
   publicNamesUnique : ∀ a b, s.stored .slot a → s.stored .slot b →
     s.privateSlot a = false → s.privateSlot b = false → (s.slot a).name = (s.slot b).name → a = b
-  -- rule.rs admission, rule/quotient.rs quotient_admission and rule/inductive.rs
-  -- publish_inductive_member bind every Admitted producer to the stored rank.
+  -- rule.rs Rule::admission, rule/quotient.rs Rule::quotient_admission and
+  -- rule/inductive.rs Rule::publish_inductive_member bind every Admitted producer to the stored rank.
   admittedRank : ∀ id rank, j.available (.admitted id rank) → s.stored .slot id ∧ (s.slot id).rank = rank
-  -- rule.rs inductive_member and occurs, rule/family.rs contains_expr and
-  -- array_occurrences. Induction on validated child/prefix IDs starts at a bit
+  -- rule.rs Rule::inductive_member and Rule::occurs, rule/family.rs
+  -- Rule::contains_expr and Rule::array_occurrences. Induction on validated child/prefix IDs starts at a bit
   -- and closes under is_zero and bit_or. Each recursive lookup reads one of these outputs.
   occurrenceBits : ∀ e a b,
     (j.available (.indMember e a b) ∨ j.available (.occurs e a b) ∨
      j.available (.arrayOccurs e a b) ∨ j.available (.contains a e b)) → IsBit b
-  -- rule/family.rs annotation, keyed by the unique slot ID and the raw expression order.
+  -- rule/family.rs Rule::annotation, keyed by the unique slot ID and the raw expression order.
   annotationMatches : ∀ id arity, s.stored .slot id →
     s.annotationCount id.val arity = s.binderAnnotationCount id arity
   annotationEarlier : ∀ inner outer, s.earlierInner inner outer ↔ s.earlierDecoded inner outer
