@@ -1,6 +1,7 @@
 import Spec.AdmissionSoundness.Quotient
 import Proof.AdmissionSoundness.Install
 import ConLeche.Model.BasisQuot
+import ConLeche.Model.BasisCover
 import ConLeche.Model.BasisEq
 
 set_option autoImplicit false
@@ -253,9 +254,9 @@ structure RankedPackage (s : Store) (j : Inputs s) (slot : Part → Cell) (names
     (decoded s names (slot k) k).constsResolve (prefixEnv base pre)
 
 theorem rankedModel {V : Type _} [ConLeche.SetTheory V] {base : ConLeche.Env}
-    (m : EnvModel V base) {s : Store} {j : Inputs s} {slot : Part → Cell} {names : Names}
+    (m : EnvModel V base) (cover : LfpCover m []) {s : Store} {j : Inputs s} {slot : Part → Cell} {names : Names}
     {order : List Part} (trace : RankedPackage s j slot names base order) :
-    ∃ m' : EnvModel V (prefixEnv base order), AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
+    ∃ m' : EnvModel V (prefixEnv base order), AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧ LfpCover m' [] ∧
       ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
         (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
         decoded s names (slot k) k = (pin k).toConstantVal.type := by
@@ -264,7 +265,7 @@ theorem rankedModel {V : Type _} [ConLeche.SetTheory V] {base : ConLeche.Env}
   have covered (k : Part) : k ∈ order := trace.complete.mem_iff.mpr (by cases k <;> simp)
   have range k := rangedPublication (trace.rows k).1.choose_spec
   let Good (parts : List Part) := ∃ m' : EnvModel V (prefixEnv base parts),
-    AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks
+    AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧ LfpCover m' []
   have grow (post pre : List Part) (layout : order = pre ++ post) (good : Good pre) : Good order := by
     induction post generalizing pre with
     | nil => simpa [layout] using good
@@ -289,24 +290,30 @@ theorem rankedModel {V : Type _} [ConLeche.SetTheory V] {base : ConLeche.Env}
             exact (Nat.not_lt_of_ge ((List.pairwise_cons.mp sorted).1 .ctor later) less).elim
         change ((prefixEnv base pre).find? (pin .ctor).name).isSome = true
         rw [prefixPin,ite_eq_left early]; rfl
-      obtain ⟨mp,agree,blocks⟩ := good
+      obtain ⟨mp,agree,blocks,coveredPrefix⟩ := good
       have res := trace.resolves pre k ks layout
       rw [matching] at res
-      obtain ⟨mq,val,same⟩ := declQuot consTransport mp (predecessors _ k res eqFound mkFound)
+      have preds := predecessors _ k res eqFound mkFound
+      obtain ⟨mq,val,same⟩ := declQuot consTransport mp preds
         (Option.isNone_iff_eq_none.mpr fresh)
       apply ih (pre ++ [k]) (by simpa using layout)
       have envNext : prefixEnv base (pre ++ [k]) = (prefixEnv base pre).consC (pin k) := by
         simp [prefixEnv,List.foldl_append]
       dsimp only [Good]
       rw [envNext]
-      refine ⟨mq,?_,same.trans blocks⟩
+      have run : ConLeche.Semantics.DeclQuotRun (prefixEnv base pre) (qkind k)
+          (pin k).toConstantVal ((prefixEnv base pre).consC (pin k)) := by
+        refine ⟨by cases k <;> decide,preds,?_,?_⟩
+        · exact Option.isNone_iff_eq_none.mpr (by cases k <;> exact fresh)
+        · cases k <;> rfl
+      refine ⟨mq,?_,same.trans blocks,quotCover mp mq coveredPrefix run same⟩
       intro n hn
       have diff : n ≠ (pin k).name := by
         rintro rfl; rw [trace.fresh] at hn; contradiction
       rw [val]
       exact (agree _ hn).trans (MWith_ne _ _ diff).symm
-  obtain ⟨out,agree,blocks⟩ := grow order [] rfl ⟨m,fun _ _ => rfl,rfl⟩
-  refine ⟨out,agree,blocks,fun k => ⟨?_,(reads k).2.2.1,matching k⟩⟩
+  obtain ⟨out,agree,blocks,hcover⟩ := grow order [] rfl ⟨m,fun _ _ => rfl,rfl,cover⟩
+  refine ⟨out,agree,blocks,hcover,fun k => ⟨?_,(reads k).2.2.1,matching k⟩⟩
   rw [trace.maps,prefixPin,ite_eq_left (covered k)]
 
 end VLean.AdmissionSoundness.QuotientPackage

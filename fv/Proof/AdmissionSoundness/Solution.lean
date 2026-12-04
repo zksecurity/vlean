@@ -100,31 +100,33 @@ theorem quotientTemplates (names : Names) (eq quot mk : Nat)
   exact translateTemplate names eq quot mk e q m k
 
 open QuotientPackage in
-theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.Env)
-    (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
-    (names : Names) (order : List Part)
+theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (before : ModelledPrefix V)
+    (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (order : List Part)
     (reserved : ConLeche.Name → Option Value) (buses : StoreBuses)
-    (trace : CheckedPackage s j eq slot names base order reserved buses) :
-    ∃ m' : ConLeche.Model.EnvModel V (prefixEnv base order),
-      ConLeche.Sem.AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
-      ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
+    (trace : CheckedPackage s j eq slot before.names before.env order reserved buses) :
+    ∃ after : ModelledPrefix V, after.env = prefixEnv before.env order ∧
+      after.source = extendSource before.source s slot ∧
+      after.declarations = extendTables before.declarations s slot ∧ after.names = before.names ∧
+      ConLeche.Sem.AgreeOn before.env before.model.M after.model.M ∧
+      after.model.lfpBlocks = before.model.lfpBlocks ∧
+      (∃ ci, after.env.find? (after.names.constant eq.val) = some ci ∧ ci.toConstantVal.levelParams.Nodup ∧
+        ci.toConstantVal.levelParams.length = 1 ∧ ci.toConstantVal.type =
+          term (declarationNames after.names ci.toConstantVal.levelParams) id (s.term (s.slot eq).ty)) ∧
+      ∀ k, after.env.find? (after.names.constant (slot k).val) = some (pin k) ∧
         (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
-        decoded s names (slot k) k = (pin k).toConstantVal.type ∧
+        decoded s after.names (slot k) k = (pin k).toConstantVal.type ∧
         ∀ c u t r, (observed s j).constType c u t r → (s.slot (Fin.ofNat _ c)).kind = kind k →
           c = (slot k).val ∧ u = (s.slot (slot k)).u.val ∧ t = s.term (s.slot (slot k)).ty ∧
           r = (s.slot (slot k)).rank.val := by
-  obtain ⟨out,agree,blocks,fields⟩ := rankedModel m (installerInputs trace)
-  refine ⟨out,agree,blocks,fun k => ⟨(fields k).1,(fields k).2.1,(fields k).2.2,?_⟩⟩
-  intro c u t r fact role
-  exact sourceProviders trace k c u t r fact role
+  exact installPrefix V before s j eq slot order reserved buses trace
 
 open QuotientPackage in
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
-      (base : ConLeche.Env)
+    ∃ (before : ModelledPrefix V) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
       (reserved : ConLeche.Name → Option Value) (buses : StoreBuses),
-      Nonempty (ConLeche.Model.EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
-      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] reserved buses := by
+      before.env.find? ConLeche.eqName = some ConLeche.eqI ∧
+      before.source.constType eq.val 1 (s.term (s.slot eq).ty) (s.slot eq).rank.val ∧
+      CheckedPackage s j eq slot before.names before.env [.former,.ctor,.lift,.ind] reserved buses := by
   exact QuotientPackage.Example.rankedExample V
 
 end VLean.AdmissionSoundness
