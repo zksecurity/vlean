@@ -25,7 +25,9 @@ structure Literal where
 def Literal.expr (x : Literal) : Expr := .natLit (decode x.digits)
 
 -- literal.rs literal_hash authenticates the rounded-up byte length.
-def Literal.words (x : Literal) : Nat := ((decode x.digits).log2 / 8 + 1 + 7) / 8
+def literalWordCount (n : Nat) : Nat := (n.log2 / 8 + 1 + 7) / 8
+
+def Literal.words (x : Literal) : Nat := literalWordCount (decode x.digits)
 
 -- rule/natural.rs Rule::complete_nat_sum covers both inputs and the output with zero final carry.
 def Sum (a b v : Literal) : Prop :=
@@ -59,7 +61,7 @@ def PowerSize (x : Literal) (lo hi : Nat) : Prop :=
   let cross := wl * kh + wh * kl
   let high := wh * kh
   x.words < 2 ^ 27 ∧ hi ≤ 1 ∧ cross ≤ 4096 ∧ high ≤ 1 ∧
-    wl * kl + cross * 4096 + high * base ≤ 16777216
+    wl * kl + cross * 4096 + high * base ≤ base
 
 -- rule/shift.rs Rule::shift_count: q has 28 bits and the carry is below 24. The
 -- low word is ranged after subtracting the carry times the limb base.

@@ -66,7 +66,7 @@ structure Environment where
 
 -- literal.rs literal_hash authenticates the byte length, rounds it up to 64-bit
 -- words, and compares with vlean_hash::NAT_MAX_WORDS. Zero occupies one byte.
-def natBounded (n : Nat) : Prop := (n.log2 / 8 + 1 + 7) / 8 ≤ 16777216
+def natBounded (n : Nat) : Prop := Primitive.literalWordCount n ≤ Arithmetic.base
 
 def Environment.observations (env : Environment) : ConstEnv where
   isDefOrThm c := match env.kind c with
@@ -381,9 +381,9 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
       (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
       (q s : Nat) (length : y.digits.length ≤ 2) (bits : s < 24)
       (count : ShiftCount q s (digit y.digits 0) (digit y.digits 1))
-      (words : x.words ≤ 16777216) (wordShift : q < 2 ^ 26)
+      (words : x.words ≤ base) (wordShift : q < 2 ^ 26)
       (size : x.words * 8 + q * 3 + (if 7 < s then 1 else 0) +
-        (if 15 < s then 1 else 0) + 1 ≤ 16777216 * 8) (fits : v.digits.length ≤ x.digits.length + q + 1)
+        (if 15 < s then 1 else 0) + 1 ≤ base * 8) (fits : v.digits.length ≤ x.digits.length + q + 1)
       (shift : NatShift x.digits v.digits q s false (x.digits.length + q + 1))
       (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
   -- rule/natural.rs Rule::natural_reduction("nat-shift-right") and rule/shift.rs Rule::shift_reduction

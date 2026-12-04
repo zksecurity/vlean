@@ -15,9 +15,9 @@ set_option autoImplicit false
 
 namespace VLean.Core.Arithmetic
 
-def base : Nat := 16777216
+abbrev base : Nat := 16777216
 
-abbrev Digits := List (Fin 16777216)
+abbrev Digits := List (Fin base)
 
 def digit (xs : Digits) (i : Nat) : Nat := (xs[i]?.getD 0).val
 
