@@ -111,19 +111,23 @@ block to those records remains open. quotientReads extracts the IND kind,
 address, type digest and earlier ConstType for Eq, and the quotient member’s
 arity, address, type digest and empty axiom sets from quotient_admission.
 quotientSoundness extends a supplied modeled prefix by all four quotient
-records in any listed order of nondecreasing slot rank. RankedPackage binds
-the four slot names to fresh basis names, identifies Eq in the prefix, and
-identifies the unique typed Quot.mk provider and its rank. The store's four
-type digest fields must equal the values computed by vlean_hash::quotient::package().
-At each of the four observed addresses an ExprHash read of the digest must
-bind the decoded term to its template. These are separate hypotheses.
-The decoded type must resolve against the records preceding it. This is a
-syntactic condition on the prefix. Deriving it from Check in a source that
-includes the quotient slots remains open.
+records in any listed order of nondecreasing slot rank. RankedPackage assumes
+the slot-to-name map, freshness in the supplied prefix, presence of Eq, and
+uniqueness and rank of the typed Quot.mk provider. Presence of Eq alone gives
+no equality between its stored type and the type of the declaration in the prefix.
+The store's four type digest fields must equal the values computed by
+vlean_hash::quotient::package(). Once the row supplies its ExprHash and address,
+binds assumes the decoded type equality in the conclusion. Resolution in the
+earlier prefix is also a hypothesis; this version does not obtain it from Check.
+PointTrace admits only point slots. pointSoundness has no base parameter,
+assigns numeric names, and excludes Eq and Quot addresses. The two results
+cover disjoint stores. A mixed-store induction must construct their combined
+source and shared names and supply the Eq slot's type agreement.
 The two recursors store the canonical rules at Quot.mk. Quot.lift's type in
 crates/vlean-hash/src/quotient.rs contains Eq and Quot. Its equation needs
-Quot.mk. RankedRow adds a kind-8 slot mk, Address(mk,package.members[1].hashes.address)
+Quot.mk. RankedRow adds a kind-8 slot mk, Address(mk,s.quot1Address)
 and ConstType(mk,1,slot(mk).ty,q) at q below the lift's rank to adm_quot_lift.
+The latter address is a store field. Rust supplies package.members[1].hashes.address.
 quotientWitness exhibits all four admission rows and this extra read together
 over the canonical Eq model. This witness states satisfiability of the
 row observations. The concrete instance in Proof also checks the four
