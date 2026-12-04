@@ -53,8 +53,8 @@ mutual
 theorem mapCheck {e t : Expr} (h : Check s e t) : Change (Check s) e t := by
   intro w sc
   match h with
-  | .check_string _ _ _ _ pin decl out => exact .check_string _ _ _ _ pin decl out
-  | .check_nat _ _ _ _ valid pin decl out => exact .check_nat _ _ _ _ valid pin decl out
+  | .check_string _ _ _ _ pin decl support out => exact .check_string _ _ _ _ pin decl support out
+  | .check_nat _ _ _ _ valid pin decl support out => exact .check_nat _ _ _ _ valid pin decl support out
   | .check_fvar _ _ cl => exact .check_fvar _ _ (pair _ cl)
   | .check_sort _ cl => exact .check_sort _ cl
   | .check_const _ _ _ _ _ _ ar decl sub cl =>
@@ -87,8 +87,8 @@ termination_by structural h
 theorem mapInfer {e t : Expr} (h : Infer s e t) : Change (Infer s) e t := by
   intro w sc
   match h with
-  | .infer_string _ _ _ _ pin decl out => exact .infer_string _ _ _ _ pin decl out
-  | .infer_nat _ _ _ _ valid pin decl out => exact .infer_nat _ _ _ _ valid pin decl out
+  | .infer_string _ _ _ _ pin decl support out => exact .infer_string _ _ _ _ pin decl support out
+  | .infer_nat _ _ _ _ valid pin decl support out => exact .infer_nat _ _ _ _ valid pin decl support out
   | .infer_fvar _ _ cl => exact .infer_fvar _ _ (pair _ cl)
   | .infer_sort _ cl => exact .infer_sort _ cl
   | .infer_const _ _ _ _ _ _ ar decl sub cl =>

@@ -1,4 +1,5 @@
 import Proof.CoreSoundness.AndModel
+import Proof.CoreSoundness.AccExpressions
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness
@@ -7,10 +8,15 @@ open ConLeche.BasisDSL (bn)
 
 def pairName := bn "Pair"
 def pairMk := pairName.str "mk"
+def accName := bn "Acc"
+def className := bn "NatDefault"
 def names : Names := ⟨fun i => match i with
   | 0 => ConLeche.stringName | 1 => stringOfListName | 2 => listNilName | 3 => listConsName
   | 4 => charName | 5 => charOfNatName | 6 => natName | 7 => listName | 8 => ConLeche.stringName.str "rec"
-  | 9 => pairName | 10 => pairMk | _ => pairName.str "rec", fun i => if i = 0 then BasisDSL.uN else BasisDSL.vN⟩
+  | 9 => pairName | 10 => pairMk | 11 => pairName.str "rec"
+  | 12 => accName | 13 => accName.str "intro" | 14 => accName.str "rec"
+  | 15 => className | 16 => className.str "mk" | 17 => className.str "rec"
+  | 18 => natZeroName | 19 => natSuccName | _ => .anonymous, fun i => if i = 0 then BasisDSL.uN else BasisDSL.vN⟩
 
 private abbrev b := ConLeche.Expr.bvar
 private abbrev piE := ConLeche.Expr.forallE
@@ -72,6 +78,19 @@ private def charDef := Declaration.defnDecl charVal (const charCtor) (.regular 1
 def stringField := VLean.Expr.app (.const 7 [.zero]) (.const 4 [])
 private def stringBlock := single ConLeche.stringName stringOfListName (term names id stringField)
 
+-- Acc carries one index and a recursive constructor field. The model checker verifies
+-- the generated recursor type and its recursive RHS against this declaration stream.
+private def accBlock : List ConstantInfo :=
+  let vleanU := VLean.Level.param 0
+  let vleanV := VLean.Level.param 1
+  let tr := term names id
+  [.indInfo ⟨accName,[BasisDSL.uN],tr (AccExample.former vleanU)⟩ {},
+   .ctorInfo ⟨accName.str "intro",[BasisDSL.uN],tr (AccExample.constructorType vleanU)⟩ 2 2 accName,
+   .recInfo ⟨accName.str "rec",[BasisDSL.vN,BasisDSL.uN],tr (AccExample.recType vleanV vleanU)⟩
+     5 4 false [⟨accName.str "intro",2,.plain,tr (AccExample.rhs vleanV vleanU)⟩]]
+
+private def classBlock := single className (className.str "mk") (const natName)
+
 private def installBlock (E : Env) (np : Nat) (cs : List ConstantInfo) : Env :=
   match readBlock np cs with
   | .error _ => E
@@ -82,10 +101,12 @@ private def listEnv := installBlock natEnv 1 listBlock
 private def charEnv := installBlock listEnv 0 charBlock
 private def ofNatEnv := charEnv.consC (.defnInfo charVal (const charCtor) (.regular 1))
 private def stringEnv := installBlock ofNatEnv 0 stringBlock
-def target := installBlock stringEnv 2 pairBlock
+private def pairEnv := installBlock stringEnv 2 pairBlock
+private def accEnv := installBlock pairEnv 2 accBlock
+def target := installBlock accEnv 0 classBlock
 private def declarations : List Declaration :=
   [.indDecl eqBasis 2,.indDecl natBasis 0,.indDecl listBlock 1,.indDecl charBlock 0,charDef,
-   .indDecl stringBlock 0,.indDecl pairBlock 2]
+   .indDecl stringBlock 0,.indDecl pairBlock 2,.indDecl accBlock 2,.indDecl classBlock 0]
 
 attribute [local cbv_eval] Std.HashMap.isEmpty_insert ConLeche.whnfCore_unfold ConLeche.whnf_unfold
   ConLeche.inferTypeCore_unfold ConLeche.inferTypeIO_unfold ConLeche.isDefEqCore_unfold
@@ -105,11 +126,15 @@ private theorem checkCharOfNat : checkDecl .verified (pureOps .verified) [] char
 
 private theorem checkString : checkDecl .verified (pureOps .verified) [] ofNatEnv (.indDecl stringBlock 0) = .ok stringEnv := by cbv
 
-private theorem checkPair : checkDecl .verified (pureOps .verified) [] stringEnv (.indDecl pairBlock 2) = .ok target := by cbv
+private theorem checkPair : checkDecl .verified (pureOps .verified) [] stringEnv (.indDecl pairBlock 2) = .ok pairEnv := by cbv
+
+private theorem checkAcc : checkDecl .verified (pureOps .verified) [] pairEnv (.indDecl accBlock 2) = .ok accEnv := by cbv
+
+private theorem checkClass : checkDecl .verified (pureOps .verified) [] accEnv (.indDecl classBlock 0) = .ok target := by cbv
 
 private theorem accepted : checkDeclsPure .verified (pureOps .verified) [] declarations = .ok target := by
   simp only [declarations, checkDeclsPure, List.foldlM, checkEq, Bind.bind, Except.bind,
-    checkNat, checkList, checkChar, checkCharOfNat, checkString, checkPair, pure, Except.pure]
+    checkNat, checkList, checkChar, checkCharOfNat, checkString, checkPair, checkAcc, checkClass, pure, Except.pure]
 
 theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel V target) :=
   (checkDeclsPure_inv (indTier (V := V)) accepted).nonempty

@@ -213,12 +213,12 @@ private theorem agreement : EnvironmentAgreement Examples.primitiveEnv names tar
   · rintro c p t flag addr ⟨lt,_,_,_⟩
     change c < 8 at lt
     have choices : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 := by omega
-    rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases addr <;> exact ⟨rfl,fun _ => rfl⟩
+    rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases addr <;> rfl
   · intro _ _ _ h; contradiction
   · rintro _ _ _ _ ⟨h,_⟩; contradiction
   · intro c p t pin _
     change (c == 0) = true at pin
-    obtain rfl := beq_iff_eq.mp pin; exact ⟨rfl,rfl⟩
+    obtain rfl := beq_iff_eq.mp pin; rfl
   · rintro c _ _ _ ⟨lt,rfl,rfl,rfl⟩
     change c < 8 at lt
     have choices : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 := by omega
@@ -245,13 +245,15 @@ theorem installed (V : Type _) [ConLeche.SetTheory V] :
   have zero : m.M (names.constant 6) [] = vnat 0 := by rw [hm]; rfl
   have one : m.M (names.constant 7) [] = vnat 1 := by rw [hm]; rfl
   have off := m.normalize_offBase
-  refine ⟨names,target,m.normalize,agreement,fallbackAgreement,Examples.fallbackStep,rulesInputsS_of m.normalize off,?_,
-    Examples.additionCarries,?_,Examples.comparisonFires⟩
+  have zp : NatCtorSlot Examples.primitiveEnv false := ⟨1,1,_,rfl,by decide,rfl,rfl,rfl⟩
+  have zf : NatCtorSlot Examples.fallbackEnv false := ⟨1,1,_,rfl,by decide,rfl,rfl,rfl⟩
+  refine ⟨names,target,m.normalize,agreement,fallbackAgreement,ofRawNatReduction zf Examples.fallbackStep,rulesInputsS_of m.normalize off,?_,
+    ofRawNatReduction zp Examples.additionCarries,?_,ofRawNatReduction zp Examples.comparisonFires⟩
   · rw [← m.normalize_agree (names.constant 6) (by decide),← m.normalize_agree (names.constant 7) (by decide),zero,one]
     intro h; exact Nat.zero_ne_one (vnat_inj h)
   · exact .red_nat_succ_lit ⟨[2],by decide⟩ ⟨[1],by decide⟩ ⟨[1],by decide⟩ 2 1 _ _ (.natLit 1)
       (by unfold natBounded; decide) false (by simp) (fun _ => rfl) false (by simp) (fun _ => rfl)
       rfl rfl (by decide) (.nat_add_snoc 0 false false .nat_add_nil rfl)
-      rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+      rfl ⟨by decide,rfl,rfl,rfl⟩ zp ⟨rfl,rfl⟩
 
 end VLean.CoreSoundness.PrimitiveWitness

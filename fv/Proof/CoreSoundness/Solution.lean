@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.PrefixModel
 import Proof.CoreSoundness.FamilyEmbedding
 import Proof.CoreSoundness.Agreements
 import Proof.CoreSoundness.PairWitness
@@ -29,7 +30,6 @@ import Proof.CoreSoundness.Projection
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations
 import Proof.CoreSoundness.ReindexDerivations
-import Proof.CoreSoundness.Restriction
 import Proof.CoreSoundness.Witness
 import Proof.CoreSoundness.LiteralWitness
 import Proof.CoreSoundness.StringWitness
@@ -496,6 +496,31 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
     (φ : ConLeche.Name → Nat) (facts : Recursive.Agreements source ds names env) (depth : Nat) :
     Recursive.FullClaims V source ds names env m φ
       ⟨fun i => i < depth,id,depth,fun _ h => h,fun _ _ _ _ h => h⟩ := soundness V source ds names env m φ facts _
+
+-- The typed String former participates in full checking before String.ofList is installed.
+theorem stringPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (n : Names) (env : ConLeche.Env) (caps : ConLeche.IndCaps),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s RecursorRows.emptyDeclarations n env ∧
+      s.stringAddress 0 = some .stringType ∧ s.constType 0 0 Examples.typeSort 1 ∧
+      n.constant 0 = ConLeche.stringName ∧ env.find? ConLeche.stringName =
+        some (.indInfo ⟨ConLeche.stringName,[],.sort (.succ .zero)⟩ caps) ∧
+      env.find? ConLeche.stringOfListName = none ∧
+      Checked.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by
+  refine ⟨PrefixModel.source false,PrefixModel.names ConLeche.stringName,PrefixModel.stringTarget,_,PrefixModel.stringModel V,
+    PrefixModel.agrees false rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,?_⟩
+  exact Recursive.baseFull (.check_const 0 0 1 [] _ _ rfl ⟨rfl,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
+
+-- The typed Nat former participates in full checking before either constructor is installed.
+theorem natPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (n : Names) (env : ConLeche.Env) (caps : ConLeche.IndCaps),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s RecursorRows.emptyDeclarations n env ∧
+      s.natAddress 0 = true ∧ s.constType 0 0 Examples.typeSort 1 ∧ n.constant 0 = ConLeche.natName ∧
+      env.find? ConLeche.natName = some (.indInfo ⟨ConLeche.natName,[],.sort (.succ .zero)⟩ caps) ∧
+      env.find? ConLeche.natZeroName = none ∧ env.find? ConLeche.natSuccName = none ∧
+      Checked.Check s RecursorRows.emptyDeclarations (.const 0 []) Examples.typeSort := by
+  refine ⟨PrefixModel.source true,PrefixModel.names ConLeche.natName,PrefixModel.natTarget,_,PrefixModel.natModel V,
+    PrefixModel.agrees true rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl,?_⟩
+  exact Recursive.baseFull (.check_const 0 0 1 [] _ _ rfl ⟨rfl,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
 
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),

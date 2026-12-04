@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.LiteralSupport
 import Proof.CoreSoundness.RecursiveEquality
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Recursive
@@ -49,15 +50,17 @@ theorem checkRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     | _ => exact fun _ _ => trivial
   refine ⟨scope,?_⟩
   cases h with
-  | check_string lit c _ t pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+  | check_string lit c _ t pin decl support _ =>
+    have name := ag.stringLookup _ _ _ pin decl
+    have stored := LiteralSupport.stringStored m ag (by assumption)
     apply ordinaryType rfl scope
     intro w _
     have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
       (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
     simpa only [term, List.map_nil, name] using sem.toSem (g := .full)
-  | check_nat lit c _ t _ pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+  | check_nat lit c _ t _ pin decl support _ =>
+    have name := ag.natLookup _ _ _ pin decl
+    have stored := LiteralSupport.natStored m ag (by assumption)
     apply ordinaryType rfl scope
     intro w _
     have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
@@ -107,15 +110,17 @@ theorem inferRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     | _ => exact fun _ _ => trivial
   refine ⟨scope,?_⟩
   cases h with
-  | infer_string lit c _ t pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+  | infer_string lit c _ t pin decl support _ =>
+    have name := ag.stringLookup _ _ _ pin decl
+    have stored := LiteralSupport.stringStored m ag (by assumption)
     apply ordinaryType rfl scope
     intro w _
     have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
       (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
     simpa only [term, List.map_nil, name] using sem.toSem (g := .io)
-  | infer_nat lit c _ t _ pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+  | infer_nat lit c _ t _ pin decl support _ =>
+    have name := ag.natLookup _ _ _ pin decl
+    have stored := LiteralSupport.natStored m ag (by assumption)
     apply ordinaryType rfl scope
     intro w _
     have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m

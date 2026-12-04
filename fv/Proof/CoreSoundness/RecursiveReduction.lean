@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.LiteralSupport
 import Proof.CoreSoundness.RecursiveProjection
 
 set_option autoImplicit false
@@ -25,7 +26,7 @@ theorem reductionScope (h : BaseRow s binders inputs (.red a b))
   | _ => trivial
 
 theorem reductionValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (w : World) (h : BaseRow s binders inputs (.red a b))
+    (w : World) (h : BaseRow s binderConditions inputs (.red a b))
     (scope : ∀ {e out}, inputs (.red e out) → ScopeResult e out)
     (sem : ∀ {e out}, inputs (.red e out) → Scoped w.available e →
       RedSem m.M φ w.depth (term n w.index e) (term n w.index out)) (sc : Scoped w.available a) :
@@ -209,18 +210,19 @@ theorem reductionValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     exact Red.appFn_sound (Red.appFn_sound (primitiveDelta m ag r d (by assumption)
       (by assumption) (by assumption) (by assumption) (by assumption)))
   | red_nat_zero x c p t empty pin decl _ =>
-    have name := (ag.natCtorLookup c p t false pin decl).1
+    have name := ag.natCtorLookup c p t false pin decl
     have zero := List.length_eq_zero_iff.mp empty
     simpa [Primitive.Literal.expr,term,zero,Arithmetic.decode,name,ConLeche.natLitToConstructor]
       using (Red.natLit_soundU (M := m.M) (φ := φ) (d := d) (n := 0)).cond
   | red_nat_succ x pred one c p t _ len unit nz sum pin decl _ =>
-    have name := (ag.natCtorLookup c p t true pin decl).1
+    have name := ag.natCtorLookup c p t true pin decl
     have value := Natural.sumOne len unit nz sum
     simpa [Primitive.Literal.expr,term,value,name,ConLeche.natLitToConstructor]
       using (Red.natLit_soundU (M := m.M) (φ := φ) (d := d) (n := Arithmetic.decode pred.digits + 1)).cond
-  | red_nat_succ_lit x pred one c p t a wa _ ap ia ae lp il le len unit nz sum pin decl _ =>
-    obtain ⟨name,stored⟩ := ag.natCtorLookup c p t true pin decl
-    have support := ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds (stored rfl)
+  | red_nat_succ_lit x pred one c p t a wa _ ap ia ae lp il le len unit nz sum pin decl support _ =>
+    have name := ag.natCtorLookup c p t true pin decl
+    have stored := LiteralSupport.natStored m ag ⟨by assumption,⟨c,p,t,pin,decl⟩⟩
+    have support := ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored
     have packed := Natural.succPacked m support (Natural.optional ap (fun yes => sem (ia yes) sc.2) (fun h => congrArg _ (ae h)))
       (Natural.optional lp (fun yes => sem (il yes) trivial) (fun h => congrArg (term n r) (le h)))
     simpa [Primitive.Literal.expr,term,Natural.sumOne len unit nz sum,name] using packed

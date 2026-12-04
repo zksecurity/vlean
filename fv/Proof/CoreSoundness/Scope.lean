@@ -18,7 +18,7 @@ theorem universeClosed {us : List Level} (h : LInstS e us t) : t.fvb = 0 := by
   induction h <;> simp_all [Expr.fvb]
 
 theorem redScope (h : Red env e t) (s : Scoped P e) : Scoped P t := by
-  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
+  induction h using VLean.Core.Induction.Red.rec (motive_2 := fun _ _ _ => True) with
   | stuck_fvar | stuck_const | stuck_proj | stuck_quot | stuck_succ => trivial
   | red_nat_add => trivial
   | red_nat_sub => trivial

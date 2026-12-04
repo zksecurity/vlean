@@ -10,10 +10,10 @@ open VLean.Core.Recursive (Fact BaseRow Derivation BinderConditions transcribedB
 
 -- Both judgments share reduction and guards, and differ on the two binder comparisons.
 def legacy (strengthened : Bool) (s : Environment) : Fact → Prop
-  | .red a b => Red s a b
-  | .stuck a b => Stuck s a b
-  | .normal a b => Normal s a b
-  | .natSafe a b => NatSafe s a b
+  | .red a b => if strengthened then Red s a b else Core.Red s a b
+  | .stuck a b => if strengthened then Stuck s a b else Core.Stuck s a b
+  | .normal a b => if strengthened then Normal s a b else Core.Normal s a b
+  | .natSafe a b => if strengthened then NatSafe s a b else Core.NatSafe s a b
   | .check a t => if strengthened then Check s a t else Core.Check s a t
   | .infer a t => if strengthened then Infer s a t else Core.Infer s a t
   | .defeq a b mode => if strengthened then DefEq s a b mode else Core.DefEq s a b mode
@@ -69,7 +69,7 @@ private theorem interpreted {s : Environment} {b : Bool} {f : Fact}
     (row : BaseRow s (conditions b) (legacy b s) f) : legacy b s f := by
   cases b <;> cases row
   all_goals first
-    | (matchingRow <;> assumption)
+    | (matchingRow <;> first | assumption | trivial)
     | (rename_i bind _; obtain ⟨u,v,l,r,eq⟩ := bind; matchingRow <;> assumption)
     | (rename_i bind _ _; obtain ⟨u,v,l,op,eq⟩ := bind; matchingRow <;> assumption)
 
@@ -93,24 +93,21 @@ private abbrev Raw (s : Environment) := Derivation (BaseRow s transcribedBinders
 private theorem rawBase {s : Environment} {f : Fact} (r : BaseRow s transcribedBinders (Raw s) f) : Raw s f :=
   .step _ r (fun _ x => x)
 
-private theorem rawShared {s : Environment} {f : Fact} (r : BaseRow s binderConditions (Raw s) f) : Raw s f :=
-  rawBase (baseRestriction r)
-
-private theorem rawOptional {s : Environment} {a b : Expr} (h : a = b ∨ Red s a b) :
-    a = b ∨ Raw s (.red a b) := h.imp_right (embedRed (@rawShared s))
-private theorem rawSafety {s : Environment} {a b : Expr} {need : Prop} (h : safePremise (NatSafe s) a b need) :
-    safePremise (Core.Recursive.NatSafe (Raw s)) a b need := h.imp_left (embedNatSafe (@rawShared s))
+private theorem rawOptional {s : Environment} {a b : Expr} (h : a = b ∨ Core.Red s a b) :
+    a = b ∨ Raw s (.red a b) := h.imp_right (embedRed (@rawBase s))
+private theorem rawSafety {s : Environment} {a b : Expr} {need : Prop} (h : safePremise (Core.NatSafe s) a b need) :
+    safePremise (Core.Recursive.NatSafe (Raw s)) a b need := h.imp_left (embedNatSafe (@rawBase s))
 private theorem rawSides {s : Environment} {a b x y : Expr} {mode : Bool}
-    (h : congruenceSides s.observations (NatSafe s) (Normal s) a b x y mode) :
+    (h : congruenceSides s.observations (Core.NatSafe s) (Core.Normal s) a b x y mode) :
     congruenceSides s.observations (Core.Recursive.NatSafe (Raw s)) (Core.Recursive.Normal (Raw s)) a b x y mode :=
-  ⟨rawSafety h.1,rawSafety h.2.1,fun k => embedNormal (@rawShared s) (h.2.2.1 k),
-    fun k => embedNormal (@rawShared s) (h.2.2.2 k)⟩
+  ⟨rawSafety h.1,rawSafety h.2.1,fun k => embedNormal (@rawBase s) (h.2.2.1 k),
+    fun k => embedNormal (@rawBase s) (h.2.2.2 k)⟩
 
 local macro "rawPremise" : tactic => `(tactic| first
   | assumption | trivial | (apply rawOptional; assumption) | (apply rawSafety; assumption)
-  | (apply rawSides; assumption) | (apply embedRed (@rawShared _); assumption)
-  | (apply embedNormal (@rawShared _); assumption) | (apply embedNatSafe (@rawShared _); assumption)
-  | (intros; apply embedNormal (@rawShared _); solve_by_elim))
+  | (apply rawSides; assumption) | (apply embedRed (@rawBase _); assumption)
+  | (apply embedNormal (@rawBase _); assumption) | (apply embedNatSafe (@rawBase _); assumption)
+  | (intros; apply embedNormal (@rawBase _); solve_by_elim))
 
 -- A branch of the old mutual recursor is named for the same Rust row as BaseRow.
 open Lean Elab Tactic in
@@ -123,10 +120,10 @@ theorem transcribedBase_iff {s : Environment} {f : Fact} :
   refine ⟨baseToLegacy (b := false),?_⟩
   intro h
   cases f
-  case red => exact embedRed (@rawShared s) h
-  case stuck => exact embedStuck (@rawShared s) h
-  case normal => exact embedNormal (@rawShared s) h
-  case natSafe => exact embedNatSafe (@rawShared s) h
+  case red => exact embedRed (@rawBase s) h
+  case stuck => exact embedStuck (@rawBase s) h
+  case normal => exact embedNormal (@rawBase s) h
+  case natSafe => exact embedNatSafe (@rawBase s) h
   case check =>
     apply Core.Check.rec (motive_1 := fun e t _ => Raw s (.check e t))
       (motive_2 := fun e t _ => Raw s (.infer e t)) (motive_3 := fun e t m _ => Raw s (.defeq e t m))

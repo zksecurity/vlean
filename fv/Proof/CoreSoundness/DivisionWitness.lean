@@ -200,7 +200,7 @@ private theorem agreement : EnvironmentAgreement source names target := by
   · intro c _ _ h _
     change (c == 0) = true at h
     obtain rfl := beq_iff_eq.mp h
-    exact ⟨rfl,rfl⟩
+    rfl
   · rintro c n p t ⟨rfl,rfl,h⟩
     rcases h with ⟨rfl,rfl⟩|⟨rfl,rfl⟩ <;> exact ⟨_,rfl,rfl,.nil,rfl⟩
   · intro _ _ _ _ _ _ h; contradiction

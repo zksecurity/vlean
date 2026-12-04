@@ -35,7 +35,7 @@ theorem betaIdentity :
 
 theorem deltaProp :
     Red env (.const 0 []) propSort := by
-  apply Red.red_delta 0 0 1 [] propSort typeSort
+  apply VLean.Core.Induction.Red.red_delta 0 0 1 [] propSort typeSort
   · rfl
   · rfl
   · rfl
@@ -161,7 +161,7 @@ theorem noSortReduction (out : Expr) :
     ¬ Red env propSort out := by
   intro h
   generalize he : propSort = e at h
-  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
+  induction h using VLean.Core.Induction.Red.rec (motive_2 := fun _ _ _ => True) with
   | red_trans _ _ _ _ _ _ first _ => exact first he
   | _ => first | trivial | cases he
 
@@ -370,7 +370,7 @@ theorem comparePrimitiveApplications :
     DefEq primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1))
       (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) true :=
   by
-  have evidence := NatSafe.nat_safe_red _ _ additionCarries ⟨rfl,rfl⟩
+  have evidence := VLean.Core.Induction.NatSafe.nat_safe_red _ _ additionCarries ⟨rfl,rfl⟩
   exact .defeq_app_ev _ _ _ _ (.natLit 16777216) (.natLit 16777216) true true
     (by simp) (by simp) ⟨.inl evidence,.inl evidence,(fun h => nomatch h),(fun h => nomatch h)⟩ ⟨rfl,rfl,.inr rfl⟩
 

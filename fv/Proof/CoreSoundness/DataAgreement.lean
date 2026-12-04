@@ -46,18 +46,22 @@ theorem agrees : EnvironmentAgreement source names target := by
   constructor
   · intro _ _ _ k cls _ _; change (0 : Nat) = k at cls; omega
   · intro _ _ _ _ h; cases h
-  · intro _ _ _ _ h; cases h
+  · intro c _ _ flag addr _; dsimp [source,Examples.stringEnv] at addr; split at addr <;> (try split at addr) <;> first | contradiction | (subst_vars; cases addr; rfl)
   · rintro c q t addr (h | ⟨_,⟨rfl,_⟩ | ⟨rfl,_⟩ | ⟨rfl,_⟩⟩)
-    · rcases slots h.1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | exact ⟨rfl,rfl⟩ | cases addr
+    · rcases h.1 with lt | rfl | rfl <;> try cases addr
+      rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | rfl | cases addr
     all_goals cases addr
   · rintro c ar q pin ⟨addr,h | ⟨_,⟨rfl,_⟩ | ⟨rfl,_⟩ | ⟨rfl,_⟩⟩⟩
-    · rcases slots h.1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases addr <;> rfl
+    · rcases h.1 with lt | rfl | rfl <;> try cases addr
+      rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases addr <;> rfl
     all_goals cases addr
   · intro c q t pin h
     obtain rfl : c = 6 := by exact beq_iff_eq.mp pin
-    exact ⟨rfl,rfl⟩
+    rfl
   · rintro c ar ty q (⟨lt,rfl,rfl,rfl⟩ | ⟨rfl,⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩⟩)
-    · rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_,rfl,rfl,by decide,rfl⟩
+    · rcases lt with lt | rfl | rfl
+      · rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_,rfl,rfl,by decide,rfl⟩
+      all_goals exact ⟨_,rfl,rfl,by decide,rfl⟩
     all_goals exact ⟨_,rfl,rfl,by decide,rfl⟩
   · intro _ _ _ _ _ _ h; cases h
 

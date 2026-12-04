@@ -32,7 +32,7 @@ theorem literalCap {s : Environment} {ds : RecursorRows.Declarations} {n : Nat} 
       | projection r => cases r with | check h => cases h
       | base row =>
         cases row with
-        | check_nat _ _ _ _ bound _ _ _ =>
+        | check_nat _ _ _ _ bound _ _ _ _ =>
           change (n.log2 / 8 + 1 + 7) / 8 ≤ 16777216 at bound
           omega
 end VLean.Core.Examples.Inversion

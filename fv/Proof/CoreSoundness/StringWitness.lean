@@ -13,7 +13,7 @@ private def names : Names := ⟨fun i => match i with
   | 0 => ConLeche.stringName | 1 => ConLeche.stringOfListName
   | 2 => ConLeche.listNilName | 3 => ConLeche.listConsName
   | 4 => ConLeche.charName | 5 => ConLeche.charOfNatName
-  | 6 => ConLeche.natName | _ => ConLeche.listName, fun i => .num .anonymous i⟩
+  | 6 => ConLeche.natName | 18 => ConLeche.natZeroName | 19 => ConLeche.natSuccName | _ => ConLeche.listName, fun i => .num .anonymous i⟩
 
 private def cv (i : Nat) : ConstantVal :=
   let ps := if i = 2 ∨ i = 3 ∨ i = 7 then [names.levelParam 0] else []
@@ -185,25 +185,28 @@ private theorem agrees : EnvironmentAgreement Examples.stringEnv names target :=
   constructor
   · intro c p t k cls _ _; change (0 : Nat) = k at cls; omega
   · intro _ _ _ _ addr; cases addr
-  · intro _ _ _ _ address; cases address
+  · intro c _ _ flag addr _; dsimp [Examples.stringEnv] at addr; split at addr <;> (try split at addr) <;> first | contradiction | (subst_vars; cases addr; rfl)
   · intro c p t pin decl
     obtain ⟨lt, _, _, _⟩ := decl
-    change c < 8 at lt
-    rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | exact ⟨rfl,rfl⟩ | cases pin
+    rcases lt with lt | rfl | rfl <;> try contradiction
+    rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | rfl | cases pin
   · rintro c arity p pin ⟨addr, lt, _, _, _⟩
-    change c < 8 at lt
+    rcases lt with lt | rfl | rfl <;> try contradiction
     rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases addr <;> rfl
   · intro c p t pin decl
     change (c == 6) = true at pin
     obtain rfl : c = 6 := by simpa using pin
-    exact ⟨rfl,rfl⟩
+    rfl
   · rintro c n p t ⟨lt,rfl,rfl,rfl⟩
-    change c < 8 at lt
-    by_cases hn : c = 6
-    · subst c; exact ⟨ConLeche.natI, rfl,rfl,.nil,rfl⟩
-    · refine ⟨.axiomInfo (cv c), ?_, ?_, ?_, rfl⟩ <;> rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        first | contradiction | rfl | decide
+    rcases lt with lt | rfl | rfl
+    · rcases slots lt with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_,rfl,rfl,by decide,rfl⟩
+    all_goals exact ⟨_,rfl,rfl,by decide,rfl⟩
   · intro _ _ _ _ _ _ h; contradiction
+
+theorem literalSlots : StringSlots Examples.stringEnv :=
+  ⟨⟨⟨18,1,_,rfl,by decide,rfl,rfl,rfl⟩,⟨19,1,_,rfl,by decide,rfl,rfl,rfl⟩⟩,
+    ⟨1,1,rfl,by decide,rfl,rfl,rfl⟩,⟨2,1,rfl,by decide,rfl,rfl,rfl⟩,
+    ⟨3,1,rfl,by decide,rfl,rfl,rfl⟩,⟨5,1,rfl,by decide,rfl,rfl,rfl⟩⟩
 
 theorem stringPackage (V : Type _) [SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : EnvModel V env),
@@ -213,7 +216,7 @@ theorem stringPackage (V : Type _) [SetTheory V] :
       ∃ arg, DefEq source (.strLit "λ") (.app (.const 1 []) arg) true := by
   obtain ⟨m⟩ := modeled V
   have checked : Check Examples.stringEnv (.strLit "λ") (.const 0 []) :=
-    .check_string _ 0 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+    .check_string _ 0 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩ literalSlots ⟨rfl,rfl⟩
   refine ⟨Examples.stringEnv, names, target, m.normalize, emptyAgreement agrees (fun _ _ _ _ h => h.elim) (fun _ => rfl),
     rulesInputsS_of m.normalize m.normalize_offBase, checked, Examples.charCons 'λ' Examples.charNil, ?_⟩
   have chars : StringList Examples.stringEnv "λ" 1 Examples.charNil :=

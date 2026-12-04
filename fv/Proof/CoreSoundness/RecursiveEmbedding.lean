@@ -5,12 +5,14 @@ namespace VLean.CoreSoundness.Recursive
 open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 variable {s : Environment} {facts : Fact → Prop}
-variable (base : ∀ {f}, BaseRow s binderConditions facts f → facts f)
+section
+variable {conditions : Core.Recursive.BinderConditions}
+variable (base : ∀ {f}, BaseRow s conditions facts f → facts f)
 
 include base
 
-theorem embedRed {e t : Expr} (h : Red s e t) : facts (.red e t) := by
-  induction h using Red.rec
+theorem embedRed {e t : Expr} (h : Core.Induction.Red s (conditions.packing s) e t) : facts (.red e t) := by
+  induction h using VLean.Core.Induction.Red.rec
     (motive_2 := fun a b _ => facts (.stuck a b)) with
   | red_beta => apply base; apply BaseRow.red_beta <;> assumption
   | red_zeta => apply base; apply BaseRow.red_zeta <;> assumption
@@ -52,8 +54,8 @@ theorem embedRed {e t : Expr} (h : Red s e t) : facts (.red e t) := by
   | stuck_quot => apply base; apply BaseRow.stuck_quot <;> assumption
   | stuck_succ => apply base; apply BaseRow.stuck_succ <;> assumption
 
-theorem embedStuck {e : Expr} {i : Bool} (h : Stuck s e i) : facts (.stuck e i) := by
-  induction h using Stuck.rec (motive_1 := fun a b _ => facts (.red a b)) with
+theorem embedStuck {e : Expr} {i : Bool} (h : Core.Induction.Stuck s (conditions.packing s) e i) : facts (.stuck e i) := by
+  induction h using VLean.Core.Induction.Stuck.rec (motive_1 := fun a b _ => facts (.red a b)) with
   | red_beta => apply base; apply BaseRow.red_beta <;> assumption
   | red_zeta => apply base; apply BaseRow.red_zeta <;> assumption
   | red_delta => apply base; apply BaseRow.red_delta <;> assumption
@@ -94,7 +96,7 @@ theorem embedStuck {e : Expr} {i : Bool} (h : Stuck s e i) : facts (.stuck e i) 
   | stuck_quot => apply base; apply BaseRow.stuck_quot <;> assumption
   | stuck_succ => apply base; apply BaseRow.stuck_succ <;> assumption
 
-theorem embedNormal {e : Expr} {i : Nat} (h : Normal s e i) : facts (.normal e i) := by
+theorem embedNormal {e : Expr} {i : Nat} (h : Core.Induction.Normal s (conditions.packing s) e i) : facts (.normal e i) := by
   induction h with
   | normal_shape => apply base; apply BaseRow.normal_shape <;> first | assumption | (apply embedStuck @base; assumption) | (apply embedRed @base; assumption)
   | normal_stuck => apply base; apply BaseRow.normal_stuck <;> first | assumption | (apply embedStuck @base; assumption) | (apply embedRed @base; assumption)
@@ -102,10 +104,14 @@ theorem embedNormal {e : Expr} {i : Nat} (h : Normal s e i) : facts (.normal e i
   | normal_partial_rec => apply base; apply BaseRow.normal_partial_rec <;> first | assumption | (apply embedStuck @base; assumption) | (apply embedRed @base; assumption)
   | normal_partial_quot => apply base; apply BaseRow.normal_partial_quot <;> first | assumption | (apply embedStuck @base; assumption) | (apply embedRed @base; assumption)
 
-theorem embedNatSafe {e t : Expr} (h : NatSafe s e t) : facts (.natSafe e t) := by
+theorem embedNatSafe {e t : Expr} (h : Core.Induction.NatSafe s (conditions.packing s) e t) : facts (.natSafe e t) := by
   induction h with
   | nat_safe_red => apply base; apply BaseRow.nat_safe_red <;> first | assumption | (apply embedStuck @base; assumption) | (apply embedRed @base; assumption)
   | nat_safe_stuck => apply base; apply BaseRow.nat_safe_stuck <;> first | assumption | (apply embedStuck @base; assumption) | (apply embedRed @base; assumption)
+
+end
+variable (base : ∀ {f}, BaseRow s binderConditions facts f → facts f)
+include base
 
 private theorem embedOptional {a b : Expr} (h : a = b ∨ Red s a b) :
     a = b ∨ facts (.red a b) := h.imp_right (embedRed @base)

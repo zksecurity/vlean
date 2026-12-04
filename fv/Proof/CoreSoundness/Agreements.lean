@@ -61,7 +61,7 @@ theorem succUse : Recursive.UsesIota succSource succDS .succ ((args ++ [sx]).fol
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩
   · rfl
-  · apply NatSafe.nat_safe_stuck (.const 2 []) x _ ⟨rfl,rfl⟩
+  · apply VLean.Core.Induction.NatSafe.nat_safe_stuck (.const 2 []) x _ ⟨rfl,rfl⟩
     exact .stuck_succ 2 x x true rfl rfl rfl false (fun h => nomatch h) (fun _ => rfl)
       (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h)))
   · exact spine 2 [] [x]

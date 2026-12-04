@@ -30,8 +30,9 @@ theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
     | 1 => ConLeche.natZeroName | 2 => ConLeche.natSuccName | _ => ConLeche.natName,
     fun i => .num .anonymous i⟩
   obtain ⟨m, inputs⟩ := targetModel V
+  have zeroSlot : NatCtorSlot Examples.natConstructorEnv false := ⟨1,1,_,rfl,by decide,rfl,rfl,rfl⟩
   refine ⟨Examples.natConstructorEnv, names, target, m, emptyAgreement ?_ (fun _ _ _ _ h => h.elim) (fun _ => rfl), inputs, ?_, ?_,
-    Examples.zeroConstructor, Examples.packSuccessor⟩
+    ofRawNatReduction zeroSlot Examples.zeroConstructor, ofRawNatReduction zeroSlot Examples.packSuccessor⟩
   · constructor
     · rintro c p t k cls pos hi ⟨lt,_,_,_⟩
       change (if c = 2 then 15 else 0) = k at cls
@@ -40,12 +41,12 @@ theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
     · rintro c p t flag addr ⟨lt,_,_,_⟩
       change c < 3 at lt
       have cases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
-      rcases cases with rfl | rfl | rfl <;> cases addr <;> exact ⟨rfl,fun _ => rfl⟩
+      rcases cases with rfl | rfl | rfl <;> cases addr <;> rfl
     · intro _ _ _ address; cases address
     · rintro _ _ _ _ ⟨address,_⟩; cases address
     · intro c p t pin _
       change (c == 0) = true at pin
-      have := beq_iff_eq.mp pin; subst c; exact ⟨rfl,rfl⟩
+      have := beq_iff_eq.mp pin; subst c; rfl
     · rintro c _ _ _ ⟨lt,rfl,rfl,rfl⟩
       change c < 3 at lt
       have cases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
@@ -54,7 +55,9 @@ theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
       · exact ⟨ConLeche.natZeroA,rfl,rfl,.nil,rfl⟩
       · exact ⟨ConLeche.natSuccA,rfl,rfl,.nil,rfl⟩
     · intro _ _ _ _ _ _ h; contradiction
-  · exact .check_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
-  · exact .infer_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+  · exact .check_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨by decide,rfl,rfl,rfl⟩
+      ⟨⟨1,1,_,rfl,by decide,rfl,rfl,rfl⟩,⟨2,1,_,rfl,by decide,rfl,rfl,rfl⟩⟩ ⟨rfl,rfl⟩
+  · exact .infer_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨by decide,rfl,rfl,rfl⟩
+      ⟨⟨1,1,_,rfl,by decide,rfl,rfl,rfl⟩,⟨2,1,_,rfl,by decide,rfl,rfl,rfl⟩⟩ ⟨rfl,rfl⟩
 
 end VLean.CoreSoundness.LiteralWitness

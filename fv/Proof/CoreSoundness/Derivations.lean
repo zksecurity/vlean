@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.LiteralSupport
 import Proof.CoreSoundness.EqualityKit
 import Proof.CoreSoundness.Strings
 import ConLeche.Model.Rules.InferSoundStr
@@ -42,15 +43,17 @@ theorem applyArgs {M : ConLeche.Name → List Nat → V} (n : Names) (r : Nat �
 mutual
 theorem checkSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Check s e t) : Typed m s n φ .full e t := by
   match h with
-  | .check_string lit c _ t pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+  | .check_string lit c _ t pin decl support _ =>
+    have name := ag.stringLookup _ _ _ pin decl
+    have stored := LiteralSupport.stringStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
       (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
     simpa only [term, List.map_nil, name] using sem.toSem (g := .full)
-  | .check_nat lit c _ t _ pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+  | .check_nat lit c _ t _ pin decl support _ =>
+    have name := ag.natLookup _ _ _ pin decl
+    have stored := LiteralSupport.natStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
@@ -87,15 +90,17 @@ termination_by structural h
 
 theorem inferSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Infer s e t) : Typed m s n φ .io e t := by
   match h with
-  | .infer_string lit c _ t pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+  | .infer_string lit c _ t pin decl support _ =>
+    have name := ag.stringLookup _ _ _ pin decl
+    have stored := LiteralSupport.stringStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
       (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
     simpa only [term, List.map_nil, name] using sem.toSem (g := .io)
-  | .infer_nat lit c _ t _ pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+  | .infer_nat lit c _ t _ pin decl support _ =>
+    have name := ag.natLookup _ _ _ pin decl
+    have stored := LiteralSupport.natStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
