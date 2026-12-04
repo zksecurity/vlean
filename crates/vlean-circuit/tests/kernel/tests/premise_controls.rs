@@ -120,7 +120,7 @@ fn lambda_compares_the_types_of_the_two_checked_bodies() {
 fn constructor_walk_checks_each_argument_at_its_own_type() {
     let m = Mutations::new();
     let cert = control(&m, CONVERSIONS, "fieldConversion");
-    for all in [false, true] {
+    for (all, change_start) in [(false, false), (true, false), (true, true)] {
         let mut bad = cert.clone();
         let omitted = ["T", "premise_1_rank", "premise_2_rank"];
         if all {
@@ -128,7 +128,7 @@ fn constructor_walk_checks_each_argument_at_its_own_type() {
                 if r.rule == "peel-checked" {
                     relabel(r, "peel-step", &omitted);
                 }
-                if r.rule == "peel-start" {
+                if change_start && r.rule == "peel-start" {
                     set(r, "checked", 0);
                 }
             }
@@ -144,7 +144,7 @@ fn constructor_walk_checks_each_argument_at_its_own_type() {
             &bad,
             "PeelArgs(",
             Expect::Bus(Bus::PeelArgs),
-            &format!("peel-checked relabel all={all}"),
+            &format!("peel-checked relabel all={all}, start={change_start}"),
         );
     }
     let mut bad = cert;
@@ -173,17 +173,18 @@ fn instance(name: &str, fields: &[(&str, u64)], rank: Option<u64>) -> RuleInstan
     }
 }
 
-/// Supply every structural premise for the family's actual Pi tail, including its sort.
-fn family_tail(cert: &mut Certificate, family: u64) -> [(&'static str, u64); 3] {
-    let mut tail = cert.slots.rows[family as usize].node.ty;
+/// Add valid PiTail rows for up to `limit` binders of this actual telescope.
+fn supply_pi_tail(cert: &mut Certificate, start: u64, limit: u64) -> (u64, u64) {
+    let mut tail = start;
     let mut binders = vec![];
-    while let ExprNode::Pi { body, .. } = cert.stores.expressions.rows[tail as usize].node.node {
+    for _ in 0..limit {
+        let ExprNode::Pi { body, .. } = cert.stores.expressions.rows[tail as usize].node.node
+        else {
+            break;
+        };
         binders.push((tail, body));
         tail = body;
     }
-    let ExprNode::Sort { level } = cert.stores.expressions.rows[tail as usize].node.node else {
-        panic!()
-    };
     cert.rules
         .push(instance("pi-tail-nil", &[("t", tail)], None));
     for (i, &(t, body)) in binders.iter().rev().enumerate() {
@@ -198,11 +199,45 @@ fn family_tail(cert: &mut Certificate, family: u64) -> [(&'static str, u64); 3] 
             None,
         ));
     }
-    [
-        ("depth", binders.len() as u64),
-        ("tail", tail),
-        ("l", level),
-    ]
+    (binders.len() as u64, tail)
+}
+
+fn family_tail(cert: &mut Certificate, family: u64) -> [(&'static str, u64); 3] {
+    let (depth, tail) = supply_pi_tail(cert, cert.slots.rows[family as usize].node.ty, u64::MAX);
+    let ExprNode::Sort { level } = cert.stores.expressions.rows[tail as usize].node.node else {
+        panic!("family telescope must end in a sort")
+    };
+    [("depth", depth), ("tail", tail), ("l", level)]
+}
+
+#[test]
+fn iota_requires_the_pi_tail_through_the_major_binder() {
+    let m = Mutations::new();
+    let mut cert = control(&m, INDUCTIVES, "computedValue");
+    let i = cert
+        .rules
+        .iter()
+        .position(|r| r.rule == "red-iota")
+        .unwrap();
+    let r = &cert.rules[i];
+    let ty = cert.slots.rows[number(r, "r") as usize].node.ty;
+    let depth = cert.stores.expression_arrays.rows[number(r, "through_major") as usize]
+        .node
+        .len;
+    let (short, tail) = supply_pi_tail(&mut cert, ty, depth - 1);
+    assert_eq!(short + 1, depth);
+    assert_ne!(number(&cert.rules[i], "rec_tail"), tail);
+    // The short tail has a real provider, and adding it preserves the original certificate.
+    vlean_refcheck::check(&cert).unwrap();
+    m.honest(&cert);
+    set(&mut cert.rules[i], "rec_tail", tail);
+    reject(
+        &m,
+        &cert,
+        "missing structural premise PiTail",
+        Expect::Bus(Bus::PiTail),
+        "red-iota tail stops before the major",
+    );
 }
 
 #[test]
@@ -410,3 +445,4 @@ fn projection_checks_constructor_metadata_and_iota_checks_the_provider_rank() {
         "red-iota recursor type provider equality",
     );
 }
+
