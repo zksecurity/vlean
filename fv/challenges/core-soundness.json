@@ -20,7 +20,10 @@
     "VLean.CoreSoundness.noModelUniversalConstant",
     "VLean.CoreSoundness.noUniversalProof",
     "VLean.CoreSoundness.naturalLiteralWitness",
-    "VLean.CoreSoundness.stringLiteralWitness"
+    "VLean.CoreSoundness.stringLiteralWitness",
+    "VLean.CoreSoundness.instantiateUniversesPlain",
+    "VLean.CoreSoundness.projectionCursor",
+    "VLean.CoreSoundness.projectionResult"
   ],
   "permitted_axioms": [
     "propext",

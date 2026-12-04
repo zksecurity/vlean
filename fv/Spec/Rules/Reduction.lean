@@ -1,17 +1,18 @@
 /-
-Guards and reduction for four declaration kinds. Rust paths below are relative to
+Guards and reduction for the represented declaration kinds. Rust paths below are relative to
 crates/vlean-circuit/src. Environment bundles the two external judgments, ConstType and
 ConstValue (admission/boundary providers), and the slot observations. The shared provider
 index in red-delta preserves equality of the two supplied ranks after erasing height bounds.
-The other slot tag preserves both kind tests for slots outside the four-kind fragment.
+The constructor tag tests Slot.kind = CTOR in the cheap projection guard. The other tag
+collects unrepresented kinds after the definition/theorem, axiom/opaque and constructor tests.
 No inductive or quotient rule is included. Shape and Normal do not require lbr = 0.
 Imported Red judgments from judgment.rs opening are outside scope.
 No well-formedness is assumed of Environment. In particular classes may exceed 15 and
 observations do not establish slot existence. Expr allows unranged indices and fvars
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
-Omitted guards: stuck-succ, stuck-proj, stuck-rec, stuck-rec-one, stuck-rec-opaque,
-stuck-quot, normal-partial-rec, normal-partial-quot, normal-proj. Omitted reductions:
+Omitted guards: stuck-succ, stuck-rec, stuck-rec-one, stuck-rec-opaque,
+stuck-quot, normal-partial-rec, normal-partial-quot. Omitted reductions:
 red-nat-zero, red-nat-succ, red-nat-ble-true, red-nat-ble-false, red-nat-succ-lit,
 red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc,
 red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left,
@@ -19,6 +20,7 @@ red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red
 red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-right-zero,
 red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ,
 red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
+Spec.Rules.ProjectionRows transcribes red-proj and red-proj-string separately.
 Omissions only remove derivations. The shared shape-other and NatSafe rows retain
 their actual tests. No retained Stuck constructor supplies false. Primitive evaluation
 rows are omitted and red-delta requires class zero, so NatSafe has no producer for
@@ -38,7 +40,7 @@ set_option autoImplicit false
 namespace VLean.Core
 
 inductive SlotKind where
-  | definition | theoremSlot | opaqueSlot | axiomSlot | other
+  | definition | theoremSlot | opaqueSlot | axiomSlot | ctorSlot | other
 
 -- Slot.kind, NatOp.class and NatOp.elim, and equality of Address to the eagerReduce pin.
 -- ConstType and ConstValue are the available ranked bus facts (slot.u, slot.ty, slot.value).
@@ -64,7 +66,7 @@ def natBounded (n : Nat) : Prop := (n.log2 / 8 + 1 + 7) / 8 ≤ 16777216
 def Environment.observations (env : Environment) : ConstEnv where
   isDefOrThm c := match env.kind c with
     | .definition | .theoremSlot => true
-    | .opaqueSlot | .axiomSlot | .other => false
+    | .opaqueSlot | .axiomSlot | .ctorSlot | .other => false
   natOpClass := env.natOpClass
 
 -- rule/guard.rs Rule::not_eager compares the address irrespective of the level array.
@@ -89,23 +91,6 @@ inductive Shape (env : Environment) : Expr → Prop where
   | shape_other (e head : Expr) (args : List Expr) (spine : Spine e head args)
       (allowed : otherHead head args) : Shape env e
 
-inductive Stuck (env : Environment) : Expr → Bool → Prop where
-  -- rule/guard.rs Rule::stuck (stuck-fvar)
-  | stuck_fvar (w ty : Expr) (level : Nat) (args : List Expr) (closed : w.lbr = 0)
-      (spine : Spine w (.fvar level ty) args) : Stuck env w true
-  -- rule/guard.rs Rule::stuck (stuck-const)
-  | stuck_const (w : Expr) (c : Nat) (us : List Level) (args : List Expr) (closed : w.lbr = 0)
-      (spine : Spine w (.const c us) args)
-      (kind : env.kind c = .axiomSlot ∨ env.kind c = .opaqueSlot) : Stuck env w true
-
-inductive Normal (env : Environment) : Expr → Nat → Prop where
-  -- rule/guard.rs Rule::normal (normal-shape)
-  | normal_shape (e : Expr) (l : Nat) (mode : l = 1 ∨ l = 2)
-      (shape : Shape env e) : Normal env e l
-  -- rule/guard.rs Rule::normal (normal-stuck)
-  | normal_stuck (e : Expr) (l : Nat) (neutral : Bool) (mode : l = 1 ∨ l = 2)
-      (stuck : Stuck env e neutral) : Normal env e l
-
 -- rule.rs Rule::conclusion checks both expression operands on Check, Infer and Red.
 def closedPair (e t : Expr) : Prop := e.lbr = 0 ∧ t.lbr = 0
 
@@ -128,6 +113,39 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
   -- rule.rs Rule::reduction (red-trans), premise, conclusion
   | red_trans (e mid out : Expr) (first : Red env e mid) (second : Red env mid out)
       (output : closedPair e out) : Red env e out
+
+inductive Stuck (env : Environment) : Expr → Bool → Prop where
+  -- rule/guard.rs Rule::stuck (stuck-fvar)
+  | stuck_fvar (w ty : Expr) (level : Nat) (args : List Expr) (closed : w.lbr = 0)
+      (spine : Spine w (.fvar level ty) args) : Stuck env w true
+  -- rule/guard.rs Rule::stuck (stuck-const)
+  | stuck_const (w : Expr) (c : Nat) (us : List Level) (args : List Expr) (closed : w.lbr = 0)
+      (spine : Spine w (.const c us) args)
+      (kind : env.kind c = .axiomSlot ∨ env.kind c = .opaqueSlot) : Stuck env w true
+
+  -- rule/guard.rs Rule::stuck ("proj")
+  | stuck_proj (w x reduced : Expr) (c i : Nat) (args : List Expr) (closed : w.lbr = 0)
+      (spine : Spine w (.proj c i x) args) (step : x = reduced ∨ Red env x reduced)
+      (neutral : Stuck env reduced true) : Stuck env w true
+
+-- rule/guard.rs Rule::normal, projection head tests on the reduced subject.
+def cheapProjHead (env : Environment) : Expr → Prop
+  | .strLit _ => False
+  | .const c _ => env.kind c ≠ .ctorSlot
+  | _ => True
+
+inductive Normal (env : Environment) : Expr → Nat → Prop where
+  -- rule/guard.rs Rule::normal (normal-shape)
+  | normal_shape (e : Expr) (l : Nat) (mode : l = 1 ∨ l = 2)
+      (shape : Shape env e) : Normal env e l
+  -- rule/guard.rs Rule::normal (normal-stuck)
+  | normal_stuck (e : Expr) (l : Nat) (neutral : Bool) (mode : l = 1 ∨ l = 2)
+      (stuck : Stuck env e neutral) : Normal env e l
+
+  -- rule/guard.rs Rule::normal ("proj") fixes the cheap projection mode to one.
+  | normal_proj (e x xHead : Expr) (c i : Nat) (args xArgs : List Expr)
+      (head : Spine e (.proj c i x) args) (inner : Normal env x 1)
+      (target : Spine x xHead xArgs) (allowed : cheapProjHead env xHead) : Normal env e 1
 
 inductive NatSafe (env : Environment) : Expr → Expr → Prop where
   -- rule/guard.rs Rule::nat_safe (nat-safe-red)

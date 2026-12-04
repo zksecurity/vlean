@@ -45,6 +45,10 @@ instantiate identifies term substitution with instantiateList.
 abstractBinder identifies singleton abstraction with abstract1 at the supplied cutoff.
 abstractBinders identifies bulk abstraction with abstractRange in store list order.
 applicationSpine recovers both the head and the ordered arguments.
+instantiateUniversesPlain gives exact syntactic agreement for ordinary universe substitution.
+projectionCursor follows the constructor telescope through the supplied arguments.
+projectionResult identifies the domain of the residual pi. These two structural facts
+use open inference and reduction buses. Projection typing and reduction are outside Claims.
 
 modelWitness supplies one definition and a model with a delta step, a check of the
 identity lambda, inference for the constant, equality of lambdas with different open
@@ -65,6 +69,7 @@ of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/string.rs,rule/order.rs,
 store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
 -/
+import Spec.Rules.ProjectionRows
 import ConLeche.Model.Rules.Inputs
 import Spec.CoreSoundness.UniverseSubstitution
 import Spec.CoreSoundness.Reindexing
@@ -115,6 +120,26 @@ theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Ex
 theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
     (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
       (term names index e).getAppArgs = xs.map (term names index) := by
+  sorry
+
+theorem instantiateUniversesPlain (names : Names) (index : Nat → Nat) (params : List ConLeche.Name)
+    (us : List Level) (distinct : params.Nodup) (arity : us.length = params.length)
+    (e out : Expr) (h : LInst e us out) :
+    term names index out =
+      (term (declarationNames names params) id e).instantiateLevelParams params (us.map (level names)) := by
+  sorry
+
+theorem projectionCursor (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
+    (c np : Nat) (x t : Expr) (prop : Bool) (args : List Expr) (out : Expr)
+    (h : ProjectionRows.Cursor infer red c x np prop t args out) :
+    ConLeche.piResidual (term names index t) (args.map (term names index)) = some (term names index out) := by
+  sorry
+
+theorem projectionResult (names : Names) (index : Nat → Nat) (infer red : Expr → Expr → Prop)
+    (c np : Nat) (x family t out : Expr) (args : List Expr)
+    (h : ProjectionRows.Result infer red c x family t args np out) :
+    ∃ b, ConLeche.piResidual (term names index t) (args.map (term names index)) =
+      some (.forallE (term names index out) b) := by
   sorry
 
 theorem restriction (env : Environment) :

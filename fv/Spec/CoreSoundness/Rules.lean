@@ -97,6 +97,12 @@ inductive Infer (env : Environment) : Expr → Expr → Prop where
   | infer_check (e t : Expr) (checked : Check env e t) (output : closedPair e t) : Infer env e t
 
 inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
+  -- rule.rs Rule::equality ("proj"), defeq_optional, defeq_conclusion
+  | defeq_proj (c i : Nat) (x y : Expr) (strict mode : Bool)
+      (targets : x ≠ y → DefEq env x y strict)
+      (normalLeft : Normal env (.proj c i x) 1) (normalRight : Normal env (.proj c i y) 1)
+      (output : DefEqOutput (.proj c i x) (.proj c i y) strict mode) :
+      DefEq env (.proj c i x) (.proj c i y) mode
   -- rule/string.rs string_defeq: the right head is String.ofList at no levels.
   | defeq_string (s : String) (c provider : Nat) (arg expanded normalized : Expr) (strict mode : Bool)
       (expansion : StringExpansion env s expanded) (head : stringConstant env c .ofList 0 provider)

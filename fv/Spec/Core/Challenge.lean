@@ -144,4 +144,14 @@ theorem inferUnicodeString : Infer stringEnv (.strLit "λ") (.const 0 []) := by 
 theorem compareUnicodeString : DefEq stringEnv (.strLit "λ")
     (.app (.const 1 []) (charCons 'λ' charNil)) true := by sorry
 
+theorem instantiateProjection : Inst (.proj 2 3 (.bvar 0)) [propSort] 0 (.proj 2 3 propSort) := by
+  sorry
+
+theorem compareFreeProjection :
+    DefEq env (.proj 2 3 (.fvar 0 propSort)) (.proj 2 3 (.fvar 0 propSort)) true := by
+  sorry
+
+theorem cheapProjection : Normal natEnv (.proj 2 3 (.const 7 [])) 1 := by
+  sorry
+
 end VLean.Core.Examples

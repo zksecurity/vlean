@@ -1,8 +1,7 @@
 /-
 Expression instantiation, abstraction, their scope AIR, universe substitution and spines.
 Inst requires closed substitutions even at skip rows. inst-var returns a closed entry unchanged at every cutoff.
-Omitted projection rows: inst-proj, abs-proj, linst-proj, linsts-proj. Omissions only
-remove derivations. No external judgment parameters. Paths below are in crates/vlean-circuit/src.
+Projection substitution preserves the structure slot and field index. No external judgment parameters. Paths below are in crates/vlean-circuit/src.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
 same payload. Each retained rule includes its circuit derivations after decoding.
@@ -41,6 +40,9 @@ inductive Inst : Expr → List Expr → Nat → Expr → Prop where
   -- rule.rs Rule::expr_substitution (inst-var)
   | inst_var (i : Nat) (x : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0) (cutoff : k ≤ i)
       (inside : i - k < s.length) (entry : Get s (i - k) x) : Inst (.bvar i) s k x
+  -- rule.rs Rule::expr_substitution (inst-proj)
+  | inst_proj (c i : Nat) (x out : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0)
+      (target : Inst x s k out) : Inst (.proj c i x) s k (.proj c i out)
   -- rule.rs Rule::expr_substitution (inst-app)
   | inst_app (a b a' b' : Expr) (s : List Expr) (k : Nat) (scope : arrayLbr s = 0)
       (aChild : Inst a s k a') (bChild : Inst b s k b') : Inst (Expr.app a b) s k (.app a' b')
@@ -65,6 +67,9 @@ inductive Abs : Expr → List Expr → Nat → Nat → Expr → Prop where
   -- rule.rs Rule::expr_substitution (abs-keep)
   | abs_keep (level : Nat) (a : Expr) (s : List Expr) (d k : Nat) (scope : AbstractionScope s d)
       : Abs (.fvar level a) s d k (.fvar level a)
+  -- rule.rs Rule::expr_substitution (abs-proj)
+  | abs_proj (c i : Nat) (x out : Expr) (s : List Expr) (d k : Nat) (scope : AbstractionScope s d)
+      (target : Abs x s d k out) : Abs (.proj c i x) s d k (.proj c i out)
   -- rule.rs Rule::expr_substitution (abs-app)
   | abs_app (a b a' b' : Expr) (s : List Expr) (d k : Nat) (scope : AbstractionScope s d)
       (aChild : Abs a s d k a') (bChild : Abs b s d k b') : Abs (Expr.app a b) s d k (.app a' b')
@@ -89,6 +94,9 @@ inductive LInst : Expr → List Level → Expr → Prop where
   -- rule.rs Rule::expr_substitution (linst-const)
   | linst_const (c : Nat) (vs ws : List Level) (us : List Level) (scope : (Expr.const c vs).fvb = 0)
       (subst : LInstA vs us ws) : LInst (.const c vs) us (.const c ws)
+  -- rule.rs Rule::expr_substitution (linst-proj)
+  | linst_proj (c i : Nat) (x out : Expr) (us : List Level) (scope : (Expr.proj c i x).fvb = 0)
+      (target : LInst x us out) : LInst (.proj c i x) us (.proj c i out)
   -- rule.rs Rule::expr_substitution (linst-app)
   | linst_app (a b a' b' : Expr) (us : List Level) (scope : (Expr.app a b).fvb = 0)
       (aChild : LInst a us a') (bChild : LInst b us b') : LInst (Expr.app a b) us (.app a' b')
@@ -113,6 +121,9 @@ inductive LInstS : Expr → List Level → Expr → Prop where
   -- rule.rs Rule::expr_substitution (linsts-const)
   | linsts_const (c : Nat) (vs ws : List Level) (us : List Level) (scope : (Expr.const c vs).fvb = 0)
       (subst : LInstAS vs us ws) : LInstS (.const c vs) us (.const c ws)
+  -- rule.rs Rule::expr_substitution (linsts-proj)
+  | linsts_proj (c i : Nat) (x out : Expr) (us : List Level) (scope : (Expr.proj c i x).fvb = 0)
+      (target : LInstS x us out) : LInstS (.proj c i x) us (.proj c i out)
   -- rule.rs Rule::expr_substitution (linsts-app)
   | linsts_app (a b a' b' : Expr) (us : List Level) (scope : (Expr.app a b).fvb = 0)
       (aChild : LInstS a us a') (bChild : LInstS b us b') : LInstS (Expr.app a b) us (.app a' b')

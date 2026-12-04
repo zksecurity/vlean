@@ -31,7 +31,10 @@
     "VLean.Core.Examples.inferZeroLiteral",
     "VLean.Core.Examples.checkUnicodeString",
     "VLean.Core.Examples.compareUnicodeString",
-    "VLean.Core.Examples.inferUnicodeString"
+    "VLean.Core.Examples.inferUnicodeString",
+    "VLean.Core.Examples.instantiateProjection",
+    "VLean.Core.Examples.compareFreeProjection",
+    "VLean.Core.Examples.cheapProjection"
   ],
   "permitted_axioms": [
     "propext",
