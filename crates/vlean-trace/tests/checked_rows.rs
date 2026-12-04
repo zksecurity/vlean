@@ -163,3 +163,32 @@ fn constructor_and_recursor_premises_bind_their_witnesses() {
         disconnect(&certificate(INDUCTIVES, name), rule, fields);
     }
 }
+
+#[test]
+fn projection_guards_bind_the_former_and_the_opened_field() {
+    let data = certificate(INDUCTIVES, "Package.carrier");
+    disconnect(
+        &data,
+        "check-proj",
+        &["indices", "premise_6_rank", "premise_7_rank"],
+    );
+    disconnect(&data, "projection-guard-former", &["depth", "tail", "l"]);
+    let proof = certificate(INDUCTIVES, "ProofPackage.identity");
+    disconnect(
+        &proof,
+        "infer-proj",
+        &["indices", "premise_6_rank", "premise_7_rank"],
+    );
+    disconnect(
+        &proof,
+        "projection-guard-fields",
+        &[
+            "raw",
+            "cursor",
+            "A",
+            "l",
+            "premise_0_rank",
+            "premise_1_rank",
+        ],
+    );
+}

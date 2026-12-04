@@ -33,6 +33,8 @@ pub(crate) enum Fact {
     ProjCursor([u64; 5], Id, Id),
     ProjResult([u64; 7]),
     EtaFields(Id, Id, Id, u64),
+    ProjectionGuard([Id; 5]),
+    FieldPrefix(Id, u64, u64, Id),
     FormerPositive(Id),
     ParameterPairs(Id, Id),
     EtaMajor(Id, Id),
@@ -269,6 +271,10 @@ impl Facts {
             replay.projection_cursor()?
         } else if name.starts_with("proj-result-") {
             replay.projection_result()?
+        } else if name.starts_with("projection-guard-") {
+            replay.projection_guard()?
+        } else if name.starts_with("field-prefix-") {
+            replay.field_prefix()?
         } else if name == "former-positive" {
             replay.former_positive()?
         } else if name.starts_with("parameter-pairs-") {

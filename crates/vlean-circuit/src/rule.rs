@@ -811,6 +811,8 @@ impl Rule<'_> {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
             "check" | "infer" => self.typing(family == "check", form),
+            "projection" => self.projection_guard(form == "guard-former"),
+            "field" if form.starts_with("prefix-") => self.field_prefix(form),
             "former" => self.former_positive(),
             "parameter" => self.parameter_pairs(form == "pairs-nil"),
             "ctor" => self.ctor_field(),

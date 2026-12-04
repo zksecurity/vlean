@@ -24,6 +24,9 @@ impl Recording {
         else {
             return Self::unsupported("projection structure is not inductive");
         };
+        if num_indices != 0 {
+            return Err(KernelError::operational("indexed projection family".into()));
+        }
         let &[ctor] = ctors.as_slice() else {
             return Self::unsupported("projection requires one constructor");
         };
@@ -164,7 +167,10 @@ impl Recording {
         let indices = self.expression_array(indices);
         let fields = self.expression_array(&fields);
         let levels = self.level_array(&us);
+        let guard = self.projection_guard(tc, &info, &k, &us, np, index as usize)?;
         let mut premises = vec![
+            (6, ind_rank),
+            (7, guard),
             (0, ty_rank),
             (2, ind_rank),
             (3, ctor_rank),
@@ -205,6 +211,116 @@ impl Recording {
             Some(&k.lparams),
         )?;
         Ok((result, rank))
+    }
+
+    fn projection_guard(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        family: &crate::env::ConstInfo,
+        ctor: &crate::env::ConstInfo,
+        us: &[L],
+        np: usize,
+        index: usize,
+    ) -> R<u64> {
+        let mut row = vec![
+            ("c", family.name.into()),
+            ("k", ctor.name.into()),
+            ("us", self.level_array(us)),
+            ("np", np as u64),
+            ("i", index as u64),
+        ];
+        let mut depth = 0;
+        let mut tail = family.ty;
+        while let ExprNode::Pi(_, body) = tc.env.store.node(tail) {
+            depth += 1;
+            tail = body;
+        }
+        if let ExprNode::Sort(l) = tc.env.store.node(tail) {
+            if !tc.normalizes_to_zero(l) {
+                let saved = std::mem::replace(&mut self.scope, family.lparams.clone());
+                let telescope = self.binder_tail(tc, family.ty, depth, true);
+                self.scope = saved;
+                telescope?;
+                row.extend([
+                    ("depth", depth as u64),
+                    ("tail", tail.into()),
+                    ("l", l.into()),
+                ]);
+                return self.push_in_scope(
+                    "projection-guard-former",
+                    &row,
+                    &[],
+                    true,
+                    0,
+                    (Some(tc), Some(&family.lparams)),
+                );
+            }
+        }
+        let raw = self.instantiate_lparams(tc, ctor.ty, &ctor.lparams, us)?;
+        let mut cursor = raw;
+        let mut rank = self.push(
+            tc,
+            "field-prefix-start",
+            &[("raw", raw.into()), ("np", np as u64)],
+            &[],
+            true,
+        )?;
+        for d in 0..np + index {
+            let ExprNode::Pi(a, b) = tc.env.store.node(cursor) else {
+                return Self::unsupported("missing raw projection binder");
+            };
+            let mut fields = vec![
+                ("raw", raw.into()),
+                ("np", np as u64),
+                ("d", d as u64),
+                ("cursor", cursor.into()),
+                ("A", a.into()),
+                ("body", b.into()),
+            ];
+            let mut ps = vec![(0, rank)];
+            let form = if d < np {
+                "field-prefix-param"
+            } else if tc.env.store.lbr(b) == 0 {
+                "field-prefix-independent"
+            } else {
+                self.proof_field(tc, a, &mut fields, &mut ps)?;
+                "field-prefix-proof"
+            };
+            let z = self.fresh(tc, a, d as u64)?;
+            cursor = self.instantiate(tc, b, &[z], 0)?;
+            fields.extend([
+                ("z", z.into()),
+                ("args", self.expression_array(&[z])),
+                ("nil", 0),
+                ("opened", cursor.into()),
+            ]);
+            rank = self.push(tc, form, &fields, &ps, true)?;
+        }
+        let ExprNode::Pi(a, _) = tc.env.store.node(cursor) else {
+            return Self::unsupported("missing raw selected projection field");
+        };
+        row.extend([
+            ("raw", raw.into()),
+            ("cursor", cursor.into()),
+            ("A", a.into()),
+        ]);
+        let mut ps = vec![(0, rank)];
+        self.proof_field(tc, a, &mut row, &mut ps)?;
+        self.push(tc, "projection-guard-fields", &row, &ps, true)
+    }
+
+    fn proof_field(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        a: E,
+        row: &mut Vec<(&'static str, u64)>,
+        ps: &mut Vec<(usize, u64)>,
+    ) -> R<()> {
+        if self.record_projection_sort(tc, a, ["S", "sort", "l"], 1, row, ps)? {
+            Ok(())
+        } else {
+            Err(KernelError::operational("data projection requires a syntactic nonzero result sort in the declared family type".into()))
+        }
     }
 
     pub(super) fn record_projection_sort(
@@ -282,7 +398,7 @@ impl Recording {
             return Self::unsupported("expected inductive projection family");
         };
         if *num_indices != 0 {
-            return Self::unsupported("indexed projection family");
+            return Err(KernelError::operational("indexed projection family".into()));
         }
         if cidx != 0
             || ctors.as_slice() != [ctor]

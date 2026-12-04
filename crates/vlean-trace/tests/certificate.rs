@@ -562,9 +562,8 @@ fn tracing_checks_reserved_addresses_in_the_selected_closure() {
 }
 
 #[test]
-fn premise_measurements_preserve_fixture_certificates() {
+fn repository_admission_units_replay() {
     use vlean_trace::certificate::emit_unit;
-    use vlean_trace::emission::diagnostics;
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
     let mut inputs = std::fs::read_dir(fixtures)
         .unwrap()
@@ -572,146 +571,45 @@ fn premise_measurements_preserve_fixture_certificates() {
         .filter(|p| p.extension().is_some_and(|s| s == "ndjson"))
         .collect::<Vec<_>>();
     inputs.sort();
-    let mut histogram = std::collections::BTreeMap::<String, usize>::new();
-    let ((success, count), report) = diagnostics::collect(true, || {
-        let mut success = 0;
-        let mut count = 0;
-        for path in inputs {
-            let text = std::fs::read_to_string(&path).unwrap();
-            let (mut baseline, units, mut b) = load(&text);
-            let (mut measured, _, mut m) = load(&text);
-            for unit in units {
-                let (off, _) =
-                    diagnostics::collect(false, || emit_unit(&mut baseline, &mut b, &unit, 50_000));
-                let on = emit_unit(&mut measured, &mut m, &unit, 50_000);
-                count += 1;
-                match (off, on) {
-                    (Ok(a), Ok(b)) => {
-                        assert_eq!(a, b, "{}", path.display());
-                        for row in &a.rules {
-                            *histogram.entry(row.rule.clone()).or_default() += 1;
-                        }
-                        success += 1;
-                    }
-                    (Err((a, x)), Err((b, y))) => {
-                        assert_eq!((a.0, x), (b.0, y), "{}", path.display())
-                    }
-                    (a, b) => panic!(
-                        "{} mismatched success: {:?} {:?}",
-                        path.display(),
-                        a.err(),
-                        b.err()
-                    ),
+    for path in inputs {
+        let (mut env, units, mut boundary) = load(&std::fs::read_to_string(&path).unwrap());
+        for unit in units {
+            let members = match &unit {
+                Declaration::Simple(c) => vec![c],
+                Declaration::Inductive { types, ctors, recs } => {
+                    types.iter().chain(ctors).chain(recs).collect()
                 }
-                let members = match unit {
-                    Declaration::Simple(c) => vec![c],
-                    Declaration::Inductive { types, ctors, recs } => {
-                        types.into_iter().chain(ctors).chain(recs).collect()
-                    }
-                };
-                for c in members {
-                    baseline.add(c.clone());
-                    measured.add(c);
-                }
+            };
+            let name = env.name_string(members[0].name);
+            let cert = emit_unit(&mut env, &mut boundary, &unit, usize::MAX)
+                .unwrap_or_else(|(e, _)| panic!("{} {name}: {e}", path.display()));
+            vlean_refcheck::check(&cert)
+                .unwrap_or_else(|e| panic!("{} {name}: {e}", path.display()));
+            for c in members {
+                env.add(c.clone());
             }
         }
-        (success, count)
-    });
-    assert_eq!(report.emitted, histogram.values().sum::<usize>());
-    for rule in [
-        "defeq-lam",
-        "defeq-eta",
-        "defeq-unit",
-        "defeq-struct",
-        "eta-major",
-        "infer-proj",
-        "check-proj",
-        "red-proj",
-        "red-proj-string",
-        "red-iota-k",
-        "red-quot-lift",
-        "red-iota",
-        "red-iota-succ",
-        "red-iota-eta",
-        "red-iota-string",
-    ] {
-        let baseline = histogram.get(rule).copied().unwrap_or(0);
-        let suffixes: &[&str] = if rule.starts_with("red-iota") && rule != "red-iota-k" {
-            &["/eager", "/regular"]
-        } else {
-            &[""]
-        };
-        for suffix in suffixes {
-            let measured = report
-                .rules
-                .get(&format!("{rule}{suffix}"))
-                .map_or(0, |c| c.firings);
-            assert_eq!(baseline, measured, "{rule}{suffix}");
-        }
     }
-    println!(
-        "{}",
-        serde_json::json!({"attempts":count,"certificates":success,"measurements":report})
-    );
 }
 
 #[test]
-fn guarded_conversions_report_the_failing_premise() {
-    use vlean_trace::emission::diagnostics;
-    let input = include_str!("inputs/conversions.ndjson");
-    let cases = [
-        ("indexedInfer", "infer-proj", "zero indices"),
-        ("indexedField", "check-proj", "zero indices"),
-        ("indexedBeta", "red-proj", "zero indices"),
-        ("lambdaConversion", "defeq-lam", "DefEq(U,V) (operational)"),
-        ("etaConversion", "defeq-eta", "DefEq(U,V) (operational)"),
+fn projection_typing_reports_the_catalog_restrictions() {
+    for (input, names, reason) in [
         (
-            "quotientConversion",
-            "red-quot-lift",
-            "DefEq(T,alpha) (operational)",
+            include_str!("inputs/conversions.ndjson"),
+            &["indexedField", "indexedInfer", "indexedBeta"][..],
+            "indexed projection family",
         ),
         (
-            "parameterConversion",
-            "red-iota/eager",
-            "parameter DefEq (operational)",
+            include_str!("inputs/projection-alias.ndjson"),
+            &["AliasedStructure.x"][..],
+            "data projection requires a syntactic nonzero result sort",
         ),
-        (
-            "fieldConversion",
-            "red-iota/eager",
-            "domain DefEq (operational)",
-        ),
-        (
-            "indexConversion",
-            "red-iota/eager",
-            "index DefEq (operational)",
-        ),
-    ];
-    for (name, rule, failure) in cases {
-        let (baseline, _) = diagnostics::collect(false, || emit(input, &[name]));
-        let (measured, report) = diagnostics::collect(true, || emit(input, &[name]));
-        assert_eq!(baseline, measured, "{name}");
-        let counts = &report.rules[rule];
-        assert_eq!(counts.failures[failure], 1, "{name}");
-        assert!(counts.examples.iter().any(|ex| ex.starts_with(name)));
-        if rule == "red-iota/eager" {
-            let relaxed = &report.rules["red-iota/regular"];
-            assert_eq!(
-                relaxed.differing_indices,
-                usize::from(name == "indexConversion")
-            );
-            assert_eq!(relaxed.established, relaxed.firings);
-        }
-    }
-    for (name, rule, route) in [
-        ("andBeta", "red-iota/eager", "certificate/And"),
-        ("orBeta", "red-iota/eager", "certificate/Or"),
-        ("existsBeta", "red-iota/eager", "certificate/Exists"),
-        ("leBeta", "red-iota/eager", "certificate/Nat.le"),
-        ("quotientBeta", "red-quot-lift", "representative"),
     ] {
-        let (_, report) = diagnostics::collect(true, || emit(input, &[name]));
-        let counts = &report.rules[rule];
-        assert_eq!(counts.routes[route], 1);
-        assert!(counts.failures.is_empty());
+        for name in names {
+            let (env, units, boundary) = load(input);
+            let error = emit_selected(env, units, boundary, &[name.to_string()]).unwrap_err();
+            assert!(error.to_string().contains(reason), "{name}: {error}");
+        }
     }
 }

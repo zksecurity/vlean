@@ -210,6 +210,8 @@ pub enum Bus {
     Normal,
     ParameterPairs,
     FormerPositive,
+    ProjectionGuard,
+    FieldPrefix,
 }
 
 impl Bus {

@@ -1143,6 +1143,12 @@ must also check at a type, and those types must compare. Eta checks the opened b
 compares its type with the instantiated function codomain. These type comparisons may use
 either mode independently of the conclusion.
 
+Projection typing uses an unindexed one-constructor family. Its declared type must end
+syntactically in a nonzero sort, or the selected field and each earlier field on which
+the remaining telescope depends must have sort Prop when opened at fresh variables.
+Projection reduction checks the constructor ordinal, the level and argument counts,
+and the unindexed single-constructor family metadata.
+
 ### 8.8 Admitting declarations
 
 **Slots and constant facts.** A slot is a per-batch handle for one declaration. Everything a rule

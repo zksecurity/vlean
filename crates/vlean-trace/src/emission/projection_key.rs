@@ -143,6 +143,13 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "defeq-eta" => ("DefEq", &["a", "f", "strict"]),
         "eta-fields-nil" | "eta-fields-snoc" => ("EtaFields", &["c", "a", "fields", "exact"]),
         "parameter-pairs-nil" | "parameter-pairs-snoc" => ("ParameterPairs", &["xs", "ys"]),
+        "projection-guard-former" | "projection-guard-fields" => {
+            ("ProjectionGuard", &["c", "k", "us", "np", "i"])
+        }
+        "field-prefix-start" => ("FieldPrefix", &["raw", "np", "0", "raw"]),
+        "field-prefix-param" | "field-prefix-independent" | "field-prefix-proof" => {
+            ("FieldPrefix", &["raw", "np", "d+1", "opened"])
+        }
         "former-positive" => ("FormerPositive", &["c"]),
         "eta-major" => ("EtaMajor", &["a", "b"]),
         "eta-data" => ("EtaData", &["family"]),

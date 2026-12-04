@@ -2127,6 +2127,14 @@
         {
           "fact": "ProjResult(c,x,family,shifted,args,parameter_count,T)",
           "optional_equal": null
+        },
+        {
+          "fact": "ConstType(c)=(u,Slot[c].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ProjectionGuard(c,k,us,len(params),i)",
+          "optional_equal": null
         }
       ]
     },
@@ -2182,6 +2190,14 @@
         },
         {
           "fact": "ProjResult(c,x,family,shifted,args,parameter_count,T)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(c)=(u,Slot[c].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ProjectionGuard(c,k,us,len(params),i)",
           "optional_equal": null
         }
       ]
@@ -5545,6 +5561,150 @@
         {
           "fact": "ConstType(c)=(Slot[c].u,Slot[c].type)",
           "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "projection-guard-former",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "np": "natural",
+        "i": "natural",
+        "depth": "natural",
+        "tail": "expression",
+        "l": "level"
+      },
+      "ranked": true,
+      "conclusion": "ProjectionGuard(c,k,us,np,i)",
+      "premises": []
+    },
+    {
+      "rule": "projection-guard-fields",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "np": "natural",
+        "i": "natural",
+        "raw": "expression",
+        "cursor": "expression",
+        "A": "expression",
+        "S": "expression",
+        "sort": "expression",
+        "l": "level"
+      },
+      "ranked": true,
+      "conclusion": "ProjectionGuard(c,k,us,np,i)",
+      "premises": [
+        {
+          "fact": "FieldPrefix(raw,np,np+i,cursor)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "field-prefix-start",
+      "fields": {
+        "raw": "expression",
+        "np": "natural"
+      },
+      "ranked": true,
+      "conclusion": "FieldPrefix(raw,np,0,raw)",
+      "premises": []
+    },
+    {
+      "rule": "field-prefix-param",
+      "fields": {
+        "raw": "expression",
+        "np": "natural",
+        "d": "natural",
+        "cursor": "expression",
+        "A": "expression",
+        "body": "expression",
+        "z": "expression",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "opened": "expression"
+      },
+      "ranked": true,
+      "conclusion": "FieldPrefix(raw,np,d+1,opened)",
+      "premises": [
+        {
+          "fact": "FieldPrefix(raw,np,d,cursor)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "field-prefix-independent",
+      "fields": {
+        "raw": "expression",
+        "np": "natural",
+        "d": "natural",
+        "cursor": "expression",
+        "A": "expression",
+        "body": "expression",
+        "z": "expression",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "opened": "expression"
+      },
+      "ranked": true,
+      "conclusion": "FieldPrefix(raw,np,d+1,opened)",
+      "premises": [
+        {
+          "fact": "FieldPrefix(raw,np,d,cursor)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "field-prefix-proof",
+      "fields": {
+        "raw": "expression",
+        "np": "natural",
+        "d": "natural",
+        "cursor": "expression",
+        "A": "expression",
+        "body": "expression",
+        "z": "expression",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "opened": "expression",
+        "S": "expression",
+        "sort": "expression",
+        "l": "level"
+      },
+      "ranked": true,
+      "conclusion": "FieldPrefix(raw,np,d+1,opened)",
+      "premises": [
+        {
+          "fact": "FieldPrefix(raw,np,d,cursor)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
         }
       ]
     },

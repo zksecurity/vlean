@@ -29,6 +29,12 @@ impl Replay<'_, '_> {
         let arrays = &self.stores.expression_arrays;
         let np = arrays.get(params)?.len;
         let ni = arrays.get(indices)?.len;
+        require(ni == 0, "indexed projection family")?;
+        self.premise(
+            6,
+            Fact::ConstType(ind, universes, self.stores.slots.get(ind)?.ty),
+        )?;
+        self.premise(7, Fact::ProjectionGuard([ind, ctor, levels, np, index]))?;
         require(
             arrays.get(fields)?.len == index,
             "projection field prefix has wrong length",
@@ -56,6 +62,78 @@ impl Replay<'_, '_> {
             Fact::ProjResult([ind, target, family, shifted, args, np, result]),
         )?;
         Ok(result)
+    }
+
+    pub(super) fn projection_guard(&self) -> Result<Fact> {
+        let n = |s| self.n(s);
+        let key = ["c", "k", "us", "np", "i"].map(n);
+        if self.row.rule == "projection-guard-former" {
+            self.structural.premise(StructuralFact::PiTail(
+                self.stores.slots.get(key[0])?.ty,
+                n("depth"),
+                n("tail"),
+            ))?;
+            self.expr("tail", ExprNode::Sort { level: n("l") })?;
+            require(
+                !self.stores.level_flags(n("l"))?.0,
+                "declared family sort is zero",
+            )?;
+        } else {
+            self.structural.premise(StructuralFact::LInst(
+                self.stores.slots.get(key[1])?.ty,
+                key[2],
+                n("raw"),
+            ))?;
+            self.premise(
+                0,
+                Fact::FieldPrefix(n("raw"), key[3], key[3] + key[4], n("cursor")),
+            )?;
+            require(
+                matches!(self.stores.expressions.get(n("cursor"))?.node,ExprNode::Pi{domain,..} if domain==n("A")),
+                "incorrect selected field domain",
+            )?;
+            self.projection_sort(n("A"), ["S", "sort", "l"], 1, true)?;
+        }
+        Ok(Fact::ProjectionGuard(key))
+    }
+
+    pub(super) fn field_prefix(&self) -> Result<Fact> {
+        let n = |s| self.n(s);
+        let (raw, np) = (n("raw"), n("np"));
+        if self.row.rule == "field-prefix-start" {
+            return Ok(Fact::FieldPrefix(raw, np, 0, raw));
+        }
+        let d = n("d");
+        self.premise(0, Fact::FieldPrefix(raw, np, d, n("cursor")))?;
+        self.expr(
+            "cursor",
+            ExprNode::Pi {
+                domain: n("A"),
+                body: n("body"),
+            },
+        )?;
+        if self.row.rule == "field-prefix-param" {
+            require(d < np, "expected a parameter binder")?;
+        } else {
+            require(d >= np, "expected a field binder")?;
+            if self.row.rule == "field-prefix-proof" {
+                self.projection_sort(n("A"), ["S", "sort", "l"], 1, true)?;
+            } else {
+                require(
+                    self.stores.expressions.get(n("body"))?.lbr == 0,
+                    "later field depends on this binder",
+                )?;
+            }
+        }
+        self.expr(
+            "z",
+            ExprNode::Fvar {
+                level: d,
+                ty: n("A"),
+            },
+        )?;
+        self.inst(n("body"), self.singleton(n("z"))?, n("opened"))?;
+        Ok(Fact::FieldPrefix(raw, np, d + 1, n("opened")))
     }
 
     pub(super) fn projection_cursor(&self) -> Result<Fact> {

@@ -108,6 +108,7 @@ impl RecordedRule {
             "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {
                 matches!(name, "rhs" | "rec_tail")
             }
+            "projection-guard-former" => matches!(name, "tail" | "l"),
             "check-proj" | "infer-proj" => name == "ctor_ty",
             r if r.starts_with("nested-copy-") => name == "t",
             r if r.starts_with("nested-restore-")
