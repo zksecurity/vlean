@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.RecursorGuard
 import Proof.CoreSoundness.Iota
 import Proof.CoreSoundness.IotaWitness
 import Proof.CoreSoundness.StructureEquality
@@ -198,6 +199,19 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) :=
   frameOfValidStore names r e valid closed
 
+-- Replacing the constructor major by an open Nat variable activates a stuck guard.
+theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (buses : RecursorRows.Buses), Nonempty (ConLeche.Model.EnvModel V env) ∧
+      EnvironmentAgreement source names env ∧ RecursorAgreement source ds names env ∧
+      buses.stuck = Stuck source ∧ buses.infer = Infer source ∧ buses.red = Red source ∧
+      let nat := Expr.const 0 []
+      let call := [Expr.lam nat nat, .const 1 [], Expr.lam nat (.lam nat (.bvar 0)), .fvar 0 nat].foldl
+        Expr.app (.const 3 [.succ .zero])
+      RecursorRows.Guard source ds buses call true := by
+  obtain ⟨m,_⟩ := LiteralWitness.targetModel V
+  exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,rfl,IotaWitness.stuck⟩
+
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
 theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
@@ -249,13 +263,14 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ∀ a b mode, StructureEquality source ds a b mode → Scoped r.available a → Scoped r.available b →
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
-        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      RecursorGuardClaims source names env r := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
-    fun _ ra _ _ h => RecursorProof.sound m facts ra w h⟩
+    fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r⟩
   exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,

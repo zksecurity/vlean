@@ -31,7 +31,7 @@ def ds : RecursorRows.Declarations where
   universeCount c := if c = 3 then 1 else 0
   ctorOf k c j := k = 1 ∧ c = 0 ∧ j = 0
   ctorData k np nf q := k = 1 ∧ np = 0 ∧ nf = 0 ∧ q = 2
-  indData _ _ _ _ _ := False
+  indData c np ni nc rf := c = 0 ∧ np = 0 ∧ ni = 0 ∧ nc = 2 ∧ rf = 1
   exprPrivate _ := false
   isInd c := c == 0
   recK _ _ _ := False
@@ -69,9 +69,7 @@ theorem recFacts : RecursorAgreement source ds names LiteralWitness.target := by
 private def row : RecursorRows.Row :=
   ⟨3,1,2,0,[u],[],args,[],[],z,z,[],[],rhs (.param 0),rhs u⟩
 
-theorem fires : IotaReduction source ds ((args ++ [z]).foldl Expr.app (.const 3 [u]))
-    (args.foldl Expr.app (rhs u)) := by
-  have sp (c : Nat) (us : List Level) (xs : List Expr) :
+private theorem spine (c : Nat) (us : List Level) (xs : List Expr) :
       Spine (xs.foldl Expr.app (.const c us)) (.const c us) xs := by
     have push {f h : Expr} {ys : List Expr} (head : Spine f h ys) (as : List Expr) :
         Spine (as.foldl Expr.app f) h (ys ++ as) := by
@@ -79,12 +77,15 @@ theorem fires : IotaReduction source ds ((args ++ [z]).foldl Expr.app (.const 3 
       | nil => simpa using head
       | cons x xs ih => simpa using ih (.spine_app f x h ys head)
     exact push (.spine_head (.const c us) (fun _ _ h => nomatch h)) xs
+
+theorem fires : IotaReduction source ds ((args ++ [z]).foldl Expr.app (.const 3 [u]))
+    (args.foldl Expr.app (rhs u)) := by
   apply IotaReduction.red_iota _ _ row
-  · exact ⟨rfl,rfl,sp _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
+  · exact ⟨rfl,rfl,spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩
   · exact fun h => nomatch h
-  · exact sp 1 [] []
+  · exact spine 1 [] []
   · refine ⟨rfl,rfl,by decide,⟨rfl,rfl,rfl,rfl,rfl⟩,?_,rfl⟩
     exact .linsts_lam _ _ _ _ _ rfl (.linsts_pi _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl)
       (.linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ 0 rfl)))) (.linsts_skip _ _ rfl rfl)
@@ -93,5 +94,23 @@ theorem fires : IotaReduction source ds ((args ++ [z]).foldl Expr.app (.const 3 
     exact .pi_tail_step _ _ _ 3 (.pi_tail_step _ _ _ 2 (.pi_tail_step _ _ _ 1
       (.pi_tail_step _ _ _ 0 (.pi_tail_nil _))))
   · exact ⟨rfl,rfl⟩
+
+def buses : RecursorRows.Buses where
+  red := Red source
+  infer := Infer source
+  eq := DefEq source
+  stuck := Stuck source
+  natSafe := NatSafe source
+  etaMajor _ _ := False
+  stringExpansion := StringExpansion source
+
+theorem stuck : RecursorRows.Guard source ds buses
+    ((args ++ [Expr.fvar 0 nat]).foldl Expr.app (.const 3 [u])) true := by
+  let x := Expr.fvar 0 nat
+  exact .stuck_rec _ x x nat 3 0 0 0 2 1
+    ⟨rfl,[u],_,args,[],[],2,spine _ _ _,rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,.inl rfl⟩
+    (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h)))
+    ⟨nat,[],[],.infer_fvar _ _ ⟨rfl,rfl⟩,.inl rfl,spine 0 [] [],rfl,rfl,⟨rfl,rfl,rfl,rfl,rfl⟩⟩
+    (by decide)
 
 end VLean.CoreSoundness.IotaWitness
