@@ -155,7 +155,8 @@ address, type and empty axiom sets. quotientSoundness extends a supplied modeled
 prefix by all four quotient records in nondecreasing slot rank. It assumes
 fresh basis names and a specified slot at Eq’s structural member address,
 mapped to Eq in the prefix. Eq's circuit type is checked against the fixed template.
-Agreement with the declaration found in the prefix still needs the Eq family.
+The prefix model's basis law and the structural Eq type from the admission
+row give the type of the declaration found at Eq, with its own universe names.
 QuotientValues mirrors crates/vlean-hash/src/quotient.rs::build by inspection.
 quotientTemplates compares its four expressions with con-leche's declarations.
 PackageChecks decodes the
@@ -165,12 +166,16 @@ Every quotient kind is public under Store.Valid.slots. The raw declaration
 provider fixes its name; Store.Valid.publicNamesUnique then identifies the slot.
 In the provider conclusion the arity, expression and rank come from producers.
 The declaration admissions and provider provenance restrict this result to
-locally admitted quotient slots. A mixed-store source with quotient addresses
-must also supply QuotientLiftAgreement and QuotientIndAgreement.
-PointTrace admits only point slots. pointSoundness has no base parameter,
-assigns numeric names and excludes reserved signatures. The two results
-cover disjoint stores. A mixed-store induction must construct their combined
-source and shared names and supply the Eq slot's type agreement.
+locally admitted quotient slots. The four type publications extend the prefix
+source. The new slots take their kind, address observations and arity from the
+package. The enlarged prefix carries all nine core agreements and covers the
+same fixed-point blocks. PublicationScope ensures a table lookup belonging to
+the incoming prefix keeps referring to the same declaration upon extension.
+The canonical Eq base of the witness contains a type publication for Eq.
+The incoming source and tables are supplied by the preceding stage. Today
+PointTrace excludes these package slots and pointSoundness uses numeric names.
+Composition still needs a common allocation of slot names, a covered point
+prefix, and the construction of the Eq prefix from a family admission.
 The two recursors store the canonical rules at Quot.mk. Quot.lift's type in
 crates/vlean-hash/src/quotient.rs contains Eq and Quot. Its equation needs
 Quot.mk. RankedRow adds a kind-8 slot mk, Address(mk,memberAddress .ctor)
@@ -200,7 +205,7 @@ a definition alias and a same-rank theorem and opaque. Both conversions unfold
 the alias. Checking their declared type unfolds the earlier universe definition.
 -/
 import Spec.AdmissionSoundness.Dependencies
-import Spec.AdmissionSoundness.Quotient
+import Spec.AdmissionSoundness.QuotientExtension
 
 set_option autoImplicit false
 
@@ -260,16 +265,21 @@ theorem quotientTemplates (names : Names) (eq quot mk : Nat)
   sorry
 
 open QuotientPackage in
-theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.Env)
-    (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
-    (names : Names) (order : List Part)
+theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (before : ModelledPrefix V)
+    (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (order : List Part)
     (reserved : ConLeche.Name → Option Value) (buses : StoreBuses)
-    (trace : CheckedPackage s j eq slot names base order reserved buses) :
-    ∃ m' : ConLeche.Model.EnvModel V (prefixEnv base order),
-      ConLeche.Sem.AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
-      ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
+    (trace : CheckedPackage s j eq slot before.names before.env order reserved buses) :
+    ∃ after : ModelledPrefix V, after.env = prefixEnv before.env order ∧
+      after.source = extendSource before.source s slot ∧
+      after.declarations = extendTables before.declarations s slot ∧ after.names = before.names ∧
+      ConLeche.Sem.AgreeOn before.env before.model.M after.model.M ∧
+      after.model.lfpBlocks = before.model.lfpBlocks ∧
+      (∃ ci, after.env.find? (after.names.constant eq.val) = some ci ∧ ci.toConstantVal.levelParams.Nodup ∧
+        ci.toConstantVal.levelParams.length = 1 ∧ ci.toConstantVal.type =
+          term (declarationNames after.names ci.toConstantVal.levelParams) id (s.term (s.slot eq).ty)) ∧
+      ∀ k, after.env.find? (after.names.constant (slot k).val) = some (pin k) ∧
         (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
-        decoded s names (slot k) k = (pin k).toConstantVal.type ∧
+        decoded s after.names (slot k) k = (pin k).toConstantVal.type ∧
         ∀ c u t r, (observed s j).constType c u t r → (s.slot (Fin.ofNat _ c)).kind = kind k →
           c = (slot k).val ∧ u = (s.slot (slot k)).u.val ∧ t = s.term (s.slot (slot k)).ty ∧
           r = (s.slot (slot k)).rank.val := by
@@ -277,11 +287,11 @@ theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.E
 
 open QuotientPackage in
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
-      (base : ConLeche.Env)
+    ∃ (before : ModelledPrefix V) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
       (reserved : ConLeche.Name → Option Value) (buses : StoreBuses),
-      Nonempty (ConLeche.Model.EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
-      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] reserved buses := by
+      before.env.find? ConLeche.eqName = some ConLeche.eqI ∧
+      before.source.constType eq.val 1 (s.term (s.slot eq).ty) (s.slot eq).rank.val ∧
+      CheckedPackage s j eq slot before.names before.env [.former,.ctor,.lift,.ind] reserved buses := by
   sorry
 
 end VLean.AdmissionSoundness
