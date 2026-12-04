@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.BaseInduction
 import Proof.NatArithmetic.Solution
 import Spec.CoreExamples.NaturalExamples
 set_option autoImplicit false
@@ -14,7 +15,7 @@ theorem zeroConstructor : Red natConstructorEnv (.natLit 0) (.const 1 []) :=
 theorem packSuccessor : Red natConstructorEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
   .red_nat_succ_lit lit2 lit1 lit1 2 1 _ _ (.natLit 1) (by unfold natBounded; decide)
     false (by intro h; cases h) (fun _ => rfl) false (by intro h; cases h) (fun _ => rfl) rfl rfl (by decide)
-    (.nat_add_snoc 0 false false .nat_add_nil rfl) rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+    (.nat_add_snoc 0 false false .nat_add_nil rfl) rfl ⟨by decide,rfl,rfl,rfl⟩ trivial ⟨rfl,rfl⟩
 
 private def absent : ReadFlags := ⟨false,false⟩
 

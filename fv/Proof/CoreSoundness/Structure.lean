@@ -36,9 +36,9 @@ private theorem Compared.values {V : Type _} [ConLeche.SetTheory V] {M : ConLech
   | nil => exact DefEqList.nil_sound
   | cons eq _ ih => exact DefEqList.cons_sound eq ih
 
-theorem fieldValues {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
-    (m : EnvModel V env) (φ : ConLeche.Name → Nat) (ag : EnvironmentAgreement s n env) (r : Reindexing)
-    {c : Nat} {a : Expr} {b : Bool} {fs : List Expr} (h : StructureRows.EtaFields (DefEq s) c a b fs)
+theorem fieldValuesWith {V : Type _} [ConLeche.SetTheory V] {eq : Expr → Expr → Bool → Prop} {n : Names} {env : ConLeche.Env}
+    (m : EnvModel V env) (φ : ConLeche.Name → Nat) (related : ∀ {a b mode}, eq a b mode → Related m n φ a b) (r : Reindexing)
+    {c : Nat} {a : Expr} {b : Bool} {fs : List Expr} (h : StructureRows.EtaFields eq c a b fs)
     (sa : Scoped r.available a) (sf : ∀ f ∈ fs, Scoped r.available f) :
     DefEqListSem m.M φ r.depth (fs.map (term n r.index))
       (ConLeche.etaProjs (n.constant c) (term n r.index a) fs.length) := by
@@ -48,8 +48,16 @@ theorem fieldValues {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : N
   | eta_fields_snoc p v _ _ field ih =>
     let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
     have old := ih (fun x mem => sf x (List.mem_append_left _ mem))
-    have last := (opt (φ := φ) (fun ne => eqSem m ag (field ne))) w sa (sf v (by simp))
+    have last := (opt (φ := φ) (fun ne => related (field ne))) w sa (sf v (by simp))
     simpa [w, term, nextProjection] using old.snoc (DefEq.symm_sound last)
+
+theorem fieldValues {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
+    (m : EnvModel V env) (φ : ConLeche.Name → Nat) (ag : EnvironmentAgreement s n env) (r : Reindexing)
+    {c : Nat} {a : Expr} {b : Bool} {fs : List Expr} (h : StructureRows.EtaFields (DefEq s) c a b fs)
+    (sa : Scoped r.available a) (sf : ∀ f ∈ fs, Scoped r.available f) :
+    DefEqListSem m.M φ r.depth (fs.map (term n r.index))
+      (ConLeche.etaProjs (n.constant c) (term n r.index a) fs.length) :=
+  fieldValuesWith m φ (fun h => eqSem m ag h) r h sa sf
 
 theorem majorConstructor (n : Names) (r : Nat → Nat) {ds : ProjectionRows.Declarations}
     {eq : Expr → Expr → Bool → Prop} {infer red : Expr → Expr → Prop} {a b : Expr}

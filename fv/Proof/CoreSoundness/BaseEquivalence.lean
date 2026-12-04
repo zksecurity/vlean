@@ -1,0 +1,180 @@
+import Lean.Elab.Tactic
+import Proof.CoreSoundness.RecursiveEmbedding
+import Proof.CoreSoundness.RecursiveProjection
+import Spec.CoreSoundness.RecursiveRecursor
+
+set_option autoImplicit false
+namespace VLean.CoreSoundness.Recursive
+open VLean.Core
+open VLean.Core.Recursive (Fact BaseRow Derivation BaseConditions transcribedBase)
+
+-- Both judgments share reduction and guards, and differ on the two binder comparisons.
+def legacy (strengthened : Bool) (s : Environment) : Fact → Prop
+  | .red a b => if strengthened then Red s a b else Core.Red s a b
+  | .stuck a b => if strengthened then Stuck s a b else Core.Stuck s a b
+  | .normal a b => if strengthened then Normal s a b else Core.Normal s a b
+  | .natSafe a b => if strengthened then NatSafe s a b else Core.NatSafe s a b
+  | .check a t => if strengthened then Check s a t else Core.Check s a t
+  | .infer a t => if strengthened then Infer s a t else Core.Infer s a t
+  | .defeq a b mode => if strengthened then DefEq s a b mode else Core.DefEq s a b mode
+  | .expansion str e => if strengthened then StringExpansion s str e else Core.StringExpansion s str e
+
+private def conditions : Bool → BaseConditions
+  | true => checkedBase
+  | false => transcribedBase
+
+private theorem carryOptional {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {a b : Expr}
+    (h : a = b ∨ P (.red a b)) : a = b ∨ Q (.red a b) := h.imp_right (lift _)
+private theorem carryReads {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {f : Primitive.ReadFlags} {a l w : Expr}
+    (h : f.steps (Core.Recursive.Red P) a l w) : f.steps (Core.Recursive.Red Q) a l w :=
+  fun i b => lift _ (h i b)
+private theorem carrySafety {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {a b : Expr} {need : Prop}
+    (h : safePremise (Core.Recursive.NatSafe P) a b need) : safePremise (Core.Recursive.NatSafe Q) a b need :=
+  h.imp_left (lift _)
+private theorem carrySides {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {env : ConstEnv} {a b x y : Expr} {mode : Bool}
+    (h : congruenceSides env (Core.Recursive.NatSafe P) (Core.Recursive.Normal P) a b x y mode) :
+    congruenceSides env (Core.Recursive.NatSafe Q) (Core.Recursive.Normal Q) a b x y mode :=
+  ⟨carrySafety lift h.1,carrySafety lift h.2.1,fun k => lift _ (h.2.2.1 k),fun k => lift _ (h.2.2.2 k)⟩
+private theorem carryLam {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {b : Bool} {x y : Expr} {mode : Bool}
+    (h : (conditions b).lam P x y mode) : (conditions b).lam Q x y mode := by
+  cases b
+  · trivial
+  · obtain ⟨u,v,m,l,r,t⟩ := h
+    exact ⟨u,v,m,fun k => lift _ (l k),fun k => lift _ (r k),fun k j => lift _ (t k j)⟩
+private theorem carryEta {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {b : Bool} {x y a : Expr} {d : Nat} {mode : Bool}
+    (h : (conditions b).eta P x y a d mode) : (conditions b).eta Q x y a d mode := by
+  cases b
+  · trivial
+  · obtain ⟨u,v,m,t,op,eq⟩ := h
+    exact ⟨u,v,m,lift _ t,op,fun k => lift _ (eq k)⟩
+
+-- Use the identically named constructor of the judgment at the goal.
+open Lean Elab Tactic Meta in
+local elab "matchingRow" : tactic => withMainContext do
+  let tag ← getMainTag
+  let target ← whnf (← getMainTarget)
+  let .const relation _ := target.getAppFn | throwError "expected a row judgment, got {target}"
+  let ctor := mkIdent (relation.str tag.getString!)
+  evalTactic (← `(tactic| apply $ctor:ident))
+
+private theorem carryBase {s : Environment} {b : Bool} {P Q : Fact → Prop} {f : Fact}
+    (lift : ∀ i, P i → Q i) (row : BaseRow s (conditions b) P f) : BaseRow s (conditions b) Q f := by
+  cases row <;> matchingRow <;> first
+    | assumption | (apply carryOptional lift; assumption) | (apply carryReads lift; assumption)
+    | (apply carrySafety lift; assumption) | (apply carrySides lift; assumption)
+    | (apply carryLam lift; assumption) | (apply carryEta lift; assumption)
+    | (apply lift; assumption) | (intros; apply lift; solve_by_elim)
+
+private theorem interpreted {s : Environment} {b : Bool} {f : Fact}
+    (row : BaseRow s (conditions b) (legacy b s) f) : legacy b s f := by
+  cases b <;> cases row
+  all_goals first
+    | (matchingRow <;> first | assumption | trivial)
+    | (rename_i bind _; obtain ⟨u,v,m,l,r,eq⟩ := bind; matchingRow <;> assumption)
+    | (rename_i bind _ _; obtain ⟨u,v,m,l,op,eq⟩ := bind; matchingRow <;> assumption)
+
+private theorem baseToLegacy {b : Bool} {s : Environment} {f : Fact} (h : Derivation (BaseRow s (conditions b)) f) :
+    legacy b s f := by
+  induction h with
+  | step _ row _ ih => exact interpreted (carryBase ih row)
+
+theorem embedLegacy {s : Environment} {facts : Fact → Prop}
+    (base : ∀ {f}, BaseRow s checkedBase facts f → facts f) {f : Fact} (h : legacy true s f) : facts f := by
+  cases f <;> first | exact embedRed @base h | exact embedCheck @base h | exact embedInfer @base h
+                    | exact embedDefEq @base h | exact embedNatSafe @base h | exact embedNormal @base h
+                    | exact embedStuck @base h | exact embedStringExpansion @base h
+
+theorem strengthenedBase_iff {s : Environment} {f : Fact} :
+    Derivation (BaseRow s checkedBase) f ↔ legacy true s f :=
+  ⟨baseToLegacy (b := true),embedLegacy (fun row => .step _ row (fun _ x => x))⟩
+
+private abbrev Raw (s : Environment) := Derivation (BaseRow s transcribedBase)
+
+private theorem rawBase {s : Environment} {f : Fact} (r : BaseRow s transcribedBase (Raw s) f) : Raw s f :=
+  .step _ r (fun _ x => x)
+
+private theorem rawOptional {s : Environment} {a b : Expr} (h : a = b ∨ Core.Red s a b) :
+    a = b ∨ Raw s (.red a b) := h.imp_right (embedRed (@rawBase s))
+private theorem rawSafety {s : Environment} {a b : Expr} {need : Prop} (h : safePremise (Core.NatSafe s) a b need) :
+    safePremise (Core.Recursive.NatSafe (Raw s)) a b need := h.imp_left (embedNatSafe (@rawBase s))
+private theorem rawSides {s : Environment} {a b x y : Expr} {mode : Bool}
+    (h : congruenceSides s.observations (Core.NatSafe s) (Core.Normal s) a b x y mode) :
+    congruenceSides s.observations (Core.Recursive.NatSafe (Raw s)) (Core.Recursive.Normal (Raw s)) a b x y mode :=
+  ⟨rawSafety h.1,rawSafety h.2.1,fun k => embedNormal (@rawBase s) (h.2.2.1 k),
+    fun k => embedNormal (@rawBase s) (h.2.2.2 k)⟩
+
+local macro "rawPremise" : tactic => `(tactic| first
+  | assumption | trivial | (apply rawOptional; assumption) | (apply rawSafety; assumption)
+  | (apply rawSides; assumption) | (apply embedRed (@rawBase _); assumption)
+  | (apply embedNormal (@rawBase _); assumption) | (apply embedNatSafe (@rawBase _); assumption)
+  | (intros; apply embedNormal (@rawBase _); solve_by_elim))
+
+-- A branch of the old mutual recursor is named for the same Rust row as BaseRow.
+open Lean Elab Tactic in
+local elab "rawBranch" : tactic => do
+  let ctor := mkIdent (``BaseRow |>.str (← getMainTag).getString!)
+  evalTactic (← `(tactic| (intros; apply rawBase; apply $ctor:ident <;> rawPremise)))
+
+theorem transcribedBase_iff {s : Environment} {f : Fact} :
+    Derivation (BaseRow s transcribedBase) f ↔ legacy false s f := by
+  refine ⟨baseToLegacy (b := false),?_⟩
+  intro h
+  cases f
+  case red => exact embedRed (@rawBase s) h
+  case stuck => exact embedStuck (@rawBase s) h
+  case normal => exact embedNormal (@rawBase s) h
+  case natSafe => exact embedNatSafe (@rawBase s) h
+  case check =>
+    apply Core.Check.rec (motive_1 := fun e t _ => Raw s (.check e t))
+      (motive_2 := fun e t _ => Raw s (.infer e t)) (motive_3 := fun e t m _ => Raw s (.defeq e t m))
+      (motive_4 := fun str t _ => Raw s (.expansion str t)) (t := h) <;> rawBranch
+  case infer =>
+    apply Core.Infer.rec (motive_1 := fun e t _ => Raw s (.check e t))
+      (motive_2 := fun e t _ => Raw s (.infer e t)) (motive_3 := fun e t m _ => Raw s (.defeq e t m))
+      (motive_4 := fun str t _ => Raw s (.expansion str t)) (t := h) <;> rawBranch
+  case defeq =>
+    apply Core.DefEq.rec (motive_1 := fun e t _ => Raw s (.check e t))
+      (motive_2 := fun e t _ => Raw s (.infer e t)) (motive_3 := fun e t m _ => Raw s (.defeq e t m))
+      (motive_4 := fun str t _ => Raw s (.expansion str t)) (t := h) <;> rawBranch
+  case expansion =>
+    apply Core.StringExpansion.rec (motive_1 := fun e t _ => Raw s (.check e t))
+      (motive_2 := fun e t _ => Raw s (.infer e t)) (motive_3 := fun e t m _ => Raw s (.defeq e t m))
+      (motive_4 := fun str t _ => Raw s (.expansion str t)) (t := h) <;> rawBranch
+
+theorem ofProjectionStructure {s : Environment} {ds : RecursorRows.Declarations} {f : Fact}
+    (h : Provable s ds.toDeclarations f) : Full s ds f := by
+  induction h with
+  | step inputs row _ ih => exact .step inputs (.core row) ih
+
+theorem baseRed (s : Environment) : Core.Recursive.Red (Base s) = Red s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .red a b))
+
+theorem baseCheck (s : Environment) : Core.Recursive.Check (Base s) = Check s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .check a b))
+
+theorem baseInfer (s : Environment) : Core.Recursive.Infer (Base s) = Infer s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .infer a b))
+
+theorem baseDefEq (s : Environment) : Core.Recursive.DefEq (Base s) = DefEq s := by
+  funext a b i; exact propext (strengthenedBase_iff (f := .defeq a b i))
+
+theorem baseStuck (s : Environment) : Core.Recursive.Stuck (Base s) = Stuck s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .stuck a b))
+
+theorem baseNormal (s : Environment) : Core.Recursive.Normal (Base s) = Normal s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .normal a b))
+
+theorem baseNatSafe (s : Environment) : Core.Recursive.NatSafe (Base s) = NatSafe s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .natSafe a b))
+
+theorem baseStringExpansion (s : Environment) : Core.Recursive.StringExpansion (Base s) = StringExpansion s := by
+  funext a b; exact propext (strengthenedBase_iff (f := .expansion a b))
+
+theorem rawFullOfLegacy {s : Environment} {ds : RecursorRows.Declarations} {f : Fact}
+    (h : legacy false s f) : Core.Recursive.Full s ds f := by
+  have b := transcribedBase_iff.mpr h
+  clear h
+  induction b with
+  | step inputs row premises ih => exact .step inputs (.core (.base row)) ih
+
+end VLean.CoreSoundness.Recursive

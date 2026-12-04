@@ -25,7 +25,7 @@ import Spec.Rules.InductiveFamily
 import Spec.Rules.NestedTranslation
 import Spec.Rules.NestedRestore
 import Spec.Rules.NestedPublish
-import Spec.Rules.Typing
+import Spec.Rules.RecursiveRecursor
 
 set_option autoImplicit false
 
@@ -135,9 +135,9 @@ def exampleInputs : Inputs exampleStore where
     .admissionSpan 0 0 2 2, .admissionSpan 0 0 3 3,
     .check 1 13 1, .check 5 9 1, .defEq 13 5 0 2, .exprHash 1 (label 30), .exprHash 5 (label 31),
     .axiomSingleton 1 (label 10), .axiomUnion 1 0 1 0, .axiomUnion 0 0 0 0]
-  check := Check exampleEnvironment
-  infer := Infer exampleEnvironment
-  red := Red exampleEnvironment
-  defEq := VLean.Core.DefEq exampleEnvironment
+  check := Circuit.Check exampleEnvironment RecursorRows.emptyDeclarations
+  infer := Circuit.Infer exampleEnvironment RecursorRows.emptyDeclarations
+  red := Circuit.Red exampleEnvironment RecursorRows.emptyDeclarations
+  defEq := Circuit.DefEq exampleEnvironment RecursorRows.emptyDeclarations
 
 end VLean.AdmissionRules.Examples

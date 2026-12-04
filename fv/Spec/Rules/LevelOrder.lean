@@ -8,8 +8,8 @@ to last. The geq rows have zero in both offset operands. Rank bounds on LevelEqA
 and Leq are erased for finite derivations.
 All local rows of these judgments are present. The relation excludes Leq facts
 imported from a previous batch by judgment.rs, which may have nonzero offsets.
-Soundness covers LFlat, LArg, LDomN, LNorm, LNList, LDom and LevelEqArray. Leq has the
-auxiliary levelComparison theorem. Zero and Pos have no correctness theorem.
+Soundness includes normalization, equality and comparison at every assignment,
+and the semantic interpretation of Zero and Pos.
 -/
 
 import Spec.Rules.LevelConstruction

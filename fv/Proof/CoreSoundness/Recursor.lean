@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyInduction
 import Spec.Rules.RecursorRows
 import Proof.CoreSoundness.UniverseSubstitution
 set_option autoImplicit false

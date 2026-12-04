@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.FamilyInduction
+import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.QuotientLiftExample
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Frame
@@ -37,7 +39,7 @@ private theorem fires : QuotientRows.Reduction source (Red source) (DefEq source
     elim := 0, ctor := 1, recProvider := 2, ctorProvider := 2, first := [.zero], ctorLevels := [.zero],
     args := [carrier, relation, propSort, fn, proofArg, major], «prefix» := [carrier, relation, propSort, fn, proofArg],
     tail := [], ctorArgs := [carrier, relation, propSort], major := major, constructorApp := major, fn := fn, x := propSort }
-  apply QuotientRows.Reduction.red_quot_lift w (.succ .zero)
+  apply QuotientRows.ReductionWith.red_quot_lift w .zero (.succ .zero)
   · exact ⟨rfl,rfl,Or.inl ⟨rfl,rfl,rfl,rfl⟩⟩
   · exact ⟨rfl,rfl,Or.inr ⟨rfl,rfl,rfl,rfl⟩⟩
   · rfl
@@ -63,7 +65,63 @@ private theorem fires : QuotientRows.Reduction source (Red source) (DefEq source
     · exact .spine_app _ _ _ [carrier,relation] (.spine_app _ _ _ [carrier]
         (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))))
     · exact .get_last [carrier,relation] _ _ rfl
+  · trivial
   · exact ⟨rfl,rfl⟩
+
+private theorem liftRow (u : Level) (x : Expr) (hx : x.lbr = 0)
+    (cert : Pos u ∨ Check source x carrier) :
+    LiftReduction source ([carrier,relation,propSort,fn,proofArg,
+      [carrier,relation,x].foldl Expr.app (.const 1 [u])].foldl Expr.app
+        (.const 0 [u,.succ .zero])) (.app fn x) := by
+  let major := [carrier, relation, x].foldl Expr.app (.const 1 [u])
+  let w : QuotientRows.Row := {
+    elim := 0, ctor := 1, recProvider := 2, ctorProvider := 2, first := [u], ctorLevels := [u],
+    args := [carrier, relation, propSort, fn, proofArg, major], «prefix» := [carrier, relation, propSort, fn, proofArg],
+    tail := [], ctorArgs := [carrier, relation, x], major := major, constructorApp := major, fn := fn, x := x }
+  apply LiftReduction.red_quot_lift w u (.succ .zero)
+  · exact ⟨rfl,rfl,Or.inl ⟨rfl,rfl,rfl,rfl⟩⟩
+  · exact ⟨rfl,rfl,Or.inr ⟨rfl,rfl,rfl,rfl⟩⟩
+  · rfl
+  · exact Or.inl rfl
+  · refine ⟨carrier,carrier,relation,relation,?_,?_,fun ne => (ne rfl).elim,?_,?_,fun ne => (ne rfl).elim⟩
+    · exact .get_prev [carrier,relation,propSort,fn] _ _ _ (by simp)
+        (.get_prev [carrier,relation,propSort] _ _ _ (by simp)
+          (.get_prev [carrier,relation] _ _ _ (by simp)
+            (.get_prev [carrier] _ _ _ (by simp) (.get_last [] _ _ rfl))))
+    · exact .get_prev [carrier,relation] _ _ _ (by simp)
+        (.get_prev [carrier] _ _ _ (by simp) (.get_last [] _ _ rfl))
+    · exact .get_prev [carrier,relation,propSort,fn] _ _ _ (by simp)
+        (.get_prev [carrier,relation,propSort] _ _ _ (by simp)
+          (.get_prev [carrier,relation] _ _ _ (by simp) (.get_last [carrier] _ _ rfl)))
+    · exact .get_prev [carrier,relation] _ _ _ (by simp) (.get_last [carrier] _ _ rfl)
+  · refine ⟨?_,rfl,rfl,?_,Or.inl rfl,?_,rfl,?_,rfl⟩
+    · exact .spine_app _ _ _ [carrier,relation,propSort,fn,proofArg]
+        (.spine_app _ _ _ [carrier,relation,propSort,fn] (.spine_app _ _ _ [carrier,relation,propSort]
+          (.spine_app _ _ _ [carrier,relation] (.spine_app _ _ _ [carrier]
+            (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h)))))))
+    · exact .get_prev [carrier,relation,propSort,fn] _ _ _ (by simp)
+        (.get_last [carrier,relation,propSort] _ _ rfl)
+    · exact .spine_app _ _ _ [carrier,relation] (.spine_app _ _ _ [carrier]
+        (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))))
+    · exact .get_last [carrier,relation] _ _ rfl
+  · rcases cert with hp | hx
+    · exact .inl hp
+    refine Or.inr ⟨carrier,carrier,?_,hx,fun ne => (ne rfl).elim⟩
+    exact .get_prev [carrier,relation,propSort,fn] _ _ _ (by simp)
+      (.get_prev [carrier,relation,propSort] _ _ _ (by simp)
+        (.get_prev [carrier,relation] _ _ _ (by simp)
+          (.get_prev [carrier] _ _ _ (by simp) (.get_last [] _ _ rfl))))
+  · simp [closedPair,Expr.lbr,hx,carrier,relation,fn,proofArg,propSort]
+
+theorem checkedWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (_m : EnvModel V env), EnvironmentAgreement source names env ∧
+      QuotientLiftAgreement source names ∧ LiftReduction source checkedCall (.app fn proofArg) ∧
+      LiftReduction source positiveCall reduct := by
+  obtain ⟨m⟩ := modeled V
+  refine ⟨target,m,agrees,?_,?_,?_⟩
+  · constructor <;> rintro c p ⟨_,_,decl⟩ <;> rcases decl with ⟨rfl,h,_⟩ | ⟨rfl,h,_⟩ <;> first | rfl | cases h
+  · exact liftRow .zero proofArg rfl (.inr (.check_fvar _ _ ⟨rfl,rfl⟩))
+  · exact liftRow (.succ .zero) propSort rfl (.inl (.lp_succ _))
 
 private theorem valid : StoreScoped (fun i => i < 2) call := by
   simp [call, major, carrier, relation, fn, proofArg, propSort, List.foldl, StoreScoped, Expr.lbr, Expr.fvb]

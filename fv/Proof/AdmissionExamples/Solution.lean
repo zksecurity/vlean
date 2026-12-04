@@ -13,15 +13,15 @@ namespace VLean.AdmissionRules.Examples
 
 open VLean.Core
 
-private theorem formed (u : Level) : Check exampleEnvironment (.sort u) (.sort (.succ u)) :=
-  Check.check_sort _ ⟨rfl, rfl⟩
+private theorem formed (u : Level) : Circuit.Check exampleEnvironment RecursorRows.emptyDeclarations (.sort u) (.sort (.succ u)) :=
+  .step (fun _ => False) (.core (.base (.check_sort _ ⟨rfl,rfl⟩))) (fun _ h => h.elim)
 
 private theorem sameSort :
-    VLean.Core.DefEq exampleEnvironment (.sort (.succ .zero)) (.sort (.succ .zero)) false := by
+    Circuit.DefEq exampleEnvironment RecursorRows.emptyDeclarations (.sort (.succ .zero)) (.sort (.succ .zero)) false := by
   have off : LOffset (.succ .zero) .zero 1 :=
     .loffset_succ _ _ _ (.loffset_base _ (by intro u h; cases h))
   have norm : LNorm (.succ .zero) (.succ .zero) := .lnorm_atom _ _ _ off (.inl rfl)
-  exact .defeq_sort _ _ _ false false norm norm ⟨rfl, rfl, .inl rfl⟩
+  exact .step (fun _ => False) (.core (.base (.defeq_sort _ _ _ false false norm norm ⟨rfl,rfl,.inl rfl⟩))) (fun _ h => h.elim)
 
 theorem admitAxiom :
     Admission exampleStore exampleInputs [

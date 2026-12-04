@@ -53,8 +53,8 @@ mutual
 theorem mapCheck {e t : Expr} (h : Check s e t) : Change (Check s) e t := by
   intro w sc
   match h with
-  | .check_string _ _ _ _ pin decl out => exact .check_string _ _ _ _ pin decl out
-  | .check_nat _ _ _ _ valid pin decl out => exact .check_nat _ _ _ _ valid pin decl out
+  | .check_string _ _ _ _ pin decl support out => exact .check_string _ _ _ _ pin decl support out
+  | .check_nat _ _ _ _ valid pin decl support out => exact .check_nat _ _ _ _ valid pin decl support out
   | .check_fvar _ _ cl => exact .check_fvar _ _ (pair _ cl)
   | .check_sort _ cl => exact .check_sort _ cl
   | .check_const _ _ _ _ _ _ ar decl sub cl =>
@@ -87,8 +87,8 @@ termination_by structural h
 theorem mapInfer {e t : Expr} (h : Infer s e t) : Change (Infer s) e t := by
   intro w sc
   match h with
-  | .infer_string _ _ _ _ pin decl out => exact .infer_string _ _ _ _ pin decl out
-  | .infer_nat _ _ _ _ valid pin decl out => exact .infer_nat _ _ _ _ valid pin decl out
+  | .infer_string _ _ _ _ pin decl support out => exact .infer_string _ _ _ _ pin decl support out
+  | .infer_nat _ _ _ _ valid pin decl support out => exact .infer_nat _ _ _ _ valid pin decl support out
   | .infer_fvar _ _ cl => exact .infer_fvar _ _ (pair _ cl)
   | .infer_sort _ cl => exact .infer_sort _ cl
   | .infer_const _ _ _ _ _ _ ar decl sub cl =>
@@ -163,7 +163,7 @@ theorem mapEq {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : ChangeEq s a b
       (targetBound w sa) (targetBound w sb) (openInst w hs sa.2 sa.1 fs fa) (openInst w ht sb.2 sa.1 ft fa)
       (fun ne => mapEq (body (neBefore (w.bind d) ne)) (w.bind d) (openedScope w hs sa.2 sa.1 fs fa)
         (openedScope w ht sb.2 sa.1 ft fa)) (output _ cl)
-  | .defeq_lam _ _ _ _ _ _ d _ _ dom fl fr hs ht body _ _ hu hv types cl =>
+  | .defeq_lam _ _ _ _ _ _ d _ _ dom fl fr hs ht body _ _ _ hu hv types cl =>
     obtain ⟨fa,fs⟩ := Nat.max_le.mp fl
     have ft := (Nat.max_le.mp fr).2
     have ss := openedScope w hs sa.2 sa.1 fs fa
@@ -171,11 +171,11 @@ theorem mapEq {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : ChangeEq s a b
     let wb := w.bind d
     exact .defeq_lam _ _ _ _ _ _ _ _ _ (fun ne => mapEq (dom (neBefore w ne)) w sa.1 sb.1)
       (targetBound w sa) (targetBound w sb) (openInst w hs sa.2 sa.1 fs fa) (openInst w ht sb.2 sa.1 ft fa)
-      (fun ne => mapEq (body (neBefore wb ne)) wb ss st) _ _
+      (fun ne => mapEq (body (neBefore wb ne)) wb ss st) _ _ _
       (fun ne => mapCheck (hu (neBefore wb ne)) wb ss) (fun ne => mapCheck (hv (neBefore wb ne)) wb st)
       (fun ne une => mapEq (types (neBefore wb ne) (neBefore wb une)) wb
         (checkScope (hu (neBefore wb ne)) _ ss) (checkScope (hv (neBefore wb ne)) _ st)) (output _ cl)
-  | .defeq_eta a _ f _ _ _ b _ _ d _ _ sp guard nl fi rp dom fl fr hs body _ _ hu hv types nf cl =>
+  | .defeq_eta a _ f _ _ _ b _ _ d _ _ sp guard nl fi rp dom fl fr hs body _ _ _ hu hv types nf cl =>
     obtain ⟨fa,fs⟩ := Nat.max_le.mp fl
     have ps {P : Nat → Prop} (sc : Scoped P f) := reduceScope rp (inferScope fi _ sc)
     have fb := fvbBound b (ps (scopedBound f sb fr)).2
@@ -183,7 +183,7 @@ theorem mapEq {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : ChangeEq s a b
     have sv := openedScope w hv (ps sb).2 sa.1 fb fa
     apply DefEq.defeq_eta _ _ _ _ _ _ _ _ _ _ _ _ (spine _ sp) (deltaHead _ guard) (by simpa using nl)
       (mapInfer fi w sb) (maybeRed _ rp) (fun ne => mapEq (dom (neBefore w ne)) w sa.1 (ps sb).1)
-      (targetBound w sa) (targetBound w sb) (openInst w hs sa.2 sa.1 fs fa) _ _ _ (mapCheck hu (w.bind d) ss)
+      (targetBound w sa) (targetBound w sb) (openInst w hs sa.2 sa.1 fs fa) _ _ _ _ (mapCheck hu (w.bind d) ss)
       (openInst w hv (ps sb).2 sa.1 fb fa) (fun ne => mapEq (types (neBefore (w.bind d) ne)) (w.bind d)
         (checkScope hu _ ss) sv) (normal _ nf) (output _ cl)
     have renamed : reindex (w.bind d).index (.app f (.fvar d a)) = .app (reindex w.index f) (.fvar w.depth (reindex w.index a)) := by

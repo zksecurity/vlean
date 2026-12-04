@@ -1,9 +1,9 @@
 /-
 Concrete decoded slots for the literal, list and character declarations consumed
 by rule/string.rs. The type templates use positional universe parameters, with
-slot 6 for Nat and slot 7 for List. The examples assert source derivations.
+slot 6 for Nat, slot 7 for List and slots 18/19 for Nat.zero/Nat.succ. The examples assert source derivations.
 -/
-import Spec.Rules.Typing
+import Spec.Rules.RecursiveRecursor
 set_option autoImplicit false
 namespace VLean.Core.Examples
 
@@ -24,12 +24,14 @@ def stringSlotType : Nat → Expr
       (.pi (.app (.const 7 [.param 0]) (.bvar 1)) (.app (.const 7 [.param 0]) (.bvar 2))))
   | 5 => .pi (.const 6 []) (.const 4 [])
   | 7 => .pi (.sort (.succ (.param 0))) (.sort (.succ (.param 0)))
+  | 18 => .const 6 []
+  | 19 => .pi (.const 6 []) (.const 6 [])
   | _ => .sort .zero
 
 def stringEnv : Environment where
   kind _ := .other
   boolCtorAddress _ := none
-  natCtorAddress _ := none
+  natCtorAddress c := if c = 18 then some false else if c = 19 then some true else none
   natOpClass _ := 0
   eliminator _ := false
   eagerReduce _ := false
@@ -39,7 +41,7 @@ def stringEnv : Environment where
   slotPrivate _ := false
   recData _ _ _ _ := False
   slotType := stringSlotType
-  constType c arity t p := c < 8 ∧ arity = (if c = 2 ∨ c = 3 ∨ c = 7 then 1 else 0) ∧
+  constType c arity t p := (c < 8 ∨ c = 18 ∨ c = 19) ∧ arity = (if c = 2 ∨ c = 3 ∨ c = 7 then 1 else 0) ∧
     t = stringSlotType c ∧ p = 1
   constValue _ _ _ := False
 

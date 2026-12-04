@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.LiteralSupport
 import Proof.CoreSoundness.EqualityKit
 import Proof.CoreSoundness.Strings
 import ConLeche.Model.Rules.InferSoundStr
@@ -32,7 +33,7 @@ private theorem tail (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a
   | false => rw [endEq rfl]; exact DefEq.refl_sound
   | true => exact ih rfl w (redScope hr sa) sc
 
-private theorem applyArgs {M : ConLeche.Name → List Nat → V} (n : Names) (r : Nat → Nat) (d : Nat)
+theorem applyArgs {M : ConLeche.Name → List Nat → V} (n : Names) (r : Nat → Nat) (d : Nat)
     {f g : Expr} (h : RedSem M φ d (term n r f) (term n r g)) (args : List Expr) :
     RedSem M φ d (term n r (args.foldl Expr.app f)) (term n r (args.foldl Expr.app g)) := by
   induction args generalizing f g with
@@ -42,15 +43,17 @@ private theorem applyArgs {M : ConLeche.Name → List Nat → V} (n : Names) (r 
 mutual
 theorem checkSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Check s e t) : Typed m s n φ .full e t := by
   match h with
-  | .check_string lit c _ t pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+  | .check_string lit c _ t pin decl support _ =>
+    have name := ag.stringLookup _ _ _ pin decl
+    have stored := LiteralSupport.stringStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
       (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
     simpa only [term, List.map_nil, name] using sem.toSem (g := .full)
-  | .check_nat lit c _ t _ pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+  | .check_nat lit c _ t _ pin decl support _ =>
+    have name := ag.natLookup _ _ _ pin decl
+    have stored := LiteralSupport.natStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
@@ -87,15 +90,17 @@ termination_by structural h
 
 theorem inferSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Infer s e t) : Typed m s n φ .io e t := by
   match h with
-  | .infer_string lit c _ t pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.stringLookup _ _ _ pin decl
+  | .infer_string lit c _ t pin decl support _ =>
+    have name := ag.stringLookup _ _ _ pin decl
+    have stored := LiteralSupport.stringStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.strLit_sound (φ := φ) (d := w.depth) (s := lit) m
       (ConLeche.strLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored)
     simpa only [term, List.map_nil, name] using sem.toSem (g := .io)
-  | .infer_nat lit c _ t _ pin decl _ =>
-    obtain ⟨name, stored⟩ := ag.natLookup _ _ _ pin decl
+  | .infer_nat lit c _ t _ pin decl support _ =>
+    have name := ag.natLookup _ _ _ pin decl
+    have stored := LiteralSupport.natStored m ag (by assumption)
     apply ordinary ag rfl
     intro w _
     have sem := Infer.natLit_sound (φ := φ) (d := w.depth) (n := lit) m
@@ -162,11 +167,11 @@ theorem eqSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a b : Ex
       ((opt fun ne => eqSem m ag (x ne)) w sa.2 sb.2)
   | .defeq_pi _ _ _ _ _ _ _ _ _ dom fl fr hs ht body _ =>
     exact piEq (opt fun ne => eqSem m ag (dom ne)) fl fr hs ht (opt fun ne => eqSem m ag (body ne))
-  | .defeq_lam _ _ _ _ _ _ _ _ _ dom fl fr hs ht body _ _ hu hv types _ =>
+  | .defeq_lam _ _ _ _ _ _ _ _ _ dom fl fr hs ht body _ _ _ hu hv types _ =>
     exact lamEq (opt fun ne => eqSem m ag (dom ne)) fl fr hs ht (opt fun ne => eqSem m ag (body ne))
       hu hv (fun ne => checkSem m ag (hu ne)) (fun ne => checkSem m ag (hv ne))
       (fun ne => opt fun une => eqSem m ag (types ne une))
-  | .defeq_eta _ _ _ _ _ _ _ _ _ _ _ _ _ _ nl fi rp dom fl fr hs body _ _ hu hv types nf out =>
+  | .defeq_eta _ _ _ _ _ _ _ _ _ _ _ _ _ _ nl fi rp dom fl fr hs body _ _ _ hu hv types nf out =>
     exact etaEq ag nf nl out.2.1 fi (inferSem m ag fi) rp (opt fun ne => eqSem m ag (dom ne))
       fl fr hs (opt fun ne => eqSem m ag (body ne)) hu (checkSem m ag hu) hv (opt fun ne => eqSem m ag (types ne))
   | .defeq_irrel _ _ _ _ _ _ _ _ _ _ ha hp redP hz .. =>

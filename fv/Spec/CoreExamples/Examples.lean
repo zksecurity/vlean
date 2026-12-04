@@ -8,7 +8,7 @@ observations of Spec.Rules.Reduction. Their link to rule.rs is by inspection.
 Inspected at commit 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 -/
 
-import Spec.Rules.Typing
+import Spec.Rules.RecursiveRecursor
 
 set_option autoImplicit false
 
