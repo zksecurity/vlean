@@ -7,16 +7,12 @@ seal. The steps read DirectBlock at the seal's rank. AdmissionTrace.lean describ
 the typing inputs and trace membership.
 
 DirectInputs supplies the four additional input buses on their raw wires.
-LamPrefix and BvarApp also carry their decoded structural judgments. selfValue
-denotes tagged(EXPR_SELF, [0], [levels]); piValue denotes tagged(EXPR_PI, [],
-[domain, body]). The name successor observation supplies the next valid row or
-none at the table end. DirectInputs.Valid below binds both name tables to
-their actual valid rows and the two hash observations to Store.compress.
-Any result using distinct names within an inductive or block must assume this
-binding because an isolated orderedName check can end at any row. A trace
-also binds lamPrefixWire, bvarAppWire and levelsValue to the structural
-and hash providers. DirectCtorName is the free CtorName output indexed by
-inductive, constructor index, slot and name digest. FamilyName is a free Fact.
+LamPrefix and BvarApp carry their decoded structural judgments. DirectInputs.Valid
+binds nextName to adjacent rows in the two valid name tables. The value model
+orders each table by the enclosing key and the full hierarchical name. A physical
+table can be sorted again on those keys because its external lookups address the
+entries by content. DirectCtorName carries the inductive, constructor index,
+slot and name. FamilyName is a free Fact.
 The steps publish DirectPrefix, InterfaceRule, InterfaceFields, RecItem,
 NestedStageSlot, CtorData and the five outputs of publish_inductive_member.
 These feed direct admission, interface hashing, reduction, staging, slot checks,
@@ -24,8 +20,6 @@ typing and exports. The direct fold uses raw identifier equality throughout.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 publishFirstFamilyName checks one sorted family-name row.
-Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionMember
@@ -58,7 +52,7 @@ def nameOrderKey : ConLeche.Name → List Nat
   | .num p n => nameOrderKey p ++ [2,n]
 
 -- air.rs Spec::digest_key_sequence and Spec::digest_lt, on a valid row.
--- Canonical limbs are compared in order, first differing limb most significant.
+-- The physical table orders the name digests. The value model orders nameOrderKey.
 def DirectInputs.orderedName (d : DirectInputs) (table : NameTable) (key : Cell) (name : ConLeche.Name) : Prop :=
   Ranged key ∧ match d.nextName table key name with
     | none => True
@@ -67,7 +61,7 @@ def DirectInputs.orderedName (d : DirectInputs) (table : NameTable) (key : Cell)
 
 -- rule/inductive.rs admission_airs and air.rs Spec::digest_key_sequence. The list
 -- enumerates valid rows only. Its positions identify neighbors, even though a
--- lookup carries only the key and digest. Strict order excludes duplicate names
+-- lookup carries only the key and name. Strict order excludes duplicate names
 -- for a given key. The remaining fields in each table stay attached to that row.
 def DirectInputs.nameSequence (d : DirectInputs) (t : NameTable)
     (keys : List (Cell × ConLeche.Name)) : Prop :=
@@ -107,7 +101,7 @@ structure DirectStep where
   recConst : Cell
   shifted : Cell
   prop : Cell
-  hashK : Cell
+  interfaceK : Cell
   recursive : Cell
   -- Constructor and rule arrays, cursor at the current minor premise.
   ctors : Cell
@@ -145,7 +139,7 @@ structure DirectStep where
   member : MemberPublication
 
 -- rule/inductive.rs Rule::direct_step. fields is the constructor field count.
--- The form supplies its own type specification digest (self or pi).
+-- The form supplies its own type specification (self or pi).
 structure DirectStep.Checks (step : DirectStep) (s : Store) (j : Inputs s)
     (inputs : DirectInputs) (fields : Cell) (typeSpec : Value) : Prop where
   -- rule/inductive.rs internal rank checks and the inductive, recursor and constructor records.
@@ -193,7 +187,7 @@ structure DirectStep.Checks (step : DirectStep) (s : Store) (j : Inputs s)
   -- Read the incoming prefix and commit the constructor name and type.
   recursiveBit : IsBit step.recursive
   previousPrefix : j.read (.directPrefix step.ind step.recursor step.ctors step.levels step.recConst
-    step.major step.prop step.hashK step.ctorPrefix step.rulePrefix step.cursor step.recursive
+    step.major step.prop step.interfaceK step.ctorPrefix step.rulePrefix step.cursor step.recursive
     step.specChain step.ruleChain)
   levelsValue : s.universes step.levels = step.levelsValue
   selfValue : step.exprSelfValue = Value.self 0 step.levelsValue
@@ -225,7 +219,7 @@ def DirectStep.outputs (step : DirectStep) (s : Store) (fields nextRecursive : C
    ⟨1, .fixed, .interfaceFields step.rank step.ctor 1 0 step.ctorIndex (s.slot step.ctor).u 0 fields 0 0 0 0⟩,
    ⟨1, .free, .recItem step.recursor step.ctorIndex step.recRuleValue⟩,
    ⟨1, .free, .directPrefix step.ind step.recursor step.ctors step.levels step.recConst step.major step.prop
-     step.hashK step.nextCtors step.nextRules step.rest nextRecursive step.nextSpec step.nextRuleValue⟩,
+     step.interfaceK step.nextCtors step.nextRules step.rest nextRecursive step.nextSpec step.nextRuleValue⟩,
    ⟨1, .free, .nestedStageSlot step.ctors step.ctor step.first step.rank⟩,
    ⟨1, .free, .ctorData step.ctor 0 fields step.rank⟩] ++ step.member.outputs s
 
@@ -237,7 +231,7 @@ inductive DirectAdmission (s : Store) (j : Inputs s) (inputs : DirectInputs) : L
 
   -- rule/inductive.rs Rule::direct_start() for "direct-start"
   | direct_start
-      (pre prefixRules c r ctors hashK levels recConst prop : Cell)
+      (pre prefixRules c r ctors interfaceK levels recConst prop : Cell)
       (indTypeValue recTypeValue : Value)
       (indSpecValue : Value)
       (infoRecValue : Value)
@@ -258,12 +252,12 @@ inductive DirectAdmission (s : Store) (j : Inputs s) (inputs : DirectInputs) : L
       count = (s.exprArray ctors).len →
       indSpecValue = Value.record .indSpec [count] [.name (s.slot c).name, indTypeValue] →
       s.termValue (s.slot r).ty = recTypeValue →
-      infoRecValue = Value.record .infoRec [(s.slot r).u, 0, 0, 1, count, hashK, count] [.name (s.slot r).name,
+      infoRecValue = Value.record .infoRec [(s.slot r).u, 0, 0, 1, count, interfaceK, count] [.name (s.slot r).name,
             recTypeValue] →
       cursor = (s.expr (s.slot r).ty).y →
       major = (s.expr motive).x →
       DirectAdmission s j inputs [
-        ⟨1, .free, .directPrefix c r ctors levels recConst major prop hashK pre prefixRules cursor 0 indSpecValue
+        ⟨1, .free, .directPrefix c r ctors levels recConst major prop interfaceK pre prefixRules cursor 0 indSpecValue
             infoRecValue⟩]
 
   -- rule/inductive.rs Rule::direct_step(ConstructorForm::Nullary) for "direct-nullary"

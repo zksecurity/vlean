@@ -2,7 +2,7 @@
 Nested outer specification, staging and member publication.
 AdmissionTrace.lean describes the row parameters, ranks, lookups and outputs.
 
-NestedBlockSpec and NestedCtorSpec carry the paired axiom and digest folds.
+NestedBlockSpec and NestedCtorSpec carry the axiom sets and ordered declaration values.
 They feed the specification steps, root, and public type publication.
 NestedRoot feeds adm-nested-block. NestedOuter and NestedInner connect the seal,
 member and constructor publication rows. Slot staging consumes NestedStageSlot.
@@ -18,8 +18,6 @@ resistance hypothesis.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 startNestedSpecification checks the first specification row.
-Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionMember

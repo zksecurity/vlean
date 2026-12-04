@@ -3,6 +3,7 @@ The slot's address is its declaration value, shared wherever the declaration
 is referenced. Point addresses contain the kind, name, universe count and
 the payload selected in rule.rs::declaration. Family members are addressed
 by their block and coordinates (rule/inductive.rs::publish_inductive_member).
+A recursor’s name and universe count are checked at its publication.
 The quotient address selects a role in the fixed package (rule/quotient.rs).
 -/
 import Spec.Rules.QuotientValues

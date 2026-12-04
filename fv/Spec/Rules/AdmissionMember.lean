@@ -3,11 +3,8 @@ Checks and outputs shared by direct, family and nested member publication.
 See rule/inductive.rs Rule::publish_inductive_member and interface.rs bound_root.
 The interface coordinate, admission and type facts carry the row rank. The
 address and export core carry no rank. Only a public member reads the interface
-root and publishes a coordinate. A private member can take the tagged hash as
-its bound witness because the address calculation ignores that witness.
+root and publishes a coordinate. A private member uses the structural block as its address root.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace

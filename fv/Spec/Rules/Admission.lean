@@ -16,15 +16,13 @@ reduction and declaration checks, and ConstValue feeds delta reduction. IndData,
 RecData and RecK serve the projection, reduction and guard families. Interface
 folds and member rows consume InterfaceAdmission, InterfaceCoordinate and
 InterfaceFields. Slot kind and privacy are store observations.
-The four quotient cores are independent pinned observations. The interpretation
-supplies the respective package core alongside its address, name and type pins.
+QuotientValues constructs each quotient core from its member address,
+declaration information and empty axiom set.
 In the family fold, familyPrivate is the common visibility read at c and r.
 The member records use each slot's own SlotPrivate lookup.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 admitAxiom and admitDefinition check two individual point admissions.
-Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionMember
@@ -81,7 +79,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
   -- rule.rs Rule::admission("def"), rule.rs declaration
   | adm_def
       (c u t S sortL l ax v V rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell)
-      (declarationTypeValue declarationValueValue : Value)
+      (declarationTypeValue declaredBody : Value)
       (addrDefValue : Value)
       (infoDefValue : Value)
       (coreValue : Value) :
@@ -107,9 +105,9 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (S ≠ sortL → j.read (.red S sortL premise1Rank)) →
       s.stored .expr (s.slot c).ty →
       s.termValue (s.slot c).ty = declarationTypeValue →
-      s.termValue (s.slot c).value = declarationValueValue →
-      addrDefValue = Value.record .addrDef [(s.slot c).u] [.name (s.slot c).name, declarationTypeValue, declarationValueValue] →
-      infoDefValue = Value.record .infoDef [(s.slot c).u] [declarationTypeValue, declarationValueValue] →
+      s.termValue (s.slot c).value = declaredBody →
+      addrDefValue = Value.record .addrDef [(s.slot c).u] [.name (s.slot c).name, declarationTypeValue, declaredBody] →
+      infoDefValue = Value.record .infoDef [(s.slot c).u] [declarationTypeValue, declaredBody] →
       addrDefValue = (s.slot c).address →
       (s.slot c).value = v →
       Lt28 premise2Rank rank →
@@ -178,7 +176,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
   -- rule.rs Rule::admission("opaque"), rule.rs declaration
   | adm_opaque
       (c u t S sortL l ax v V rank premise0Rank premise1Rank premise2Rank premise3Rank : Cell)
-      (declarationTypeValue declarationValueValue : Value)
+      (declarationTypeValue declaredBody : Value)
       (addrOpaqueValue : Value)
       (infoOpaqueValue : Value)
       (coreValue : Value) :
@@ -204,8 +202,8 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (S ≠ sortL → j.read (.red S sortL premise1Rank)) →
       s.stored .expr (s.slot c).ty →
       s.termValue (s.slot c).ty = declarationTypeValue →
-      s.termValue (s.slot c).value = declarationValueValue →
-      addrOpaqueValue = Value.record .addrOpaque [(s.slot c).u] [.name (s.slot c).name, declarationTypeValue, declarationValueValue] →
+      s.termValue (s.slot c).value = declaredBody →
+      addrOpaqueValue = Value.record .addrOpaque [(s.slot c).u] [.name (s.slot c).name, declarationTypeValue, declaredBody] →
       infoOpaqueValue = Value.record .infoOpaque [(s.slot c).u] [.name (s.slot c).name, declarationTypeValue] →
       addrOpaqueValue = (s.slot c).address →
       (s.slot c).value = v →

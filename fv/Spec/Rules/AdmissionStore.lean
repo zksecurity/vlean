@@ -8,7 +8,15 @@ pinned address in crates/vlean-hash/src/reserved.rs reserved_names.
 An axiom-set row contains its members whether it is open or closed on the
 physical table. An open row also supplies the length. The singleton and union
 reads in AdmissionTrace have their set-theoretic meanings. Strict sorting and
-fixed multiplicities of public-slot-names imply publicNamesUnique.
+fixed multiplicities of public-slot-names imply publicNamesUnique. Admitted
+observations rely on their admission providers. Occurrence bits rely on
+induction over their structural providers. Obtaining the trace multiplicities
+and these provider invariants is external.
+
+Nat primitives and annotation heads are selected by their name, kind, universe
+count and named type. With the circuit’s reserved-name table, a stored public
+declaration at such a name has the reserved address. An arbitrary reserved map
+can also exclude a declaration with the listed signature and a different body.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
@@ -179,7 +187,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : ConLeche.Name → O
     Ranged depth ∧ (c.kind = 4 → buses.macroScoped id = true → (s.expr c.ty).kind = 2) ∧
     (depth = 0 → c.kind ≠ 4 ∧ c.name = .anonymous) ∧
     (depth ≠ 0 → buses.namePrefix depth (if buses.macroScoped id then 1 else 0) c.name)
-  -- store.rs nat_primitive_class, full address match gates private = 0.
+  -- store.rs nat_primitive_class, a primitive match requires a public slot.
   natPrimitivePublic : ∀ id, s.stored .slot id → s.signature id ∈ Reserved.naturalPrimitives →
     s.privateSlot id = false
   -- store.rs slot_air, selected = admitted × exported, DeclarationExportOccurrence.
