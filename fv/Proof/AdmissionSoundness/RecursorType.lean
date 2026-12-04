@@ -72,7 +72,8 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
       j.available (.check (s.slot f.recursor).ty S q) ∧ Lt28 q f.rank ∧ (∃ u, s.term S = .sort u) ∧
       (∀ x ∈ s.terms f.pre ++ indices, ∃ d a, x = .fvar d a) ∧
       s.term f.indConst = .const f.ind.val (s.universes f.shifted) ∧
-      LocalsAfter indices (arrayFvb (s.terms f.pre)) ∧ arrayFvb (s.terms f.pre) ≤ depth := by
+      LocalsAfter indices (arrayFvb (s.terms f.pre)) ∧ arrayFvb (s.terms f.pre) ≤ depth ∧
+      s.stored .exprArray f.pre ∧ (∃ e, s.stored .expr e ∧ s.term e = maj) := by
   cases row <;> simp [MemberPublication.outputs] at published
   case adm_family =>
     expose_names
@@ -121,7 +122,7 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
       · have sp : s.stored .exprArray pre := by apply ‹s.allStored .exprArray _›; simp
         have eq := (v.exprArrays pre sp).2.2.2.1
         rw [← eq]
-        refine ⟨‹j.read (.localsAfter indices (s.exprArray pre).fvb)›.2,?_⟩
+        refine ⟨‹j.read (.localsAfter indices (s.exprArray pre).fvb)›.2,?_,sp,major,stored _ (by simp),rfl⟩
         have hp := storedArrayBound v pre sp
         rw [← eq] at hp
         have le := ‹Le28 (s.exprArray pre).fvb (s.expr major).x›

@@ -134,7 +134,7 @@ theorem publishedRecursorResult {s : Store} {j : Inputs s} {reserved buses} (v :
       some (ds,.app (.bvar (pre-np)) (.bvar 0)) := by
   let names := declarationNames n (familyRecFormals s f)
   obtain ⟨ps,row,ctx⟩ := pos.memberRow
-  obtain ⟨indices,_,d,A,_,_,size,rfl,mot,_,ty,_,_,_,_,_,_,afterPre⟩ :=
+  obtain ⟨indices,_,d,A,_,_,size,rfl,mot,_,ty,_,_,_,_,_,_,afterPre,_⟩ :=
     familyRecursorType v decode row ctx names id Function.injective_id
   obtain rfl : indices = [] := List.length_eq_zero_iff.mp (size.trans unindexed)
   simp only [List.append_nil,List.nil_append,List.map_cons,List.map_nil,mkAppN] at ty
