@@ -1,31 +1,26 @@
-/- A history of ordinary point declarations has a con-leche model for every
-realizer of its axioms. The same model validates the full strengthened core
-relation and every published type. No closed subject checks at the literal
-type ∀ p : Prop, p. FullClaims gives the general semantic statement for scoped
-derivations. Ordinary names may be renamed by their indices. The
-admission relation authenticates protected names by their declaration values.
-ordinarySoundness and pointSoundness use the same history induction.
-protectedPointWitness admits each of the four protected points covered by
-pointSoundness: optParam, outParam, semiOutParam and eagerReduce. A subsequent
-definition uses the first at its universe parameter, and only eagerReduce sets
-the eager reduction flag. outParamWitness also checks the annotation arity.
-The ordinary point witness admits an axiom and a definition whose body reads it. The
-family witness reaches a two-constructor enumeration from the empty context
-and publishes both recursor equations in constructor order.
+/-
+ordinarySoundness covers histories of unprotected point declarations.
+pointSoundness also covers optParam, outParam, semiOutParam and eagerReduce.
+For a valuation realizing every axiom in its preceding interpretations, the
+model realizes that valuation and every published type. FullClaims gives the
+semantics of scoped core derivations. The final conjunct rules out checking
+a closed term at the literal type ∀ p : Prop, p.
 
-PointDeclarations, QuotientAdmission and Families state term judgments over the
-preceding context. Their Rust sources are rule.rs, rule/{quotient,inductive,family}.rs
-and the reserved-name checks in store.rs, inspected at accc4236a265b9d4078b848cd3bd99dc85f6b112. The reserved spellings come from
-vlean-hash/src/reserved_pins.rs. Reserved gives explicit declaration values for the four supported protected
-points. verify.py checks every occurrence in the Lean exports under tests/lean. Other protected point
-and family declarations currently have no matching record.
-The family and quotient clauses of Admitted and Interprets support the witnesses
-and future extensions; the two general soundness theorems require point histories.
-The quotient witness starts from a context that publishes the Eq type and
-identifies it as inductive. Its model stores con-leche's Eq and the four
-canonical quotient records. Each step checks its type in the preceding
-context. The current family rule covers one nonrecursive, unindexed family.
-A quotient history from empty requires an indexed family rule for Eq. -/
+The family and quotient clauses of Admitted and Interprets serve the current
+witnesses and future extensions. The soundness theorems range over points.
+familyWitness reaches a nonrecursive unindexed enumeration from empty.
+quotientWitness checks the four members from a context supplying Eq's type;
+its starting context is supplied separately from an admitted history.
+protectedPointWitness admits each supported protected point and a use of it.
+
+The term rules mirror rule.rs, rule/{family,inductive,quotient}.rs and
+store.rs::slot_air in crates/vlean-circuit by inspection at
+accc4236a265b9d4078b848cd3bd99dc85f6b112, without a differential CI check.
+crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
+verify.py checks the explicit protected point values against tests/lean/*.ndjson
+and checks the statements with comparator. The other protected points and
+protected families lack canonical records in this spec.
+-/
 import Spec.TermAdmission.Semantics
 
 set_option autoImplicit false

@@ -1,4 +1,10 @@
-/- Meaning of an admitted history and realizability of its axioms in preceding interpretations. -/
+/-
+Interprets specifies how a con-leche model represents an admission history.
+Evaluations use positional universe arguments and an empty variable assignment.
+Realizers uses the supplied valuation at each axiom and asks for membership
+in every interpretation of the preceding declarations under that valuation.
+PublishedTypes expresses membership for each type published by the context.
+-/
 import Spec.Rules.Admitted
 import ConLeche.Model.Env.EnvModel
 

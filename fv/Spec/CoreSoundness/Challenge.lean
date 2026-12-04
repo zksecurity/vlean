@@ -1,333 +1,57 @@
 /-
-A finite tree of circuit rows can derive a reduction, a conversion or a typing
-judgment. Given a set model and the nine admission agreements below, soundness
-proves every scoped judgment in the strengthened tree has the meaning listed below.
-All premises use the same tree. A conversion in a checked application can reduce a
-Nat.rec whose major itself needs a reduction. The three stuck-recursor guards have
-no claim of their own: Normal and NatSafe consume them as premises.
+soundness interprets every scoped derivation of the strengthened core in a
+con-leche set model. Check gives membership in the type. For a well-denoted
+subject Infer gives IORelN, which also allows hereditary function behavior. Reduction and
+conversion preserve denotation under their well-denotedness and nonproof
+hypotheses. The scoped claims use a frame and typed free-variable assignments.
 
-The two relations instantiate the same FullRowWith constructors. In Core.Recursive.Full
-every extra condition is True. CoreSoundness.Recursive.Full supplies the checks in the
-table. Restriction erases these checks throughout a derivation.
+The hypotheses are EnvModel, nine agreements identifying source lookups with
+the model's declarations and rules, and an order-preserving free-variable map
+below the target depth. The agreements cover constants and reserved names,
+quotients (lift and ind), projections (tables and field bodies), structure eta,
+and recursors (rules, major domain and K). SetTheory V is supplied by the caller.
+Locality replays derivations in slices containing a closed set that supports
+their subjects. pinLocality uses per-read eligibility for implicit pins.
 
-To audit the transcription against Rust, start with Spec/Rules/RecursiveRecursor.lean
-for the shared buses and Recursive.lean for the base rules. ProjectionRows, StructureRows,
-RecursorRows and QuotientRows contain the family constructors. Their imports define the
-environment, guards, arithmetic, literal operations, levels and substitutions read by a row.
-Spec/CoreSoundness/RecursiveRecursor.lean selects the checked policy and bundles the nine
-agreements. Its imports supply the extra checks, term translation and model hypotheses.
+Rust mirror by inspection at accc4236a265b9d4078b848cd3bd99dc85f6b112.
+Spec/Rules cites the corresponding functions in crates/vlean-circuit/src,
+the reserved values in crates/vlean-hash/src and the certificate syntax in
+crates/vlean-cert/src/lib.rs. Lean works on decoded terms and catalog rule names
+without bus numbering, batch imports, digest comparisons or all circuit range
+bounds. verify.py checks the Lean statements with comparator. The core mirror
+has no differential CI check. Con-leche is pinned at
+f619b39396be03e2a51ee96aa9ff20f9df6f3b78 (Kernel.Expr, Kernel.Basis.Names,
+Model.Rules.Motive and Model.Rules.Inputs and their imports).
 
-Link to Rust: mirror by inspection at accc4236a265b9d4078b848cd3bd99dc85f6b112; no CI check of the correspondence.
-The Lean rules are stated over terms, where the circuit uses store identifiers.
-Distinct identifiers may denote the same term.
+Added premises for the strengthened core (optional conversion can use either mode)
+Rule                           Additional check
+red-nat-succ-lit               Read the typed zero constructor for packing.
+check/infer-nat                Read typed zero and succ.
+check/infer-string             Also read typed ofList, listNil, listCons and charOfNat.
+defeq-lam                      Check unequal opened bodies and compare their types.
+defeq-eta                      Check the opened body, instantiate the function codomain and compare the types.
+red-proj, red-proj-string      Match constructor ordinal zero and arities for an unindexed one-constructor family.
+check/infer-proj               Read the unindexed former's type. Expose a non-Prop sort or certify the selected
+                               and earlier dependent proof fields using a plain universe instantiation.
+defeq-struct                   Expose the major's family spine and compare its arity, universes and parameters.
+defeq-unit                     Check the lambda in the lambda/Pi corner.
+red-iota{,-succ,-string,-eta}  Read constructor arities and recursor Pi prefix. Require a positive former or open
+                               the recursor and constructor telescopes, check arguments and compare universes,
+                               parameters and result indices at the major domain.
+eta-major                      Check the fabricated constructor's universe arity.
+red-iota-k                     Read constructor arities and recursor Pi prefix. Infer the major type's sort
+                               (with optional reduction) and require level zero.
+red-quot-lift                  Require a positive carrier universe or check the representative at the carrier.
+pinLocality (separate)         Check the empty axiom set at each implicit address-selected ConstType read.
 
-What the four claims say
-Each claim assumes Scoped for its subject (both sides for DefEq). Within con-leche’s
-motive, Frame is required at the target depth. The value clause assumes FvarsOk:
-each annotation is WellDenotedTy and each free variable belongs to its value.
-* Red preserves Frame and introduces no free-variable leaf (LeavesSub). If its subject
-  is WellDenoted and its value differs from the proof point pt, the reduct is
-  WellDenoted and has the same value.
-* DefEq gives equal values when both terms are WellDenoted and both values differ
-  from pt. Proofs denote pt, so the equality is silent on proofs. Propositions themselves
-  are compared.
-* Check gives full typing: the subject is WellDenoted, its type is WellDenotedTy,
-  and the subject's value belongs to the value of the type. The type satisfies Frame
-  and introduces no free-variable leaf.
-* Infer has the same frame and leaf conclusions. If the subject is WellDenoted, its
-  value satisfies the io-grade relation IORelN at the type. This relation admits the
-  proof point and hereditary function behavior (IOHered) as well as membership.
-  For a subject whose application head is neither a lambda nor a let (ioNeutral),
-  only the proof point or membership is possible.
-  An Infer fact alone does not establish membership.
+Restrictions. Projections exclude indexed one-constructor families. Data
+projections and their eta uses can fail when the former's terminal sort is only
+exposed by reduction, as with a structure declared in an alias of Type.
 
-Assumptions
-EnvironmentAgreement describes each typed slot at the current admission prefix.
-* primitiveLookup maps each typed binary primitive of class 1–14 to its pinned name.
-* boolCtorLookup maps typed Bool constructor pins to Bool.false or Bool.true.
-* natCtorLookup maps typed constructor pins to Nat.zero or Nat.succ.
-* stringLookup and natLookup identify the typed String and Nat formers.
-* stringHead identifies each pinned string-package member when a provider supplies
-  the slot's own type at the requested universe arity.
-* typeLookup requires Env.find? to return the declared arity and translated type, with
-  distinct universe formals. Every type provider for a slot must agree on both.
-* definitionLookup requires a definition with the translated body for matching type
-  and value providers, irrespective of slot kind, at class zero with the eliminator off
-  or at binary classes 1–14 with arity zero. All eligible bodies must agree.
-
-Recursive.Agreements bundles EnvironmentAgreement and the following eight family agreements.
-QuotientIndAgreement identifies the Quot.ind slot. QuotientLiftAgreement identifies
-both the Quot.lift and Quot.mk slots. ProjectionAgreement identifies the installed table and its arities. Projection
-typing also requires ProjectionBodiesAgree, identifying each installed projection body
-with its constructor field domain. StructureAgreement identifies the installed eta flag.
-RecursorAgreement identifies recursor and constructor lookups, the owning family,
-and the first matching rule with its RHS, field count and level-comparison arity.
-RecursorDomainAgreement ties the installed rule’s level and parameter comparands to the major binder of its recursor type at the declared universe arity, with the major as the only further argument.
-RecursorKAgreement identifies the K flag at the RecData provider rank.
-The model witnesses supply these agreements together with concrete derivations.
-Rooted names the last row and requires a derivation on the same buses for each of its inputs.
-The main claim uses all nine agreements and scopes each subject. The base-fragment
-auxiliaries (scopePreservation, reindexDerivations, etaFieldValues, quotientIndSound,
-noUniversalProof, the quotient row witnesses and the row and representative premises
-of quotientLiftCounterexample) use Recursive.Base and its use-dependent literal checks.
-For the full relation use
-soundness and noUniversalRecursiveProof. Quot.ind also retains its scope-free base
-result. An unscoped result or a result under fewer agreements does not follow just
-by specializing the full theorem.
-
-Circuit changes required by the recursive theorem
-
-The inputs below use the names in rule.rs and rule/{projection,structure,quotient}.rs.
-Lengths refer to the stored array lengths. New intermediate terms, levels and provider
-ranks are witnesses constrained by the indicated lookups. A comparison labelled optional
-uses the existing identifier-equality bypass. The transcribed rows omit these additions.
-
-Rule                            Added lookup or constraint and its eligibility
-red-nat-succ-lit                Read the zero pin and ConstType(zero,0,t) in addition to
-                                the existing typed successor. Its stored type resolves Nat.
-check-nat, infer-nat            Read the Nat.zero and Nat.succ addresses and ConstType at
-                                arity zero for both. The existing row pins the Nat former.
-check-string, infer-string      Read the same two Nat constructors. For String.ofList,
-                                List.nil, List.cons and Char.ofNat read the respective
-                                string-package address and ConstType(c,arity,Slot[c].type)
-                                at arities 0,1,1,0. String.ofList's stored type resolves
-                                String, List and Char. The Rust reads use earlier type
-                                providers; Lean erases rank order.
-                                In the pinned Init/Prelude.lean the Nat block contains no
-                                literal term before its constructors. Between String and
-                                String.ofList the quoted strings occur in documentation
-                                or extern annotations. The prefix witnesses check each
-                                former while its literal package is still incomplete.
-defeq-lam                       If s_prime differs from t_prime, Check(s_prime,U) and
-                                Check(t_prime,V). Both opened bodies of a well-typed comparison
-                                are typable in the context extended by z.
-defeq-lam                       Under the same guard, optional DefEq(U,V,chosenMode). Homogeneous
-                                comparison supplies convertible types. Derivability of this
-                                extra algorithmic comparison for every kernel trace is unproved.
-defeq-eta                       Check(s_prime,U), even if s_prime is exactly y = f z. The
-                                lambda body is typable under the already opened binder.
-defeq-eta                       Inst(B,[z],0,V), using the codomain of P and the existing z.
-                                This is the type of the application after domain conversion.
-defeq-eta                       Optional DefEq(U,V,chosenMode). As for defeq-lam, this requires
-                                a type conversion which the kernel need not record separately.
-red-proj, red-proj-string       Set j = 0 in CtorOf(k,c,j). Read us from the CONST head
-                                of major. Require len(us) = Slot[c].u and len(args) = np + nf.
-                                A saturated, well-typed constructor of the selected structure
-                                has this ordinal and both arities.
-red-proj, red-proj-string       Require IndData(c,np,0,1,recFlag), using np from CtorData.
-                                The zero index count excludes indexed one-constructor families.
-check-proj, infer-proj          Set len(indices) = 0 in the existing Concat and IndData.
-                                The family spine consists of params. Same indexed restriction.
-check-proj, infer-proj          ConstType(c,len(us),ft), authenticating the family type. Every
-                                admitted family has a type provider at its declared arity.
-check-proj, infer-proj          Either PiTail(ft,count,Sort l) with Level[l].zero = 0, or
-                                certify the fields as follows. Use a separate plain
-                                LInst(ctor_ty,us,raw). At each j from 0 to i, open the first
-                                np+j binders of raw by Inst(body,[fvar d domain],0,next),
-                                starting at d=0. At its next Pi(domain,body), when j=i or
-                                body.lbr differs from zero, Infer(domain,S), optionally
-                                Red(S,Sort v), and require Level[v].zero = 1. This covers
-                                And.left and And.right. During admission the kernel checks
-                                each field domain with ensure_type under fresh locals. Its
-                                sort level depends only on the universe parameters, and
-                                is_prop tests that level for normalized zero. LInstS still feeds
-                                ProjResult and its output can differ from raw.
-defeq-struct                    Optional Red(A,family), Spine(family,Const(c,vs),ps) and
-                                len(vs) = Slot[c].u. Compare constructor-head levels us
-                                against vs by optional LevelEqArray and zip params with ps
-                                using equal lengths and optional DefEq with a mode chosen per entry.
-                                A typed constructor and its eta expansion have convertible
-                                family instances. No syntactic equality of parameters or
-                                normalized universe expressions is required.
-defeq-unit                      When b.kind=LAM and B.kind=PI, Check(b,B). This branch is
-                                unreachable in a homogeneous well-typed comparison at a
-                                fieldless structure. The unit witness uses two free variables.
-red-iota, red-iota-succ,        CtorOf(k,c,ord) and CtorData(k,len(ctor_prefix),len(fields))
-red-iota-string, red-iota-eta   at rank q. ConstType(r,len(us),rt) at the existing RecData
-                                rank, and PiTail(rt,len(before_major)+1,rest). These are
-                                the constructor arities and generated recursor telescope.
-                                Then choose one of the following two certificates.
-  Positive family               ConstType(c,ar,ft), PiTail(ft,count,Sort l), Pos(l).
-                                This fast path is available when the raw former is positive.
-  Constructor certificate       LInst(rt,us,recInstance). Walk before_major in order,
-                                matching each Pi(A,B) and using Inst(B,[arg],0,next).
-                                The next domain must have Spine(dom,Const(c,vs),ps++is),
-                                len(ps) = len(ctor_prefix). Compare ctor_head's levels
-                                with vs by optional LevelEqArray and zip ctor_prefix with
-                                ps by optional DefEq at either mode.
-  Constructor certificate       ConstType(k,len(vs),ct) at rank q, LInst(ct,vs,ctorInstance).
-                                Walk ctor_args with the same Pi/Inst operation. At each
-                                position Check(arg,t) and optionally DefEq(t,A,mode).
-                                If indices is nonempty, split the residual's spine into
-                                len(ctor_prefix) parameters and result indices. Compare
-                                those indices with indices pairwise by optional DefEq(_,_,mode).
-                                Each comparison may use its own mode.
-                                This checks the major at its recursor domain, including for
-                                large elimination from Prop and parameter universes. The
-                                kernel checks constructor telescopes with is_pi and
-                                is_valid_ind_app, and generates recursor binders with
-                                mk_pi and their major family with mk_app.
-eta-major                       Require len(us) = Slot[c].u at family_head. Typed instances
-                                of the structure have its declared universe arity.
-red-iota-k                      CtorData(k,len(ctor_prefix),len(fields)) with the existing
-                                empty fields. ConstType(r,len(us),rt) at the RecData rank
-                                and PiTail(rt,len(before_major)+1,rest), as for ordinary iota.
-red-iota-k                      Infer(major_type,S), optionally Red(S,Sort l), and require
-                                Level[l].zero = 1. The kernel's K flag requires a predicate
-                                with result level normalizing to zero, which includes imax u 0.
-red-quot-lift                   Let u be the sole member of first. Require Pos(u) or
-                                Check(x,t) and optional DefEq(t,alpha,chosenMode), with the existing
-                                Get(ctor_args,2,x) and Get(prefix,0,alpha). A typed Quot.mk
-                                representative belongs to its carrier, already compared with
-                                alpha. quotientLiftCounterexample refutes the unguarded row.
-
-Known restrictions
-* The projection rows require an unindexed family. The kernel accepts hand-built
-  projections on indexed one-constructor families such as IndexedBox : Prop → Type
-  with mk (p : Prop) : IndexedBox p, whose field 0 reduces. The elaborator emits
-  projection terms for structures.
-* A data projection can require reducing the declared family type. For example,
-  with def MyType := Type and structure S : MyType where x : Nat; y : Nat,
-  neither a syntactic PiTail ending in a sort nor the proof-field certificate
-  supplies its data projection. This also affects eta iota when its constructor
-  certificate uses such projections. Covering it requires a FormerSort walk and
-  an agreement linking caps.nparams + caps.nIdx to the walk length. TowerTableLaw
-  does not supply that link. In term admission, Families.PlainMember permits
-  a reduction from the opened former telescope's terminal term to its sort.
-
-Cost of the extra checks
-On 19,635 Init certificates the recorder measured 181,266 firings. Extra rows
-were 2.85% of emitted rows overall. All measured premises succeeded on Init and
-on 2,250 fixture certificates. Focused examples forced regular mode for the
-iota certificate's three comparisons; every added comparison can choose its own
-mode. Existing row premises and output flags retain their circuit modes.
-* defeq-lam: 5,346 firings produced 861,383 extra rows and 128,073 of 128,440
-  additional uncached Check calls. 4,411 firings had equal binder domains and
-  1,242 had differing body types. Proving unconditional equality for two syntactic
-  lambdas could avoid repeated outer-binder checks.
-* defeq-eta checks the whole body, including f in fun x => f x.
-* Ordinary iota used the positive-family route in 86,092 of 86,099 firings.
-  The constructor route instantiates and walks two telescopes, checking every
-  argument including proofs. The recorder emits ordinary iota for an Eq.refl
-  major. Using red-iota-k for eligible K recursors can avoid those walks.
-
-The free-variable map preserves strict order on available indices and maps them below
-the target depth. Store-scoped terms have closed variable annotations whose free
-indices precede their owner. With top-level bound-variable closure, storeFrame proves Frame.
-The library supplies no SetTheory instance. All model results are relative to the supplied
-V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
-
-Locality is a separate, model-free result. coreLocality rederives the same fact
-(raw or strengthened) with declaration and block publications restricted to any
-set of available slots containing keep. It also recovers the constants of every
-computed type, reduct, natural-number safety result and string expansion. The
-validated expression and slot store, including privacy and address observations,
-is shared by the two derivations.
-
-The following application of keep concerns the Rust circuit. Term admission
-does not model exported sets. Take keep(c) to mean that c's exported set is
-included in a declaration's set:
-* In an import-free point batch, the slot set contains the published type's and
-  body's sets. An axiom adds its own address. Within one admitted inductive
-  block, constructors and their family have the same set. Direct blocks check
-  their field domains against the empty set. Family blocks check the published
-  types and each recursor rule body against the block set.
-* Import openings bind the published expressions and take the slot set from
-  the import message (boundary.rs::import_opening). That leaves their containment
-  unproved. A definition with an empty set may refer to a theorem whose
-  declaration has the same identity across layers and whose proof has a larger
-  set in the importing layer. Likewise, Rule::ctor_parent (rule.rs) can
-  link members from different imports or duplicate admissions using their
-  addresses without comparing their sets.
-  Candidate circuit changes for set-based slicing: on opening an imported type
-  or value, require its set to be included in the slot's set. At an imported
-  recursor item, require the rule body's set to be included in the recursor's
-  set. When linking a constructor to its family, compare their sets for
-  equality. A different choice of keep must establish the same closure facts.
-* An expression inherits the union of its children's sets, and a projection
-  inherits just its target's. A projection row which needs a family publication
-  recovers it from the major's type or from the reduced constructor's family.
-  A projection occurrence itself need not establish that its owner is kept.
-* coreLocality requires every typed implicit pin in the source to be kept,
-  including unused pins. Per-read checks would establish the premise of pinLocality:
-  the bridge must provide a PinTree derivation recording eligibility at each
-  implicit read. With eligible(c) meaning that c's actual set is empty,
-  implicitPinsKept supplies the pin clause for the masked source. Replay produces
-  both the PinTree and the ordinary derivation on the slice. An unused pin can
-  remain outside the slice.
-
-Required circuit change for pinLocality: check the empty set at the following
-implicit ConstType reads, using the slot already selected by the address lookup.
-* red-nat-zero and red-nat-succ: the output constructor. The Nat beq/ble rows:
-  the Bool result constructor.
-* check/infer-nat and check/infer-string: the result type pin. The strengthened
-  Nat typing rows additionally read zero and succ; the strengthened string rows
-  additionally read zero, succ, ofList, listNil, listCons and charOfNat.
-* string-expand: ofList. string-list-nil: listNil and charType. Each
-  string-list-cons step: listCons, charType and charOfNat.
-* red-nat-succ-lit: the strengthened packing check reads zero. Its explicit
-  successor head, the explicit ofList operand in defeq-string and ordinary reads
-  of a named constant already obtain their support from the operand.
-All these reads have arity zero except List.nil and List.cons at arity one.
-literalLocalityCounterexample exhibits the missing zero provider with both the
-literal and its reported type kept. pinLocalityWitness also exhibits a checked
-Nat literal on a slice that omits an unused, typed String pin. recursorLocalityWitness
-exhibits an ordinary iota step with the declarations of a second block removed.
-
-Catalog coverage (373 distinct names in vlean_cert::schema::catalog)
-Core soundness, semantic conclusions                  81
-Core soundness, premises only                       142
-Independent level theorems                            13
-Point and quotient admission                           8
-Family telescope and annotation cases                  5
-Structural helpers used by family admission           17
-Other structural helpers stated in Lean               22
-Plain-family cases combined in FamilyStep             15
-Catalog rules with no Lean rule                       70
-
-The core accounts for 223 names reachable from soundness. BaseRow contributes
-34 Red, 14 DefEq and ten each of Check and Infer. Four projection rules, two
-structure comparisons, five iota rules and two quotient reductions give the
-other semantic conclusions. Shared premise rules count once. The additional
-13 are three Zero and two LevelParams cases in universeSupport and eight geq
-cases in levelComparison. Some of these also occur in family admission.
-
-PointStep represents adm-{axiom,def,thm,opaque}; QuotientStep represents
-adm-quot-{type,mk,lift,ind}. Opens and Strips cover the two open-tele and three
-annotation cases. InductiveStructural states 41 catalog cases. PiTail's two
-cases already count in the core. Family admission uses 17 further cases from
-IndMember, Occurs, LocalsAfter, ClosePi, CloseLam and LamTail. The other 22
-belong to IndArgs, IndApp, Concat, Apps, LamPrefix, BvarApp, ArrayReverse,
-ArrayOccurs and Uniform. The existence of these helpers does not establish
-admission soundness for every block that uses them.
-
-For a single public, nonrecursive, unindexed family, PlainMember,
-PlainConstructor and published combine the term checks or outputs of
-adm-empty, adm-direct, adm-direct-prop, adm-family-type, adm-family, family-ctor,
-ctor-parent, ctor-field, the three family-fields cases, family-hyps-{nil,plain}
-and recursor-{rule,direct-rule}. These 15 names count the restricted term cases;
-there are no corresponding trace-row judgments. TermAdmission.Challenge
-witnesses two constructor equations. Its general soundness claims cover points.
-
-The 70 without a Lean rule are all 54 nested-* names, adm-nested-block,
-block-type, template-absent-{nil,step}, adm-family-block, family-hyps-{rec,erased},
-inductive-interfaces, admission-span, contains-{nil,snoc}, scope-clear and the
-four digest rules. This inventory counts catalog entries only, excluding
-noncatalog AIRs. Core soundness assumes the nine agreements. Batch imports
-and hashing are outside the claim. The Lean model leaves literal lengths and
-word counts unbounded except for the stated caps. Their range checks in literal.rs and store.rs are trusted by inspection.
-
-Trusted files outside fv/
-The Spec.Rules headers identify the inspected items in crates/vlean-circuit/src
-(rule.rs, rule/*.rs, store.rs, literal.rs and air.rs), crates/vlean-hash/src and
-crates/vlean-cert/src/lib.rs. The pinned con-leche revision is
-f619b39396be03e2a51ee96aa9ff20f9df6f3b78. The trusted imports include Kernel.Expr,
-Kernel.Basis.Names, Model.Rules.Motive and Model.Rules.Inputs, with Expr.eval,
-piV, lamV, IORel and EnvModel (EnvWF, const_ty, defn, EnvLaws and LfpOk).
-Rules/Rel.lean enters the import closure through Motive.lean and IORel.lean; the
-statements use semantic claims, with no rule derivations from that file. Opaque
-or extern hash internals include mixHash, natBigHash, String.hash and the platform
-word size. The comparator checks their identity across challenge and solution.
+Catalog coverage. Of 373 catalog names, 81 have a semantic conclusion in
+soundness and 142 occur only as premises of it. Independent level theorems
+reach 13 more. The term rules state 67 further cases, including 22 structural
+helpers outside the challenges. The remaining 70 have no Lean rule.
 -/
 import Spec.CoreSoundness.Locality
 import Spec.CoreSoundness.RecursiveRecursor
@@ -351,6 +75,72 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness
 
 open VLean.Core
+
+-- Interpret all four judgments under any compatible reindexing.
+theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
+    (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
+    (φ : ConLeche.Name → Nat) (facts : Recursive.Agreements source ds names env) (r : Reindexing) :
+    Recursive.FullClaims V source ds names env m φ r := by sorry
+
+-- No closed term proves every proposition, even with all recursive rows available.
+theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
+    (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
+    (facts : EnvironmentAgreement source names env) (pa : ProjectionAgreement ds.toDeclarations names env)
+    (ba : ProjectionBodiesAgree ds.toDeclarations names env) (st : StructureAgreement ds.toDeclarations names env)
+    (ra : RecursorAgreement source ds names env) (da : Recursive.RecursorDomainAgreement source ds names env)
+    (ka : RecursorKAgreement source ds names env) (ql : QuotientLiftAgreement source names)
+    (qi : QuotientIndAgreement source names) (e : Expr) (noFree : e.fvb = 0) :
+    ¬ Recursive.Full source ds (.check e (.pi (.sort .zero) (.bvar 0))) := by
+  sorry
+
+-- The strengthened core cannot check a term without free variables at ∀ P : Prop, P in a modeled environment.
+theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
+    (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
+    (facts : EnvironmentAgreement source names env) (e : Expr)
+    (noFree : e.fvb = 0) : ¬Core.Recursive.Check (Recursive.Base source) e (.pi (.sort .zero) (.bvar 0)) := by sorry
+
+-- Erasing the extra checks maps each fact in the strengthened tree to the same circuit fact.
+theorem restriction (source : Environment) (ds : RecursorRows.Declarations) (f : Core.Recursive.Fact)
+    (h : Recursive.Full source ds f) : Core.Recursive.Full source ds f := by sorry
+
+-- The ordinary and strengthened circuit trees both replay. The available slots
+-- may strictly contain keep. Only keep itself must be closed under dependencies.
+theorem coreLocality (s : Environment) (ds : RecursorRows.Declarations) (keep available : Nat → Prop)
+    (closed : Locality.Closed s ds keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Core.Recursive.Full s ds f → Locality.Output keep f ∧
+      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
+    (Recursive.Full s ds f → Locality.Output keep f ∧
+      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
+  sorry
+
+-- Any slice containing the kept constants can replay the base derivation at its
+-- original providers. Reduction and typing also certify the constants of their output.
+theorem baseLocality (s : Environment) (keep available : Nat → Prop)
+    (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Core.Recursive.Base s f → Locality.Output keep f ∧ Core.Recursive.Base (Locality.source s available) f) ∧
+    (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
+  sorry
+
+-- A producer can instead establish eligibility at each address-selected read.
+-- A pin which never fires places no obligation on keep.
+theorem pinLocality (s : Environment) (ds : RecursorRows.Declarations) (eligible : Nat → Bool)
+    (keep available : Nat → Prop) (closed : Locality.Closed (Locality.pinSource s eligible) ds keep) (included : ∀ i, keep i → available i)
+    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
+    (Locality.PinTree false s ds eligible f → Locality.Output keep f ∧
+      Locality.PinTree false (Locality.source s available) (Locality.tables ds available) eligible f ∧
+      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
+    (Locality.PinTree true s ds eligible f → Locality.Output keep f ∧
+      Locality.PinTree true (Locality.source s available) (Locality.tables ds available) eligible f ∧
+      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
+  sorry
+
+-- Empty-set eligibility suffices for the pin clause of the masked source.
+theorem implicitPinsKept (s : Environment) (eligible : Nat → Bool) (keep : Nat → Prop)
+    (included : ∀ c, eligible c = true → keep c) (c n : Nat)
+    (pin : Locality.ImplicitPin (Locality.pinSource s eligible) c n) : keep c := by
+  sorry
 
 -- Normalization preserves a level's value at every assignment.
 theorem levelNormalization (names : Names) (φ : ConLeche.Name → Nat) (u v : Level)
@@ -484,10 +274,6 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ ds : RecursorRows.Declarations, Recursive.Full Examples.quotEnv ds
         (.red Examples.quotIndCall (.app Examples.identity Examples.typeSort))) := by sorry
 
--- Erasing the extra checks maps each fact in the strengthened tree to the same circuit fact.
-theorem restriction (source : Environment) (ds : RecursorRows.Declarations) (f : Core.Recursive.Fact)
-    (h : Recursive.Full source ds f) : Core.Recursive.Full source ds f := by sorry
-
 -- Types and reducts preserve availability and the order of variables in annotations.
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Core.Recursive.Red (Recursive.Base env) e t → Scoped available e → Scoped available t) ∧
@@ -501,20 +287,6 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
       Core.Recursive.DefEq (Recursive.Base env) (reindex r.index a) (reindex r.index b) mode) ∧
     (∀ a t, Core.Recursive.Check (Recursive.Base env) a t → Scoped r.available a → Core.Recursive.Check (Recursive.Base env) (reindex r.index a) (reindex r.index t)) ∧
     (∀ a t, Core.Recursive.Infer (Recursive.Base env) a t → Scoped r.available a → Core.Recursive.Infer (Recursive.Base env) (reindex r.index a) (reindex r.index t)) := by sorry
-
-open ConLeche.SetTheory ConLeche.SetModel in
--- At quotient universe zero, for every codomain universe v, a lift at any quotient member
--- agrees with the function at any carrier member.
--- The strengthened lift row uses this case when the first universe evaluates to zero.
-theorem quotientLiftAtProp (V : Type _) [ConLeche.SetTheory V] (v : Nat)
-    (carrier relation codomain fn coherence major representative : V)
-    (carrierType : carrier ∈ˢ (univ 0 : V)) (relationType : relation ∈ˢ relSpace V carrier)
-    (codomainType : codomain ∈ˢ (univ v : V)) (fnType : fn ∈ˢ piV carrier (fun _ => codomain))
-    (invariant : coherence ∈ˢ quotInvSpace V carrier relation fn)
-    (majorType : major ∈ˢ quotSet 0 carrier relation) (checked : representative ∈ˢ carrier) :
-    appList (quotLiftV V 0 v) [carrier, relation, codomain, fn, coherence, major] =
-      app fn representative := by
-  sorry
 
 -- An application consumes a conversion through a universe-zero Quot.lift and beta.
 theorem quotientConversionWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -617,29 +389,6 @@ theorem recursorSuccessorWitness (V : Type _) [ConLeche.SetTheory V] :
         Expr.app (.const 3 [.succ .zero])
       Recursive.UsesIota source ds .succ call out ∧ call ≠ out ∧
         Recursive.Full source ds (.red call pred) ∧ Recursive.Full source ds (.defeq call pred true) := by sorry
-
--- The same installed table supports comparing a variable with its constructor at its projection.
-theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
-      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
-      let a : Expr := .fvar 0 (.const 10 [])
-      Recursive.UsesStructure source ds .struct a (.app (.const 9 []) (.proj 10 0 a)) true ∧
-      Recursive.Full source ds (.defeq a (.app (.const 9 []) (.proj 10 0 a)) true) := by sorry
-
--- A checked application consumes a projection reduction through conversion.
-theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
-      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s ds n env ∧
-      let t := Expr.pi (.sort .zero) (.pi (.bvar 0) (.bvar 1))
-      let a := Expr.fvar 0 t
-      let x := Expr.proj 10 0 (.app (.const 9 []) a)
-      let f := Expr.fvar 1 (.pi t (.sort (.succ .zero)))
-      let arg := Expr.fvar 2 (.app f x)
-      let fn := Expr.fvar 3 (.pi (.app f a) (.sort .zero))
-      Recursive.Full s ds (.red x a) ∧ .app f x ≠ Expr.app f a ∧
-      Recursive.Full s ds (.defeq (.app f x) (.app f a) true) ∧
-      StoreScoped (fun i => i < 4) (.app fn arg) ∧
-      Recursive.Full s ds (.check (.app fn arg) (.sort .zero)) := by sorry
 
 -- One declaration stream supplies data projections, structure eta, both string reductions,
 -- and checked conversions through the indexed Acc and class-like NatDefault recursors.
@@ -769,51 +518,8 @@ theorem recursorConversionWitness (V : Type _) [ConLeche.SetTheory V] :
         Recursive.Full s ds (.red mid field) ∧ Recursive.Full s ds (.defeq call field true) ∧
         StoreScoped (fun i => i < 2) app ∧ Recursive.Full s ds (.check app nat) := by sorry
 
--- An application checks its argument by comparing a structure variable with its eta expansion.
-theorem structureConversionWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
-      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements s ds n env ∧
-      let a := Expr.fvar 0 (.const 10 [])
-      let b := Expr.app (.const 9 []) (.proj 10 0 a)
-      let f := Expr.fvar 1 (.pi (.const 10 []) (.sort (.succ .zero)))
-      let arg := Expr.fvar 2 (.app f a)
-      let fn := Expr.fvar 3 (.pi (.app f b) (.sort .zero))
-      a ≠ b ∧ Recursive.Full s ds (.defeq a b true) ∧
-      StoreScoped (fun i => i < 4) (.app fn arg) ∧
-      Recursive.Full s ds (.check (.app fn arg) (.sort .zero)) := by sorry
-
--- The installed field body supports both grades of projection typing of a structure variable.
-theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
-      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
-      ∀ full : Bool, let f := Expr.proj 10 0 (.fvar 0 (.const 10 []))
-      let t := Expr.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))
-      Recursive.UsesProjectionTyping source ds full 10 0 (.fvar 0 (.const 10 [])) t ∧
-      Recursive.Full source ds (if full then .check f t else .infer f t) := by sorry
-
--- A modeled one-field structure projects the argument of its constructor.
-theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
-      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
-      let x : Expr := .fvar 0 (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1)))
-      Recursive.UsesProjection source ds .field (.proj 10 0 (.app (.const 9 []) x)) x ∧
-      Recursive.Full source ds (.red (.proj 10 0 (.app (.const 9 []) x)) x) := by sorry
-
--- Interpret all four judgments under any compatible reindexing.
-theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
-    (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
-    (φ : ConLeche.Name → Nat) (facts : Recursive.Agreements source ds names env) (r : Reindexing) :
-    Recursive.FullClaims V source ds names env m φ r := by sorry
-
 -- The auxiliary universe judgments hold independently of any environment or model.
 theorem universeSupport (names : Names) (φ : ConLeche.Name → Nat) : UniverseSupport names φ := by sorry
-
--- Use the identity map when all available indices are below depth.
-theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environment)
-    (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
-    (φ : ConLeche.Name → Nat) (facts : Recursive.Agreements source ds names env) (depth : Nat) :
-    Recursive.FullClaims V source ds names env m φ
-      ⟨fun i => i < depth,id,depth,fun _ h => h,fun _ _ _ _ h => h⟩ := by sorry
 
 -- The typed String former participates in full checking before String.ofList is installed.
 theorem stringPrefixWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -901,32 +607,6 @@ theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConL
     ¬Nonempty (ConLeche.Model.EnvModel V env) := by
   sorry
 
--- The strengthened core cannot check a term without free variables at ∀ P : Prop, P in a modeled environment.
-theorem noUniversalProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
-    (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
-    (facts : EnvironmentAgreement source names env) (e : Expr)
-    (noFree : e.fvb = 0) : ¬Core.Recursive.Check (Recursive.Base source) e (.pi (.sort .zero) (.bvar 0)) := by sorry
-
--- No closed term proves every proposition, even with all recursive rows available.
-theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : Environment)
-    (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
-    (facts : EnvironmentAgreement source names env) (pa : ProjectionAgreement ds.toDeclarations names env)
-    (ba : ProjectionBodiesAgree ds.toDeclarations names env) (st : StructureAgreement ds.toDeclarations names env)
-    (ra : RecursorAgreement source ds names env) (da : Recursive.RecursorDomainAgreement source ds names env)
-    (ka : RecursorKAgreement source ds names env) (ql : QuotientLiftAgreement source names)
-    (qi : QuotientIndAgreement source names) (e : Expr) (noFree : e.fvb = 0) :
-    ¬ Recursive.Full source ds (.check e (.pi (.sort .zero) (.bvar 0))) := by
-  sorry
-
--- Any sub-batch containing the kept slots can replay the base derivation at its
--- original providers. Reduction and typing also certify the constants of their output.
-theorem baseLocality (s : Environment) (keep available : Nat → Prop)
-    (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
-    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Core.Recursive.Base s f → Locality.Output keep f ∧ Core.Recursive.Base (Locality.source s available) f) ∧
-    (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
-  sorry
-
 -- Two separate axiom providers and a definition whose body is the first axiom.
 -- The definition still unfolds after the second axiom provider is removed.
 theorem localityWitness :
@@ -956,30 +636,6 @@ theorem literalLocalityCounterexample :
         (Locality.tables ds (fun _ => False)) e t := by
   sorry
 
--- The ordinary and strengthened circuit trees both replay. The available slots
--- may strictly contain keep. Only keep itself must be closed under dependencies.
-theorem coreLocality (s : Environment) (ds : RecursorRows.Declarations) (keep available : Nat → Prop)
-    (closed : Locality.Closed s ds keep) (included : ∀ i, keep i → available i)
-    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Core.Recursive.Full s ds f → Locality.Output keep f ∧
-      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
-    (Recursive.Full s ds f → Locality.Output keep f ∧
-      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
-  sorry
-
--- A producer can instead establish eligibility at each address-selected read.
--- A pin which never fires places no obligation on keep.
-theorem pinLocality (s : Environment) (ds : RecursorRows.Declarations) (eligible : Nat → Bool)
-    (keep available : Nat → Prop) (closed : Locality.Closed (Locality.pinSource s eligible) ds keep) (included : ∀ i, keep i → available i)
-    (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
-    (Locality.PinTree false s ds eligible f → Locality.Output keep f ∧
-      Locality.PinTree false (Locality.source s available) (Locality.tables ds available) eligible f ∧
-      Core.Recursive.Full (Locality.source s available) (Locality.tables ds available) f) ∧
-    (Locality.PinTree true s ds eligible f → Locality.Output keep f ∧
-      Locality.PinTree true (Locality.source s available) (Locality.tables ds available) eligible f ∧
-      Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
-  sorry
-
 -- The Nat package can type a literal while an ineligible String pin is outside
 -- the slice. The same source fails the sufficient source-wide pin condition.
 theorem pinLocalityWitness :
@@ -995,12 +651,6 @@ theorem pinLocalityWitness :
         (.natLit 0) (.const 0 []) ∧
       Locality.PinTree false s RecursorRows.emptyDeclarations (fun _ => false)
         (.red (.app (.const 2 []) (.natLit 1)) (.natLit 2)) := by
-  sorry
-
--- Empty-set eligibility suffices for the pin clause of the masked source.
-theorem implicitPinsKept (s : Environment) (eligible : Nat → Bool) (keep : Nat → Prop)
-    (included : ∀ c, eligible c = true → keep c) (c n : Nat)
-    (pin : Locality.ImplicitPin (Locality.pinSource s eligible) c n) : keep c := by
   sorry
 
 -- Two declaration blocks have distinct constructor and recursor publications.
@@ -1020,5 +670,20 @@ theorem recursorLocalityWitness :
         RecursorRows.ReductionAt s ds (Core.Recursive.iotaBuses ds inputs (fun _ _ => True)) .ordinary call out) ∧
       Circuit.Red (Locality.source s keep) (Locality.tables ds keep) call out := by
   sorry
+
+-- One installed structure supports field reduction, both typing grades and eta.
+theorem projectionStructureWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ Recursive.Agreements source ds names env ∧
+      let t := Expr.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))
+      let a := Expr.fvar 0 (.const 10 [])
+      let x := Expr.fvar 0 t
+      let p := Expr.proj 10 0 a
+      let b := Expr.app (.const 9 []) p
+      Recursive.UsesProjection source ds .field (.proj 10 0 (.app (.const 9 []) x)) x ∧
+      Recursive.Full source ds (.red (.proj 10 0 (.app (.const 9 []) x)) x) ∧
+      (∀ full : Bool, Recursive.UsesProjectionTyping source ds full 10 0 a t ∧
+        Recursive.Full source ds (if full then .check p t else .infer p t)) ∧
+      Recursive.UsesStructure source ds .struct a b true ∧ Recursive.Full source ds (.defeq a b true) := by sorry
 
 end VLean.CoreSoundness
