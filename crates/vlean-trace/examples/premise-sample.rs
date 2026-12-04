@@ -1,6 +1,6 @@
 //! Measure a time-limited prefix or a named selection in export order.
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     env,
     fs::File,
     io::BufReader,
@@ -13,8 +13,11 @@ use vlean_trace::{
 };
 
 /// Identify the actual reduction targets of a named selection.
-fn targets(cert: &vlean_cert::Certificate) -> BTreeMap<String, usize> {
-    use vlean_cert::{Field, NameComponent};
+fn targets(
+    cert: &vlean_cert::Certificate,
+    names: &HashMap<vlean_cert::Digest, String>,
+) -> BTreeMap<String, usize> {
+    use vlean_cert::Field;
     let mut counts = BTreeMap::new();
     for row in &cert.rules {
         let field = match row.rule.as_str() {
@@ -25,15 +28,11 @@ fn targets(cert: &vlean_cert::Certificate) -> BTreeMap<String, usize> {
         let Field::Integer(id) = row.fields[field] else {
             unreachable!()
         };
-        let name = cert.slots.rows[id as usize]
-            .node
-            .name_components
-            .iter()
-            .map(|c| match c {
-                NameComponent::Str(s) | NameComponent::Num(s) => s.as_str(),
-            })
-            .collect::<Vec<_>>()
-            .join(".");
+        let digest = cert.slots.rows[id as usize].node.name;
+        let name = names
+            .get(&digest)
+            .cloned()
+            .unwrap_or_else(|| format!("{digest:?}"));
         *counts.entry(format!("{} {}", row.rule, name)).or_default() += 1;
     }
     counts
@@ -53,6 +52,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start = Instant::now();
     let (mut env, decls, mut source) = kernel::load_with_import(BufReader::new(File::open(path)?))?;
     let mut boundary = Boundary::from_export(&env, &decls, &mut source)?;
+    let mut names = HashMap::new();
+    if !prefix {
+        for i in 0..source.decls.len() {
+            let n = source.decls[i].name;
+            names.insert(
+                vlean_hash::to_u32s(&source.name_digest(n)),
+                env.name_string(n),
+            );
+        }
+    }
     drop(source);
     let ((attempts, success), report) =
         diagnostics::collect(env::var_os("VLEAN_PREMISE_STATS").is_some(), || {
@@ -86,7 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     "{}\t{}\t{}",
                                     name,
                                     cert.rules.len(),
-                                    serde_json::to_string(&targets(&cert)).unwrap()
+                                    serde_json::to_string(&targets(&cert, &names)).unwrap()
                                 );
                             }
                         }
