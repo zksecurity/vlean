@@ -9,10 +9,10 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness.LiteralWitness
 open VLean.Core ConLeche.Model
 
-private def target := (((ConLeche.Env.empty.consC ConLeche.natI).consC ConLeche.natZeroA).consC
+def target := (((ConLeche.Env.empty.consC ConLeche.natI).consC ConLeche.natZeroA).consC
   ConLeche.natSuccA).consC ConLeche.natRecA
 
-private theorem targetModel (V : Type _) [ConLeche.SetTheory V] :
+theorem targetModel (V : Type _) [ConLeche.SetTheory V] :
     ∃ m : EnvModel V target, ∀ φ : ConLeche.Name → Nat, Rules.RulesInputs m φ := by
   obtain ⟨m, _, _⟩ := basisS_natK consTransport (EnvModel.empty (V := V)) (env₂ := target)
     ⟨rfl, rfl, rfl, rfl, rfl⟩

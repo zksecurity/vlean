@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.Iota
+import Proof.CoreSoundness.IotaWitness
 import Proof.CoreSoundness.StructureEquality
 import Proof.CoreSoundness.ProjectionReduction
 import Proof.CoreSoundness.StructureModel
@@ -196,6 +198,21 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) :=
   frameOfValidStore names r e valid closed
 
+-- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
+theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      RecursorAgreement source ds names env ∧ names.constant 3 = ConLeche.natName.str "rec" ∧
+      names.constant 1 = ConLeche.natZeroName ∧
+      let nat := Expr.const 0 []
+      let zero := Expr.const 1 []
+      let call := [Expr.lam nat nat, zero, Expr.lam nat (.lam nat (.bvar 0)), zero].foldl
+        Expr.app (.const 3 [.succ .zero])
+      IotaReduction source ds call out ∧ call ≠ out := by
+  obtain ⟨m,_⟩ := LiteralWitness.targetModel V
+  exact ⟨IotaWitness.source,IotaWitness.ds,IotaWitness.names,LiteralWitness.target,_,⟨m⟩,
+    IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,IotaWitness.fires,fun h => nomatch h⟩
+
 -- The same installed table supports comparing a variable with its constructor at its projection.
 theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -230,12 +247,15 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
       (∀ ds, ProjectionAgreement ds names env → StructureAgreement ds names env →
         ∀ a b mode, StructureEquality source ds a b mode → Scoped r.available a → Scoped r.available b →
-        ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) := by
+        ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
+      (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
-    fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h⟩
+    fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
+    fun _ ra _ _ h => RecursorProof.sound m facts ra w h⟩
   exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,
