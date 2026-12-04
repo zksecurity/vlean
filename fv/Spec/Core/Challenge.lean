@@ -93,4 +93,36 @@ theorem checkConstantTypes :
     Check env (.const 0 []) typeSort ∧ Check env (.const 1 [.zero]) propSort := by
   sorry
 
+theorem dependentLambda :
+    let f := Expr.fvar 0 (.pi propSort (.bvar 0))
+    let body := Expr.app f (.bvar 0)
+    Check env (.lam propSort body) (.pi propSort (.bvar 0)) ∧
+      Infer env (.lam propSort body) (.pi propSort (.bvar 0)) := by
+  sorry
+
+theorem abstractUnderLambda :
+    let x := Expr.fvar 0 propSort
+    Abs (.lam propSort x) [x] 0 0 (.lam propSort (.bvar 1)) := by
+  sorry
+
+theorem instantiateUnderLambda :
+    Inst (.lam propSort (.bvar 1)) [typeSort] 0 (.lam propSort typeSort) := by
+  sorry
+
+theorem checkProduct :
+    Check env (.pi propSort propSort) typeSort := by
+  sorry
+
+theorem checkLet :
+    Check env (.letE typeSort propSort (.bvar 0)) typeSort := by
+  sorry
+
+theorem equivalentSorts :
+    DefEq env (.sort (.imax .zero .zero)) propSort true := by
+  sorry
+
+theorem equivalentProducts :
+    DefEq env (.pi (.sort (.imax .zero .zero)) (.bvar 0)) (.pi propSort (.bvar 0)) true := by
+  sorry
+
 end VLean.Core.Examples

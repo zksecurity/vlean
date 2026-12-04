@@ -11,6 +11,15 @@ and compares two different lambdas whose opened bodies need full typing. In
 that example the reduction bus has no lambda step, so the two lambdas must
 pass through lambda congruence, possibly after symmetry.
 
+The circuit does not check the premises marked “added”. Inclusion concerns the
+strengthened rules. Restriction only shows they accept no more than the current rules.
+Agreement is not known to hold for the real circuit judgments. Exact agreement of
+outputs already fails: the circuit simplifies levels in inferred types and delta reducts
+through limax, lmax and linstls, while con-leche builds plain imax and substitution
+forms and has no conversion rule. For pi (sort 0) (sort 0) the circuit infers sort 1
+and con-leche infers sort (imax 1 1). Agreement's reindexing clauses also assume
+renaming stability of con-leche relations that con-leche does not prove.
+
 The pinned con-leche ConLeche/Rules/Rel.lean and its imports are part of the
 trusted statement of this prototype. The link to the Rust rule and store rows
 named in Spec.Rules.DefEqCore and Spec.Rules.Term is by inspection only.

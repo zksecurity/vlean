@@ -20,10 +20,13 @@ red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-
 red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ,
 red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
 Omissions only remove derivations. The shared shape-other and NatSafe rows retain
-their actual tests. No retained Stuck constructor supplies false.
+their actual tests. No retained Stuck constructor supplies false. Primitive evaluation
+rows are omitted and red-delta requires class zero, so NatSafe has no producer for
+an application headed by a nonzero-class constant. The red-ev and app-ev rules
+therefore require the safe-witness gate to be off for such subjects.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-As in Term, assume validated rows, injective decoding and ranged arithmetic.
-Injectivity is an additional modeling assumption. The store permits duplicate payloads.
+Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
+same payload. Each retained rule includes its circuit derivations after decoding.
 Ranks are erased for finite derivations. Lists are in prefix-to-last order.
 -/
 

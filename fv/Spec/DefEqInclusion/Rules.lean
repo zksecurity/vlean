@@ -1,3 +1,9 @@
+/-
+Strengthened copy of the core equality rules in Spec.Rules.DefEqCore.
+Premises marked “added” are requirements of this prototype.
+The added fullInfer parameter stands for the circuit's Check judgment.
+-/
+
 import Spec.Rules.DefEqCore
 
 set_option autoImplicit false
@@ -19,17 +25,19 @@ inductive DefEq (env : ConstEnv) (red infer fullInfer : Expr → Expr → Prop)
       (output : DefEqOutput a b strict mode) :
       DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a b mode
   -- rule.rs Rule::equality("red"), Rule::defeq_optional, Rule::defeq_conclusion
-  | defeq_red (a a' b : Expr) (strict mode : Bool)
+  | defeq_red (a a' b : Expr) (strict mode present : Bool)
       (step : red a a')
-      (tail : a' ≠ b → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
-      (terminal : a' = b → shape b)
+      (tail : present = true → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
+      (atEnd : present = false → a' = b)
+      (terminal : present = false → shape b)
       (output : DefEqOutput a b strict mode) :
       DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a b mode
   -- rule.rs Rule::equality("red-ev"); rule/guard.rs Rule::reduction_sides
-  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof : Bool)
+  | defeq_red_ev (a a' b full safe p s sortL : Expr) (l : Level) (strict mode proof present : Bool)
       (step : red a a')
-      (tail : a' ≠ b → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
-      (sides : reductionSides env red infer natSafe normal a a' b full safe p s sortL l strict proof)
+      (tail : present = true → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a' b strict)
+      (atEnd : present = false → a' = b)
+      (sides : reductionSides env red infer natSafe normal a b full safe p s sortL l strict proof present)
       (output : DefEqOutput a b strict mode) :
       DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe a b mode
   -- rule.rs Rule::equality("app"), Rule::defeq_optional, Rule::defeq_conclusion

@@ -41,9 +41,10 @@ theorem reductionExample :
       (.app (.lam (.sort .zero) (.bvar 0)) (.sort .zero)) (.sort .zero) false := by
   let b := Expr.sort .zero
   apply DefEq.defeq_red_ev (a' := b) (full := b) (safe := b) (p := b)
-    (s := b) (sortL := b) (l := .zero) (strict := true) (proof := false)
+    (s := b) (sortL := b) (l := .zero) (strict := true) (proof := false) (present := false)
   · exact ⟨rfl, rfl⟩
-  · exact fun h => (h rfl).elim
+  · simp
+  · exact fun _ => rfl
   · simp [reductionSides, safePremise, primitiveClass, b]
   · exact ⟨rfl, rfl, Or.inl rfl⟩
 

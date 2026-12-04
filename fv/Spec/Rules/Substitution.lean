@@ -4,8 +4,8 @@ Inst requires closed substitutions even at skip rows. inst-var returns a closed 
 Omitted projection rows: inst-proj, abs-proj, linst-proj, linsts-proj. Omissions only
 remove derivations. No external judgment parameters. Paths below are in crates/vlean-circuit/src.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-As in Term, assume validated rows, injective decoding and ranged arithmetic.
-Injectivity is an additional modeling assumption. The store permits duplicate payloads.
+Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
+same payload. Each retained rule includes its circuit derivations after decoding.
 The rows here are unranked. Recursion follows smaller expression child or array prefix IDs. Lists are in prefix-to-last order.
 -/
 

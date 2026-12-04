@@ -6,8 +6,8 @@ Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c:
   crates/vlean-circuit/src/literal.rs: literal_hash, literal_chunk, digits
   crates/vlean-cert/src/lib.rs: ExprNode, LevelNode, ArrayNode
 
-Assume a validated store and a one-to-one correspondence between identifiers and
-the terms they denote. We read levels and snoc arrays extensionally as well.
+Assume a validated store. Distinct identifiers may denote the same expression,
+level or array. Each retained rule includes its circuit derivations on decoded terms.
 Slot numbers retain their identity. Nat indices denote the store's range-checked
 naturals. Expr describes node payloads; its type alone does not certify store
 membership, widths, the inductive owner of a projection, or the scope of an
