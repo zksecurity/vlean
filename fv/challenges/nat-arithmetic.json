@@ -1,0 +1,18 @@
+{
+  "challenge_module": "Spec.NatArithmetic.Challenge",
+  "solution_module": "Proof.NatArithmetic.Solution",
+  "theorem_names": [
+    "VLean.Core.Arithmetic.addition",
+    "VLean.Core.Arithmetic.multiplication",
+    "VLean.Core.Arithmetic.exponentiation",
+    "VLean.Core.Arithmetic.bitLogic",
+    "VLean.Core.Arithmetic.shift",
+    "VLean.Core.Arithmetic.carryExample",
+    "VLean.Core.Arithmetic.productExample"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}
