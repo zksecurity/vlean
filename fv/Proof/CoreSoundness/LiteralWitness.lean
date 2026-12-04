@@ -31,6 +31,10 @@ theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
   refine ⟨Examples.natConstructorEnv, names, target, m, ?_, inputs, ?_, ?_,
     Examples.zeroConstructor, Examples.packSuccessor⟩
   · constructor
+    · rintro c p t k cls pos hi ⟨lt,_,_,_⟩
+      change (if c = 2 then 15 else 0) = k at cls
+      split at cls <;> omega
+    · intro _ _ _ _ addr; cases addr
     · rintro c p t flag addr ⟨lt,_,_,_⟩
       change c < 3 at lt
       have cases : c = 0 ∨ c = 1 ∨ c = 2 := by omega

@@ -333,4 +333,12 @@ theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 :=
 theorem reduceSuccessorLiteral : Red natConstructorEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
   packSuccessor
 
+theorem addWithCarry :
+    Red primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) :=
+  additionCarries
+
+theorem compareUnequalNaturals :
+    Red primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
+  comparisonFires
+
 end VLean.Core.Examples

@@ -24,6 +24,8 @@ private theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel
 
 private theorem agrees : EnvironmentAgreement quotEnv names target := by
   constructor
+  · intro c p t k cls _ _; change (0 : Nat) = k at cls; omega
+  · intro _ _ _ _ addr; cases addr
   · intro _ _ _ _ address; cases address
   · intro _ _ _ address; cases address
   · rintro _ _ _ _ ⟨address,_⟩; cases address

@@ -92,8 +92,34 @@ theorem output {strict mode : Bool} (h : DefEqOutput a b strict mode) :
     DefEqOutput (reindex r a) (reindex r b) strict mode := by
   simpa only [DefEqOutput, lbr] using h
 
+private theorem readSteps {flags : Primitive.ReadFlags} {arg lit w : Expr}
+    (h : ∀ b : Bool, flags.present b = true →
+      Red s (reindex r (if b then lit else arg)) (reindex r w)) :
+    flags.steps (Red s) (reindex r arg) (reindex r lit) (reindex r w) := by
+  intro b on; cases b <;> exact h _ on
+
+private theorem readSkips {flags : Primitive.ReadFlags} {arg lit w : Expr} (h : flags.skips arg lit w) :
+    flags.skips (reindex r arg) (reindex r lit) (reindex r w) := by
+  intro b off; cases b <;> exact congrArg (reindex r) (h _ off)
+
 theorem red (h : Red s e t) : Red s (reindex r e) (reindex r t) := by
   induction h with
+  | red_nat_add c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips sum cl iha ihb =>
+    exact .red_nat_add c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) sum (pair r cl)
+  | red_nat_sub c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips sum cl iha ihb =>
+    exact .red_nat_sub c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) sum (pair r cl)
+  | red_nat_sub_trunc c p t a b wa wb x y v gap bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero positive sum cl iha ihb =>
+    exact .red_nat_sub_trunc c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v gap bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) zero positive sum (pair r cl)
+  | red_nat_beq_true c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl same cl iha ihb =>
+    exact .red_nat_beq_true c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) resultSlot resultProvider resultTy boolAddress boolDecl same (pair r cl)
+  | red_nat_beq_less c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum cl iha ihb =>
+    exact .red_nat_beq_less c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum (pair r cl)
+  | red_nat_beq_greater c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum cl iha ihb =>
+    exact .red_nat_beq_greater c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum (pair r cl)
+  | red_nat_ble_true c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap sum cl iha ihb =>
+    exact .red_nat_ble_true c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) resultSlot resultProvider resultTy boolAddress boolDecl gap sum (pair r cl)
+  | red_nat_ble_false c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum cl iha ihb =>
+    exact .red_nat_ble_false c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum (pair r cl)
   | red_nat_zero x c p t empty pin decl cl => exact .red_nat_zero x c p t empty pin decl cl
   | red_nat_succ x pred one c p t bd len unit nz sum pin decl cl =>
     exact .red_nat_succ x pred one c p t bd len unit nz sum pin decl cl

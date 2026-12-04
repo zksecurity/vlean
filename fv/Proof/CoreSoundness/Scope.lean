@@ -18,6 +18,14 @@ theorem universeClosed {us : List Level} (h : LInstS e us t) : t.fvb = 0 := by
 
 theorem redScope (h : Red env e t) (s : Scoped P e) : Scoped P t := by
   induction h with
+  | red_nat_add => trivial
+  | red_nat_sub => trivial
+  | red_nat_sub_trunc => trivial
+  | red_nat_beq_true => trivial
+  | red_nat_beq_less => trivial
+  | red_nat_beq_greater => trivial
+  | red_nat_ble_true => trivial
+  | red_nat_ble_false => trivial
   | red_nat_zero => trivial
   | red_nat_succ => exact ⟨trivial,trivial⟩
   | red_nat_succ_lit => trivial

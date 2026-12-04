@@ -1,4 +1,4 @@
-import Proof.CoreSoundness.Natural
+import Proof.CoreSoundness.Binary
 import Proof.CoreSoundness.Scope
 import Proof.CoreSoundness.UniverseSubstitution
 import ConLeche.Model.Rules.RedSound
@@ -64,10 +64,90 @@ theorem storedType {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMo
   obtain ⟨eq, wd⟩ := instanceSem (M := m.M) (φ := φ) n r _ nd size h σ ρ₀
   exact ⟨by trivial, ⟨wd.mpr sem.1.1, eq.symm ▸ sem.1.2⟩, eq.symm ▸ sem.2⟩
 
+private theorem readEquality {f : Primitive.ReadFlags} {arg lit w : Expr} {n : Names} {r : Nat → Nat} {d : Nat}
+    (steps : ∀ side : Bool, f.present side = true →
+      RedSem M φ d (term n r (if side then lit else arg)) (term n r w)) (skips : f.skips arg lit w) :
+    DefEqSem M φ d (term n r arg) (term n r lit) :=
+  Natural.commonEq (Natural.optional _ (steps false) (fun off => congrArg (term n r) (skips false off)))
+    (Natural.optional _ (steps true) (fun off => congrArg (term n r) (skips true off)))
+
+private theorem binarySlot {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
+    (ag : EnvironmentAgreement s n env) {r : Nat → Nat} {d c k p : Nat} {t a b out : Expr}
+    {x y : Primitive.Literal} (cls : s.natOpClass c = k) (decl : s.constType c 0 t p)
+    (pos : 0 < k) (hi : k ≤ 14) (member : primitiveName k ∈ ConLeche.Rules.natBinOpNames)
+    (left : DefEqSem m.M φ d (term n r a) (term n r x.expr))
+    (right : DefEqSem m.M φ d (term n r b) (term n r y.expr))
+    (value : ConLeche.natOpResult (primitiveName k) (Arithmetic.decode x.digits) (Arithmetic.decode y.digits)
+      = some (term n r out)) :
+    RedSem m.M φ d (term n r (Primitive.app₂ c a b)) (term n r out) := by
+  obtain ⟨ci,found,_⟩ := ag.typeLookup _ _ _ _ decl
+  have name := ag.primitiveLookup c p t k cls pos hi decl
+  rw [name] at found
+  simpa only [Primitive.app₂,term,List.map_nil,name] using Natural.binarySound m member
+    (by rw [found]; rfl) left right value
+
 theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) (r : Nat → Nat) (d : Nat) {a b : Expr} (h : Red s a b) :
     RedSem m.M φ d (term n r a) (term n r b) := by
   induction h with
+  | red_nat_add c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips sum cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have sumVal := Natural.sumValue sum
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term]
+    all_goals omega
+  | red_nat_sub c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips sum cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have sumVal := Natural.sumValue sum
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term]
+    all_goals omega
+  | red_nat_sub_trunc c p t a b wa wb x y v gap bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero positive sum cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have sumVal := Natural.sumValue sum
+    have positiveVal := Natural.positiveValue positive
+    have zeroVal := Natural.emptyValue zero
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term]
+    all_goals omega
+  | red_nat_beq_true c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl same cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have boolName := ag.boolCtorLookup _ _ _ _ boolAddress boolDecl
+    simp only [Primitive.Literal.expr] at same
+    simp +decide [ConLeche.natOpResult,term,boolName]
+    all_goals simp_all [Primitive.Literal.expr]
+  | red_nat_beq_less c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have boolName := ag.boolCtorLookup _ _ _ _ boolAddress boolDecl
+    have sumVal := Natural.sumValue sum
+    have positiveVal := Natural.positiveValue positive
+    simp +decide [ConLeche.natOpResult,term,boolName]
+    all_goals omega
+  | red_nat_beq_greater c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have boolName := ag.boolCtorLookup _ _ _ _ boolAddress boolDecl
+    have sumVal := Natural.sumValue sum
+    have positiveVal := Natural.positiveValue positive
+    simp +decide [ConLeche.natOpResult,term,boolName]
+    all_goals omega
+  | red_nat_ble_true c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap sum cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have boolName := ag.boolCtorLookup _ _ _ _ boolAddress boolDecl
+    have sumVal := Natural.sumValue sum
+    simp +decide [ConLeche.natOpResult,term,boolName]
+    all_goals omega
+  | red_nat_ble_false c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have boolName := ag.boolCtorLookup _ _ _ _ boolAddress boolDecl
+    have sumVal := Natural.sumValue sum
+    have positiveVal := Natural.positiveValue positive
+    simp +decide [ConLeche.natOpResult,term,boolName]
+    all_goals omega
   | red_nat_zero x c p t empty pin decl _ =>
     have name := (ag.natCtorLookup c p t false pin decl).1
     have zero := List.length_eq_zero_iff.mp empty
