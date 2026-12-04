@@ -31,13 +31,13 @@ private theorem FormedAt.reduce {a b : Expr} (m : EnvModel V env)
       ag.projectionBodies ag.structureEta ag.recursor ag.recursorDomain ag.recursorK
       ag.quotientLift ag.quotientInd step).scope w.available h.scope
 
-private theorem FormedAt.domain {A B : Expr} (h : FormedAt M φ n w σ (.pi A B)) :
+theorem FormedAt.domain {A B : Expr} (h : FormedAt M φ n w σ (.pi A B)) :
     FormedAt M φ n w σ A := by
   obtain ⟨f,_,_,_,leaves,_⟩ := Frame.binder (Or.inr rfl) h.frame
   have wd := (WD_forallE M φ σ ConLeche.ρ₀ _ _).mp h.type.1
   exact ⟨h.scope.1,f,h.leaves.of_subset leaves,wd.1,wd.2.1⟩
 
-private theorem FormedAt.stripped {ann : Nat → Option Nat} {A X : Expr} (m : EnvModel V env)
+theorem FormedAt.stripped {ann : Nat → Option Nat} {A X : Expr} (m : EnvModel V env)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (h : FormedAt m.M φ n w σ A)
     (strip : Strips ann A X) (cv : Converts Γ A X) (typed : A = X ∨ ∃ u, HasSort Γ X u) :
     FormedAt m.M φ n w σ X := by
@@ -45,7 +45,7 @@ private theorem FormedAt.stripped {ann : Nat → Option Nat} {A X : Expr} (m : E
   have ox := h.leaves.of_subset sub
   exact ⟨sx,fx,ox,(typedAnnotation (r := reindex w) cv typed m ag h.scope sx h.frame fx h.leaves ox h.type).1⟩
 
-private theorem FormedAt.openBody {A B X body : Expr} {d : Nat} (m : EnvModel V env)
+theorem FormedAt.openBody {A B X body : Expr} {d : Nat} (m : EnvModel V env)
     (ag : CoreSoundness.Recursive.Agreements Γ.1 Γ.2 n env) (h : FormedAt m.M φ n w σ (.pi A B))
     (x : FormedAt m.M φ n w σ X) (cv : Converts Γ A X)
     (fresh : (Expr.pi A B).fvb ≤ d) (bound : X.fvb ≤ d) (inst : Inst B [.fvar d X] 0 body) :
@@ -104,7 +104,7 @@ theorem Opens.rawSpine {ann : Nat → Option Nat} {shared : Nat} {t z : Expr} {x
       exact stripPis_isSome_of_inst_fvar _ _ _ ih
     · contradiction
 
-private theorem teleOpened {B X body : Expr} {d : Nat} (op : Inst B [.fvar d X] 0 body)
+theorem teleOpened {B X body : Expr} {d : Nat} (op : Inst B [.fvar d X] 0 body)
     (sB : Scoped w.available B) (sX : Scoped w.available X) (bB : B.fvb ≤ d) (bX : X.fvb ≤ d)
     (v : V) (k : Nat) (fr : (term n w.index B).fvarsBelow w.depth)
     (strip : ((term n (w.bind d).index body).stripPis k).isSome = true) :
