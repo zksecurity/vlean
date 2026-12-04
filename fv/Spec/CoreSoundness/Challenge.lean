@@ -2,7 +2,9 @@
 For each set theory V and modeled environment, soundness relates the transcribed Red
 and strengthened Check, Infer and DefEq judgments to con-leche's set model. The pinned
 library supplies no SetTheory instance. Both soundness and noUniversalProof are
-relative to a supplied instance. The trusted claims are RedSem, DefEqSem, InferSemFull
+relative to a supplied instance. The translation imports only kernel syntax. Model/Rules/Motive.lean itself imports
+Rules/Rel.lean, so that file remains in the source import closure. The four conclusions
+use the semantic claims RedSem, DefEqSem, InferSemFull
 and InferSemIO over Expr.eval, including its piV and lamV interpretations of binders.
 
 Each claim assumes Frame for the subject (both subjects for equality). storeFrame
@@ -25,7 +27,9 @@ The lookup hypothesis uses Env.find?. All type providers for a slot must agree o
 the arity and translated type of its declaration, whose universe names are distinct.
 Irrespective of slot kind, a value paired with a type from the same provider at class
 zero and with the eliminator off must belong to a definition. All such translated
-bodies must agree. EnvModel includes EnvWF, EnvLaws and LfpOk for the recorded blocks.
+bodies must agree. EnvModel includes EnvWF, EnvLaws and LfpOk for the recorded blocks. Their dependency closure
+includes opaque or extern hash internals (mixHash, natBigHash, String.hash and the
+platform word size), which the comparator checks for identity across both sides.
 
 levelNormalization preserves a level's value at every assignment.
 levelComparison gives the corresponding inequality of evaluated levels.
