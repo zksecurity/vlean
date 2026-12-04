@@ -4,6 +4,7 @@ use std::{
     time::Instant,
 };
 
+use crate::{interactions::Traces, prove, proving_ctx, Engine, F, SC};
 use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use openvm_cpu_backend::error::CpuProverError;
 use openvm_stark_backend::{
@@ -21,11 +22,6 @@ use vlean_cert::{
     SlotRole,
 };
 use vlean_hash as hash;
-use vlean_spike::{
-    interactions::Traces,
-    kernel::circuit::{prove, proving_ctx},
-    Engine, F, SC,
-};
 
 use super::{
     emit, emit_with_importer, engine, expected_exports, number, panic_message, reject_trace,
@@ -247,7 +243,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut residuals = Vec::new();
     for row in rows {
         let next = (row + 1) % height;
-        let values = vlean_spike::interactions::eval_all(
+        let values = crate::interactions::eval_all(
             &dag.nodes,
             &trace.matrix.values[row * width..(row + 1) * width],
             &trace.matrix.values[next * width..(next + 1) * width],

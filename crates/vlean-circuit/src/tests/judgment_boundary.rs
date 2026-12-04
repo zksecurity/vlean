@@ -16,7 +16,7 @@ mod judgment_boundary_projection;
 
 fn failing_airs(
     circuit: &KernelCircuit,
-    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<crate::SC>,
     traces: &Traces,
 ) -> Vec<String> {
     use p3_matrix::Matrix;
@@ -28,7 +28,7 @@ fn failing_airs(
         let w = t.matrix.width;
         let row = |i| &t.matrix.values[i * w..(i + 1) * w];
         if (0..n).any(|i| {
-            let v = vlean_spike::interactions::eval_all(
+            let v = crate::interactions::eval_all(
                 &dag.nodes,
                 row(i),
                 row((i + 1) % n),
@@ -49,7 +49,7 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
     static CIRCUIT: OnceLock<
         Mutex<(
             KernelCircuit,
-            openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+            openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<crate::SC>,
         )>,
     > = OnceLock::new();
     let guard = CIRCUIT
@@ -211,10 +211,10 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
 #[test]
 #[ignore = "production kernel proofs"]
 fn judgment_piece_proof() {
+    use crate::prove;
     use openvm_stark_sdk::config::app_params_with_100_bits_security;
     use p3_matrix::Matrix;
     use std::time::Instant;
-    use vlean_spike::kernel::circuit::prove;
 
     let (p, c) = judgment_boundary::sort_split();
     let mut mixed = emit(PHASE, &["baseP"]).0;
@@ -413,7 +413,7 @@ fn judgment_boundary_rebuilt_openings() {
 // nonzero signed multiplicity for the named bus in the completed matrices.
 fn reject_trace(
     circuit: &KernelCircuit,
-    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<crate::SC>,
     traces: &Traces,
     target: Failure,
     label: &str,
@@ -435,13 +435,13 @@ enum Failure {
     Air(&'static str),
 }
 fn assert_bus_imbalance(
-    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<crate::SC>,
     traces: &Traces,
     bus: crate::Bus,
     label: &str,
 ) {
+    use crate::interactions::eval_all;
     use p3_matrix::Matrix;
-    use vlean_spike::interactions::eval_all;
     let mut net = HashMap::<Vec<F>, F>::new();
     for (air, trace) in vk.inner.per_air.iter().zip(traces) {
         let Some(t) = trace else { continue };
@@ -616,8 +616,8 @@ fn judgment_boundary_loose_check_import() {
 /// unchanged. Each individual deletion must change the recorded field sum.
 #[test]
 fn judgment_boundary_inventory_fingerprint() {
+    use crate::interactions::eval_all;
     use p3_field::PrimeField32;
-    use vlean_spike::interactions::eval_all;
     let circuit = KernelCircuit::new();
     let (_, mut vk) = circuit.keygen(&engine());
     let mut expected = include_str!("judgment-field-probes.txt").lines();

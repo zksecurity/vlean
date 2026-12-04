@@ -28,10 +28,9 @@ use openvm_stark_sdk::config::{
 use openvm_verify_stark_host::pvs::VkCommit;
 use std::sync::Arc;
 pub use trace::{double_path_trace, item_paths, Boundary, Level, Opening, Requests};
-use vlean_spike::{
-    agg::{AggCircuit, SubCircuit},
-    Engine, F, SC,
-};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
+use vlean_spike::{agg::AggCircuit, agg::SubCircuit};
 
 type PB = CpuBackend<SC>;
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {

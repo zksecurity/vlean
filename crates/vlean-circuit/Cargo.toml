@@ -8,10 +8,11 @@ publish.workspace = true
 [dependencies]
 vlean-cert = { path = "../vlean-cert" }
 vlean-hash = { path = "../vlean-hash" }
-vlean-spike = { path = "../vlean-spike" }
 openvm-stark-backend = { workspace = true, features = ["parallel", "test-utils"] }
 openvm-poseidon2-air.workspace = true
-openvm-recursion-circuit.workspace = true
+openvm-recursion-circuit = { workspace = true, features = ["parallel"] }
+openvm-stark-sdk = { workspace = true, features = ["cpu-backend", "parallel"] }
+openvm-cpu-backend = { workspace = true, features = ["parallel"] }
 p3-field.workspace = true
 p3-air.workspace = true
 p3-matrix.workspace = true
@@ -23,5 +24,3 @@ num-bigint.workspace = true
 vlean-import = { path = "../vlean-import" }
 vlean-trace = { path = "../vlean-trace", features = ["lenient-admission"] }
 vlean-refcheck = { path = "../vlean-refcheck" }
-openvm-cpu-backend.workspace = true
-openvm-stark-sdk = { workspace = true, features = ["cpu-backend", "parallel"] }

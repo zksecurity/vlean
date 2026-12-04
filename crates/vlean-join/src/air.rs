@@ -16,7 +16,7 @@ use p3_air::{Air, AirBuilder, AirBuilderWithPublicValues, BaseAir};
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::Matrix;
 use std::{array::from_fn, borrow::Borrow};
-use vlean_spike::F;
+use vlean_hash::F;
 
 pub(crate) struct KeyAir {
     pub stock: BusInventory,

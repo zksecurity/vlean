@@ -205,8 +205,8 @@ fn binary_literal_certificate() -> Certificate {
 #[test]
 fn literal_typing_and_reductions_at_the_word_boundary() {
     use crate::air::{Bus, Inputs, Records};
+    use crate::interactions::{assign_multiplicities, collect_lookups, eval_all, Trace};
     use p3_matrix::dense::RowMajorMatrix;
-    use vlean_spike::interactions::{assign_multiplicities, collect_lookups, eval_all, Trace};
     let m = nested::Mutations::new();
     let (air, _) = m.circuit.locate("literal-hash").unwrap();
     let crate::Table::Single(header) = &m.circuit.tables[air - 2] else {

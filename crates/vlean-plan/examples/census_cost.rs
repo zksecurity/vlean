@@ -22,7 +22,7 @@ fn main() -> Result<()> {
     let check = std::env::var_os("VLEAN_CENSUS_CHECK").is_some();
     let t = Instant::now();
     let circuit = vlean_circuit::KernelCircuit::new();
-    let (_, vk) = circuit.keygen(&vlean_spike::Engine::new(
+    let (_, vk) = circuit.keygen(&vlean_circuit::Engine::new(
         app_params_with_100_bits_security(24),
     ));
     let params = &vk.inner.params;

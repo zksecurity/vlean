@@ -1,5 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::{
+    interactions::{self, Trace, Traces},
+    SC,
+};
 use eyre::{ensure, eyre, Result, WrapErr};
 use openvm_stark_backend::{
     calculate_n_logup, keygen::types::MultiStarkVerifyingKey, p3_maybe_rayon::prelude::*,
@@ -9,10 +13,6 @@ use p3_matrix::dense::RowMajorMatrix;
 use rustc_hash::{FxHashMap, FxHashSet};
 use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Id, LevelNode, SlotKind, SlotRole};
 use vlean_hash::{self as hash, Digest, F};
-use vlean_spike::{
-    interactions::{self, Trace, Traces},
-    SC,
-};
 
 use crate::{
     air::{Bus, Group, Inputs, Records, Spec},

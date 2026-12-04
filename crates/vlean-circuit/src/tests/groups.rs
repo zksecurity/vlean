@@ -9,6 +9,10 @@ use std::{
     sync::Arc,
 };
 
+use crate::{
+    interactions::{eval_all, Trace, Traces},
+    proving_ctx, Engine, F, SC,
+};
 use openvm_stark_backend::{
     air_builders::symbolic::{get_symbolic_builder, SymbolicDagBuilder},
     keygen::{
@@ -19,11 +23,6 @@ use openvm_stark_backend::{
 };
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::dense::RowMajorMatrix;
-use vlean_spike::{
-    interactions::{eval_all, Trace, Traces},
-    kernel::circuit::proving_ctx,
-    Engine, F, SC,
-};
 
 use super::{emit, engine, panic_message, INDUCTIVES};
 use crate::{
@@ -192,7 +191,7 @@ fn kernel_key_is_accepted_by_the_recursion_verifier() {
         [(crate::IMPORTS_AIR, 8), (crate::EXPORTS_AIR, 8)]
     );
     // Panics on a key the recursion circuit cannot verify.
-    vlean_spike::agg::SubCircuit::new(Arc::new(vk));
+    openvm_recursion_circuit::system::VerifierSubCircuit::<2>::new(Arc::new(vk));
 }
 
 fn refusal(members: Vec<Spec>) -> String {
@@ -806,7 +805,7 @@ fn a_row_of_one_member_cannot_send_another_members_messages() {
     fixture.set(air, r, &row);
     // Refill multiplicities as an honest prover would; b's providers are not eligible here.
     let traces = &mut fixture.traces;
-    let mut counts = vlean_spike::interactions::collect_lookups(&fixture.vk, traces);
+    let mut counts = crate::interactions::collect_lookups(&fixture.vk, traces);
     crate::witness::assign_multiplicities(&fixture.circuit, &fixture.vk, traces, &mut counts);
     fixture.rejects_at(r);
 }

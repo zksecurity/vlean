@@ -27,12 +27,11 @@ pub mod prehashed {
 }
 use std::sync::Arc;
 pub use trace::{Item, Mode};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
 use vlean_link::LinkProver;
-use vlean_spike::{agg::ExpectedKeys, F};
-use vlean_spike::{
-    agg::{AggCircuit, SubCircuit},
-    Engine, SC,
-};
+use vlean_spike::agg::ExpectedKeys;
+use vlean_spike::{agg::AggCircuit, agg::SubCircuit};
 pub type Vk = MultiStarkVerifyingKey<SC>;
 /// Constructed only by the private builder through deterministic paired key generation.
 pub struct JoinKey {

@@ -3,15 +3,15 @@
 //! The unsealed-stage case additionally submits a full trace to the debugger.
 use super::*;
 use crate::air::{Bus, Inputs, Records, Spec};
+use crate::interactions::eval_all;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
 use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
-use vlean_spike::interactions::eval_all;
 
 type Dag = SymbolicConstraintsDag<F>;
 
 fn program<'a>(
     circuit: &KernelCircuit,
-    vk: &'a MultiStarkVerifyingKey<vlean_spike::SC>,
+    vk: &'a MultiStarkVerifyingKey<crate::SC>,
     spec: &Spec,
 ) -> &'a Dag {
     let index = (0..vk.inner.per_air.len())

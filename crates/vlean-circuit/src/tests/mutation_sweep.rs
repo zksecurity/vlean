@@ -2,10 +2,10 @@
 //! of inst-app, red-app and red-beta, one inst-app padding row, and six positions per range table.
 //! Try the original value plus one, zero, and 2^30 + 7 in each cell, skipping unchanged values.
 use super::{emit, nested::Mutations, rule_rows, BATCHES, F};
+use crate::interactions::{eval_all, Traces};
 use crate::store::{APP, CONST, FVAR, LAM, PI};
 use p3_field::PrimeCharacteristicRing;
 use std::collections::HashMap;
-use vlean_spike::interactions::{eval_all, Traces};
 
 fn maximum_tied(row: &[F], col: usize) -> bool {
     let limb = (col - 143) / 4;

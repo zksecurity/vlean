@@ -9,9 +9,9 @@ use openvm_stark_backend::proof::Proof;
 use p3_field::PrimeField32;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use vlean_circuit::SC;
 use vlean_hash::{self as h, Digest};
 use vlean_join::{prehashed::Assumption, Before, JoinKey};
-use vlean_spike::SC;
 
 pub type Words = [u32; 8];
 /// Hierarchical name components from anonymous outwards. Numeric components use decimal strings.

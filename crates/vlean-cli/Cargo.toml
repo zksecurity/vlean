@@ -20,7 +20,6 @@ vlean-plan = { path = "../vlean-plan" }
 [dev-dependencies]
 sha2 = "0.10"
 vlean-hash = { path = "../vlean-hash" }
-vlean-spike = { path = "../vlean-spike" }
 vlean-join = { path = "../vlean-join" }
 vlean-cert = { path = "../vlean-cert" }
 vlean-refcheck = { path = "../vlean-refcheck" }

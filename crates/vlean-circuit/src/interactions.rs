@@ -1,0 +1,328 @@
+//! Evaluation of an AIR's symbolic interactions on concrete trace rows.
+//!
+//! Trace generation never re-implements the interaction formulas of an AIR: it fills every column
+//! except the provider multiplicities, then evaluates the interactions read back from the verifying
+//! key. Untrusted code only; a mistake here costs completeness, never soundness.
+
+use rustc_hash::FxHashMap;
+
+use openvm_stark_backend::{
+    air_builders::symbolic::{symbolic_variable::Entry, SymbolicExpressionNode},
+    interaction::BusIndex,
+    keygen::types::MultiStarkVerifyingKey,
+};
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
+use p3_matrix::{dense::RowMajorMatrix, Matrix};
+
+use vlean_hash::F;
+
+use crate::SC;
+
+#[derive(Clone, Debug)]
+pub struct Trace {
+    pub matrix: RowMajorMatrix<F>,
+    pub public_values: Vec<F>,
+}
+
+/// One trace per AIR; `None` for an AIR absent from the proof.
+pub type Traces = Vec<Option<Trace>>;
+
+pub type LookupCounts = FxHashMap<(BusIndex, Vec<F>), F>;
+
+pub fn eval_all(
+    nodes: &[SymbolicExpressionNode<F>],
+    local: &[F],
+    next: &[F],
+    pvs: &[F],
+    is_first: bool,
+    is_last: bool,
+) -> Vec<F> {
+    let mut vals: Vec<F> = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        let v = eval_node(node, &vals, local, next, pvs, is_first, is_last);
+        vals.push(v);
+    }
+    vals
+}
+
+fn eval_node(
+    node: &SymbolicExpressionNode<F>,
+    vals: &[F],
+    local: &[F],
+    next: &[F],
+    pvs: &[F],
+    is_first: bool,
+    is_last: bool,
+) -> F {
+    match node {
+        SymbolicExpressionNode::Variable(var) => match var.entry {
+            Entry::Main {
+                part_index: 0,
+                offset: 0,
+            } => local[var.index],
+            Entry::Main {
+                part_index: 0,
+                offset: 1,
+            } => next[var.index],
+            Entry::Public => pvs[var.index],
+            e => panic!("unsupported entry in AIR: {e:?}"),
+        },
+        SymbolicExpressionNode::IsFirstRow => F::from_bool(is_first),
+        SymbolicExpressionNode::IsLastRow => F::from_bool(is_last),
+        SymbolicExpressionNode::IsTransition => F::from_bool(!is_last),
+        SymbolicExpressionNode::Constant(c) => *c,
+        SymbolicExpressionNode::Add {
+            left_idx,
+            right_idx,
+            ..
+        } => vals[*left_idx] + vals[*right_idx],
+        SymbolicExpressionNode::Sub {
+            left_idx,
+            right_idx,
+            ..
+        } => vals[*left_idx] - vals[*right_idx],
+        SymbolicExpressionNode::Neg { idx, .. } => -vals[*idx],
+        SymbolicExpressionNode::Mul {
+            left_idx,
+            right_idx,
+            ..
+        } => vals[*left_idx] * vals[*right_idx],
+    }
+}
+
+// Every operand precedes its consumer in the verifying key's topological order.
+fn dependencies(
+    nodes: &[SymbolicExpressionNode<F>],
+    roots: impl Iterator<Item = usize>,
+) -> Vec<usize> {
+    use SymbolicExpressionNode::*;
+    let mut needed = vec![false; nodes.len()];
+    for root in roots {
+        needed[root] = true;
+    }
+    for i in (0..nodes.len()).rev() {
+        if needed[i] {
+            match nodes[i] {
+                Add {
+                    left_idx,
+                    right_idx,
+                    ..
+                }
+                | Sub {
+                    left_idx,
+                    right_idx,
+                    ..
+                }
+                | Mul {
+                    left_idx,
+                    right_idx,
+                    ..
+                } => {
+                    debug_assert!(left_idx < i && right_idx < i);
+                    needed[left_idx] = true;
+                    needed[right_idx] = true;
+                }
+                Neg { idx, .. } => {
+                    debug_assert!(idx < i);
+                    needed[idx] = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    (0..nodes.len()).filter(|&i| needed[i]).collect()
+}
+
+fn interaction_rows(
+    trace: &Trace,
+    nodes: &[SymbolicExpressionNode<F>],
+    roots: impl Iterator<Item = usize>,
+    mut f: impl FnMut(usize, &[F], &[F]),
+) {
+    let needed = dependencies(nodes, roots);
+    let mut vals = F::zero_vec(nodes.len());
+    let w = trace.matrix.width;
+    let h = trace.matrix.height();
+    let row = |i: usize| &trace.matrix.values[i * w..(i + 1) * w];
+    for i in 0..h {
+        let local = row(i);
+        let next = row((i + 1) % h);
+        for &k in &needed {
+            vals[k] = eval_node(
+                &nodes[k],
+                &vals,
+                local,
+                next,
+                &trace.public_values,
+                i == 0,
+                i + 1 == h,
+            );
+        }
+        f(i, local, &vals);
+    }
+}
+
+/// Collects every interaction with `count_weight` 1 (a lookup) and non-zero count.
+pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
+    use openvm_stark_backend::p3_maybe_rayon::prelude::*;
+    traces
+        .par_iter()
+        .enumerate()
+        .filter_map(|(i, trace)| {
+            let trace = trace.as_ref()?;
+            let mut counts = LookupCounts::default();
+            count_table(vk, i, trace, &mut counts);
+            Some(counts)
+        })
+        .reduce(LookupCounts::default, |mut a, mut b| {
+            if a.len() < b.len() {
+                std::mem::swap(&mut a, &mut b);
+            }
+            for (key, count) in b {
+                *a.entry(key).or_default() += count;
+            }
+            a
+        })
+}
+
+/// Accumulate this trace exactly once. Existing counts include requests from earlier tables.
+pub fn count_table(
+    vk: &MultiStarkVerifyingKey<SC>,
+    air_idx: usize,
+    trace: &Trace,
+    counts: &mut LookupCounts,
+) {
+    let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
+    let lookups: Vec<_> = dag
+        .interactions
+        .iter()
+        .filter(|int| int.count_weight == 1)
+        .collect();
+    if lookups.is_empty() {
+        return;
+    }
+    let roots = lookups
+        .iter()
+        .flat_map(|int| std::iter::once(int.count).chain(int.message.iter().copied()));
+    interaction_rows(trace, &dag.constraints.nodes, roots, |_, _, vals| {
+        for int in &lookups {
+            let count = vals[int.count];
+            if count == F::ZERO {
+                continue;
+            }
+            let msg = int.message.iter().map(|&m| vals[m]).collect();
+            *counts.entry((int.bus_index, msg)).or_insert(F::ZERO) += count;
+        }
+    });
+}
+
+/// Distinct messages on one bus in lexicographic order of canonical field limbs.
+pub fn messages_on_bus(counts: &LookupCounts, bus: BusIndex) -> Vec<Vec<F>> {
+    let mut messages: Vec<_> = counts
+        .keys()
+        .filter(|(b, _)| *b == bus)
+        .map(|(_, m)| m.clone())
+        .collect();
+    messages.sort_unstable_by(|a, b| {
+        a.iter()
+            .map(|v| v.as_canonical_u32())
+            .cmp(b.iter().map(|v| v.as_canonical_u32()))
+    });
+    messages
+}
+
+/// For each provider interaction (`count_weight` 0, count `-column`), sets the column on the first
+/// row providing a looked-up message to the lookup count, and removes that message from `counts`.
+/// Provider rows whose message nobody looks up get zero. Rows are visited in AIR order, then row
+/// order. Messages left in `counts` afterwards have no provider.
+pub fn assign_multiplicities(
+    vk: &MultiStarkVerifyingKey<SC>,
+    traces: &mut Traces,
+    counts: &mut LookupCounts,
+) {
+    assign_multiplicities_where(vk, traces, counts, |_, _, _| true);
+}
+
+/// As [`assign_multiplicities`], but a provider interaction `k` of AIR `air` receives a count on a
+/// row only when `eligible(air, k, row)` holds. AIRs whose rows serve several rules (selector
+/// groups) use this to keep a count off rows where the provider's message is not that rule's.
+pub fn assign_multiplicities_where(
+    vk: &MultiStarkVerifyingKey<SC>,
+    traces: &mut Traces,
+    counts: &mut LookupCounts,
+    eligible: impl Fn(usize, usize, &[F]) -> bool,
+) {
+    for (air_idx, trace) in traces.iter_mut().enumerate() {
+        let Some(trace) = trace else { continue };
+        let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
+        let nodes = &dag.constraints.nodes;
+        let providers: Vec<(usize, usize)> = dag
+            .interactions
+            .iter()
+            .enumerate()
+            .filter(|(_, int)| int.count_weight == 0)
+            .map(|(k, int)| {
+                let col = match &nodes[int.count] {
+                    SymbolicExpressionNode::Neg { idx, .. } => match &nodes[*idx] {
+                        SymbolicExpressionNode::Variable(v)
+                            if v.entry
+                                == (Entry::Main {
+                                    part_index: 0,
+                                    offset: 0,
+                                }) =>
+                        {
+                            v.index
+                        }
+                        n => panic!("provider count is not -column: {n:?}"),
+                    },
+                    n => panic!("provider count is not -column: {n:?}"),
+                };
+                (k, col)
+            })
+            .collect();
+        if providers.is_empty() {
+            continue;
+        }
+        let w = trace.matrix.width();
+        let h = trace.matrix.height();
+        // Zero all multiplicity columns first so that evaluation does not depend on stale values.
+        for i in 0..h {
+            for &(_, col) in &providers {
+                trace.matrix.values[i * w + col] = F::ZERO;
+            }
+        }
+        let snapshot = trace.clone();
+        let roots = providers
+            .iter()
+            .flat_map(|&(k, _)| dag.interactions[k].message.iter().copied());
+        interaction_rows(&snapshot, nodes, roots, |i, row, vals| {
+            for &(k, col) in &providers {
+                if !eligible(air_idx, k, row) {
+                    continue;
+                }
+                let int = &dag.interactions[k];
+                let msg: Vec<F> = int.message.iter().map(|&m| vals[m]).collect();
+                if let Some(c) = counts.remove(&(int.bus_index, msg)) {
+                    trace.matrix.values[i * w + col] = c;
+                }
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Dependent kernel AIRs append rows in this API's message order.
+    #[test]
+    fn bus_messages_follow_canonical_limb_order() {
+        let mut counts = LookupCounts::default();
+        for limbs in [[5, 0], [1, 8], [0, 7], [1, 3]] {
+            counts.insert((4, limbs.map(F::from_u32).to_vec()), F::ONE);
+        }
+        counts.insert((2, vec![F::ZERO]), F::ONE);
+        let ordered = [[0, 7], [1, 3], [1, 8], [5, 0]].map(|limbs| limbs.map(F::from_u32).to_vec());
+        assert_eq!(messages_on_bus(&counts, 4), ordered);
+    }
+}

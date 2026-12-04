@@ -18,7 +18,7 @@ use p3_field::PrimeCharacteristicRing;
 use p3_matrix::Matrix;
 use std::{array::from_fn, borrow::Borrow};
 use vlean_hash::tag;
-use vlean_spike::F;
+use vlean_hash::F;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Buses {

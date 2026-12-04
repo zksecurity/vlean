@@ -23,8 +23,9 @@ pub(crate) use group::Label;
 #[repr(u16)]
 pub(crate) enum Bus {
     Range,
-    // Bus 1 is the spike Poseidon2 AIR's unused permutation bus.
-    Compress = 2,
+    /// The Poseidon2 table's permutation bus. No kernel AIR looks it up.
+    Permute,
+    Compress,
     Expr,
     Level,
     ExprArray,

@@ -21,9 +21,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use vlean_cert::{Certificate, Format};
+use vlean_circuit::{Engine, SC};
 use vlean_hash as h;
+use vlean_hash::F;
 use vlean_join::{Mode, Vk};
-use vlean_spike::{Engine, F, SC};
 
 mod certificates;
 mod jobs;
@@ -344,7 +345,7 @@ fn kernel_traces(
     budget: crate::Budget,
     planned: Option<crate::cut::KernelShape>,
     batch: usize,
-) -> Result<vlean_spike::interactions::Traces> {
+) -> Result<vlean_circuit::interactions::Traces> {
     let start = Instant::now();
     let traces = k.traces_owned(cert, vk).wrap_err(KernelFailure(batch))?;
     let shape = crate::cut::kernel_shape(vk, &traces);
@@ -496,7 +497,7 @@ fn kernel(run: &Path, job: BatchJob, timings: &Job) -> Result<bool> {
                 }
             }
             timings.measure("prove", || {
-                vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
+                vlean_circuit::prove_owned(&e, &pk, ts).wrap_err(KernelFailure(i))
             })
         },
     )

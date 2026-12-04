@@ -1,5 +1,6 @@
 //! Prover-side evaluation of the key's interaction DAG on K trace rows.
 
+use crate::{interactions::LookupCounts, F};
 use openvm_stark_backend::{
     air_builders::symbolic::{
         symbolic_variable::Entry, SymbolicConstraintsDag, SymbolicExpressionNode,
@@ -8,7 +9,6 @@ use openvm_stark_backend::{
     p3_maybe_rayon::prelude::*,
 };
 use p3_field::PrimeCharacteristicRing;
-use vlean_spike::{interactions::LookupCounts, F};
 
 type Node = SymbolicExpressionNode<F>;
 type Key = (BusIndex, Vec<F>);

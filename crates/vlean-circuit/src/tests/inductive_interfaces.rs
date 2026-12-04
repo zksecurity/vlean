@@ -83,11 +83,8 @@ fn fixed_address_rejects_alternate_recursor_interfaces() {
         );
         let (traces, counts) = crate::witness::build(&circuit, &mismatched, &vk).unwrap();
         assert!(
-            !vlean_spike::interactions::messages_on_bus(
-                &counts,
-                crate::air::Bus::InterfaceFold.index()
-            )
-            .is_empty(),
+            !crate::interactions::messages_on_bus(&counts, crate::air::Bus::InterfaceFold.index())
+                .is_empty(),
             "{kind}"
         );
         reject_trace(&engine, &circuit, &traces, kind);
@@ -182,7 +179,7 @@ fn public_inductive_roots_cannot_share_an_admission_rank() {
     })
     .unwrap();
     assert!(
-        !vlean_spike::interactions::messages_on_bus(&missing, crate::air::Bus::Range12.index())
+        !crate::interactions::messages_on_bus(&missing, crate::air::Bus::Range12.index())
             .is_empty(),
         "the strict rank comparison must fail its integer range check"
     );

@@ -2479,7 +2479,6 @@ dependencies = [
  "vlean-hash",
  "vlean-import",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
@@ -2502,7 +2501,6 @@ dependencies = [
  "vlean-link",
  "vlean-plan",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-verify",
 ]
 
@@ -2518,7 +2516,6 @@ dependencies = [
  "vlean-hash",
  "vlean-import",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
 ]
 
@@ -2631,7 +2628,6 @@ dependencies = [
  "vlean-join",
  "vlean-link",
  "vlean-refcheck",
- "vlean-spike",
  "vlean-trace",
  "vlean-verify",
  "zstd",
@@ -2708,11 +2704,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "vlean-circuit",
  "vlean-export",
  "vlean-hash",
  "vlean-import",
  "vlean-join",
- "vlean-spike",
  "vlean-trace",
 ]
 
