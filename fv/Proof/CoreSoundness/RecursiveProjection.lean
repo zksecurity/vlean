@@ -21,7 +21,7 @@ private theorem fieldRestriction {ds : ProjectionRows.Declarations} {c i : Nat} 
   obtain ⟨k,np,nf,q,rf,us,args,cd,idx,ord,sp,get,_⟩ := row
   exact ⟨k,np,nf,0,q,us,args,cd,idx,ord,sp,get⟩
 
-private theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : Fact}
+theorem baseRestriction {s : Environment} {inputs : Fact → Prop} {f : Fact}
     (row : BaseRow s binderConditions inputs f) : BaseRow s Core.Recursive.transcribedBinders inputs f := by
   cases row
   case red_beta => apply BaseRow.red_beta <;> first | assumption | trivial
