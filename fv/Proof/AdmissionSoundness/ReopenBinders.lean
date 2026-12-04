@@ -63,4 +63,41 @@ theorem reopenBinders {abs} (decode : ∀ a xs d k b, abs a xs d k b → Abs a x
       term n index e from reopenAbs n index (decode _ _ _ _ _ read) _ rfl (Nat.le_of_eq closed)]
     exact .nil _
 
+open ConLeche.Sem ConLeche.SetTheory
+
+-- At a valuation assigning each binder a member of its annotation, opening
+-- the stored Pi type gives both the type and the free-variable discipline
+-- required by judgments on each later domain.
+theorem OpensAs.typedBinders {V : Type _} [ConLeche.SetTheory V]
+    {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat} {σ : Nat → V}
+    {xs a b} (h : OpensAs xs a b) (typed : WellDenoted M φ σ ConLeche.ρ₀ a)
+    (placed : FvarsOk M φ σ a)
+    (values : ∀ d A, ConLeche.Expr.fvar d A ∈ xs → σ d ∈ˢ eval M φ σ ConLeche.ρ₀ A) :
+    ∀ d A, ConLeche.Expr.fvar d A ∈ xs →
+      WellDenotedTy M φ σ ConLeche.ρ₀ A ∧ FvarsOk M φ σ A := by
+  induction h with
+  | nil => simp
+  | @cons xs B z A d tail ih =>
+    have val := values d A List.mem_cons_self
+    have ann : FvarsOk M φ σ A :=
+      fun l hl => placed l (by rw [ConLeche.Expr.fvarLeaves]; exact List.mem_append_left _ hl)
+    have var : FvarsOk M φ σ (.fvar d A) := by
+      intro l hl
+      rw [ConLeche.Expr.fvarLeaves] at hl
+      rcases List.mem_cons.mp hl with rfl | old
+      · exact ⟨val,typed.1,typed.2.1⟩
+      · exact ann l old
+    have opened : FvarsOk M φ σ (B.instantiate1 (.fvar d A)) := by
+      intro l hl
+      rcases ConLeche.Expr.fvarLeaves_instantiate1 B 0 hl with old | fresh
+      · exact placed l (by rw [ConLeche.Expr.fvarLeaves]; exact List.mem_append_right _ old)
+      · exact var l fresh
+    have wd := (WD_inst0 (M := M) (φ := φ) (σ := σ) (v := .fvar d A) rfl B trivial).mpr
+      (typed.2.2.1 _ val)
+    intro k C hit
+    rcases List.mem_cons.mp hit with eq | later
+    · cases eq
+      exact ⟨⟨typed.1,typed.2.1⟩,ann⟩
+    · exact ih wd opened (fun k C h => values k C (List.mem_cons_of_mem _ h)) k C later
+
 end VLean.AdmissionSoundness
