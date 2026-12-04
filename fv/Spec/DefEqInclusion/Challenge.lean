@@ -13,8 +13,9 @@ pass through lambda congruence, possibly after symmetry.
 
 The circuit does not check the premises marked “added”. Inclusion concerns the
 strengthened rules. Restriction only shows they accept no more than the current rules.
-Agreement is not known to hold for the real circuit judgments. Exact agreement of
-outputs already fails: the circuit simplifies levels in inferred types and delta reducts
+Agreement does not hold for the real circuit judgments, so inclusion says nothing
+about them yet. It is a prototype of the proof technique. Exact agreement of
+outputs fails: the circuit simplifies levels in inferred types and delta reducts
 through limax, lmax and linstls, while con-leche builds plain imax and substitution
 forms and has no conversion rule. For pi (sort 0) (sort 0) the circuit infers sort 1
 and con-leche infers sort (imax 1 1). Agreement's reindexing clauses also assume
