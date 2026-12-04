@@ -17,7 +17,7 @@ environment, guards, arithmetic, literal operations, levels and substitutions re
 Spec/CoreSoundness/RecursiveRecursor.lean selects the checked policy and bundles the nine
 agreements. Its imports supply the extra checks, term translation and model hypotheses.
 
-Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
+Link to Rust: mirror by inspection at accc4236a265b9d4078b848cd3bd99dc85f6b112; no CI check of the correspondence.
 The Lean rules are stated over terms, where the circuit uses store identifiers.
 Distinct identifiers may denote the same term.
 
@@ -233,10 +233,10 @@ included in a declaration's set:
   their field domains against the empty set. Family blocks check the published
   types and each recursor rule body against the block set.
 * Import openings bind the published expressions and take the slot set from
-  the import message (boundary.rs:52–206). That leaves their containment
+  the import message (boundary.rs::import_opening). That leaves their containment
   unproved. A definition with an empty set may refer to a theorem whose
   declaration has the same identity across layers and whose proof has a larger
-  set in the importing layer. Likewise, ctor_parent (rule.rs:498–517) can
+  set in the importing layer. Likewise, Rule::ctor_parent (rule.rs) can
   link members from different imports or duplicate admissions using their
   addresses without comparing their sets.
   Candidate circuit changes for set-based slicing: on opening an imported type

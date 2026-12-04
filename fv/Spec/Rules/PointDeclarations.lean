@@ -1,6 +1,6 @@
 /- Ordinary admission compares the type and, when present, the body in the
 preceding context. Only a transparent definition publishes its body.
-These are the term premises of Rule::admission in rule.rs:1456–1530 at c192d6dd. -/
+These are the term premises of Rule::admission in rule.rs at accc4236a265b9d4078b848cd3bd99dc85f6b112. -/
 import Spec.Rules.Families
 
 set_option autoImplicit false

@@ -15,7 +15,7 @@ and publishes both recursor equations in constructor order.
 
 PointDeclarations, QuotientAdmission and Families state term judgments over the
 preceding context. Their Rust sources are rule.rs, rule/{quotient,inductive,family}.rs
-and the reserved-name checks in store.rs, inspected at c192d6dd. The reserved spellings come from
+and the reserved-name checks in store.rs, inspected at accc4236a265b9d4078b848cd3bd99dc85f6b112. The reserved spellings come from
 vlean-hash/src/reserved_pins.rs. Reserved gives explicit declaration values for the four supported protected
 points. verify.py checks every occurrence in the Lean exports under tests/lean. Other protected point
 and family declarations currently have no matching record.

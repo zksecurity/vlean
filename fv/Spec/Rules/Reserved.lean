@@ -20,7 +20,7 @@ def protectedNames : List ConLeche.Name :=
      ConLeche.quotLiftName, ConLeche.quotIndName]
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
-The telescope strips argument zero only at that exact arity (rule/family.rs:78–112).
+The telescope strips argument zero only at that exact arity (rule/family.rs::Rule::annotation).
 The autoParam arity mirrors Rust; the current record table cannot authenticate it. -/
 def annotations (h : History) (i : Nat) : Option Nat := do
   let n ← h i
@@ -62,7 +62,7 @@ def pointMatches (h : History) (d : Point) : Bool :=
     ty cv && namedTerm h cv.levelParams v == rhs
   | _, _ => false
 
-/-- The block identity in vlean-hash/src/lib.rs:368–403 consists of its
+/-- The block identity in vlean-hash/src/lib.rs::block_address consists of its
 universe and parameter counts, ordered formers, and each former's ordered
 constructors. Former and constructor records supply their names and terms.
 A member's position selects its role and ordinals. Admission checks the
