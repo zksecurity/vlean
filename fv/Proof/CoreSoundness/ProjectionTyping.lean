@@ -1,5 +1,6 @@
 import Spec.CoreSoundness.ProjectionTyping
 import Proof.CoreSoundness.Projection
+import Proof.CoreSoundness.ProjectionLevels
 import Proof.CoreSoundness.Iota
 import Proof.CoreSoundness.StructureEquality
 import ConLeche.Model.Rules.InferSoundG
@@ -10,6 +11,19 @@ open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
 open ConLeche.Rules (Grade)
 variable {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
 variable {ds : ProjectionRows.Declarations} {φ : ConLeche.Name → Nat}
+
+-- The original restriction is exactly the plain-instance specialization.
+theorem plainProjection_iff {typing : Expr → Expr → Prop} {c i : Nat} {x out : Expr} :
+    ProjectionTypeRow s ds typing c i x out ↔
+      ProjectionTypeWith s ds typing (Infer s) (Red s) LInst c i x out := Iff.rfl
+
+theorem ofPlain {typing : Expr → Expr → Prop} {c i : Nat} {x out : Expr}
+    (h : ProjectionTypeRow s ds typing c i x out) :
+    ProjectionType s ds typing (Infer s) (Red s) c i x out := by
+  obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
+    kty,result,_,rest⟩ := h
+  exact ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
+    kty,result,trivial,rest⟩
 
 -- The circuit's store flag and con-leche agree even on a raw universe parameter.
 private theorem zeroFlag (n : Names) (u : Level) :
@@ -63,12 +77,12 @@ private theorem atFamily {g : Grade} (m : EnvModel V env) (ag : EnvironmentAgree
 private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) (pa : ProjectionAgreement ds n env)
     (bodies : ProjectionBodiesAgree ds n env) (w : World) {c i : Nat} {x out : Expr}
-    (row : ProjectionTypeRow s ds typing c i x out) (sx : Scoped w.available x)
+    (row : ProjectionType s ds typing (Infer s) (Red s) c i x out) (sx : Scoped w.available x)
     (ht : ∀ t, typing x t → InferSem m.M φ g w.depth (term n w.index x) (term n w.index t))
     (hi : g = .io → ∀ t, typing x t → Infer s x t) :
     InferSem m.M φ g w.depth (term n w.index (.proj c i x)) (term n w.index out) := by
-  obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,_,xt,step,ind,cd,
-    kty,result,plain,fty,tail,pos⟩ := row
+  obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
+    kty,result,_,fty,tail,pos⟩ := row
   obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord cd
   have ent := ConLeche.Env.findProj?_of_table found (show i < tbl.numFields by omega)
   obtain ⟨_,_,_,_,cc,T,hk,lk,_⟩ := m.laws.proj_ok _ _ found
@@ -94,16 +108,20 @@ private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvMo
     cases result <;> (have h := cursorFields (n := n) (r := w.index) (by assumption :
       ProjectionRows.Cursor _ _ c x ps.length _ shift (ps ++ fs) _) ; simpa [len] using h)
   obtain ⟨b,res⟩ := resultResidual n w.index result
-  rw [List.map_append,fields,plainView n w.index cc.levelParams us nd ka.symm plain,← ktEq] at res
-  have body (fx : Frame w.depth (term n w.index x)) :
-      (tbl.entry i).typeAt (us.map (level n)) (term n w.index f).getAppArgs (term n w.index x) =
-        term n w.index out := by
-    rw [args]
-    apply bodies c k ps.length nf q rf ord ind cd tbl cc _ _ T found hk i idx _ _ _
-      (by simp [uEq,arity]) (by simp) fx.2.1 _ _ _ res
-    intro a ha
+  rw [List.map_append,fields] at res
+  have templates := universeView n φ cc.levelParams us nd ka.symm sub w.index
+  rw [← ktEq] at templates
+  obtain ⟨raw,b',res',eq⟩ := ProjectionLevels.residual
+    (ProjectionLevels.template (ProjectionLevels.translatedClosed n _ _ (universeClosed sub)) templates) res
+  apply ProjectionLevels.transfer proj
+  intro frame
+  have fx := (Frame.proj frame).1
+  rw [args]
+  rw [bodies c k ps.length nf q rf ord ind cd tbl cc _ _ T found hk i idx _ _ _
+    (by simp [uEq,arity]) (by simp) fx.2.1 _ _ _ res']
+  · exact eq.symm
+  · intro a ha
     exact (Frame.spine ((asIO fam fx).1) a (args ▸ ha)).1.2.1
-  cases g <;> intro frame <;> rw [← body (Frame.proj frame).1] <;> exact proj frame
 
 theorem typing (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (pa : ProjectionAgreement ds n env)
     (ba : ProjectionBodiesAgree ds n env) (w : World) {b : Bool} {e out : Expr}

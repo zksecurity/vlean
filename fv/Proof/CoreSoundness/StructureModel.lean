@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.ProjectionTyping
+import Proof.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.Projection
 import Spec.CoreExamples.StandaloneExamples
@@ -260,7 +260,7 @@ theorem typesProjection (full : Bool) : ProjectionTyping source rowDeclarations.
       .proj_result_data _ _ ⟨typeSort,.succ .zero,st,.inl rfl,rfl⟩ .proj_cursor_nil,
       .linst_skip _ _ rfl rfl,⟨rfl,rfl,.inl ⟨rfl,rfl⟩⟩,.pi_tail_nil _,rfl⟩
   cases full with
-  | false => exact .infer_proj _ _ _ _ (row (.infer_fvar _ _ ⟨rfl,rfl⟩)) ⟨rfl,rfl⟩
-  | true => exact .check_proj _ _ _ _ (row (.check_fvar _ _ ⟨rfl,rfl⟩)) ⟨rfl,rfl⟩
+  | false => exact .infer_proj _ _ _ _ (ProjectionProof.ofPlain (row (.infer_fvar _ _ ⟨rfl,rfl⟩))) ⟨rfl,rfl⟩
+  | true => exact .check_proj _ _ _ _ (ProjectionProof.ofPlain (row (.check_fvar _ _ ⟨rfl,rfl⟩))) ⟨rfl,rfl⟩
 
 end VLean.CoreSoundness.StructureModel
