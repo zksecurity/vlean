@@ -572,6 +572,7 @@ fn premise_measurements_preserve_fixture_certificates() {
         .filter(|p| p.extension().is_some_and(|s| s == "ndjson"))
         .collect::<Vec<_>>();
     inputs.sort();
+    let mut histogram = std::collections::BTreeMap::<String, usize>::new();
     let ((success, count), report) = diagnostics::collect(true, || {
         let mut success = 0;
         let mut count = 0;
@@ -587,6 +588,9 @@ fn premise_measurements_preserve_fixture_certificates() {
                 match (off, on) {
                     (Ok(a), Ok(b)) => {
                         assert_eq!(a, b, "{}", path.display());
+                        for row in &a.rules {
+                            *histogram.entry(row.rule.clone()).or_default() += 1;
+                        }
                         success += 1;
                     }
                     (Err((a, x)), Err((b, y))) => {
@@ -613,7 +617,38 @@ fn premise_measurements_preserve_fixture_certificates() {
         }
         (success, count)
     });
-    assert!(report.emitted > 0 && !report.rules.is_empty());
+    assert_eq!(report.emitted, histogram.values().sum::<usize>());
+    for rule in [
+        "defeq-lam",
+        "defeq-eta",
+        "defeq-unit",
+        "defeq-struct",
+        "eta-major",
+        "infer-proj",
+        "check-proj",
+        "red-proj",
+        "red-proj-string",
+        "red-iota-k",
+        "red-quot-lift",
+        "red-iota",
+        "red-iota-succ",
+        "red-iota-eta",
+        "red-iota-string",
+    ] {
+        let baseline = histogram.get(rule).copied().unwrap_or(0);
+        let suffixes: &[&str] = if rule.starts_with("red-iota") && rule != "red-iota-k" {
+            &["/eager", "/regular"]
+        } else {
+            &[""]
+        };
+        for suffix in suffixes {
+            let measured = report
+                .rules
+                .get(&format!("{rule}{suffix}"))
+                .map_or(0, |c| c.firings);
+            assert_eq!(baseline, measured, "{rule}{suffix}");
+        }
+    }
     println!(
         "{}",
         serde_json::json!({"attempts":count,"certificates":success,"measurements":report})
@@ -625,6 +660,7 @@ fn guarded_conversions_report_the_failing_premise() {
     use vlean_trace::emission::diagnostics;
     let input = include_str!("inputs/conversions.ndjson");
     let cases = [
+        ("indexedInfer", "infer-proj", "zero indices"),
         ("indexedField", "check-proj", "zero indices"),
         ("indexedBeta", "red-proj", "zero indices"),
         ("lambdaConversion", "defeq-lam", "DefEq(U,V) (operational)"),
