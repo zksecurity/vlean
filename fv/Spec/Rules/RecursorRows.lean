@@ -10,8 +10,8 @@ observed on terms where ExprPrivate is keyed by identifier. In stuck-rec-one the
 unindexed test uses 1 - recursive; IndData producers supply a Boolean flag.
 RecData is in Environment for the closed partial-recursor guard. Only the standalone
 K and stuck-recursor rows query recK, so it lives in Declarations.
-Reduction contains the partial-recursor guard. The five iota and three stuck rows here
-have no correctness theorem. recursorApplication describes only their auxiliary Fire relation.
+Reduction contains the partial-recursor guard. CoreSoundness covers the five strengthened
+final iota rows, the Fire result, and neutral heads and major positions for the three stuck rows.
 -/
 import Spec.Rules.ProjectionRows
 

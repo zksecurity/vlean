@@ -3,12 +3,14 @@ For any set theory V and any con-leche environment with a model, assume the circ
 declaration facts agree with the model's environment. Then, for every universe
 assignment φ and every reindexing r, each Red, DefEq, Check or Infer fact whose
 subjects are Scoped in r.available satisfies con-leche's semantic claim on the
-translated terms. Red is used as transcribed. DefEq, Check and Infer use the mutual
-rules with the six added premises. Two further conclusions cover a final Quot.ind or
-Quot.lift step over these judgments, conditional on the corresponding pin agreement.
-The quotient steps cannot occur recursively in the four core judgments. For Quot.lift,
-a positivity certificate on the first universe suffices. Otherwise the representative
-must check at the carrier from the eliminator, up to eager conversion.
+translated terms. Red uses the closed transcription. DefEq, Check and Infer use
+the mutual rules with six extra premises. Over those judgments soundness also covers
+a final projection (at either typing grade or by reduction), structure or unit-like
+comparison, all five iota reductions, and either quotient reduction. Their recursive
+premises use the original four judgments. Consequently a projection, structure, iota
+or quotient step cannot feed a recursive premise of another step. The three stuck
+recursor conclusions identify neutral heads and the installed major position. They
+allow the guard's recursive buses as parameters and do not assert normalization.
 
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 The Lean rules are stated over terms, where the circuit uses store identifiers.
@@ -51,6 +53,29 @@ a typed Nat, Nat.succ or String slot imposes its obligation even on unrelated de
   and value providers, irrespective of slot kind, at class zero with the eliminator off
   or at binary classes 1–14 with arity zero. All eligible bodies must agree.
 
+Family-specific agreements are hypotheses on the corresponding conclusions only.
+QuotientIndAgreement and QuotientLiftAgreement identify the eliminator and constructor
+pins. ProjectionAgreement identifies the installed table and its arities. Projection
+typing also requires ProjectionBodiesAgree, identifying each installed projection body
+with its constructor field domain. StructureAgreement identifies the installed eta flag.
+RecursorAgreement identifies recursor and constructor lookups, the owning family,
+and the first matching rule with its RHS, field count and level-comparison arity.
+RecursorKAgreement identifies the K flag at the RecData provider rank.
+The witness theorems below exhibit these agreements together with concrete derivations.
+
+The final-step constructors mark circuit changes with `-- added:`. Quot.lift checks
+the representative against the eliminator carrier unless the first universe is certified
+positive. Projection reduction checks the constructor ordinal, family shape and both
+arities. Projection typing covers unindexed families with an always-positive raw result
+sort and an exact plain instance of the simplified constructor type. Structure eta
+matches the inferred family, parameters and universe arity. Unit equality checks a
+right-hand lambda at a syntactic Pi type. Ordinary, successor, string and eta iota
+check constructor data, recursor telescope depth and positivity of the raw family
+former. Eta fabrication checks the family universe arity. K iota checks constructor
+data, recursor telescope depth and that the original major's type inhabits Prop.
+The per-family files give the full conditions. These restrictions do not assert
+that the extra premises are minimal.
+
 The circuit does not check the six premises marked `-- added:` today. For differing
 opened lambda bodies they require full typing of each body and definitional equality of their types
 when those differ. Eta requires full typing of its opened body, opening the expected
@@ -63,21 +88,25 @@ The library supplies no SetTheory instance. All model results are relative to th
 V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
 
 Catalog coverage
-Class                                           Rows   Families
-Covered by soundness                             181   Quot.ind, strengthened Quot.lift, Pos and core typing, equality, reduction, strings, substitution, level operations and limb arithmetic.
-Auxiliary theorem only                            34   Leq, plain universe substitution, projection cursors/results, eta fields/data/major.
-Transcribed core rows, no correctness theorem     19   Zero, LevelParams, projection typing/reduction, structure/unit equality, iota and stuck recursors.
-Transcribed at row level, no soundness theorem   135   Admission, inductive families, nested declarations and supporting rows.
-Not transcribed                                    4   digest, ldigest, bldigest and ladigest.
+Class                                          Rows   Families
+Reachable from soundness                        236   Core typing, equality, reduction and their supporting rows, including PiTail.
+Auxiliary correctness theorem only                0
+Transcribed core rows without a conclusion        0
+Transcribed outside soundness                   133   Admission, inductive families, nested declarations and supporting rows.
+Untranscribed                                     4   digest, ldigest, bldigest and ladigest.
+Total                                           373
 
-Counts are maintained by hand. To reproduce them, match constructor names to the 373
-unique rule names in docs/rule-fields.json (hyphens become underscores). Follow the
-premises and definitions (including congruenceSides) reachable from the four judgments
-in Claims and the quotient conclusions in soundness. Count the original and strengthened constructors once. Classify the remaining rows by the
-auxiliary and negative theorems below and by the standalone rule files. Count each
-row once. EtaData is a premise of the auxiliary EtaMajor theorem. Examples of individual derivations do not establish correctness for a row.
-The main total includes fourteen Shape/Stuck/Normal/NatSafe guard rows that occur as premises
-but carry no semantic claim of their own, and seven LLt rows used as order side conditions.
+Count distinct Rust rule names. Starting at the type of soundness, follow defined
+predicates, structure fields, and the constructor premises of judgment arguments.
+Match the resulting row names against the Rust rule dispatch, replacing hyphens with
+underscores. Count different copies of the same row once. Respect the quotient kind
+index: the .ind conclusion uses red-quot-ind, and the strengthened LiftReduction
+supplies red-quot-lift. This counts reachable side conditions, including fourteen
+Shape/Stuck/Normal/NatSafe guards, seven LLt order rows and two PiTail rows. It
+does not count theorems merely because they occur in a proof, or infer recursive
+closure from a final-step conclusion. Level and substitution clauses, the projection
+cursor/result, eta field lists and major, and recursor application appear explicitly
+in SupportClaims. The total describes reachability under the stated restrictions.
 
 Admission is unproved here: the theorem assumes EnvironmentAgreement rather than
 deriving it from the row-level admission rules. Batch imports and hashing are outside
