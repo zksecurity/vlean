@@ -1,22 +1,22 @@
-import Proof.CoreSoundness.DataAgreement
+import Proof.CoreSoundness.LargeEliminationEnv
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness
 open VLean.Core VLean.Core.Examples
 open VLean.CoreSoundness.Recursive (Full baseFull deriveFull)
 
-private abbrev J := Full source ds
+private abbrev J := Full Large.source Large.tables
 def chars := charCons 'λ' charNil
 def expanded := Expr.app (.const 1 []) chars
-private theorem literalSlots : StringSlots source :=
+private theorem literalSlots : StringSlots Large.source :=
   ⟨⟨⟨18,1,_,rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩,⟨19,1,_,rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩⟩,
     ⟨1,1,rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩,⟨2,1,rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩,
     ⟨3,1,rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩,⟨5,1,rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩⟩
 
 theorem expands : J (.expansion "λ" expanded) := by
-  have chars0 : StringList source "λ" 1 charNil := .string_list_nil _ 2 4 1 1 rfl
+  have chars0 : StringList Large.source "λ" 1 charNil := .string_list_nil _ 2 4 1 1 rfl
     ⟨rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩ ⟨rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩
-  have chars1 : StringList source "λ" 0 chars := .string_list_cons _ 3 4 5 1 1 1 _ _ chars0
+  have chars1 : StringList Large.source "λ" 0 chars := .string_list_cons _ 3 4 5 1 1 1 _ _ chars0
     ⟨rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩ ⟨rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩
     ⟨rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩ rfl
   exact baseFull (.string_expand _ _ _ 1 1 chars1 ⟨rfl,.inl ⟨by decide,rfl,rfl,rfl⟩⟩

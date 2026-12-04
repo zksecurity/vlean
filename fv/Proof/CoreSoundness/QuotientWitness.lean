@@ -61,8 +61,8 @@ private theorem constSpine (c : Nat) (us : List Level) (xs : List Expr) :
     Spine (xs.foldl Expr.app (.const c us)) (.const c us) xs := by
   simpa using appendSpine c us xs _ [] (.spine_head _ (fun _ _ h => nomatch h))
 
-theorem callReduces (eq : Expr → Expr → Bool → Prop) :
-    QuotientRows.Reduction quotEnv (Red quotEnv) eq .ind quotIndCall (.app identity typeSort) := by
+theorem callReduces {red : Expr → Expr → Prop} (eq : Expr → Expr → Bool → Prop) :
+    QuotientRows.Reduction quotEnv red eq .ind quotIndCall (.app identity typeSort) := by
   let w : QuotientRows.Row := {
     elim := 0, ctor := 1, recProvider := 2, ctorProvider := 2
     first := [.zero], ctorLevels := [.zero], args := [propSort,propSort,propSort,identity,quotMajor]

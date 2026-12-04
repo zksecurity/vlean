@@ -1,11 +1,11 @@
-import Proof.CoreSoundness.DataAgreement
+import Proof.CoreSoundness.LargeEliminationEnv
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.DataWitness
 open VLean.Core
 open VLean.CoreSoundness.Recursive (Full baseFull deriveFull openOne openInst)
 
-private abbrev J := Full source ds
+private abbrev J := Full Large.source Large.tables
 def prop := Expr.sort .zero
 def pp := pairFamily prop prop
 def x := Expr.fvar 0 pp
@@ -17,7 +17,7 @@ private theorem openClosed (v : Expr) {a : Expr} {k : Nat} (h : a.lbr ≤ k) : o
   all_goals grind
 
 private theorem typeFamily {a b : Expr} (ca : a.lbr = 0) (cb : b.lbr = 0) : J (.infer (pairFamily a b) typeSort) := by
-  have c := baseFull (s := source) (ds := ds) (.infer_const 9 0 1 [] pairType pairType rfl
+  have c := baseFull (s := Large.source) (ds := Large.tables) (.infer_const 9 0 1 [] pairType pairType rfl
     (.inr ⟨rfl,.inr (.inl ⟨rfl,rfl,rfl⟩)⟩) (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
   have f : J (.infer (.app (.const 9 []) a) (.pi typeSort typeSort)) :=
     baseFull (.infer_app _ _ pairType typeSort (.pi typeSort typeSort) _ c (.inl rfl)
@@ -69,10 +69,10 @@ theorem nestedProjection : J (.check (.proj 9 0 (.proj 9 0 outer)) prop) :=
     (project (a := pp) (b := prop) rfl rfl rfl (baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)) false) false
 
 private theorem checkPP : J (.check pp typeSort) := by
-  have c := baseFull (s := source) (ds := ds) (.check_const 9 0 1 [] pairType pairType rfl
+  have c := baseFull (s := Large.source) (ds := Large.tables) (.check_const 9 0 1 [] pairType pairType rfl
     (.inr ⟨rfl,.inr (.inl ⟨rfl,rfl,rfl⟩)⟩) (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
-  have p := baseFull (s := source) (ds := ds) (.check_sort .zero ⟨rfl,rfl⟩)
-  have t := baseFull (s := source) (ds := ds) (.check_app _ _ pairType typeSort (.pi typeSort typeSort)
+  have p := baseFull (s := Large.source) (ds := Large.tables) (.check_sort .zero ⟨rfl,rfl⟩)
+  have t := baseFull (s := Large.source) (ds := Large.tables) (.check_app _ _ pairType typeSort (.pi typeSort typeSort)
     typeSort _ c (.inl rfl) p (fun h => (h rfl).elim) (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
   exact baseFull (.check_app _ _ _ typeSort typeSort typeSort _ t (.inl rfl) p (fun h => (h rfl).elim)
     (.inst_skip _ _ _ rfl (by decide)) ⟨rfl,rfl⟩)
@@ -87,7 +87,7 @@ private theorem applyType {f x a b : Expr} (t : J (.infer f (.pi a b))) (cx : x.
   baseFull (.infer_app _ _ _ a b _ t (.inl rfl) (openInst b x 0 cx cb) closed)
 
 theorem compares : J (.defeq x eta true) := by
-  have k := baseFull (s := source) (ds := ds) (.infer_const 10 0 1 [] mkType mkType rfl
+  have k := baseFull (s := Large.source) (ds := Large.tables) (.infer_const 10 0 1 [] mkType mkType rfl
     (.inr ⟨rfl,.inr (.inr ⟨rfl,rfl,rfl⟩)⟩) (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)
   have app1 := applyType (x := prop) k rfl (by decide) ⟨rfl,rfl⟩
   have app2 := applyType (x := prop) app1 rfl (by decide) ⟨rfl,rfl⟩
