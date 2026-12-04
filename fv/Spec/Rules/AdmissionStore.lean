@@ -6,10 +6,11 @@ declaration_expr, air.rs sequence and rule providers cited below. Inspected at
 Store.Valid collects the consequences used on this side of the decoding boundary.
 It is an explicit hypothesis available to a later soundness theorem. No catalog
 constructor requires it. The reserved-name table parameter gives the full name
-digest and pinned address from vlean-hash/src/reserved.rs reserved_names.
+digest to optional pinned address map from vlean-hash/src/reserved.rs reserved_names.
 Trace availability refers to actual provided messages. Literal payloads are
 decoded by the external literal AIRs. Exact multiplicities, hashes and the
 construction of these observations from a completed circuit trace remain open.
+The Admitted and occurrence-bit clauses concern rule providers in that trace.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -38,7 +39,7 @@ def Store.exprView (s : Store) (id : Cell) : Prop :=
   | 6 => s.child id e.x ∧ s.child id e.y ∧ s.term id = .pi (s.term e.x) (s.term e.y)
   | 7 => s.child id e.x ∧ s.child id e.y ∧ s.child id e.z ∧
       s.term id = .letE (s.term e.x) (s.term e.y) (s.term e.z)
-  | 8 => s.stored .slot e.x ∧ (s.slot e.x).kind = 4 ∧ s.child id e.z ∧
+  | 8 => s.stored .slot e.x ∧ (s.slot e.x).kind = 4 ∧ Ranged e.y ∧ s.child id e.z ∧
       s.term id = .proj e.x.val e.y.val (s.term e.z)
   | 9 => ∃ n, s.term id = .natLit n
   | 10 => ∃ text, s.term id = .strLit text
@@ -91,7 +92,7 @@ def Store.binderAnnotationCount (s : Store) (slot : Cell) (arity : Nat) : Nat :=
 def Store.earlierDecoded (s : Store) (inner outer : Expr) : Prop :=
   ∃ i e, s.stored .expr i ∧ s.stored .expr e ∧ s.term i = inner ∧ s.term e = outer ∧ Lt28 i e
 
-structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Digest → Prop) : Prop where
+structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option Digest) : Prop where
   -- store.rs expression_air, level_air, array_air, slot_air and axiom.rs set_air use ranged IDs.
   ids : ∀ t id, s.stored t id → Ranged id
   -- store.rs expression_air, composite, attributes.
@@ -100,7 +101,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Digest �
     (s.expr id).lpb.val = exprLpb (s.term id) ∧
     Ranged (s.expr id).lbr ∧ Ranged (s.expr id).fvb ∧ Ranged (s.expr id).lpb
   -- store.rs expression_air, propagation of private references through all children.
-  expressionPrivacy : ∀ id p, j.available (.exprPrivate id p) →
+  expressionPrivacy : ∀ id p, j.available (.exprPrivate id p) ↔
     s.stored .expr id ∧ p = (if s.privateTerm (s.term id) then 1 else 0)
   -- store.rs level_air, following the five recognized tags.
   levels : ∀ id, s.stored .level id → s.levelView id ∧ Ranged (s.level id).lpb ∧
@@ -123,6 +124,9 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Digest �
     ((a.snoc = 0 ∧ a.prev = 0 ∧ a.entry = 0 ∧ s.universes id = []) ∨
      (a.snoc = 1 ∧ s.stored .levelArray a.prev ∧ Lt28 a.prev id ∧ s.stored .level a.entry ∧
        s.universes id = s.universes a.prev ++ [s.decodeLevel a.entry]))
+  -- store.rs slot_air provides exactly the row's boolean flag on SlotPrivate.
+  slotPrivacy : ∀ id p, j.available (.slotPrivate id p) ↔
+    s.stored .slot id ∧ p = (if s.privateSlot id then 1 else 0)
   -- store.rs slot_air, including declaration_expr, reserved_names and the Admitted lookup.
   slots : ∀ id, s.stored .slot id →
     let c := s.slot id
@@ -133,7 +137,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Digest �
       Lt28 0 c.kind ∧ Le28 c.kind 3) ∧
     (c.hasValue = 0 → c.value = 0) ∧
     (s.privateSlot id = true → Lt28 0 c.rank ∧ Le28 4 c.kind ∧ Le28 c.kind 6) ∧
-    (∀ address, reserved c.name address → c.address = address ∧ s.privateSlot id = false) ∧
+    (∀ address, reserved c.name = some address → c.address = address ∧ s.privateSlot id = false) ∧
     (c.rank ≠ 0 → j.read (.admitted id c.rank))
   -- rule.rs admission, rule/quotient.rs quotient_admission and rule/inductive.rs
   -- publish_inductive_member bind every Admitted producer to the stored rank.
