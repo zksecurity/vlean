@@ -16,9 +16,9 @@ open ProjectionRows
 
 inductive EtaFields (eq : Expr → Expr → Bool → Prop) (ind : Nat) (a : Expr) (exact : Bool) :
     List Expr → Prop where
-  -- rule/structure.rs Rule::eta_fields(nil)
+  -- rule/structure.rs Rule::eta_fields(true) for "fields-nil"
   | eta_fields_nil : EtaFields eq ind a exact []
-  -- rule/structure.rs Rule::eta_fields(snoc), defeq_optional in eager mode
+  -- rule/structure.rs Rule::eta_fields(false) for "fields-snoc", defeq_optional in eager mode
   | eta_fields_snoc (p : List Expr) (v : Expr) (previous : EtaFields eq ind a exact p)
       (same : exact = true → Expr.proj ind p.length a = v)
       (field : Expr.proj ind p.length a ≠ v → eq (.proj ind p.length a) v true) :

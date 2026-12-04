@@ -399,7 +399,7 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
       (shift : NatShift x.digits v.digits q s true (x.digits.length - q))
       (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
 
-  -- rule/guard.rs Rule::delta_nat(left) and primitive_value
+  -- rule/guard.rs Rule::delta_nat(false) for "delta-nat-left", Rule::primitive_value
   | red_delta_nat_left (c p : Nat) (v t a b w : Expr) (neutral : Bool)
       (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
       (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)
@@ -407,7 +407,7 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
       (firstSame : firstPresent = false → a = w) (halt : Stuck env w neutral)
       (output : closedPair (app₂ c a b) (.app (.app v a) b)) :
       Red env (app₂ c a b) (.app (.app v a) b)
-  -- rule/guard.rs Rule::delta_nat(right) and primitive_value
+  -- rule/guard.rs Rule::delta_nat(true) for "delta-nat-right", Rule::primitive_value
   | red_delta_nat_right (c p : Nat) (v t a b w wa : Expr) (x : Literal) (neutral : Bool)
       (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)
       (value : env.constValue c v p) (decl : env.constType c 0 t p) (inst : LInstS v [] v)

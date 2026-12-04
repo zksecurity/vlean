@@ -48,11 +48,11 @@ inductive Cursor (infer red : Expr → Expr → Prop) (c : Nat) (x : Expr) (np :
 
 inductive Result (infer red : Expr → Expr → Prop) (c : Nat) (x family t : Expr)
     (args : List Expr) (np : Nat) : Expr → Prop where
-  -- rule/projection.rs Rule::projection_result(proof)
+  -- rule/projection.rs Rule::projection_result(true) for "result-proof"
   | proj_result_proof (a b : Expr) (sort : SortFlag infer red family true)
       (cursor : Cursor infer red c x np true t args (.pi a b)) (field : SortFlag infer red a true) :
       Result infer red c x family t args np a
-  -- rule/projection.rs Rule::projection_result(data)
+  -- rule/projection.rs Rule::projection_result(false) for "result-data"
   | proj_result_data (a b : Expr) (sort : SortFlag infer red family false)
       (cursor : Cursor infer red c x np false t args (.pi a b)) : Result infer red c x family t args np a
 
