@@ -120,6 +120,20 @@ theorem red (h : Red s e t) : Red s (reindex r e) (reindex r t) := by
     exact .red_nat_ble_true c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) resultSlot resultProvider resultTy boolAddress boolDecl gap sum (pair r cl)
   | red_nat_ble_false c p t a b wa wb x y address decl left right leftSteps leftSkips rightSteps rightSkips resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum cl iha ihb =>
     exact .red_nat_ble_false c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) resultSlot resultProvider resultTy boolAddress boolDecl gap positive sum (pair r cl)
+  | red_nat_mul c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips product cl iha ihb =>
+    exact .red_nat_mul c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) product (pair r cl)
+  | red_nat_div_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero result cl iha ihb =>
+    exact .red_nat_div_zero c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) zero result (pair r cl)
+  | red_nat_mod_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero result cl iha ihb =>
+    exact .red_nat_mod_zero c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) zero result (pair r cl)
+  | red_nat_div c p t a b wa wb x y v q rem product gap bounded address decl left right leftSteps leftSkips rightSteps rightSkips positive mul dividend divisor result cl iha ihb =>
+    exact .red_nat_div c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v q rem product gap bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) positive mul dividend divisor result (pair r cl)
+  | red_nat_mod c p t a b wa wb x y v q rem product gap bounded address decl left right leftSteps leftSkips rightSteps rightSkips positive mul dividend divisor result cl iha ihb =>
+    exact .red_nat_mod c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v q rem product gap bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) positive mul dividend divisor result (pair r cl)
+  | red_nat_gcd_left c p t a b wa wb x y v fx fy u w ua productB bounded address decl left right leftSteps leftSkips rightSteps rightSkips factorX factorY leftMultiple rightMultiple difference cl iha ihb =>
+    exact .red_nat_gcd_left c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v fx fy u w ua productB bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) factorX factorY leftMultiple rightMultiple difference (pair r cl)
+  | red_nat_gcd_right c p t a b wa wb x y v fx fy u w ua productB bounded address decl left right leftSteps leftSkips rightSteps rightSkips factorX factorY leftMultiple rightMultiple difference cl iha ihb =>
+    exact .red_nat_gcd_right c p t (reindex r a) (reindex r b) (reindex r wa) (reindex r wb) x y v fx fy u w ua productB bounded address decl left right (readSteps r iha) (readSkips r leftSkips) (readSteps r ihb) (readSkips r rightSkips) factorX factorY leftMultiple rightMultiple difference (pair r cl)
   | red_nat_zero x c p t empty pin decl cl => exact .red_nat_zero x c p t empty pin decl cl
   | red_nat_succ x pred one c p t bd len unit nz sum pin decl cl =>
     exact .red_nat_succ x pred one c p t bd len unit nz sum pin decl cl

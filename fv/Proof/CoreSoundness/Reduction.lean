@@ -148,6 +148,52 @@ theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMode
     have positiveVal := Natural.positiveValue positive
     simp +decide [ConLeche.natOpResult,term,boolName]
     all_goals omega
+  | red_nat_mul c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips product cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have eq := Arithmetic.multiplication _ _ _ product
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,eq]
+  | red_nat_div_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero result cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have zeroVal := Natural.emptyValue zero
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,zeroVal,Natural.emptyValue result]
+  | red_nat_mod_zero c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips zero result cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have zeroVal := Natural.emptyValue zero
+    simp +decide [Primitive.Literal.expr] at result
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,zeroVal,result]
+  | red_nat_div c p t a b wa wb x y v q rem product gap bounded address decl left right leftSteps leftSkips rightSteps rightSkips positive mul dividend divisor result cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have positiveVal := Natural.positiveValue positive
+    have eq := (Natural.divisionValues mul dividend divisor positive).1
+    simp only [Primitive.Literal.expr,Expr.natLit.injEq] at result
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,eq,result]
+  | red_nat_mod c p t a b wa wb x y v q rem product gap bounded address decl left right leftSteps leftSkips rightSteps rightSkips positive mul dividend divisor result cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have positiveVal := Natural.positiveValue positive
+    have eq := (Natural.divisionValues mul dividend divisor positive).2
+    simp only [Primitive.Literal.expr,Expr.natLit.injEq] at result
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,eq,result]
+  | red_nat_gcd_left c p t a b wa wb x y v fx fy u w ua productB bounded address decl left right leftSteps leftSkips rightSteps rightSkips factorX factorY leftMultiple rightMultiple difference cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have eq := Natural.gcdValue (Arithmetic.multiplication _ _ _ factorX)
+      (Arithmetic.multiplication _ _ _ factorY) (u := Arithmetic.decode u.digits) (v := Arithmetic.decode w.digits)
+      (Or.inl (by simpa only [Arithmetic.multiplication _ _ _ leftMultiple,
+        Arithmetic.multiplication _ _ _ rightMultiple] using Natural.sumValue difference))
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,eq]
+  | red_nat_gcd_right c p t a b wa wb x y v fx fy u w ua productB bounded address decl left right leftSteps leftSkips rightSteps rightSkips factorX factorY leftMultiple rightMultiple difference cl iha ihb =>
+    apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
+      (readEquality iha leftSkips) (readEquality ihb rightSkips)
+    have eq := Natural.gcdValue (Arithmetic.multiplication _ _ _ factorX)
+      (Arithmetic.multiplication _ _ _ factorY) (u := Arithmetic.decode u.digits) (v := Arithmetic.decode w.digits)
+      (Or.inr (by simpa only [Arithmetic.multiplication _ _ _ leftMultiple,
+        Arithmetic.multiplication _ _ _ rightMultiple] using Natural.sumValue difference))
+    simp +decide [ConLeche.natOpResult,Primitive.Literal.expr,term,eq]
   | red_nat_zero x c p t empty pin decl _ =>
     have name := (ag.natCtorLookup c p t false pin decl).1
     have zero := List.length_eq_zero_iff.mp empty

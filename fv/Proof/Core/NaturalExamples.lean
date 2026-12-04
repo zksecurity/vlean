@@ -1,3 +1,4 @@
+import Proof.NatArithmetic.Solution
 import Spec.Core.NaturalExamples
 set_option autoImplicit false
 namespace VLean.Core.Examples
@@ -35,5 +36,10 @@ theorem comparisonFires : Red primitiveEnv (app₂ 4 (.natLit 1) (.natLit 2)) (.
   .red_nat_beq_less (env := primitiveEnv) 4 1 _ _ _ _ _ lit1 lit2 rfl ⟨by decide,rfl,rfl,rfl⟩
     absent absent noRead (skipped _) noRead (skipped _) 6 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩
     lit1 (by decide) (.nat_add_snoc 0 false false .nat_add_nil rfl) ⟨rfl,rfl⟩
+
+theorem multiplicationFires : Red arithmeticEnv (app₂ 8 (.natLit 3) (.natLit 5)) (.natLit 15) :=
+  .red_nat_mul 8 1 _ _ _ _ _ ⟨[3],by decide⟩ ⟨[5],by decide⟩ ⟨[15],by decide⟩
+    (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl⟩ absent absent noRead (skipped _) noRead (skipped _)
+    productExample ⟨rfl,rfl⟩
 
 end VLean.Core.Examples

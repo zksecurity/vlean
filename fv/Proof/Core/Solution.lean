@@ -341,4 +341,11 @@ theorem compareUnequalNaturals :
     Red primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
   comparisonFires
 
+theorem multiplyLiterals : Red arithmeticEnv (Primitive.app₂ 8 (.natLit 3) (.natLit 5)) (.natLit 15) :=
+  multiplicationFires
+
+theorem levelSignsAndParameters : Zero (.imax (.param 0) .zero) ∧ Pos (.succ .zero) ∧
+    LevelParams [.param 2] 2 :=
+  ⟨.lz_imax _ _ .lz_zero, .lp_succ _, .lparams_snoc [] _ _ rfl (.lparams_nil _)⟩
+
 end VLean.Core.Examples
