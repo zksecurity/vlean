@@ -42,6 +42,9 @@ inductive SlotKind where
 
 -- Slot.kind, NatOp.class and NatOp.elim, and equality of Address to the eagerReduce pin.
 -- ConstType and ConstValue are the available ranked bus facts (slot.u, slot.ty, slot.value).
+inductive StringPin where
+  | stringType | ofList | listNil | listCons | charType | charOfNat
+
 structure Environment where
   kind : Nat → SlotKind
   natOpClass : Nat → Nat
@@ -51,6 +54,8 @@ structure Environment where
   constValue : Nat → Expr → Nat → Prop
   -- Address equals vlean_hash::nat_address() on this validated slot.
   natAddress : Nat → Bool
+  stringAddress : Nat → Option StringPin
+  slotType : Nat → Expr
 
 -- literal.rs literal_hash authenticates the byte length, rounds it up to 64-bit
 -- words, and compares with vlean_hash::NAT_MAX_WORDS. Zero occupies one byte.

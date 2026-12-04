@@ -17,6 +17,7 @@ facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invo
 -/
 
 import Spec.Core.Examples
+import Spec.Core.StringExamples
 
 set_option autoImplicit false
 
@@ -135,5 +136,12 @@ theorem terminalBeta : DefEq env (.app identity propSort) propSort false := by
 theorem checkTwoLimbNatural : Check natEnv (.natLit 16777216) (.const 0 []) := by sorry
 
 theorem inferZeroLiteral : Infer natEnv (.natLit 0) (.const 0 []) := by sorry
+
+theorem checkUnicodeString : Check stringEnv (.strLit "λ") (.const 0 []) := by sorry
+
+theorem inferUnicodeString : Infer stringEnv (.strLit "λ") (.const 0 []) := by sorry
+
+theorem compareUnicodeString : DefEq stringEnv (.strLit "λ")
+    (.app (.const 1 []) (charCons 'λ' charNil)) true := by sorry
 
 end VLean.Core.Examples

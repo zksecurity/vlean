@@ -11,6 +11,10 @@ open VLean.Core
 mutual
 
 inductive Check (env : Environment) : Expr → Expr → Prop where
+  -- rule.rs Rule::typing("check-string"), literal.rs literal_hash, Rule::conclusion
+  | check_string (s : String) (c provider : Nat) (t : Expr)
+      (address : env.stringAddress c = some .stringType) (decl : env.constType c 0 t provider)
+      (output : closedPair (.strLit s) (.const c [])) : Check env (.strLit s) (.const c [])
   -- rule.rs Rule::typing("check-nat"), literal.rs literal_hash, Rule::conclusion
   | check_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
       (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
@@ -54,6 +58,10 @@ inductive Check (env : Environment) : Expr → Expr → Prop where
       (output : closedPair (.letE a v b) t) : Check env (.letE a v b) t
 
 inductive Infer (env : Environment) : Expr → Expr → Prop where
+  -- rule.rs Rule::typing("infer-string"), literal.rs literal_hash, Rule::conclusion
+  | infer_string (s : String) (c provider : Nat) (t : Expr)
+      (address : env.stringAddress c = some .stringType) (decl : env.constType c 0 t provider)
+      (output : closedPair (.strLit s) (.const c [])) : Infer env (.strLit s) (.const c [])
   -- rule.rs Rule::typing("infer-nat"), literal.rs literal_hash, Rule::conclusion
   | infer_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
       (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
@@ -89,6 +97,13 @@ inductive Infer (env : Environment) : Expr → Expr → Prop where
   | infer_check (e t : Expr) (checked : Check env e t) (output : closedPair e t) : Infer env e t
 
 inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
+  -- rule/string.rs string_defeq: the right head is String.ofList at no levels.
+  | defeq_string (s : String) (c provider : Nat) (arg expanded normalized : Expr) (strict mode : Bool)
+      (expansion : StringExpansion env s expanded) (head : stringConstant env c .ofList 0 provider)
+      (step : expanded = normalized ∨ Red env expanded normalized)
+      (tail : normalized ≠ .app (.const c []) arg → DefEq env normalized (.app (.const c []) arg) strict)
+      (output : DefEqOutput (.strLit s) (.app (.const c []) arg) strict mode) :
+      DefEq env (.strLit s) (.app (.const c []) arg) mode
   -- rule.rs Rule::equality("symm"), Rule::premise, Rule::defeq_conclusion
   | defeq_symm (a b : Expr) (strict mode : Bool)
       (reverse : DefEq env b a strict)
@@ -205,6 +220,12 @@ inductive DefEq (env : Environment) : Expr → Expr → Bool → Prop where
       (normalLeft : Normal env a 1) (normalRight : Normal env b 1)
       (output : DefEqOutput a b strict mode) :
       DefEq env a b mode
+
+inductive StringExpansion (env : Environment) : String → Expr → Prop where
+  -- rule/string.rs string_rule("expand"), string_constant, Rule::conclusion
+  | string_expand (s : String) (list type : Expr) (c provider : Nat)
+      (characters : StringList env s 0 list) (head : stringConstant env c .ofList 0 provider)
+      (literal : Check env (.strLit s) type) : StringExpansion env s (.app (.const c []) list)
 
 end
 

@@ -19,7 +19,8 @@
     "VLean.CoreSoundness.modelWitness",
     "VLean.CoreSoundness.noModelUniversalConstant",
     "VLean.CoreSoundness.noUniversalProof",
-    "VLean.CoreSoundness.naturalLiteralWitness"
+    "VLean.CoreSoundness.naturalLiteralWitness",
+    "VLean.CoreSoundness.stringLiteralWitness"
   ],
   "permitted_axioms": [
     "propext",

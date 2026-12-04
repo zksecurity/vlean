@@ -28,7 +28,10 @@
     "VLean.Core.Examples.reflexiveLambda",
     "VLean.Core.Examples.terminalBeta",
     "VLean.Core.Examples.checkTwoLimbNatural",
-    "VLean.Core.Examples.inferZeroLiteral"
+    "VLean.Core.Examples.inferZeroLiteral",
+    "VLean.Core.Examples.checkUnicodeString",
+    "VLean.Core.Examples.compareUnicodeString",
+    "VLean.Core.Examples.inferUnicodeString"
   ],
   "permitted_axioms": [
     "propext",

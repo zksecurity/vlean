@@ -12,13 +12,30 @@ open VLean.Core
 def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
   { names with levelParam := fun i => params[i]?.getD .anonymous }
 
+-- Names at the pinned string and list addresses used by rule/string.rs.
+def stringName : StringPin → ConLeche.Name
+  | .stringType => ConLeche.stringName
+  | .ofList => ConLeche.stringOfListName
+  | .listCons => ConLeche.listConsName
+  | .listNil => ConLeche.listNilName
+  | .charType => ConLeche.charName
+  | .charOfNat => ConLeche.charOfNatName
+
 -- All type providers for a slot must give the arity and translated template of
 -- the single declaration returned by find?. Its universe formals are distinct.
 -- Independently of the source slot kind, every same-provider type/value pair at
 -- class zero with the eliminator off must match a definition at that name.
 -- Hence all such value providers must give the same translated body.
--- The other slot observations occur only in guards of the retained fragment.
+-- The package head lookups below use slotType to select the declaration provider.
+-- No additional restriction on slotType is needed.
 structure EnvironmentAgreement (source : Environment) (names : Names) (env : ConLeche.Env) : Prop where
+  -- Each eligible string-package lookup fixes its model name. Literal typing
+  -- at String also needs the Nat and string-support declarations to be stored.
+  stringLookup : ∀ (c provider : Nat) (t : Expr), source.stringAddress c = some .stringType →
+    source.constType c 0 t provider → names.constant c = ConLeche.stringName ∧
+      ConLeche.strLitStored env = true
+  stringHead : ∀ (c arity provider : Nat) (pin : StringPin), stringConstant source c pin arity provider →
+    names.constant c = stringName pin
   -- A type fact at Nat's pinned address identifies the model name and the
   -- installed Nat, zero and successor declarations used by literal typing.
   natLookup : ∀ (c provider : Nat) (t : Expr), source.natAddress c = true →
