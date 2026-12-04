@@ -1,0 +1,105 @@
+import Spec.CoreSoundness.Model
+import Proof.DefEqInclusion.Binders
+
+set_option autoImplicit false
+
+namespace VLean.CoreSoundness
+
+open VLean.Core VLean.Inclusion
+
+theorem lookupExpr {xs : List Expr} {i : Nat} {e : Expr} (h : Get xs i e) :
+    xs[i]? = some e := by
+  induction h with
+  | get_last p x i len => simp at len; subst i; simp
+  | get_prev p x tail i before entry ih =>
+    simp at before; rw [List.getElem?_append, if_pos before, ih]
+
+theorem boundedTerm (names : Names) (r : Nat → Nat) (e : Expr) :
+    (term names r e).bvarBound = e.lbr := by
+  induction e <;> simp_all [term, ConLeche.Expr.bvarBound, Expr.lbr, Nat.max_assoc]
+
+theorem substClosed (xs : List Expr) (e : Expr) (mem : e ∈ xs) :
+    e.lbr ≤ arrayLbr xs := by
+  induction xs with
+  | nil => cases mem
+  | cons a xs ih =>
+    rcases List.mem_cons.mp mem with rfl | h
+    · exact Nat.le_max_left _ _
+    · exact Nat.le_trans (ih h) (Nat.le_max_right _ _)
+
+theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
+    (k : Nat) (h : Inst e xs k out) : term names index out =
+      (term names index e).instantiateList (xs.map (term names index)) k := by
+  induction h with
+  | inst_skip e xs k _ b =>
+    exact (ConLeche.Expr.instantiateList_eq_self
+      (ConLeche.Expr.looseBVarsBounded_iff.mpr ((boundedTerm names index e).symm ▸ b))).symm
+  | inst_var i x xs k closed cutoff inside entry =>
+    have eq := List.getElem?_eq_some_iff.mp (lookupExpr entry)
+    have mem : x ∈ xs := eq.2 ▸ List.getElem_mem eq.1
+    have le := substClosed xs x mem
+    simp only [term, ConLeche.Expr.instantiateList, Nat.not_lt_of_ge cutoff, ite_false,
+      List.length_map, inside, dite_true, List.getElem_map, eq.2]
+    symm
+    apply ConLeche.Expr.instantiateList_eq_self
+    rw [ConLeche.Expr.looseBVarsBounded_iff, boundedTerm]
+    omega
+  | _ => simp_all [term, ConLeche.Expr.instantiateList]
+
+theorem instOne {e x o : Expr} {k : Nat} (h : Inst e [x] k o) (n : Names) (r : Nat → Nat) :
+    term n r o = (term n r e).instantiate1 (term n r x) k := by
+  simpa [ConLeche.Expr.instantiateList_cons, ConLeche.Expr.instantiateList_nil] using
+    instantiate n r e o [x] k h
+
+theorem substScope {e out : Expr} {xs : List Expr} {k : Nat} (h : Inst e xs k out)
+    (P : Nat → Prop) (se : Scoped P e) (ss : ∀ x ∈ xs, Scoped P x) : Scoped P out := by
+  induction h <;> simp_all [Scoped]
+  case inst_var x _ _ _ _ _ entry =>
+    exact ss x (List.mem_of_getElem? (lookupExpr entry))
+
+theorem openAt (w : World) (n : Names) {b a o : Expr} {d : Nat} (h : Inst b [.fvar d a] 0 o)
+    (sb : Scoped w.available b) (sa : Scoped w.available a) (fb : b.fvb ≤ d) (fa : a.fvb ≤ d) :
+    term n (w.bind d).index o = (term n w.index b).instantiate1 (.fvar w.depth (term n w.index a)) ∧
+    Scoped (w.bind d).available o := by
+  constructor
+  · rw [instOne h]; simp [World.bind, term, termExtend b sb fb, termExtend a sa fa, extend]
+  · apply substScope h _ (scopedBind w b sb fb)
+    simpa using (show Scoped (w.bind d).available (.fvar d a) from
+      ⟨Or.inr rfl, fa, scopedBind w a sa fa⟩)
+
+private theorem absSkip (names : Names) (r : Nat → Nat) (depth target k : Nat) (e : Expr)
+    (b : e.fvb ≤ depth) (below : ∀ i < depth, r i ≠ target) :
+    (term names r e).abstract1 target k = term names r e := by
+  induction e generalizing k <;> simp_all [term, ConLeche.Expr.abstract1, Expr.fvb, Nat.max_le]
+  case fvar i _ _ => exact below i (by omega)
+
+theorem abstractMapped (n : Names) {d k : Nat} {e a out : Expr} (h : Abs e [.fvar d a] d k out)
+    (r : Nat → Nat) (bound : out.fvb ≤ d) (unique : ∀ i < d, r i ≠ r d) :
+    term n r out = (term n r e).abstract1 (r d) k := by
+  generalize hs : [Expr.fvar d a] = xs at h
+  induction h generalizing a with
+  | abs_skip e _ _ k _ b => exact (absSkip n r _ _ k e b unique).symm
+  | abs_hit i j t xs d k _ lookup =>
+    rw [← hs] at lookup
+    have eq := lookupExpr lookup
+    cases j with
+    | zero => simp at eq; obtain ⟨rfl,rfl⟩ := eq; simp [term, ConLeche.Expr.abstract1]
+    | succ j => simp at eq
+  | abs_keep i t xs d k _ =>
+    have lt : i < d := bound
+    simp [term, ConLeche.Expr.abstract1, unique i lt]
+  | _ => simp_all [term, ConLeche.Expr.abstract1, Expr.fvb, Nat.max_le] <;> grind
+
+theorem abstractBinder (names : Names) (d k : Nat) (e a out : Expr)
+    (h : Abs e [.fvar d a] d k out) (bound : out.fvb ≤ d) :
+    term names id out = (term names id e).abstract1 d k :=
+  abstractMapped names h id bound (fun _ lt => Nat.ne_of_lt lt)
+
+theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
+    (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
+      (term names index e).getAppArgs = xs.map (term names index) := by
+  induction h with
+  | spine_head e head => cases e <;> simp_all [term, ConLeche.Expr.getAppFn, ConLeche.Expr.getAppArgs]
+  | spine_app _ _ _ _ _ ih => simp [term, ConLeche.Expr.getAppFn, ConLeche.Expr.getAppArgs, ih]
+
+end VLean.CoreSoundness
