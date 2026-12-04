@@ -19,7 +19,7 @@ private theorem leafBounds (n : Names) (r : Reindexing) (e : Expr) (sc : StoreSc
   induction e <;> simp_all [StoreScoped, term, ConLeche.Expr.LeavesBounded, ConLeche.Expr.fvarLeaves,
     ConLeche.Expr.looseBVarsBounded_iff, boundedTerm] <;> grind
 
-theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
+theorem frameOfValidStore (names : Names) (r : Reindexing) (e : Expr)
     (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
     ConLeche.Sem.Frame r.depth (term names r.index e) :=
   ⟨wellScoped names r e valid r.depth (fun i hi _ => r.below i hi),

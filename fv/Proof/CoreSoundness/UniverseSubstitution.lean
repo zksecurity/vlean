@@ -88,7 +88,7 @@ theorem universeView (names : Names) (φ : ConLeche.Name → Nat) (ps : List Con
       declarationNames, listInst names φ ps _ nd len h]
   | _ => simp_all [term, atAssignment, ConLeche.Expr.instantiateLevelParams]
 
-theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
+theorem universeAgreement (names : Names) (φ : ConLeche.Name → Nat)
     (ps : List ConLeche.Name) (us : List Level) (nodup : ps.Nodup) (arity : us.length = ps.length)
     (e out : Expr) (h : LInstS e us out) :
     atAssignment φ (term names id out) =

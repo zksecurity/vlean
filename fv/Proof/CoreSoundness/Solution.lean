@@ -24,6 +24,41 @@ theorem levelArrayEquality (names : Names) (φ : ConLeche.Name → Nat) (us vs :
       (vs.map (level names)).map (ConLeche.Level.eval φ) := by
   simpa only [List.map_map, Function.comp_def, readLevel] using arrayValue (fun i => φ (names.levelParam i)) h
 
+theorem instantiateUniverses (names : Names) (φ : ConLeche.Name → Nat)
+    (ps : List ConLeche.Name) (us : List Level) (nodup : ps.Nodup) (arity : us.length = ps.length)
+    (e out : Expr) (h : LInstS e us out) :
+    atAssignment φ (term names id out) =
+      atAssignment φ ((term (declarationNames names ps) id e).instantiateLevelParams ps
+        (us.map (level names))) :=
+  universeAgreement names φ ps us nodup arity e out h
+
+theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
+    (k : Nat) (h : Inst e xs k out) : term names index out =
+      (term names index e).instantiateList (xs.map (term names index)) k :=
+  substitutionAgreement names index e out xs k h
+
+theorem abstractBinder (names : Names) (d k : Nat) (e a out : Expr)
+    (h : Abs e [.fvar d a] d k out) (bound : out.fvb ≤ d) :
+    term names id out = (term names id e).abstract1 d k :=
+  singletonAbstraction names d k e a out h bound
+
+theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Expr)
+    (h : Abs e xs d k out) (bound : out.fvb ≤ d) :
+    term names id out = (term names id e).abstractRange d xs.length k :=
+  rangeAbstraction names d k e out xs h bound
+
+theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
+    (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
+      (term names index e).getAppArgs = xs.map (term names index) :=
+  spineAgreement names index e head xs h
+
+theorem restriction (env : Environment) :
+    (∀ a b, Red env a b → Core.Red env a b) ∧
+    (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
+    (∀ a t, Check env a t → Core.Check env a t) ∧
+    (∀ a t, Infer env a t → Core.Infer env a t) :=
+  eraseCertificates env
+
 theorem scopePreservation (env : Environment) (available : Nat → Prop) :
     (∀ e t, Red env e t → Scoped available e → Scoped available t) ∧
     (∀ e t, Check env e t → Scoped available e → Scoped available t) ∧
@@ -39,6 +74,11 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   exact ⟨fun _ _ => Renaming.red r.index, fun _ _ _ h => Renaming.mapEq h w,
     fun _ _ h => Renaming.mapCheck h w, fun _ _ h => Renaming.mapInfer h w⟩
+
+theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
+    (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
+    ConLeche.Sem.Frame r.depth (term names r.index e) :=
+  frameOfValidStore names r e valid closed
 
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
@@ -56,6 +96,18 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
     Claims V source names env m φ
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
   exact soundness V source names env m φ facts _
+
+theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      Red source (.const 0 []) (.sort .zero) ∧
+      Check source (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
+      Infer source (.const 0 []) (.sort (.succ .zero)) ∧
+      DefEq source (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
+        (.lam (.sort .zero) (.bvar 0)) true ∧
+      Check source (.fvar 0 (.sort .zero)) (.sort .zero) ∧
+      StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) :=
+  witnessDerivations V
 
 theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConLeche.Env)
     (name : ConLeche.Name) (ci : ConLeche.ConstantInfo) (found : env.find? name = some ci)

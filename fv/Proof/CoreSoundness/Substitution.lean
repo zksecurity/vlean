@@ -27,7 +27,7 @@ theorem substClosed (xs : List Expr) (e : Expr) (mem : e ∈ xs) :
     · exact Nat.le_max_left _ _
     · exact Nat.le_trans (ih h) (Nat.le_max_right _ _)
 
-theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
+theorem substitutionAgreement (names : Names) (index : Nat → Nat) (e out : Expr) (xs : List Expr)
     (k : Nat) (h : Inst e xs k out) : term names index out =
       (term names index e).instantiateList (xs.map (term names index)) k := by
   induction h with
@@ -49,7 +49,7 @@ theorem instantiate (names : Names) (index : Nat → Nat) (e out : Expr) (xs : L
 theorem instOne {e x o : Expr} {k : Nat} (h : Inst e [x] k o) (n : Names) (r : Nat → Nat) :
     term n r o = (term n r e).instantiate1 (term n r x) k := by
   simpa [ConLeche.Expr.instantiateList_cons, ConLeche.Expr.instantiateList_nil] using
-    instantiate n r e o [x] k h
+    substitutionAgreement n r e o [x] k h
 
 theorem substScope {e out : Expr} {xs : List Expr} {k : Nat} (h : Inst e xs k out)
     (P : Nat → Prop) (se : Scoped P e) (ss : ∀ x ∈ xs, Scoped P x) : Scoped P out := by
@@ -90,7 +90,7 @@ theorem abstractMapped (n : Names) {d k : Nat} {e a out : Expr} (h : Abs e [.fva
     simp [term, ConLeche.Expr.abstract1, unique i lt]
   | _ => simp_all [term, ConLeche.Expr.abstract1, Expr.fvb, Nat.max_le] <;> grind
 
-theorem abstractBinder (names : Names) (d k : Nat) (e a out : Expr)
+theorem singletonAbstraction (names : Names) (d k : Nat) (e a out : Expr)
     (h : Abs e [.fvar d a] d k out) (bound : out.fvb ≤ d) :
     term names id out = (term names id e).abstract1 d k :=
   abstractMapped names h id bound (fun _ lt => Nat.ne_of_lt lt)
@@ -116,7 +116,7 @@ private theorem rangeSkip (names : Names) (d k cursor : Nat) (e : Expr) (b : e.f
   induction e generalizing cursor <;> simp_all [term, ConLeche.Expr.abstractRange, Expr.fvb, Nat.max_le]
   case fvar i _ _ => omega
 
-theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Expr)
+theorem rangeAbstraction (names : Names) (d k : Nat) (e out : Expr) (xs : List Expr)
     (h : Abs e xs d k out) (bound : out.fvb ≤ d) :
     term names id out = (term names id e).abstractRange d xs.length k := by
   induction h with
@@ -131,7 +131,7 @@ theorem abstractBinders (names : Names) (d k : Nat) (e out : Expr) (xs : List Ex
     simp [term,ConLeche.Expr.abstractRange,Nat.not_le_of_lt lt]
   | _ => simp_all [term,ConLeche.Expr.abstractRange,Expr.fvb,Nat.max_le]
 
-theorem applicationSpine (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
+theorem spineAgreement (names : Names) (index : Nat → Nat) (e head : Expr) (xs : List Expr)
     (h : Spine e head xs) : (term names index e).getAppFn = term names index head ∧
       (term names index e).getAppArgs = xs.map (term names index) := by
   induction h with

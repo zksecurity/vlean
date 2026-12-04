@@ -61,7 +61,7 @@ private theorem agreement : EnvironmentAgreement source names target := by
   · rintro c n p t v ⟨rfl,rfl,rfl,rfl⟩ ⟨_,rfl,_⟩ _ _
     exact ⟨cv,.abbrev,rfl⟩
 
-theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
+theorem witnessDerivations (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
       Red source (.const 0 []) (.sort .zero) ∧

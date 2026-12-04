@@ -54,7 +54,7 @@ private theorem eraseDefEq {env : Environment} {a b : Expr} {m : Bool} (h : DefE
     (motive_2 := fun a t _ => Core.Infer env a t)
     (motive_3 := fun a b m _ => Core.DefEq env a b m) (t := h) <;> eraseRules
 
-theorem restriction (env : Environment) :
+theorem eraseCertificates (env : Environment) :
     (∀ a b, Red env a b → Core.Red env a b) ∧
     (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
     (∀ a t, Check env a t → Core.Check env a t) ∧

@@ -16,12 +16,12 @@ theorem neutralNormal {s : Environment} {e : Expr} (n : Names) (r : Nat → Nat)
   | normal_stuck _ _ st =>
     cases st with
     | stuck_fvar _ _ _ _ sp | stuck_const _ _ _ _ sp _ =>
-      exact neutral n r (applicationSpine n r _ _ _ sp).1 rfl cl
+      exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
   | normal_shape _ sh =>
     cases sh with
-    | shape_const _ _ _ sp _ _ _ => exact neutral n r (applicationSpine n r _ _ _ sp).1 rfl cl
+    | shape_const _ _ _ sp _ _ _ => exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
     | shape_other head xs sp ok =>
-      apply neutral n r (applicationSpine n r _ _ _ sp).1 _ cl
+      apply neutral n r (spineAgreement n r _ _ _ sp).1 _ cl
       cases head <;> simp_all [otherHead, etaHead]
       subst xs
       cases emptySpine sp
