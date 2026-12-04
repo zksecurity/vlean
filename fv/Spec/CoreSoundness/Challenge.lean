@@ -250,7 +250,7 @@ For keep(c) meaning that c's exported set is included in a declaration's set:
   including unused pins. Per-read checks establish the premise of pinLocality:
   the bridge must provide a PinTree derivation recording eligibility at each
   implicit read. With eligible(c) meaning that c's actual set is empty,
-  implicitPinsKept supplies closure for the masked source. Replay produces
+  implicitPinsKept supplies the pin clause for the masked source. Replay produces
   both the PinTree and the ordinary derivation on the slice. An unused pin can
   remain outside the slice.
 
