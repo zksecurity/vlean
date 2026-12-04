@@ -13,7 +13,7 @@ the circuit judgments, including its generated recursors for nested families.
 rule.rs premise_when compares the provider rank to the consumer rank. Ranged
 providers are essential because Lt28 tests a field difference. Point admission
 binds the slot rank and admission-span orders disjoint intervals. Equal ranks may share a span lookup. Sorting a finite set of slots by rank
-permits ties; a dependency must decrease strictly. Only definitions
+permits ties and a dependency must decrease strictly. Only definitions
 publish ConstValue. slot_air closes the type and body. public_slot_names orders
 the public names in this batch. The model uses the numeric slot identifier as a
 fresh name and the numeric universe position as a formal. For a multi-batch
@@ -31,6 +31,9 @@ The target stores a theorem as thmInfo and an opaque as axiomInfo, following
 con-leche's opaqueC. Both have a checked body as their interpretation. The
 fixed numeric names avoid every built-in string name. PointTrace.types and
 .values identify the source predicates exactly with the available publications.
+The source specializes the address observations to their unpinned values. The
+unpinnedAddress hypothesis checks both the primitive list and the remaining
+reserved addresses directly, independently of Store.Valid's reserved-name map.
 CoreMessages ranges the provider rank and restricts declaration lookups. Slot
 kind, privacy and stored type remain visible throughout the induction.
 
@@ -65,6 +68,8 @@ rule/{inductive,family,quotient}.rs and rule/nested/*.rs at c192d6dd.
 No CI check relates these observations to a Rust trace. Comparator checks the
 Lean theorem against con-leche f619b393. Constructor, recursor and projection
 agreement will be needed by the extended core.
+The witness checks d : Type := Prop at rank 2 and axiom p : d at rank 4.
+Its interpretation assigns the empty proposition to p.
 -/
 import Spec.AdmissionSoundness.Declarations
 
@@ -91,7 +96,8 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
       s.Valid j reserved buses ∧ PointTrace s j slots ∧
       (∀ i ∈ slots, unpinnedAddress (s.slot i).address) ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      ∃ c v r, (source s slots).constValue c v r := by
+      ∃ d p, d ∈ slots ∧ p ∈ slots ∧ (s.slot d).kind = 1 ∧ (s.slot p).kind = 0 ∧
+        (s.slot d).rank.val < (s.slot p).rank.val ∧ s.term (s.slot p).ty = .const d.val [] := by
   sorry
 
 end VLean.AdmissionSoundness
