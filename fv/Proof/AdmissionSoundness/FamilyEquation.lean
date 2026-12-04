@@ -95,7 +95,7 @@ theorem sealedMinorEquations {s : Store} {j : Inputs s} {reserved buses} (v : s.
     rw [pre,prefixEq,List.getElem?_append_right (by simp)]
     simpa using ordinal
   have sorted := orderedPrefix v groups ctors sealRow out pos
-  obtain ⟨index,_,eq⟩ := positionEquation hyps decode c ordinary (pre ▸ sorted) _ selected names
+  obtain ⟨index,_,eq⟩ := positionEquation hyps decode c ordinary.1 (pre ▸ sorted) _ selected names
   exact ⟨c,index,pre ▸ eq⟩
 
 -- Setting a single variable leaves every other index unchanged. In a
