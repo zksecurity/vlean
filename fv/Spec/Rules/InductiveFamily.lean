@@ -18,7 +18,9 @@ family_ctor reads the inductive's private flag and later the constructor's
 own flag. Its specWithName, nextSpec and nextRules are the three compress
 results. rhsDigest and constructorTypeDigest are records for rhs and ctor.ty.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
+emptyFamilyFields checks the base case of the field fold.
+Store.Valid (in AdmissionStore.lean) states the store
 invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/

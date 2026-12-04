@@ -1,9 +1,11 @@
 /-
 Admission non-vacuity examples, no soundness claim. The comparator checks
-eight concrete derivations using the store and hashes in Inputs.lean.
+eight concrete derivations. Seven use the observations in Inputs.lean, and one
+uses the decoded Apps helper directly.
 No theorem covers this file as a general statement about admission.
 
-The examples use rule.rs Rule::admission and Rule::construction,
+Rust paths below are relative to crates/vlean-circuit/src/. The examples use
+rule.rs Rule::admission and Rule::construction,
 rule/family.rs Rule::family_fields, rule/nested/scan.rs Rule::nested_scan,
 rule/nested/map.rs Rule::nested_check_templates, rule/nested/publish.rs
 Rule::nested_spec and rule/inductive.rs admission_airs.

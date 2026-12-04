@@ -22,8 +22,7 @@ Public-name uniqueness follows from strict ordering in public-slot-names and
 exact balance with slot-store. The name-component and boundary derivations,
 primitive pin generation and global balance are external to this predicate.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
+No theorem covers this file. Store.Valid states the store invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace

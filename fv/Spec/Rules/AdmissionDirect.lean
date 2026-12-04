@@ -22,7 +22,9 @@ NestedStageSlot, CtorData and the five outputs of publish_inductive_member.
 These feed direct admission, interface hashing, reduction, staging, slot checks,
 typing and exports. The direct fold uses raw identifier equality throughout.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
+publishFirstFamilyName checks one sorted family-name row.
+Store.Valid (in AdmissionStore.lean) states the store
 invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/

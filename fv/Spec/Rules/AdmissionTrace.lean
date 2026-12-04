@@ -10,9 +10,9 @@ their derivations. The core sees admission only through published facts such as
 ConstType and ConstValue and through slot observations. It reads them through
 Environment.constType, Environment.constValue and the other Environment fields.
 The soundness theorem in Spec/CoreSoundness assumes EnvironmentAgreement with a
-model. It does not derive that agreement from these rows. In the admission examples,
-Inputs uses VLean.Core.Check, Infer, Red and DefEq, the transcribed judgments.
-The soundness theorem concerns separate, strengthened versions of those judgments.
+model. It does not derive that agreement from these rows. In Spec/AdmissionExamples/Inputs.lean, exampleInputs uses
+the transcribed VLean.Core.Check, Infer, Red and DefEq. The soundness theorem
+uses the same Red and strengthened versions of Check, Infer and DefEq.
 
 Reading the rows as circuit observations assumes validated store tables, faithful
 decoding, the circuit's hash functions and pins, and matching lookups across the
@@ -429,8 +429,8 @@ def Inputs.meaning {s : Store} (j : Inputs s) : Fact → Prop
   | .closeLam x0 x1 x2 => (CloseLam j.abs) (s.term x0) (s.terms x1) (s.term x2)
   | .closePi x0 x1 x2 => (ClosePi j.abs) (s.term x0) (s.terms x1) (s.term x2)
 
-  -- rule/inductive.rs Rule::ctor_field compares the two levels themselves.
-  -- Both offset fields in its Leq message are zero.
+  -- rule/inductive.rs Rule::ctor_field and rule/family.rs Rule::family_fields("fields-snoc")
+  -- both compare the levels themselves. Each puts zero in both Leq offset fields.
   | .leq small 0 large 0 _ => Leq (s.decodeLevel small) (s.decodeLevel large)
   | .slotPrivate slot p => p = (if s.privateSlot slot then 1 else 0)
   | .range x => x.val < 2 ^ 16
@@ -448,12 +448,12 @@ end VLean.AdmissionRules
 Dedicated AIR inventory
 
 lib.rs KernelCircuit::with_groups and lib.rs KernelCircuit::airs install the row
-specifications listed below. Each line names one AIR before grouping. Consumers are grouped by family for
-widely shared buses. A dash in the provider column denotes a lookup-only AIR.
+specifications listed below. Each line names one AIR before grouping. For widely
+shared buses the table groups consumers by family. A dash in the provider column denotes a lookup-only AIR.
 The four catalog claims digest, ldigest, ladigest and bldigest each have a
 dedicated hash AIR. They read ExprHash, LevelHash, LevelsHash and BlockHash,
-respectively. Rule::build also delegates admission-span and inductive-interfaces
-to dedicated AIRs.
+respectively. rule.rs build also skips admission-span and inductive-interfaces,
+which have dedicated AIRs.
 
 Rust class | AIR | Buses provided | Consumers of those buses
 --- | --- | --- | ---
@@ -577,7 +577,7 @@ vlean-spike RangeAir | range16 | Range | limb and field range checks
 vlean-spike RangeAir | range12 | Range12 | high limbs of 28-bit range checks
 kernel_poseidon2_air | poseidon2 | Compress | hash headers and payload folds
 
-Slot readers are all Rule::build rows with a Slot field (including admission,
+Slot readers are all rows built by rule.rs build with a Slot field (including admission,
 quotient, projection, iota, guards and nested checks), plus block-index-{nil,snoc},
 defeq-{eta,string}, direct-{start,nullary,unary,field}, expression-{2,3},
 import-opening-{0..10}, interface-expression-{3,8}, interface-member-{0..2},

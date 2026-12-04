@@ -1,7 +1,8 @@
 /-
 Structural judgments for inductive families and nested translation. These helpers
 live in VLean.Core because they operate on decoded expressions and lists, like
-the core substitution rules. They assume validated, ranged store records.
+the core substitution rules. Rust paths below are relative to crates/vlean-circuit/src/.
+The judgments assume validated, ranged store records.
 Lists run from prefix to last. Recursion follows array prefixes, expression
 children or decreasing counts. ClosePi and CloseLam take an abstraction relation.
 AdmissionTrace passes Inputs.abs, which defaults to the core Abs.
@@ -18,7 +19,9 @@ IndApp uses IndArgs. The direct constructor fold uses LamPrefix and BvarApp
 through both raw lookups and decoded judgments in AdmissionDirect.lean. These
 three helpers do not need their own Fact constructors.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
+applyTwoArguments checks one application spine.
+Store.Valid (in AdmissionStore.lean) states the store
 invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/

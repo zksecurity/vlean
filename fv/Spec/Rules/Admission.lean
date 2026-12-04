@@ -21,7 +21,9 @@ supplies the respective package core alongside its address, name and type pins.
 In the family fold, familyPrivate is the common visibility read at c and r.
 The member records use each slot's own SlotPrivate lookup.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
+No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
+admitAxiom and admitDefinition check two individual point admissions.
+Store.Valid (in AdmissionStore.lean) states the store
 invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/

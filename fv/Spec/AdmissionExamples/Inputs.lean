@@ -1,6 +1,6 @@
 /-
 Concrete inputs for the admission examples. The individual rows are described
-in rule.rs Rule::admission, rule/family.rs Rule::family_fields,
+below with paths relative to crates/vlean-circuit/src/. See rule.rs Rule::admission, rule/family.rs Rule::family_fields,
 rule/nested/scan.rs Rule::nested_scan, rule/nested/map.rs Rule::nested_check_templates,
 rule/nested/publish.rs Rule::nested_spec and rule/inductive.rs admission_airs.
 
@@ -15,7 +15,7 @@ labels stand for observed hashes. Unread pins and observations outside the
 displayed domains have dummy values. These inputs describe individual rows.
 
 No theorem covers this file. The examples establish that particular rows can
-be derived. They make no claim about admitting an environment.
+be derived. The Rust correspondence below concerns the rules they exercise.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.Admission
