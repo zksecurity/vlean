@@ -72,7 +72,7 @@ private theorem agreement : EnvironmentAgreement source names target := by
   · intro _ _ _ h; contradiction
   · rintro c n p t ⟨rfl,rfl,rfl,rfl⟩
     exact ⟨decl, rfl,rfl,.nil,rfl⟩
-  · rintro c n p t v ⟨rfl,rfl,rfl,rfl⟩ ⟨_,rfl,_⟩ _ _
+  · rintro c n p t v ⟨rfl,rfl,rfl,rfl⟩ ⟨_,rfl,_⟩ _
     exact ⟨cv,.abbrev,rfl⟩
 
 theorem witnessDerivations (V : Type _) [ConLeche.SetTheory V] :

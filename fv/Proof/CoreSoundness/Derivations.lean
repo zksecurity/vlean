@@ -32,6 +32,13 @@ private theorem tail (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a
   | false => rw [endEq rfl]; exact DefEq.refl_sound
   | true => exact ih rfl w (redScope hr sa) sc
 
+private theorem applyArgs {M : ConLeche.Name → List Nat → V} (n : Names) (r : Nat → Nat) (d : Nat)
+    {f g : Expr} (h : RedSem M φ d (term n r f) (term n r g)) (args : List Expr) :
+    RedSem M φ d (term n r (args.foldl Expr.app f)) (term n r (args.foldl Expr.app g)) := by
+  induction args generalizing f g with
+  | nil => exact h
+  | cons x args ih => exact ih (f := .app f x) (g := .app g x) (Red.appFn_sound h)
+
 mutual
 theorem checkSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {e t : Expr} (h : Check s e t) : Typed m s n φ .full e t := by
   match h with
@@ -129,6 +136,11 @@ termination_by structural h
 
 theorem eqSem (m : EnvModel V env) (ag : EnvironmentAgreement s n env) {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : Related m n φ a b := by
   match h with
+  | .defeq_delta_nat c p v t a b _ _ args strict mode cls bin val decl op sp _ rest .. =>
+    intro w sa sb
+    rw [← sp] at sa ⊢
+    apply DefEq.redL_sound (applyArgs n w.index w.depth (primitiveDelta m ag _ _ cls bin val decl op) args)
+    exact (opt fun ne => eqSem m ag (rest ne)) w (replaceHeadScope args sa (closedScope v (universeClosed op))) sb
   | .defeq_proj _ _ _ _ _ _ targets _ _ _ =>
     exact fun w sx sy => DefEq.proj_sound ((opt fun ne => eqSem m ag (targets ne)) w sx sy)
   | .defeq_string _ _ _ _ _ _ _ _ exp _ step rest _ =>

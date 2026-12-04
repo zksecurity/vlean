@@ -22,7 +22,7 @@ theorem neutralNormal {s : Environment} {e : Expr} (n : Names) (r : Nat → Nat)
     cases st with
     | stuck_quot =>
       exact neutral n r (spineAgreement n r _ (.const _ _) _ (by assumption)).1 rfl cl
-    | stuck_proj _ _ _ _ _ _ _ sp _ _ =>
+    | stuck_proj _ _ _ _ _ _ _ sp _ _ _ _ =>
       exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
     | stuck_fvar _ _ _ _ _ sp | stuck_const _ _ _ _ _ sp _ =>
       exact neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl

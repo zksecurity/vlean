@@ -160,9 +160,9 @@ theorem noSortReduction (out : Expr) :
     ¬ Red env propSort out := by
   intro h
   generalize he : propSort = e at h
-  induction h with
+  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
   | red_trans _ _ _ _ _ _ first _ => exact first he
-  | _ => cases he
+  | _ => first | trivial | cases he
 
 theorem inferUniverseArgument :
     Infer env (.const 1 [.zero]) propSort := by
@@ -350,5 +350,15 @@ theorem levelSignsAndParameters : Zero (.imax (.param 0) .zero) ∧ Pos (.succ .
 
 theorem powerWithinCap : Red arithmeticEnv (Primitive.app₂ 9 (.natLit 2) (.natLit 2)) (.natLit 4) :=
   squareTwo
+
+theorem unfoldStuckAddition :
+    Red fallbackEnv (Primitive.app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+      (.app (.app fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) :=
+  by
+  apply Red.red_delta_nat_left (env := fallbackEnv) 3 1 fallbackBody (primitiveType 3) _ _ (.fvar 0 (.const 0 [])) true
+    (by decide) (by decide) ⟨rfl,rfl,rfl⟩ ⟨by decide,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl)
+    false (by simp) (fun _ => rfl)
+  · exact .stuck_fvar _ _ _ [] rfl (.spine_head _ (by intro f a eq; cases eq))
+  · exact ⟨rfl,rfl⟩
 
 end VLean.Core.Examples

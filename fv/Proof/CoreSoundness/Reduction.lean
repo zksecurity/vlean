@@ -87,10 +87,38 @@ private theorem binarySlot {s : Environment} {n : Names} {env : ConLeche.Env} (m
   simpa only [Primitive.app₂,term,List.map_nil,name] using Natural.binarySound m member
     (by rw [found]; rfl) left right value
 
+theorem deltaAt {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
+    (ag : EnvironmentAgreement s n env) (r : Nat → Nat) (d : Nat) {c k p : Nat}
+    {us : List Level} {v t out : Expr} (ar : us.length = k) (tyy : s.constType c k t p)
+    (val : s.constValue c v p) (eligible : (s.natOpClass c = 0 ∧ s.eliminator c = false) ∨
+      (k = 0 ∧ 0 < s.natOpClass c ∧ s.natOpClass c ≤ 14)) (op : LInstS v us out)
+    (bound : v.lbr = 0 → out.lbr = 0) : RedSem m.M φ d (term n r (.const c us)) (term n r out) := by
+  obtain ⟨ci, hf, len, nd, _⟩ := ag.typeLookup _ _ _ _ tyy
+  obtain ⟨cv,hint,hd⟩ := ag.definitionLookup _ _ _ _ _ tyy val eligible
+  rw [hd] at hf
+  cases hf
+  have size : us.length = cv.levelParams.length := ar.trans len.symm
+  have valid := (m.wf.consts _ (ConLeche.Env.find?_mem hd)).2.2.2.2.1 _ _ _ rfl
+  have lb := valid.2.2.2
+  rw [ConLeche.Expr.looseBVarsBounded_iff,boundedTerm] at lb
+  have closed := closedFrame n r d out (universeClosed op) (bound (by omega))
+  refine fun _ => ⟨closed.1, closed.2 _, fun σ _ _ _ => ?_⟩
+  have sem := m.defn_at hd (us := us.map (level n)) (by simpa using size) φ σ ρ₀
+  obtain ⟨eq, wd⟩ := instanceSem (M := m.M) (φ := φ) n r _ nd size op σ ρ₀
+  exact ⟨wd.mpr sem.2, sem.1.trans eq.symm⟩
+
+theorem primitiveDelta {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
+    (ag : EnvironmentAgreement s n env) (r : Nat → Nat) (d : Nat) {c p : Nat} {t v : Expr}
+    (cls : 0 < s.natOpClass c) (binary : s.natOpClass c ≤ 14) (val : s.constValue c v p)
+    (decl : s.constType c 0 t p) (inst : LInstS v [] v) :
+    RedSem m.M φ d (term n r (.const c [])) (term n r v) :=
+  deltaAt m ag r d rfl decl val (Or.inr ⟨rfl,cls,binary⟩) inst id
+
 theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) (r : Nat → Nat) (d : Nat) {a b : Expr} (h : Red s a b) :
     RedSem m.M φ d (term n r a) (term n r b) := by
-  induction h with
+  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
+  | stuck_fvar | stuck_const | stuck_proj | stuck_quot => trivial
   | red_nat_add c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips sum cl iha ihb =>
     apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
       (readEquality iha leftSkips) (readEquality ihb rightSkips)
@@ -253,6 +281,9 @@ theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMode
       (readEquality iha leftSkips) (readEquality ihb rightSkips)
     simp +decide [ConLeche.natOpResult, Primitive.Literal.expr,term]
     rw [Natural.twoDigits _ length, ← Natural.countValue count, Natural.rightValue shift inside fits]
+  | red_delta_nat_left | red_delta_nat_right =>
+    exact Red.appFn_sound (Red.appFn_sound (primitiveDelta m ag r d (by assumption)
+      (by assumption) (by assumption) (by assumption) (by assumption)))
   | red_nat_zero x c p t empty pin decl _ =>
     have name := (ag.natCtorLookup c p t false pin decl).1
     have zero := List.length_eq_zero_iff.mp empty
@@ -274,15 +305,6 @@ theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMode
   | red_app _ _ _ _ _ ih => exact Red.appFn_sound ih
   | red_trans _ _ _ _ _ _ ih jh => exact Red.trans_sound ih jh
   | red_delta c k p us v t out ar cls elim val tyy op lb =>
-    obtain ⟨ci, hf, len, nd, _⟩ := ag.typeLookup _ _ _ _ tyy
-    obtain ⟨cv,hint,hd⟩ := ag.definitionLookup _ _ _ _ _ tyy val cls elim
-    rw [hd] at hf
-    cases hf
-    have size : us.length = cv.levelParams.length := ar.trans len.symm
-    have closed := closedFrame n r d out (universeClosed op) lb.2
-    refine fun _ => ⟨closed.1, closed.2 _, fun σ _ _ _ => ?_⟩
-    have sem := m.defn_at hd (us := us.map (level n)) (by simpa using size) φ σ ρ₀
-    obtain ⟨eq, wd⟩ := instanceSem (M := m.M) (φ := φ) n r _ nd size op σ ρ₀
-    exact ⟨wd.mpr sem.2, sem.1.trans eq.symm⟩
+    exact deltaAt m ag r d ar tyy val (Or.inl ⟨cls,elim⟩) op (fun _ => lb.2)
 
 end VLean.CoreSoundness
