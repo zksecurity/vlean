@@ -16,18 +16,30 @@ private theorem zeroAt {u : Level} (h : Core.Zero u) (n : Names) (φ : ConLeche.
     (level n u).eval φ = 0 := by
   induction h <;> simp_all [level, ConLeche.Level.eval]
 
+private theorem fieldRank {s : Store} {j : Inputs s} (providers : FieldRows s j)
+    {b f d i l e q : Cell} (fact : j.available (.familyFields b f d i l e q)) : Ranged q := by
+  cases providers _ _ _ _ _ _ _ fact <;> assumption
+
 -- The Prop arm admits arbitrary field universes. Every other field has a
 -- semantic bound for all universe assignments, including non-normal levels.
-structure FieldCheck (s : Store) (j : Inputs s) (a : Expr) (result : Level) : Prop where
+structure FieldCheck (s : Store) (j : Inputs s) (a : Expr) (result : Level) (cut : Nat) : Prop where
   reads : ∃ (dom ty sortId q : Cell) (field : Level), s.term dom = a ∧
-    j.available (.check dom ty q) ∧ s.term sortId = .sort field ∧
-    (ty = sortId ∨ ∃ r, j.available (.red ty sortId r)) ∧
+    j.available (.check dom ty q) ∧ (Ranged q → q.val < cut) ∧ s.term sortId = .sort field ∧
+    (ty = sortId ∨ ∃ r, j.available (.red ty sortId r) ∧ (Ranged r → r.val < cut)) ∧
     (∀ n φ, (level n result).eval φ ≠ 0 → (level n field).eval φ ≤ (level n result).eval φ)
+
+private theorem FieldCheck.weaken {s j a result p q} (h : FieldCheck s j a result p) (le : p ≤ q) :
+    FieldCheck s j a result q := by
+  obtain ⟨d,t,sortId,r,u,hd,hc,lt,hs,hr,bound⟩ := h.reads
+  refine ⟨d,t,sortId,r,u,hd,hc,fun rq => Nat.lt_of_lt_of_le (lt rq) le,hs,?_,bound⟩
+  rcases hr with eq | ⟨r',red,lt'⟩
+  · exact Or.inl eq
+  · exact Or.inr ⟨r',red,fun rq => Nat.lt_of_lt_of_le (lt' rq) le⟩
 
 theorem familyFieldChecks {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (providers : FieldRows s j) {block fs ds idx l erasable rank : Cell}
     (read : j.available (.familyFields block fs ds idx l erasable rank)) :
-    ∀ a ∈ s.terms ds, FieldCheck s j a (s.decodeLevel l) := by
+    ∀ a ∈ s.terms ds, FieldCheck s j a (s.decodeLevel l) rank.val := by
   generalize he : (s.terms ds).length = size
   induction size using Nat.strongRecOn generalizing fs ds erasable rank with
   | ind size ih =>
@@ -43,16 +55,18 @@ theorem familyFieldChecks {s : Store} {j : Inputs s} {reserved buses} (v : s.Val
       intro a mem
       rw [eq,List.mem_append,List.mem_singleton] at mem
       rcases mem with prev | rfl
-      · exact ih _ (by omega : (s.terms previousDomains).length < size)
-          (‹j.read (.familyFields ..)›.1) rfl _ prev
+      · have tail := ‹j.read (.familyFields ..)›.1
+        apply (ih _ (by omega : (s.terms previousDomains).length < size) tail rfl _ prev).weaken
+        exact Nat.le_of_lt (earlierRank (fieldRank providers tail) ‹Ranged rank› ‹Lt28 premise0Rank rank›)
       · refine ⟨A,S,sortId,premise1Rank,s.decodeLevel fieldLevel,rfl,
-          ‹j.read (.check A S premise1Rank)›.1,?_,?_,?_⟩
+          ‹j.read (.check A S premise1Rank)›.1,fun rq => earlierRank rq ‹Ranged rank› (by assumption),?_,?_,?_⟩
         · have view := (v.expressions sortId (by apply ‹s.allStored .expr _›; simp)).1
           simp only [Store.exprView, ‹(s.expr sortId).kind = 2›] at view
           exact ‹(s.expr sortId).x = fieldLevel› ▸ view.2
         · by_cases eq : S = sortId
           · exact Or.inl eq
-          · exact Or.inr ⟨_,(‹S ≠ sortId → j.read _› eq).1⟩
+          · exact Or.inr ⟨_,(‹S ≠ sortId → j.read _› eq).1,fun rq =>
+              earlierRank rq ‹Ranged rank› (‹S ≠ sortId → Lt28 premise2Rank rank› eq)⟩
         · intro n φ hn
           first
           | exact (hn (zeroAt ‹j.read (.zero l)›.2 n φ)).elim
@@ -60,29 +74,78 @@ theorem familyFieldChecks {s : Store} {j : Inputs s} {reserved buses} (v : s.Val
 
 -- Interpret the actual Check and optional Red at open frames. The carrier
 -- level may vary with the universe assignment even for the same field.
-theorem fieldDenotation {s : Store} {j : Inputs s} {a : Expr} {l : Level}
-    (checked : FieldCheck s j a l) (source : Core.Environment)
-    (checks : ∀ i t q, j.available (.check i t q) → CoreSoundness.Check source (s.term i) (s.term t))
-    (reds : ∀ i t q, j.available (.red i t q) → Core.Red source (s.term i) (s.term t))
+theorem fieldDenotation {s : Store} {j : Inputs s} {a : Expr} {l : Level} {cut : Nat}
+    (checked : FieldCheck s j a l cut) (source : Core.Environment)
+    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < cut) → CoreSoundness.Check source (s.term i) (s.term t))
+    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < cut) → Core.Red source (s.term i) (s.term t))
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     (n : Names) (ag : EnvironmentAgreement source n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
     (scope : Scoped r.available a) (frame : Frame r.depth (term n r.index a))
     (σ : Nat → V) (placed : FvarsOk m.M φ σ (term n r.index a)) (nonprop : (level n l).eval φ ≠ 0) :
     WellDenotedTy m.M φ σ ConLeche.ρ₀ (term n r.index a) ∧
       eval m.M φ σ ConLeche.ρ₀ (term n r.index a) ∈ˢ (univ ((level n l).eval φ) : V) := by
-  obtain ⟨dom,t,sortId,q,u,rfl,hc,hs,hr,bound⟩ := checked.reads
+  obtain ⟨dom,t,sortId,q,u,rfl,hc,qLt,hs,hr,bound⟩ := checked.reads
   obtain ⟨red,_,check,_⟩ := soundness V source n env m φ ag r
-  have ct := checks _ _ _ hc
+  have ct := checks _ _ _ hc qLt
   obtain ⟨ft,sub,sem⟩ := check _ _ ct scope frame
   obtain ⟨wa,wt,mem⟩ := sem _ placed
   have eq : eval m.M φ σ ConLeche.ρ₀ (term n r.index (s.term t)) = univ ((level n u).eval φ) := by
-    rcases hr with rfl | ⟨q',hr⟩
+    rcases hr with rfl | ⟨q',hr,rLt⟩
     · rw [hs]; rfl
-    · have h := red _ _ (reds _ _ _ hr) (checkScope ct _ scope) ft
+    · have h := red _ _ (reds _ _ _ hr rLt) (checkScope ct _ scope) ft
       have := (h.2.2 σ (fun f hf => placed f (sub f hf)) wt.1 wt.2.ne_pt).2
       rwa [hs] at this
   rw [eq] at mem
   exact ⟨⟨wa, IsTy_of_mem_univ mem⟩, univ_mono (bound n φ nonprop) _ mem⟩
+
+private theorem positiveFlag {u : Level} (h : Pos u) : positive u = true := by
+  induction h <;> simp_all [positive]
+
+-- inductive.rs ctor_field checks a closed domain and a positive result level.
+-- Here the frame and the placement of its leaves follow from the store alone.
+theorem directFieldSmall {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    {c k dom rank : Cell} (row : InductiveFamily s j [⟨1,.free,.ctorField c k dom rank⟩])
+    (src : Core.Environment)
+    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < rank.val) →
+      CoreSoundness.Check src (s.term i) (s.term t))
+    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < rank.val) →
+      Core.Red src (s.term i) (s.term t))
+    {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
+    (n : Names) (ag : EnvironmentAgreement src n env) :
+    ∃ l, s.term (s.slot c).ty = .sort l ∧ ∀ φ σ,
+      0 < (level n l).eval φ ∧
+      eval m.M φ σ ConLeche.ρ₀ (term n id (s.term dom)) ∈ˢ (univ ((level n l).eval φ) : V) := by
+  cases row
+  case ctor_field =>
+    expose_names
+    have sortView (e u : Cell) (h : s.stored .expr e) (hk : (s.expr e).kind = 2)
+        (hx : (s.expr e).x = u) : s.term e = .sort (s.decodeLevel u) := by
+      have view := (v.expressions e h).1
+      simp only [Store.exprView,hk] at view
+      exact hx ▸ view.2
+    refine ⟨s.decodeLevel lI,sortView _ _ (by assumption) (by assumption) (by assumption),?_⟩
+    intro φ σ
+    have pos : 0 < (level n (s.decodeLevel lI)).eval φ := by
+      rw [readLevel]
+      exact positiveValue _ _ (positiveFlag ‹j.read (.pos lI)›.2)
+    have typed : FieldCheck s j (s.term dom) (s.decodeLevel lI) rank.val := by
+      refine ⟨dom,S,sortA,premise0Rank,s.decodeLevel lA,rfl,‹j.read (.check ..)›.1,
+        fun rq => earlierRank rq ‹Ranged rank› (by assumption),
+        sortView _ _ (by apply ‹s.allStored .expr _›; simp) (by assumption) (by assumption),?_,
+        fun names val _ => levelComparison names val _ _
+          ‹j.read (.leq lA 0 lI 0 premise2Rank)›.2⟩
+      by_cases eq : S = sortA
+      · exact Or.inl eq
+      · exact Or.inr ⟨_,(‹S ≠ sortA → j.read _› eq).1,fun rq =>
+          earlierRank rq ‹Ranged rank› (‹S ≠ sortA → Lt28 premise1Rank rank› eq)⟩
+    have store := v.expressions dom (by apply ‹s.allStored .expr _›; simp)
+    have fv : (s.term dom).fvb = 0 := by rw [← store.2.2.1, ‹(s.expr dom).fvb = 0›]; rfl
+    have lb : (s.term dom).lbr = 0 := by rw [← store.2.1, ‹(s.expr dom).lbr = 0›]; rfl
+    obtain ⟨fr,leaves⟩ := closedFrame n id 0 (s.term dom) fv lb
+    let r : Reindexing := ⟨fun i => i < 0,id,0,fun _ h => h,fun _ _ _ _ h => h⟩
+    exact ⟨pos,(fieldDenotation typed src checks reds m n ag r φ (closedScope _ fv) fr σ
+      (fun z hz => by have := leaves (.sort .zero) z hz; simp [ConLeche.Expr.fvarLeaves] at this)
+      (Nat.ne_of_gt pos)).2⟩
 
 -- In a constructor without parameters, reindex the openers from zero. The
 -- recorded domain of each leaf must be the domain of that earlier opener.
@@ -92,8 +155,8 @@ theorem fieldTelescopeSmall {s : Store} {j : Inputs s} {reserved buses} (v : s.V
     (providers : FieldRows s j) {block fs ds idx l erasable rank : Cell}
     (read : j.available (.familyFields block fs ds idx l erasable rank))
     (src : Core.Environment)
-    (checks : ∀ i t q, j.available (.check i t q) → CoreSoundness.Check src (s.term i) (s.term t))
-    (reds : ∀ i t q, j.available (.red i t q) → Core.Red src (s.term i) (s.term t))
+    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < rank.val) → CoreSoundness.Check src (s.term i) (s.term t))
+    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < rank.val) → Core.Red src (s.term i) (s.term t))
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     (n : Names) (ag : EnvironmentAgreement src n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
     (nonprop : (level n (s.decodeLevel l)).eval φ ≠ 0)
