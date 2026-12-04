@@ -12,6 +12,8 @@ elab "fieldOf " x:term : term => do
 def indexedField (p : Prop) (x : IndexedBox p) : Prop := fieldOf x
 theorem indexedBeta (p : Prop) (h : p) : fieldOf (IndexedBox.mk p) := h
 
+theorem indexedInfer (p : Prop) (x : IndexedBox p) (h k : fieldOf x) : h = k := Eq.refl h
+
 theorem orBeta (p : Prop) (h : p) :
     Or.rec (a := p) (b := p) (motive := fun _ => p) id id (.inl h) = h :=
   Eq.refl h
