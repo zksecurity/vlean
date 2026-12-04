@@ -446,7 +446,7 @@ inductive Fact where
   | ctorField (ind ctor domain rank : Cell)
   | ctorOf (ctor parent index : Cell)
   | defEq (left right mode rank : Cell)
-  | directBlock (ind recursor ctors levels recConst major prop last first : Cell) (root : Digest)
+  | directBlock (ind recursor ctors levels recConst major prop rank first : Cell) (root : Digest)
   | directPrefix
       (ind recursor ctors levels recConst major prop k ctorPrefix rulePrefix result : Cell)
       (recursive : Cell)
