@@ -4,6 +4,7 @@
   "theorem_names": ["VLean.AdmissionRules.Boundary.importPublications",
     "VLean.AdmissionRules.Boundary.exportPublications",
     "VLean.AdmissionRules.Boundary.importedSetWitness",
-    "VLean.AdmissionRules.Boundary.incompatibleBaseWitness"],
+    "VLean.AdmissionRules.Boundary.incompatibleBaseWitness",
+    "VLean.AdmissionRules.Boundary.pointRecordReuse"],
   "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
 }

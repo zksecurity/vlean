@@ -25,6 +25,7 @@ global uniqueness of declaration addresses.
 import Spec.Rules.BatchBoundary
 import Spec.AdmissionSoundness.Dependencies
 import Spec.AdmissionSoundness.ModelledPrefix
+import Spec.BatchBoundary.PointIdentity
 
 set_option autoImplicit false
 namespace VLean.AdmissionRules.Boundary
@@ -79,5 +80,24 @@ theorem incompatibleBaseWitness (V : Type _) [ConLeche.SetTheory V] :
         Interprets V s ks a₀ base.model.M ∧ Interprets V s slots a₁ whole.M ∧
         (∀ m : ConLeche.Model.EnvModel V (target s slots),
           ¬ConLeche.Sem.AgreeOn base.env base.model.M m.M) := by sorry
+
+
+-- public_slot_names in store.rs orders names within one batch. The linker
+-- authenticates earlier leaves without testing whether an address has already
+-- been admitted. A run uses one axiom interpretation indexed by declaration
+-- address and universe values. Repeated point addresses use one environment
+-- entry, including when two proofs of the same theorem use different axioms.
+open VLean.AdmissionSoundness in
+theorem pointRecordReuse (addresses : List Value)
+    (s t : Store) (j : Inputs s) (k : Inputs t) (i h : Cell) (v w : Value)
+    (one : Admission s j (publications s i v)) (two : Admission t k (publications t h w))
+    (point : (s.slot i).kind.val ≤ 3) (otherPoint : (t.slot h).kind.val ≤ 3)
+    (same : (s.slot i).address = (t.slot h).address) :
+    (∀ a ∈ addresses, ∀ b ∈ addresses, addressName addresses a = addressName addresses b → a = b) ∧
+    (s.slot i).kind = (t.slot h).kind ∧
+    batchRecord s (addressName addresses) i = batchRecord t (addressName addresses) h ∧
+    ((s.slot i).kind = 1 ∨ (s.slot i).kind = 3 →
+      batchTemplate s (addressName addresses) i (s.slot i).value =
+      batchTemplate t (addressName addresses) h (t.slot h).value) := by sorry
 
 end VLean.AdmissionRules.Boundary
