@@ -46,6 +46,8 @@ private theorem targetModel (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvM
 
 private def source : Environment where
   kind := fun _ => .definition
+  stringAddress _ := none
+  slotType _ := .sort .zero
   natAddress _ := false
   natOpClass := fun _ => 0
   eliminator := fun _ => false
@@ -57,6 +59,8 @@ private def names : Names := ⟨fun i => .num .anonymous i, fun i => .num .anony
 
 private theorem agreement : EnvironmentAgreement source names target := by
   constructor
+  · intro _ _ _ h; contradiction
+  · rintro _ _ _ _ ⟨h,_⟩; contradiction
   · intro _ _ _ h; contradiction
   · rintro c n p t ⟨rfl,rfl,rfl,rfl⟩
     exact ⟨decl, rfl,rfl,.nil,rfl⟩

@@ -1,4 +1,5 @@
 import Spec.Core.Examples
+import Spec.Core.StringExamples
 
 set_option autoImplicit false
 
@@ -266,5 +267,22 @@ theorem checkTwoLimbNatural : Check natEnv (.natLit 16777216) (.const 0 []) :=
 
 theorem inferZeroLiteral : Infer natEnv (.natLit 0) (.const 0 []) :=
   .infer_nat _ _ _ _ (by unfold natBounded; decide) rfl ⟨rfl,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem checkUnicodeString : Check stringEnv (.strLit "λ") (.const 0 []) :=
+  .check_string _ 0 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem inferUnicodeString : Infer stringEnv (.strLit "λ") (.const 0 []) :=
+  .infer_string _ 0 1 _ rfl ⟨by decide,rfl,rfl,rfl⟩ ⟨rfl,rfl⟩
+
+theorem compareUnicodeString : DefEq stringEnv (.strLit "λ")
+    (.app (.const 1 []) (charCons 'λ' charNil)) true := by
+  have chars : StringList stringEnv "λ" 1 charNil :=
+    .string_list_nil _ 2 4 1 1 rfl ⟨rfl,by decide,rfl,rfl,rfl⟩ ⟨rfl,by decide,rfl,rfl,rfl⟩
+  have full : StringList stringEnv "λ" 0 (charCons 'λ' charNil) :=
+    .string_list_cons _ 3 4 5 1 1 1 _ _ chars ⟨rfl,by decide,rfl,rfl,rfl⟩
+      ⟨rfl,by decide,rfl,rfl,rfl⟩ ⟨rfl,by decide,rfl,rfl,rfl⟩ rfl
+  have ofList : stringConstant stringEnv 1 .ofList 0 1 := ⟨rfl,by decide,rfl,rfl,rfl⟩
+  exact .defeq_string _ _ _ _ _ _ true _ (.string_expand _ _ _ _ _ full ofList checkUnicodeString)
+    ofList (Or.inl rfl) (fun ne => (ne rfl).elim) ⟨rfl,rfl,Or.inr rfl⟩
 
 end VLean.Core.Examples

@@ -27,6 +27,8 @@ theorem modelWithLiterals (V : Type _) [ConLeche.SetTheory V] :
   obtain ⟨m, inputs⟩ := targetModel V
   refine ⟨Examples.natEnv, names, target, m, ?_, inputs, ?_, ?_⟩
   · constructor
+    · intro _ _ _ h; contradiction
+    · rintro _ _ _ _ ⟨h,_⟩; contradiction
     · intro _ _ _ _ _; exact ⟨rfl, rfl⟩
     · rintro c n p t ⟨rfl,rfl,rfl,rfl⟩
       exact ⟨ConLeche.natI, rfl,rfl,.nil,rfl⟩

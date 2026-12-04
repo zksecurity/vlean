@@ -1,4 +1,5 @@
 import Proof.CoreSoundness.Reindexing
+import Proof.CoreSoundness.Strings
 
 set_option autoImplicit false
 
@@ -46,6 +47,7 @@ mutual
 theorem mapCheck {e t : Expr} (h : Check s e t) : Change (Check s) e t := by
   intro w sc
   match h with
+  | .check_string _ _ _ _ pin decl out => exact .check_string _ _ _ _ pin decl out
   | .check_nat _ _ _ _ valid pin decl out => exact .check_nat _ _ _ _ valid pin decl out
   | .check_fvar _ _ cl => exact .check_fvar _ _ (pair _ cl)
   | .check_sort _ cl => exact .check_sort _ cl
@@ -79,6 +81,7 @@ termination_by structural h
 theorem mapInfer {e t : Expr} (h : Infer s e t) : Change (Infer s) e t := by
   intro w sc
   match h with
+  | .infer_string _ _ _ _ pin decl out => exact .infer_string _ _ _ _ pin decl out
   | .infer_nat _ _ _ _ valid pin decl out => exact .infer_nat _ _ _ _ valid pin decl out
   | .infer_fvar _ _ cl => exact .infer_fvar _ _ (pair _ cl)
   | .infer_sort _ cl => exact .infer_sort _ cl
@@ -105,6 +108,12 @@ termination_by structural h
 theorem mapEq {a b : Expr} {mode : Bool} (h : DefEq s a b mode) : ChangeEq s a b mode := by
   intro w sa sb
   match h with
+  | .defeq_string _ _ _ _ expanded _ _ _ exp head step rest cl =>
+    have step' := maybeRed w.index step
+    rw [closed _ _ (expansionClosed exp)] at step'
+    exact .defeq_string _ _ _ _ _ _ _ _ exp head step'
+      (fun ne => mapEq (rest (neBefore w ne)) w (reduceScope step (closedScope _ (expansionClosed exp))) sb)
+      (output _ cl)
   | .defeq_symm _ _ _ _ rev cl => exact .defeq_symm _ _ _ _ (mapEq rev w sb sa) (output _ cl)
   | .defeq_red _ _ _ _ _ _ step rest done sh cl =>
     exact .defeq_red _ _ _ _ _ _ (red _ step) (fun y => mapEq (rest y) w (redScope step sa) sb)
