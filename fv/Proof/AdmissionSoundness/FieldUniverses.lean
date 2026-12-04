@@ -16,20 +16,24 @@ private theorem zeroAt {u : Level} (h : Core.Zero u) (n : Names) (φ : ConLeche.
     (level n u).eval φ = 0 := by
   induction h <;> simp_all [level, ConLeche.Level.eval]
 
-private theorem fieldRank {s : Store} {j : Inputs s} (providers : FieldRows s j)
+theorem fieldRank {s : Store} {j : Inputs s} (providers : FieldRows s j)
     {b f d i l e q : Cell} (fact : j.available (.familyFields b f d i l e q)) : Ranged q := by
   cases providers _ _ _ _ _ _ _ fact <;> assumption
 
--- The Prop arm admits arbitrary field universes. Every other field has a
--- semantic bound for all universe assignments, including non-normal levels.
-structure FieldCheck (s : Store) (j : Inputs s) (a : Expr) (result : Level) (cut : Nat) : Prop where
+structure CheckedFieldSort (s : Store) (j : Inputs s) (a : Expr) (accept : Level → Prop)
+    (cut : Nat) : Prop where
   reads : ∃ (dom ty sortId q : Cell) (field : Level), s.term dom = a ∧
     j.available (.check dom ty q) ∧ (Ranged q → q.val < cut) ∧ s.term sortId = .sort field ∧
-    (ty = sortId ∨ ∃ r, j.available (.red ty sortId r) ∧ (Ranged r → r.val < cut)) ∧
-    (∀ n φ, (level n result).eval φ ≠ 0 → (level n field).eval φ ≤ (level n result).eval φ)
+    (ty = sortId ∨ ∃ r, j.available (.red ty sortId r) ∧ (Ranged r → r.val < cut)) ∧ accept field
 
-private theorem FieldCheck.weaken {s j a result p q} (h : FieldCheck s j a result p) (le : p ≤ q) :
-    FieldCheck s j a result q := by
+-- The Prop arm admits arbitrary field universes. Every other field has a
+-- semantic bound for all universe assignments, including non-normal levels.
+abbrev FieldCheck (s : Store) (j : Inputs s) (a : Expr) (result : Level) :=
+  CheckedFieldSort s j a fun u => ∀ n φ, (level n result).eval φ ≠ 0 →
+    (level n u).eval φ ≤ (level n result).eval φ
+
+theorem CheckedFieldSort.weaken {s j a accept p q} (h : CheckedFieldSort s j a accept p) (le : p ≤ q) :
+    CheckedFieldSort s j a accept q := by
   obtain ⟨d,t,sortId,r,u,hd,hc,lt,hs,hr,bound⟩ := h.reads
   refine ⟨d,t,sortId,r,u,hd,hc,fun rq => Nat.lt_of_lt_of_le (lt rq) le,hs,?_,bound⟩
   rcases hr with eq | ⟨r',red,lt'⟩
@@ -74,16 +78,16 @@ theorem familyFieldChecks {s : Store} {j : Inputs s} {reserved buses} (v : s.Val
 
 -- Interpret the actual Check and optional Red at open frames. The carrier
 -- level may vary with the universe assignment even for the same field.
-theorem fieldDenotation {s : Store} {j : Inputs s} {a : Expr} {l : Level} {cut : Nat}
-    (checked : FieldCheck s j a l cut) (source : Core.Environment)
+theorem checkedFieldDenotation {s : Store} {j : Inputs s} {a : Expr} {accept : Level → Prop} {cut : Nat}
+    (checked : CheckedFieldSort s j a accept cut) (source : Core.Environment)
     (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < cut) → CoreSoundness.Check source (s.term i) (s.term t))
     (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < cut) → Core.Red source (s.term i) (s.term t))
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
     (n : Names) (ag : EnvironmentAgreement source n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
     (scope : Scoped r.available a) (frame : Frame r.depth (term n r.index a))
-    (σ : Nat → V) (placed : FvarsOk m.M φ σ (term n r.index a)) (nonprop : (level n l).eval φ ≠ 0) :
-    WellDenotedTy m.M φ σ ConLeche.ρ₀ (term n r.index a) ∧
-      eval m.M φ σ ConLeche.ρ₀ (term n r.index a) ∈ˢ (univ ((level n l).eval φ) : V) := by
+    (σ : Nat → V) (placed : FvarsOk m.M φ σ (term n r.index a)) :
+    ∃ u, accept u ∧ WellDenotedTy m.M φ σ ConLeche.ρ₀ (term n r.index a) ∧
+      eval m.M φ σ ConLeche.ρ₀ (term n r.index a) ∈ˢ (univ ((level n u).eval φ) : V) := by
   obtain ⟨dom,t,sortId,q,u,rfl,hc,qLt,hs,hr,bound⟩ := checked.reads
   obtain ⟨red,_,check,_⟩ := soundness V source n env m φ ag r
   have ct := checks _ _ _ hc qLt
@@ -96,7 +100,20 @@ theorem fieldDenotation {s : Store} {j : Inputs s} {a : Expr} {l : Level} {cut :
       have := (h.2.2 σ (fun f hf => placed f (sub f hf)) wt.1 wt.2.ne_pt).2
       rwa [hs] at this
   rw [eq] at mem
-  exact ⟨⟨wa, IsTy_of_mem_univ mem⟩, univ_mono (bound n φ nonprop) _ mem⟩
+  exact ⟨u,bound,⟨wa, IsTy_of_mem_univ mem⟩,mem⟩
+
+theorem fieldDenotation {s : Store} {j : Inputs s} {a : Expr} {l : Level} {cut : Nat}
+    (checked : FieldCheck s j a l cut) (source : Core.Environment)
+    (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < cut) → CoreSoundness.Check source (s.term i) (s.term t))
+    (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < cut) → Core.Red source (s.term i) (s.term t))
+    {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
+    (n : Names) (ag : EnvironmentAgreement source n env) (r : Reindexing) (φ : ConLeche.Name → Nat)
+    (scope : Scoped r.available a) (frame : Frame r.depth (term n r.index a))
+    (σ : Nat → V) (placed : FvarsOk m.M φ σ (term n r.index a)) (nonprop : (level n l).eval φ ≠ 0) :
+    WellDenotedTy m.M φ σ ConLeche.ρ₀ (term n r.index a) ∧
+      eval m.M φ σ ConLeche.ρ₀ (term n r.index a) ∈ˢ (univ ((level n l).eval φ) : V) := by
+  obtain ⟨_,bound,ty,member⟩ := checkedFieldDenotation checked source checks reds m n ag r φ scope frame σ placed
+  exact ⟨ty,univ_mono (bound n φ nonprop) _ member⟩
 
 private theorem positiveFlag {u : Level} (h : Pos u) : positive u = true := by
   induction h <;> simp_all [positive]
