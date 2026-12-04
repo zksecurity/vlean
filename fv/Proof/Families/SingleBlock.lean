@@ -67,7 +67,7 @@ theorem installSyntacticFormer {b : Block} {member : Member} {roles : Roles} {Γ
     let E := env.consC (.indInfo cv caps)
     ∃ m' : EnvModel V E, AgreeOn env m.M m'.M ∧ OffBase E m'.M ∧
       LfpCover m' [cv.name] ∧ m'.M cv.name = (BlockData.ofRun m.M p [[]]).formerLeaf 0 ∧
-      E.find? cv.name = some (.indInfo cv caps) := by
+      E.find? cv.name = some (.indInfo cv caps) ∧ m'.lfpBlocks = m.lfpBlocks := by
   dsimp only
   let cv := member.former.translate names (familyFormals b.numUniverses)
   apply installFormer family closed (singleBlock b member names cv.type result) [[]] (Nat.zero_lt_succ 0) names _ rfl
