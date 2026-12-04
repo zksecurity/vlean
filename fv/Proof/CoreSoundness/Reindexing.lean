@@ -206,6 +206,9 @@ termination_by structural h
 
 theorem stuck (r : Nat → Nat) {e : Expr} {v : Bool} (h : Stuck s e v) : Stuck s (reindex r e) v := by
   match h with
+  | .stuck_succ c v w inner cl cls elim flag step same halt =>
+    exact .stuck_succ _ _ _ _ (by simpa only [Expr.lbr,lbr] using cl) cls elim flag
+      (fun on => red r (step on)) (fun off => congrArg _ (same off)) (stuck r halt)
   | .stuck_quot _ _ _ _ _ args pre tail _ _ cl sp kind len split flag step same st =>
     exact .stuck_quot _ _ _ _ _ _ (pre.map (reindex r)) (tail.map (reindex r)) _ _
       (by simpa using cl) (spine r sp) kind (by simpa using len) (by simp [split]) flag (fun on => red r (step on)) (fun off => congrArg _ (same off)) (stuck r st)
@@ -235,7 +238,7 @@ theorem normal {l : Nat} (h : Normal s e l) : Normal s (reindex r e) l := by
 theorem natSafe (h : NatSafe s e t) : NatSafe s (reindex r e) (reindex r t) := by
   match h with
   | .nat_safe_red _ _ step cl => exact .nat_safe_red _ _ (red r step) (pair r cl)
-  | .nat_safe_stuck _ _ st _ => cases st
+  | .nat_safe_stuck _ _ st cl => exact .nat_safe_stuck _ _ (stuck r st) (pair r cl)
 
 theorem safe {need : Prop} (h : safePremise (NatSafe s) e t need) :
     safePremise (NatSafe s) (reindex r e) (reindex r t) need := by

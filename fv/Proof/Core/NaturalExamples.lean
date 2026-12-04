@@ -56,4 +56,10 @@ theorem squareTwo : Red arithmeticEnv (app₂ 9 (.natLit 2) (.natLit 2)) (.natLi
     (by decide) (by decide) (by unfold PowerSize; decide)
     (.nat_power_even 2 0 1 0 false [2] [4] (by unfold PowerStep; decide) first sq) ⟨rfl,rfl⟩
 
+theorem fallbackStep : Red fallbackEnv (app₂ 3 (.fvar 0 (.const 0 [])) (.natLit 1))
+    (.app (.app fallbackBody (.fvar 0 (.const 0 []))) (.natLit 1)) :=
+  .red_delta_nat_left 3 1 _ (primitiveType 3) _ _ _ true (by decide) (by decide)
+    ⟨rfl,rfl,rfl⟩ ⟨by decide,rfl,rfl,rfl⟩ (.linsts_skip _ _ rfl rfl) false (by simp) (fun _ => rfl)
+    (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h))) ⟨rfl,rfl⟩
+
 end VLean.Core.Examples

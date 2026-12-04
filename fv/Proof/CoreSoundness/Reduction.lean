@@ -118,7 +118,7 @@ theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMode
     (ag : EnvironmentAgreement s n env) (r : Nat → Nat) (d : Nat) {a b : Expr} (h : Red s a b) :
     RedSem m.M φ d (term n r a) (term n r b) := by
   induction h using Red.rec (motive_2 := fun _ _ _ => True) with
-  | stuck_fvar | stuck_const | stuck_proj | stuck_quot => trivial
+  | stuck_fvar | stuck_const | stuck_proj | stuck_quot | stuck_succ => trivial
   | red_nat_add c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips sum cl iha ihb =>
     apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
       (readEquality iha leftSkips) (readEquality ihb rightSkips)
