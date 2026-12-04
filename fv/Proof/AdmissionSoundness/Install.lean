@@ -8,7 +8,7 @@ open VLean.AdmissionRules VLean.CoreSoundness
 open ConLeche.Model ConLeche.SetTheory ConLeche.Sem
 
 variable {V : Type _} [ConLeche.SetTheory V] {s : Store} {j : Inputs s}
-variable {reserved : Digest → Option Digest} {b : StoreBuses} {a : Digest → List Nat → V}
+variable {reserved : ConLeche.Name → Option Value} {b : StoreBuses} {a : Value → List Nat → V}
 variable {slots before ks : List Cell} {i : Cell}
 
 private theorem resolvesAppend (s : Store) (pre ks : List Cell) (e : ConLeche.Expr)
@@ -24,7 +24,7 @@ structure PointBatch (s : Store) (j : Inputs s) (slots : List Cell) : Prop where
   checks : ∀ pre i ks, slots = pre ++ i :: ks →
     Typing (source s ks) Core.RecursorRows.emptyDeclarations (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)
 
-private def Covered (s : Store) (ks : List Cell) (a : Digest → List Nat → V)
+private def Covered (s : Store) (ks : List Cell) (a : Value → List Nat → V)
     (m : EnvModel V (target s ks)) : Prop :=
   Interprets V s ks a m.M ∧ OffBase (target s ks) m.M ∧ LfpCover m []
 

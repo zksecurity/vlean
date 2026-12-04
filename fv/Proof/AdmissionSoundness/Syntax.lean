@@ -34,7 +34,7 @@ structure SyntaxAt (s : Store) (i e : Cell) (prior : List Cell) : Prop where
   levels : (template s i e).allLevelParamsDefined (formals s i) = true
   resolves : (template s i e).constsResolve (target s prior) = true
 
-theorem templateBounds {s : Store} {j : Inputs s} {reserved : Digest → Option Digest} {b : StoreBuses}
+theorem templateBounds {s : Store} {j : Inputs s} {reserved : ConLeche.Name → Option Value} {b : StoreBuses}
     {i e : Cell} (valid : s.Valid j reserved b) (hi : s.stored .slot i)
     (sel : e = (s.slot i).ty ∨ (s.slot i).hasValue = 1 ∧ e = (s.slot i).value)
     : (s.term e).fvb = 0 ∧ (s.term e).lbr = 0 ∧ (template s i e).hasFvar = false ∧
@@ -60,7 +60,7 @@ theorem templateBounds {s : Store} {j : Inputs s} {reserved : Digest → Option 
     simp only [Le28,Ranged,Fin.val_sub] at lp range ur
     omega
 
-theorem syntaxAt {s : Store} {j : Inputs s} {reserved : Digest → Option Digest} {b : StoreBuses}
+theorem syntaxAt {s : Store} {j : Inputs s} {reserved : ConLeche.Name → Option Value} {b : StoreBuses}
     {i e : Cell} {prior : List Cell} (valid : s.Valid j reserved b) (hi : s.stored .slot i)
     (sel : e = (s.slot i).ty ∨ (s.slot i).hasValue = 1 ∧ e = (s.slot i).value)
     (res : (template s i e).constsResolve (target s prior) = true) : SyntaxAt s i e prior := by
