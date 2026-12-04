@@ -1,8 +1,4 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")"
-
-python3 - <<'PYTHON'
+#!/usr/bin/env python3
 import json
 import os
 from pathlib import Path
@@ -22,6 +18,7 @@ def unique_keys(pairs):
 def read_json(path):
     return json.loads(path.read_text(), object_pairs_hook=unique_keys)
 
+os.chdir(Path(__file__).resolve().parent)
 root = Path.cwd()
 require(list(root.glob("lakefile.*")) == [root / "lakefile.toml"], "Expected only lakefile.toml")
 require(Path("lean-toolchain").read_bytes() == b"leanprover/lean4:v4.36.0\n", "Unexpected lean-toolchain")
@@ -121,4 +118,3 @@ def main (args : List String) : IO Unit := do
 for path in configs:
     subprocess.run(["lake", "comparator", "--config", path], check=True)
     check_checkout()
-PYTHON
