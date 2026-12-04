@@ -10,6 +10,35 @@ variable {V : Type _} [ConLeche.SetTheory V] {s : Store} {j : Inputs s} {b : Sto
 variable {slots : List Cell} {root i : Cell}
 variable {reserved : ConLeche.Name → Option Value} {a : Value → List Nat → V}
 
+private theorem canonicalSublist {xs order : List Value} (sub : xs.Sublist order)
+    (distinct : order.Nodup) (p : Value → Bool) (select : ∀ x ∈ order, p x = true ↔ x ∈ xs) :
+    order.filter p = xs := by
+  induction sub with
+  | slnil => rfl
+  | cons x s ih =>
+    obtain ⟨absent,tail⟩ := List.nodup_cons.mp distinct
+    have skip : p x = false := Bool.eq_false_iff.mpr fun h =>
+      absent (s.subset ((select x List.mem_cons_self).mp h))
+    simp [skip,ih tail (fun y hy => select y (List.mem_cons_of_mem _ hy))]
+  | cons_cons x s ih =>
+    obtain ⟨absent,tail⟩ := List.nodup_cons.mp distinct
+    have pick := (select x List.mem_cons_self).mpr List.mem_cons_self
+    have rest y hy := select y (List.mem_cons_of_mem _ hy)
+    rw [List.filter_cons_of_pos pick,ih tail]
+    intro y hy
+    simpa [List.mem_cons,show y ≠ x from fun eq => absent (eq ▸ hy)] using rest y hy
+
+-- The list comparisons used in stored cores and seal rows coincide with set
+-- equality on stored identifiers, including when a physical set is unopened.
+theorem storedAxiomSetsExt (v : s.Valid j reserved b) {i k : Cell}
+    (hi : s.stored .axiomSet i) (hk : s.stored .axiomSet k)
+    (same : ∀ x, x ∈ (s.axiomSet i).members ↔ x ∈ (s.axiomSet k).members) :
+    (s.axiomSet i).members = (s.axiomSet k).members := by
+  obtain ⟨order,nd,sub⟩ := v.canonicalAxiomOrder
+  let p := (s.axiomSet i).members.contains
+  exact (canonicalSublist (sub i hi) nd p (by simp [p])).symm.trans
+    (canonicalSublist (sub k hk) nd p (fun x _ => by simpa [p] using same x))
+
 theorem publishedMember {ks : List Cell} (m : ConLeche.Model.EnvModel V (target s ks))
     (hi : i ∈ ks) (vals : List Nat) (len : vals.length = (s.slot i).u.val) :
     ConLeche.SetTheory.Mem (m.M (slotNames.constant i.val) vals)

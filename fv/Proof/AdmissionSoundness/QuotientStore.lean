@@ -111,12 +111,15 @@ theorem storedExpr (i : Cell) (bound : i.val < 60) : store.allStored .expr [i] :
   exact (List.mem_singleton.mp h) ▸ bound
 
 theorem rows (k : Part) : Admission store inputs (publication store (slotId k) (memberCore k)) := by
+  have equalityAddress : inputs.read (.address 0 eqAddress) :=
+    ⟨⟨Nat.zero_le _,rfl⟩,Nat.zero_le _,rfl⟩
   cases k <;> first
     | apply Admission.adm_quot_type 1 0 (resultId 1) 3 1 2
     | apply Admission.adm_quot_mk 2 0 (resultId 2) 5 1 4
     | apply Admission.adm_quot_lift 3 0 (resultId 3) 7 1 6
     | apply Admission.adm_quot_ind 4 0 (resultId 4) 9 1 8
   all_goals first
+    | exact equalityAddress
     | rfl
     | exact checkRead .former | exact checkRead .ctor | exact checkRead .lift | exact checkRead .ind
     | exact storedSlots _ (by decide) | exact storedExpr _ (by decide)

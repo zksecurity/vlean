@@ -74,6 +74,7 @@ theorem smallSlots {i : Cell} (h : i.val ≤ 4) :
 theorem storeValid : store.Valid inputs storeReserved storeBuses := by
   constructor
   case emptyAxiomSet => exact ⟨rfl,rfl⟩
+  case canonicalAxiomOrder => exact ⟨[],List.nodup_nil,fun _ _ => List.Sublist.slnil⟩
   case axiomSets => intro i h; exact ⟨(by decide : Ranged 0),Or.inl rfl,fun _ => rfl,(fun h => nomatch h),List.nodup_nil⟩
   case expressionAxioms => exact fun i _ => exprSets i
   case ids =>
