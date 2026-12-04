@@ -4,8 +4,6 @@ set_option autoImplicit false
 
 namespace VLean.Inclusion
 
-open ConLeche.Rules (Red Infer)
-
 theorem restriction (p : Buses) (a b : Expr) (mode : Bool)
     (derivation : p.strengthened a b mode) : p.original a b mode := by
   unfold Buses.strengthened at derivation
@@ -22,7 +20,6 @@ theorem restriction (p : Buses) (a b : Expr) (mode : Bool)
     | solve | apply VLean.DefEq.defeq_const <;> assumption
     | solve | apply VLean.DefEq.defeq_eta <;> assumption
     | solve | apply VLean.DefEq.defeq_irrel <;> assumption
-
 
 theorem inclusion (p : Buses) (names : Names) (env : ConLeche.Env)
     (agreement : Agreement p names env) (a b : Expr) (mode : Bool)
@@ -70,10 +67,6 @@ private theorem exampleAgreement (names : Names) (env : ConLeche.Env) :
   · exact fun _ _ h => h.elim
   · intro r b x o h
     cases h <;> rfl
-  · intro P b x o h sb sx
-    cases h
-    · exact sx
-    · exact ⟨sb.1, sx⟩
   · exact fun _ _ _ _ h => h.elim
 
 theorem binderWitness :

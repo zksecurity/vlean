@@ -34,6 +34,39 @@ theorem scopedExtend (e : Expr) (s : Scoped (fun i => r i < k) e) :
   simp only [extend]
   split <;> omega
 
+private def targetBound : ConLeche.Expr → Nat
+  | .fvar i _ => i+1
+  | .app a b | .lam a b | .forallE a b => max (targetBound a) (targetBound b)
+  | .letE t v b => max (targetBound t) (max (targetBound v) (targetBound b))
+  | .proj _ _ t => targetBound t
+  | _ => 0
+
+private def targetScoped (P : Nat → Prop) : ConLeche.Expr → Prop
+  | .fvar i t => P i ∧ targetBound t ≤ i ∧ targetScoped P t
+  | .app a b | .lam a b | .forallE a b => targetScoped P a ∧ targetScoped P b
+  | .letE t v b => targetScoped P t ∧ targetScoped P v ∧ targetScoped P b
+  | .proj _ _ t => targetScoped P t
+  | _ => True
+
+private theorem targetBoundTerm (e : Expr) : targetBound (term names id e) = e.fvb := by
+  induction e <;> simp_all [term, targetBound, Expr.fvb]
+
+private theorem targetScopedTerm (P : Nat → Prop) (e : Expr) :
+    targetScoped P (term names id e) ↔ Scoped P e := by
+  induction e <;> simp_all [Scoped, targetScoped, term, targetBoundTerm]
+
+private theorem targetScopedInst {P : Nat → Prop} (b x : ConLeche.Expr) (offset : Nat)
+    (sb : targetScoped P b) (sx : targetScoped P x) :
+    targetScoped P (b.instantiate1 x offset) := by
+  induction b generalizing offset <;> simp_all [ConLeche.Expr.instantiate1, targetScoped]
+  case bvar => split <;> first | exact sx | split <;> trivial
+
+theorem openScope (ag : Agreement p names env) (P : Nat → Prop) (b x o : Expr)
+    (op : p.inst b [x] 0 o) (sb : Scoped P b) (sx : Scoped P x) : Scoped P o := by
+  apply (targetScopedTerm (names := names) P o).mp
+  rw [ag.opening id _ _ _ op]
+  exact targetScopedInst _ _ _ ((targetScopedTerm P b).mpr sb) ((targetScopedTerm P x).mpr sx)
+
 theorem opened (ag : Agreement p names env) {b a o : Expr}
     (hi : p.inst b [.fvar d a] 0 o)
     (sb : Scoped (fun i => r i < k) b) (sa : Scoped (fun i => r i < k) a)
@@ -44,7 +77,7 @@ theorem opened (ag : Agreement p names env) {b a o : Expr}
   constructor
   · rw [ag.opening _ _ _ _ hi]
     simp [term, termExtend b sb fb, termExtend a sa fa, extend]
-  · apply ag.openScope _ _ _ _ hi (scopedExtend b sb)
+  · apply openScope ag _ _ _ _ hi (scopedExtend b sb)
     exact ⟨by simp [extend], fa, scopedExtend a sa⟩
 
 private theorem zeroSimplify (n : Names) (u : Level) (h : u.isZero = true) :
