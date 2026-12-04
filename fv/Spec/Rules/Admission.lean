@@ -238,7 +238,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorInterfaceRoot : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
-      (motive result major motiveSort majorLevels universe app motiveVar argumentVar : Cell) :
+      (motive result major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell) :
       s.allStored .slot [c, r] →
       s.allStored .expr [recS] →
       s.allStored .levelArray [] →
@@ -271,10 +271,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       motiveSort = (s.expr motive).y →
       s.stored .expr motiveSort →
       (s.expr motiveSort).kind = 2 →
-      universe = (s.expr motiveSort).x →
-      s.stored .level universe →
-      (s.level universe).kind = (0 + 1) →
-      (s.level universe).x = 0 →
+      motiveLevel = (s.expr motiveSort).x →
+      s.stored .level motiveLevel →
+      (s.level motiveLevel).kind = (0 + 1) →
+      (s.level motiveLevel).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
@@ -359,7 +359,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorInterfaceRoot : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
-      (motive major motiveSort majorLevels universe app motiveVar argumentVar : Cell) :
+      (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell) :
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
@@ -395,10 +395,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       motiveSort = (s.expr motive).y →
       s.stored .expr motiveSort →
       (s.expr motiveSort).kind = 2 →
-      universe = (s.expr motiveSort).x →
-      s.stored .level universe →
-      (s.level universe).kind = (0 + 1) →
-      (s.level universe).x = 0 →
+      motiveLevel = (s.expr motiveSort).x →
+      s.stored .level motiveLevel →
+      (s.level motiveLevel).kind = (0 + 1) →
+      (s.level motiveLevel).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
@@ -495,7 +495,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (recursorInterfaceRoot : Digest)
       (recursorAddress : Digest)
       (recursorCore : Digest)
-      (motive major motiveSort majorLevels universe app motiveVar argumentVar : Cell) :
+      (motive major motiveSort majorLevels motiveLevel app motiveVar argumentVar : Cell) :
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
@@ -531,10 +531,10 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       motiveSort = (s.expr motive).y →
       s.stored .expr motiveSort →
       (s.expr motiveSort).kind = 2 →
-      universe = (s.expr motiveSort).x →
-      s.stored .level universe →
-      (s.level universe).kind = (0 + ((bit ((s.exprArray ctors).len = 1)) * 1)) →
-      (s.level universe).x = 0 →
+      motiveLevel = (s.expr motiveSort).x →
+      s.stored .level motiveLevel →
+      (s.level motiveLevel).kind = (0 + ((bit ((s.exprArray ctors).len = 1)) * 1)) →
+      (s.level motiveLevel).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
