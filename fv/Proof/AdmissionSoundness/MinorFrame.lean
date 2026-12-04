@@ -43,4 +43,33 @@ theorem MinorBinder.applyAtFrame {s : Store} {j : Inputs s} {f : FamilyContext} 
   simpa only [term,RecursorProof.translateApps,eval_app,eval_mkAppN_appList,eval_const,List.map_map,
     Function.comp_def] using VLean.AdmissionSoundness.applyAtFrame decode minor.close n σ ρ typed fields
 
+-- Locate a branch in the fitted recursor prefix using the very minor chosen by
+-- family_ctor. The motive and all constructor branches share one valuation.
+theorem placedMinor {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    {g : FamilyGroupContext} {rec : Cell} {pubs : List Publication} (sealRow : Admission s j pubs)
+    (out : (⟨1,.free,.familyGroup g rec⟩ : Publication) ∈ pubs)
+    {f : FamilyContext} {i o idx : Nat} (pos : MemberPosition s j g i o f)
+    (ctor : CtorPosition s j f idx) (m : MinorBinder s j f ctor.slot ctor.fields ctor.minor)
+    (n : Names) {V : Type _} [ConLeche.SetTheory V] {M : ConLeche.Name → List Nat → V}
+    {φ : ConLeche.Name → Nat} {frame ρ : Nat → V} (args : List V) (size : args.length = (s.terms f.pre).length)
+    (places : ∀ (k : Nat) x y, (s.terms f.pre)[k]? = some x → args[k]? = some y →
+      frame (localDepth x) = y ∧ y ∈ˢ eval M φ frame ρ (term n id (localDomain x))) :
+    let k := (s.terms f.params).length + (s.terms f.motives).length + o + idx
+    frame m.depth = args.getD k empty ∧ args.getD k empty ∈ˢ eval M φ frame ρ (term n id m.type) := by
+  obtain ⟨_,_,_,layout,_,_⟩ := sealedPositions v groups ctors sealRow out
+  obtain ⟨_,_,hp,_,hpre,hmot,hmin⟩ := pos.groupArrays
+  have pre : s.terms f.pre = (s.terms f.params ++ s.terms f.motives) ++ s.terms f.minors := by
+    rw [hpre,hp,hmot,hmin,layout]
+  let k := (s.terms f.params).length + (s.terms f.motives).length + o + idx
+  have hit : (s.terms f.pre)[k]? = some (s.term ctor.minor) := by
+    have low : (s.terms f.params ++ s.terms f.motives).length ≤ k := by simp only [k,List.length_append]; omega
+    rw [pre,List.getElem?_append_right low,List.length_append]
+    rw [show k - ((s.terms f.params).length + (s.terms f.motives).length) = o+idx by dsimp [k]; omega]
+    simpa [pos.offset] using ctor.atMinor
+  have lt : k < args.length := size ▸ (List.getElem?_eq_some_iff.mp hit).1
+  have h := places k _ _ hit (List.getElem?_eq_getElem lt)
+  rw [m.binder] at h
+  simpa [List.getD_eq_getElem?_getD,List.getElem?_eq_getElem lt,k,localDepth,localDomain] using h
+
 end VLean.AdmissionSoundness
