@@ -26,7 +26,7 @@ inductive IotaKReduction (s : Environment) (ds : RecursorRows.Declarations) : Ex
       (rt rest : Expr) (decl : s.constType w.recSlot w.levels.length rt w.provider)
       (tele : PiTail rt (w.prefix.length + w.indices.length + 1) rest)
       -- added: certify that the inferred type of the original major inhabits Prop.
-      (sort : Expr) (inferProp : Infer s ty sort) (prop : sort = .sort .zero ∨ Red s sort (.sort .zero))
+      (sort : Expr) (inferProp : Infer s ty sort) (prop : ∃ l, (sort = .sort l ∨ Red s sort (.sort l)) ∧ l.isZero = true)
       (closed : closedPair e out) : IotaKReduction s ds e out
 
 end VLean.CoreSoundness

@@ -3,13 +3,12 @@ For any set theory V and any con-leche environment with a model, assume the circ
 declaration facts agree with the model's environment. Then, for every universe
 assignment φ and every reindexing r, each Red, DefEq, Check or Infer fact whose
 subjects are Scoped in r.available satisfies con-leche's semantic claim on the
-translated terms. Recursive.Claims uses a single inductive tree of bus facts. Each
-node supplies a circuit row and smaller derivations for its input facts. Both projection
-typing grades, both projection reductions, and structure and unit comparisons can occur
-anywhere in such a tree, including a conversion inside Check. The previous core claim and its final-step corollaries have
-their original weaker environment requirements. The five iota reductions and the two quotient reductions currently have only final-step semantics.
-Recursive Claims covers derivations that use none of those seven reductions or the three
-stuck-recursor rows internally.
+translated terms. Recursive.FullClaims uses one inductive tree for all four judgments and their
+auxiliary buses. Both projection typing grades and reductions, structure and unit comparisons and
+all five iota reductions can occur anywhere in the tree. The witnesses include a checked application
+whose function type reduces through Nat.rec and beta, and a recursor whose major itself needs iota.
+Quotient reductions and stuck-recursor guards are currently outside those trees.
+The previous core and its final-step corollaries retain their original environment hypotheses.
 The three stuck
 recursor conclusions identify neutral heads and the installed major position. Their recursive buses
 are parameters. Quot.ind, projection reduction and ordinary/successor/string iota hold
@@ -63,6 +62,7 @@ typing also requires ProjectionBodiesAgree, identifying each installed projectio
 with its constructor field domain. StructureAgreement identifies the installed eta flag.
 RecursorAgreement identifies recursor and constructor lookups, the owning family,
 and the first matching rule with its RHS, field count and level-comparison arity.
+RecursorDomainAgreement ties the installed rule’s level and parameter comparands to the major binder of its recursor type.
 RecursorKAgreement identifies the K flag at the RecData provider rank.
 The witness theorems below exhibit these agreements together with concrete derivations.
 
@@ -74,11 +74,12 @@ zero flag is set, the selected field and every earlier dependent field must be
 propositions at the constructor telescope’s own variables. Constructor universe instantiation may simplify max and imax anywhere in the field telescope. Structure eta
 compares the two inferred family instances using level equality and pairwise parameter conversion. Unit equality checks a
 right-hand lambda at a syntactic Pi type. Ordinary, successor, string and eta iota
-check constructor data, recursor telescope depth and positivity of the raw family
-former. Eta fabrication checks the family universe arity. K iota checks constructor
+check constructor data and recursor telescope depth. A positive raw former suffices. For any
+other former, a constructor certificate checks its levels, parameters, argument types and indices
+against the declared recursor and constructor telescopes. Eta fabrication checks the family universe arity. K iota checks constructor
 data, recursor telescope depth and that the original major's type inhabits Prop.
 The per-family files give the full conditions. Projection typing can exclude a field that becomes a proposition only at specific
-parameter values. The indexed projection table law is missing. Non-K iota excludes a raw Prop or Sort u former.
+parameter values. The indexed projection table law is missing.
 
 The mutual typing and equality rules have six premises marked `-- added:` today. For differing
 opened lambda bodies they require full typing of each body and definitional equality of their types
@@ -96,18 +97,17 @@ V. Soundness takes no RulesInputs hypothesis: the model provides the stored-oper
 
 Catalog coverage
 Class                                          Rows   Scope
-Recursive core and its premises                 207   Previous 203, structure and unit equality, and both eta field-list rows.
-Additional final semantic rows                    7   Two quotient reductions and five iota rows.
+Recursive core and its premises                 214   Previous 207 plus five iota reductions and the two eta-fabrication rows.
+Additional final semantic rows                    2   Two quotient reductions.
 Additional stuck recursor rows                    3   Neutral head and installed major position.
-Additional support rows                          19   Remaining universe and structure/recursor support rows.
+Additional support rows                          17   Remaining universe and structure/recursor support rows.
 Total reachable from soundness                  236
 Transcribed outside soundness                   133   Admission, inductive families, nested declarations and supporting rows.
 Untranscribed                                     4   digest, ldigest, bldigest and ladigest.
 Catalog total                                   373
 
 The final and recursive rows carry the restrictions described above. The Prop projection certificate permits fields such as And.left and And.right, whose
-domains are propositions at arbitrary parameters. Ordinary iota for Or and for a raw Sort u
-former is outside the positive-family result. The proof cursor and proof result have
+domains are propositions at arbitrary parameters. The certificate branch of recursive iota accepts proof-valued and parameter-universe formers. The proof cursor and proof result have
 a telescope conclusion even where the semantic projection typing rule cannot apply.
 All former auxiliary correctness results occur in the main statement.
 
@@ -140,7 +140,7 @@ statements use semantic claims, with no rule derivations from that file. Opaque
 or extern hash internals include mixHash, natBigHash, String.hash and the platform
 word size. The comparator checks their identity across challenge and solution.
 -/
-import Spec.CoreSoundness.Recursive
+import Spec.CoreSoundness.RecursiveRecursor
 import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.ProjectionTyping
@@ -298,6 +298,7 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
 
 -- Erasing the added premises maps the recursive row tree and the original core back to their transcriptions.
 theorem restriction (env : Environment) :
+    (∀ ds f, Recursive.Full env ds f → Core.Recursive.Full env ds f) ∧
     (∀ ds f, Recursive.Provable env ds f → Core.Recursive.Provable env ds f) ∧
     (∀ a b, Red env a b → Core.Red env a b) ∧
     (∀ a b mode, DefEq env a b mode → Core.DefEq env a b mode) ∧
@@ -428,7 +429,10 @@ theorem recursorSuccessorWitness (V : Type _) [ConLeche.SetTheory V] :
       let major := Expr.app (.const 2 []) (.fvar 0 nat)
       let call := [Expr.lam nat nat,.const 1 [],Expr.lam nat (.lam nat (.bvar 0)),major].foldl
         Expr.app (.const 3 [.succ .zero])
-      IotaReduction source ds call out ∧ call ≠ out := by
+      let pred := [Expr.lam nat nat,.const 1 [],Expr.lam nat (.lam nat (.bvar 0)),.fvar 0 nat].foldl
+        Expr.app (.const 3 [.succ .zero])
+      IotaReduction source ds call out ∧ call ≠ out ∧
+        Recursive.Full source ds (.red call pred) ∧ Recursive.Full source ds (.defeq call pred true) := by
   sorry
 
 -- The same installed table supports comparing a variable with its constructor at its projection.
@@ -456,6 +460,50 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
       StoreScoped (fun i => i < 4) (.app fn arg) ∧
       Recursive.Provable s ds (.check (.app fn arg) (.sort .zero)) := by
   sorry
+
+-- And.rec eliminates into Type, the result is Prop itself, and the second proof field projects.
+theorem andEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds.toDeclarations n env ∧ ProjectionBodiesAgree ds.toDeclarations n env ∧
+      StructureAgreement ds.toDeclarations n env ∧ RecursorAgreement s ds n env ∧
+      Recursive.RecursorDomainAgreement s ds n env ∧ RecursorKAgreement s ds n env ∧
+      n.constant 0 = ConLeche.andName ∧ n.constant 1 = ConLeche.andIntroName ∧ n.constant 2 = ConLeche.andRecName ∧
+      let prop := Expr.sort .zero
+      let a := Expr.fvar 0 prop
+      let b := Expr.fvar 1 prop
+      let l := Expr.fvar 2 a
+      let r := Expr.fvar 3 b
+      let family := Expr.app (.app (.const 0 []) a) b
+      let x := Expr.fvar 4 family
+      let major := [a,b,l,r].foldl Expr.app (.const 1 [])
+      let pre := [a,b,Expr.lam family (.sort (.succ .zero)),Expr.lam a (.lam b prop)]
+      let recHead := Expr.const 2 [.succ (.succ .zero)]
+      Recursive.Full s ds (.red ((pre ++ [major]).foldl Expr.app recHead) prop) ∧
+      Recursive.Full s ds (.check (.proj 0 1 x) b) ∧
+      RecursorRows.Guard s ds (Core.Recursive.buses ds (Recursive.Full s ds)) ((pre ++ [x]).foldl Expr.app recHead) true := by
+  sorry
+
+-- Reducing Nat.rec and its beta redexes exposes the function type needed by Check.
+theorem recursorConversionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement s n env ∧
+      ProjectionAgreement ds.toDeclarations n env ∧ ProjectionBodiesAgree ds.toDeclarations n env ∧
+      StructureAgreement ds.toDeclarations n env ∧ RecursorAgreement s ds n env ∧
+      Recursive.RecursorDomainAgreement s ds n env ∧ RecursorKAgreement s ds n env ∧ n.constant 3 = ConLeche.natName.str "rec" ∧
+      n.constant 1 = ConLeche.natZeroName ∧ n.constant 0 = ConLeche.natName ∧
+      let nat := Expr.const 0 []
+      let field := Expr.pi nat nat
+      let args := [Expr.lam nat (.sort (.succ .zero)),field,Expr.lam nat (.lam (.sort (.succ .zero)) (.bvar 0)),.const 1 []]
+      let call := args.foldl Expr.app (.const 3 [.succ (.succ .zero)])
+      let app := Expr.app (.fvar 0 call) (.fvar 1 nat)
+      let zero := Expr.const 1 []
+      let inner := [Expr.lam nat nat,zero,Expr.lam nat (.lam nat (.bvar 0)),zero].foldl Expr.app (.const 3 [.succ .zero])
+      let nested := (args.take 3 ++ [inner]).foldl Expr.app (.const 3 [.succ (.succ .zero)])
+      Recursive.Full s ds (.red inner zero) ∧ Recursive.Full s ds (.red nested field) ∧
+      ∃ mid, call ≠ mid ∧ mid ≠ field ∧ Recursive.Full s ds (.red call mid) ∧
+        Recursive.Full s ds (.red mid field) ∧ Recursive.Full s ds (.defeq call field true) ∧
+        StoreScoped (fun i => i < 2) app ∧ Recursive.Full s ds (.check app nat) := by sorry
 
 -- An application checks its argument by comparing a structure variable with its eta expansion.
 theorem structureConversionWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -492,6 +540,10 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
+    (∀ ds : RecursorRows.Declarations, ProjectionAgreement ds.toDeclarations names env →
+      ProjectionBodiesAgree ds.toDeclarations names env → StructureAgreement ds.toDeclarations names env →
+      RecursorAgreement source ds names env → Recursive.RecursorDomainAgreement source ds names env →
+      RecursorKAgreement source ds names env → Recursive.FullClaims V source ds names env m φ r) ∧
     (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
       StructureAgreement ds names env → Recursive.Claims V source ds names env m φ r) ∧
     Claims V source names env m φ r ∧
