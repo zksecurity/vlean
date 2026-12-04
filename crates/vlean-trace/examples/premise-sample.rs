@@ -9,7 +9,6 @@ use std::{
 };
 use vlean_trace::{
     certificate::{emit_unit, Boundary},
-    emission::diagnostics,
     env::{self as kernel, Declaration},
 };
 
@@ -75,56 +74,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     drop(source);
-    let ((attempts, success), report) =
-        diagnostics::collect(env::var_os("VLEAN_PREMISE_STATS").is_some(), || {
-            let mut attempts = 0;
-            let mut success = 0;
-            for decl in decls {
-                if start.elapsed() >= Duration::from_secs(seconds)
-                    || attempts == first
-                    || (!prefix && wanted.is_empty())
-                {
-                    break;
-                }
-                let members = match &decl {
-                    Declaration::Simple(c) => vec![c],
-                    Declaration::Inductive { types, ctors, recs } => {
-                        types.iter().chain(ctors).chain(recs).collect()
-                    }
-                };
-                let mut select = prefix;
-                for c in &members {
-                    select |= wanted.remove(&env.name_string(c.name));
-                }
-                if select {
-                    let name = env.name_string(members[0].name);
-                    attempts += 1;
-                    match emit_unit(&mut env, &mut boundary, &decl, max_rows) {
-                        Ok(cert) => {
-                            success += 1;
-                            if prefix {
-                                eprintln!("{}\t{}", name, cert.rules.len());
-                            } else {
-                                eprintln!(
-                                    "{}\t{}\t{}",
-                                    name,
-                                    cert.rules.len(),
-                                    serde_json::to_string(&targets(&cert, &names)).unwrap()
-                                );
-                            }
-                        }
-                        Err((e, _)) => eprintln!("{}\t{}", name, e.0),
-                    }
-                }
-                for c in members {
-                    env.add(c.clone());
-                }
+    let mut attempts = 0;
+    let mut success = 0;
+    let mut histogram = BTreeMap::<String, usize>::new();
+    for decl in decls {
+        if start.elapsed() >= Duration::from_secs(seconds)
+            || attempts == first
+            || (!prefix && wanted.is_empty())
+        {
+            break;
+        }
+        let members = match &decl {
+            Declaration::Simple(c) => vec![c],
+            Declaration::Inductive { types, ctors, recs } => {
+                types.iter().chain(ctors).chain(recs).collect()
             }
-            (attempts, success)
-        });
+        };
+        let mut select = prefix;
+        for c in &members {
+            select |= wanted.remove(&env.name_string(c.name));
+        }
+        if select {
+            let name = env.name_string(members[0].name);
+            attempts += 1;
+            match emit_unit(&mut env, &mut boundary, &decl, max_rows) {
+                Ok(cert) => {
+                    vlean_refcheck::check(&cert).map_err(|e| format!("{name}: {e}"))?;
+                    success += 1;
+                    let mut rows = BTreeMap::new();
+                    for row in &cert.rules {
+                        *rows.entry(&row.rule).or_insert(0usize) += 1;
+                        *histogram.entry(row.rule.clone()).or_default() += 1;
+                    }
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"unit": name, "total": cert.rules.len(), "rules":rows, "targets":targets(&cert,&names)})
+                    );
+                }
+                Err((e, _)) => eprintln!("{}\t{}", name, e.0),
+            }
+        }
+        for c in members {
+            env.add(c.clone());
+        }
+    }
+
     println!(
         "{}",
-        serde_json::json!({"attempts":attempts,"certificates":success,"unvisited":wanted,"measurements":report})
+        serde_json::json!({"attempts":attempts,"certificates":success,"unvisited":wanted,"rules":histogram})
     );
     Ok(())
 }
