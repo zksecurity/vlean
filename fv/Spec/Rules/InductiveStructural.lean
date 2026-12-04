@@ -6,8 +6,9 @@ Assume ranged validated store rows. Lists run from prefix to last. Slot numbers
 retain identity. A successful identifier hit implies equal payloads, and distinct
 identifiers may decode alike. These helpers consume no typing judgments.
 Unranked structural recursion follows array prefixes, expression
-children or decreasing counts. ClosePi and CloseLam take the abstraction relation
-from Inputs, which defaults to the core Abs including abs_proj. The annotation address
+children or decreasing counts. ClosePi and CloseLam take an abstraction relation.
+AdmissionTrace passes Inputs.abs, which defaults to the core Abs including abs_proj.
+The annotation address
 test counts matching (address, exact arity) pairs from
 crates/vlean-hash/src/reserved.rs binder_annotations. Its step
 also requires an earlier inner expression ID, witnessed by the store observation

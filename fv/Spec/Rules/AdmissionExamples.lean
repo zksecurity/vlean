@@ -5,8 +5,8 @@ Link by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
 Slot 0 declares an axiom of type Sort 0, and slot 1 defines Sort 0 at type
 Sort 1. IDs 5 and 13 both decode to Sort 1. The definition's value check
 returns 13, enabling DefEq against declared type ID 5. Check, Infer, Red and
-DefEq use the core relations with a pre-admission environment containing no
-constants. Array 0 is empty in both stores. Expression array 1 contains Sort 0,
+DefEq use the core relations before either slot publishes ConstType or ConstValue.
+Array 0 is empty in both stores. Expression array 1 contains Sort 0,
 and level array 1 contains level zero. The initial spec hashes [1, 2, 0].
 The family-name example compares two adjacent names in one block. Small digest
 labels stand for observed hashes. Unread pins and observations outside the

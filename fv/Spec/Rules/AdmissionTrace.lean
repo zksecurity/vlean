@@ -39,8 +39,8 @@ Batch imports and the independent hashing rules are outside these definitions.
 Inputs supplies Check, Infer, Red and DefEq. Its substitution fields default to
 Inst, Abs, LInst and LInstS from Spec.Rules.Substitution, including their
 projection constructors. Keeping the fields explicit preserves the statements
-for arbitrary interpretations of the lookup buses. Other structural and level premises
-use Spec.Rules directly. The validated store and the address match count and
+for arbitrary interpretations of the lookup buses. Other decoded structural and
+level premises use Spec.Rules directly. The validated store and the address match count and
 earlier-inner observations have the meanings given in InductiveStructural.
 
 Dedicated AIR inventory at lib.rs KernelCircuit::{with_groups,airs}. Number
