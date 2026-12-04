@@ -24,10 +24,11 @@ RecData and RecK serve the projection, reduction and guard families. Interface
 folds and member rows consume InterfaceAdmission, InterfaceCoordinate and
 InterfaceFields. Slot kind and privacy are store observations.
 Rust field names j, from and prefix are written ctorIndex, src and pre where present.
-A named private flag is the SlotPrivate record for the indicated slot. Type, value
-and RHS digests are ExprHash records of the named terms. Member addresses, cores
-and interface roots name the address, core and bound in publish_inductive_member.
-SpecWithName and nextSpec/nextRules name successive compress results in the folds.
+The four quotient cores are independent pinned observations. The interpretation
+supplies the respective package core alongside its address, name and type pins.
+In the family fold, familyPrivate is the common visibility read at c and r.
+The member records use each slot's own SlotPrivate lookup.
+Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
 -/
 import Spec.Rules.AdmissionMember
 

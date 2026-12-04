@@ -7,7 +7,7 @@ provide_once), rule.rs (build, premise_when, optional, defeq_optional), store.rs
 and boundary.rs. Rust field maps come from vlean-cert/src/schema.rs loading
 docs/rule-fields.json. lib.rs installs the 16-bit and 12-bit RangeAir tables
 from vlean-spike/src/kernel/airs.rs. Hash tags and the quotient pins come from crates/vlean-hash/src.
-Assume validated store tables and faithful decoders for expression and universe IDs.
+AdmissionStore states Store.Valid as a separate hypothesis. Assume validated store tables and faithful decoders for expression and universe IDs.
 Raw rows retain child IDs and scope attributes. Decode and the store observations
 must describe the same rows, with constant and projection slots decoded by Cell.val.
 Store.successor witnesses the actual next valid row or the end of its ordered table. The digest type represents an eight-limb value.
@@ -21,7 +21,7 @@ Each row consumes trace membership in individual messages and offers all of its
 enabled outputs together. An enabled free provider can serve multiple lookups.
 A fixed provider contributes its boolean enable bit. A global trace interpretation must balance
 multiplicities, check ordered neighbors, instantiate the hash observations and
-validate the other AIRs, including internal direct constructor and interface folds.
+validate the other AIRs, including the direct constructor and interface folds.
 A complete trace must bind every enabled lookup to its bus, payload and count.
 Fixed-only buses balance exact counts under the trace-size bound. Treating
 individual reads as propositions does not itself enforce the multiset equation.
@@ -40,6 +40,84 @@ relations (Inst, Abs, LInst and LInstS), since the existing substitution file
 omits their projection constructors. Other decoded structural and level premises
 use Spec.Rules directly. The validated store and the address match count and
 earlier-inner observations have the meanings given in InductiveStructural.
+
+Dedicated AIR inventory at lib.rs KernelCircuit::{with_groups,airs}. Number
+ranges below denote every installed variant in that range. Group tables preserve
+the individual row selectors. The following producer and consumer paths are
+external to the catalog admission statements unless a Lean item is named.
+
+* store.rs level-store, expression-array-store and level-array-store provide
+  Level, ExprArray and LevelArray to row field validation and structural reads.
+  expression-{0..3} provide Expr and ExprPrivate, with LiteralCommit on arity 1.
+  ExprPrivate is read by family-ctor, nested-copy-{type,ctor}, nested-visit-step,
+  nested-template-snoc and nested-publish-{ctor,rule}. Slot-store provides Slot,
+  SlotPrivate, NatOp, PublicSlotName and Declaration{Import,Export}Occurrence.
+  Admission, stage, restore and publish read the first two. Primitive reduction
+  and boundary rows consume the remainder. public-slot-names only consumes
+  PublicSlotName. AdmissionStore states selected invariants of these tables.
+* axiom.rs axiom-set-store provides AxiomSet to declarations and seals.
+  axiom-set-prefix provides AxiomPrefix and AxiomMember to the set and subset
+  rows. axiom-subset provides AxiomSubset to itself and axiom-union.
+  axiom-singleton provides AxiomSingleton to adm-axiom. axiom-union provides
+  AxiomUnion to point admission, adm-family, family-ctor, nested-spec-{ctor-step,
+  member} and nested-publish-{type,aux,ctor,rule}, and to block/term stores.
+* names.rs name-component and name-chunk provide NameChunks and NamePrefix
+  for component recursion and slot validation. nested-name-component and
+  nested-name-chunk provide NestedNameChunks and NestedNameChild.
+  nested-selected-member and nested-selected-block provide NestedSelectedSpec
+  and NestedSelectedBlock. nested-copy-ctor reads all three final facts.
+* hash_air.rs digest-expression-{0,2..8} provide ExprHash. No FVAR form exists.
+  literal-hash provides ExprHash for NAT/STR, LiteralValid, NatWords, NatBounded,
+  NatDigit and StringScalar. literal-chunk provides LiteralChunks, NatDigit and
+  StringScalar to the literal hash and arithmetic/string helpers. ExprHash is
+  read by point, quotient, empty, direct and family admission, family-ctor,
+  template-absent-step, nested-expand-{new,reuse}, nested-recursor-rule and
+  nested-publish-{type,aux,ctor,rule}, and by the direct constructor fold.
+  digest-level-{0..4} supply LevelHash. digest-level-list supplies LevelChain
+  and LevelsHash to list folding, expression hashing and direct constructor steps.
+  block-index-{nil,snoc} supply BlockIndex to block hashing. block-digest-self
+  and block-digest-{0,2..10} supply BlockHash and BlockAxioms to adm-family,
+  family-ctor and nested-spec-{ctor-nil,ctor-step}. block-spec-prefix supplies
+  BlockSpecPrefix to block-type and its own fold. The four catalog claims
+  digest, ldigest, ladigest and bldigest consume the corresponding digest only.
+* interface.rs interface-expression-{0,2..10} supply InterfaceExpr to
+  interface members, rules and child hashes. interface-member-{0,1,2}
+  supply InterfaceItem, and role 2 also supplies InterfaceRecFold.
+  interface-rec-rule extends InterfaceRecFold. interface-step extends
+  InterfaceFold using InterfaceItem. The root row *is* transcribed as
+  inductive_interfaces in InductiveFamily. Its InterfaceFold seeds the
+  step row and its InterfaceRoot is read by all public member publications.
+* rule.rs abstraction-scope supplies AbstractionScope to abs rows and itself.
+  Its decoded nil/snoc judgments are in Spec.Rules.Substitution. admission-span
+  is transcribed in Admission. rule/inductive.rs direct-start supplies
+  DirectPrefix. direct-nullary, direct-unary and direct-field supply DirectPrefix,
+  InterfaceRule, InterfaceFields, RecItem, NestedStageSlot, CtorData, Address,
+  ExportCore, Admitted, ConstType and InterfaceCoordinate. direct-ctor-name
+  supplies CtorName to those steps. family-member-name supplies FamilyName to
+  adm-family, family-ctor and nested-publish-{type,aux,ctor}. All six dedicated
+  admission AIRs are stated in AdmissionDirect. The catalog-only files therefore
+  cover only part of the production of direct constructor facts.
+* boundary.rs imports supplies ImportCore to import-opening-{0..10}. These rows
+  provide VerifiedImport and Imported to imports and slot-store, Address, and
+  optionally rank-zero ConstType. Kind 1 can supply ConstValue, kinds 4/5
+  supply IndData/CtorData and kind 6 supplies RecData and optionally RecK.
+  recursor-rule-chain provides RecChain and RecItem. Imported ConstType can
+  serve quotients, nested-copy, nested-visit-step and nested-recursor-type.
+  IndData serves nested-site, nested-scan, nested-ctors-seal and nested-recursor
+  checks. CtorData and RecItem serve nested-recursor-rule. Address is read by
+  quotients, block-type, ctor-parent, nested-recursor-rule and nested-publish-
+  {ctor,rule}. These imported producers remain outside the Lean row definitions.
+  exports provides BatchMode to adm-family-block, adm-nested-block, slot-store
+  and judgment openings. export-leaf and export-node provide ExportTree to
+  exports and tree parents. powers-of-two provides Power to export-node.
+* judgment.rs open-expression-{0..10} provide OpenExprHash for open expression
+  children and judgment commitments. judgment-import-{1..5} provide
+  JudgmentImport and respectively Check, Infer, Red, DefEq and Leq at the
+  boundary. judgment-export-{1..5} provide JudgmentExport. The former can
+  supply ranked typing/equality/level reads wherever batch configuration allows.
+* range16 and range12 supply Range and Range12 to range checks. poseidon2
+  supplies Compress to tagged hashes and compression steps in all commitment
+  families. These primitive AIRs and global bus balance are external.
 -/
 import Spec.Rules.InductiveStructural
 import Spec.Rules.LevelOrder
@@ -186,7 +264,7 @@ structure RestoreContext where
   restoreRecipes : Cell
   shifted : Cell
 
--- The Rust map message concatenates the block and restore contexts. Its providers
+-- The Rust map message concatenates the block and restore contexts. Its producers and consumers
 -- put templates and ctorRecipes into both positions. Keep the two wire positions
 -- independently addressable when interpreting an arbitrary lookup.
 structure MapsContext where
@@ -252,7 +330,7 @@ structure FamilyGroupContext where
   isPrivate : Cell
   root : Digest
 
--- Constructor arguments follow the bus wire order. A Digest occupies eight wires.
+-- Contexts flatten recursively in field declaration order along the bus wires. A Digest occupies eight wires.
 inductive Fact where
   | address (slot : Cell) (address : Digest)
   | admissionSpan (staged owner first last : Cell)

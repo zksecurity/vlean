@@ -22,10 +22,10 @@ RecItem, PrivateRecItem and CtorData serve iota, nested restoration and structur
 checks. Its Address, ExportCore, Admitted and ConstType serve address-sensitive
 rules, boundary exports, slot validation and constant typing respectively.
 Rust field names j, from and prefix are written ctorIndex, src and pre where present.
-A named private flag is the SlotPrivate record for the indicated slot. Type, value
-and RHS digests are ExprHash records of the named terms. Member addresses, cores
-and interface roots name the address, core and bound in publish_inductive_member.
-SpecWithName and nextSpec/nextRules name successive compress results in the folds.
+family_ctor reads the inductive's private flag and later the constructor's
+own flag. Its specWithName, nextSpec and nextRules are the three compress
+results. rhsDigest and constructorTypeDigest are records for rhs and ctor.ty.
+Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
 -/
 import Spec.Rules.AdmissionMember
 

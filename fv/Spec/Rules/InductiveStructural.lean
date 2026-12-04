@@ -12,6 +12,15 @@ test counts matching (address, exact arity) pairs from
 crates/vlean-hash/src/reserved.rs binder_annotations. Its step
 also requires an earlier inner expression ID, witnessed by the store observation
 earlierInner. The observation is existential over identifiers decoding to the two terms.
+IndArgs is consumed by IndApp. LamPrefix and BvarApp serve the dedicated
+direct constructor fold. None needs a Fact constructor in the catalog row
+interface. AdmissionDirect reads the latter two on raw wires and decoded terms.
+Three identifier checks lose identity after decoding: lam_prefix_step shares
+a domain payload, contains_snoc permits an identifier miss on equal payloads,
+and annotation_step can witness earlierInner with another pair of identifiers
+decoding to the same terms. AdmissionStore gives concrete versions of the
+annotation count and earlierInner observations.
+Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
 -/
 import Spec.Rules.Substitution
 

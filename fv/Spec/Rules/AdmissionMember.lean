@@ -3,8 +3,10 @@ The member publication shared by direct, family and nested admission.
 Rust rule/inductive.rs Rule::publish_inductive_member and interface.rs bound_root,
 inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Store and Inputs supply the same records, independent typing judgments and trace
-observations as AdmissionTrace. All five outputs share the row rank. Only the
-coordinate is gated by visibility. Store.Valid is a separate trace hypothesis.
+observations as AdmissionTrace. The coordinate, admission and type carry the row rank. Address and
+core carry no rank. Visibility gates the coordinate and the interface lookup.
+The private branch ignores the bound digest, so its witness can always be
+chosen as the tagged hash even when the circuit disables that hash lookup. Store.Valid is a separate trace hypothesis.
 -/
 import Spec.Rules.AdmissionTrace
 

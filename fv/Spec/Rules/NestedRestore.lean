@@ -16,10 +16,9 @@ adm-nested-block and both recursor checks. NestedTemplatesChecked supplies its
 fold and adm-nested-block. NestedRecType feeds nested-publish-type and -aux.
 NestedRecRule feeds nested-publish-ctor and -rule.
 Rust field names j, from and prefix are written ctorIndex, src and pre where present.
-A named private flag is the SlotPrivate record for the indicated slot. Type, value
-and RHS digests are ExprHash records of the named terms. Member addresses, cores
-and interface roots name the address, core and bound in publish_inductive_member.
-SpecWithName and nextSpec/nextRules name successive compress results in the folds.
+RestoreContext uses the eight arrays of nested_restore_context.
+The recursor rule reads oldRhsDigest from the ExprHash record for old_rhs.
+Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
 -/
 import Spec.Rules.AdmissionTrace
 

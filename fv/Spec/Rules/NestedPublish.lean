@@ -18,10 +18,12 @@ Address to address-sensitive rules and ExportCore to the boundary. InterfaceFiel
 InterfaceRule and InterfaceCoordinate feed public interface commitments. RecItem,
 IndData, RecData and CtorData feed iota, projections, guards and recursor checks.
 Rust field names j, from and prefix are written ctorIndex, src and pre where present.
-A named private flag is the SlotPrivate record for the indicated slot. Type, value
-and RHS digests are ExprHash records of the named terms. Member addresses, cores
-and interface roots name the address, core and bound in publish_inductive_member.
-SpecWithName and nextSpec/nextRules name successive compress results in the folds.
+Publication rows share the seal's rank. The chain equations record steps back
+to the seal's start. Full sealing also uses exact balance of the fixed
+NestedOuter/NestedInner buses and collision resistance of the commitments.
+The row definitions have neither a global balance predicate nor a collision
+resistance hypothesis.
+Store.Valid in AdmissionStore is an explicit hypothesis for later theorems.
 -/
 import Spec.Rules.AdmissionMember
 
