@@ -98,6 +98,7 @@ word size. The comparator checks their identity across challenge and solution.
 -/
 import Spec.CoreSoundness.Quotient
 import Spec.CoreSoundness.Structure
+import Spec.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
@@ -353,6 +354,15 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
       StructureEquality source ds a (.app (.const 9 []) (.proj 10 0 a)) true := by
   sorry
 
+-- The installed field body also supports full projection typing of a structure variable.
+theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds names env ∧ ProjectionBodiesAgree ds names env ∧
+      ProjectionTyping source ds true (.proj 10 0 (.fvar 0 (.const 10 [])))
+        (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))) := by
+  sorry
+
 -- A modeled one-field structure projects the argument of its constructor.
 theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -380,7 +390,11 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
-      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r := by
+      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r ∧
+      (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
+        ∀ full e out, ProjectionTyping source ds full e out → Scoped r.available e →
+        ConLeche.Model.Rules.InferSem m.M φ (if full then .full else .io) r.depth
+          (term names r.index e) (term names r.index out)) := by
   sorry
 
 -- Use the identity map when all available indices are below depth.
