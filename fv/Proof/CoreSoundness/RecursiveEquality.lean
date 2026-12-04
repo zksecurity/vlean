@@ -29,7 +29,7 @@ theorem lamEq {u v : Expr} (dom : Related m n φ a a')
     · rw [← es]; exact (left eq (w.bind d) ss).1
     · exact DefEq.symm_sound (types eq (w.bind d) (hu eq _ ss) (hv eq _ st))
 
-theorem etaEq {f ty b u v : Expr} 
+theorem etaEq {f ty b u v : Expr}
     (neutralF : ∀ r, (term n r f).ioNeutral = true)
     (fi : ScopeResult f ty) (typeF : TypingValue m n φ .io f ty) (rp : Reduced m n φ ty (.pi a' b))
     (domains : Related m n φ a a') (fl : (Expr.lam a s₁).fvb ≤ d) (fr : f.fvb ≤ d)
