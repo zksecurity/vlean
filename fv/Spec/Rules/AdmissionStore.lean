@@ -15,6 +15,13 @@ requires induction over child and prefix identifiers. The Admitted clause also
 depends on rule providers. Leaf axiom attributes preserve set digests. The
 composite attributes use AxiomUnion membership, whose set-theoretic meaning
 depends on the subset and union AIRs and their matching trace lookups.
+StoreBuses records the AxiomPrefix, Imported, NamePrefix and
+DeclarationExportOccurrence messages and the admitted slot name-depth and
+macro-scoped columns. natPrimitiveAddresses must be interpreted by the fifteen
+digests returned by vlean-hash/src/reserved.rs nat_primitive_addresses.
+Public-name uniqueness follows from strict ordering in public-slot-names and
+exact balance with slot-store. The name-component and boundary derivations,
+primitive pin generation and global balance are external to this predicate.
 -/
 import Spec.Rules.AdmissionTrace
 
@@ -101,6 +108,12 @@ def Store.earlierDecoded (s : Store) (inner outer : Expr) : Prop :=
 -- AxiomPrefix bus, in wire order (set ID, prefix length, last address, chain).
 structure StoreBuses where
   axiomPrefix : Cell → Cell → Digest → Digest → Prop
+  imported : Cell → Prop
+  exportOccurrence : Cell → Prop
+  nameDepth : Cell → Cell
+  macroScoped : Cell → Bool
+  namePrefix : Cell → Cell → Digest → Prop
+  natPrimitiveAddresses : List Digest
 
 -- vlean-hash/src/lib.rs axiom_set, air.rs hash_start. AXSET is tag 80.
 def Store.axiomSeed (s : Store) (len : Cell) : Digest :=
@@ -195,6 +208,28 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : Digest → Option D
     (s.privateSlot id = true → Lt28 0 c.rank ∧ Le28 4 c.kind ∧ Le28 c.kind 6) ∧
     (∀ address, reserved c.name = some address → c.address = address ∧ s.privateSlot id = false) ∧
     (c.rank ≠ 0 → j.read (.admitted id c.rank))
+  -- store.rs slot_air, Imported lookup at rank zero.
+  importedSlots : ∀ id, s.stored .slot id → (s.slot id).rank = 0 → buses.imported id
+  -- store.rs slot_air, BatchMode lookup for an admitted IND, CTOR or REC.
+  inductiveBatchMode : ∀ id, s.stored .slot id → (s.slot id).rank ≠ 0 →
+    (s.slot id).kind ∈ [4, 5, 6] → j.read (.batchMode 0)
+  -- store.rs slot_air, name-depth, anon, scoped_inductive and NamePrefix.
+  -- vlean-hash/src/lib.rs name_anon hashes the empty NAME_ANON header (tag 32).
+  admittedNames : ∀ id, s.stored .slot id → (s.slot id).rank ≠ 0 →
+    let c := s.slot id
+    let depth := buses.nameDepth id
+    Ranged depth ∧ (c.kind = 4 → buses.macroScoped id = true → (s.expr c.ty).kind = 2) ∧
+    (depth = 0 → c.kind ≠ 4 ∧ c.name = s.compress (Vector.replicate 8 0) #v[32, 0, 0, 0, 0, 0, 0, 0]) ∧
+    (depth ≠ 0 → buses.namePrefix depth (if buses.macroScoped id then 1 else 0) c.name)
+  -- store.rs nat_primitive_class, full address match gates private = 0.
+  natPrimitivePublic : ∀ id, s.stored .slot id → (s.slot id).address ∈ buses.natPrimitiveAddresses →
+    s.privateSlot id = false
+  -- store.rs slot_air, selected = admitted × exported, DeclarationExportOccurrence.
+  exportedPublic : ∀ id, buses.exportOccurrence id →
+    s.stored .slot id ∧ (s.slot id).rank ≠ 0 ∧ s.privateSlot id = false
+  -- store.rs slot_air and public_slot_names, strict digest order and fixed counts.
+  publicNamesUnique : ∀ a b, s.stored .slot a → s.stored .slot b →
+    s.privateSlot a = false → s.privateSlot b = false → (s.slot a).name = (s.slot b).name → a = b
   -- rule.rs admission, rule/quotient.rs quotient_admission and rule/inductive.rs
   -- publish_inductive_member bind every Admitted producer to the stored rank.
   admittedRank : ∀ id rank, j.available (.admitted id rank) → s.stored .slot id ∧ (s.slot id).rank = rank
