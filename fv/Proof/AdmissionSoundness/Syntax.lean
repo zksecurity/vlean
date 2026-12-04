@@ -34,10 +34,12 @@ structure SyntaxAt (s : Store) (i e : Cell) (prior : List Cell) : Prop where
   levels : (template s i e).allLevelParamsDefined (formals s i) = true
   resolves : (template s i e).constsResolve (target s prior) = true
 
-theorem syntaxAt {s : Store} {j : Inputs s} {reserved : Digest → Option Digest} {b : StoreBuses}
-    {i e : Cell} {prior : List Cell} (valid : s.Valid j reserved b) (hi : s.stored .slot i)
+theorem templateBounds {s : Store} {j : Inputs s} {reserved : Digest → Option Digest} {b : StoreBuses}
+    {i e : Cell} (valid : s.Valid j reserved b) (hi : s.stored .slot i)
     (sel : e = (s.slot i).ty ∨ (s.slot i).hasValue = 1 ∧ e = (s.slot i).value)
-    (res : (template s i e).constsResolve (target s prior) = true) : SyntaxAt s i e prior := by
+    : (s.term e).fvb = 0 ∧ (s.term e).lbr = 0 ∧ (template s i e).hasFvar = false ∧
+      (template s i e).looseBVarsBounded 0 = true ∧
+      (template s i e).allLevelParamsDefined (formals s i) = true := by
   have slot := valid.slots i hi
   have hc : s.closedDeclaration e (s.slot i).u := by
     rcases sel with rfl | ⟨hb,rfl⟩
@@ -47,7 +49,7 @@ theorem syntaxAt {s : Store} {j : Inputs s} {reserved : Digest → Option Digest
   obtain ⟨_,lb',fv',lp',_,_,range⟩ := valid.expressions e stored
   have hfv : (s.term e).fvb = 0 := fv'.symm.trans (congrArg Fin.val fv)
   have hlb : (s.term e).lbr = 0 := lb'.symm.trans (congrArg Fin.val lb)
-  refine ⟨hfv, hlb, ?_, ?_, ?_, res⟩
+  refine ⟨hfv, hlb, ?_, ?_, ?_⟩
   · have aux (n : Names) (t : Expr) (hf : t.fvb = 0) : (term n id t).hasFvar = false := by
       induction t <;> simp_all [Expr.fvb, term, ConLeche.Expr.hasFvar]
     exact aux _ _ hfv
@@ -57,5 +59,12 @@ theorem syntaxAt {s : Store} {j : Inputs s} {reserved : Digest → Option Digest
     have ur := slot.2.2.1
     simp only [Le28,Ranged,Fin.val_sub] at lp range ur
     omega
+
+theorem syntaxAt {s : Store} {j : Inputs s} {reserved : Digest → Option Digest} {b : StoreBuses}
+    {i e : Cell} {prior : List Cell} (valid : s.Valid j reserved b) (hi : s.stored .slot i)
+    (sel : e = (s.slot i).ty ∨ (s.slot i).hasValue = 1 ∧ e = (s.slot i).value)
+    (res : (template s i e).constsResolve (target s prior) = true) : SyntaxAt s i e prior := by
+  obtain ⟨fv,lb,noFvar,bound,levels⟩ := templateBounds valid hi sel
+  exact ⟨fv,lb,noFvar,bound,levels,res⟩
 
 end VLean.AdmissionSoundness

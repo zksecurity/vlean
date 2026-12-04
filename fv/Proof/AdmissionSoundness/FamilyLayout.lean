@@ -1,0 +1,177 @@
+import Proof.AdmissionSoundness.FamilyRules
+
+set_option autoImplicit false
+namespace VLean.AdmissionSoundness
+open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
+
+-- Only these published messages advance the two folds of the sealed block.
+def GroupProviders (s : Store) (j : Inputs s) : Prop :=
+  ∀ g i offset ax rec er hash, j.available (.familyGroupChain g i offset ax rec er hash) →
+    ∃ pubs, Admission s j pubs ∧
+      (⟨1,.fixed,.familyGroupChain g i offset ax rec er hash⟩ : Publication) ∈ pubs
+
+def CtorProviders (s : Store) (j : Inputs s) : Prop :=
+  ∀ f i ax rec er nl spec rules, j.available (.familyChain f i ax rec er nl spec rules) →
+    ∃ pubs, (Admission s j pubs ∨ InductiveFamily s j pubs) ∧
+      (⟨1,.free,.familyChain f i ax rec er nl spec rules⟩ : Publication) ∈ pubs
+
+private theorem addVal {a b : Cell} (ha : Ranged a) (hb : Ranged b) :
+    (a+b).val = a.val + b.val := by
+  apply Nat.mod_eq_of_lt
+  unfold Ranged at ha hb
+  omega
+
+private theorem nextVal {a : Cell} (ha : Ranged a) : (a+1).val = a.val+1 :=
+  addVal ha (by unfold Ranged; decide)
+
+-- The predecessor digest is the actual lookup made by this constructor.
+-- Keep it when tracing back so a different chain with the same length
+-- cannot contribute an unrelated rule.
+structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat) where
+  slot : Cell
+  fields : Cell
+  rhs : Cell
+  minor : Cell
+  pubs : List Publication
+  row : InductiveFamily s j pubs
+  atCtor : (s.terms f.ctors)[idx]? = some (.const slot.val [])
+  atRhs : (s.terms f.rhses)[idx]? = some (s.term rhs)
+  atMinor : (s.terms f.minors)[f.offset.val + idx]? = some (s.term minor)
+  dataAt : (⟨1,.free,.ctorData slot (s.exprArray f.params).len (s.exprArray fields).len f.rank⟩ :
+    Publication) ∈ pubs
+  ruleAt : ∃ (ordinal : Cell) (hash : Digest), ordinal.val = idx ∧ (⟨1,.free,.recItem f.recursor ordinal hash⟩ :
+    Publication) ∈ pubs
+
+set_option maxHeartbeats 2000000 in
+private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Digest}
+    (read : j.available (.familyChain f n ax rec er nl spec rules)) (hn : 0 < n.val) :
+    ∃ prev pax prec per pnl ps pr, n.val = prev.val + 1 ∧
+      j.available (.familyChain f prev pax prec per pnl ps pr) ∧ Nonempty (CtorPosition s j f prev.val) := by
+  obtain ⟨pubs,ha | hf,out⟩ := providers _ _ _ _ _ _ _ _ read
+  · cases ha <;> simp [MemberPublication.outputs] at out
+    case adm_family =>
+      obtain ⟨_,rfl,_,_,_,_,_,_⟩ := out
+      exact False.elim (Nat.not_lt_zero _ hn)
+  · have row := hf
+    cases hf <;> simp [MemberPublication.outputs] at out
+    case family_ctor =>
+      expose_names
+      obtain ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩ := out
+      have stored := (v.expressions ctorEntry (by apply ‹s.allStored .expr _›; simp)).1
+      simp only [Store.exprView,‹(s.expr ctorEntry).kind = 3›,‹(s.expr ctorEntry).x = k›] at stored
+      have el := (v.levelArrays (s.expr ctorEntry).y (by assumption)).2.1
+      have nil : s.universes (s.expr ctorEntry).y = [] := List.length_eq_zero_iff.mp
+        (by rw [← el,‹(s.levelArray (s.expr ctorEntry).y).len = 0›]; rfl)
+      refine ⟨ctorIndex,previousMemberAxioms,prevRecursive,prevErasable,prevNullary,specChain,ruleChain,
+        nextVal (by assumption),‹j.read (.familyChain ..)›.1,
+        ⟨⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,?_⟩⟩⟩
+      · rw [‹f = _›]
+        simpa [stored.2.2,nil] using lookupExpr ‹j.read (.get ctors ctorIndex ctorEntry)›.2
+      · rw [‹f = _›]
+        exact lookupExpr ‹j.read (.get rhses ctorIndex rhs)›.2
+      · rw [‹f = _›]
+        have h := lookupExpr ‹j.read (.get minors (offset + ctorIndex) minor)›.2
+        rwa [addVal ‹Ranged offset› ‹Ranged ctorIndex›] at h
+      · simp [‹f = _›]
+      · refine ⟨ctorIndex,recRuleHash,rfl,?_⟩
+        simp [‹f = _›]
+
+-- Every ordinal below the tail of the authenticated constructor fold has
+-- an actual family_ctor row carrying its slot, RHS, minor and CtorData.
+theorem ctorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Digest}
+    (read : j.available (.familyChain f n ax rec er nl spec rules)) :
+    ∀ i < n.val, Nonempty (CtorPosition s j f i) := by
+  generalize he : n.val = count
+  induction count generalizing n ax rec er nl spec rules with
+  | zero => omega
+  | succ count ih =>
+    obtain ⟨p,_,_,_,_,_,_,hp,prev,pos⟩ := ctorPred v providers read (by omega)
+    have h : p.val = count := by omega
+    intro i hi
+    by_cases last : i = p.val
+    · exact last ▸ pos
+    · exact ih prev h i (by omega)
+
+-- Each member consumes the previous offset; its constructors occupy exactly
+-- the next contiguous interval in the group's minor array.
+structure MemberPosition (s : Store) (j : Inputs s) (g : FamilyGroupContext)
+    (formers minors : Nat) (f : FamilyContext) : Prop where
+  ordinal : f.i.val = formers
+  offset : f.offset.val = minors
+  groupArrays : f.block = g.block ∧ f.recEntries = g.recEntries ∧ f.params = g.params ∧
+    f.shifted = g.shifted ∧ f.pre = g.pre ∧ f.motives = g.motives ∧ f.minors = g.minors
+  span : f.ready = g.ready ∧ f.rank = g.rank ∧ f.root = g.root
+  memberRow : ∃ pubs, Admission s j pubs ∧ (⟨1,.free,.familyContext f⟩ : Publication) ∈ pubs
+  constructors : ∀ i < (s.terms f.ctors).length, Nonempty (CtorPosition s j f i)
+
+inductive MemberOrder (s : Store) (j : Inputs s) (g : FamilyGroupContext) :
+    List FamilyContext → Nat → Prop where
+  | nil : MemberOrder s j g [] 0
+  | snoc {fs o f} : MemberOrder s j g fs o → MemberPosition s j g fs.length o f →
+      MemberOrder s j g (fs ++ [f]) (o + (s.terms f.ctors).length)
+
+set_option maxHeartbeats 2000000 in
+theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    {g : FamilyGroupContext} {n o ax rec er : Cell} {digest : Digest}
+    (read : j.available (.familyGroupChain g n o ax rec er digest)) :
+    ∃ fs, fs.length = n.val ∧ MemberOrder s j g fs o.val := by
+  generalize he : n.val = count
+  induction count using Nat.strongRecOn generalizing n o ax rec er digest with
+  | ind count ih =>
+    obtain ⟨pubs,row,out⟩ := groups _ _ _ _ _ _ _ read
+    have provider := row
+    cases row <;> simp [MemberPublication.outputs] at out
+    case adm_family_block =>
+      obtain ⟨_,rfl,rfl,_,_,_,_⟩ := out
+      exact ⟨[],he ▸ rfl,.nil⟩
+    case adm_family =>
+      expose_names
+      obtain ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩ := out
+      have step := nextVal ‹Ranged i›
+      obtain ⟨fs,len,ordered⟩ := ih i.val (by omega)
+        ‹j.read (.familyGroupChain ..)›.1 rfl
+      have ct := v.exprArrays ctors_1 (by apply ‹s.allStored .exprArray _›; simp)
+      have endOffset := addVal ‹Ranged offset› ct.1
+      refine ⟨fs ++ [family],by simp [len,← he,step],?_⟩
+      rw [endOffset,ct.2.1]
+      have hf := ‹family = _›
+      have hg := ‹g = _›
+      have countEq : family.ctors = ctors_1 := by rw [hf]
+      rw [← countEq]
+      apply MemberOrder.snoc ordered
+      refine ⟨by rw [hf,len],by rw [hf],by simp [hf,hg],by simp [hf,hg],
+        ⟨_,provider,by simp⟩,?_⟩
+      rw [countEq,← ct.2.1]
+      exact ctorPositions v ctors ‹j.read (.familyChain ..)›.1
+
+set_option maxHeartbeats 2000000 in
+theorem sealedPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    {g : FamilyGroupContext} {rec : Cell} {pubs : List Publication}
+    (row : Admission s j pubs) (out : (⟨1,.free,.familyGroup g rec⟩ : Publication) ∈ pubs) :
+    ∃ fs, fs.length = (s.terms g.block).length ∧ MemberOrder s j g fs (s.terms g.minors).length ∧
+      s.terms g.pre = s.terms g.params ++ s.terms g.motives ++ s.terms g.minors ∧
+      LocalsAfter (s.terms g.motives) (arrayFvb (s.terms g.params)) ∧
+      LocalsAfter (s.terms g.minors) (arrayFvb (s.terms g.params ++ s.terms g.motives)) := by
+  cases row <;> simp [MemberPublication.outputs] at out
+  case adm_family_block =>
+    expose_names
+    obtain ⟨rfl,rfl⟩ := out
+    obtain ⟨fs,len,order⟩ := groupPositions v groups ctors ‹j.read (.familyGroupChain ..)›.1
+    subst g
+    simp only
+    have ar (a) (ha : a ∈ [block,recEntries,params,motives,minors,pre,prefixWithMotives]) :=
+      v.exprArrays a (‹s.allStored .exprArray _› _ ha)
+    have pm := concatList ‹j.read (.concat params motives prefixWithMotives)›.2
+    have m := ‹j.read (.localsAfter motives (s.exprArray params).fvb)›.2
+    have mi := ‹j.read (.localsAfter minors (s.exprArray prefixWithMotives).fvb)›.2
+    change LocalsAfter _ _ at m mi
+    rw [(ar params (by simp)).2.2.2.1] at m
+    rw [(ar prefixWithMotives (by simp)).2.2.2.1,pm] at mi
+    exact ⟨fs,len.trans (ar block (by simp)).2.1,(ar minors (by simp)).2.1 ▸ order,
+      (concatList ‹j.read (.concat prefixWithMotives minors pre)›.2).trans (by rw [pm]),m,mi⟩
+
+end VLean.AdmissionSoundness

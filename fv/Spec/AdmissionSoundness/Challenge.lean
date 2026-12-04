@@ -31,7 +31,7 @@ singletons and union_air as actual unions. Store.Valid alone supplies no
 interpretation of opaque digests. The local model contains the slots whose
 exported axiom sets are subsets of the selected digest. Axiom rows include
 their own address through their singleton and union.
-LocalCoreMessages assumes that the actual row’s enabled core reads can be
+LocalCoreMessages assumes that each slot has an admission row whose enabled core reads can be
 rederived using the lower-ranked slots whose sets fit the consuming slot’s set.
 The circuit has no locality check. Locality is expected to follow for
 import-free, unpinned point batches by induction over the core judgments.
@@ -69,6 +69,12 @@ EnvWF env₂. It gives a model of env₂ agreeing on the prefix, LfpCover and
 NatFacts. Normalizing the result restores OffBase. blockRun_envWF supplies the
 EnvWF argument from m.wf and the same BlockRun.
 
+The semantic entry points used below accept facts about evaluated terms.
+In particular, teleIn_teleOfDom accepts universe membership at every fitting
+field prefix. fieldComparisonFuel in Proof exhibits a Leq derivation
+whose translated levels exhaust the Level.leq call used by checkStructFieldSortsI. The
+semantic field proof has no bound on level size or comparison fuel.
+
 BlockRun first requires reduceMembers on the declared formers, MemberAt for
 every reduced member, and preservation of the list of declared formers. Its
 DeclBlockRun then consumes the conditions below. Proof module names in the
@@ -78,15 +84,15 @@ declarations. The rows for candidate changes describe open proof obligations.
 | con-leche condition | Admission evidence, proved components and remaining work |
 | --- | --- |
 | Prefix model and ranks | Proved for a point prefix by modelOnCovered and pointNatFacts under the whole-batch axiom interpretation. The block spans must be installed as units. adm_family_type publishes a former at first; publish_inductive_member publishes at last. nested_stage also publishes ConstType at any certified intermediate rank strictly between the member’s staging threshold and last. For a direct slot the threshold is first; for a family constructor or recursor it is ready. This staging AIR serves direct blocks too. Open: separate the formation environment, the environment with formers, and the provisional constructor and recursor lookups in the rule checks. |
-| readBlock, MemberShape.declared, cvT, nIdx, ctors | adm_family reads Get(block,i,indEntry) and Get(recEntries,i,recEntry). family_ctor reads the constructor index, shifted telescope and familyChain. Open: recover every member’s ordered records from the sealed chains. At one member blockGroups fixes the entire constructor list; at multiple members ctorMember? reads the raw result of stripPis. |
+| readBlock, MemberShape.declared, cvT, nIdx, ctors | adm_family reads Get(block,i,indEntry) and Get(recEntries,i,recEntry). family_ctor reads the constructor index, shifted telescope and familyChain. readOneFamily proves readBlock returns the declared former, the entire ordered constructor list and the recursor at its derived name for a one-member syntactic telescope ending in a sort. sealedPositions recovers each member and constructor position, its minor offset and the final minor count from both sealed chains. Open: identify their translated raw telescope and member records; at multiple members ctorMember? reads the raw result of stripPis. |
 | Distinct names and universe formals | directNameKeys proves uniqueness of (ind,name digest) and (block,name digest) from the two sorted AIRs with DirectInputs.Valid. con-leche requires global constructor-name and former-name Nodup and excludes Bool.true/Bool.false as former names. Numeric ordinary names avoid the latter; a recursor needs former.name.str "rec" to satisfy blockRecNameSetOk. Both Rust paths hash NAME_STR with [3,114,101,99] and the former name. adm_family and family_ctor pin arity and shifted levels. Open: establish the record-to-slot bijection and prepend the eliminator formal exactly when large. |
-| reduceMembers, checkBlockInds and checkBlockAgree | adm_family_type checks slot.ty before the staged interval, Red to a sort and absence of the block. adm_family opens tShifted with OpenTele(raw=0) using sharedParams and fullIndices, reduces the terminal and compares resultLevel to l through LNorm. Open: con-leche's reduceMember and checkConstantVal on the actual prefix, stripPis on the reduced type and comparison of each shared parameter domain. A declarative Check derivation gives no execution of inferTypeCore or ensureSortCore. |
-| BlockCtorsRun at the all-formers environment | familyCtorParent proves CtorWF with the parent found at family.block[family.i]. familyCtorBodies proves the raw constructor has at least nP+nF binders from family_ctor, balanced raw OpenTele providers and decoded Inst/LInst. Open: exact argument spine, parameter pins, per-field sorts and successful checkConstantVal, including for a one-member non-indexed family. |
-| BlockIdxSortsRun and field bounds | family_fields_prop and family_fields_snoc Check each field domain; they read Zero l or Leq fieldLevel 0 l 0. Open: supply the sorts of all opened indices at the all-formers environment. Candidate lookup on each former OpenTele step: Check(indexDomain,S) and, when needed, Red(S,sort indexLevel), with the same prior rank boundary. |
-| blockNestCtx, checkBlockClasses, PositivityRun, nestSeeds | family_hyps_plain checks absence. family_hyps_rec checks Occurs, Uniform, OpenTele, ArrayOccurs(argumentDomains,block,0), IndApp and the recursive target. family_hyps_erased requires the raw domain to mention the block and the reduced terminal to be clear. It sets the recursive flag and adds no induction hypothesis. Open: match every normalized field to the positivity walk’s descriptor, identify the major’s class and prove the root has no outside successor in a direct block. |
-| blockIsRec, IndCaps.eta and neverZero, recInfo.isK | adm_family and adm_family_block aggregate groupRecursive, erasable and nullary, then publish IndData, RecData and RecK. Open: match the raw scan of every constructor domain, formerZ, and the large-Prop guard to the group bits. The index-free case still needs its constructor checks and recursor generation. |
-| checkBlockRec, streamKCheck, streamRecsCheck | adm_family constructs the motive, minor prefix, indices and major by ClosePi. family_ctor uses Apps and CloseLam to construct the RHS; InterfaceRule and RecItem identify it. familyRuleBinds proves a public rule has the full shared prefix plus its constructor fields as leading lambdas. recursor_rule compares the inferred types of lhs and reduct. Open: relate the type and every rule to classGenRecTy and classGenRule on the same classified fields and minors. Candidate local checks on adm_family and family_ctor compare the stored type/RHS ID to a generated expression ID keyed by the block, member, constructor and universe instance. |
-| blockTables, checkBlockTables and the final environment | familyCtorBodies computes structProjBodies, its length and each substitution of parameter variables and earlier projections. projectionTableWF proves all four TableWF scoping properties for a closed, resolving constructor type and stored parent. checkProjectionTable proves checkStructProjTable given table freshness; pushedProjection gives Env.findProj? after insertion, including out-of-range indices. Open: identify structCtor?, install the correct table at every member of the decoded block and obtain the complete block run. blockRun_env gives the constants and tables of the resulting environment. |
+| reduceMembers, checkBlockInds and checkBlockAgree | adm_family_type checks slot.ty before the staged interval, Red to a sort and absence of the block. adm_family opens tShifted with OpenTele(raw=0) using sharedParams and fullIndices, reduces the terminal and compares resultLevel to l through LNorm. stageFamilyFormer uses the actual adm_family_type reads to install the first former at BlockData.formerLeaf over a point prefix, with an indInfo at blockCapsAt, OffBase and LfpCover exempting the pending member. The recursion bit is a parameter. Check and Red providers below first must decode over the point prefix. formerAgreement covers its staged type providers at every consumer cutoff. This needs the declared Pi telescope, level parameters and result-sort agreement of the chosen block shape. Open: derive that shape for a reduction-headed former and establish shared parameter domains for subsequent members. |
+| BlockCtorsRun at the all-formers environment | familyCtorParent derives CtorWF from the stored parent. familyCtorBodies recovers the raw binder count from family_ctor, OpenTele and decoded Inst/LInst. For one parameter-free, index-free former, plainCrest computes the abstracted crest from a bare constructor result at the formal levels and member-free domains. nonrecursiveFitAcc derives accessibility when all members are index-free, result index lists are empty and domains are scoped below the first hole. nonrecursiveCtorLeaf proves membership in the semantic Pi type under the field bounds. constructorTypeAtFormer identifies that Pi type with the published type. stageFamilyConstructors installs the constructor leaves using their ranked formation checks, fresh ordered slots and this telescope shape. recordPlainFamily builds LfpOk and LfpOwn and removes the last LfpCover exemption. orderedPrefix derives the order of the parameter, motive and minor binders; consecutiveBinders reindexes them injectively. Open: derive the raw result shape from the sealed rows, tie the caps to the published flags, and handle parameter pins and reduction-headed telescopes. |
+| BlockIdxSortsRun and field bounds | familyFieldChecks extracts the ranked Check and optional Red for each field. fieldDenotation uses Zero or levelComparison to place its type in the result universe whenever that universe is nonzero. fieldTelescopeSmall proves TeleIn for a parameter-free constructor from its opened field scopes and earlier-variable annotations. directFieldSmall derives the closed ctor_field case from Pos and Leq. Open: identify that telescope with BlockData.fields for every X in InTupleSpace at nonzero result level. closedCarrierFields covers a crest whose raw domains coincide with closed, prefix-resolving field domains. Parameter-dependent fields and sorts of opened indices remain open. Candidate lookup on each former OpenTele step: Check(indexDomain,S) and, when needed, Red(S,sort indexLevel), with the same prior rank boundary. |
+| blockNestCtx, checkBlockClasses, PositivityRun, nestSeeds | plainFieldOccurrences excludes member constants (nestOcc with an empty hole range) in every domain of a constructor whose hypothesis chain has no recursive field. recursiveTarget identifies the member, levels, parameter prefix and result-index arguments free of member constants in that same test. family_hyps_rec checks Occurs, Uniform, OpenTele, ArrayOccurs(argumentDomains,block,0), IndApp and the recursive target. family_hyps_erased requires the raw domain to mention the block and the reduced terminal to be clear. It sets the recursive flag and adds no induction hypothesis. Open: relate that test to the walk’s nonempty hole range on the abstracted, normalized crest, match every field to its descriptor, identify the major’s class and prove the root has no outside successor in a direct block. |
+| blockIsRec, IndCaps.eta and neverZero, recInfo.isK | adm_family and adm_family_block aggregate groupRecursive, erasable and nullary, then publish IndData, RecData and RecK. largePropShape proves that a large eliminator at a Prop-valued instance has one member and zero minors or one minor with an erasable group. erasableFieldValues proves that each field of an erasable constructor occurs among the result indices or has only the proof point at every fitting frame. Open: carry the group flag through the member and constructor chains, identify the values of index arguments, and match the raw recursion scan and the stored K flag. con-leche’s mentionsAnyConst also inspects projection owners and free-variable annotations. projectionOwnerOccurrence exhibits the difference on syntax. Even the index-free case needs the raw recursion flag and the generated recursor to match the published data. |
+| checkBlockRec, streamKCheck, streamRecsCheck | familyRecursorType extracts the published type from adm_family as the closed application of its selected motive to the indices and major. It identifies the major’s family application and the earlier Check of the recursor type at a sort. family_ctor uses Apps and CloseLam to construct the RHS; InterfaceRule and RecItem identify it. familyRuleBinds identifies the leading binders. familyRuleExpression recovers the open minor application, its fields and recursive calls. plainHyps yields an empty call list in the nonrecursive case, and closeAt_generated identifies closure at consecutive indices. generatedPlainRule computes classGenRule at an ordinary constructor from the selected minor and the declared and normalized field openings. plainRuleAgreement and equalClosedRule identify the closed RHS when the generator and circuit use matching binder domains, minor and fields. recursor_rule compares the inferred types of lhs and reduct. Open: recover this layout from the sealed rows, identify the published type with classGenRecTy, and establish motive, major and branch typing in the provisional environment. The semantic genRecStage requires GenRows.types and the typed, well-denoted RecRuleFit and RecRuleExtra data of GenRows.rules. Candidate local checks on adm_family and family_ctor compare the stored type/RHS ID to a generated expression ID keyed by the block, member, constructor and universe instance. |
+| blockTables, checkBlockTables and the final environment | familyCtorBodies computes structProjBodies from the constructor binders. projectionTableWF proves all four TableWF scoping properties for a closed, resolving constructor type and stored parent. For one parameter-free, index-free member with one constructor in a positive universe, non-reserved names and unchanged declared former, installPlainTable identifies blockTables, extends the model with the table and proves each findProj? lookup. It uses the installed former and constructor leaves, the recorded fixed point, member-free prefix-resolving domains and the computed projection bodies to obtain the projection and eta laws. Open: derive these inputs together from one trace, extend to parameters and Prop-valued instances, and carry the installed recursor through the same block. |
 | Nested class discovery, parameters and occurrence order | nested_site_{short,clear,replace}, nested_expand_{shadow,new,reuse} and the structural expansion forms, nested_miss_* and nested_template_snoc, nested_visit_step, nested_group_step, nested_scan_{original,aux,finish} thread block, templates, shadows and before/after cursors. Not established: bijection with checkBlockClasses and its class keys. Match each template's parent, levels, fixed arguments and indices to a distinct class and prove exhaustive visitation. |
 | Private auxiliary constructors and strictly positive copied fields | nested_copy_{type,ctor}, nested_ctors_{step,seal} and nested_visit_step tie source constructors, recipes and copied types to the private family. nested_map_seal links privateRank and hidden. Install the private family at its own coordinates; prove its field classification translates to that of the corresponding outside class. |
 | NestedRead and generated recursor typing | nested_recursor_type reads oldTy and privateRank, nestedRestored, closure and scopeClear; nested_recursor_rule reads the old rule and restored RHS. Not established: stripPis mI yields the outside major applied to lifted pins and the descending index variables. Check each pin's rP bound, formals and resolution and compare the major's argument list. |
@@ -99,16 +105,48 @@ declarations. The rows for candidate changes describe open proof obligations.
 | Imported iota equation | boundary.rs:185–245 and rule.rs:1254–1262 bind the recursor item by hash. Open for imported recursors: at RHS selection require AxiomUnion(rec.ax,rec.ax,rhs.ax,0). |
 | Implicit literal and constructor reads | rule.rs:1084–1091, natural.rs:125–133,258–269 and string.rs:9–30 locate pinned slots by address. When literal pins enter the local theorem, require the slot’s set digest to be empty at each implicit read. A blanket restriction on reserved names would exclude arithmetic declarations such as Nat.land, Nat.lor and Nat.xor that depend on propext. |
 
-For quotients, quotient_admission requires Eq's IND kind, address, type digest
-and lower-ranked ConstType. extendQuotLift and extendQuotInd need the installed
-Quot and Quot.mk lookups. Applying them to raw slots requires binding each
-decoded type to the basis template, beyond equality of the observed digests.
+For the fixed Eq records, installEqPins constructs the model, its fixed point
+and the three stored declarations from freshness. Matching an admitted Eq
+block to those records remains open. quotientReads extracts the IND kind,
+address, type digest and earlier ConstType for Eq, and the quotient member’s
+arity, address, type digest and empty axiom sets from quotient_admission.
+quotientSoundness extends a supplied modeled prefix by all four quotient
+records in any listed order of nondecreasing slot rank. CheckedPackage assumes
+fresh basis names in that prefix and a modeled, publicly identified Eq slot.
+Presence of Eq alone gives no agreement between the type of its circuit slot
+and the declaration found in the prefix.
+The fixed templates mirror crates/vlean-hash/src/quotient.rs::build by inspection.
+quotientTemplates compares those expressions with con-leche's four declaration
+types. rustType gives the four eight-word type digests reproduced by running
+package() at c192d6dd; these are the values a Rust fixture check would compare.
+ExprHashInterpretation relates the ExprHash and Address buses to the stored
+term with constants indexed by their addresses. It assumes collision freedom
+among the observed preimages and the four fixtures. The finite addressOrigins
+hypothesis separately binds the declaration tags at the four quotient addresses
+and the public name committed to by the Eq address. PackageChecks decodes the
+Check on a member's type in the store's strictly earlier slots. The typed
+references determine which predecessor records must already be installed.
+Every quotient kind is public under slot_air. The raw declaration provider
+fixes its name, and the strict public_slot_names order identifies the slot.
+PointTrace admits only point slots. pointSoundness has no base parameter,
+assigns numeric names, and excludes Eq and Quot addresses. The two results
+cover disjoint stores. A mixed-store induction must construct their combined
+source and shared names and supply the Eq slot's type agreement.
+The two recursors store the canonical rules at Quot.mk. Quot.lift's type in
+crates/vlean-hash/src/quotient.rs contains Eq and Quot. Its equation needs
+Quot.mk. RankedRow adds a kind-8 slot mk, Address(mk,s.quot1Address)
+and ConstType(mk,1,slot(mk).ty,q) at q below the lift's rank to adm_quot_lift.
+The store field is pinned to the address from Rust package.members[1].hashes.address.
+quotientWitness exhibits all four admission rows and this extra read together
+over the canonical Eq model. This witness states satisfiability of the
+row observations. The concrete instance in Proof also checks the four
+templates with con-leche in their respective prefixes. 
 Nat/String support requires the complete literal packages and the binary
 operations' equations (including the div/mod certificates), beyond a typed
 slot at an address. This challenge excludes their reserved addresses.
 
 Mirror by inspection of crates/vlean-circuit/src/{rule.rs,store.rs,axiom.rs},
-rule/{inductive,family,quotient}.rs and rule/nested/*.rs at c192d6dd.
+rule/{inductive,family,quotient}.rs, rule/nested/*.rs and crates/vlean-hash/src/quotient.rs at c192d6dd.
 No CI check relates these observations to a Rust trace. Comparator checks the
 Lean theorem against con-leche f619b393. Constructor, recursor and projection
 agreement will be needed by the extended core.
@@ -120,6 +158,7 @@ a definition alias and a same-rank theorem and opaque. Both conversions unfold
 the alias. Checking their declared type unfolds the earlier universe definition.
 -/
 import Spec.AdmissionSoundness.Dependencies
+import Spec.AdmissionSoundness.Quotient
 
 set_option autoImplicit false
 
@@ -169,6 +208,37 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
         ∃ other : Digest → List Nat → V,
           LocalRealizers V s (dependencySlice s member slots root) member root other ∧
           ¬RealizesAxioms V s slots other) ∧ ConversionExample s j slots := by
+  sorry
+
+open QuotientPackage in
+theorem quotientTemplates (names : Names) (eq quot mk : Nat)
+    (e : names.constant eq = ConLeche.eqName) (q : names.constant quot = ConLeche.quotName)
+    (m : names.constant mk = ConLeche.quotMkName) (k : Part) :
+    term (declarationNames names (pin k).toConstantVal.levelParams) id (QuotientPackage.template eq quot mk k) =
+      (pin k).toConstantVal.type := by
+  sorry
+
+open QuotientPackage in
+theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.Env)
+    (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
+    (names : Names) (order : List Part) (hash : Expr → Digest)
+    (trace : CheckedPackage s j eq slot names base order hash) :
+    ∃ m' : ConLeche.Model.EnvModel V (prefixEnv base order),
+      ConLeche.Sem.AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
+      ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
+        (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
+        decoded s names (slot k) k = (pin k).toConstantVal.type ∧
+        ∀ c u t r, (observed s j).constType c u t r → (s.slot (Fin.ofNat _ c)).kind = kind k →
+          c = (slot k).val ∧ u = (s.slot (slot k)).u.val ∧ t = s.term (s.slot (slot k)).ty ∧
+          r = (s.slot (slot k)).rank.val := by
+  sorry
+
+open QuotientPackage in
+theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
+      (base : ConLeche.Env) (hash : Expr → Digest),
+      Nonempty (ConLeche.Model.EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
+      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] hash := by
   sorry
 
 end VLean.AdmissionSoundness

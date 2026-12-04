@@ -1,6 +1,7 @@
 {
   "challenge_module": "Spec.AdmissionSoundness.Challenge",
   "solution_module": "Proof.AdmissionSoundness.Solution",
-  "theorem_names": ["VLean.AdmissionSoundness.pointSoundness", "VLean.AdmissionSoundness.pointLocalSoundness", "VLean.AdmissionSoundness.pointWitness"],
+  "theorem_names": ["VLean.AdmissionSoundness.pointSoundness", "VLean.AdmissionSoundness.pointLocalSoundness", "VLean.AdmissionSoundness.pointWitness",
+    "VLean.AdmissionSoundness.quotientTemplates", "VLean.AdmissionSoundness.quotientSoundness", "VLean.AdmissionSoundness.quotientWitness"],
   "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
 }

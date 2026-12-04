@@ -7,7 +7,7 @@ open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
 
 -- Check may visit a free variable without checking its annotation. Closed
 -- declarations contain no such variables. Opening a binder can insert them.
-private def References (ks : List Cell) : Expr → Prop
+def References (ks : List Cell) : Expr → Prop
   | .const c _ => ∃ k ∈ ks, k.val = c
   | .app f x | .lam f x | .pi f x => References ks f ∧ References ks x
   | .letE t v b => References ks t ∧ References ks v ∧ References ks b
@@ -18,7 +18,7 @@ private theorem beforeInst {ks : List Cell} {e opened : Expr} {xs : List Expr} {
     (h : Inst e xs k opened) : References ks opened → References ks e := by
   induction h <;> simp_all [References]
 
-private theorem checkedRefs {s : Store} {ks : List Cell} {e t : Expr}
+theorem checkedRefs {s : Store} {ks : List Cell} {e t : Expr}
     (h : CoreSoundness.Check (source s ks) e t) : References ks e := by
   apply CoreSoundness.Check.rec (motive_1 := fun e _ _ => References ks e)
     (motive_2 := fun _ _ _ => True) (motive_3 := fun _ _ _ _ => True)
@@ -39,6 +39,12 @@ private theorem resolved {s : Store} {ks : List Cell} (n : Names) (names : n.con
   case const c us =>
     obtain ⟨i,hi,rfl⟩ := refs
     rw [foundSlot hi]; rfl
+
+theorem resolvesChecked {s : Store} {ks : List Cell} {e t : Expr}
+    (h : CoreSoundness.Check (source s ks) e t) (hf : e.fvb = 0)
+    (n : Names) (names : n.constant = slotNames.constant) :
+    (term n id e).constsResolve (target s ks) = true :=
+  resolved n names _ (checkedRefs h) hf
 
 theorem referencesOn {s : Store} {j : Inputs s} {reserved : Digest → Option Digest}
     {buses : StoreBuses} {slots : List Cell} (valid : s.Valid j reserved buses)

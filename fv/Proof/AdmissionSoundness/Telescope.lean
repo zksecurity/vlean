@@ -46,13 +46,13 @@ private theorem shiftedHeads {e out : Expr} {us : List Level} (h : LInst e us ou
   induction h <;> try exact ⟨rfl,rfl⟩
   all_goals simp_all [resultHead, applicationHead]
 
-private theorem nilArray {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+theorem nilArray {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     {xs : Cell} (mem : s.stored .exprArray xs) (nil : (s.exprArray xs).snoc = 0) : s.terms xs = [] := by
   rcases (v.exprArrays xs mem).2.2.2.2 with h | h
   · exact h.2.2.2
   · rw [nil] at h; exact (of_decide_eq_false rfl h.1).elim
 
-private theorem snocArray {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+theorem snocArray {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     {xs : Cell} (mem : s.stored .exprArray xs) (snoc : (s.exprArray xs).snoc = 1) :
     s.terms xs = s.terms (s.exprArray xs).prev ++ [s.term (s.exprArray xs).entry] := by
   rcases (v.exprArrays xs mem).2.2.2.2 with h | h
