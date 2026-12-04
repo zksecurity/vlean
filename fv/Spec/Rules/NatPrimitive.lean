@@ -1,6 +1,6 @@
 /-
 Natural reduction rows awaiting integration with the closed Red/DefEq induction.
-The sixteen arithmetic helper rows have their own comparator challenge. The step,
+The three zero/successor rows are in Red. The sixteen arithmetic helper rows have their own comparator challenge. The step,
 stuckness, normality and equality inputs below represent the corresponding premise
 buses, so this file alone gives no closure or model theorem about reductions.
 
@@ -19,23 +19,9 @@ set_option autoImplicit false
 namespace VLean.Core.Primitive
 open Arithmetic
 
-structure Literal where
-  digits : Digits
-  canonical : digits.getLast? ≠ some 0
-
-def Literal.expr (x : Literal) : Expr := .natLit (decode x.digits)
-
--- literal.rs literal_hash authenticates the rounded-up byte length.
-def Literal.words (x : Literal) : Nat := ((decode x.digits).log2 / 8 + 1 + 7) / 8
-
--- natural.rs complete_nat_sum covers both inputs and the output with zero final carry.
-def Sum (a b v : Literal) : Prop :=
-  NatAdd a.digits b.digits v.digits (max (max a.digits.length b.digits.length) v.digits.length) false
-
--- Standalone inputs for the Nat.zero and Bool constructor address lookups.
+-- Standalone input for the Bool constructor address lookups.
 -- Integration requires admission to tie each positive pin to the corresponding model name.
 structure Pins where
-  natZero : Nat → Prop
   boolCtor : Nat → Bool → Prop
 
 -- natural.rs natural_reduction, up to the operation-specific checks.
@@ -68,27 +54,6 @@ def ShiftCount (q s lo hi : Nat) : Prop :=
 
 inductive ReductionRow (env : Environment) (pins : Pins)
     (red : Expr → Expr → Prop) (stuck : Expr → Bool → Prop) : Expr → Expr → Prop where
-  -- natural.rs natural_constructor("nat-zero")
-  | red_nat_zero (x : Literal) (c p : Nat) (t : Expr) (empty : x.digits.length = 0)
-      (address : pins.natZero c) (decl : env.constType c 0 t p)
-      (output : closedPair x.expr (.const c [])) : ReductionRow env pins red stuck x.expr (.const c [])
-  -- natural.rs natural_constructor("nat-succ")
-  | red_nat_succ (x pred one : Literal) (c p : Nat) (t : Expr)
-      (bounded : natBounded (decode x.digits)) (unitLength : one.digits.length = 1)
-      (unitDigit : digit one.digits 0 = 1) (nonzero : 0 < max pred.digits.length x.digits.length)
-      (sum : NatAdd pred.digits one.digits x.digits (max pred.digits.length x.digits.length) false)
-      (address : env.natOpClass c = 15) (decl : env.constType c 0 t p)
-      (output : closedPair x.expr (.app (.const c []) pred.expr)) :
-      ReductionRow env pins red stuck x.expr (.app (.const c []) pred.expr)
-  -- natural.rs natural_constructor("nat-succ-lit")
-  | red_nat_succ_lit (x pred one : Literal) (c p : Nat) (t a wa : Expr)
-      (bounded : natBounded (decode x.digits)) (arg : a = wa ∨ red a wa)
-      (literal : pred.expr = wa ∨ red pred.expr wa) (unitLength : one.digits.length = 1)
-      (unitDigit : digit one.digits 0 = 1) (nonzero : 0 < max pred.digits.length x.digits.length)
-      (sum : NatAdd pred.digits one.digits x.digits (max pred.digits.length x.digits.length) false)
-      (address : env.natOpClass c = 15) (decl : env.constType c 0 t p)
-      (output : closedPair (.app (.const c []) a) x.expr) :
-      ReductionRow env pins red stuck (.app (.const c []) a) x.expr
   -- natural.rs natural_reduction("nat-add")
   | red_nat_add (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
       (bounded : natBounded (decode v.digits))

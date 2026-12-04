@@ -29,6 +29,12 @@ def stringName : StringPin → ConLeche.Name
 -- The package head lookups below use slotType to select the declaration provider.
 -- No additional restriction on slotType is needed.
 structure EnvironmentAgreement (source : Environment) (names : Names) (env : ConLeche.Env) : Prop where
+  -- A type provider at a pinned constructor address determines its basis name.
+  -- Packing at successor also uses the stored Nat, zero and successor declarations.
+  natCtorLookup : ∀ (c provider : Nat) (t : Expr) (succ : Bool), source.natCtorAddress c = some succ →
+    source.constType c 0 t provider →
+    names.constant c = (if succ then ConLeche.natSuccName else ConLeche.natZeroName) ∧
+      (succ = true → ConLeche.natLitStored env = true)
   -- Each eligible string-package lookup fixes its model name. Literal typing
   -- at String also needs the Nat and string-support declarations to be stored.
   stringLookup : ∀ (c provider : Nat) (t : Expr), source.stringAddress c = some .stringType →

@@ -12,7 +12,7 @@ observations do not establish slot existence. Expr allows unranged indices and f
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
 Omitted guards: stuck-succ, stuck-rec, stuck-rec-one and stuck-rec-opaque. Omitted reductions:
-red-nat-zero, red-nat-succ, red-nat-ble-true, red-nat-ble-false, red-nat-succ-lit,
+red-nat-ble-true, red-nat-ble-false,
 red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc,
 red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left,
 red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red-nat-pow,
@@ -25,8 +25,8 @@ Spec.Rules.ProjectionRows transcribes red-proj and red-proj-string separately.
 Spec.Rules.RecursorRows records the five iota and three stuck-recursor rows separately.
 Omissions only remove derivations. The shared shape-other and NatSafe rows retain
 their actual tests. No retained Stuck constructor supplies false. Primitive evaluation
-rows are omitted and red-delta requires class zero, so NatSafe has no producer for
-an application headed by a nonzero-class constant. The red-ev and app-ev rules
+binary rows are omitted and red-delta requires class zero, so NatSafe has no producer for
+an application headed by a binary primitive solely from its arithmetic. The red-ev and app-ev rules
 therefore require the safe-witness gate to be off for such subjects.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
@@ -36,6 +36,7 @@ Ranks are erased for finite derivations. Lists are in prefix-to-last order.
 
 import Spec.Rules.Substitution
 import Spec.Rules.Guards
+import Spec.Rules.NatLiteral
 
 set_option autoImplicit false
 
@@ -61,6 +62,8 @@ structure Environment where
   constValue : Nat → Expr → Nat → Prop
   -- Address equals vlean_hash::nat_address() on this validated slot.
   natAddress : Nat → Bool
+  -- Address equals nat_constructor_address(false) for zero or (true) for successor.
+  natCtorAddress : Nat → Option Bool
   stringAddress : Nat → Option StringPin
   -- Address matches the fixed quotient package member of this name.
   quotAddress : Nat → Option QuotPin
@@ -105,6 +108,8 @@ inductive Shape (env : Environment) : Expr → Prop where
 -- rule.rs Rule::conclusion checks both expression operands on Check, Infer and Red.
 def closedPair (e t : Expr) : Prop := e.lbr = 0 ∧ t.lbr = 0
 
+open Arithmetic Primitive
+
 inductive Red (env : Environment) : Expr → Expr → Prop where
   -- rule.rs Rule::reduction (red-beta), singleton, inst, conclusion
   | red_beta (a b x out : Expr) (openBody : Inst b [x] 0 out)
@@ -124,6 +129,30 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
   -- rule.rs Rule::reduction (red-trans), premise, conclusion
   | red_trans (e mid out : Expr) (first : Red env e mid) (second : Red env mid out)
       (output : closedPair e out) : Red env e out
+
+  -- natural.rs natural_constructor("nat-zero")
+  | red_nat_zero (x : Literal) (c p : Nat) (t : Expr) (empty : x.digits.length = 0)
+      (address : env.natCtorAddress c = some false) (decl : env.constType c 0 t p)
+      (output : closedPair x.expr (.const c [])) : Red env x.expr (.const c [])
+  -- natural.rs natural_constructor("nat-succ")
+  | red_nat_succ (x pred one : Literal) (c p : Nat) (t : Expr)
+      (bounded : natBounded (decode x.digits)) (unitLength : one.digits.length = 1)
+      (unitDigit : digit one.digits 0 = 1) (nonzero : 0 < max pred.digits.length x.digits.length)
+      (sum : NatAdd pred.digits one.digits x.digits (max pred.digits.length x.digits.length) false)
+      (address : env.natCtorAddress c = some true) (decl : env.constType c 0 t p)
+      (output : closedPair x.expr (.app (.const c []) pred.expr)) :
+      Red env x.expr (.app (.const c []) pred.expr)
+  -- natural.rs natural_constructor("nat-succ-lit")
+  | red_nat_succ_lit (x pred one : Literal) (c p : Nat) (t a wa : Expr)
+      (bounded : natBounded (decode x.digits)) (argPresent : Bool)
+      (arg : argPresent = true → Red env a wa) (argSame : argPresent = false → a = wa)
+      (litPresent : Bool) (literal : litPresent = true → Red env pred.expr wa)
+      (litSame : litPresent = false → pred.expr = wa) (unitLength : one.digits.length = 1)
+      (unitDigit : digit one.digits 0 = 1) (nonzero : 0 < max pred.digits.length x.digits.length)
+      (sum : NatAdd pred.digits one.digits x.digits (max pred.digits.length x.digits.length) false)
+      (address : env.natCtorAddress c = some true) (decl : env.constType c 0 t p)
+      (output : closedPair (.app (.const c []) a) x.expr) :
+      Red env (.app (.const c []) a) x.expr
 
 inductive Stuck (env : Environment) : Expr → Bool → Prop where
   -- rule/guard.rs Rule::stuck (stuck-fvar)

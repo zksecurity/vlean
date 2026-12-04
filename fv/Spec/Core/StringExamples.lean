@@ -28,6 +28,7 @@ def stringSlotType : Nat → Expr
 
 def stringEnv : Environment where
   kind _ := .other
+  natCtorAddress _ := none
   natOpClass _ := 0
   eliminator _ := false
   eagerReduce _ := false

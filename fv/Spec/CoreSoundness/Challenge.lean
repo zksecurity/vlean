@@ -26,7 +26,9 @@ of its well-denoted type annotation. At a valuation satisfying this condition:
 The lookup hypothesis uses Env.find?. All type providers for a slot must agree on
 the arity and translated type of its declaration, whose universe names are distinct.
 A type provider at the pinned Nat address identifies the name Nat and requires Nat,
-Nat.zero and Nat.succ to be stored. String's type provider must identify String and the
+Nat.zero and Nat.succ to be stored. A typed zero or successor constructor pin fixes
+its model name. Successor packing uses the same stored Nat basis. The two optional
+reductions of its operand and predecessor use independent presence flags. String's type provider must identify String and the
 stored literal package. The list, character and String.ofList heads must map to the
 corresponding package names when their slot types are supplied. Literal typing uses the pinned kinds of the model.
 Irrespective of slot kind, a value paired with a type from the same provider at class
@@ -266,7 +268,8 @@ theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
       EnvironmentAgreement source names env ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
-      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) := by
+      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) ∧
+      Red source (.natLit 0) (.const 1 []) ∧ Red source (.app (.const 2 []) (.natLit 1)) (.natLit 2) := by
   sorry
 
 theorem stringLiteralWitness (V : Type _) [ConLeche.SetTheory V] :

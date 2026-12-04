@@ -177,4 +177,7 @@ theorem reduceQuotientInd : QuotientRows.Reduction quotEnv (Red quotEnv) (DefEq 
 theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 := by
   sorry
 
+theorem reduceSuccessorLiteral : Red natConstructorEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
+  by sorry
+
 end VLean.Core.Examples
