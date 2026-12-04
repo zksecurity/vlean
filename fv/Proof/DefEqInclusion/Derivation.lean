@@ -42,10 +42,13 @@ theorem transport (ag : Agreement p names env) {a b : Expr} {mode : Bool}
   induction h with
   | defeq_symm a b strict mode rev out ih =>
     exact fun w sa sb => .symm (ih w sb sa)
-  | defeq_red a a' b strict mode step tail terminal out ih
-  | defeq_red_ev a a' b _ _ _ _ _ _ strict mode _ step tail _ out ih =>
+  | defeq_red a a' b strict mode present step tail atEnd terminal out ih
+  | defeq_red_ev a a' b _ _ _ _ _ _ strict mode _ present step tail atEnd _ out ih =>
     intro w sa sb
-    exact .redL (w.transfer ag.reduction step sa) (optional ih w (ag.redScope _ _ _ step sa) sb)
+    apply ConLeche.Rules.DefEq.redL (w.transfer ag.reduction step sa)
+    cases present with
+    | false => rw [atEnd rfl]; exact .refl
+    | true => exact ih rfl w (ag.redScope _ _ _ step sa) sb
   | defeq_app f x g y _ _ _ _ _ _ _ ih jh
   | defeq_app_ev f x g y _ _ _ _ _ _ _ _ ih jh =>
     intro w sa sb

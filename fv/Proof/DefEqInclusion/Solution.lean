@@ -107,9 +107,10 @@ theorem binderWitness :
   · exact Opening.app x
   · intro _
     apply DefEq.defeq_symm (strict := true)
-    · apply DefEq.defeq_red (a' := x) (strict := true)
+    · apply DefEq.defeq_red (a' := x) (strict := true) (present := false)
       · rfl
-      · exact fun h => (h rfl).elim
+      · simp
+      · exact fun _ => rfl
       · exact fun _ => True.intro
       · exact ⟨rfl, rfl, Or.inr rfl⟩
     · exact ⟨rfl, rfl, Or.inr rfl⟩

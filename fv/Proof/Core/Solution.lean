@@ -62,7 +62,7 @@ theorem inferIdentityApp :
 
 theorem deltaEquality :
     DefEq env (.const 0 []) propSort true := by
-  exact .defeq_red _ _ _ true true deltaProp (fun h => (h rfl).elim)
+  exact .defeq_red _ _ _ true true false deltaProp (by simp) (fun _ => rfl)
     (fun _ => sortShape) ⟨rfl, rfl, Or.inr rfl⟩
 
 theorem etaFunction :
@@ -105,8 +105,8 @@ theorem binderEquality :
   · exact left
   · exact openVar z rfl
   · intro _
-    exact .defeq_red _ z z true true (.red_zeta _ _ _ _ (openVar _ rfl) ⟨rfl, rfl⟩)
-      (fun h => (h rfl).elim) (fun _ => fvarShape _ _) ⟨rfl, rfl, Or.inr rfl⟩
+    exact .defeq_red _ z z true true false (.red_zeta _ _ _ _ (openVar _ rfl) ⟨rfl, rfl⟩)
+      (by simp) (fun _ => rfl) (fun _ => fvarShape _ _) ⟨rfl, rfl, Or.inr rfl⟩
   · exact ⟨rfl, rfl, Or.inr rfl⟩
 
 theorem proofIrrelevance :
@@ -124,8 +124,8 @@ theorem proofIrrelevance :
   · exact .infer_fvar _ _ ⟨rfl, rfl⟩
   · intro _
     apply DefEq.defeq_symm (strict := true)
-    · exact .defeq_red _ p p true true (.red_zeta _ _ _ _ (openVar p rfl) ⟨rfl, rfl⟩)
-        (fun h => (h rfl).elim) (fun _ => fvarShape _ _) ⟨rfl, rfl, Or.inr rfl⟩
+    · exact .defeq_red _ p p true true false (.red_zeta _ _ _ _ (openVar p rfl) ⟨rfl, rfl⟩)
+        (by simp) (fun _ => rfl) (fun _ => fvarShape _ _) ⟨rfl, rfl, Or.inr rfl⟩
     · exact ⟨rfl, rfl, Or.inr rfl⟩
   · exact .normal_shape _ _ (Or.inl rfl) (fvarShape _ _)
   · exact .normal_shape _ _ (Or.inl rfl) (fvarShape _ _)
