@@ -42,7 +42,7 @@ structure OrderedBinders (xs : List VLean.Expr) : Prop where
   locals : ∀ x ∈ xs, x = .fvar (localDepth x) (localDomain x)
   increasing : (xs.map localDepth).Pairwise (· < ·)
 
-private theorem orderedOfLocals {xs d} (h : LocalsAfter xs d) : OrderedBinders xs := by
+theorem orderedOfLocals {xs d} (h : LocalsAfter xs d) : OrderedBinders xs := by
   induction h with
   | locals_after_nil => exact ⟨by simp,by simp⟩
   | locals_after_snoc p a d k hpk _ _ ih =>

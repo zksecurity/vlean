@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.BaseInduction
 import Proof.CoreSoundness.Substitution
 
 set_option autoImplicit false
@@ -17,7 +18,7 @@ theorem universeClosed {us : List Level} (h : LInstS e us t) : t.fvb = 0 := by
   induction h <;> simp_all [Expr.fvb]
 
 theorem redScope (h : Red env e t) (s : Scoped P e) : Scoped P t := by
-  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
+  induction h using VLean.Core.Induction.Red.rec (motive_2 := fun _ _ _ => True) with
   | stuck_fvar | stuck_const | stuck_proj | stuck_quot | stuck_succ => trivial
   | red_nat_add => trivial
   | red_nat_sub => trivial
@@ -90,12 +91,12 @@ private theorem appScope {f x ft a b out : Expr} (ih : ScopeResult f ft)
   intro P s
   exact substScope op _ (reduceScope toPi (ih _ s.1)).2 (by simpa using s.2)
 
-private theorem letScope {a v b o t : Expr} (op : Inst b [v] 0 o) (ih : ScopeResult o t) :
+theorem letScope {a v b o t : Expr} (op : Inst b [v] 0 o) (ih : ScopeResult o t) :
     ScopeResult (.letE a v b) t := by
   intro P s
   exact ih P (substScope op P s.2.2 (by simpa using s.2.1))
 
-private theorem lamScope {a b o t out : Expr} {d : Nat} (fresh : (Expr.lam a b).fvb ≤ d)
+theorem lamScope {a b o t out : Expr} {d : Nat} (fresh : (Expr.lam a b).fvb ≤ d)
     (op : Inst b [.fvar d a] 0 o) (ih : ScopeResult o t) (ab : Abs t [.fvar d a] d 0 out)
     (bound : out.fvb ≤ d) : ScopeResult (.lam a b) (.pi a out) := by
   intro P s

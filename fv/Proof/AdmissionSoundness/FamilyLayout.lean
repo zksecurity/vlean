@@ -49,8 +49,20 @@ structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat
       closeAt names index (s.terms f.pre ++ s.terms fields)
         (ConLeche.Expr.mkAppN (term names index (s.term minor))
           ((s.terms fields ++ s.terms calls).map (term names index)))
-  ruleAt : ∃ (ordinal : Cell) (hash : Digest), ordinal.val = idx ∧ (⟨1,.free,.recItem f.recursor ordinal hash⟩ :
-    Publication) ∈ pubs
+  stored : s.stored .slot slot
+  universes : (s.slot slot).u = (s.slot f.ind).u
+  addressAt : ∃ ordinal root, ordinal.val = idx ∧
+    (s.slot slot).address = s.tagged .addrMember [1,f.i,ordinal] [root]
+  ruleAt : ∃ (ordinal : Cell) (rhsHash : Digest), ordinal.val = idx ∧ j.available (.exprHash rhs rhsHash) ∧
+    (⟨1,.free,.recItem f.recursor ordinal
+      (s.tagged .recRule [(s.exprArray fields).len] [(s.slot slot).address,rhsHash])⟩ : Publication) ∈ pubs
+
+-- Keep the output of this constructor's own sealed row. A zero final
+-- recursion flag implies that this prefix and this field chain are plain.
+def CtorPosition.SealedPlain {s : Store} {j : Inputs s} {f : FamilyContext} {i : Nat}
+    (c : CtorPosition s j f i) : Prop :=
+  c.recursive = 0 ∧ ∃ q ax er nl spec rules,
+    (⟨1,.free,.familyChain f q ax 0 er nl spec rules⟩ : Publication) ∈ c.pubs
 
 set_option maxHeartbeats 2000000 in
 private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
@@ -58,7 +70,7 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
     (read : j.available (.familyChain f n ax rec er nl spec rules)) (hn : 0 < n.val) :
     ∃ prev pax prec per pnl ps pr, n.val = prev.val + 1 ∧
       j.available (.familyChain f prev pax prec per pnl ps pr) ∧
-      ∃ c : CtorPosition s j f prev.val, rec = 0 → prec = 0 ∧ c.recursive = 0 := by
+      ∃ c : CtorPosition s j f prev.val, rec = 0 → prec = 0 ∧ c.SealedPlain := by
   obtain ⟨pubs,ha | hf,out⟩ := providers _ _ _ _ _ _ _ _ read
   · cases ha <;> simp [MemberPublication.outputs] at out
     case adm_family =>
@@ -76,7 +88,7 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         (by rw [← el,‹(s.levelArray (s.expr ctorEntry).y).len = 0›]; rfl)
       refine ⟨ctorIndex,previousMemberAxioms,prevRecursive,prevErasable,prevNullary,specChain,ruleChain,
         nextVal (by assumption),‹j.read (.familyChain ..)›.1,
-        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_,?_⟩,?_⟩
+        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_,?_,?_,?_,?_⟩,?_⟩
       · rw [‹f = _›]
         simpa [stored.2.2,nil] using lookupExpr ‹j.read (.get ctors ctorIndex ctorEntry)›.2
       · rw [‹f = _›]
@@ -103,20 +115,30 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
           appsEq ‹j.read (.apps minor fields rhsBody)›.2,← List.foldl_append,
           RecursorProof.translateApps] at h
         exact h
-      · refine ⟨ctorIndex,recRuleHash,rfl,?_⟩
-        simp [‹f = _›]
+      · exact ‹s.allStored .slot _› k (by simp)
+      · rw [‹f = _›]; assumption
+      · have checked := ‹constructorMember.Checks s j›
+        have addr := checked.slotAddress.symm.trans checked.address
+        rw [‹constructorMember = _›] at addr
+        refine ⟨ctorIndex,(if constructorPrivate = 1 then root else constructorBound),rfl,?_⟩
+        rw [‹f = _›]; exact addr
+      · refine ⟨ctorIndex,rhsDigest,rfl,‹j.read (.exprHash rhs rhsDigest)›.1,?_⟩
+        simp [‹f = _›,‹recRuleHash = _›]
       · intro zero
         change bitOr prevRecursive isRec = 0 at zero
-        change prevRecursive = 0 ∧ isRec = 0
-        rcases ‹IsBit prevRecursive› with h | h <;> rcases ‹IsBit isRec› with k | k <;>
-          simp +decide [bitOr,h,k] at zero ⊢
+        change prevRecursive = 0 ∧ isRec = 0 ∧ _
+        have both : prevRecursive = 0 ∧ isRec = 0 := by
+          rcases ‹IsBit prevRecursive› with h | h <;> rcases ‹IsBit isRec› with k | k <;>
+            simp +decide [bitOr,h,k] at zero ⊢
+        refine ⟨both.1,both.2,ctorIndex+1,ax,prevErasable * erasable,prevNullary * bit ((s.exprArray fields).len = 0),spec,rules,?_⟩
+        simp [zero]
 
 -- Every ordinal below the tail of the authenticated constructor fold has
 -- an actual family_ctor row carrying its slot, RHS, minor and CtorData.
 theorem ctorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Digest}
     (read : j.available (.familyChain f n ax rec er nl spec rules)) :
-    ∀ i < n.val, ∃ c : CtorPosition s j f i, rec = 0 → c.recursive = 0 := by
+    ∀ i < n.val, ∃ c : CtorPosition s j f i, rec = 0 → c.SealedPlain := by
   generalize he : n.val = count
   induction count generalizing n ax rec er nl spec rules with
   | zero => omega
@@ -154,7 +176,7 @@ theorem groupPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid 
     (read : j.available (.familyGroupChain g n o ax rec er digest)) :
     ∃ fs, fs.length = n.val ∧ MemberOrder s j g fs o.val ∧
       (rec = 0 → ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length,
-        ∃ c : CtorPosition s j f i, c.recursive = 0) := by
+        ∃ c : CtorPosition s j f i, c.SealedPlain) := by
   generalize he : n.val = count
   induction count using Nat.strongRecOn generalizing n o ax rec er digest with
   | ind count ih =>
@@ -230,7 +252,7 @@ theorem sealedPlainPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.
     {g : FamilyGroupContext} {pubs : List Publication} (sealRow : Admission s j pubs)
     (published : (⟨1,.free,.familyGroup g 0⟩ : Publication) ∈ pubs) :
     ∃ fs, fs.length = (s.terms g.block).length ∧ MemberOrder s j g fs (s.terms g.minors).length ∧
-      ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length, ∃ c : CtorPosition s j f i, c.recursive = 0 := by
+      ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length, ∃ c : CtorPosition s j f i, c.SealedPlain := by
   cases sealRow <;> simp [MemberPublication.outputs] at published
   case adm_family_block =>
     expose_names

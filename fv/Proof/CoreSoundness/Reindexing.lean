@@ -190,10 +190,10 @@ theorem red (r : Nat → Nat) {e t : Expr} (h : Red s e t) : Red s (reindex r e)
   | .red_nat_zero x c p t empty pin decl cl => exact .red_nat_zero x c p t empty pin decl cl
   | .red_nat_succ x pred one c p t bd len unit nz sum pin decl cl =>
     exact .red_nat_succ x pred one c p t bd len unit nz sum pin decl cl
-  | .red_nat_succ_lit x pred one c p t a wa bd ap ha aeq lp hl leq len unit nz sum pin decl cl =>
+  | .red_nat_succ_lit x pred one c p t a wa bd ap ha aeq lp hl leq len unit nz sum pin decl support cl =>
     exact .red_nat_succ_lit x pred one c p t _ (reindex r wa) bd ap (fun on => red r (ha on))
       (fun h => congrArg _ (aeq h)) lp (fun on => red r (hl on)) (fun h => congrArg (reindex r) (leq h))
-      len unit nz sum pin decl (pair r cl)
+      len unit nz sum pin decl support (pair r cl)
   | .red_beta _ _ _ _ op cl => exact .red_beta _ _ _ _ (inst r op) (pair r cl)
   | .red_zeta _ _ _ _ op cl => exact .red_zeta _ _ _ _ (inst r op) (pair r cl)
   | .red_delta _ _ _ _ _ _ _ len cls elim val typ op cl =>
@@ -230,7 +230,7 @@ theorem normal {l : Nat} (h : Normal s e l) : Normal s (reindex r e) l := by
   | normal_partial_rec _ _ _ _ _ _ _ _ mode sp kind pub data bound =>
     exact .normal_partial_rec _ _ _ _ _ _ _ _ mode (spine r sp) kind pub data (by simpa using bound)
   | normal_proj _ _ xh _ _ _ _ head _ target allowed ih =>
-    apply Normal.normal_proj _ _ _ _ _ _ _ (spine r head) ih (spine r target)
+    apply VLean.Core.Induction.Normal.normal_proj _ _ _ _ _ _ _ (spine r head) ih (spine r target)
     cases xh <;> simp_all [cheapProjHead, reindex]
   | normal_shape _ _ _ sh => exact .normal_shape _ _ ‹_› (shape r sh)
   | normal_stuck _ _ _ _ st => exact .normal_stuck _ _ _ ‹_› (stuck r st)

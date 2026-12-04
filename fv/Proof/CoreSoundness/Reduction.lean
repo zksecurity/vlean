@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.LiteralSupport
 import Proof.CoreSoundness.BitValues
 import Proof.CoreSoundness.Binary
 import Proof.CoreSoundness.Scope
@@ -28,7 +29,7 @@ private theorem wdView (e : ConLeche.Expr) (σ ρ : Nat → V) :
     WellDenoted M φ σ ρ (atAssignment φ e) ↔ WellDenoted M φ σ ρ e := by
   induction e generalizing ρ <;> simp_all [atAssignment, WellDenoted, evalView]
 
-private theorem instanceSem {e out : Expr} {us : List Level} (n : Names) (r : Nat → Nat)
+theorem instanceSem {e out : Expr} {us : List Level} (n : Names) (r : Nat → Nat)
     (ps : List ConLeche.Name) (nd : ps.Nodup) (len : us.length = ps.length) (h : LInstS e us out)
     (σ ρ : Nat → V) :
     let lhs := term n r out
@@ -65,14 +66,14 @@ theorem storedType {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMo
   obtain ⟨eq, wd⟩ := instanceSem (M := m.M) (φ := φ) n r _ nd size h σ ρ₀
   exact ⟨by trivial, ⟨wd.mpr sem.1.1, eq.symm ▸ sem.1.2⟩, eq.symm ▸ sem.2⟩
 
-private theorem readEquality {f : Primitive.ReadFlags} {arg lit w : Expr} {n : Names} {r : Nat → Nat} {d : Nat}
+theorem readEquality {f : Primitive.ReadFlags} {arg lit w : Expr} {n : Names} {r : Nat → Nat} {d : Nat}
     (steps : ∀ side : Bool, f.present side = true →
       RedSem M φ d (term n r (if side then lit else arg)) (term n r w)) (skips : f.skips arg lit w) :
     DefEqSem M φ d (term n r arg) (term n r lit) :=
   Natural.commonEq (Natural.optional _ (steps false) (fun off => congrArg (term n r) (skips false off)))
     (Natural.optional _ (steps true) (fun off => congrArg (term n r) (skips true off)))
 
-private theorem binarySlot {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
+theorem binarySlot {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) {r : Nat → Nat} {d c k p : Nat} {t a b out : Expr}
     {x y : Primitive.Literal} (cls : s.natOpClass c = k) (decl : s.constType c 0 t p)
     (pos : 0 < k) (hi : k ≤ 14) (member : primitiveName k ∈ ConLeche.Rules.natBinOpNames)
@@ -117,7 +118,7 @@ theorem primitiveDelta {s : Environment} {n : Names} {env : ConLeche.Env} (m : E
 theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvModel V env)
     (ag : EnvironmentAgreement s n env) (r : Nat → Nat) (d : Nat) {a b : Expr} (h : Red s a b) :
     RedSem m.M φ d (term n r a) (term n r b) := by
-  induction h using Red.rec (motive_2 := fun _ _ _ => True) with
+  induction h using VLean.Core.Induction.Red.rec (motive_2 := fun _ _ _ => True) with
   | stuck_fvar | stuck_const | stuck_proj | stuck_quot | stuck_succ => trivial
   | red_nat_add c p t a b wa wb x y v bounded address decl left right leftSteps leftSkips rightSteps rightSkips sum cl iha ihb =>
     apply binarySlot (x := x) (y := y) m ag address decl (by decide) (by decide) (by decide)
@@ -285,18 +286,19 @@ theorem redSound {s : Environment} {n : Names} {env : ConLeche.Env} (m : EnvMode
     exact Red.appFn_sound (Red.appFn_sound (primitiveDelta m ag r d (by assumption)
       (by assumption) (by assumption) (by assumption) (by assumption)))
   | red_nat_zero x c p t empty pin decl _ =>
-    have name := (ag.natCtorLookup c p t false pin decl).1
+    have name := ag.natCtorLookup c p t false pin decl
     have zero := List.length_eq_zero_iff.mp empty
     simpa [Primitive.Literal.expr,term,zero,Arithmetic.decode,name,ConLeche.natLitToConstructor]
       using (Red.natLit_soundU (M := m.M) (φ := φ) (d := d) (n := 0)).cond
   | red_nat_succ x pred one c p t _ len unit nz sum pin decl _ =>
-    have name := (ag.natCtorLookup c p t true pin decl).1
+    have name := ag.natCtorLookup c p t true pin decl
     have value := Natural.sumOne len unit nz sum
     simpa [Primitive.Literal.expr,term,value,name,ConLeche.natLitToConstructor]
       using (Red.natLit_soundU (M := m.M) (φ := φ) (d := d) (n := Arithmetic.decode pred.digits + 1)).cond
-  | red_nat_succ_lit x pred one c p t a wa _ ap _ ae lp _ le len unit nz sum pin decl _ ia il =>
-    obtain ⟨name,stored⟩ := ag.natCtorLookup c p t true pin decl
-    have support := ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds (stored rfl)
+  | red_nat_succ_lit x pred one c p t a wa _ ap _ ae lp _ le len unit nz sum pin decl support _ ia il =>
+    have name := ag.natCtorLookup c p t true pin decl
+    have stored := LiteralSupport.natStored m ag ⟨by assumption,⟨c,p,t,pin,decl⟩⟩
+    have support := ConLeche.natLitSupported_of_stored m.wf m.laws.basis_pinned.natKinds stored
     have packed := Natural.succPacked m support (Natural.optional ap ia (fun h => congrArg _ (ae h)))
       (Natural.optional lp il (fun h => congrArg (term n r) (le h)))
     simpa [Primitive.Literal.expr,term,Natural.sumOne len unit nz sum,name] using packed

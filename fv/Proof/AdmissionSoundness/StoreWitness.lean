@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyEmbedding
 import Spec.AdmissionExamples.Inputs
 import Spec.AdmissionSoundness.Trace
 

@@ -31,9 +31,9 @@ private def canStep : Expr → Prop
   | _ => False
 
 private theorem reducible (h : Red s e t) : canStep e := by
-  induction h using Red.rec (motive_2 := fun _ _ _ => True) <;> first | trivial | assumption
+  induction h using VLean.Core.Induction.Red.rec (motive_2 := fun _ _ _ => True) <;> first | trivial | assumption
 
-private theorem rigid {a b : ConLeche.Expr} (r : Nat → Nat) (h : e = t ∨ Red s e t)
+theorem rigid {a b : ConLeche.Expr} (r : Nat → Nat) (h : e = t ∨ Red s e t)
     (pi : term n r e = .forallE a b) : e = t := by
   rcases h with eq | hr
   · exact eq

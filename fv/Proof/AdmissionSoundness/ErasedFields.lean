@@ -3,6 +3,7 @@ import Proof.AdmissionSoundness.FieldUniverses
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.Core VLean.CoreSoundness VLean.AdmissionRules
+variable {tables : RecursorRows.Declarations}
 open ConLeche.Model ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
 
 private theorem containsHit {xs : List Expr} {x : Expr} {b : Bool} (h : Contains xs x b) :
@@ -86,11 +87,11 @@ theorem erasableFieldValues {s : Store} {j : Inputs s} {reserved buses} (v : s.V
     (entry : (x,a) ∈ (s.terms fs).zip (s.terms ds))
     (src : Core.Environment)
     (checks : ∀ i t q, j.available (.check i t q) → (Ranged q → q.val < rank.val) →
-      CoreSoundness.Check src (s.term i) (s.term t))
+      Checked.Check src tables (s.term i) (s.term t))
     (reds : ∀ i t q, j.available (.red i t q) → (Ranged q → q.val < rank.val) →
-      Core.Red src (s.term i) (s.term t))
+      Checked.Red src tables (s.term i) (s.term t))
     {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
-    (n : Names) (ag : EnvironmentAgreement src n env) (r : Reindexing)
+    (n : Names) (ag : CoreSoundness.Recursive.Agreements src tables n env) (r : Reindexing)
     (scope : Scoped r.available a) (frame : Frame r.depth (term n r.index a)) :
     x ∈ s.terms idx ∨ ∀ (φ : ConLeche.Name → Nat) (σ : Nat → V),
       FvarsOk m.M φ σ (term n r.index a) → ∀ value,

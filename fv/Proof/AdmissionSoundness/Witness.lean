@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.FamilyEmbedding
 import Proof.AdmissionSoundness.StoreWitness
 import Spec.AdmissionSoundness.Declarations
 
@@ -67,10 +68,10 @@ theorem coreMessages : CoreMessages store inputs [1,0] := by
   refine ⟨?_, fun _ _ h => False.elim h, fun _ _ h => False.elim h, fun _ _ _ h => False.elim h⟩
   intro e t h
   rcases h with ⟨(⟨rfl,rfl⟩ | ⟨rfl,rfl⟩),rfl⟩ | ⟨rfl,rfl,rfl⟩
-  · exact ⟨by decide +revert, .check_sort .zero ⟨rfl,rfl⟩⟩
-  · exact ⟨by decide +revert, .check_sort (.succ .zero) ⟨rfl,rfl⟩⟩
-  · refine ⟨?_, .check_const 0 0 2 [] _ _ rfl (covers _ (complete 0 (by simp) (by decide)))
-        (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩⟩
+  · exact ⟨by decide +revert, VLean.CoreSoundness.Recursive.fullLegacy (f := .check _ _) (VLean.CoreSoundness.Check.check_sort .zero ⟨rfl,rfl⟩)⟩
+  · exact ⟨by decide +revert, VLean.CoreSoundness.Recursive.fullLegacy (f := .check _ _) (VLean.CoreSoundness.Check.check_sort (.succ .zero) ⟨rfl,rfl⟩)⟩
+  · refine ⟨?_, VLean.CoreSoundness.Recursive.fullLegacy (f := .check _ _) (VLean.CoreSoundness.Check.check_const 0 0 2 [] _ _ rfl (covers _ (complete 0 (by simp) (by decide)))
+        (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)⟩
     decide +revert
 
 private theorem splitSlots {pre post : List Cell} {i : Cell} (parts : [1,0] = pre ++ i :: post) :

@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Rules
+import Spec.Rules.Recursive
 import Spec.CoreSoundness.Translation
 import ConLeche.Model.Rules.Motive
 
@@ -40,6 +40,19 @@ def primitiveName : Nat → ConLeche.Name
   | 14 => ConLeche.natShiftRightName
   | _ => .anonymous
 
+-- A provider proves that this member of the literal package is available at the row's cutoff.
+def NatCtorSlot (s : Environment) (succ : Bool) : Prop :=
+  ∃ c p t, s.natCtorAddress c = some succ ∧ s.constType c 0 t p
+
+def NatSlots (s : Environment) : Prop := NatCtorSlot s false ∧ NatCtorSlot s true
+
+def StringSlot (s : Environment) (pin : StringPin) (arity : Nat) : Prop :=
+  ∃ c p, stringConstant s c pin arity p
+
+def StringSlots (s : Environment) : Prop :=
+  NatSlots s ∧ StringSlot s .ofList 0 ∧ StringSlot s .listNil 1 ∧
+    StringSlot s .listCons 1 ∧ StringSlot s .charOfNat 0
+
 -- All type providers for a slot must give the arity and translated template of
 -- the single declaration returned by find?. Its universe formals are distinct.
 -- Independently of the source slot kind, every same-provider type/value pair at
@@ -57,23 +70,17 @@ structure EnvironmentAgreement (source : Environment) (names : Names) (env : Con
     source.boolCtorAddress c = some value → source.constType c 0 t provider →
     names.constant c = (if value then ConLeche.boolTrueName else ConLeche.boolFalseName)
   -- A type provider at a pinned constructor address determines its basis name.
-  -- Packing at successor also uses the stored Nat, zero and successor declarations.
   natCtorLookup : ∀ (c provider : Nat) (t : Expr) (succ : Bool), source.natCtorAddress c = some succ →
     source.constType c 0 t provider →
-    names.constant c = (if succ then ConLeche.natSuccName else ConLeche.natZeroName) ∧
-      (succ = true → ConLeche.natLitStored env = true)
-  -- Each eligible string-package lookup fixes its model name. Literal typing
-  -- at String also needs the Nat and string-support declarations to be stored.
+    names.constant c = (if succ then ConLeche.natSuccName else ConLeche.natZeroName)
+  -- Each eligible string-package lookup fixes its model name.
   stringLookup : ∀ (c provider : Nat) (t : Expr), source.stringAddress c = some .stringType →
-    source.constType c 0 t provider → names.constant c = ConLeche.stringName ∧
-      ConLeche.strLitStored env = true
+    source.constType c 0 t provider → names.constant c = ConLeche.stringName
   stringHead : ∀ (c arity provider : Nat) (pin : StringPin), stringConstant source c pin arity provider →
     names.constant c = stringName pin
-  -- A type fact at Nat's pinned address identifies the model name and the
-  -- installed Nat, zero and successor declarations used by literal typing.
+  -- A type fact at the pinned Nat address identifies its name.
   natLookup : ∀ (c provider : Nat) (t : Expr), source.natAddress c = true →
-    source.constType c 0 t provider → names.constant c = ConLeche.natName ∧
-      ConLeche.natLitStored env = true
+    source.constType c 0 t provider → names.constant c = ConLeche.natName
   typeLookup : ∀ (c n provider : Nat) (t : Expr), source.constType c n t provider →
     ∃ ci, env.find? (names.constant c) = some ci ∧ ci.toConstantVal.levelParams.length = n ∧
       ci.toConstantVal.levelParams.Nodup ∧
@@ -86,7 +93,7 @@ structure EnvironmentAgreement (source : Environment) (names : Names) (env : Con
       (term (declarationNames names cv.levelParams) id v) hint)
 
 -- A type fact used at the pinned Quot.ind slot identifies the basis name.
--- Only the separate quotient reduction theorem requires this admission fact.
+-- A Quot.ind reduction uses this admission fact to identify its eliminator slot.
 structure QuotientIndAgreement (source : Environment) (names : Names) : Prop where
   indLookup : ∀ (c p : Nat), source.kind c = .quotIndSlot → source.quotAddress c = some .ind →
     source.constType c 1 (source.slotType c) p → names.constant c = ConLeche.quotIndName
@@ -98,18 +105,5 @@ structure Reindexing where
   depth : Nat
   below : ∀ i, available i → index i < depth
   ordered : ∀ i j, available i → available j → i < j → index i < index j
-
-def Claims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
-    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
-    (r : Reindexing) : Prop :=
-  let tr := term names r.index
-  (∀ a b, Red source a b → Scoped r.available a →
-    ConLeche.Model.Rules.RedSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a b mode, DefEq source a b mode → Scoped r.available a → Scoped r.available b →
-    ConLeche.Model.Rules.DefEqSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a t, Check source a t → Scoped r.available a →
-    ConLeche.Model.Rules.InferSemFull m.M φ r.depth (tr a) (tr t)) ∧
-  (∀ a t, Infer source a t → Scoped r.available a →
-    ConLeche.Model.Rules.InferSemIO m.M φ r.depth (tr a) (tr t))
 
 end VLean.CoreSoundness

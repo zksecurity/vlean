@@ -7,6 +7,7 @@ set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 
 open VLean.Core VLean.AdmissionRules VLean.CoreSoundness
+variable {tables : RecursorRows.Declarations}
 open ConLeche.Model ConLeche.Sem ConLeche.SetTheory ConLeche.SetModel
 
 variable {s : Store} {j : Inputs s} {reserved : Digest → Option Digest} {buses : StoreBuses}
@@ -33,15 +34,15 @@ private theorem fromEarlier {f : Cell → Fact} {P : List Cell → Prop}
     · omega
     · exact hin
 
-structure Typing (env : Environment) (ty v : Expr) (hasBody : Prop) : Prop where
-  formation : ∃ T u, CoreSoundness.Check env ty T ∧ (T = .sort u ∨ Core.Red env T (.sort u))
-  body : hasBody → ∃ T, CoreSoundness.Check env v T ∧ (T = ty ∨ CoreSoundness.DefEq env T ty false)
+structure Typing (env : Environment) (tables : RecursorRows.Declarations) (ty v : Expr) (hasBody : Prop) : Prop where
+  formation : ∃ T u, Checked.Check env tables ty T ∧ (T = .sort u ∨ Checked.Red env tables T (.sort u))
+  body : hasBody → ∃ T, Checked.Check env tables v T ∧ (T = ty ∨ Checked.DefEq env tables T ty false)
 
 theorem decodeReads {msgs : Inputs s} (read : Reads s msgs i)
     (valid : s.Valid j reserved buses) (stored : s.stored .slot i)
     (ordered : slots.Pairwise (fun i k => (s.slot k).rank.val ≤ (s.slot i).rank.val))
     (bridge : CoreMessages s msgs slots) (parts : slots = before ++ i :: prior) :
-    Typing (source s prior) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0) := by
+    Typing (source s prior) RecursorRows.emptyDeclarations (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0) := by
   have range := (valid.slots i stored).2.2.2.1
   obtain ⟨T,sortId,l,hs,hk,hx,ht,hr⟩ := read.formation
   have view := (valid.expressions sortId hs).1
@@ -66,7 +67,7 @@ theorem decodeReads {msgs : Inputs s} (read : Reads s msgs i)
 
 theorem decodePoint (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (bridge : CoreMessages s j slots) (parts : slots = before ++ i :: prior) :
-    Typing (source s prior) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0) := by
+    Typing (source s prior) RecursorRows.emptyDeclarations (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0) := by
   have hi : i ∈ slots := by simp [parts]
   obtain ⟨core, row⟩ := trace.rows i hi
   have read := readPoint (trace.ordinary i hi) row
@@ -75,13 +76,20 @@ theorem decodePoint (valid : s.Valid j reserved buses) (trace : PointTrace s j s
 variable {V : Type _} [ConLeche.SetTheory V] {env : Environment} {n : Names} {E : ConLeche.Env}
 variable {ty v : Expr} {nonax : Prop}
 
-theorem pointSemantics (m : EnvModel V E) (ag : EnvironmentAgreement env n E)
-    (typed : Typing env ty v nonax) (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0)
+theorem checkedScope (m : EnvModel V E) (φ : ConLeche.Name → Nat)
+    (ag : CoreSoundness.Recursive.Agreements env tables n E) {e t : Expr}
+    (h : Checked.Check env tables e t) : ∀ P, Scoped P e → Scoped P t :=
+  (CoreSoundness.Recursive.fullSound (φ := φ) m ag.environment ag.projection
+    ag.projectionBodies ag.structureEta ag.recursor ag.recursorDomain ag.recursorK
+    ag.quotientLift ag.quotientInd (f := .check e t) h).1
+
+theorem pointSemantics (m : EnvModel V E) (ag : CoreSoundness.Recursive.Agreements env tables n E)
+    (typed : Typing env tables ty v nonax) (tyFv : ty.fvb = 0) (tyLb : ty.lbr = 0)
     (bodyClosed : nonax → v.fvb = 0 ∧ v.lbr = 0) (φ : ConLeche.Name → Nat) :
     WellDenotedTy m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id ty) ∧
     (nonax → WellDenoted m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id v) ∧
       eval m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id v) ∈ˢ eval m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id ty)) := by
-  obtain ⟨red, eq, check, _⟩ := soundnessAtDepth V env n E m φ ag 0
+  obtain ⟨red, eq, check, _⟩ := soundnessAtDepth V env tables n E m φ ag 0
   obtain ⟨T,u,ct,rt⟩ := typed.formation
   have sc := closedScope (P := fun i => i < 0) ty tyFv
   obtain ⟨fr,leaves⟩ := closedFrame n id 0 ty tyFv tyLb
@@ -93,7 +101,7 @@ theorem pointSemantics (m : EnvModel V E) (ag : EnvironmentAgreement env n E)
   have st : eval m.M φ ConLeche.σ₀ ConLeche.ρ₀ (term n id T) = univ ((level n u).eval φ) := by
     rcases rt with rfl | hr
     · rfl
-    · exact ((red _ _ hr (checkScope ct _ sc) ft).2.2 _ pp wT.1 wT.2.ne_pt).2
+    · exact ((red _ _ hr (checkedScope m φ ag ct _ sc) ft).2.2 _ pp wT.1 wT.2.ne_pt).2
   rw [st] at mem
   have wty := IsTy_of_mem_univ mem
   refine ⟨⟨wt,wty⟩, ?_⟩
@@ -108,7 +116,7 @@ theorem pointSemantics (m : EnvModel V E) (ag : EnvironmentAgreement env n E)
   refine ⟨wv, ?_⟩
   rcases conv with rfl | he
   · exact mv
-  · exact (eq _ _ _ he (checkScope cv _ sv) sc fU fr _ (fun l hl => pv l (sU l hl)) placed
+  · exact (eq _ _ _ he (checkedScope m φ ag cv _ sv) sc fU fr _ (fun l hl => pv l (sU l hl)) placed
       wU.1 wt wU.2.ne_pt wty.ne_pt) ▸ mv
 
 end VLean.AdmissionSoundness

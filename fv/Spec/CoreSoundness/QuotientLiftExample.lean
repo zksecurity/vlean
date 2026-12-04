@@ -45,4 +45,26 @@ def call : Expr :=
   [carrier, relation, propSort, fn, proofArg, major].foldl Expr.app (.const 0 [.zero, .succ .zero])
 def reduct : Expr := .app fn propSort
 
+-- The same call with the in-scope proof p : P as its representative.
+def checkedCall : Expr :=
+  [carrier, relation, propSort, fn, proofArg,
+    [carrier, relation, proofArg].foldl Expr.app (.const 1 [.zero])].foldl Expr.app
+    (.const 0 [.zero, .succ .zero])
+
+-- A local proof that the constant function respects the relation, used in a typed call.
+def respects : Expr :=
+  .fvar 2 (.pi carrier (.pi carrier (.pi (.app (.app relation (.bvar 1)) (.bvar 0))
+    (.app (.app (.app (.const 3 [.succ .zero]) propSort) carrier) carrier))))
+
+def typedCall : Expr :=
+  [carrier,relation,propSort,fn,respects,
+    [carrier,relation,proofArg].foldl Expr.app (.const 1 [.zero])].foldl Expr.app
+    (.const 0 [.zero,.succ .zero])
+
+-- Run the original representative at positive first universe.
+def positiveCall : Expr :=
+  [carrier, relation, propSort, fn, proofArg,
+    [carrier, relation, propSort].foldl Expr.app (.const 1 [.succ .zero])].foldl Expr.app
+    (.const 0 [.succ .zero, .succ .zero])
+
 end VLean.Core.Examples.Lift

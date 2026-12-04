@@ -92,6 +92,7 @@ private theorem smallTele {M : Name → List Nat → V} {φ : Name → Nat} (σ 
         ih ht (fun d hd => small _ (List.mem_cons_of_mem _ hd)) _⟩
 
 open VLean.AdmissionRules VLean.Core VLean.CoreSoundness
+variable {tables : RecursorRows.Declarations}
 
 -- For a crest with closed field domains, smallness holds at every hole
 -- tuple. The core checks may run at the staged former model; resolution of
@@ -101,11 +102,11 @@ theorem closedCarrierFields {s : Store} {j : Inputs s} {reserved buses} (v : s.V
     (read : j.available (.familyFields block fs ds idx l erasable rank))
     (src : Core.Environment)
     (checks : ∀ a t q, j.available (.check a t q) → (Ranged q → q.val < rank.val) →
-      CoreSoundness.Check src (s.term a) (s.term t))
+      Checked.Check src tables (s.term a) (s.term t))
     (reds : ∀ a t q, j.available (.red a t q) → (Ranged q → q.val < rank.val) →
-      Core.Red src (s.term a) (s.term t))
+      Checked.Red src tables (s.term a) (s.term t))
     {env envF : ConLeche.Env} (m : EnvModel V env) (mF : EnvModel V envF)
-    (agree : AgreeOn env m.M mF.M) (n : Names) (ag : EnvironmentAgreement src n envF)
+    (agree : AgreeOn env m.M mF.M) (n : Names) (ag : CoreSoundness.Recursive.Agreements src tables n envF)
     (p : ConLeche.BlockShape) (isorts : List (List ConLeche.Level)) (c k : Nat) (terminal : ConLeche.Expr)
     (tele : (blkCrest p c k).stripPis (blkCtor p c k).2 =
       some ((s.terms ds).map (term n id),terminal))
@@ -123,7 +124,7 @@ theorem closedCarrierFields {s : Store} {j : Inputs s} {reserved buses} (v : s.V
   have hm := (fieldDenotation (familyFieldChecks v providers read a ha) src checks reds mF n ag re φ
     (closedScope _ fv) fr (crestVal ps hs)
     (fun z hz => by have := leaves (.sort .zero) z hz; simp [ConLeche.Expr.fvarLeaves] at this)
-    (result ▸ nonprop)).2
+    ⟨φ,result ▸ nonprop⟩).2
   change eval m.M φ (crestVal ps hs) ρ (term n id a) ∈ˢ (univ (p.resSort.eval φ) : V)
   rw [eval_congr_M agree _ res,eval_closed fr.2.1 ρ ConLeche.ρ₀,← result]
   exact hm

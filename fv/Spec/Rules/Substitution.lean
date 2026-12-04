@@ -7,8 +7,7 @@ alike. Substitutions are closed even for Inst skip rows; inst-var returns a clos
 entry unchanged at every cutoff. Projection rows retain the slot and field index.
 The rows are unranked. All local rows of these judgments are present, including
 projection traversal. Level and array substitution are in LevelConstruction.
-Soundness covers Inst, Abs, AbstractionScope, LInstS and Spine. LInst has an
-auxiliary theorem for plain universe substitution.
+Soundness covers Inst, Abs, AbstractionScope, LInstS, Spine and plain universe substitution (LInst).
 -/
 
 import Spec.Rules.LevelConstruction

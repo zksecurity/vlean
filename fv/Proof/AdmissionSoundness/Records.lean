@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.AgreementConstruction
 import Spec.AdmissionSoundness.Declarations
 import ConLeche.Model.Fold
 
@@ -76,5 +77,9 @@ theorem agrees (s : Store) (ks : List Cell) (n : Names) (hn : n.constant = slotN
     refine ⟨cv s k, .abbrev, ?_⟩
     rw [declNames]
     simpa [record, kind, cv, template] using foundSlot (s := s) hi
+
+theorem pointAgreements (s : Store) (ks : List Cell) (n : Names) (hn : n.constant = slotNames.constant) :
+    CoreSoundness.Recursive.Agreements (source s ks) Core.RecursorRows.emptyDeclarations n (target s ks) :=
+  emptyAgreement (agrees s ks n hn) (fun _ _ _ _ h => h) (fun _ => rfl)
 
 end VLean.AdmissionSoundness

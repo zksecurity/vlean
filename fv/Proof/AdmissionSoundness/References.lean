@@ -18,19 +18,36 @@ private theorem beforeInst {ks : List Cell} {e opened : Expr} {xs : List Expr} {
     (h : Inst e xs k opened) : References ks opened → References ks e := by
   induction h <;> simp_all [References]
 
+private def referenceClaim (ks : List Cell) : Core.Recursive.Fact → Prop
+  | .check e _ => References ks e
+  | _ => True
+
+private theorem checkReferences {s : Store} {ks : List Cell} {f : Core.Recursive.Fact}
+    (proof : pointJudgments (source s ks) f) : referenceClaim ks f := by
+  induction proof with
+  | step inputs row premises ih =>
+    cases row <;> try trivial
+    case core row =>
+      cases row <;> try trivial
+      case check_proj =>
+        obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,noCtor,_⟩ := ‹ProjectionRows.TypeRowWith ..›
+        contradiction
+      case base rule =>
+        cases rule <;> try trivial <;> try contradiction
+        case check_const =>
+          obtain ⟨i,hi,eq,_,_,_⟩ := ‹(source s ks).constType _ _ _ _›
+          exact ⟨i,hi,eq⟩
+        all_goals
+          have refs {e t} (h : Core.Recursive.Check inputs e t) : References ks e :=
+            ih (.check e t) h
+          first
+          | exact ⟨refs (by assumption),refs (by assumption)⟩
+          | exact ⟨refs (by assumption),beforeInst (by assumption) (refs (by assumption))⟩
+          | exact ⟨refs (by assumption),refs (by assumption),beforeInst (by assumption) (refs (by assumption))⟩
+
 theorem checkedRefs {s : Store} {ks : List Cell} {e t : Expr}
-    (h : CoreSoundness.Check (source s ks) e t) : References ks e := by
-  apply CoreSoundness.Check.rec (motive_1 := fun e _ _ => References ks e)
-    (motive_2 := fun _ _ _ => True) (motive_3 := fun _ _ _ _ => True)
-    (motive_4 := fun _ _ _ => True) (t := h)
-  all_goals intros <;> try trivial <;> try contradiction
-  case check_const =>
-    obtain ⟨i,hi,eq,_,_,_⟩ := ‹(source s ks).constType _ _ _ _›
-    exact ⟨i,hi,eq⟩
-  all_goals simp only [References]
-  all_goals solve | constructor <;> assumption
-                  | exact ⟨by assumption, beforeInst (by assumption) (by assumption)⟩
-                  | exact ⟨by assumption,by assumption, beforeInst (by assumption) (by assumption)⟩
+    (h : Checked.Check (source s ks) RecursorRows.emptyDeclarations e t) : References ks e :=
+  checkReferences (f := .check e t) h
 
 private theorem resolved {s : Store} {ks : List Cell} (n : Names) (names : n.constant = slotNames.constant)
     (e : Expr) (refs : References ks e) (hf : e.fvb = 0) :
@@ -41,7 +58,7 @@ private theorem resolved {s : Store} {ks : List Cell} (n : Names) (names : n.con
     rw [foundSlot hi]; rfl
 
 theorem resolvesChecked {s : Store} {ks : List Cell} {e t : Expr}
-    (h : CoreSoundness.Check (source s ks) e t) (hf : e.fvb = 0)
+    (h : Checked.Check (source s ks) RecursorRows.emptyDeclarations e t) (hf : e.fvb = 0)
     (n : Names) (names : n.constant = slotNames.constant) :
     (term n id e).constsResolve (target s ks) = true :=
   resolved n names _ (checkedRefs h) hf
@@ -50,12 +67,12 @@ theorem referencesOn {s : Store} {j : Inputs s} {reserved : Digest → Option Di
     {buses : StoreBuses} {slots : List Cell} (valid : s.Valid j reserved buses)
     (stored : ∀ i ∈ slots, s.stored .slot i)
     (checks : ∀ pre i ks, slots = pre ++ i :: ks →
-      Typing (source s ks) (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)) : PrefixSyntax s slots := by
+      Typing (source s ks) RecursorRows.emptyDeclarations (s.term (s.slot i).ty) (s.term (s.slot i).value) ((s.slot i).kind ≠ 0)) : PrefixSyntax s slots := by
   intro before i prior parts e he
   have typed := checks _ _ _ parts
   have hi : i ∈ slots := by simp [parts]
   have hs := valid.slots i (stored i hi)
-  have pick : ∃ t, CoreSoundness.Check (source s prior) (s.term e) t := by
+  have pick : ∃ t, Checked.Check (source s prior) RecursorRows.emptyDeclarations (s.term e) t := by
     rcases he with rfl | ⟨value,rfl⟩
     · obtain ⟨t,_,check,_⟩ := typed.formation; exact ⟨t,check⟩
     · have lt := (hs.2.2.2.2.2.2.2.1 value).2.2.1
