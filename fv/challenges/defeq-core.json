@@ -1,0 +1,6 @@
+{
+  "challenge_module": "Spec.DefEqCore.Challenge",
+  "solution_module": "Proof.DefEqCore.Solution",
+  "theorem_names": ["VLean.sortExample", "VLean.lambdaExample", "VLean.reductionExample"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
