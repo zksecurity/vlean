@@ -18,10 +18,10 @@ structure Buses where
   normal : Expr → Nat → Prop
   natSafe : Expr → Expr → Prop
 
-def Buses.strengthened (p : Buses) :=
+def Buses.strengthened (p : Buses) : Expr → Expr → Bool → Prop :=
   DefEq p.env p.red p.infer p.fullInfer p.lnorm p.levelEqArray p.inst p.spine p.shape p.normal p.natSafe
 
-def Buses.original (p : Buses) :=
+def Buses.original (p : Buses) : Expr → Expr → Bool → Prop :=
   VLean.DefEq p.env p.red p.infer p.lnorm p.levelEqArray p.inst p.spine p.shape p.normal p.natSafe
 
 -- A bus may use the available variables in its input, including annotations.
@@ -31,8 +31,9 @@ def PreservesScope (bus : Expr → Expr → Prop) : Prop :=
 
 def Transports (names : Names) (bus : Expr → Expr → Prop)
     (target : Nat → ConLeche.Expr → ConLeche.Expr → Prop) : Prop :=
-  ∀ (index : Nat → Nat) (depth : Nat) (a b : Expr), bus a b →
-    Scoped (fun i => index i < depth) a →
+  ∀ (available : Nat → Prop) (index : Nat → Nat) (depth : Nat) (a b : Expr), bus a b →
+    Scoped available a → (∀ i, available i → index i < depth) →
+    (∀ i j, available i → available j → i < j → index i < index j) →
     target depth (term names index a) (term names index b)
 
 structure Agreement (p : Buses) (names : Names) (env : ConLeche.Env) : Prop where

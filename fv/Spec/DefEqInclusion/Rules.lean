@@ -54,7 +54,7 @@ inductive DefEq (env : ConstEnv) (red infer fullInfer : Expr → Expr → Prop)
       (openLeft : inst s [.fvar d a] 0 s')
       (openRight : inst t [.fvar d a] 0 t')
       (bodies : s' ≠ t' → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe s' t' strict)
-      -- added: the innermost lambda comparison needs full types for both open bodies.
+      -- added: use full typing for each unequal body pair to apply con-leche’s inner rule.
       (leftType rightType : Expr) (typeLeft : s' ≠ t' → fullInfer s' leftType) (typeRight : s' ≠ t' → fullInfer t' rightType)
       -- added: the open bodies must inhabit definitionally equal types.
       (bodyTypes : s' ≠ t' → leftType ≠ rightType → DefEq env red infer fullInfer lnorm levelEqArray inst spine shape normal natSafe leftType rightType strict)

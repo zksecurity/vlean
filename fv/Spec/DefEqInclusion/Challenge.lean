@@ -5,7 +5,11 @@ other judgments satisfy Agreement. The circuit may open at any fresh index.
 Under a binder the proof maps that index to the current con-leche depth and
 keeps the indices already present in either subject. Scope includes the types
 carried by free variables. The parameter judgments are hypotheses, including
-transport of reduction and both grades of inference under reindexing.
+transport of reduction and both grades of inference under maps that preserve
+strict order on the available indices. The witness instantiates these hypotheses
+and compares two different lambdas whose opened bodies need full typing. In
+that example the reduction bus has no lambda step, so the two lambdas must
+pass through lambda congruence, possibly after symmetry.
 
 The pinned con-leche ConLeche/Rules/Rel.lean and its imports are part of the
 trusted statement of this prototype. The link to the Rust rule and store rows
@@ -33,8 +37,9 @@ theorem inclusion (p : Buses) (names : Names) (env : ConLeche.Env)
 theorem binderWitness :
     ∃ (p : Buses) (names : Names) (env : ConLeche.Env),
       Agreement p names env ∧
-      p.strengthened (.pi (.sort .zero) (.bvar 0))
-        (.pi (.sort .zero) (.app (.lam (.sort .zero) (.bvar 0)) (.bvar 0))) true := by
+      (∀ (a b reduct : Expr), ¬p.red (.lam a b) reduct) ∧
+      p.strengthened (.lam (.sort .zero) (.bvar 0))
+        (.lam (.sort .zero) (.app (.lam (.sort .zero) (.bvar 0)) (.bvar 0))) true := by
   sorry
 
 end VLean.Inclusion
