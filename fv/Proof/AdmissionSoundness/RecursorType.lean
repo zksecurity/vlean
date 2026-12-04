@@ -1,24 +1,9 @@
+import Proof.Families.Close
 import Proof.AdmissionSoundness.FamilyRules
 
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness
 open VLean.AdmissionRules VLean.Core VLean.CoreSoundness
-
-def closePiAt (names : Names) (index : Nat → Nat) (xs : List Expr) (body : ConLeche.Expr) :
-    ConLeche.Expr := xs.foldr (fun x rest => match x with
-    | .fvar d a => .forallE (term names index a) (rest.abstract1 (index d) 0)
-    | _ => rest) body
-
-theorem closePiEq {abs} {e out : Expr} {xs : List Expr}
-    (decode : ∀ a s d k b, abs a s d k b → Abs a s d k b)
-    (row : ClosePi abs e xs out) (names : Names) (index : Nat → Nat) (inj : Function.Injective index) :
-    term names index out = closePiAt names index xs (term names index e) := by
-  induction row with
-  | close_pi_nil => rfl
-  | close_pi_snoc e ty body out d p bound ab _ _ _ ih =>
-    rw [ih]
-    simp only [closePiAt,List.foldr_append,List.foldr_cons,List.foldr_nil,term]
-    rw [abstractMapped names (decode _ _ _ _ _ ab) index bound (fun _ lt eq => (Nat.ne_of_lt lt) (inj eq))]
 
 private theorem closeVariables {abs} {e out : Expr} {xs : List Expr} (h : ClosePi abs e xs out) :
     ∀ x ∈ xs, ∃ d a, x = .fvar d a := by

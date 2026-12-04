@@ -48,7 +48,7 @@ inductive Admits : List Declaration → Context → Prop
       (names : NewNames prior (.family b))
       (authentic : ∀ e ∈ b.entries, e.constant.name ∈ Reserved.protectedNames →
         Reserved.blockMatches (canonical prior) b = true)
-      (step : FamilyStep (Reserved.roles (canonical prior)) before b after) :
+      (step : FamilyStep (Reserved.roles (canonical prior)) (Reserved.annotations (canonical prior)) before b after) :
       Admits (.family b :: prior) after
 
 /-- A history of declarations reaching Γ. Keeping the history lets a realizer
