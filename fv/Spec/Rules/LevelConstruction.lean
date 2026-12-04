@@ -3,8 +3,9 @@ Array indexing, offsets, strict order, simplifying constructors and level substi
 All rows of the represented buses are included. No external judgment parameters.
 Rust paths below are relative to crates/vlean-circuit/src. max_by in air.rs selects the left operand on ties.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Assume validated, injectively decoded store rows and ranged arithmetic as in Term.
-Ranks are erased for finite derivations. Lists are in prefix-to-last order.
+As in Term, assume validated rows, injective decoding and ranged arithmetic.
+Injectivity is an additional modeling assumption. The store permits duplicate payloads.
+These structural rules are unranked. Lists are in prefix-to-last order.
 -/
 
 import Spec.Rules.Term
@@ -39,8 +40,8 @@ inductive Get : List Expr → Nat → Expr → Prop where
   | get_last (p : List Expr) (x : Expr) (i : Nat) (len : (p ++ [x]).length = i + 1)
       : Get (p ++ [x]) i x
   -- rule.rs Rule::structural (get-prev)
-  | get_prev (p : List Expr) (x tail : Expr) (i : Nat) (before : i + 1 < (p ++ [tail]).length) (entry
-      : Get p i x) : Get (p ++ [tail]) i x
+  | get_prev (p : List Expr) (x tail : Expr) (i : Nat) (before : i + 1 < (p ++ [tail]).length)
+      (entry : Get p i x) : Get (p ++ [tail]) i x
 
 inductive LOffset : Level → Level → Nat → Prop where
   -- rule/simplify.rs Rule::level_simplification (loffset-base)
@@ -54,29 +55,29 @@ def joinLevel (imax : Bool) (x y : Level) : Level :=
 
 inductive LLt : Level → Level → Prop where
   -- rule/order.rs Rule::level_order (llt-offset)
-  | llt_offset (a b : Level) (ka kb : Nat) (x : Level) (left : LOffset a x ka) (right
-      : LOffset b x kb) (order : ka < kb) : LLt a b
+  | llt_offset (a b : Level) (ka kb : Nat) (x : Level) (left : LOffset a x ka)
+      (right : LOffset b x kb) (order : ka < kb) : LLt a b
   -- rule/order.rs Rule::level_order (llt-zero)
-  | llt_zero (a b : Level) (ka kb : Nat) (y : Level) (left : LOffset a .zero ka) (right
-      : LOffset b y kb) (order : y ≠ .zero) : LLt a b
+  | llt_zero (a b : Level) (ka kb : Nat) (y : Level) (left : LOffset a .zero ka)
+      (right : LOffset b y kb) (order : y ≠ .zero) : LLt a b
   -- rule/order.rs Rule::level_order (llt-max)
-  | llt_max (a b : Level) (ka kb : Nat) (p q y : Level) (left : LOffset a (.max p q) ka) (right
-      : LOffset b y kb) (order : (∃ i : Nat, y = .param i) ∨ (∃ u v : Level, y = .imax u v))
+  | llt_max (a b : Level) (ka kb : Nat) (p q y : Level) (left : LOffset a (.max p q) ka)
+      (right : LOffset b y kb) (order : (∃ i : Nat, y = .param i) ∨ (∃ u v : Level, y = .imax u v))
       : LLt a b
   -- rule/order.rs Rule::level_order (llt-imax)
   | llt_imax (a b : Level) (ka kb : Nat) (p q : Level) (i : Nat) (left : LOffset a (.imax p q) ka)
       (right : LOffset b (.param i) kb) : LLt a b
   -- rule/order.rs Rule::level_order (llt-param)
-  | llt_param (a b : Level) (ka kb : Nat) (i j : Nat) (left : LOffset a (.param i) ka) (right
-      : LOffset b (.param j) kb) (order : i < j) : LLt a b
+  | llt_param (a b : Level) (ka kb : Nat) (i j : Nat) (left : LOffset a (.param i) ka)
+      (right : LOffset b (.param j) kb) (order : i < j) : LLt a b
   -- rule/order.rs Rule::level_order (llt-lhs)
-  | llt_lhs (a b : Level) (ka kb : Nat) (kind : Bool) (p q p' q' : Level) (left
-      : LOffset a (joinLevel kind p q) ka) (right : LOffset b (joinLevel kind p' q') kb) (order
-      : LLt p p') : LLt a b
+  | llt_lhs (a b : Level) (ka kb : Nat) (kind : Bool) (p q p' q' : Level)
+      (left : LOffset a (joinLevel kind p q) ka) (right : LOffset b (joinLevel kind p' q') kb)
+      (order : LLt p p') : LLt a b
   -- rule/order.rs Rule::level_order (llt-rhs)
-  | llt_rhs (a b : Level) (ka kb : Nat) (kind : Bool) (p q q' : Level) (left
-      : LOffset a (joinLevel kind p q) ka) (right : LOffset b (joinLevel kind p q') kb) (order
-      : LLt q q') : LLt a b
+  | llt_rhs (a b : Level) (ka kb : Nat) (kind : Bool) (p q q' : Level)
+      (left : LOffset a (joinLevel kind p q) ka) (right : LOffset b (joinLevel kind p q') kb)
+      (order : LLt q q') : LLt a b
 
 -- rule/order.rs Rule::distinct: the Boolean witness selects the lookup direction.
 def distinctLevels (a b : Level) : Prop := LLt a b ∨ LLt b a
@@ -98,11 +99,11 @@ inductive LMaxS : Level → Level → Level → Prop where
   -- rule/simplify.rs Rule::simplifying_max (lmax-absorb-l)
   | lmax_absorb_l (x y b : Level) (child : b = x ∨ b = y) : LMaxS (.max x y) b (.max x y)
   -- rule/simplify.rs Rule::simplifying_max (lmax-explicit)
-  | lmax_explicit (a b : Level) (ka kb : Nat) (left : LOffset a .zero ka) (right
-      : LOffset b .zero kb) : LMaxS a b (if kb ≤ ka then a else b)
+  | lmax_explicit (a b : Level) (ka kb : Nat) (left : LOffset a .zero ka)
+      (right : LOffset b .zero kb) : LMaxS a b (if kb ≤ ka then a else b)
   -- rule/simplify.rs Rule::simplifying_max (lmax-offset)
-  | lmax_offset (a b base : Level) (ka kb : Nat) (left : LOffset a base ka) (right
-      : LOffset b base kb) : LMaxS a b (if kb ≤ ka then a else b)
+  | lmax_offset (a b base : Level) (ka kb : Nat) (left : LOffset a base ka)
+      (right : LOffset b base kb) : LMaxS a b (if kb ≤ ka then a else b)
   -- rule/simplify.rs Rule::simplifying_max (lmax-plain)
   | lmax_plain (a b ba bb : Level) (ka kb : Nat) (leftNonzero : a ≠ .zero) (rightNonzero : b ≠ .zero)
       (left : LOffset a ba ka) (right : LOffset b bb kb) (bases : distinctLevels ba bb)
@@ -139,15 +140,15 @@ inductive LInstL : Level → List Level → Level → Prop where
   | linstl_max (a b a' b' : Level) (us : List Level) (left : LInstL a us a') (right : LInstL b us b')
       : LInstL (.max a b) us (.max a' b')
   -- rule.rs Rule::level_substitution (linstl-imax)
-  | linstl_imax (a b a' b' : Level) (us : List Level) (left : LInstL a us a') (right
-      : LInstL b us b') : LInstL (.imax a b) us (.imax a' b')
+  | linstl_imax (a b a' b' : Level) (us : List Level) (left : LInstL a us a')
+      (right : LInstL b us b') : LInstL (.imax a b) us (.imax a' b')
 
 inductive LInstA : List Level → List Level → List Level → Prop where
   -- rule.rs Rule::structural (linsta-nil)
   | linsta_nil (us : List Level) : LInstA [] us []
   -- rule.rs Rule::structural (linsta-snoc)
-  | linsta_snoc (p q us : List Level) (u v : Level) (prefixFact : LInstA p us q) (entry
-      : LInstL u us v) : LInstA (p ++ [u]) us (q ++ [v])
+  | linsta_snoc (p q us : List Level) (u v : Level) (prefixFact : LInstA p us q)
+      (entry : LInstL u us v) : LInstA (p ++ [u]) us (q ++ [v])
 
 inductive LInstLS : Level → List Level → Level → Prop where
   -- rule/simplify.rs Rule::simplifying_level_instantiation (linstls-skip)
@@ -159,19 +160,19 @@ inductive LInstLS : Level → List Level → Level → Prop where
   | linstls_succ (a a' : Level) (us : List Level) (child : LInstLS a us a')
       : LInstLS (.succ a) us (.succ a')
   -- rule/simplify.rs Rule::simplifying_level_instantiation (linstls-max)
-  | linstls_max (a b a' b' out : Level) (us : List Level) (params : 0 < lpb (.max a b)) (left
-      : LInstLS a us a') (right : LInstLS b us b') (combine : LMaxS a' b' out)
+  | linstls_max (a b a' b' out : Level) (us : List Level) (params : 0 < lpb (.max a b))
+      (left : LInstLS a us a') (right : LInstLS b us b') (combine : LMaxS a' b' out)
       : LInstLS (.max a b) us out
   -- rule/simplify.rs Rule::simplifying_level_instantiation (linstls-imax)
-  | linstls_imax (a b a' b' out : Level) (us : List Level) (params : 0 < lpb (.imax a b)) (left
-      : LInstLS a us a') (right : LInstLS b us b') (combine : LIMaxS a' b' out)
+  | linstls_imax (a b a' b' out : Level) (us : List Level) (params : 0 < lpb (.imax a b))
+      (left : LInstLS a us a') (right : LInstLS b us b') (combine : LIMaxS a' b' out)
       : LInstLS (.imax a b) us out
 
 inductive LInstAS : List Level → List Level → List Level → Prop where
   -- rule/simplify.rs Rule::level_simplification (linstas-nil)
   | linstas_nil (us : List Level) : LInstAS [] us []
   -- rule/simplify.rs Rule::level_simplification (linstas-snoc)
-  | linstas_snoc (p q us : List Level) (u v : Level) (prefixFact : LInstAS p us q) (entry
-      : LInstLS u us v) : LInstAS (p ++ [u]) us (q ++ [v])
+  | linstas_snoc (p q us : List Level) (u v : Level) (prefixFact : LInstAS p us q)
+      (entry : LInstLS u us v) : LInstAS (p ++ [u]) us (q ++ [v])
 
 end VLean.Core

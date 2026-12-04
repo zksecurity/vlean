@@ -10,9 +10,13 @@ the Lean relations may be larger on malformed terms and unavailable slots.
 Omitted: check-nat, check-string, check-proj, infer-nat, infer-string, infer-proj,
 defeq-proj, defeq-delta-nat, defeq-struct, defeq-unit, defeq-string. Omitting rows
 only removes derivations. Optional recursive premises are enabled by unequal IDs.
+For red and red-ev, equating duplicate payloads with distinct identifiers could
+change which terminal guard is required. The model covers the injective interpretation.
+Imported Check, Infer and DefEq facts from judgment.rs opening are outside scope.
 Equal IDs disable the lookup entirely. Mode false accepts either row strictness.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Assume validated, injectively decoded store rows and ranged arithmetic as in Term.
+As in Term, assume validated rows, injective decoding and ranged arithmetic.
+Injectivity is an additional modeling assumption. The store permits duplicate payloads.
 Ranks are erased for finite derivations. Lists are in prefix-to-last order.
 -/
 
@@ -43,13 +47,13 @@ inductive Check (env : Environment) : Expr → Expr → Prop where
   -- rule.rs Rule::typing, Rule::conclusion (check-app-open)
   | check_app_open (f x ft a b a' out : Expr) (function : Check env f ft)
       (toPi : ft = .pi a b ∨ Red env ft (.pi a b)) (argument : Check env x a')
-      (domain : a' ≠ a → DefEq env a' a false) (guard : notEager env x) (instantiate
-      : Inst b [x] 0 out) (output : closedPair (.app f x) out) : Check env (.app f x) out
+      (domain : a' ≠ a → DefEq env a' a false) (guard : notEager env x)
+      (instantiate : Inst b [x] 0 out) (output : closedPair (.app f x) out) : Check env (.app f x) out
   -- rule.rs Rule::typing, Rule::conclusion (check-lam)
   | check_lam (a b opened bodyType resultBody s : Expr) (d : Nat) (u : Level)
-      (fresh : (Expr.lam a b).fvb ≤ d) (openBody : Inst b [.fvar d a] 0 opened) (domain
-      : Check env a s) (toSort : s = .sort u ∨ Red env s (.sort u)) (body
-      : Check env opened bodyType) (abstractBody : Abs bodyType [.fvar d a] d 0 resultBody)
+      (fresh : (Expr.lam a b).fvb ≤ d) (openBody : Inst b [.fvar d a] 0 opened)
+      (domain : Check env a s) (toSort : s = .sort u ∨ Red env s (.sort u))
+      (body : Check env opened bodyType) (abstractBody : Abs bodyType [.fvar d a] d 0 resultBody)
       (bound : resultBody.fvb ≤ d) (output : closedPair (.lam a b) (.pi a resultBody))
       : Check env (.lam a b) (.pi a resultBody)
   -- rule.rs Rule::typing, Rule::conclusion (check-pi)
@@ -59,8 +63,8 @@ inductive Check (env : Environment) : Expr → Expr → Prop where
       (bodySort : t = .sort v ∨ Red env t (.sort v)) (combine : LIMaxS u v uv)
       (output : closedPair (.pi a b) (.sort uv)) : Check env (.pi a b) (.sort uv)
   -- rule.rs Rule::typing, Rule::conclusion (check-let)
-  | check_let (a v b opened t s vt : Expr) (u : Level) (openBody : Inst b [v] 0 opened) (domain
-      : Check env a s) (toSort : s = .sort u ∨ Red env s (.sort u)) (value : Check env v vt)
+  | check_let (a v b opened t s vt : Expr) (u : Level) (openBody : Inst b [v] 0 opened)
+      (domain : Check env a s) (toSort : s = .sort u ∨ Red env s (.sort u)) (value : Check env v vt)
       (sameType : vt ≠ a → DefEq env vt a false) (body : Check env opened t)
       (output : closedPair (.letE a v b) t) : Check env (.letE a v b) t
 
@@ -80,8 +84,8 @@ inductive Infer (env : Environment) : Expr → Expr → Prop where
       (output : closedPair (.app f x) out) : Infer env (.app f x) out
   -- rule.rs Rule::typing, Rule::conclusion (infer-lam)
   | infer_lam (a b opened bodyType resultBody : Expr) (d : Nat) (fresh : (Expr.lam a b).fvb ≤ d)
-      (openBody : Inst b [.fvar d a] 0 opened) (body : Infer env opened bodyType) (abstractBody
-      : Abs bodyType [.fvar d a] d 0 resultBody) (bound : resultBody.fvb ≤ d)
+      (openBody : Inst b [.fvar d a] 0 opened) (body : Infer env opened bodyType)
+      (abstractBody : Abs bodyType [.fvar d a] d 0 resultBody) (bound : resultBody.fvb ≤ d)
       (output : closedPair (.lam a b) (.pi a resultBody)) : Infer env (.lam a b) (.pi a resultBody)
   -- rule.rs Rule::typing, Rule::conclusion (infer-pi)
   | infer_pi (a b opened s t : Expr) (d : Nat) (u v uv : Level) (fresh : (Expr.pi a b).fvb ≤ d)

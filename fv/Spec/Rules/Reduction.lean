@@ -3,23 +3,27 @@ Guards and reduction for four declaration kinds. Rust paths below are relative t
 crates/vlean-circuit/src. Environment bundles the two external judgments, ConstType and
 ConstValue (admission/boundary providers), and the slot observations. The shared provider
 index in red-delta preserves equality of the two supplied ranks after erasing height bounds.
+The other slot tag preserves both kind tests for slots outside the four-kind fragment.
+No inductive or quotient rule is included. Shape and Normal do not require lbr = 0.
+Imported Red judgments from judgment.rs opening are outside scope.
 No well-formedness is assumed of Environment. In particular classes may exceed 15 and
 observations do not establish slot existence. Expr allows unranged indices and fvars
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
 Omitted guards: stuck-succ, stuck-proj, stuck-rec, stuck-rec-one, stuck-rec-opaque,
 stuck-quot, normal-partial-rec, normal-partial-quot, normal-proj. Omitted reductions:
-red-nat-zero, red-nat-succ, red-nat-ble-true, red-nat-ble-false, red-nat-succ-lit, 
-red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc, 
-red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left, 
-red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red-nat-pow, 
-red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-right-zero, 
-red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ, 
+red-nat-zero, red-nat-succ, red-nat-ble-true, red-nat-ble-false, red-nat-succ-lit,
+red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc,
+red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left,
+red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red-nat-pow,
+red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-right-zero,
+red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ,
 red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
 Omissions only remove derivations. The shared shape-other and NatSafe rows retain
 their actual tests. No retained Stuck constructor supplies false.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
-Assume validated, injectively decoded store rows and ranged arithmetic as in Term.
+As in Term, assume validated rows, injective decoding and ranged arithmetic.
+Injectivity is an additional modeling assumption. The store permits duplicate payloads.
 Ranks are erased for finite derivations. Lists are in prefix-to-last order.
 -/
 
@@ -31,7 +35,7 @@ set_option autoImplicit false
 namespace VLean.Core
 
 inductive SlotKind where
-  | definition | theoremSlot | opaqueSlot | axiomSlot
+  | definition | theoremSlot | opaqueSlot | axiomSlot | other
 
 -- Slot.kind, NatOp.class and NatOp.elim, and equality of Address to the eagerReduce pin.
 -- ConstType and ConstValue are the available ranked bus facts (slot.u, slot.ty, slot.value).
@@ -46,7 +50,7 @@ structure Environment where
 def Environment.observations (env : Environment) : ConstEnv where
   isDefOrThm c := match env.kind c with
     | .definition | .theoremSlot => true
-    | .opaqueSlot | .axiomSlot => false
+    | .opaqueSlot | .axiomSlot | .other => false
   natOpClass := env.natOpClass
 
 -- rule/guard.rs Rule::not_eager compares the address irrespective of the level array.
