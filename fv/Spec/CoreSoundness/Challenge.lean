@@ -7,11 +7,9 @@ translated terms. Recursive.FullClaims uses one inductive tree for all four judg
 auxiliary buses. Both projection typing grades and reductions, structure and unit comparisons and
 all five iota reductions can occur anywhere in the tree. The witnesses include a checked application
 whose function type reduces through Nat.rec and beta, and a recursor whose major itself needs iota.
-Both quotient reductions may occur inside any of those derivations. The three stuck-recursor guards are currently outside those trees.
-The previous core and its final-step corollaries retain their original environment hypotheses.
-The three stuck
-recursor conclusions identify neutral heads and the installed major position. Their recursive buses
-are parameters. Quot.ind, projection reduction and ordinary/successor/string iota hold
+Both quotient reductions may occur inside any of those derivations. The three stuck-recursor rows supply premises to Normal and NatSafe within the same
+trees. The correctness claims concern how typing and conversion consume these guards.
+Quot.ind, projection reduction and ordinary/successor/string iota hold
 for every reindexing without an additional source-scope hypothesis.
 
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
@@ -96,32 +94,28 @@ The library supplies no SetTheory instance. All model results are relative to th
 V. Soundness takes no RulesInputs hypothesis: the model provides the stored-operation laws.
 
 Catalog coverage
-Class                                          Rows   Scope
-Recursive core and its premises                 216   Includes five iota reductions, two eta-fabrication rows and both quotient reductions.
-Additional final semantic rows                    0
-Additional stuck recursor rows                    3   Neutral head and installed major position.
-Additional support rows                          17   Remaining universe and structure/recursor support rows.
-Total reachable from soundness                  236
-Transcribed outside soundness                   133   Admission, inductive families, nested declarations and supporting rows.
-Untranscribed                                     4   digest, ldigest, bldigest and ladigest.
-Catalog total                                   373
+Kind of conclusion in soundness                   Rows
+Semantic Red, DefEq, Check or Infer                  81   68 original rules plus 13 recursive projection, structure, iota and quotient rules.
+Universe value (zero or positive)                     7   Three Zero and four Pos rows.
+Syntactic agreement                                   2   Parameter-array construction (empty and snoc).
+Premise only                                        138   Guards, telescope walks, expression and universe operations and their side conditions.
+Reachable from soundness                            228
+Additional rows with independent level theorem        8   The eight Leq rows in levelComparison.
+Transcribed outside these results                   133   Admission and declaration families and their supporting rows.
+Untranscribed                                         4   digest, ldigest, bldigest and ladigest.
+Catalog total                                       373
 
-The final and recursive rows carry the restrictions described above. The Prop projection certificate permits fields such as And.left and And.right, whose
-domains are propositions at arbitrary parameters. The certificate branch of recursive iota accepts proof-valued and parameter-universe formers. The proof cursor and proof result have
-a telescope conclusion even where the semantic projection typing rule cannot apply.
-All former auxiliary correctness results occur in the main statement.
-
-Count distinct Rust rule names. Starting at the type of soundness, follow defined
-predicates, structure fields, and the constructor premises of judgment arguments.
-Match the resulting row names against the Rust rule dispatch, replacing hyphens with
-underscores. Count different copies of the same row once. Respect the quotient kind
-index: the .ind conclusion uses red-quot-ind, and the strengthened LiftReduction
-supplies red-quot-lift. This counts reachable side conditions, including fourteen
-Shape/Stuck/Normal/NatSafe guards, seven LLt order rows and two PiTail rows. It
-does not count theorems merely because they occur in a proof, or infer recursive
-closure from a final-step conclusion. Level and substitution clauses, the projection
-cursor/result, eta field lists and major, and recursor application appear explicitly
-in SupportClaims. The total describes reachability under the stated restrictions.
+Count distinct Rust rule names by traversing predicates and inductive constructor
+premises starting at the statement of soundness. Count shared rows once and respect
+the quotient-kind index. BaseRow contributes 34 Red, 14 DefEq and ten each of
+Check and Infer. The other semantic rows are four projection rules, two structure
+comparisons, five iota rules and two quotient reductions. The level comparison
+theorem is independent of models. The standalone telescope, substitution, finite
+list and level theorems below retain their original hypotheses. Their rows are
+counted as premises when they only occur as inputs in soundness. In particular
+the three stuck-recursor guards do not assert absence of a possible reduction.
+EtaData is a side condition. Both proof cursor rows can now participate in
+semantic typing, as illustrated by andEliminationWitness.
 
 Admission is unproved here: the theorem assumes EnvironmentAgreement rather than
 deriving it from the row-level admission rules. Batch imports and hashing are outside
@@ -421,7 +415,7 @@ theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorKAgreement source ds names env ∧ names.constant 2 = ConLeche.eqName.str "rec" ∧
       names.constant 1 = ConLeche.eqReflName ∧ args.length = 5 ∧
       let call := (args ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [.succ .zero,.succ .zero])
-      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out := by
+      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out ∧ Recursive.Full source ds (.stuck call true) := by
   sorry
 
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
@@ -499,7 +493,11 @@ theorem andEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       let recHead := Expr.const 2 [.succ (.succ .zero)]
       Recursive.Full s ds (.red ((pre ++ [major]).foldl Expr.app recHead) prop) ∧
       Recursive.Full s ds (.check (.proj 0 1 x) b) ∧
-      RecursorRows.Guard s ds (Core.Recursive.buses ds (Recursive.Full s ds)) ((pre ++ [x]).foldl Expr.app recHead) true := by
+      let stuckCall := (pre ++ [x]).foldl Expr.app recHead
+      let wrapped := Expr.app (.lam a stuckCall) l
+      let app := Expr.app (.fvar 6 (.pi stuckCall prop)) (.fvar 5 wrapped)
+      Recursive.Full s ds (.stuck stuckCall true) ∧ Recursive.Full s ds (.defeq wrapped stuckCall true) ∧
+      StoreScoped (fun i => i < 7) app ∧ Recursive.Full s ds (.check app prop) := by
   sorry
 
 -- Reducing Nat.rec and its beta redexes exposes the function type needed by Check.
@@ -579,7 +577,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
-      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r ∧
+      UniverseSupport names φ ∧
       (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
         ∀ full e out, ProjectionTyping source ds full e out → Scoped r.available e →
         ConLeche.Model.Rules.InferSem m.M φ (if full then .full else .io) r.depth

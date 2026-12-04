@@ -134,6 +134,9 @@ inductive FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : F
   | ind {e t : Expr} (row : QuotientRows.Reduction s (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .ind e t) :
       FullRow s ds inputs (.red e t)
 
+  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (VLean.Core.Recursive.buses ds inputs) w flag) :
+      FullRow s ds inputs (.stuck w flag)
+
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
 def FullClaims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (ds : RecursorRows.Declarations)
