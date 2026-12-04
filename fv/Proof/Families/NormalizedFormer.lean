@@ -8,13 +8,6 @@ open CoreSoundness ConLeche.Sem ConLeche.Model ConLeche.SetTheory ConLeche.SetMo
 
 private def outside : World := ⟨fun _ => False,id,0,fun _ h => h.elim,fun _ _ h => h.elim⟩
 
-private theorem binderCount {annotations Γ raw shared t xs ds z}
-    (h : Opens annotations Γ raw shared t xs ds z) (n : Names) (w : World) :
-    (binderDomains n w xs).length = xs.length := by
-  induction h generalizing w with
-  | nil => rfl
-  | pi _ _ _ _ _ _ _ _ _ ih => simp [binderDomains,ih]
-
 private theorem stripSortAbstract {k : Nat} {e : ConLeche.Expr} {ds : List ConLeche.Expr}
     {u : ConLeche.Level} (st : e.stripPis k = some (ds,.sort u)) (d i : Nat) :
     ∃ qs, (e.abstract1 d i).stripPis k = some (qs,.sort u) := by
@@ -51,7 +44,7 @@ theorem normalizedFormer {annotations : Nat → Option Nat} {Γ : Context}
     ∀ φ, evalS m.M φ (term n id t) = evalS m.M φ normalized := by
   dsimp only
   constructor
-  · rw [← binderCount h n outside]
+  · rw [← h.binderCount n outside]
     exact normalizedSpine _ _ _
   · intro φ
     obtain ⟨fr,leaves⟩ := closedFrame n id 0 t closed.1 closed.2

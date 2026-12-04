@@ -17,6 +17,13 @@ def binderDomains (n : Names) (w : World) : List Expr → List ConLeche.Expr
   | .fvar d a :: xs => term n w.index a :: binderDomains n (w.bind d) xs
   | _ :: xs => binderDomains n w xs
 
+theorem Opens.binderCount {annotations Γ raw shared t xs ds z}
+    (h : Opens annotations Γ raw shared t xs ds z) (n : Names) (w : World) :
+    (binderDomains n w xs).length = xs.length := by
+  induction h generalizing w with
+  | nil => rfl
+  | pi _ _ _ _ _ _ _ _ _ ih => simp [binderDomains,ih]
+
 variable {V : Type _} [ConLeche.SetTheory V] {Γ : Context} {n : Names} {env : ConLeche.Env}
 variable {annotations : Nat → Option Nat} {raw : Bool} {t z : Expr} {xs ds : List Expr} {u : Level}
 
