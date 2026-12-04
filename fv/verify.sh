@@ -37,7 +37,7 @@ while pending:
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True)
     for line in imports.splitlines():
         dep = Path(line).resolve()
-        if dep.is_relative_to(root / "Proof"):
+        if dep == root / "Proof.lean" or dep.is_relative_to(root / "Proof"):
             sys.exit(f"{source} imports {dep}")
         if dep.is_relative_to(root) and not dep.is_relative_to(root / ".lake/packages"):
             pending.append(dep)
