@@ -13,7 +13,10 @@ DirectInputs supplies the four additional input buses on their raw wires.
 LamPrefix and BvarApp also carry their decoded structural judgments. selfDigest
 denotes tagged(EXPR_SELF, [0], [levels]); piDigest denotes tagged(EXPR_PI, [],
 [domain, body]). The name successor observation supplies the next valid row or
-none at the table end. DirectCtorName is the free CtorName output indexed by
+none at the table end. DirectInputs.Valid below binds both name tables to
+their actual valid rows and the two hash observations to Store.compress. A
+trace also binds lamPrefixWire, bvarAppWire and levelsHash to the structural
+and hash providers. DirectCtorName is the free CtorName output indexed by
 inductive, constructor index, slot and name digest. FamilyName is a free Fact.
 The steps publish DirectPrefix, InterfaceRule, InterfaceFields, RecItem,
 NestedStageSlot, CtorData and the five outputs of publish_inductive_member.
@@ -53,6 +56,30 @@ def DirectInputs.orderedName (d : DirectInputs) (table : NameTable) (key : Cell)
     | none => True
     | some (nextKey, nextName) =>
       if key = nextKey then name.toList < nextName.toList else Lt28 key nextKey
+
+-- rule/inductive.rs admission_airs and air.rs digest_key_sequence. The list
+-- enumerates valid rows only. Its positions identify neighbors, even though a
+-- lookup carries only the key and digest. Strict order excludes duplicate names
+-- for a given key. The remaining fields in each table stay attached to that row.
+def DirectInputs.nameSequence (d : DirectInputs) (t : NameTable)
+    (keys : List (Cell × Digest)) : Prop :=
+  ∀ i row, keys[i]? = some row →
+    d.nextName t row.1 row.2 = keys[i+1]? ∧ d.orderedName t row.1 row.2
+
+-- Optional interpretation of the direct fold's external hashes and name buses.
+-- rule/inductive.rs direct_step and admission_airs, air.rs header/hash_start/tagged,
+-- vlean-hash/src/lib.rs tag::{EXPR_SELF, EXPR_PI}.
+structure DirectInputs.Valid (d : DirectInputs) (s : Store) (j : Inputs s)
+    (ctorRows : List (Cell × Cell × Cell × Digest)) (memberRows : List (Cell × Cell × Digest)) : Prop where
+  selfHash : ∀ levels, d.selfDigest levels =
+    s.compress (s.compress (Vector.replicate 8 0) #v[26, 0, 0, 0, 0, 0, 0, 0]) levels
+  piHash : ∀ domain body, d.piDigest domain body =
+    s.compress (s.compress (s.compress (Vector.replicate 8 0) #v[21, 0, 0, 0, 0, 0, 0, 0]) domain) body
+  ctorNames : ∀ ind index ctor name, d.ctorName ind index ctor name ↔ (ind, index, ctor, name) ∈ ctorRows
+  memberNames : ∀ block member name, j.available (.familyName block member name) ↔
+    (block, member, name) ∈ memberRows
+  ctorOrder : d.nameSequence .directConstructors (ctorRows.map fun (ind, _, _, name) => (ind, name))
+  memberOrder : d.nameSequence .familyMembers (memberRows.map fun (block, _, name) => (block, name))
 
 inductive DirectCtorName (inputs : DirectInputs) : Cell → Cell → Cell → Digest → Prop where
   -- rule/inductive.rs admission_airs ("direct-ctor-name")
