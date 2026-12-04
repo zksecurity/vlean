@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.CheckedReferences
 import Proof.AdmissionSoundness.References
 import Proof.AdmissionSoundness.Install
 import ConLeche.Model.Inductives.BlockInstall
@@ -90,49 +91,48 @@ theorem formerAgreement {s : Store} (j : Inputs s) (ks : List Cell) (i : Cell)
 theorem stageFamilyFormer {s : Store} {j : Inputs s} {reserved buses}
     (v : s.Valid j reserved buses) {i b last first : Cell} (row : Admission s j
       [⟨1,.free,.constType i (s.slot i).u (s.slot i).ty first⟩,⟨1,.free,.familyType b i last first⟩])
-    (ks : List Cell) (freshSlotId : i ∉ ks)
+    (source : Core.Environment)
     (checks : ∀ a t q, j.available (.check a t q) → (Ranged q → q.val < first.val) →
-      Checked.Check (source s ks) RecursorRows.emptyDeclarations (s.term a) (s.term t))
+      Checked.Check source tables (s.term a) (s.term t))
     (reds : ∀ a t q, j.available (.red a t q) → (Ranged q → q.val < first.val) →
-      Checked.Red (source s ks) RecursorRows.emptyDeclarations (s.term a) (s.term t))
+      Checked.Red source tables (s.term a) (s.term t))
     (p : ConLeche.BlockShape) (recursive : Bool) (indexSorts : List (List ConLeche.Level))
-    (present : 0 < p.k) (member : (blkMem p 0).cvT = cv s i)
-    (declared : (blkMem p 0).declared = cv s i) (formalsEq : p.lps = formals s i) (ds : List ConLeche.Expr) (u : ConLeche.Level)
-    (tele : (cv s i).type.stripPis (p.nP + (blkMem p 0).nIdx) = some (ds,.sort u))
+    (present : 0 < p.k) (names : Names) (cv : ConLeche.ConstantVal)
+    (record : cv = ⟨names.constant i.val,p.lps,term (declarationNames names p.lps) id (s.term (s.slot i).ty)⟩)
+    (arity : p.lps.length = (s.slot i).u.val) (declared : (blkMem p 0).declared = cv)
+    (ds : List ConLeche.Expr) (u : ConLeche.Level)
+    (tele : (blkMem p 0).cvT.type.stripPis (p.nP + (blkMem p 0).nIdx) = some (ds,.sort u))
     (sameLevel : ∀ φ, u.eval φ = p.resSort.eval φ)
-    {V : Type _} [ConLeche.SetTheory V] (m : EnvModel V (target s ks))
-    (off : OffBase (target s ks) m.M) (cover : LfpCover m []) :
+    {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
+    (formation : ∀ φ, evalS m.M φ cv.type = evalS m.M φ (blkMem p 0).cvT.type)
+    (ag : CoreSoundness.Recursive.Agreements source tables (declarationNames names p.lps) env)
+    (fresh : env.find? cv.name = none) (ordinary : ConLeche.reservedBasisNames.contains cv.name = false)
+    (lit : ConLeche.litGuardNames.contains cv.name = false)
+    (op : cv.name ∉ ConLeche.natOpNames) (divmod : cv.name ∉ ConLeche.natDivModNames)
+    (off : OffBase env m.M) (cover : LfpCover m []) :
     let caps := ConLeche.blockCapsAt p 0 recursive
-    let E := (target s ks).consC (.indInfo (cv s i) caps)
-    ∃ m' : EnvModel V E, AgreeOn (target s ks) m.M m'.M ∧ OffBase E m'.M ∧
-      LfpCover m' [(cv s i).name] ∧ m'.M (cv s i).name = (BlockData.ofRun m.M p indexSorts).formerLeaf 0 ∧
-      E.find? (cv s i).name = some (.indInfo (cv s i) caps) ∧
-      ∀ cut, EnvironmentAgreement (formerSource s j ks i cut) slotNames E := by
-  obtain ⟨stored,typed⟩ := formerFormation v row _ checks reds
+    let E := env.consC (.indInfo cv caps)
+    ∃ m' : EnvModel V E, AgreeOn env m.M m'.M ∧ OffBase E m'.M ∧
+      LfpCover m' [cv.name] ∧ m'.M cv.name = (BlockData.ofRun m.M p indexSorts).formerLeaf 0 ∧
+      E.find? cv.name = some (.indInfo cv caps) := by
+  obtain ⟨stored,typed⟩ := formerFormation v row source checks reds
   let caps := ConLeche.blockCapsAt p 0 recursive
-  let c := ConLeche.ConstantInfo.indInfo (cv s i) caps
-  let n := declarationNames slotNames (formals s i)
-  have st : SyntaxAt s i (s.slot i).ty ks := by
-    apply syntaxAt v stored (.inl rfl)
-    obtain ⟨_,_,ck,_⟩ := typed.formation
-    apply resolvesChecked ck _ n rfl
-    have cl := (v.slots i stored).2.2.2.2.2.1
-    rw [← (v.expressions _ cl.1).2.2.1,cl.2.2.1]; rfl
-  have sem := pointSemantics m (pointAgreements s ks n rfl) typed st.fv st.lb False.elim
+  let c := ConLeche.ConstantInfo.indInfo cv caps
+  change env.find? c.name = none at fresh
+  change ConLeche.litGuardNames.contains c.name = false at lit
+  obtain ⟨fv,lb,noVar,bounded,defined⟩ := namedTemplateBounds v stored (.inl rfl) names p.lps arity
+  obtain ⟨_,_,ck,_⟩ := typed.formation
+  have res : cv.type.constsResolve env = true := by
+    rw [record]; exact closedCheckResolves m ag.environment ck fv
+  have sem := pointSemantics m ag typed fv lb False.elim
   let d := BlockData.ofRun m.M p indexSorts
   let L : List Nat → V := d.formerLeaf 0
-  have fresh : (target s ks).find? c.name = none := by
-    change (target s ks).find? (slotNames.constant i.val) = none
-    simpa only [recordName] using freshSlot (s := s) freshSlotId
   have agree := agreeOn_MWith (M := m.M) L fresh
   have typedLeaf : ConstTy (MWith m.M c.name L) c := by
-    apply constTyS_of_rows m fresh st.resolves
+    apply constTyS_of_rows m fresh res
     intro vs _
     let φ := ConLeche.Level.assign p.lps vs
-    refine ⟨(sem _).1,?_⟩
-    change L vs ∈ˢ eval m.M (ConLeche.Level.assign (formals s i) vs) ConLeche.σ₀ ConLeche.ρ₀ (cv s i).type
-    rw [← formalsEq,← member]
-    rw [← member] at tele
+    refine ⟨by change WellDenotedTy m.M _ _ _ cv.type; rw [record]; exact (sem _).1,?_⟩
     have eq := ofStored_former_eval (V := V) (M₀ := m.M) (names := p.memberNames)
       (lps := p.lps) (k := p.k) (nP := p.nP) (resSort := p.resSort)
       (nIdx := fun j => (blkMem p j).nIdx) (formerTy := fun j => (blkMem p j).cvT.type)
@@ -140,30 +140,32 @@ theorem stageFamilyFormer {s : Store} {j : Inputs s} {reserved buses}
       (nctors := fun j => (blkMem p j).ctors.length) (ctorName := fun j k => (blkCtor p j k).1.name)
       (nF := fun j k => (blkCtor p j k).2) (crest := blkCrest p) (idxArgs := blkIdxArgs p)
       (mm := 0) (by rw [tele]; rfl) (stripPis_snd_eq_piBody _ tele).symm sameLevel φ
-    change L vs ∈ˢ evalS m.M φ (blkMem p 0).cvT.type
+    change L vs ∈ˢ evalS m.M (ConLeche.Level.assign cv.levelParams vs) cv.type
+    rw [show cv.levelParams = p.lps by rw [record], formation]
     rw [eq]
     exact BlockData.formerLeaf_mem (d := d) present vs (TeleEq.refl _)
   have nr : ∀ a b d e f, c ≠ .recInfo a b d e f := fun _ _ _ _ _ h => nomatch h
   have nc : ∀ a b d e, c ≠ .ctorInfo a b d e := fun _ _ _ _ h => nomatch h
-  have wf : ConLeche.EnvWF ((target s ks).consC c) := by
-    apply ConLeche.EnvWF.cons (ConLeche.litShapeOk_of_not_lit (by rfl)) m.wf _
+  have wf : ConLeche.EnvWF (env.consC c) := by
+    apply ConLeche.EnvWF.cons (ConLeche.litShapeOk_of_not_lit lit) m.wf _
       _ (.of_not_ctor nc) (.of_not_rec nr)
     · unfold ConLeche.ConstWF
-      exact ⟨st.noFvar,st.levels,ConLeche.Expr.constsResolve_mono st.resolves,st.bound,
+      exact ⟨by rw [show c.toConstantVal = cv from rfl,record]; exact noVar,
+        by rw [show c.toConstantVal = cv from rfl,record]; exact defined,
+        ConLeche.Expr.constsResolve_mono res,by rw [show c.toConstantVal = cv from rfl,record]; exact bounded,
         (fun _ _ _ h => nomatch h),(fun _ _ _ _ _ h => nomatch h)⟩
     · intro cv' caps' h
       change ConLeche.ConstantInfo.indInfo _ _ = .indInfo cv' caps' at h
       cases h
-      change caps.neverZero = true → (ConLeche.formerZ (cv s i)).isNever = true
+      change caps.neverZero = true → (ConLeche.formerZ cv).isNever = true
       rw [← declared]
       exact fun yes => (ConLeche.blockCapsAt_neverZero p 0 recursive).symm.trans yes
-  obtain ⟨m',hM,hB⟩ := harvestCons m L fresh wf (by rfl) nr nc typedLeaf
+  obtain ⟨m',hM,hB⟩ := harvestCons m L fresh wf ordinary nr nc typedLeaf
     (Defn.of_not_defn fun _ _ _ h => nomatch h)
     (reduceOpsS_cons_fresh m.laws.reduce_ops fresh agree (Or.inl (fun _ h => nomatch h)))
-    (ownedLawsS_fresh m fresh wf (of_decide_eq_false rfl) (of_decide_eq_false rfl) nr) (consTransport.lfp m fresh wf agree)
-  have head : m'.M (cv s i).name = L := by rw [hM]; apply MWith_self
-  refine ⟨m',by rw [hM]; exact agree,by rw [hM]; exact offBase_MWith off L,?_,head,ConLeche.Env.find?_cons_self _ _,
-    fun cut => formerAgreement j ks i freshSlotId caps cut slotNames rfl⟩
+    (ownedLawsS_fresh m fresh wf op divmod nr) (consTransport.lfp m fresh wf agree)
+  have head : m'.M cv.name = L := by rw [hM]; apply MWith_self
+  refine ⟨m',by rw [hM]; exact agree,by rw [hM]; exact offBase_MWith off L,?_,head,ConLeche.Env.find?_cons_self _ _⟩
   apply cover.cons fresh hB (fun _ hn => nomatch hn) (fun _ _ _ => Or.inr List.mem_cons_self)
     (fun n hn => Or.inr (List.mem_singleton.mp hn))
   intro _ _ _ _ h
