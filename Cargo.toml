@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-spike", "crates/vlean-trace", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli"]
+members = ["crates/vlean-export", "crates/vlean-hash", "crates/vlean-import", "crates/vlean-trace", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-verify", "crates/vlean-plan", "crates/vlean-cli"]
 resolver = "2"
 
 [workspace.package]
@@ -19,7 +19,6 @@ openvm-recursion-circuit = { git = "https://github.com/openvm-org/openvm.git", r
 openvm-recursion-circuit-derive = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
 openvm-continuations = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
 openvm-verify-stark-host = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
-openvm-circuit-primitives = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
 openvm-poseidon2-air = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
 
 p3-air = { version = "=0.4.3", default-features = false }
@@ -35,8 +34,6 @@ rustc-hash = "2"
 serde = { version = "1", features = ["derive"] }
 
 libc = "0.2"
-itertools = "0.14"
-tracing = "0.1"
 eyre = "0.6"
 
 [profile.release]

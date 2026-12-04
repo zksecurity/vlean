@@ -4,22 +4,15 @@
 //! Keygen derives, per bus, `sum_i weight_i(bus) * height_i < p`, where `weight_i(bus)` is the
 //! sum of `count_weight` over AIR i's interactions on that bus. The circuit refuses a child key
 //! unless every per-bus constraint is implied, which holds exactly when, for every AIR and bus,
-//! `weight_i(bus) <= interactions_i`, and `max_interaction_count <= p`.
+//! `weight_i(bus) <= interactions_i`, and `max_interaction_count <= p`. The kernel's own key is
+//! checked in `child_air_limit`.
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use std::{
-    panic::{catch_unwind, AssertUnwindSafe},
-    sync::Arc,
+use openvm_stark_backend::test_utils::{
+    dummy_airs::interaction::dummy_interaction_air::DummyInteractionAir, test_system_params_small,
 };
 
-use openvm_stark_backend::{
-    keygen::types::MultiStarkVerifyingKey,
-    test_utils::{
-        dummy_airs::interaction::dummy_interaction_air::DummyInteractionAir,
-        test_system_params_small,
-    },
-    AirRef, StarkEngine,
-};
-use vlean_spike::{agg::SubCircuit, kernel::circuit::KernelCircuit, Engine, SC};
+use super::*;
 
 fn engine() -> Engine {
     Engine::new(test_system_params_small(2, 10, 3))
@@ -37,14 +30,6 @@ fn dummy(width: usize, send: bool, bus: u16, weight: u32) -> AirRef<SC> {
     let mut a = DummyInteractionAir::new(width, send, bus);
     a.count_weight = weight;
     Arc::new(a)
-}
-
-#[test]
-fn kernel_key_is_accepted() {
-    let (_, vk) = KernelCircuit::new(0).keygen(&engine());
-    assert!(accepts(vk));
-    let (_, vk) = KernelCircuit::new(47).keygen(&engine());
-    assert!(accepts(vk));
 }
 
 #[test]
