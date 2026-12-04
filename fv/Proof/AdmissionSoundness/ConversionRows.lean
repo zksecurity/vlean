@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.LocalityMessages
 import Proof.AdmissionSoundness.ConversionCore
 
 set_option autoImplicit false
