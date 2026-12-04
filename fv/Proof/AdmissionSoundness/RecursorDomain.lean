@@ -81,6 +81,99 @@ private theorem closedMajor (names : Names) (xs : List VLean.Expr)
       simpa [closePiAt,stripPis,bindLocals,localDepth] using congrArg
         (Option.map fun (p : List ConLeche.Expr × ConLeche.Expr) => (term names id A :: p.1,p.2)) hz
 
+private theorem abstractTail {k : Nat} {e : ConLeche.Expr} {ds : List ConLeche.Expr}
+    {body : ConLeche.Expr} (tel : e.stripPis k = some (ds,body)) (d start : Nat) :
+    ∃ qs, (e.abstract1 d start).stripPis k = some (qs,body.abstract1 d (start+k)) := by
+  induction k generalizing e ds start with
+  | zero =>
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj tel)
+    exact ⟨[],rfl⟩
+  | succ k ih =>
+    cases e <;> try contradiction
+    case forallE A B =>
+      obtain ⟨⟨ys,z⟩,ht,eq⟩ := Option.map_eq_some_iff.mp tel
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
+      obtain ⟨qs,h⟩ := ih ht (start+1)
+      refine ⟨A.abstract1 d start :: qs,?_⟩
+      simp [abstract1,stripPis,h,show start + 1 + k = start + (k + 1) by omega]
+
+private theorem closedTail (names : Names) (xs : List VLean.Expr)
+    (vars : ∀ x ∈ xs, x = .fvar (localDepth x) (localDomain x))
+    (body : ConLeche.Expr) :
+    ∃ ds, (closePiAt names id xs body).stripPis xs.length = some (ds,bindLocals (xs.map localDepth) body) := by
+  induction xs with
+  | nil => exact ⟨[],rfl⟩
+  | cons x xs ih =>
+    obtain ⟨bs,h⟩ := ih (fun y hy => vars _ (List.mem_cons_of_mem _ hy))
+    obtain ⟨qs,hz⟩ := abstractTail h (localDepth x) 0
+    have vx := vars x List.mem_cons_self
+    cases x <;> cases vx
+    case fvar.refl k A =>
+      refine ⟨term names id A :: qs,?_⟩
+      simpa [closePiAt,stripPis,bindLocals,localDepth] using congrArg
+        (Option.map fun (p : List ConLeche.Expr × ConLeche.Expr) => (term names id A :: p.1,p.2)) hz
+
+private theorem bindApp (ks : List Nat) (a b : ConLeche.Expr) :
+    bindLocals ks (.app a b) = .app (bindLocals ks a) (bindLocals ks b) := by
+  induction ks with
+  | nil => rfl
+  | cons k ks ih => simp only [bindLocals,ih,abstract1]
+
+-- The terminal of a one-member recursor without indices is its motive
+-- applied to the major. Its motive is immediately after the parameters.
+theorem publishedRecursorResult {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j)
+    (decode : ∀ a xs d k b, j.abs a xs d k b → Abs a xs d k b)
+    {g : FamilyGroupContext} {rec : Cell} {pubs : List Publication} (sealRow : Admission s j pubs)
+    (out : (⟨1,.free,.familyGroup g rec⟩ : Publication) ∈ pubs)
+    {f : FamilyContext} {o : Nat} (pos : MemberPosition s j g 0 o f)
+    (unindexed : f.indexCount.val = 0) (n : Names) :
+    let pre := (s.terms f.pre).length
+    let np := (s.terms f.params).length
+    np < pre ∧ ∃ ds, (familyRecType s n f).stripPis (pre+1) =
+      some (ds,.app (.bvar (pre-np)) (.bvar 0)) := by
+  let names := declarationNames n (familyRecFormals s f)
+  obtain ⟨ps,row,ctx⟩ := pos.memberRow
+  obtain ⟨indices,_,d,A,_,_,size,rfl,mot,_,ty,_,_,_,_,_,_,afterPre⟩ :=
+    familyRecursorType v decode row ctx names id Function.injective_id
+  obtain rfl : indices = [] := List.length_eq_zero_iff.mp (size.trans unindexed)
+  simp only [List.append_nil,List.nil_append,List.map_cons,List.map_nil,mkAppN] at ty
+  obtain ⟨_,_,_,layout,_,_⟩ := sealedPositions v groups ctors sealRow out
+  obtain ⟨_,_,hp,_,hpre,hmot,hmin⟩ := pos.groupArrays
+  have layoutF : s.terms f.pre = s.terms f.params ++ (s.terms f.motives ++ s.terms f.minors) := by
+    rw [hp,hpre,hmot,hmin,layout,List.append_assoc]
+  rw [pos.ordinal] at mot
+  have hit : (s.terms f.pre)[(s.terms f.params).length]? = some (s.term f.motive) := by
+    rw [layoutF,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self,
+      List.getElem?_append_left (List.getElem?_eq_some_iff.mp mot).1,mot]
+  have lt := (List.getElem?_eq_some_iff.mp hit).1
+  refine ⟨lt,?_⟩
+  let major := VLean.Expr.fvar d A
+  let xs := s.terms f.pre ++ [major]
+  have ha : LocalsAfter [major] (arrayFvb (s.terms f.pre)) :=
+    .locals_after_snoc [] A _ d (Nat.zero_le _) afterPre (.locals_after_nil _)
+  have ord : OrderedBinders xs := (hpre ▸ orderedPrefix v groups ctors sealRow out pos).join ha
+  have hm : xs[(s.terms f.params).length]? = some (s.term f.motive) := by
+    rwa [List.getElem?_append_left lt]
+  have hj : xs[(s.terms f.pre).length]? = some major := by simp [xs]
+  obtain ⟨ds,body⟩ := closedTail names xs ord.locals (.app (term names id (s.term f.motive)) (term names id major))
+  have distinct := ord.increasing.imp (fun lt => Nat.ne_of_lt lt)
+  have loc := ord.locals _ (List.mem_of_getElem? hm)
+  have atM : (xs.map localDepth)[(s.terms f.params).length]? = some (localDepth (s.term f.motive)) := by
+    simp [List.getElem?_map,hm]
+  have bd := bindAt distinct atM (term names id (localDomain (s.term f.motive)))
+  have bm : bindLocals (xs.map localDepth) (term names id (s.term f.motive)) =
+      .bvar (xs.length-1-(s.terms f.params).length) := by
+    conv => lhs; arg 2; rw [loc]
+    simpa only [term,id_eq,List.length_map] using bd
+  have atJ : (xs.map localDepth)[(s.terms f.pre).length]? = some d := by simp [List.getElem?_map,hj,major,localDepth]
+  have bj := bindAt distinct atJ (term names id A)
+  have majorTerm : term names id major = .fvar d (term names id A) := rfl
+  rw [bindApp,bm,majorTerm,bj] at body
+  change ∃ _, (term names id (s.term (s.slot f.recursor).ty)).stripPis _ = _
+  rw [ty]
+  exact ⟨ds,by simpa [xs,major,term] using body⟩
+
 private theorem openPosition (names : Names) {xs : List VLean.Expr} (ordered : OrderedBinders xs)
     (ks : List ConLeche.Name) (us : List ConLeche.Level) (args : List ConLeche.Expr)
     (len : args.length = xs.length) (closed : ∀ a ∈ args, a.looseBVarsBounded 0 = true)
@@ -156,7 +249,7 @@ theorem publishedComparands {s : Store} {j : Inputs s} {reserved buses} (v : s.V
         (vs,dom.getAppArgs.take (s.terms f.params).length) := by
   let names := declarationNames n (familyRecFormals s f)
   obtain ⟨ps,row,ctx⟩ := pos.memberRow
-  obtain ⟨indices,_,d,A,_,_,size,rfl,_,domain,ty,_,_,_,_,ind,afterPre⟩ :=
+  obtain ⟨indices,_,d,A,_,_,size,rfl,_,domain,ty,_,_,_,_,ind,afterPre,_⟩ :=
     familyRecursorType v decode row ctx names id Function.injective_id
   obtain ⟨_,_,_,layout,_,_⟩ := sealedPositions v groups ctors sealRow out
   obtain ⟨_,_,hp,_,hpre,hmot,hmin⟩ := pos.groupArrays

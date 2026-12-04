@@ -30,6 +30,29 @@ private theorem closeVariables {abs} {e out : Expr} {xs : List Expr} (h : CloseP
     · exact ih x prev
     · exact ⟨_,_,List.mem_singleton.mp last⟩
 
+private theorem arrayBound_append (xs ys : List Expr) :
+    arrayFvb (xs ++ ys) = max (arrayFvb xs) (arrayFvb ys) := by
+  induction xs with
+  | nil => simp [arrayFvb]
+  | cons x xs ih =>
+    change max x.fvb (arrayFvb (xs ++ ys)) = max (max x.fvb (arrayFvb xs)) (arrayFvb ys)
+    rw [ih,Nat.max_assoc]
+
+private theorem storedArrayBound {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (xs : Cell) (mem : s.stored .exprArray xs) : arrayFvb (s.terms xs) < 2 ^ 28 := by
+  obtain ⟨_,_,_,_,h | h⟩ := v.exprArrays xs mem
+  · rw [h.2.2.2]; decide
+  · obtain ⟨_,prev,_,e,equation⟩ := h
+    have ih := storedArrayBound v _ prev
+    have hx := v.expressions _ e
+    have ex := hx.2.2.2.2.2.1
+    change (s.expr _).fvb.val < 2 ^ 28 at ex
+    rw [hx.2.2.1] at ex
+    rw [equation,arrayBound_append]
+    simpa [arrayFvb] using Nat.max_lt.mpr ⟨ih,ex⟩
+termination_by (s.terms xs).length
+decreasing_by simp [equation]
+
 -- The recursor type is closed over the precise sequence fed to the family
 -- row, with the selected motive applied to the indices and the major.
 set_option maxHeartbeats 1500000 in
@@ -49,7 +72,7 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
       j.available (.check (s.slot f.recursor).ty S q) ∧ Lt28 q f.rank ∧ (∃ u, s.term S = .sort u) ∧
       (∀ x ∈ s.terms f.pre ++ indices, ∃ d a, x = .fvar d a) ∧
       s.term f.indConst = .const f.ind.val (s.universes f.shifted) ∧
-      LocalsAfter indices (arrayFvb (s.terms f.pre)) := by
+      LocalsAfter indices (arrayFvb (s.terms f.pre)) ∧ arrayFvb (s.terms f.pre) ≤ depth := by
   cases row <;> simp [MemberPublication.outputs] at published
   case adm_family =>
     expose_names
@@ -95,7 +118,14 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
         simp only [Store.exprView,‹(s.expr indConst).kind = 3›,
         ‹(s.expr indConst).x = c›,‹(s.expr indConst).y = shifted›] at h
         exact h.2.2
-      · rw [← (v.exprArrays pre (by apply ‹s.allStored .exprArray _›; simp)).2.2.2.1]
-        exact ‹j.read (.localsAfter indices (s.exprArray pre).fvb)›.2
+      · have sp : s.stored .exprArray pre := by apply ‹s.allStored .exprArray _›; simp
+        have eq := (v.exprArrays pre sp).2.2.2.1
+        rw [← eq]
+        refine ⟨‹j.read (.localsAfter indices (s.exprArray pre).fvb)›.2,?_⟩
+        have hp := storedArrayBound v pre sp
+        rw [← eq] at hp
+        have le := ‹Le28 (s.exprArray pre).fvb (s.expr major).x›
+        simp only [Le28,Ranged,Fin.val_sub] at le
+        omega
 
 end VLean.AdmissionSoundness
