@@ -35,15 +35,14 @@ private theorem splitOne (former : ConstantVal) (np : Nat) (ctors : List (Name �
     obtain ⟨n,t,nf⟩ := c
     simp [oneMemberRecords,blockSplit,blockSplitCtors,splitConstructors]
 
--- Covers indexed and index-free syntactic telescopes. No typechecking result
--- or recognizer success is needed as input. Members with a definition-headed
--- former need reduceMember, which uses a separate recognition path.
-theorem readOneFamily (former : ConstantVal) (np : Nat) (ctors : List (Name × ConLeche.Expr × Nat))
+private theorem readOneFromCounts (former : ConstantVal) (np : Nat) (ctors : List (Name × ConLeche.Expr × Nat))
     (ps : List Name) (ty : ConLeche.Expr) (major rulePrefix : Nat) (isK : Bool) (rules : List RecRule)
-    {ds : List ConLeche.Expr} {u : ConLeche.Level} (tele : former.type.piBinders = (ds,.sort u))
-    (params : np ≤ ds.length) :
+    (indices : Nat)
+    (counts : blockCounts np 1 ctors.length 1 former
+      (if recTargetOf [former.name] major ty = 0 then some (former.name.str "rec",major,rulePrefix) else none) =
+      .ok (np,indices)) :
     ∃ p, readBlock np (oneMemberRecords former np ctors ps ty major rulePrefix isK rules) = .ok p ∧
-      p.nP = np ∧ p.members = [⟨former,former,ds.length-np,
+      p.nP = np ∧ p.members = [⟨former,former,indices,
         ctors.map fun (n,t,nf) => (⟨n,former.levelParams,t⟩,nf)⟩] ∧
       p.recs = [⟨⟨former.name.str "rec",ps,ty⟩,rulePrefix,major,recTargetOf [former.name] major ty,rules,isK⟩] := by
   let cs := ctors.map (fun (n,t,nf) => ((⟨n,former.levelParams,t⟩ : ConstantVal),np,nf))
@@ -60,11 +59,52 @@ theorem readOneFamily (former : ConstantVal) (np : Nat) (ctors : List (Name × C
   unfold readBlock
   rw [splitOne]
   dsimp only
-  simp only [blockMemberCounts,blockCounts,tele,ite_eq_left params,Except.map, List.find?_cons,
-    bne,beq_self_eq_true,Bool.not_true,List.find?_nil]
+  have head : blockMemberCounts np 1 cs.length [former.name]
+      [(⟨former.name.str "rec",ps,ty⟩,major,rulePrefix,isK,rules)] 0 [former] = .ok [indices] := by
+    unfold blockMemberCounts
+    by_cases h : recTargetOf [former.name] major ty = 0 <;>
+      simp [h,cs] at counts ⊢ <;> rw [counts] <;> rfl
+  simp only [cs,List.length_map] at head
+  simp only [List.map_nil,List.map_cons,List.length_nil,List.length_cons,List.length_map,head,
+    List.find?_cons,bne,beq_self_eq_true,Bool.not_true,List.find?_nil]
   simp only [bne,cs] at paramOk levelOk
   rw [paramOk,levelOk]
   simp [blockGroups,List.map_map,Function.comp_def]
   split <;> exact ⟨_,rfl,rfl,rfl,rfl⟩
+
+
+-- Count the indices directly from a syntactic former telescope.
+theorem readOneFamily (former : ConstantVal) (np : Nat) (ctors : List (Name × ConLeche.Expr × Nat))
+    (ps : List Name) (ty : ConLeche.Expr) (major rulePrefix : Nat) (isK : Bool) (rules : List RecRule)
+    {ds : List ConLeche.Expr} {u : ConLeche.Level} (tele : former.type.piBinders = (ds,.sort u))
+    (params : np ≤ ds.length) :
+    ∃ p, readBlock np (oneMemberRecords former np ctors ps ty major rulePrefix isK rules) = .ok p ∧
+      p.nP = np ∧ p.members = [⟨former,former,ds.length-np,
+        ctors.map fun (n,t,nf) => (⟨n,former.levelParams,t⟩,nf)⟩] ∧
+      p.recs = [⟨⟨former.name.str "rec",ps,ty⟩,rulePrefix,major,recTargetOf [former.name] major ty,rules,isK⟩] := by
+  apply readOneFromCounts
+  simp [blockCounts,tele,params]
+
+-- At a reduction-headed former, readBlock uses the sealed arities and
+-- the syntactic head of the recursor's major. A syntactic sort ending
+-- instead requires its telescope length to agree with those counts.
+theorem readOneFromMajor (former : ConstantVal) (np ni : Nat) (ctors : List (Name × ConLeche.Expr × Nat))
+    (ps : List Name) (ty : ConLeche.Expr) (rp : Nat) (isK : Bool) (rules : List RecRule)
+    (major : recTargetOf [former.name] (rp+ni) ty = 0)
+    (size : rp = np+1+ctors.length)
+    (syntaxCount : ∀ ds u, former.type.piBinders = (ds,.sort u) → ds.length = np+ni) :
+    ∃ p, readBlock np (oneMemberRecords former np ctors ps ty (rp+ni) rp isK rules) = .ok p ∧
+      p.nP = np ∧ p.members = [⟨former,former,ni,
+        ctors.map fun (n,t,nf) => (⟨n,former.levelParams,t⟩,nf)⟩] ∧
+      p.recs = [⟨⟨former.name.str "rec",ps,ty⟩,rp,rp+ni,0,rules,isK⟩] := by
+  rw [← major]
+  apply readOneFromCounts
+  rw [ite_eq_left major,blockCounts]
+  cases h : former.type.piBinders with
+  | mk ds e =>
+    have fits : ¬ rp < ctors.length + 1 := by omega
+    have counts : rp - (ctors.length + 1) = np := by omega
+    cases e <;> first | simp [fits,counts] | skip
+    case sort u => simp [syntaxCount _ _ h]
 
 end VLean.AdmissionSoundness

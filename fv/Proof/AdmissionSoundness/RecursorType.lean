@@ -20,6 +20,16 @@ private theorem closePiEq {abs} {e out : Expr} {xs : List Expr}
     simp only [closePiAt,List.foldr_append,List.foldr_cons,List.foldr_nil,term]
     rw [abstractMapped names (decode _ _ _ _ _ ab) index bound (fun _ lt eq => (Nat.ne_of_lt lt) (inj eq))]
 
+private theorem closeVariables {abs} {e out : Expr} {xs : List Expr} (h : ClosePi abs e xs out) :
+    ∀ x ∈ xs, ∃ d a, x = .fvar d a := by
+  induction h with
+  | close_pi_nil => simp
+  | close_pi_snoc _ _ _ _ _ _ _ _ _ _ _ ih =>
+    intro x hx
+    rcases List.mem_append.mp hx with prev | last
+    · exact ih x prev
+    · exact ⟨_,_,List.mem_singleton.mp last⟩
+
 -- The recursor type is closed over the precise sequence fed to the family
 -- row, with the selected motive applied to the indices and the major.
 set_option maxHeartbeats 1500000 in
@@ -36,7 +46,9 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
       term names index (s.term (s.slot f.recursor).ty) =
         closePiAt names index (s.terms f.pre ++ indices ++ [maj])
           (ConLeche.Expr.mkAppN (term names index (s.term f.motive)) ((indices ++ [maj]).map (term names index))) ∧
-      j.available (.check (s.slot f.recursor).ty S q) ∧ Lt28 q f.rank ∧ ∃ u, s.term S = .sort u := by
+      j.available (.check (s.slot f.recursor).ty S q) ∧ Lt28 q f.rank ∧ (∃ u, s.term S = .sort u) ∧
+      (∀ x ∈ s.terms f.pre ++ indices, ∃ d a, x = .fvar d a) ∧
+      s.term f.indConst = .const f.ind.val (s.universes f.shifted) := by
   cases row <;> simp [MemberPublication.outputs] at published
   case adm_family =>
     expose_names
@@ -62,7 +74,7 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
     refine ⟨s.terms indices,s.term major,(s.expr major).x.val,s.term majorType,recS,premise2Rank,
       ((v.exprArrays indices (by apply ‹s.allStored .exprArray _›; simp)).2.1).symm,majorEq.2.1,
       lookupExpr ‹j.read (.get motives i motive)›.2,?_,?_,
-      ‹j.read (.check (s.slot r).ty recS premise2Rank)›.1,by assumption,_,sort.2⟩
+      ‹j.read (.check (s.slot r).ty recS premise2Rank)›.1,by assumption,⟨_,sort.2⟩,?_,?_⟩
     · rw [appsEq ‹j.read (.apps indConst fullIndices majorType)›.2,
         concatList ‹j.read (.concat params indices fullIndices)›.2,RecursorProof.translateApps]
     · rw [closePiEq decode ‹j.read (.closePi recBody pre (s.slot r).ty)›.2 names index inj,
@@ -71,5 +83,15 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
         appsEq ‹j.read (.apps motive indices atMajor)›.2,RecursorProof.translateApps]
       simp only [closePiAt,List.foldr_append,List.map_append,List.map_cons,List.map_nil,
         ConLeche.Expr.mkAppN_append_one]
+    · intro x hx
+      rcases List.mem_append.mp hx with hp | hi
+      · exact closeVariables ‹j.read (.closePi recBody pre (s.slot r).ty)›.2 x hp
+      · apply closeVariables ‹j.read (.closePi conclusion majorArgs recBody)›.2 x
+        rw [concatList ‹j.read (.concat indices majorArray majorArgs)›.2]
+        exact List.mem_append_left _ hi
+    · have h := (v.expressions indConst (stored _ (by simp))).1
+      simp only [Store.exprView,‹(s.expr indConst).kind = 3›,
+        ‹(s.expr indConst).x = c›,‹(s.expr indConst).y = shifted›] at h
+      exact h.2.2
 
 end VLean.AdmissionSoundness
