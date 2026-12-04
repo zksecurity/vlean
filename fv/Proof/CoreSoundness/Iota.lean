@@ -15,14 +15,14 @@ private theorem pis {e t : Expr} {k : Nat} (h : PiTail e k t) (n : Names) :
     ((term n id e).peelPis k).isSome = true := by
   induction h <;> simp_all [term,ConLeche.Expr.peelPis]
 
-private theorem resultSort {e : Expr} {k : Nat} {u : Level} (h : PiTail e k (.sort u)) (n : Names) :
+theorem resultSort {e : Expr} {k : Nat} {u : Level} (h : PiTail e k (.sort u)) (n : Names) :
     ConLeche.formerResSort (term n id e) = some (level n u) := by
   have res {e t : Expr} {k : Nat} (h : PiTail e k t) :
       (term n id e).piResult = (term n id t).piResult := by
     induction h <;> simp_all [term,ConLeche.Expr.piResult]
   simp [ConLeche.formerResSort,res h,term,ConLeche.Expr.piResult]
 
-private theorem neverZero {u : Level} (h : Pos u) (n : Names) :
+theorem neverZero {u : Level} (h : Pos u) (n : Names) :
     (level n u).zeronessOf = .never := by
   induction h with
   | lp_succ => rfl

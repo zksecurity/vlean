@@ -1,0 +1,103 @@
+import Spec.CoreSoundness.ProjectionTyping
+import Proof.CoreSoundness.Projection
+import Proof.CoreSoundness.Iota
+import Proof.CoreSoundness.StructureEquality
+import ConLeche.Model.Rules.InferSoundG
+
+set_option autoImplicit false
+namespace VLean.CoreSoundness.ProjectionProof
+open VLean.Core ConLeche.Model ConLeche.Model.Rules ConLeche.Sem
+open ConLeche.Rules (Grade)
+variable {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
+variable {ds : ProjectionRows.Declarations} {φ : ConLeche.Name → Nat}
+
+private theorem cursorFields {a b : Expr → Expr → Prop} {c np : Nat} {x t o : Expr}
+    {flag : Bool} {args : List Expr} (h : ProjectionRows.Cursor a b c x np flag t args o)
+    (n : Names) (r : Nat → Nat) :
+    (args.drop np).map (term n r) = ConLeche.etaProjs (n.constant c) (term n r x) (args.length - np) := by
+  induction h with
+  | proj_cursor_nil => simp [ConLeche.etaProjs]
+  | proj_cursor_param p arg _ _ _ _ small =>
+    rw [List.drop_of_length_le (by simp; omega),Nat.sub_eq_zero_of_le (by simp; omega)]
+    rfl
+  | proj_cursor_field p a b out prev field _ _ ih | proj_cursor_proof p a b out prev field _ _ _ ih =>
+    rw [List.drop_append_of_le_length field,List.map_append,ih]
+    simp only [List.length_append,List.length_cons,List.length_nil,Nat.zero_add]
+    rw [show p.length + 1 - np = (p.length - np) + 1 by omega]
+    simp [ConLeche.etaProjs,List.range_succ,term]
+
+private theorem atFamily {g : Grade} (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
+    (w : World) {ty f x : Expr} {c : Nat} {us : List Level} {ps : List Expr}
+    (sc : Scoped w.available x) (infer : g = .io → Infer s x ty)
+    (ht : InferSem m.M φ g w.depth (term n w.index x) (term n w.index ty))
+    (step : ty = f ∨ Red s ty f) (sp : Spine f (.const c us) ps) :
+    InferSem m.M φ g w.depth (term n w.index x) (term n w.index f) := by
+  cases g with
+  | io => exact StructureProof.inferFamily m ag w (infer rfl) sc step sp
+  | full =>
+    intro fx
+    obtain ⟨ft,st,X⟩ := ht fx
+    obtain ⟨ff,sf,Y⟩ := redOr (m := m) (φ := φ) ag w step ft
+    refine ⟨ff,LeavesSub.trans sf st,?_⟩
+    intro σ ok
+    obtain ⟨dx,dt,mem⟩ := X σ ok
+    obtain ⟨df,eq⟩ := Y σ (ok.of_subset st) dt.1 dt.2.ne_pt
+    exact ⟨dx,⟨df,eq ▸ dt.2⟩,eq ▸ mem⟩
+
+private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvModel V env)
+    (ag : EnvironmentAgreement s n env) (pa : ProjectionAgreement ds n env)
+    (bodies : ProjectionBodiesAgree ds n env) (w : World) {c i : Nat} {x out : Expr}
+    (row : ProjectionTypeRow s ds typing c i x out) (sx : Scoped w.available x)
+    (ht : ∀ t, typing x t → InferSem m.M φ g w.depth (term n w.index x) (term n w.index t))
+    (hi : g = .io → ∀ t, typing x t → Infer s x t) :
+    InferSem m.M φ g w.depth (term n w.index (.proj c i x)) (term n w.index out) := by
+  obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,_,xt,step,ind,cd,
+    kty,result,plain,fty,tail,pos⟩ := row
+  obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord cd
+  have ent := ConLeche.Env.findProj?_of_table found (show i < tbl.numFields by omega)
+  obtain ⟨_,_,_,_,cc,T,hk,lk,_⟩ := m.laws.proj_ok _ _ found
+  rw [kEq] at hk
+  obtain ⟨ci,ck,ka,nd,ktEq⟩ := ag.typeLookup _ _ _ _ kty
+  rw [hk] at ck; cases ck
+  obtain ⟨⟨cf,caps,hf,lf⟩,_⟩ := (m.laws.tower_ok φ).table _ _ found
+  obtain ⟨ci,ch,_,_,ftEq⟩ := ag.typeLookup _ _ _ _ fty
+  rw [hf] at ch; cases ch
+  change cf.type = term (declarationNames n cf.levelParams) id ft at ftEq
+  change cc.type = term (declarationNames n cc.levelParams) id kt at ktEq
+  obtain ⟨head,args⟩ := spineAgreement n w.index _ _ _ sp
+  have fam := atFamily (φ := φ) m ag w sx (fun eq => hi eq _ xt) (ht _ xt) step sp
+  have hg : ProjGuardSem env m.M φ (tbl.entry i) (us.map (level n)) := by
+    intro cv np nf T' ck ulen hh
+    refine Or.inl ⟨cf,caps,level (declarationNames n cf.levelParams) u,?_,?_,?_⟩
+    · simpa only [ConLeche.ProjTable.entry,(ConLeche.Env.findTable?_mem found).2.1] using hf
+    · rw [ftEq]; exact RecursorProof.resultSort tail _
+    · simp [ConLeche.Level.isAlwaysZero,RecursorProof.neverZero pos]
+  have proj := Infer.proj_soundG m fam Red.refl_sound (fun _ => .refl) head ent
+    (by simp [args,ConLeche.ProjTable.entry,pEq]) (by simp [ConLeche.ProjTable.entry,uEq,arity]) hg
+  have fields : fs.map (term n w.index) = ConLeche.etaProjs (n.constant c) (term n w.index x) i := by
+    cases result <;> (have h := cursorFields (n := n) (r := w.index) (by assumption :
+      ProjectionRows.Cursor _ _ c x ps.length _ shift (ps ++ fs) _) ; simpa [len] using h)
+  obtain ⟨b,res⟩ := resultResidual n w.index result
+  rw [List.map_append,fields,plainView n w.index cc.levelParams us nd ka.symm plain,← ktEq] at res
+  have body (fx : Frame w.depth (term n w.index x)) :
+      (tbl.entry i).typeAt (us.map (level n)) (term n w.index f).getAppArgs (term n w.index x) =
+        term n w.index out := by
+    rw [args]
+    apply bodies c k ps.length nf q rf ord ind cd tbl cc _ _ T found hk i idx _ _ _
+      (by simp [uEq,arity]) (by simp) fx.2.1 _ _ _ res
+    intro a ha
+    exact (Frame.spine ((asIO fam fx).1) a (args ▸ ha)).1.2.1
+  cases g <;> intro frame <;> rw [← body (Frame.proj frame).1] <;> exact proj frame
+
+theorem typing (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (pa : ProjectionAgreement ds n env)
+    (ba : ProjectionBodiesAgree ds n env) (w : World) {b : Bool} {e out : Expr}
+    (h : ProjectionTyping s ds b e out) (sc : Scoped w.available e) :
+    InferSem m.M φ (if b then .full else .io) w.depth (term n w.index e) (term n w.index out) := by
+  cases h with
+  | check_proj _ _ _ _ row _ =>
+    exact typeRow (g := .full) m ag pa ba w row sc (fun _ h => (checkSem m ag h w sc).1)
+      (fun h => nomatch h)
+  | infer_proj _ _ _ _ row _ =>
+    exact typeRow (g := .io) m ag pa ba w row sc (fun _ h => (inferSem m ag h w sc).1) (fun _ _ h => h)
+
+end VLean.CoreSoundness.ProjectionProof

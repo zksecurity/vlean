@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.Support
 import Proof.CoreSoundness.RecursorGuard
 import Proof.CoreSoundness.Iota
@@ -238,6 +239,16 @@ theorem structureWitness (V : Type _) [ConLeche.SetTheory V] :
   exact ⟨StructureModel.source,_,StructureModel.names,StructureModel.target,StructureModel.modeled V,
     StructureModel.agrees,StructureModel.projectionFacts,StructureModel.structureFacts,StructureModel.compares⟩
 
+-- The installed field body also supports full projection typing of a structure variable.
+theorem projectionTypingWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds names env ∧ ProjectionBodiesAgree ds names env ∧
+      ProjectionTyping source ds true (.proj 10 0 (.fvar 0 (.const 10 [])))
+        (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))) := by
+  exact ⟨_,_,_,_,StructureModel.modeled V,StructureModel.agrees,StructureModel.projectionFacts,
+    StructureModel.bodiesAgree,StructureModel.typesProjection⟩
+
 -- A modeled one-field structure projects the argument of its constructor.
 theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
@@ -265,13 +276,18 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
-      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r := by
+      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r ∧
+      (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
+        ∀ full e out, ProjectionTyping source ds full e out → Scoped r.available e →
+        ConLeche.Model.Rules.InferSem m.M φ (if full then .full else .io) r.depth
+          (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
-    fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r,?_⟩
+    fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r,?_,
+    fun _ pa ba _ _ _ h => ProjectionProof.typing m facts pa ba w h⟩
   · exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,

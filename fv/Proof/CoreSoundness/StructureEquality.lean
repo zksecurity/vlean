@@ -26,7 +26,7 @@ private theorem listRefl {M : ConLeche.Name → List Nat → V} {d : Nat} (xs : 
   | nil => exact DefEqList.nil_sound
   | cons _ _ ih => exact DefEqList.cons_sound DefEq.refl_sound ih
 
-private theorem inferFamily (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (w : World)
+theorem inferFamily (m : EnvModel V env) (ag : EnvironmentAgreement s n env) (w : World)
     {e ty f : Expr} {ind : Nat} {us : List Level} {args : List Expr}
     (h : Infer s e ty) (sc : Scoped w.available e) (step : ty = f ∨ Red s ty f)
     (sp : Spine f (.const ind us) args) :

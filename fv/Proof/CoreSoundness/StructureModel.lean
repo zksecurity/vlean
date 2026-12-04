@@ -1,3 +1,4 @@
+import Spec.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.Structure
 import Spec.CoreSoundness.Projection
 import Spec.CoreExamples.StandaloneExamples
@@ -230,5 +231,33 @@ theorem compares : StructureEquality source rowDeclarations.toDeclarations
   · exact .spine_head _ (fun _ _ h => nomatch h)
   · rfl
   · exact ⟨rfl,rfl,.inr rfl⟩
+
+theorem bodiesAgree : ProjectionBodiesAgree rowDeclarations.toDeclarations names target := by
+  rintro _ _ _ _ _ _ ⟨rfl,rfl,_⟩ ⟨_,rfl,_,_,rfl⟩ ⟨_,_,rfl,rfl⟩ tbl cv np nf T found ck
+  obtain ⟨rfl,_⟩ := lookup found
+  change some ctor = _ at ck
+  cases ck
+  intro i hi us ps x hu hp _ _ a b residual
+  obtain rfl : i = 0 := by omega
+  obtain rfl : us = [] := List.length_eq_zero_iff.mp hu
+  obtain rfl : ps = [] := List.length_eq_zero_iff.mp hp
+  change some (.forallE fieldType (.const familyName []) : ConLeche.Expr) = some (.forallE a b) at residual
+  cases residual
+  exact ConLeche.Expr.instantiateList_eq_self (by decide : fieldType.looseBVarsBounded 0 = true)
+
+theorem typesProjection : ProjectionTyping source rowDeclarations.toDeclarations true
+    (.proj 10 0 (.fvar 0 (.const 10 []))) (.pi propSort (.pi (.bvar 0) (.bvar 1))) := by
+  let f := VLean.Expr.pi propSort (.pi (.bvar 0) (.bvar 1))
+  let t := VLean.Expr.const 10 []
+  let kt := VLean.Expr.pi f t
+  have st : Infer source t typeSort := .infer_const 10 0 2 [] typeSort typeSort rfl
+    ⟨rfl,rfl,.inl ⟨rfl,rfl⟩⟩ (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩
+  apply ProjectionTyping.check_proj
+  · exact ⟨t,t,kt,kt,typeSort,9,1,2,0,2,0,[],[],[],.succ .zero,rfl,by decide,⟨rfl,rfl,rfl⟩,
+      .spine_head _ (fun _ _ h => nomatch h),rfl,.linsts_skip _ _ rfl rfl,.check_fvar _ _ ⟨rfl,rfl⟩,
+      .inl rfl,⟨rfl,rfl,rfl,rfl,rfl⟩,⟨rfl,rfl,rfl,rfl⟩,⟨rfl,rfl,.inr ⟨rfl,rfl⟩⟩,
+      .proj_result_data _ _ ⟨typeSort,.succ .zero,st,.inl rfl,rfl⟩ .proj_cursor_nil,
+      .linst_skip _ _ rfl rfl,⟨rfl,rfl,.inl ⟨rfl,rfl⟩⟩,.pi_tail_nil _,.lp_succ _⟩
+  · exact ⟨rfl,rfl⟩
 
 end VLean.CoreSoundness.StructureModel
