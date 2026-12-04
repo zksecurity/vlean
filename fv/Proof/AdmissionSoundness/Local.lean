@@ -7,8 +7,8 @@ namespace VLean.AdmissionSoundness
 open VLean.AdmissionRules VLean.CoreSoundness
 
 variable {V : Type _} [ConLeche.SetTheory V] {s : Store} {j : Inputs s} {b : StoreBuses}
-variable {slots : List Cell} {root i : Cell} {member : Digest → Digest → Prop}
-variable {reserved : Digest → Option Digest} {a : Digest → List Nat → V}
+variable {slots : List Cell} {root i : Cell}
+variable {reserved : ConLeche.Name → Option Value} {a : Value → List Nat → V}
 
 theorem publishedMember {ks : List Cell} (m : ConLeche.Model.EnvModel V (target s ks))
     (hi : i ∈ ks) (vals : List Nat) (len : vals.length = (s.slot i).u.val) :
@@ -19,9 +19,9 @@ theorem publishedMember {ks : List Cell} (m : ConLeche.Model.EnvModel V (target 
   rw [recordVal] at ty
   exact (ty (len.trans (formalLength s i).symm)).2
 
-private theorem ownsAddress (sets : AxiomSets s j b member) {core : Digest}
+private theorem ownsAddress {core : Value}
     (row : Admission s j (publications s i core)) (kind : (s.slot i).kind = 0) :
-    member (slotSet s i) (s.slot i).address := by
+    (s.slot i).address ∈ slotSet s i := by
   have head : (publications s i core).head?.map Publication.fact =
       some (.address i (s.slot i).address) := rfl
   generalize he : publications s i core = out at row head
@@ -33,24 +33,27 @@ private theorem ownsAddress (sets : AxiomSets s j b member) {core : Digest}
     try solve | simp_all +decide only []
   case adm_axiom =>
     expose_names
-    apply (sets.union _ _ _ _ ‹j.read (.axiomUnion ..)›.1 _).mpr
-    exact Or.inr (Or.inl ((sets.singleton _ _ ‹j.read (.axiomSingleton ..)›.1 _).mpr eqAddr.symm))
+    apply (‹j.read (.axiomUnion ..)›.2 _).mpr
+    apply Or.inr ∘ Or.inl
+    rw [‹j.read (.axiomSingleton ..)›.2]
+    exact List.mem_singleton.mpr eqAddr.symm
 
 theorem localModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
-    (sets : AxiomSets s j b member) (locality : LocalCoreMessages s j slots member) (admitted : root ∈ slots)
-    (real : LocalRealizers V s (dependencySlice s member slots root) member root a) :
-    let ks := dependencySlice s member slots root
+    (locality : LocalCoreMessages s j slots) (admitted : root ∈ slots)
+    (real : LocalRealizers V s (dependencySlice s slots root) root a) :
+    let ks := dependencySlice s slots root
     root ∈ ks ∧ ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M := by
   classical
-  let ks := dependencySlice s member slots root
+  let ks := dependencySlice s slots root
   have sub : ks.Sublist slots := List.filter_sublist
-  have mem (k : Cell) : k ∈ ks ↔ k ∈ slots ∧ Included member (slotSet s k) (slotSet s root) := by
+  have mem (k : Cell) : k ∈ ks ↔ k ∈ slots ∧ slotSet s k ⊆ slotSet s root := by
     simp [ks,dependencySlice]
+    exact fun _ => ⟨fun h _ => h _, fun h _ hx => h hx⟩
   have liftReal : RealizesAxioms V s ks a := by
     intro pre i prior parts kind
     have hi := (mem i).mp (by simp [parts])
     obtain ⟨_,row⟩ := trace.rows i hi.1
-    exact real _ _ _ parts kind (hi.2 _ (ownsAddress sets row kind))
+    exact real _ _ _ parts kind (hi.2 (ownsAddress row kind))
   have batch : PointBatch s j ks := by
     refine ⟨fun i hi => (trace.slotsExact i).mpr (sub.subset hi),trace.distinct.sublist sub,?_,?_⟩
     · intro i hi kind
@@ -64,9 +67,9 @@ theorem localModel (valid : s.Valid j reserved b) (trace : PointTrace s j slots)
         (trace.ranked.sublist sub) _ parts
       intro earlier r smaller complete
       have enough : ∀ k ∈ slots, (s.slot k).rank.val < r.val →
-          Included member (slotSet s k) (slotSet s i) → k ∈ earlier := by
+          slotSet s k ⊆ slotSet s i → k ∈ earlier := by
         intro k hk lt within
-        exact complete k ((mem k).mpr ⟨hk,fun addr h => hi.2 addr (within addr h)⟩) lt
+        exact complete k ((mem k).mpr ⟨hk,fun _ h => hi.2 (within h)⟩) lt
       refine ⟨?_,?_,?_,?_⟩
       all_goals
         intros

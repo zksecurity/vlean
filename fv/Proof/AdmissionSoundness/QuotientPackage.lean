@@ -10,14 +10,14 @@ open ConLeche (Name)
 open ConLeche.Model ConLeche.Sem
 
 set_option maxHeartbeats 1500000 in
-theorem quotientReads {s : Store} {j : Inputs s} (k : Part) (i : Cell) {core : Digest}
+theorem quotientReads {s : Store} {j : Inputs s} (k : Part) (i : Cell) {core : Value}
     (role : (s.slot i).kind = kind k) (row : Admission s j (publication s i core)) :
-    j.available (.exprHash (s.slot i).ty (typeHash s k)) ∧ (s.slot i).address = address s k ∧
+    s.termValue (s.slot i).ty = typeValue k ∧ (s.slot i).address = memberAddress k ∧
     (s.slot i).u.val = (pin k).toConstantVal.levelParams.length ∧
-    (s.axiomSet (s.slot i).axioms).digest = s.emptyAxioms ∧
-    (s.axiomSet (s.expr (s.slot i).ty).axioms).digest = s.emptyAxioms ∧
-    ∃ eq q, (s.slot eq).kind = 4 ∧ j.available (.address eq s.eqAddress) ∧
-      j.available (.exprHash (s.slot eq).ty s.eqType) ∧ j.available (.constType eq 1 (s.slot eq).ty q) ∧
+    (s.axiomSet (s.slot i).axioms).members = [] ∧
+    (s.axiomSet (s.expr (s.slot i).ty).axioms).members = [] ∧
+    ∃ eq q, (s.slot eq).kind = 4 ∧ j.available (.address eq eqAddress) ∧
+      s.termValue (s.slot eq).ty = eqTypeValue ∧ j.available (.constType eq 1 (s.slot eq).ty q) ∧
       Lt28 q (s.slot i).rank := by
   have head : (publication s i core).head?.map Publication.fact = some (.address i (s.slot i).address) := rfl
   generalize he : publication s i core = pubs at row head
@@ -38,8 +38,8 @@ theorem quotientReads {s : Store} {j : Inputs s} (k : Part) (i : Cell) {core : D
     cases k <;> try (exact (of_decide_eq_false rfl role).elim)
   all_goals
     expose_names
-    refine ⟨(‹j.read (.exprHash (s.slot c).ty _)›).1,?_,?_,by assumption,by assumption,
-      eq,premise0Rank,by assumption,(‹j.read (.address eq _)›).1,(‹j.read (.exprHash (s.slot eq).ty _)›).1,
+    refine ⟨by assumption,?_,?_,by assumption,by assumption,
+      eq,premise0Rank,by assumption,(‹j.read (.address eq _)›).1,by assumption,
       (‹j.read (.constType eq ..)›).1,?_⟩
     · assumption
     · rw [‹(s.slot c).u = _›]; rfl
@@ -83,7 +83,7 @@ theorem predecessors (E : ConLeche.Env) (k : Part)
         ConstantInfo.toConstantVal, Expr.constsResolve] using resolved
     | lift =>
       change quotLiftA.toConstantVal.type.constsResolve E = true at resolved
-      change ((E.find? eqName).isSome && (E.find? quotName).isSome && (E.find? quotMkName).isSome) = true
+      change ((E.find? ConLeche.eqName).isSome && (E.find? quotName).isSome && (E.find? quotMkName).isSome) = true
       simp [quotLiftA, quotRel, quotLiftF, quotLiftH, piI, pi, piA, ap2, ap3, cnst, srt, prop, bv,
         ConstantInfo.toConstantVal, Expr.constsResolve, eq] at resolved
       simp [eq,resolved,mk rfl]
@@ -97,19 +97,18 @@ theorem installQuotientMember {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.
     {s : Store} {j : Inputs s} (k : Part) (i : Cell) (names : Names)
     (mapping : names.constant i.val = (pin k).name)
     (role : (s.slot i).kind = kind k) (row : ∃ core, Admission s j (publication s i core))
-    (pins : typeHash s k = rustType k)
-    (binds : j.available (.exprHash (s.slot i).ty (rustType k)) → (s.slot i).address = address s k →
+    (binds : s.termValue (s.slot i).ty = typeValue k → (s.slot i).address = memberAddress k →
       term (declarationNames names (pin k).toConstantVal.levelParams) id (s.term (s.slot i).ty) =
         (pin k).toConstantVal.type)
     (resolves : (term (declarationNames names (pin k).toConstantVal.levelParams) id
       (s.term (s.slot i).ty)).constsResolve E)
     (priorType : ∀ t u rank, j.available (.constType t u (s.slot t).ty rank) → Lt28 rank (s.slot i).rank →
       (E.find? (names.constant t.val)).isSome)
-    (eqName : ∀ t, (s.slot t).kind = 4 → j.available (.address t s.eqAddress) →
-      j.available (.exprHash (s.slot t).ty s.eqType) → names.constant t.val = ConLeche.eqName)
-    (mkName : ∀ t, (s.slot t).kind = 8 → j.available (.address t s.quot1Address) →
+    (eqName : ∀ t, (s.slot t).kind = 4 → j.available (.address t eqAddress) →
+      s.termValue (s.slot t).ty = eqTypeValue → names.constant t.val = ConLeche.eqName)
+    (mkName : ∀ t, (s.slot t).kind = 8 → j.available (.address t (memberAddress .ctor)) →
       names.constant t.val = ConLeche.quotMkName)
-    (mkRead : k = .lift → ∃ t rank, (s.slot t).kind = 8 ∧ j.available (.address t s.quot1Address) ∧
+    (mkRead : k = .lift → ∃ t rank, (s.slot t).kind = 8 ∧ j.available (.address t (memberAddress .ctor)) ∧
       j.available (.constType t 1 (s.slot t).ty rank) ∧ Lt28 rank (s.slot i).rank)
     (fresh : E.find? (names.constant i.val) = none) :
     ∃ m' : EnvModel V (E.consC (pin k)), m'.M = MWith m.M (names.constant i.val) (quotLeafK V (qkind k)) ∧
@@ -118,7 +117,7 @@ theorem installQuotientMember {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.
       term (declarationNames names (pin k).toConstantVal.levelParams) id (s.term (s.slot i).ty) =
         (pin k).toConstantVal.type := by
   have reads := quotientReads k i role row.choose_spec
-  have decoded := binds (pins ▸ reads.1) reads.2.1
+  have decoded := binds (reads.1) reads.2.1
   obtain ⟨e,q,ei,ea,eh,et,er⟩ := reads.2.2.2.2.2
   have he := eqName e ei ea eh ▸ priorType e 1 q et er
   have hm (h : k = .lift) : (E.find? ConLeche.quotMkName).isSome := by
@@ -132,19 +131,17 @@ def installed (E : ConLeche.Env) : ConLeche.Env :=
   (((E.consC (pin .former)).consC (pin .ctor)).consC (pin .lift)).consC (pin .ind)
 
 -- A prefix containing Eq supports installation in package order. Existing
--- batch-wide lookups determine the arities and type digests. The hash
--- assumption binds only these four observed digests to their decoded types.
+-- batch-wide lookups determine the arities and the four addressed type values.
 theorem installQuotientPackage {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m : EnvModel V E)
     {s : Store} {j : Inputs s} (slot : Part → Cell) (names : Names)
     (mapping : ∀ k, names.constant (slot k).val = (pin k).name)
     (trace : ∀ k, (s.slot (slot k)).kind = kind k ∧ ∃ core, Admission s j (publication s (slot k) core))
-    (pins : ∀ k, typeHash s k = rustType k)
-    (binds : ∀ k i, j.available (.exprHash (s.slot i).ty (rustType k)) →
-      (s.slot i).address = address s k →
+    (binds : ∀ k i, s.termValue (s.slot i).ty = typeValue k →
+      (s.slot i).address = memberAddress k →
       term (declarationNames names (pin k).toConstantVal.levelParams) id (s.term (s.slot i).ty) =
         (pin k).toConstantVal.type)
-    (eqPrefix : ∀ i q, (s.slot i).kind = 4 → j.available (.address i s.eqAddress) →
-      j.available (.exprHash (s.slot i).ty s.eqType) → j.available (.constType i 1 (s.slot i).ty q) →
+    (eqPrefix : ∀ i q, (s.slot i).kind = 4 → j.available (.address i eqAddress) →
+      s.termValue (s.slot i).ty = eqTypeValue → j.available (.constType i 1 (s.slot i).ty q) →
       Lt28 q (s.slot (slot .former)).rank → (E.find? ConLeche.eqName).isSome)
     (fresh : ∀ k, E.find? (pin k).name = none) :
     ∃ m' : EnvModel V (installed E), AgreeOn E m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
@@ -153,8 +150,8 @@ theorem installQuotientPackage {V : Type _} [ConLeche.SetTheory V] {E : ConLeche
         term (declarationNames names (pin k).toConstantVal.levelParams) id (s.term (s.slot (slot k)).ty) =
           (pin k).toConstantVal.type ∧ m'.M (pin k).name = quotLeafK V (qkind k) := by
   have reads k := quotientReads k (slot k) (trace k).1 (trace k).2.choose_spec
-  obtain ⟨eq,q,role,addr,hash,typed,rank⟩ := (reads .former).2.2.2.2.2
-  have eqFound := eqPrefix eq q role addr hash typed rank
+  obtain ⟨eq,q,role,addr,ty,typed,rank⟩ := (reads .former).2.2.2.2.2
+  have eqFound := eqPrefix eq q role addr ty typed rank
   let e1 := E.consC (pin .former)
   let e2 := e1.consC (pin .ctor)
   let e3 := e2.consC (pin .lift)
@@ -197,12 +194,12 @@ theorem installQuotientPackage {V : Type _} [ConLeche.SetTheory V] {E : ConLeche
       ((MWith_ne _ _ (ne .ctor)).trans (MWith_ne _ _ (ne .former))))).symm
   · intro k
     rw [mapping]
-    refine ⟨?_,(reads k).2.2.1,binds k _ (pins k ▸ (reads k).1) (reads k).2.1,?_⟩
+    refine ⟨?_,(reads k).2.2.1,binds k _ ((reads k).1) (reads k).2.1,?_⟩
     · cases k <;> rfl
     · rw [hm4,hm3,hm2,hm1]
       cases k <;> rfl
 
-theorem rangedPublication {s : Store} {j : Inputs s} {i : Cell} {core : Digest}
+theorem rangedPublication {s : Store} {j : Inputs s} {i : Cell} {core : Value}
     (row : Admission s j (publication s i core)) : Ranged (s.slot i).rank := by
   have head : (publication s i core).head?.map Publication.fact = some (.address i (s.slot i).address) := rfl
   generalize he : publication s i core = pubs at row head
@@ -247,13 +244,10 @@ structure RankedPackage (s : Store) (j : Inputs s) (slot : Part → Cell) (names
   rows : ∀ k, RankedRow s j k (slot k)
   maps : ∀ k, names.constant (slot k).val = (pin k).name
   fresh : ∀ k, base.find? (pin k).name = none
-  typePins : ∀ k, typeHash s k = rustType k
-  binds : ∀ k, j.available (.exprHash (s.slot (slot k)).ty (rustType k)) →
-    (s.slot (slot k)).address = address s k → decoded s names (slot k) k = (pin k).toConstantVal.type
-  eqPrefix : ∀ e q, (s.slot e).kind = 4 → j.available (.address e s.eqAddress) →
-    j.available (.exprHash (s.slot e).ty s.eqType) → j.available (.constType e 1 (s.slot e).ty q) →
-    names.constant e.val = ConLeche.eqName ∧ (base.find? (names.constant e.val)).isSome
-  mkProvider : ∀ mk q, (s.slot mk).kind = 8 → j.available (.address mk s.quot1Address) →
+  binds : ∀ k, s.termValue (s.slot (slot k)).ty = typeValue k →
+    (s.slot (slot k)).address = memberAddress k → decoded s names (slot k) k = (pin k).toConstantVal.type
+  eqPrefix : (base.find? ConLeche.eqName).isSome
+  mkProvider : ∀ mk q, (s.slot mk).kind = 8 → j.available (.address mk (memberAddress .ctor)) →
     j.available (.constType mk 1 (s.slot mk).ty q) → mk = slot .ctor ∧ q = (s.slot mk).rank
   resolves : ∀ pre k post, order = pre ++ k :: post →
     (decoded s names (slot k) k).constsResolve (prefixEnv base pre)
@@ -266,7 +260,7 @@ theorem rankedModel {V : Type _} [ConLeche.SetTheory V] {base : ConLeche.Env}
         (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
         decoded s names (slot k) k = (pin k).toConstantVal.type := by
   have reads k := quotientReads k (slot k) (trace.kinds k) (trace.rows k).1.choose_spec
-  have matching k := trace.binds k (trace.typePins k ▸ (reads k).1) (reads k).2.1
+  have matching k := trace.binds k ((reads k).1) (reads k).2.1
   have covered (k : Part) : k ∈ order := trace.complete.mem_iff.mpr (by cases k <;> simp)
   have range k := rangedPublication (trace.rows k).1.choose_spec
   let Good (parts : List Part) := ∃ m' : EnvModel V (prefixEnv base parts),
@@ -279,10 +273,8 @@ theorem rankedModel {V : Type _} [ConLeche.SetTheory V] {base : ConLeche.Env}
       have before : k ∉ pre := fun hk => (List.nodup_append.mp nodup).2.2 _ hk _ List.mem_cons_self rfl
       have fresh : (prefixEnv base pre).find? (pin k).name = none := by
         rw [prefixPin,ite_eq_right before,trace.fresh]
-      obtain ⟨eq,q,role,addr,hash,typed,_⟩ := (reads k).2.2.2.2.2
-      obtain ⟨name,found⟩ := trace.eqPrefix eq q role addr hash typed
       have eqFound : ((prefixEnv base pre).find? ConLeche.eqName).isSome := by
-        rwa [prefixEq,← name]
+        rw [prefixEq]; exact trace.eqPrefix
       have mkFound (hk : k = .lift) : ((prefixEnv base pre).find? ConLeche.quotMkName).isSome := by
         obtain ⟨mk,r,_,kind,address,ty,lt⟩ := (trace.rows k).2 hk
         obtain ⟨rfl,rfl⟩ := trace.mkProvider mk r kind address.1 ty.1

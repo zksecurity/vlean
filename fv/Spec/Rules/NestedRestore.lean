@@ -9,12 +9,10 @@ adm-nested-block and both recursor checks. NestedTemplatesChecked supplies its
 fold and adm-nested-block. NestedRecType feeds nested-publish-type and -aux.
 NestedRecRule feeds nested-publish-ctor and -rule.
 RestoreContext uses the eight arrays of nested_restore_context.
-The recursor rule reads oldRhsDigest from the ExprHash record for old_rhs.
+The recursor rule reads oldRhsValue from the ExprValue record for old_rhs.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 checkEmptyTemplates checks the empty template array.
-Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
@@ -549,8 +547,8 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       (nminors isRec large privateRank i ni nctors parent old r shadowTypeEntry oldEntry : Cell)
       (recEntry ctorIndex nfields before offset shadowOffset k source ctorEntry rhs oldRhs : Cell)
       (sourceEntry rank premise0Rank premise1Rank premise2Rank premise3Rank premise4Rank : Cell)
-      (addressWitness oldRhsDigest : Digest)
-      (recRuleHash : Digest)
+      (addressWitness oldRhsValue : Value)
+      (recRuleValue : Value)
       (blockContext : NestedBlockContext)
       (restore : RestoreContext)
       (maps : MapsContext) :
@@ -620,9 +618,9 @@ inductive NestedRestore (s : Store) (j : Inputs s) : List Publication → Prop w
       premise3Rank = privateRank →
       j.read (.privateRecItem old ctorIndex k nfields oldRhs privateRank) →
       j.read (.address k addressWitness) →
-      j.read (.exprHash oldRhs oldRhsDigest) →
-      recRuleHash = s.tagged .recRule [nfields] [addressWitness, oldRhsDigest] →
-      j.read (.recItem old ctorIndex recRuleHash) →
+      s.termValue oldRhs = oldRhsValue →
+      recRuleValue = Value.record .recRule [nfields] [addressWitness, oldRhsValue] →
+      j.read (.recItem old ctorIndex recRuleValue) →
       Lt28 premise4Rank rank →
       j.read (.nestedRestored restore np oldRhs
           rhs premise4Rank) →

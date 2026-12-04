@@ -22,24 +22,29 @@ def lvl (id : Cell) : Level := match id.val with
 def expr (id : Cell) : Expr := match id.val with
   | 5 => .const 0 [.zero] | 6 => .const 1 [] | 7 => .const 2 [] | 8 => .const 3 [] | _ => .sort (lvl id)
 
-def slot (id : Cell) : SlotRow :=
-  let make := fun kind u ty value hasValue ax rank =>
-    (⟨kind,u,ty,value,hasValue,ax,rank,label (id+10),label (id+10)⟩ : SlotRow)
-  match id.val with
-  | 0 => make 1 1 3 2 1 0 2       -- d.{u} : Sort (u+1) := Sort u
-  | 1 => make 0 0 5 0 0 1 4       -- axiom P : d.{0}
-  | 2 => make 1 0 5 6 1 1 6       -- alias : d.{0} := P
-  | 3 => make 0 0 7 0 0 3 8       -- axiom q : alias
-  | 4 => make 2 0 6 8 1 3 10      -- theorem h : P := q
-  | _ => make 3 0 6 8 1 3 10      -- opaque o : P := q
+private def declarations : List (Cell × Cell × Cell × Cell × Cell × Cell × Cell) :=
+  [(1,1,3,2,1,0,2),(0,0,5,0,0,1,4),(1,0,5,6,1,1,6),
+   (0,0,7,0,0,3,8),(2,0,6,8,1,3,10),(3,0,6,8,1,3,10)]
 
-def setDigest (i : Cell) := if i = 0 then label 0 else label (200 + i)
+private def defaultSlot : SlotRow := ⟨.axiomDecl .anonymous 0 (.leaf (.sort .zero)),0,0,0,0,0⟩
 
-def members (d : Digest) : List Digest :=
-  if d = label 201 then [label 11] else if d = label 202 then [label 13]
-  else if d = label 203 then [label 11,label 13] else []
+private def slotList : List SlotRow := declarations.foldl (fun prior (k,u,t,v,h,ax,r) =>
+  let ref := fun n => (prior[n]?.getD defaultSlot).address
+  let ty := Value.ofTerm ref (expr t)
+  let val := Value.ofTerm ref (expr v)
+  let name := exampleName (prior.length + 10)
+  let decl := match k.val with
+    | 0 => Declaration.axiomDecl name u ty
+    | 1 => .definition name u ty val
+    | 2 => .theoremDecl name u ty
+    | _ => .opaqueDecl name u ty val
+  prior ++ [⟨decl,t,v,h,ax,r⟩]) []
 
-def member (d x : Digest) : Prop := x ∈ members d
+def slot (i : Cell) : SlotRow := slotList[i.val]?.getD defaultSlot
+
+def members (i : Cell) : List Value := match i.val with
+  | 1 => [(slot 1).address] | 2 => [(slot 3).address]
+  | 3 => [(slot 1).address,(slot 3).address] | _ => []
 
 def exprRow (id : Cell) : ExprRow :=
   let bound := Fin.ofNat _ (exprLpb (expr id))
@@ -57,31 +62,35 @@ def store : Store := { exampleStore with
   level := fun i => match i.val with
     | 0 => ⟨0,0,0,0,1,0⟩ | 1 => ⟨2,0,0,0,0,1⟩ | 2 => ⟨1,0,0,1,0,0⟩
     | 3 => ⟨2,2,0,1,0,1⟩ | _ => ⟨2,3,0,1,0,1⟩
-  axiomSet := fun i => ⟨if i = 0 then 0 else if i = 3 then 2 else 1,1,setDigest i⟩
-  compress := fun a b => if a = label 0 then
-    (if b = #v[80,1,0,0,0,0,0,0] then label 21 else if b = #v[80,2,0,0,0,0,0,0] then label 22 else label 0)
-    else if a = label 21 then (if b = label 11 then label 201 else label 202)
-    else if a = label 22 then label 23 else label 203
-  tagged := fun tag _ payload => match tag with
-    | .addrAxiom | .addrDef | .addrThm | .addrOpaque | .core => payload.headD (label 0)
-    | _ => label 0
+  axiomSet := fun i => ⟨Fin.ofNat _ (members i).length,1,members i⟩
   earlierInner := fun a b => ∃ i e, i ∈ ids .expr ∧ e ∈ ids .expr ∧ expr i = a ∧ expr e = b ∧ Lt28 i e }
+
+def info (i : Cell) : Value :=
+  let c := slot i
+  let t := store.termValue c.ty
+  match c.kind.val with
+  | 0 => Value.record .infoAxiom [c.u] [t]
+  | 1 => Value.record .infoDef [c.u] [t,store.termValue c.value]
+  | 2 => Value.record .infoThm [c.u] [t]
+  | _ => Value.record .infoOpaque [c.u] [.name c.name,t]
+
+def core (i : Cell) := Value.record .core [] [(slot i).address,info i,Value.axioms (members (slot i).axioms)]
 
 def available : Fact → Prop
   | .check e t r => (e,t,r) ∈ ([(2,3,1),(3,4,1),(5,1,3),(6,5,5),(7,5,7),(8,7,9)] : List (Cell × Cell × Cell))
   | .red e t r => (e,t,r) ∈ ([(5,0,3),(7,6,7)] : List (Cell × Cell × Cell))
   | .defEq e t mode r => (e,t,mode,r) = (7,6,0,8)
   | .admissionSpan a b c d => a = 0 ∧ b = 0 ∧ c = d ∧ c ∈ [2,4,6,8,10]
-  | .exprHash e h => e ∈ ids .expr ∧ h = label (40 + e)
-  | .axiomSingleton i a => (i,a) ∈ ([(1,label 11),(2,label 13)] : List (Cell × Digest))
+  | .axiomSingleton i a => (i,a) ∈ ([(1,(slot 1).address),(2,(slot 3).address)] : List (Cell × Value))
   | .axiomUnion out a b c => (out,a,b,c) ∈ ([(0,0,0,0),(1,0,1,0),(1,1,0,0),(1,1,1,0),
       (3,1,2,0),(3,1,3,0),(3,3,0,0),(3,3,1,0),(3,3,3,0)] : List (Cell × Cell × Cell × Cell))
   | .exprPrivate e p => e ∈ ids .expr ∧ p = 0
-  | .slotPrivate i p => i ∈ slots ∧ p = 0
+  | .slotPrivate i p => i ∈ slots ∧ p = (if store.privateSlot i then 1 else 0)
   | .admitted i r => i ∈ slots ∧ (slot i).rank = r
   | .constType i u t r => i ∈ slots ∧ u = (slot i).u ∧ t = (slot i).ty ∧ r = (slot i).rank
   | .constValue i v r => i ∈ slots ∧ (slot i).kind = 1 ∧ v = (slot i).value ∧ r = (slot i).rank
-  | .address i h | .exportCore i h => i ∈ slots ∧ h = (slot i).address
+  | .exportCore i h => i ∈ slots ∧ h = core i
+  | .address i h => i ∈ slots ∧ h = (slot i).address
   | _ => False
 
 def inputs : Inputs store where
@@ -92,8 +101,6 @@ def inputs : Inputs store where
   defEq := Checked.DefEq (source store slots) RecursorRows.emptyDeclarations
 
 def buses : StoreBuses where
-  axiomPrefix i n a h := (i,n,a,h) ∈ ([(1,1,label 11,label 201),(2,1,label 13,label 202),
-    (3,1,label 11,label 23),(3,2,label 13,label 203)] : List (Cell × Cell × Digest × Digest))
   imported _ := False
   exportOccurrence _ := False
   nameDepth _ := 1

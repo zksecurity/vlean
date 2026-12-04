@@ -10,7 +10,7 @@ open VLean.Core VLean.AdmissionRules VLean.CoreSoundness
 variable {tables : RecursorRows.Declarations}
 open ConLeche.Model ConLeche.Sem ConLeche.SetTheory ConLeche.SetModel
 
-variable {s : Store} {j : Inputs s} {reserved : Digest → Option Digest} {buses : StoreBuses}
+variable {s : Store} {j : Inputs s} {reserved : ConLeche.Name → Option Value} {buses : StoreBuses}
 variable {slots before prior : List Cell} {i : Cell}
 
 private theorem fromEarlier {f : Cell → Fact} {P : List Cell → Prop}

@@ -16,33 +16,13 @@ private theorem storedExprs (i : Cell) : store.stored .expr i ↔ i ∈ ids .exp
 private theorem storedAt (t : Table) (i : Cell) : store.stored t i ↔ i ∈ ids t := Iff.rfl
 private theorem toSlot (i : Cell) : store.slot i = slot i := rfl
 
-private instance (i n : Cell) (a h : Digest) : Decidable (buses.axiomPrefix i n a h) :=
-  inferInstanceAs (Decidable ((i,n,a,h) ∈ _))
-
 theorem valid : store.Valid inputs (fun _ => none) buses := by
   constructor
-  case emptyAxiomsHash => rfl
-  case emptyAxiomSet => intro _; rfl
-  case axiomSets => intro i hi; simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at hi; rcases hi with rfl|rfl|rfl|rfl <;> exact ⟨by decide,by decide,by decide,by decide⟩
-  case nonemptyAxiomSet =>
+  case emptyAxiomSet => exact ⟨by decide,rfl⟩
+  case axiomSets =>
     intro i hi
-    dsimp only
-    intro _ nonempty
-    simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at hi; rcases hi with rfl|rfl|rfl|rfl
-    all_goals first | exact (nonempty rfl).elim | refine ⟨label 11,?_⟩; decide
-                    | refine ⟨label 13,?_⟩; decide
-  case axiomPrefixes =>
-    intro i k a h mem
-    change (_,_,_,_) ∈ _ at mem
-    simp only [buses,List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at mem
-    rcases mem with h' | h' | h' | h' <;> obtain ⟨rfl,rfl,rfl,rfl⟩ := h'
-    all_goals refine ⟨by decide,rfl,by decide,by decide,by decide,by decide,?_⟩
-    all_goals first | exact fun ne => (ne rfl).elim
-                    | exact fun _ => ⟨label 11,label 23,by decide,by decide,rfl⟩
-  case axiomPrefixUnique =>
-    intro _ _ _ _ _ _ x y
-    simp only [buses,List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at x y
-    rcases x with h|h|h|h <;> obtain ⟨rfl,rfl,rfl,rfl⟩ := h <;> rcases y with h|h|h|h <;> simp_all +decide
+    simp only [storedAt,ids,List.mem_cons,List.not_mem_nil,or_false] at hi
+    rcases hi with rfl|rfl|rfl|rfl <;> exact ⟨by decide,by decide,by decide,by decide,by decide⟩
   case expressionAxioms =>
     intro i h; simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at h; rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> exact ⟨by decide,by decide,rfl⟩
   case ids =>
@@ -89,23 +69,34 @@ theorem valid : store.Valid inputs (fun _ => none) buses := by
   case admittedNames =>
     intro i hi _; have hs := hi; simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at hi; rcases hi with rfl|rfl|rfl|rfl|rfl|rfl
     all_goals refine ⟨by decide,by decide,by decide,fun _ => ⟨rfl,rfl,_,hs,rfl⟩⟩
-  case natPrimitivePublic => intros; rfl
+  case natPrimitivePublic =>
+    intro i hi _
+    simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at hi
+    rcases hi with rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
   case exportedPublic => intro _ h; contradiction
   case publicNamesUnique =>
-    intro i k _ _ _ _ eq
-    have name (x : Cell) : (store.slot x).name = label (x + 10) := by
-      rw [toSlot]; unfold slot; split <;> rfl
-    have eq' := congrArg (fun (v : Digest) => v[0]) eq
-    simp only [name,label,Vector.getElem_replicate] at eq'
-    apply Fin.ext
-    have he := congrArg Fin.val eq'
-    simp only [Fin.val_add] at he
-    change (i.val + 10) % 2013265921 = (k.val + 10) % 2013265921 at he
-    omega
+    intro i k hi hk _ _ eq
+    simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at hi hk
+    rcases hi with rfl|rfl|rfl|rfl|rfl|rfl <;> rcases hk with rfl|rfl|rfl|rfl|rfl|rfl <;> first | rfl | contradiction
   case admittedRank => intro _ _ h; exact h
   case occurrenceBits => intro e a b h; rcases h with h | h | h | h <;> contradiction
   case annotationMatches =>
-    intro i n hi; simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at hi; rcases hi with rfl|rfl|rfl|rfl|rfl|rfl <;> simp +decide [Store.binderAnnotationCount,store,slot,annotationPins,label,exampleStore]
+    intro i n hi
+    have nonmember : ∀ pin ∈ Reserved.annotations, (store.signature i).name ≠ pin.1.name := by
+      intro pin mem
+      have names : Reserved.annotations.map (fun d => d.1.name) =
+          ["optParam","autoParam","outParam","semiOutParam"].map (.str .anonymous ·) := by cbv
+      have hn := List.mem_map_of_mem (f := fun d : Signature × Nat => d.1.name) mem
+      rw [names] at hn
+      simp only [List.map_cons,List.map_nil,List.mem_cons,List.not_mem_nil,or_false] at hn
+      simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at hi
+      rcases hi with rfl|rfl|rfl|rfl|rfl|rfl <;>
+        rcases hn with h|h|h|h <;> rw [h] <;> decide
+    change 0 = _
+    symm
+    apply List.countP_eq_zero.mpr
+    intro pin mem both
+    exact nonmember pin mem (congrArg Signature.name (eq_of_beq (Bool.and_eq_true_iff.mp both).1))
   case annotationEarlier => intros; rfl
 
 end VLean.AdmissionSoundness.Conversion

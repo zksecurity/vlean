@@ -63,7 +63,7 @@ theorem resolvesChecked {s : Store} {ks : List Cell} {e t : Expr}
     (term n id e).constsResolve (target s ks) = true :=
   resolved n names _ (checkedRefs h) hf
 
-theorem referencesOn {s : Store} {j : Inputs s} {reserved : Digest → Option Digest}
+theorem referencesOn {s : Store} {j : Inputs s} {reserved : ConLeche.Name → Option Value}
     {buses : StoreBuses} {slots : List Cell} (valid : s.Valid j reserved buses)
     (stored : ∀ i ∈ slots, s.stored .slot i)
     (checks : ∀ pre i ks, slots = pre ++ i :: ks →

@@ -21,13 +21,13 @@ open VLean.Core
 
 theorem admitAxiom :
     Admission exampleStore exampleInputs [
-      ⟨1, .free, .address 0 (label 10)⟩, ⟨1, .free, .exportCore 0 (label 14)⟩,
+      ⟨1, .free, .address 0 axiomAddress⟩, ⟨1, .free, .exportCore 0 axiomCore⟩,
       ⟨1, .free, .admitted 0 2⟩, ⟨1, .free, .constType 0 0 1 2⟩] := by
   sorry
 
 theorem admitDefinition :
     Admission exampleStore exampleInputs [
-      ⟨1, .free, .address 1 (label 11)⟩, ⟨1, .free, .exportCore 1 (label 15)⟩,
+      ⟨1, .free, .address 1 definitionAddress⟩, ⟨1, .free, .exportCore 1 definitionCore⟩,
       ⟨1, .free, .admitted 1 3⟩, ⟨1, .free, .constType 1 0 5 3⟩,
       ⟨1, .free, .constValue 1 1 3⟩] := by
   sorry
@@ -50,12 +50,12 @@ theorem checkEmptyTemplates :
   sorry
 
 theorem startNestedSpecification :
-    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec initialBlock 0 0 (label 32) 0 1⟩] := by
+    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec initialBlock 0 0 initialSpec 0 1⟩] := by
   sorry
 
 theorem publishFirstFamilyName :
     DirectAdmission exampleStore exampleInputs exampleDirectInputs [
-      ⟨1, .free, .familyName 0 0 (label 20)⟩] := by
+      ⟨1, .free, .familyName 0 0 (exampleName 20)⟩] := by
   sorry
 
 end VLean.AdmissionRules.Examples

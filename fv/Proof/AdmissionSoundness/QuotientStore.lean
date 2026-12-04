@@ -57,44 +57,8 @@ set_option maxHeartbeats 1500000 in
 theorem typeChecked (k : Part) : checked k := by cases k <;> cbv
 end
 
--- Digests from vlean_hash::quotient::package() and vlean_hash::axiom_set(&[]).
-def empty : Digest := #v[0x6323bf4a, 0x295d2cfb, 0x72846af8, 0x4b60b9c0,
-      0x7489ad09, 0x342b7f46, 0x591b1d6b, 0x4dda70c5]
-def eqAddress : Digest := #v[0x1fce7e6a, 0x003340a7, 0x377895d4, 0x1d8aef50,
-      0x456b219b, 0x7235ee92, 0x08db2519, 0x42584c2e]
-def eqType : Digest := #v[0x4012c7c3, 0x62792783, 0x293dc25a, 0x46abb067,
-      0x4f0b2da9, 0x3fde6d75, 0x01aadca5, 0x05dc053f]
-def memberName : Part → Digest
-  | .former => #v[0x6285dcd6, 0x164bba31, 0x41056fce, 0x623d848c,
-      0x20adc492, 0x4b1a762f, 0x6a59cbaa, 0x62469b5c]
-  | .ctor => #v[0x0750dbfc, 0x15d70724, 0x6d3b48d5, 0x0a46bd67,
-      0x4a3940c7, 0x27e23c09, 0x0fe482e3, 0x61d1eef3]
-  | .lift => #v[0x01355f0d, 0x440b9abc, 0x14411652, 0x1ae15dce,
-      0x188b5df7, 0x6d497c84, 0x2f226713, 0x28019fbc]
-  | .ind => #v[0x46237df9, 0x52b283f9, 0x4e1d1928, 0x6af245b9,
-      0x5a55ea9b, 0x4050f6f3, 0x274da2fb, 0x615bb9d7]
-def memberAddress : Part → Digest
-  | .former => #v[0x03622d01, 0x51113bbf, 0x3758a692, 0x0c5f9530,
-      0x754ef98c, 0x7384ee41, 0x714a8cf5, 0x4b22aca8]
-  | .ctor => #v[0x3f5a07b9, 0x632e09d5, 0x5ff56ac7, 0x431eb793,
-      0x52cc4cff, 0x0554e551, 0x216164a1, 0x1e6deb89]
-  | .lift => #v[0x756fdd83, 0x3267567b, 0x6a6f3ef4, 0x043dfbf5,
-      0x0e19c261, 0x22a84114, 0x37955bd0, 0x0ba36d5f]
-  | .ind => #v[0x27f293e5, 0x1f8b01d3, 0x60547bce, 0x120922da,
-      0x37c9962d, 0x54677adc, 0x5fa5dfcf, 0x5031fc29]
-def memberCore : Part → Digest
-  | .former => #v[0x6edf7cec, 0x4ad8950e, 0x391b5593, 0x630b881b,
-      0x68e32852, 0x32eaaa02, 0x558b88dc, 0x0cafd74f]
-  | .ctor => #v[0x0bcda480, 0x6be49506, 0x5a20d7e2, 0x0073b577,
-      0x38843241, 0x67aae7a5, 0x6aa6a890, 0x40a6a117]
-  | .lift => #v[0x66159c2c, 0x1b2dd596, 0x087afa28, 0x775d7c0f,
-      0x25bb9df3, 0x51e81f16, 0x054974e8, 0x2746e4c5]
-  | .ind => #v[0x3d2c02ea, 0x0473ce86, 0x259f793a, 0x06197b18,
-      0x22319581, 0x58670404, 0x217453a9, 0x370a1e10]
-
-def eqSlot : SlotRow := ⟨4,1,typeId 0,0,0,0,1,rustEqName,eqAddress⟩
-def memberSlot (k : Part) : SlotRow :=
-  ⟨kind k,if k = .lift then 2 else 1,typeId (slotId k),0,0,0,2 * slotId k + 1,memberName k,memberAddress k⟩
+def eqSlot : SlotRow := ⟨.member eqBlock (some eqInterfaces) .former 0 0 .anonymous 0,typeId 0,0,0,0,1⟩
+def memberSlot (k : Part) : SlotRow := ⟨.quotient k,typeId (slotId k),0,0,0,2 * slotId k + 1⟩
 
 def store : Store := { exampleStore with
   slot := fun i => if i = 0 then eqSlot else memberSlot (part i.val)
@@ -105,31 +69,18 @@ def store : Store := { exampleStore with
   universes := universes
   levelArray := levelArrayRow
   stored := stored
-  compress := fun _ _ => empty
   earlierInner := fun a b => ∃ i e, stored .expr i ∧ stored .expr e ∧ termAt i = a ∧ termAt e = b ∧ Lt28 i e
-  axiomSet := fun _ => ⟨0,0,empty⟩
-  emptyAxioms := empty
-  eqAddress := eqAddress
-  eqType := eqType
-  quot0Address := memberAddress .former, quot1Address := memberAddress .ctor
-  quot2Address := memberAddress .lift, quot3Address := memberAddress .ind
-  quot0Name := memberName .former, quot1Name := memberName .ctor
-  quot2Name := memberName .lift, quot3Name := memberName .ind
-  quot0Type := rustType .former, quot1Type := rustType .ctor
-  quot2Type := rustType .lift, quot3Type := rustType .ind
-  quot0Core := memberCore .former, quot1Core := memberCore .ctor
-  quot2Core := memberCore .lift, quot3Core := memberCore .ind }
+  axiomSet := fun _ => ⟨0,0,[]⟩ }
 
 -- Only the observations on these admission rows are exposed. These inputs are
 -- a witness for the row installer. The point-batch core bridge is separate.
 def available : Fact → Prop
   | .admissionSpan a b r q => a = 0 ∧ b = 0 ∧ r = q ∧ r ∈ [3,5,7,9]
   | .address i h => i.val ≤ 4 ∧ h = (store.slot i).address
-  | .exprHash i h => (i,h) ∈ ([(typeId 0,eqType)] ++ [.former,.ctor,.lift,.ind].map (fun k => (typeId (slotId k),rustType k)))
   | .constType i u t r => i.val ≤ 4 ∧ u = (store.slot i).u ∧ t = (store.slot i).ty ∧ r = (store.slot i).rank
   | .check e t r => 0 < (e - typeBase).val ∧ (e - typeBase).val ≤ 4 ∧ t = e + 4 ∧ r = (store.slot (e - typeBase)).rank - 1
   | .exprPrivate id p => stored .expr id ∧ p = (if store.privateTerm (termAt id) then 1 else 0)
-  | .slotPrivate id p => stored .slot id ∧ p = 0
+  | .slotPrivate id p => stored .slot id ∧ p = (if store.privateSlot id then 1 else 0)
   | .batchMode m => m = 0
   | .admitted id rank => stored .slot id ∧ (store.slot id).rank = rank
   | .axiomUnion o a b c => o = 0 ∧ a = 0 ∧ b = 0 ∧ c = 0
@@ -170,7 +121,6 @@ theorem rows (k : Part) : Admission store inputs (publication store (slotId k) (
     | exact checkRead .former | exact checkRead .ctor | exact checkRead .lift | exact checkRead .ind
     | exact storedSlots _ (by decide) | exact storedExpr _ (by decide)
     | solve | change _ < (60 : Nat); decide
-    | solve | constructor; change (_,_) ∈ (_ : List (Cell × Digest)); decide; trivial
     | solve | change _ = (0 : Cell); rfl
     | solve | unfold Lt28 Ranged; decide
     | solve | unfold Ranged; decide

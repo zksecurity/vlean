@@ -25,9 +25,9 @@ private theorem sameSort :
 
 theorem admitAxiom :
     Admission exampleStore exampleInputs [
-      ⟨1, .free, .address 0 (label 10)⟩, ⟨1, .free, .exportCore 0 (label 14)⟩,
+      ⟨1, .free, .address 0 axiomAddress⟩, ⟨1, .free, .exportCore 0 axiomCore⟩,
       ⟨1, .free, .admitted 0 2⟩, ⟨1, .free, .constType 0 0 1 2⟩] := by
-  apply Admission.adm_axiom 0 0 1 13 13 1 1 2 1 0 1 (label 30) (label 10) (label 12) (label 14)
+  apply Admission.adm_axiom 0 0 1 13 13 1 1 2 1 0 1 propValue axiomAddress axiomInfo axiomCore
   all_goals first
     | rfl
     | solve | simp [Ranged, Lt28] <;> decide
@@ -35,14 +35,14 @@ theorem admitAxiom :
     | solve | intro h; exact False.elim (h rfl)
     | (try intro _); apply And.intro
       · simp [exampleInputs, exampleStore, List.mem_cons]
-      · first | trivial | exact formed _ | exact sameSort
+      · first | trivial | exact formed _ | exact sameSort | change ∀ x : Value, _; simp [exampleStore,Inputs.meaning]
 
 theorem admitDefinition :
     Admission exampleStore exampleInputs [
-      ⟨1, .free, .address 1 (label 11)⟩, ⟨1, .free, .exportCore 1 (label 15)⟩,
+      ⟨1, .free, .address 1 definitionAddress⟩, ⟨1, .free, .exportCore 1 definitionCore⟩,
       ⟨1, .free, .admitted 1 3⟩, ⟨1, .free, .constType 1 0 5 3⟩,
       ⟨1, .free, .constValue 1 1 3⟩] := by
-  apply Admission.adm_def 1 0 5 9 9 2 0 1 13 3 1 0 1 2 (label 31) (label 30) (label 11) (label 13) (label 15)
+  apply Admission.adm_def 1 0 5 9 9 2 0 1 13 3 1 0 1 2 typeValue propValue definitionAddress definitionInfo definitionCore
   all_goals first
     | rfl
     | solve | simp [Ranged, Lt28] <;> decide
@@ -50,7 +50,7 @@ theorem admitDefinition :
     | solve | intro h; exact False.elim (h rfl)
     | (try intro _); apply And.intro
       · simp [exampleInputs, exampleStore, List.mem_cons]
-      · first | trivial | exact formed _ | exact sameSort
+      · first | trivial | exact formed _ | exact sameSort | change ∀ x : Value, _; simp [exampleStore,Inputs.meaning]
 
 theorem applyTwoArguments :
     Apps (.bvar 2) [.bvar 1, .bvar 0] (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)) := by
@@ -72,18 +72,18 @@ theorem checkEmptyTemplates :
   all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
 
 theorem startNestedSpecification :
-    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec initialBlock 0 0 (label 32) 0 1⟩] := by
-  apply NestedPublish.nested_spec_nil 0 0 0 0 0 0 0 1 2 1 (label 32) initialBlock
+    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec initialBlock 0 0 initialSpec 0 1⟩] := by
+  apply NestedPublish.nested_spec_nil 0 0 0 0 0 0 0 1 2 1 initialSpec initialBlock
   all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
 
 theorem publishFirstFamilyName :
     DirectAdmission exampleStore exampleInputs exampleDirectInputs [
-      ⟨1, .free, .familyName 0 0 (label 20)⟩] := by
+      ⟨1, .free, .familyName 0 0 (exampleName 20)⟩] := by
   apply DirectAdmission.family_member_name
   constructor
   · change 0 < 2 ^ 28
     decide
-  · change (label 20).toList < (label 21).toList
+  · change nameOrderKey (exampleName 20) < nameOrderKey (exampleName 21)
     decide
 
 end VLean.AdmissionRules.Examples

@@ -1,4 +1,5 @@
 import Proof.AdmissionSoundness.QuotientProviders
+import Proof.AdmissionSoundness.DeclarationObservations
 
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness.QuotientPackage
@@ -19,13 +20,6 @@ theorem translateTemplate (n : Names) (e q mk : Nat) (he : n.constant e = ConLec
 
 private theorem matchingKey (_s : Store) {i : Cell} :
     Fin.ofNat 2013265921 i.val = i := Fin.ext (Nat.mod_eq_of_lt i.isLt)
-
-private theorem eqOwner {s : Store} {j : Inputs s} {eq slot names base order hash addrHash reserved buses}
-    (tr : CheckedPackage s j eq slot names base order hash addrHash reserved buses) {i : Cell}
-    (stored : s.stored .slot i) (addr : (s.slot i).address = rustEqAddress) : i = eq := by
-  have found := eqSlotOpening tr stored addr
-  have pin := eqSlotOpening tr tr.equality.1 tr.equality.2.1
-  exact tr.valid.publicNamesUnique i eq stored tr.equality.1 found.2.1 pin.2.1 (found.1.trans pin.1.symm)
 
 private theorem templateRefs (e q mk : Cell) (k : Part) :
     References [e,q,mk] (template e.val q.val mk.val k) := by
@@ -58,53 +52,47 @@ private theorem earlierInOrder {s : Store} {slot : Part → Cell} {order pre pos
   · have le := (List.pairwise_cons.mp (List.pairwise_append.mp (layout ▸ sorted)).2.1).1 _ h
     omega
 
-private theorem templateKey {s : Store} {eq q mk : Cell}
-    (he : (s.slot eq).address = rustEqAddress) (hq : (s.slot q).address = rustAddress .former)
-    (hm : (s.slot mk).address = rustAddress .ctor) (k : Part) :
-    addressed s (template eq.val q.val mk.val k) =
-      template (addressNumber rustEqAddress) (addressNumber (rustAddress .former))
-        (addressNumber (rustAddress .ctor)) k := by
-  let f (c : Nat) := addressNumber (s.slot (Fin.ofNat _ c)).address
-  have move : addressed s (template eq.val q.val mk.val k) = template (f eq.val) (f q.val) (f mk.val) k := by
-    cases k <;> rfl
-  rw [move]; simp only [f,matchingKey s,he,hq,hm]
-
 set_option maxHeartbeats 1300000 in
-theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash addrHash reserved buses}
-    (tr : CheckedPackage s j eq slot names base order hash addrHash reserved buses) (k : Part) :
+theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order reserved buses}
+    (tr : CheckedPackage s j eq slot names base order reserved buses) (k : Part) :
     s.term (s.slot (slot k)).ty = template eq.val (slot .former).val (slot .ctor).val k ∧
     ∀ pre post, order = pre ++ k :: post →
       (decoded s names (slot k) k).constsResolve (prefixEnv base pre) := by
   obtain ⟨all,scope,checks⟩ := tr.slots
   have reads p := quotientReads p (slot p) (tr.kinds p) (tr.rows p).1.choose_spec
-  have addr (p : Part) := (reads p).2.1.trans (tr.pins p).2
-  obtain ⟨_,_,t,r,hc,lt⟩ := quotientFields k (slot k) (tr.kinds k) (tr.rows k).1.choose_spec
+  have obs p := quotientFields p (slot p) (tr.kinds p) (tr.rows p).1.choose_spec
+  obtain ⟨_,_,t,r,hc,lt⟩ := obs k
   obtain ⟨rRange,check⟩ := checks k t r hc lt
   have ref := checkedRefs check
-  have eAddr := tr.equality.2.1
-  have m : (template (addressNumber rustEqAddress) (addressNumber (rustAddress .former))
-      (addressNumber (rustAddress .ctor)) k,rustType k) ∈ fixtures :=
-    List.mem_map_of_mem (by cases k <;> simp)
-  have key := hashMatches tr.hashes ((tr.pins k).1 ▸ (reads k).1) m
-  rw [← templateKey eAddr (addr .former) (addr .ctor) k] at key
-  have closed : (s.term (s.slot (slot k)).ty).fvb = 0 := by
-    change mapSlots _ _ = mapSlots _ _ at key
-    have eq := congrArg Expr.fvb key
-    simp only [mapSlotsFvb] at eq
-    rw [eq]; cases k <;> rfl
-  have raw := recoverSlots (all := all.filter (fun i => (s.slot i).rank.val < r.val))
-    (expected := [eq,slot .former,slot .ctor]) (tag := fun c => addressNumber (s.slot (Fin.ofNat _ c)).address)
+  let address := fun c : Nat => (s.slot (Fin.ofNat _ c)).address
+  have atSlot (i : Cell) : address i.val = (s.slot i).address := congrArg (fun x => (s.slot x).address) (matchingKey s (i := i))
+  have he := (atSlot eq).trans tr.equality.2.1
+  have hf := (atSlot (slot .former)).trans (reads .former).2.1
+  have hm := (atSlot (slot .ctor)).trans (reads .ctor).2.1
+  have templateValue : Value.ofTerm address (template eq.val (slot .former).val (slot .ctor).val k) =
+      typeValue k := by
+    cases k <;> repeat' first
+      | rfl
+      | exact congrArg (fun x => Value.constant x _) he
+      | exact congrArg (fun x => Value.constant x _) hf
+      | exact congrArg (fun x => Value.constant x _) hm
+      | apply congr (congrArg Value.pi _) _
+      | apply congr (congrArg Value.app _) _
+  have closed : (template eq.val (slot .former).val (slot .ctor).val k).fvb = 0 := by cases k <;> rfl
+  have raw := recoverSlots (ref := address)
+    (all := all.filter (fun i => (s.slot i).rank.val < r.val)) (expected := [eq,slot .former,slot .ctor])
     (a := s.term (s.slot (slot k)).ty) (b := template eq.val (slot .former).val (slot .ctor).val k)
-    (fun i hi x hx eqAddr => by
+    (fun i hi x hx same => by
       have stored := (scope i).mp (List.mem_filter.mp hi).1
-      rw [matchingKey s,matchingKey s] at eqAddr
-      have h := addressNumber_injective eqAddr
+      rw [atSlot,atSlot] at same
       simp only [List.mem_cons,List.not_mem_nil,or_false] at hx
       rcases hx with rfl | rfl | rfl
-      · exact eqOwner tr stored (h.trans eAddr)
-      · exact roleOwner tr stored (quotientSlotKind tr stored .former (h.trans (addr .former)))
-      · exact roleOwner tr stored (quotientSlotKind tr stored .ctor (h.trans (addr .ctor))))
-    ref (templateRefs _ _ _ k) closed key
+      · have atEq := eqAddressHeader _ tr.equality.2.1
+        have atI := eqAddressHeader _ (same.trans tr.equality.2.1)
+        exact tr.valid.publicNamesUnique _ _ stored tr.equality.1 atI.2 atEq.2 (atI.1.trans atEq.1.symm)
+      · exact roleOwner tr stored (quotientAddressKind _ .former (same.trans (reads .former).2.1))
+      · exact roleOwner tr stored (quotientAddressKind _ .ctor (same.trans (reads .ctor).2.1)))
+    ref (templateRefs _ _ _ k) closed ((reads k).1.trans templateValue.symm)
   refine ⟨raw,?_⟩
   intro pre post layout
   have rk := earlierRank rRange (rangedPublication (tr.rows k).1.choose_spec) lt
@@ -117,7 +105,7 @@ theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash 
     rcases hx with rfl | rfl | rfl
     · exact List.mem_cons_self
     all_goals exact List.mem_cons_of_mem _ (List.mem_map_of_mem (earlierInOrder tr.complete tr.ranked layout earlier))
-  apply resolvesAt _ _ _ refs closed
+  apply resolvesAt _ _ _ refs (raw ▸ closed)
   intro i hi
   rcases List.mem_cons.mp hi with hEq | rest
   · subst i
@@ -131,25 +119,19 @@ theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash 
 
 -- Supply the semantic installer's prefix obligations from the decoded Check,
 -- the authenticated expression, and the two public-slot AIR properties.
-theorem installerInputs {s : Store} {j : Inputs s} {eq slot names base order hash addrHash reserved buses}
-    (tr : CheckedPackage s j eq slot names base order hash addrHash reserved buses) : RankedPackage s j slot names base order where
+theorem installerInputs {s : Store} {j : Inputs s} {eq slot names base order reserved buses}
+    (tr : CheckedPackage s j eq slot names base order reserved buses) : RankedPackage s j slot names base order where
   complete := tr.complete
   ranked := tr.ranked
   kinds := tr.kinds
   rows := tr.rows
   maps := tr.maps
   fresh := tr.fresh
-  typePins k := (tr.pins k).1
   binds k _ _ := by
     unfold decoded
     rw [(authenticated tr k).1]
     exact translateTemplate _ _ _ _ tr.equality.2.2.1 (tr.maps .former) (tr.maps .ctor) k
-  eqPrefix e _ _ addr _ _ := by
-    obtain ⟨stored,atSlot⟩ := tr.addresses _ _ addr
-    have same := eqOwner tr stored (atSlot.symm.trans tr.eqPin)
-    subst e
-    rw [tr.equality.2.2.1]
-    exact ⟨rfl,tr.equality.2.2.2⟩
+  eqPrefix := tr.equality.2.2.2
   mkProvider mk q role _ fact := by
     have actual := typedOwner tr .ctor role fact
     exact ⟨actual.1,actual.2.2.2⟩

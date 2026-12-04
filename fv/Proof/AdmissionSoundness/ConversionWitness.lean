@@ -11,8 +11,8 @@ open ConLeche.SetTheory
 
 variable (V : Type _) [ConLeche.SetTheory V]
 
-noncomputable def valuation (addr : Digest) (_ : List Nat) : V :=
-  if addr = label 11 then truthVal True else pt
+noncomputable def valuation (addr : Value) (_ : List Nat) : V :=
+  if addr = (slot 1).address then truthVal True else pt
 
 private def tails : List Cell → List (Cell × List Cell)
   | [] => []
@@ -31,7 +31,7 @@ private theorem axiomPrefixes {before prior : List Cell} {i : Cell}
   simp only [tails,slots,List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at h
   rcases h with h|h|h|h|h|h <;> obtain ⟨rfl,rfl⟩ := h <;> first | contradiction | simp
 
-private theorem propositionType {a : Digest → List Nat → V} (m : ConLeche.Model.EnvModel V (target store [0]))
+private theorem propositionType {a : Value → List Nat → V} (m : ConLeche.Model.EnvModel V (target store [0]))
     (interp : Interprets V store [0] a m.M) (vals : List Nat) :
     ConLeche.Sem.eval m.M (ConLeche.Level.assign (formals store 1) vals) ConLeche.σ₀ ConLeche.ρ₀
       (template store 1 (store.slot 1).ty) = univ 0 := by
@@ -54,25 +54,25 @@ theorem realizes : RealizesAxioms V store slots (valuation V) := by
     exact pt_mem_truthVal trivial
 
 private theorem realizesSuffix {ks : List Cell} (suf : ∃ rest, slots = rest ++ ks)
-    (root : Cell) : LocalRealizers V store ks member root (valuation V) := by
+    (root : Cell) : LocalRealizers V store ks root (valuation V) := by
   obtain ⟨rest,h⟩ := suf
   intro pre i prior parts ax _
   exact realizes V (rest ++ pre) i prior (by rw [h,parts,List.append_assoc]) ax
 
 theorem everyRoot (root : Cell) (mem : root ∈ slots) :
-    LocalRealizers V store (dependencySlice store member slots root) member root (valuation V) := by
+    LocalRealizers V store (dependencySlice store slots root) root (valuation V) := by
   apply realizesSuffix V _ root
   rcases sliceCases mem with h|h|h <;> rw [h]
   · exact ⟨[],rfl⟩
   · exact ⟨[5,4,3],rfl⟩
   · exact ⟨[5,4,3,2,1],rfl⟩
 
-private theorem aliasSlice : dependencySlice store member slots 2 = [2,1,0] := by rw [sliceEq]; decide
+private theorem aliasSlice : dependencySlice store slots 2 = [2,1,0] := by decide
 
 -- P can be empty in the alias's model. Extending that same assignment to q
 -- would require a member of the empty set.
 theorem separate :
-    LocalRealizers V store (dependencySlice store member slots 2) member 2 (fun _ _ => empty) ∧
+    LocalRealizers V store (dependencySlice store slots 2) 2 (fun _ _ => empty) ∧
     ¬RealizesAxioms V store slots (fun _ _ => empty) := by
   constructor
   · rw [aliasSlice]
@@ -94,9 +94,14 @@ theorem separate :
     rw [alias,prop] at h
     exact not_mem_empty _ h
 
-theorem unpinned (i : Cell) (hi : i ∈ slots) : unpinnedAddress (store.slot i).address := by
+theorem unpinned (i : Cell) (hi : i ∈ slots) : VLean.AdmissionSoundness.unpinned store i := by
+  let stringName (n : ConLeche.Name) := match n with
+    | .str .. => true | _ => false
+  have reserved : Reserved.declarations.all (fun d => stringName d.name) = true := by cbv
+  intro mem
+  have h := List.all_eq_true.mp reserved _ mem
   simp only [slots,List.mem_cons,List.not_mem_nil,or_false] at hi
-  rcases hi with rfl|rfl|rfl|rfl|rfl|rfl <;> unfold unpinnedAddress <;> decide
+  rcases hi with rfl|rfl|rfl|rfl|rfl|rfl <;> contradiction
 
 theorem conversions : ConversionExample store inputs slots := by
   refine ⟨0,1,2,3,4,5,5,0,7,6,by decide,(by intro i hi; simpa [slots, or_assoc, or_left_comm, or_comm] using hi), rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,

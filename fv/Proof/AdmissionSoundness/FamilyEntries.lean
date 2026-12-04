@@ -11,11 +11,11 @@ namespace CtorPosition
 variable {s : Store} {j : Inputs s} {f : FamilyContext} {i : Nat}
 
 -- The coordinate is part of the address even for private constructors.
-noncomputable def opening (c : CtorPosition s j f i) : Cell × Digest :=
+noncomputable def opening (c : CtorPosition s j f i) : Cell × Value :=
   (c.addressAt.choose,c.addressAt.choose_spec.choose)
 
 theorem openingFacts (c : CtorPosition s j f i) : c.opening.1.val = i ∧
-    (s.slot c.slot).address = s.tagged .addrMember [1,f.i,c.opening.1] [c.opening.2] :=
+    (s.slot c.slot).address = Value.record .addrMember [1,f.i,c.opening.1] [c.opening.2] :=
   c.addressAt.choose_spec.choose_spec
 
 def recRule (c : CtorPosition s j f i) (n : Names) (lps : List ConLeche.Name) : ConLeche.RecRule :=
@@ -24,20 +24,16 @@ def recRule (c : CtorPosition s j f i) (n : Names) (lps : List ConLeche.Name) : 
 
 end CtorPosition
 
--- Only the ADDR_MEMBER hashes actually opened in the selected finite fold
--- are compared. The public-name AIR alone would not distinguish two reads
--- of the very same slot at different constructor ordinals.
+-- Distinct constructor ordinals are distinct coordinates in the member address.
 theorem distinctCtorSlots {s : Store} {j : Inputs s} {f : FamilyContext} {count : Nat}
-    (row : (i : Fin count) → CtorPosition s j f i.val)
-    (binding : ∀ x ∈ List.ofFn (fun i => (row i).opening), ∀ y ∈ List.ofFn (fun i => (row i).opening),
-      s.tagged .addrMember [1,f.i,x.1] [x.2] = s.tagged .addrMember [1,f.i,y.1] [y.2] → x = y) :
+    (row : (i : Fin count) → CtorPosition s j f i.val) :
     Function.Injective (fun i => (row i).slot) := by
   intro i k same
   have hr := congrArg (fun z => (s.slot z).address) same
-  have ord := binding _ (List.mem_ofFn.mpr ⟨i,rfl⟩) _ (List.mem_ofFn.mpr ⟨k,rfl⟩)
-    (((row i).openingFacts.2.symm.trans hr).trans (row k).openingFacts.2)
-  exact Fin.ext (((row i).openingFacts.1.symm.trans (congrArg (fun x : Cell × Digest => x.1.val) ord)).trans
-    (row k).openingFacts.1)
+  rw [(row i).openingFacts.2,(row k).openingFacts.2] at hr
+  simp only [Value.record,List.foldl_cons,List.foldl_nil,Value.snoc.injEq,Value.start.injEq,
+    List.cons.injEq,true_and,and_true] at hr
+  exact Fin.ext ((row i).openingFacts.1.symm.trans ((congrArg Fin.val hr.1).trans (row k).openingFacts.1))
 
 private theorem findAtUnique {α : Type _} {xs : List α} (p : α → Bool) (x : α)
     (hit : x ∈ xs) (yes : p x) (only : ∀ y ∈ xs, p y → y = x) : xs.find? p = some x := by
@@ -60,8 +56,8 @@ theorem publishedRuleLookup {s : Store} {j : Inputs s} {f : FamilyContext} {coun
       rl.nfields = (s.exprArray c.fields).len.val ∧ rl.rhs = term (declarationNames n recFormals) id (s.term c.rhs) ∧
       (∀ np us args rp, (ConLeche.recFireComparands rl np recFormals us formals args rp).1.length =
         (s.slot c.slot).u.val) ∧
-      ∃ (q : Cell) (d : Digest), q.val = i.val ∧ j.available (.exprHash c.rhs d) ∧
-        (⟨1,.free,.recItem f.recursor q (s.tagged .recRule [(s.exprArray c.fields).len] [(s.slot c.slot).address,d])⟩ :
+      ∃ (q : Cell) (d : Value), q.val = i.val ∧ s.termValue c.rhs = d ∧
+        (⟨1,.free,.recItem f.recursor q (Value.record .recRule [(s.exprArray c.fields).len] [(s.slot c.slot).address,d])⟩ :
           Publication) ∈ c.pubs := by
   refine ⟨findAtUnique _ _ (List.mem_ofFn.mpr ⟨i,rfl⟩) (by simp [CtorPosition.recRule]) ?_,
     rfl,rfl,?_,(row i).ruleAt⟩

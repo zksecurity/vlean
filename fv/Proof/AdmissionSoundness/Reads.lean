@@ -18,7 +18,7 @@ structure Reads (s : Store) (j : Inputs s) (i : Cell) : Prop where
       (T ≠ (s.slot i).ty → EarlierRead s j i (.defEq T (s.slot i).ty 0))
 
 set_option maxHeartbeats 800000 in
-theorem readPoint {s : Store} {j : Inputs s} {i : Cell} {core : Digest}
+theorem readPoint {s : Store} {j : Inputs s} {i : Cell} {core : Value}
     (kind : (s.slot i).kind.val ≤ 3) (h : Admission s j (publications s i core)) : Reads s j i := by
   have head : (publications s i core).head?.map Publication.fact =
       some (.address i (s.slot i).address) := rfl
