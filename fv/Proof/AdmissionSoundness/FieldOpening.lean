@@ -133,6 +133,15 @@ private theorem occursAfterErase (names : List Name) (e : ConLeche.Expr) :
   induction e <;> simp_all [ConLeche.Expr.eraseFVarTys,ConLeche.Expr.replaceFVars,ConLeche.Expr.nestOcc]
 
 open VLean.CoreSoundness
+-- Retain the same renumbering in the constructor opening and in the
+-- checked field domains. The free variables carry canonical annotations
+-- when con-leche opens the stored constructor.
+def FieldOpeningAt (n : Names) (index : Nat → Nat) (params fs fd : List VLean.Expr)
+    (B : ConLeche.Expr) : Prop :=
+  let tr := fun e => (term n index e).eraseFVarTys
+  (∀ i x, (params ++ fs)[i]? = some x → tr x = .fvar i (.sort .zero)) ∧
+  ConLeche.targetPiDomsWith (fs.map tr) B = some (fd.map tr)
+
 -- Read the field telescope after the canonical parameter opening used by
 -- nestCanonCrest. Only field variables are substituted after this point,
 -- so an index-free return cannot acquire a parameter or its family head here.
@@ -147,7 +156,8 @@ theorem indexFreeOpening (n : Names) (params fs pd fd : List VLean.Expr)
       ∀ a ∈ fd, (tr a).nestOcc members 0 0 = false) :
     ∃ B raw, ConLeche.instPisWith (ConLeche.nestPhs params.length) T = some B ∧
       B.stripPis fs.length = some (raw,ConLeche.Expr.mkAppN (.const parent us) (ConLeche.nestPhs params.length)) ∧
-      ∀ d ∈ raw, d.nestOcc members 0 0 = false := by
+      (∀ d ∈ raw, d.nestOcc members 0 0 = false) ∧
+      ∃ index, Function.Injective index ∧ FieldOpeningAt n index params fs fd B := by
   obtain ⟨index,_,inj,_,loc⟩ := consecutiveBinders n ordered
   let erase := fun x => (term n index x).eraseFVarTys
   have vars (i : Nat) (x : VLean.Expr) (get : (params ++ fs)[i]? = some x) :
@@ -180,6 +190,6 @@ theorem indexFreeOpening (n : Names) (params fs pd fd : List VLean.Expr)
   obtain ⟨raw,h,absent⟩ := stripFieldOpening later hf hd (fun d hd => by
     obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hd
     exact (occursAfterErase members _).trans (clear x hx))
-  exact ⟨B,raw,hp,by simpa using h,absent⟩
+  exact ⟨B,raw,hp,by simpa using h,absent,index,inj,vars,hd⟩
 
 end VLean.AdmissionSoundness

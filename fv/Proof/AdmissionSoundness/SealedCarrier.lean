@@ -71,7 +71,7 @@ theorem sealedCarrierShape {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
   let i : Fin (s.terms f.ctors).length := ⟨k,by simpa [mem,assembledMember,familyCtors] using hk⟩
   let row := rows i
   obtain ⟨q,ax,er,nl,spec,rules,out⟩ := (flags i).2
-  obtain ⟨B,ds,op,body,clear⟩ := publishedPlainConstructor v opens plain inst linst member ctx hidx row.row out row.dataAt n names
+  obtain ⟨B,ds,op,body,clear,_⟩ := publishedPlainConstructor v opens plain inst linst member ctx hidx row.row out row.dataAt n names
   let T := term (declarationNames n (formals s f.ind)) id (s.term (s.slot row.slot).ty)
   have atCtor : blkCtor p 0 k =
       (⟨n.constant row.slot.val,formals s f.ind,T⟩,(s.exprArray row.fields).len.val) := by

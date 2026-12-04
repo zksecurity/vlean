@@ -54,7 +54,11 @@ theorem publishedPlainConstructor {s : Store} {j : Inputs s} {reserved buses} (v
     let us := (formals s f.ind).map ConLeche.Level.param
     ∃ B raw, ConLeche.instPisWith (ConLeche.nestPhs np.val) T = some B ∧
       B.stripPis nf.val = some (raw,ConLeche.Expr.mkAppN (.const (n.constant f.ind.val) us)
-        (ConLeche.nestPhs np.val)) ∧ ∀ d ∈ raw, d.nestOcc (memberNames n (s.terms f.block)) 0 0 = false := by
+        (ConLeche.nestPhs np.val)) ∧ (∀ d ∈ raw, d.nestOcc (memberNames n (s.terms f.block)) 0 0 = false) ∧
+      ∃ fs ds idx erasable r index, j.available (.familyFields f.block fs ds idx f.level erasable r) ∧
+        Lt28 r f.rank ∧ Le28 r f.ready ∧
+        (s.terms fs).length = nf.val ∧ Function.Injective index ∧
+        FieldOpeningAt (declarationNames n (familyRecFormals s f)) index (s.terms f.params) (s.terms fs) (s.terms ds) B := by
   cases row <;> simp [MemberPublication.outputs] at dataAt
   case family_ctor =>
     expose_names
@@ -86,8 +90,16 @@ theorem publishedPlainConstructor {s : Store} {j : Inputs s} {reserved buses} (v
     rw [psfs] at ord
     dsimp only
     rw [pc,fc]
-    apply indexFreeOpening ns (s.terms params) (s.terms fields) (s.terms paramDomains) (s.terms domains)
-      ord (pc.symm.trans pd) _ (namedClosed _ _ (templateBounds v (by apply ‹s.allStored .slot _›; simp) (.inl rfl)).1)
+    have opening := indexFreeOpening ns (s.terms params) (s.terms fields) (s.terms paramDomains) (s.terms domains)
+      ord (pc.symm.trans pd) _ (namedClosed (declarationNames n (formals s f.ind)) _ (templateBounds v (i := k) (e := (s.slot k).ty) (by apply ‹s.allStored .slot _›; simp) (.inl rfl)).1)
+      (n.constant f.ind.val) us (memberNames n (s.terms f.block))
+    suffices h : _ by
+      obtain ⟨B,ds,op,body,clear,index,inj,hd⟩ := opening h
+      refine ⟨B,ds,op,body,clear,fields,domains,resultIndices,erasable,premise2Rank,index,?_,?_,?_,rfl,inj,?_⟩
+      · simpa only [fEq] using ‹j.read (.familyFields ..)›.1
+      · simpa only [fEq] using ‹Lt28 premise2Rank rank›
+      · simpa only [fEq] using ‹Le28 premise2Rank ready›
+      · simpa only [ns,fEq] using hd
     intro index inj
     obtain ⟨op,dom⟩ := rawOpening v opens inst ‹j.read (.openTele kShifted block params 1 fullFields fullDomains result _)›.1 ns index
     have substituted := linst _ _ _ ‹j.read (.lInst (s.slot k).ty shifted kShifted)›.2
