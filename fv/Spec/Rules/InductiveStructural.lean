@@ -21,8 +21,6 @@ three helpers do not need their own Fact constructors.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 applyTwoArguments checks one application spine.
-Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.Substitution

@@ -5,18 +5,16 @@ It takes trace membership as a parameter. It does not check that the producers a
 consumers of each message balance over the whole trace.
 
 These files describe circuit rows using field elements, raw identifiers and ranks
-kept as data. Term.lean, Recursive.lean and RecursiveRecursor.lean describe decoded terms and
-their derivations. The core sees admission only through published facts such as
-ConstType and ConstValue and through slot observations. It reads them through
-Environment.constType, Environment.constValue and the other Environment fields.
-The soundness theorem in Spec/CoreSoundness assumes EnvironmentAgreement with a
-model. It does not derive that agreement from these rows. The exampleInputs definition in
-Spec/AdmissionExamples/Inputs.lean uses the four transcribed VLean.Core.Circuit judgments.
-The soundness theorem uses their strengthened interpretation in VLean.CoreSoundness.Checked.
+kept as data. Term.lean and the recursive judgments in Recursive.lean and
+RecursiveRecursor.lean describe decoded terms and derivations. The core reads
+published ConstType and ConstValue facts through Environment and reads family
+facts through RecursorRows.Declarations and Environment.recData. Spec/CoreSoundness assumes a model and
+Recursive.Agreements. Spec/AdmissionExamples/Inputs.lean uses the transcribed
+Circuit judgments with empty declaration tables. Soundness uses the checked
+recursive rules for Check, Infer, Red and DefEq.
 
 Reading the rows as circuit observations assumes validated store tables, faithful
-decoding, the circuit's hash functions and pins, and matching lookups across the
-trace. The rows use the field types compiled from docs/rule-fields.json. The
+decoding and matching lookups across the trace. The rows use the field types compiled from docs/rule-fields.json. The
 display descriptions are outside the model. Batch imports and the four hash
 claims are outside the admission rules. See the dedicated AIR inventory below.
 
@@ -25,10 +23,11 @@ rule.rs build and rule.rs Rule::premise_when, air.rs Spec::provide and
 air.rs Spec::provide_once, and the providers in store.rs, axiom.rs, judgment.rs and
 boundary.rs installed by lib.rs KernelCircuit::with_groups.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
+Spec/AdmissionSoundness assumes the store invariants in AdmissionStore.lean
+and decodes selected row publications through explicit message bridges.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
+import Spec.Rules.DeclarationValues
 import Spec.Rules.InductiveStructural
 import Spec.Rules.LevelOrder
 
@@ -38,8 +37,6 @@ namespace VLean.AdmissionRules
 
 open VLean.Core
 
-abbrev Cell := Fin 2013265921
-abbrev Digest := Vector Cell 8
 
 def Ranged (x : Cell) : Prop := x.val < 2 ^ 28
 def Lt28 (a b : Cell) : Prop := Ranged (b - a - 1)
@@ -53,9 +50,6 @@ inductive Table where
 
 inductive OrderedTable where
   | span | interfaces
-
-inductive HashTag where
-  | addrAxiom | addrBlock | addrDef | addrMember | addrOpaque | addrThm | blockInterface | core | indSpec | infoAxiom | infoCtor | infoDef | infoInd | infoOpaque | infoRec | infoThm | memberInterfaces | nameStr | recRule
 
 -- store.rs expression_air. Tags 0..10 select bvar(index), fvar(depth,type),
 -- sort(level), const(slot,levels), app(fn,arg), lam(domain,body), pi(domain,body),
@@ -97,27 +91,25 @@ structure LevelArrayRow where
 -- Kinds 4..6 select inductive, constructor and recursor. Kinds 7..10 are Quot,
 -- Quot.mk, Quot.lift and Quot.ind.
 structure SlotRow where
-  kind : Cell
-  u : Cell
+  declaration : Declaration
   ty : Cell
   value : Cell
   hasValue : Cell
   axioms : Cell
   rank : Cell
-  name : Digest
-  address : Digest
+
+def SlotRow.kind (c : SlotRow) := c.declaration.kind
+def SlotRow.u (c : SlotRow) := c.declaration.universes
+def SlotRow.name (c : SlotRow) := c.declaration.name
+def SlotRow.address (c : SlotRow) := c.declaration.address
 
 structure AxiomSetRow where
   len : Cell
   openFlag : Cell
-  digest : Digest
+  members : List Value
 
--- Separate identifiers can decode to equal terms. Constant and projection slots
--- decode to Cell.val. successor describes adjacent valid rows, including the end
--- of each table. tagged compresses a zero digest with a zero-padded header, then
--- folds compress over each payload digest in order. Trailing zero scalars leave
--- the header unchanged. emptyAxioms denotes the empty-set hash. These definitions
--- assume no hash injectivity.
+-- Separate identifiers can decode to equal terms. The store keeps local slot
+-- identifiers in terms, and resolves them to declarations for external values.
 structure Store where
   stored : Table → Cell → Prop
   successor : OrderedTable → Cell → Cell → Cell → Prop
@@ -125,36 +117,38 @@ structure Store where
   decodeLevel : Cell → Level
   terms : Cell → List Expr
   universes : Cell → List Level
-  privateSlot : Cell → Bool
   annotationCount : Nat → Nat → Nat
   earlierInner : Expr → Expr → Prop
-  tagged : HashTag → List Cell → List Digest → Digest
-  compress : Digest → Digest → Digest
   expr : Cell → ExprRow
   level : Cell → LevelRow
   exprArray : Cell → ExprArrayRow
   levelArray : Cell → LevelArrayRow
   slot : Cell → SlotRow
   axiomSet : Cell → AxiomSetRow
-  emptyAxioms : Digest
-  eqAddress : Digest
-  eqType : Digest
-  quot0Address : Digest
-  quot0Core : Digest
-  quot0Name : Digest
-  quot0Type : Digest
-  quot1Address : Digest
-  quot1Core : Digest
-  quot1Name : Digest
-  quot1Type : Digest
-  quot2Address : Digest
-  quot2Core : Digest
-  quot2Name : Digest
-  quot2Type : Digest
-  quot3Address : Digest
-  quot3Core : Digest
-  quot3Name : Digest
-  quot3Type : Digest
+
+def Store.privateSlot (s : Store) (i : Cell) : Bool := (s.slot i).declaration.isPrivate
+
+def Store.termValue (s : Store) (i : Cell) : Value :=
+  Value.ofTerm (fun n => (s.slot (Fin.ofNat _ n)).address) (s.term i)
+
+-- hash_air.rs block_index picks the first matching constant in the block.
+-- A projection cannot name a local member as owner, and no FVAR row opens a
+-- block-relative term. Both conditions are retained when decoding a block.
+def Store.blockTermValue (s : Store) (block : Cell) (e : Cell) : Option Value :=
+  let index := fun c => (s.terms block).findIdx? fun t => match t with
+    | .const n _ => n == c | _ => false
+  let rec visit : Expr → Option Value
+    | .const c us => some (match index c with
+      | some k => .self k us | none => .constant ((s.slot (Fin.ofNat _ c)).address) us)
+    | .proj c i target => if (index c).isSome then none else
+        return .proj ((s.slot (Fin.ofNat _ c)).address) i (← visit target)
+    | .app a b => return .app (← visit a) (← visit b)
+    | .lam a b => return .lam (← visit a) (← visit b)
+    | .pi a b => return .pi (← visit a) (← visit b)
+    | .letE t v b => return .letE (← visit t) (← visit v) (← visit b)
+    | .fvar .. => none
+    | t => some (.leaf t)
+  visit (s.term e)
 
 def Store.allStored (s : Store) (table : Table) (ids : List Cell) : Prop :=
   ∀ id ∈ ids, s.stored table id
@@ -200,7 +194,7 @@ structure NestedSealContext where
   maps : MapsContext
   first : Cell
   axioms : Cell
-  root : Digest
+  root : Value
   rank : Cell
 
 structure FamilyContext where
@@ -227,7 +221,7 @@ structure FamilyContext where
   ready : Cell
   rank : Cell
   indexCount : Cell
-  root : Digest
+  root : Value
 
 structure FamilyGroupContext where
   block : Cell
@@ -244,25 +238,24 @@ structure FamilyGroupContext where
   ready : Cell
   rank : Cell
   isPrivate : Cell
-  root : Digest
+  root : Value
 
--- Contexts flatten recursively in field declaration order along the bus wires. A Digest occupies eight wires.
+-- Contexts flatten recursively in field declaration order along the bus wires. Value fields carry the complete objects compared by the corresponding bus.
 inductive Fact where
-  | address (slot : Cell) (address : Digest)
+  | address (slot : Cell) (address : Value)
   | admissionSpan (staged owner first last : Cell)
   | admitted (slot rank : Cell)
   | annotation (expr stripped : Cell)
   | apps (head args result : Cell)
   | arrayOccurs (array block hit : Cell)
   | arrayReverse (array reversed : Cell)
-  | axiomSingleton (setId : Cell) (address : Digest)
+  | axiomSingleton (setId : Cell) (address : Value)
   | axiomUnion (result first second third : Cell)
   | batchMode (mode : Cell)
   | blockAxioms (block expr setId : Cell)
   | blockDone (block first last sealKind : Cell)
-  | blockHash (block expr : Cell) (digest : Digest)
-  | blockSpecPrefix (u np count endIndex : Cell) (root : Digest)
-  | blockType (root : Digest) (u params count index slot : Cell)
+  | blockSpecPrefix (u np count endIndex : Cell) (root : Value)
+  | blockType (root : Value) (u params count index slot : Cell)
   | check (term typeId rank : Cell)
   | closeLam (body locals result : Cell)
   | closePi (body locals result : Cell)
@@ -274,24 +267,23 @@ inductive Fact where
   | ctorField (ind ctor domain rank : Cell)
   | ctorOf (ctor parent index : Cell)
   | defEq (left right mode rank : Cell)
-  | directBlock (ind recursor ctors levels recConst major prop rank first : Cell) (root : Digest)
+  | directBlock (ind recursor ctors levels recConst major prop rank first : Cell) (root : Value)
   | directPrefix
       (ind recursor ctors levels recConst major prop k ctorPrefix rulePrefix result : Cell)
       (recursive : Cell)
-      (spec rules : Digest)
+      (spec rules : Value)
   | directRuleCheck (recConst entry rhs count fields rank : Cell)
-  | exportCore (slot : Cell) (core : Digest)
-  | exprHash (expr : Cell) (digest : Digest)
+  | exportCore (slot : Cell) (core : Value)
   | exprPrivate (expr isPrivate : Cell)
-  | familyChain (context : FamilyContext) (j memberAxioms recursive erasable nullary : Cell) (spec rules : Digest)
+  | familyChain (context : FamilyContext) (j memberAxioms recursive erasable nullary : Cell) (spec rules : Value)
   | familyContext (context : FamilyContext)
   | familyFields (block fields domains resultIndices level erasable rank : Cell)
   | familyGroup (context : FamilyGroupContext) (recursive : Cell)
-  | familyGroupChain (context : FamilyGroupContext) (i offset accumulated recursive erasable : Cell) (spec : Digest)
+  | familyGroupChain (context : FamilyGroupContext) (i offset accumulated recursive erasable : Cell) (spec : Value)
   | familyHyps
       (block recEntries params shifted pre motives minDepth fields domains hyps calls : Cell)
       (recursive rank : Cell)
-  | familyName (block member : Cell) (name : Digest)
+  | familyName (block member : Cell) (name : ConLeche.Name)
   | familySeal (block recEntries u params count minors recursive large isPrivate rank : Cell)
   | familyTarget
       (block recEntries params shifted pre motives target indConst motive recApplied indices : Cell)
@@ -305,8 +297,8 @@ inductive Fact where
   | interfaceAdmission (rank : Cell)
   | interfaceCoordinate (rank slot role i j : Cell)
   | interfaceFields (rank slot role i j field0 field1 field2 field3 field4 field5 field6 : Cell)
-  | interfaceFold (rank total position role i j : Cell) (digest : Digest)
-  | interfaceRoot (rank : Cell) (digest : Digest)
+  | interfaceFold (rank total position role i j : Cell) (digest : Value)
+  | interfaceRoot (rank : Cell) (digest : Value)
   | interfaceRule (rank recursor index ctor fields rhs : Cell)
   | lInst (expr levels result : Cell)
   | lInstS (expr levels result : Cell)
@@ -315,32 +307,32 @@ inductive Fact where
   | leq (small smallOffset large largeOffset rank : Cell)
   | levelParams (array start : Cell)
   | localsAfter (locals minDepth : Cell)
-  | nestedBlockSpec (context : NestedBlockContext) (i offset : Cell) (spec : Digest) (axioms rank : Cell)
+  | nestedBlockSpec (context : NestedBlockContext) (i offset : Cell) (spec : Value) (axioms rank : Cell)
   | nestedCompiled (context : NestedBlockContext) (rank : Cell)
   | nestedCopy (parent source levels args params out rank : Cell)
   | nestedCtorCopies (parent levels args params raw ctors endIndex rank : Cell)
   | nestedCtorList (recipe raw ctors rank : Cell)
-  | nestedCtorSpec (context : NestedBlockContext) (i offset nctors j : Cell) (spec : Digest) (axioms rank : Cell)
+  | nestedCtorSpec (context : NestedBlockContext) (i offset nctors j : Cell) (spec : Value) (axioms rank : Cell)
   | nestedExpand (block shadows templates params levels expr out before after rank : Cell)
-  | nestedInner (context : NestedSealContext) (i completedRules offset : Cell) (rules : Digest)
+  | nestedInner (context : NestedSealContext) (i completedRules offset : Cell) (rules : Value)
   | nestedMaps (context : MapsContext) (rank : Cell)
   | nestedMiss (expr block rank : Cell)
-  | nestedNameChild (parent child : Digest)
-  | nestedOuter (context : NestedSealContext) (i offset total : Cell) (spec : Digest)
+  | nestedNameChild (parent child : ConLeche.Name)
+  | nestedOuter (context : NestedSealContext) (i offset total : Cell) (spec : Value)
   | nestedRecRule (context : MapsContext) (i recursor j source fields rhs rank : Cell)
   | nestedRecType (context : MapsContext) (i recursor indices nctors rank : Cell)
   | nestedRestore (context : RestoreContext) (params source result rank : Cell)
   | nestedRestored (context : RestoreContext) (nparams source result rank : Cell)
-  | nestedRoot (context : NestedBlockContext) (root : Digest) (axioms rank : Cell)
+  | nestedRoot (context : NestedBlockContext) (root : Value) (axioms rank : Cell)
   | nestedScan (context : NestedBlockContext) (i cursor offset shadowOffset rank : Cell)
-  | nestedSelectedBlock (u np count i endIndex : Cell) (spec root : Digest)
-  | nestedSelectedSpec (parent : Digest) (nctors j endIndex : Cell) (name spec : Digest)
+  | nestedSelectedBlock (u np count i endIndex : Cell) (spec root : Value)
+  | nestedSelectedSpec (parent : ConLeche.Name) (nctors j endIndex : Cell) (name : ConLeche.Name) (spec : Value)
   | nestedSite (expr block container levels args indices rank : Cell)
   | nestedStageSlot (owner slot first last : Cell)
   | nestedTemplatesChecked (templates hidden rank : Cell)
   | nestedTypeGroup
       (block shadows templates params args levels start u np count : Cell)
-      (root : Digest)
+      (root : Value)
       (endIndex rank : Cell)
   | nestedVisit (context : NestedBlockContext) (parent raw start offset original shadowOffset sources recipe j cursor rank : Cell)
   | occurs (expr block hit : Cell)
@@ -351,14 +343,14 @@ inductive Fact where
   | privateRecItem (recursor index ctor fields rhs rank : Cell)
   | range (value : Cell)
   | recData (slot majorIndex indices rank : Cell)
-  | recItem (recursor index : Cell) (digest : Digest)
+  | recItem (recursor index : Cell) (digest : Value)
   | recK (slot params rank : Cell)
   | recursorRuleCheck (recConst pre indices major binders rhs rank : Cell)
   | red (src dst rank : Cell)
   | scopeClear (expr hidden : Cell)
   | slotPrivate (slot isPrivate : Cell)
   | spine (expr head args : Cell)
-  | templateAbsent (templates nparams endIndex : Cell) (digest : Digest)
+  | templateAbsent (templates nparams endIndex : Cell) (digest : Value)
   | uniform (expr block params levels : Cell)
   | zero (level : Cell)
 
@@ -400,6 +392,10 @@ structure Inputs (s : Store) where
 -- Membership retains the exact IDs and rank. These are the decoded judgments
 -- attached to lookups for which a term-level transcription is available.
 def Inputs.meaning {s : Store} (j : Inputs s) : Fact → Prop
+  | .axiomSingleton id address => (s.axiomSet id).members = [address]
+  | .axiomUnion out a b c => ∀ x, x ∈ (s.axiomSet out).members ↔
+      x ∈ (s.axiomSet a).members ∨ x ∈ (s.axiomSet b).members ∨ x ∈ (s.axiomSet c).members
+  | .address i d => d = (s.slot i).address
   | .check x0 x1 _ => j.check (s.term x0) (s.term x1)
   | .infer x0 x1 _ => j.infer (s.term x0) (s.term x1)
   | .red x0 x1 _ => j.red (s.term x0) (s.term x1)
