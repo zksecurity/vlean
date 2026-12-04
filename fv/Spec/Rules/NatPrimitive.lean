@@ -1,7 +1,6 @@
 /-
-The standalone rows below are transcribed, with no correctness theorem.
 Natural reduction rows awaiting integration with the closed Red/DefEq induction.
-The three zero/successor rows are in Red. The sixteen arithmetic helper rows have their own comparator challenge. The step,
+The standalone rows below are transcribed, with no correctness theorem. The sixteen arithmetic helper rows have their own comparator challenge. The step,
 stuckness, normality and equality inputs below represent the corresponding premise
 buses, so this file alone gives no closure or model theorem about reductions.
 
@@ -56,57 +55,6 @@ def ShiftCount (q s lo hi : Nat) : Prop :=
 
 inductive ReductionRow (env : Environment) (pins : Pins)
     (red : Expr → Expr → Prop) (stuck : Expr → Bool → Prop) : Expr → Expr → Prop where
-  -- natural.rs natural_reduction("nat-mul")
-  | red_nat_mul (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 3 c p t a b wa wb x y)
-      (product : NatProduct x.digits y.digits v.digits)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-div-zero")
-  | red_nat_div_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 4 c p t a b wa wb x y)
-      (zero : y.digits.length = 0) (result : v.digits.length = 0)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-mod-zero")
-  | red_nat_mod_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 5 c p t a b wa wb x y)
-      (zero : y.digits.length = 0) (result : v.expr = x.expr)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-div")
-  | red_nat_div (c p : Nat) (t a b wa wb : Expr) (x y v q rem product gap : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 4 c p t a b wa wb x y)
-      (positive : 0 < gap.digits.length)
-      (mul : NatProduct y.digits q.digits product.digits) (dividend : Sum product rem x)
-      (divisor : Sum rem gap y) (result : v.expr = q.expr)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-mod")
-  | red_nat_mod (c p : Nat) (t a b wa wb : Expr) (x y v q rem product gap : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 5 c p t a b wa wb x y)
-      (positive : 0 < gap.digits.length)
-      (mul : NatProduct y.digits q.digits product.digits) (dividend : Sum product rem x)
-      (divisor : Sum rem gap y) (result : v.expr = rem.expr)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- In both gcd rows fx, fy, w and productB denote the circuit fields x, y, v and vb.
-  -- natural.rs natural_reduction("nat-gcd-left")
-  | red_nat_gcd_left (c p : Nat) (t a b wa wb : Expr) (x y v fx fy u w ua productB : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 6 c p t a b wa wb x y)
-      (factorX : NatProduct v.digits fx.digits x.digits)
-      (factorY : NatProduct v.digits fy.digits y.digits) (leftMultiple : NatProduct u.digits x.digits ua.digits)
-      (rightMultiple : NatProduct w.digits y.digits productB.digits) (difference : Sum productB v ua)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-gcd-right")
-  | red_nat_gcd_right (c p : Nat) (t a b wa wb : Expr) (x y v fx fy u w ua productB : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 6 c p t a b wa wb x y)
-      (factorX : NatProduct v.digits fx.digits x.digits)
-      (factorY : NatProduct v.digits fy.digits y.digits) (leftMultiple : NatProduct u.digits x.digits ua.digits)
-      (rightMultiple : NatProduct w.digits y.digits productB.digits) (difference : Sum ua v productB)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
   -- natural.rs natural_reduction("nat-land")
   | red_nat_land (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
       (bounded : natBounded (decode v.digits))

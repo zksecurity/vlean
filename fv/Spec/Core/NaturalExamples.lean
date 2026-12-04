@@ -25,4 +25,9 @@ def primitiveEnv : Environment := { natConstructorEnv with
   boolCtorAddress := fun c => match c with | 6 => some false | 7 => some true | _ => none
   constType := fun c n t p => c < 8 ∧ n = 0 ∧ t = primitiveType c ∧ p = 1 }
 
+def arithmeticEnv : Environment := { primitiveEnv with
+  natOpClass := fun c => if c = 8 then 3 else if c = 9 then 7 else primitiveEnv.natOpClass c
+  constType := fun c n t p => if c = 8 ∨ c = 9 then
+    n = 0 ∧ t = binaryNatType (.const 0 []) ∧ p = 1 else primitiveEnv.constType c n t p }
+
 end VLean.Core.Examples

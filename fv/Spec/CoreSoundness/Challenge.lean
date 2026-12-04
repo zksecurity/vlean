@@ -89,9 +89,9 @@ is a separate obligation.
 Catalog coverage, counting unique rule names reachable from the four Claims judgments:
 
 Class | Rows | Rule families
-Soundness | 141 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including NatAdd. The 13 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
-Auxiliary theorem only | 49 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind, and the remaining limb arithmetic.
-Transcribed, no correctness theorem | 44 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, Quot.lift and remaining standalone NatPrimitive rows.
+Soundness | 154 | Closed typing, equality, reduction, strings, substitution, normalization and their dependencies, including NatAdd and product certificates. The 13 Shape/Stuck/Normal/NatSafe guards carry no semantic claim. Seven LLt rows supply order side conditions.
+Auxiliary theorem only | 43 | Leq, plain LInst/LInstL/LInstA, projection cursor and result, eta fields/data/major, Quot.ind, and the remaining limb arithmetic.
+Transcribed, no correctness theorem | 37 | Zero, Pos, LevelParams, projection typing/reduction, structure and unit equality, iota, stuck recursors, Quot.lift and remaining standalone NatPrimitive rows.
 Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
 
 The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.

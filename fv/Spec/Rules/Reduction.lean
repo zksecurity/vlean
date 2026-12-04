@@ -13,10 +13,9 @@ with loose bvars or a larger fvb in their type. On these inputs the relation can
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
 The closed guards omit stuck-succ and the three recursor guards.
 The remaining standalone natural reductions are
-red-nat-mul, red-nat-div-zero, red-nat-mod-zero, red-nat-div, red-nat-mod, red-nat-gcd-
-left, red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow, red-nat-
-pow-base, red-nat-shift-left-zero, red-nat-shift-right-zero, red-nat-shift-left, red-nat-
-shift-right, red-delta-nat-left, red-delta-nat-right.
+red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow, red-nat-pow-base, red-nat-shift-
+left-zero, red-nat-shift-right-zero, red-nat-shift-left, red-nat-shift-right, red-delta-
+nat-left, red-delta-nat-right.
 ProjectionRows, RecursorRows and QuotientRows transcribe the projection, iota and
 quotient reductions separately. The three stuck-recursor rows are in RecursorRows.
 NatPrimitive also transcribes stuck-succ outside the closed guards.
@@ -59,9 +58,9 @@ structure Environment where
   -- Address equals vlean_hash::nat_address() on this validated slot.
   natAddress : Nat → Bool
   -- Address equals nat_constructor_address(false) for zero or (true) for successor.
-  natCtorAddress : Nat → Option Bool
+  natCtorAddress : Nat → Option Bool := fun _ => none
   -- Address equals bool_constructor_address(value).
-  boolCtorAddress : Nat → Option Bool
+  boolCtorAddress : Nat → Option Bool := fun _ => none
   stringAddress : Nat → Option StringPin
   -- Address matches the fixed quotient package member of this name.
   quotAddress : Nat → Option QuotPin
@@ -229,6 +228,79 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
       (boolAddress : env.boolCtorAddress resultSlot = some false)
       (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (positive : 0 < gap.digits.length) (sum : Sum y gap x)
       (output : closedPair (app₂ c a b) (.const resultSlot [])) : Red env (app₂ c a b) (.const resultSlot [])
+
+  -- natural.rs natural_reduction("nat-mul")
+  | red_nat_mul (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 3) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (product : NatProduct x.digits y.digits v.digits)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-div-zero")
+  | red_nat_div_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 4) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (zero : y.digits.length = 0) (result : v.digits.length = 0)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-mod-zero")
+  | red_nat_mod_zero (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 5) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (zero : y.digits.length = 0) (result : v.expr = x.expr)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-div")
+  | red_nat_div (c p : Nat) (t a b wa wb : Expr) (x y v q rem product gap : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 4) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (positive : 0 < gap.digits.length)
+      (mul : NatProduct y.digits q.digits product.digits) (dividend : Sum product rem x)
+      (divisor : Sum rem gap y) (result : v.expr = q.expr)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-mod")
+  | red_nat_mod (c p : Nat) (t a b wa wb : Expr) (x y v q rem product gap : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 5) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (positive : 0 < gap.digits.length)
+      (mul : NatProduct y.digits q.digits product.digits) (dividend : Sum product rem x)
+      (divisor : Sum rem gap y) (result : v.expr = rem.expr)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- In both gcd rows fx, fy, w and productB denote the circuit fields x, y, v and vb.
+  -- natural.rs natural_reduction("nat-gcd-left")
+  | red_nat_gcd_left (c p : Nat) (t a b wa wb : Expr) (x y v fx fy u w ua productB : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 6) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (factorX : NatProduct v.digits fx.digits x.digits)
+      (factorY : NatProduct v.digits fy.digits y.digits) (leftMultiple : NatProduct u.digits x.digits ua.digits)
+      (rightMultiple : NatProduct w.digits y.digits productB.digits) (difference : Sum productB v ua)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-gcd-right")
+  | red_nat_gcd_right (c p : Nat) (t a b wa wb : Expr) (x y v fx fy u w ua productB : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 6) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (factorX : NatProduct v.digits fx.digits x.digits)
+      (factorY : NatProduct v.digits fy.digits y.digits) (leftMultiple : NatProduct u.digits x.digits ua.digits)
+      (rightMultiple : NatProduct w.digits y.digits productB.digits) (difference : Sum ua v productB)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
 
 inductive Stuck (env : Environment) : Expr → Bool → Prop where
   -- rule/guard.rs Rule::stuck (stuck-fvar)
