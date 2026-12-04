@@ -129,9 +129,11 @@ theorem stuck {v : Bool} (h : Stuck s e v) : Stuck s (reindex r e) v := by
 
 theorem normal {l : Nat} (h : Normal s e l) : Normal s (reindex r e) l := by
   induction h with
+  | normal_partial_rec _ _ _ _ _ _ _ _ mode sp kind pub data bound =>
+    exact .normal_partial_rec _ _ _ _ _ _ _ _ mode (spine r sp) kind pub data (by simpa using bound)
   | normal_proj _ _ xh _ _ _ _ head _ target allowed ih =>
     apply Normal.normal_proj _ _ _ _ _ _ _ (spine r head) ih (spine r target)
-    cases xh <;> simpa [cheapProjHead, reindex] using allowed
+    cases xh <;> simp_all [cheapProjHead, reindex]
   | normal_shape _ _ _ sh => exact .normal_shape _ _ ‹_› (shape r sh)
   | normal_stuck _ _ _ _ st => exact .normal_stuck _ _ _ ‹_› (stuck r st)
 

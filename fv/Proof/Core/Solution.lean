@@ -312,4 +312,12 @@ theorem oneEtaField : StructureRows.EtaFields (DefEq env) 3 (.fvar 0 propSort) t
 theorem universeEtaData : StructureRows.EtaData (Infer env) (Red env) propSort :=
   .eta_data _ ⟨typeSort, .succ .zero, .infer_sort _ ⟨rfl,rfl⟩, Or.inl rfl, rfl⟩
 
+theorem partialRecursor : Normal recEnv (.const 8 []) 2 :=
+  .normal_partial_rec _ _ 8 1 0 2 [] [] (Or.inr rfl)
+    (.spine_head _ (fun _ _ h => nomatch h)) rfl rfl ⟨rfl,rfl,rfl,rfl⟩ (by decide)
+
+theorem partialAppliedRecursor : Normal recEnv (.app (.const 8 []) propSort) 1 :=
+  .normal_partial_rec _ _ 8 1 0 2 [] [propSort] (Or.inl rfl)
+    (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) rfl rfl ⟨rfl,rfl,rfl,rfl⟩ (by decide)
+
 end VLean.Core.Examples

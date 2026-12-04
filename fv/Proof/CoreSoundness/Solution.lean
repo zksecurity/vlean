@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.Recursor
 import Proof.CoreSoundness.Structure
 import Proof.CoreSoundness.Projection
 import Proof.CoreSoundness.Frame
@@ -98,6 +99,17 @@ theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : Projecti
       term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
         (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) :=
   StructureProof.majorConstructor names index h
+
+theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche.Name → Nat)
+    (ds : RecursorRows.Declarations) (w : RecursorRows.Row) (out : Expr)
+    (params : List ConLeche.Name) (distinct : params.Nodup) (arity : w.levels.length = params.length)
+    (h : RecursorRows.Fire ds w out) :
+    atAssignment φ (term names index out) =
+      atAssignment φ (ConLeche.Expr.mkAppN
+        ((term (declarationNames names params) id w.rhs).instantiateLevelParams params
+          (w.levels.map (level names)))
+        ((w.prefix ++ w.fields ++ w.tail).map (term names index))) :=
+  RecursorProof.application names index φ ds w out params distinct arity h
 
 theorem restriction (env : Environment) :
     (∀ a b, Red env a b → Core.Red env a b) ∧

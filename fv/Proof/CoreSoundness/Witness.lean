@@ -47,6 +47,8 @@ private theorem targetModel (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvM
 private def source : Environment where
   kind := fun _ => .definition
   stringAddress _ := none
+  slotPrivate _ := false
+  recData _ _ _ _ := False
   slotType _ := .sort .zero
   natAddress _ := false
   natOpClass := fun _ => 0
