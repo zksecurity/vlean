@@ -1,0 +1,14 @@
+{
+  "challenge_module": "Spec.AdmissionExamples.Challenge",
+  "solution_module": "Proof.AdmissionExamples.Solution",
+  "theorem_names": [
+    "VLean.AdmissionRules.Examples.admitAxiom",
+    "VLean.AdmissionRules.Examples.admitDefinition",
+    "VLean.AdmissionRules.Examples.applyTwoArguments"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}
