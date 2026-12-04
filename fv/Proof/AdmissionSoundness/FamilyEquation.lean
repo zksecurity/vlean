@@ -59,6 +59,45 @@ theorem positionEquation {s : Store} {j : Inputs s} (providers : PlainHypsRows s
   · rw [vm] at eq
     simpa [term,depth,fs] using eq
 
+private theorem MemberOrder.position {s : Store} {j : Inputs s} {g : FamilyGroupContext}
+    {fs : List FamilyContext} {count : Nat} (order : MemberOrder s j g fs count) :
+    ∀ f ∈ fs, ∃ i o, MemberPosition s j g i o f := by
+  induction order with
+  | nil => simp
+  | snoc _ pos ih =>
+    intro f hf
+    rcases List.mem_append.mp hf with prev | last
+    · exact ih f prev
+    · exact List.mem_singleton.mp last ▸ ⟨_,_,pos⟩
+
+-- A constructor's minor ordinal in the entire recursor prefix follows from
+-- the group's parameter and motive lengths and its running constructor offset.
+theorem sealedMinorEquations {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (groups : GroupProviders s j) (ctors : CtorProviders s j) (hyps : PlainHypsRows s j)
+    (decode : ∀ a xs d k b, j.abs a xs d k b → Abs a xs d k b)
+    {g : FamilyGroupContext} {pubs : List Publication} (sealRow : Admission s j pubs)
+    (out : (⟨1,.free,.familyGroup g 0⟩ : Publication) ∈ pubs) (names : Names) :
+    ∃ fs, fs.length = (s.terms g.block).length ∧ MemberOrder s j g fs (s.terms g.minors).length ∧
+      ∀ f ∈ fs, ∀ i < (s.terms f.ctors).length, ∃ c : CtorPosition s j f i, ∃ index : Nat → Nat,
+        Nonempty (MinorEquation (term names index (s.term c.rhs)) (s.terms g.pre).length
+          ((s.terms g.params).length + (s.terms g.motives).length + (f.offset.val + i))) := by
+  obtain ⟨fs,count,order,flags⟩ := sealedPlainPositions v groups ctors sealRow out
+  obtain ⟨_,_,_,prefixEq,_,_⟩ := sealedPositions v groups ctors sealRow out
+  refine ⟨fs,count,order,?_⟩
+  intro f hf i hi
+  obtain ⟨_,_,pos⟩ := order.position f hf
+  obtain ⟨c,ordinary⟩ := flags f hf i hi
+  obtain ⟨_,_,_,_,pre,_,minors⟩ := pos.groupArrays
+  have ordinal := c.atMinor
+  rw [minors] at ordinal
+  have selected : (s.terms f.pre)[(s.terms g.params).length + (s.terms g.motives).length +
+      (f.offset.val + i)]? = some (s.term c.minor) := by
+    rw [pre,prefixEq,List.getElem?_append_right (by simp)]
+    simpa using ordinal
+  have sorted := orderedPrefix v groups ctors sealRow out pos
+  obtain ⟨index,_,eq⟩ := positionEquation hyps decode c ordinary (pre ▸ sorted) _ selected names
+  exact ⟨c,index,pre ▸ eq⟩
+
 -- Setting a single variable leaves every other index unchanged. In a
 -- renumbered trace there can be gaps, so only bound-variable closure
 -- is needed for this evaluation identity.
