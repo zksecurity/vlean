@@ -51,13 +51,13 @@ theorem applyTwoArguments :
   exact Apps.apps_snoc _ _ _ [.bvar 1] (Apps.apps_snoc _ _ _ [] (Apps.apps_nil _))
 
 theorem emptyFamilyFields :
-    InductiveFamily exampleStore exampleInputs [⟨1, .free, .familyFields 0 0 0 0 0 1 1⟩] := by
-  apply InductiveFamily.family_fields_nil 0 0 0 0 0 1
+    InductiveFamily exampleStore exampleInputs [⟨1, .free, .familyFields 0 0 0 1 2 1 1⟩] := by
+  apply InductiveFamily.family_fields_nil 0 0 2 1 0 1
   all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
 
 theorem startNestedScan :
-    NestedTranslation exampleStore exampleInputs [⟨1, .free, .nestedScan emptyBlock 0 0 0 0 1⟩] := by
-  apply NestedTranslation.nested_scan_nil 0 0 0 0 0 0 0 0 0 1 emptyBlock
+    NestedTranslation exampleStore exampleInputs [⟨1, .free, .nestedScan initialBlock 0 0 0 0 1⟩] := by
+  apply NestedTranslation.nested_scan_nil 0 0 0 0 1 2 0 0 0 1 initialBlock
   all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
 
 theorem checkEmptyTemplates :
@@ -66,8 +66,18 @@ theorem checkEmptyTemplates :
   all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
 
 theorem startNestedSpecification :
-    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec emptyBlock 0 0 (label 32) 0 1⟩] := by
-  apply NestedPublish.nested_spec_nil 0 0 0 0 0 0 0 0 0 1 (label 32) emptyBlock
+    NestedPublish exampleStore exampleInputs [⟨1, .free, .nestedBlockSpec initialBlock 0 0 (label 32) 0 1⟩] := by
+  apply NestedPublish.nested_spec_nil 0 0 0 0 0 0 0 1 2 1 (label 32) initialBlock
   all_goals first | rfl | solve | simp [Ranged, Lt28] <;> decide | simp [Store.allStored, exampleStore]
+
+theorem publishFirstFamilyName :
+    DirectAdmission exampleStore exampleInputs exampleDirectInputs [
+      ⟨1, .free, .familyName 0 0 (label 20)⟩] := by
+  apply DirectAdmission.family_member_name
+  constructor
+  · change 0 < 2 ^ 28
+    decide
+  · change (label 20).toList < (label 21).toList
+    decide
 
 end VLean.AdmissionRules.Examples
