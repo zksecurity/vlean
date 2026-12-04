@@ -72,4 +72,28 @@ theorem placedMinor {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j r
   rw [m.binder] at h
   simpa [List.getD_eq_getElem?_getD,List.getElem?_eq_getElem lt,k,localDepth,localDomain] using h
 
+private def appCount : Expr → Nat
+  | .app f _ => appCount f + 1
+  | _ => 0
+
+private theorem countFold (xs : List Expr) (f : Expr) :
+    appCount (xs.foldl .app f) = appCount f + xs.length := by
+  induction xs generalizing f with
+  | nil => simp
+  | cons x xs ih => simp only [List.foldl_cons,ih,appCount,List.length_cons]; omega
+
+private theorem countSpine {e h : Expr} {xs : List Expr} (sp : Spine e h xs) :
+    appCount e = appCount h + xs.length := by
+  induction sp <;> simp_all [appCount,Nat.add_assoc]
+
+theorem MinorBinder.noIndices {s : Store} {j : Inputs s} {f : FamilyContext} {k fs m : Cell}
+    (minor : MinorBinder s j f k fs m) (zero : f.indexCount.val = 0) : minor.indices = [] := by
+  cases minor.result with
+  | ind_app =>
+    have count := countSpine ‹Spine _ _ _›
+    rw [countFold,List.length_append] at count
+    simp only [appCount,Nat.zero_add] at count
+    apply List.length_eq_zero_iff.mp
+    omega
+
 end VLean.AdmissionSoundness
