@@ -54,14 +54,22 @@ external to the catalog admission statements unless a Lean item is named.
   nested-template-snoc, nested-publish-{ctor,rule}, slot-store, parent expression
   rows and iota. slot-store provides Slot,
   SlotPrivate, NatOp, PublicSlotName and Declaration{Import,Export}Occurrence.
-  Admission, nested staging and publication read Slot. SlotPrivate supplies
-  member publication, ctor-parent, nested copy/site/visit/scan, expression
-  privacy propagation, iota and the partial-rec guard. Primitive reduction and
-  boundary rows read NatOp and occurrence messages. public-slot-names only consumes
+  Slot readers are all Rule::build rows with a Slot field (including admission,
+  quotient, projection, iota, guards and nested checks), plus block-index-{nil,snoc},
+  defeq-{eta,string}, direct-{start,nullary,unary,field}, expression-{2,3},
+  import-opening-{0..10}, interface-expression-{3,8}, interface-member-{0..2},
+  interface-rec-rule, open-expression-{3,8}, string-expand and string-list-{nil,cons}.
+  SlotPrivate readers are adm-{empty,direct,direct-prop,family}, ctor-parent,
+  direct-{nullary,unary,field}, expression-{2,3}, family-ctor, nested-copy-{type,ctor},
+  nested-publish-{type,aux,ctor}, nested-scan-original, nested-site-{clear,replace,short},
+  nested-visit-step, normal-partial-rec, red-iota and red-iota-{eta,k,string,succ},
+  and stuck-{rec,rec-one,rec-opaque}. NatOp and occurrence messages support
+  primitive reduction and boundary rows. public-slot-names only consumes
   PublicSlotName. AdmissionStore states selected invariants of these tables.
 * axiom.rs axiom-set-store provides AxiomSet to declarations and seals.
-  Expression rows, import openings and all catalog AxiomSet field checks also
-  read AxiomSet. axiom-set-prefix provides AxiomPrefix and AxiomMember to the
+  Readers include all Rule::build AxiomSet fields, expression rows, import
+  openings, direct steps, empty/direct/quotient admission, ctor-field,
+  axiom-set-prefix, axiom-singleton and axiom-union. axiom-set-prefix provides AxiomPrefix and AxiomMember to the
   prefix, set and subset rows. axiom-subset provides AxiomSubset to itself and axiom-union.
   axiom-singleton provides AxiomSingleton to adm-axiom. axiom-union provides
   AxiomUnion to point admission, adm-family, family-ctor, nested-spec-{ctor-step,
@@ -114,7 +122,7 @@ external to the catalog admission statements unless a Lean item is named.
   checks. CtorData and RecItem serve nested-recursor-rule. Address is read by
   quotients, block-type, ctor-parent, nested-recursor-rule and nested-publish-
   {ctor,rule}. Imported ConstType can also serve constant inference, delta,
-  projections, literal typing and guards. RecData, RecK and RecItem feed iota
+  projections, literal typing, Nat constructors, Nat reduction and guards. RecData, RecK and RecItem feed iota
   and guards. IndData and CtorData feed equality, structure eta, projections
   and guards. Address also feeds constant, projection, block, interface and
   open-expression hashing, iota, guards and natural/string pins. These
