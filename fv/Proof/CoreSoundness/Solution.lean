@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.QuotientLift
 import Proof.CoreSoundness.PrimitiveWitness
 import Proof.CoreSoundness.Quotient
 import Proof.CoreSoundness.QuotientWitness
@@ -153,6 +154,17 @@ theorem reindexDerivations (env : Environment) (r : Reindexing) :
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   exact ⟨fun _ _ => Renaming.red r.index, fun _ _ _ h => Renaming.mapEq h w,
     fun _ _ h => Renaming.mapCheck h w, fun _ _ h => Renaming.mapInfer h w⟩
+
+theorem quotientLiftCounterexample (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement Examples.Lift.source Examples.Lift.names env ∧
+      StoreScoped (fun i => i < 2) Examples.Lift.call ∧
+      (¬Check Examples.Lift.source Examples.propSort Examples.Lift.carrier) ∧
+      QuotientRows.Reduction Examples.Lift.source (Red Examples.Lift.source)
+        (DefEq Examples.Lift.source) .lift Examples.Lift.call Examples.Lift.reduct ∧
+      ¬ConLeche.Model.Rules.RedSem m.M (fun _ => 0) 2
+        (term Examples.Lift.names id Examples.Lift.call) (term Examples.Lift.names id Examples.Lift.reduct) :=
+  QuotientLift.counterexample V
 
 theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     (valid : StoreScoped r.available e) (closed : e.lbr = 0) :
