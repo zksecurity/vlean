@@ -10,9 +10,9 @@ NestedVisit feeds the scan. NestedScan feeds subsequent scan steps, scan finish,
 recursor restoration and specification folding. NestedCompiled serves both
 nested-map-seal and nested-spec-root.
 BlockType, TemplateAbsent, NestedNameChild, NestedSelectedSpec,
-NestedSelectedBlock, ExprValue and IndData are trace membership only. Valueed
-expressions contain no free-variable node because the recursive hash AIRs
-have no FVAR case. Scope and positivity proofs must use these providers.
+NestedSelectedBlock and IndData are trace membership only. A block-relative
+expression opening rejects free variables. Scope and positivity proofs must
+use the corresponding providers.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 startNestedScan checks the initial scan row.

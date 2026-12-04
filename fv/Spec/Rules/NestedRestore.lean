@@ -9,7 +9,7 @@ adm-nested-block and both recursor checks. NestedTemplatesChecked supplies its
 fold and adm-nested-block. NestedRecType feeds nested-publish-type and -aux.
 NestedRecRule feeds nested-publish-ctor and -rule.
 RestoreContext uses the eight arrays of nested_restore_context.
-The recursor rule reads oldRhsValue from the ExprValue record for old_rhs.
+The recursor rule reads oldRhsValue from the stored expression value for old_rhs.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 checkEmptyTemplates checks the empty template array.

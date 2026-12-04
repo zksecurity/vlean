@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.LocalityReplay
 import Proof.AdmissionSoundness.AssembledTable
 import Proof.AdmissionSoundness.FamilyNames
 import Proof.AdmissionSoundness.CarrierFields
@@ -55,7 +56,7 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (_unpinned : ∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i)
     (_noImports : NoJudgmentImports s j)
-    (locality : LocalCoreMessages s j slots)
+    (bridge : CoreMessages s j slots)
     (root : Cell) (admitted : root ∈ slots) (a : Value → List Nat → V)
     (axiomsOk : LocalRealizers V s (dependencySlice s slots root) root a) :
     let ks := dependencySlice s slots root
@@ -65,7 +66,7 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
         ConLeche.SetTheory.Mem (m.M (slotNames.constant root.val) vals)
           (ConLeche.Sem.eval m.M (ConLeche.Level.assign (formals s root) vals)
             ConLeche.σ₀ ConLeche.ρ₀ (template s root (s.slot root).ty)) := by
-  obtain ⟨hi,m,interp⟩ := localModel valid trace locality admitted axiomsOk
+  obtain ⟨hi,m,interp⟩ := localModel valid trace (PointLocality.messages valid trace bridge) admitted axiomsOk
   exact ⟨hi,pointAgreements _ _ slotNames rfl,m,interp,publishedMember m hi⟩
 
 theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -74,7 +75,6 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
       s.Valid j reserved buses ∧ PointTrace s j slots ∧
       (∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      LocalCoreMessages s j slots ∧
       (∀ root ∈ slots, LocalRealizers V s (dependencySlice s slots root) root a) ∧
       (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
         (s.slot outside).address ∉ slotSet s root ∧ (∃ x, x ∈ slotSet s root) ∧
@@ -85,7 +85,7 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
     Conversion.valuation V,Conversion.valid,Conversion.trace,
     Conversion.unpinned,Conversion.noImports,Conversion.messages,
     prefixReferences Conversion.valid Conversion.trace Conversion.messages,Conversion.realizes V,
-    Conversion.locality,Conversion.everyRoot V,?_,Conversion.conversions⟩
+    Conversion.everyRoot V,?_,Conversion.conversions⟩
   refine ⟨2,by decide,3,by decide,rfl,?_,⟨(Conversion.slot 1).address,?_⟩,
     (fun _ _ => ConLeche.SetTheory.empty),(Conversion.separate V).1,(Conversion.separate V).2⟩
   · decide

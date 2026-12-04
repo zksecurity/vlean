@@ -64,6 +64,9 @@ structure SealedFields (s : Store) (j : Inputs s) (f : FamilyContext) (n : Names
     (bs,ConLeche.Expr.mkAppN (.const (p.memberNames.getD c .anonymous) (p.lps.map .param))
       (ConLeche.structPsAt (blkCtor p c k).2 p.nP))
 
+theorem SealedFields.domainsBelow {s j f n p c k} (field : SealedFields s j f n p c k) :
+    ∀ a ∈ field.ds, a.fvarsBelow p.nP := rawBelow field.scope field.raw
+
 -- For every constructor of the assembled member, the canonical field domains
 -- use only parameter variables. This ties the authenticated field-chain flags
 -- to the candidate fixed point at all its hole tuples.

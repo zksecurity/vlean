@@ -101,7 +101,7 @@ theorem sealedMinorEquations {s : Store} {j : Inputs s} {reserved buses} (v : s.
 -- Setting a single variable leaves every other index unchanged. In a
 -- renumbered trace there can be gaps, so only bound-variable closure
 -- is needed for this evaluation identity.
-private theorem evalAbstract {V : Type _} [ConLeche.SetTheory V]
+theorem evalAbstract {V : Type _} [ConLeche.SetTheory V]
     {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat} {d : Nat} (x : V)
     (e : ConLeche.Expr) (k : Nat) (σ ρ : Nat → V) (hb : e.looseBVarsBounded k = true) :
     eval M φ σ (instE k x ρ) (e.abstract1 d k) = eval M φ (setF σ d x) ρ e := by

@@ -297,8 +297,8 @@ inductive Fact where
   | interfaceAdmission (rank : Cell)
   | interfaceCoordinate (rank slot role i j : Cell)
   | interfaceFields (rank slot role i j field0 field1 field2 field3 field4 field5 field6 : Cell)
-  | interfaceFold (rank total position role i j : Cell) (digest : Value)
-  | interfaceRoot (rank : Cell) (digest : Value)
+  | interfaceFold (rank total position role i j : Cell) (value : Value)
+  | interfaceRoot (rank : Cell) (value : Value)
   | interfaceRule (rank recursor index ctor fields rhs : Cell)
   | lInst (expr levels result : Cell)
   | lInstS (expr levels result : Cell)
@@ -343,14 +343,14 @@ inductive Fact where
   | privateRecItem (recursor index ctor fields rhs rank : Cell)
   | range (value : Cell)
   | recData (slot majorIndex indices rank : Cell)
-  | recItem (recursor index : Cell) (digest : Value)
+  | recItem (recursor index : Cell) (value : Value)
   | recK (slot params rank : Cell)
   | recursorRuleCheck (recConst pre indices major binders rhs rank : Cell)
   | red (src dst rank : Cell)
   | scopeClear (expr hidden : Cell)
   | slotPrivate (slot isPrivate : Cell)
   | spine (expr head args : Cell)
-  | templateAbsent (templates nparams endIndex : Cell) (digest : Value)
+  | templateAbsent (templates nparams endIndex : Cell) (value : Value)
   | uniform (expr block params levels : Cell)
   | zero (level : Cell)
 
@@ -395,7 +395,7 @@ def Inputs.meaning {s : Store} (j : Inputs s) : Fact → Prop
   | .axiomSingleton id address => (s.axiomSet id).members = [address]
   | .axiomUnion out a b c => ∀ x, x ∈ (s.axiomSet out).members ↔
       x ∈ (s.axiomSet a).members ∨ x ∈ (s.axiomSet b).members ∨ x ∈ (s.axiomSet c).members
-  | .address i d => d = (s.slot i).address
+  | .address i d => s.stored .slot i ∧ d = (s.slot i).address
   | .check x0 x1 _ => j.check (s.term x0) (s.term x1)
   | .infer x0 x1 _ => j.infer (s.term x0) (s.term x1)
   | .red x0 x1 _ => j.red (s.term x0) (s.term x1)

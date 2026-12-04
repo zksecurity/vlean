@@ -7,6 +7,32 @@ digests to values (hash AIRs and collision resistance) is outside the model.
 The digest, ldigest, ladigest and bldigest rules therefore have no corresponding
 judgments. Ranked message decoding and global bus balance remain external.
 
+Inputs.meaning assumes every Address read names a stored slot and its own address.
+The providers read that slot in rule.rs:1466–1472,1514–1517, rule/inductive.rs:335–339,
+rule/quotient.rs:20–22,39–41 and boundary.rs:54–63,179–183.
+Singleton and union reads carry singleton membership and exact union as checked
+in axiom.rs:99–106,109–136. Store.Valid requires set zero to exist and be empty.
+axiom.rs:28–30 fixes the value when row zero occurs. Its presence is explicit
+in Store.Valid, and point admission reads set zero in its union.
+These are shared assumptions of the admission theorems. All stored axiom lists
+are sublists of a common duplicate-free address list. canonical_axioms in
+vlean-hash/src/lib.rs sorts and deduplicates, and axiom.rs:79 orders successive
+entries of an opened set. For an unopened set its canonical member order
+comes from the producer. Stored sets with equal members therefore have the
+same ordering in exported cores.
+Store.termValue represents fvars too. The expression opening in hash_air.rs has
+no fvar case, so a row may compare more terms in this model.
+
+Declaration computes slot name, kind, universe count and privacy from its value.
+Local member publication binds those fields (rule/inductive.rs:309–335,480
+and rule/family.rs:814). At an imported opaque, inductive, constructor or recursor,
+the corresponding coupling relies on the producing batch. boundary.rs:66–79
+recomputes the address of imported axioms, definitions and theorems.
+AdmissionDirect orders the two name tables by enclosing key and nameOrderKey.
+air.rs:725–736 orders the physical keys by their digest words. Lookups select
+entries by content, so sorting the decoded table by its full names preserves
+the lookups and provides the strict order needed for uniqueness.
+
 We install each declaration in the model of its lower-ranked dependencies.
 The point rows read full Check, optional
 Red to a sort and optional DefEq for conversion. These suffice for ConstTy and
@@ -58,7 +84,11 @@ fixed numeric names avoid every built-in string name. PointTrace.types and
 .values identify the source predicates exactly with the available publications.
 The source specializes the address observations to their unpinned values. The
 unpinned hypothesis excludes the reserved declarations by their public signatures
-(name, kind, universe count and named type), independently of the reserved-name map.
+(name, kind, universe count and named type). For the circuit’s reserved-name
+table these tests match its address tests by inspection of the pinned declarations.
+Outside Eq and the quotient package the model records only their signatures.
+Under an arbitrary reserved map the signature tests also exclude a declaration
+with the same listed signature and a different body.
 CoreMessages ranges the provider rank and restricts declaration lookups. Slot
 kind, privacy and stored type remain visible throughout the induction.
 The bridge uses the strengthened judgments and presupposes a circuit that checks
@@ -210,7 +240,6 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
       s.Valid j reserved buses ∧ PointTrace s j slots ∧
       (∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      LocalCoreMessages s j slots ∧
       (∀ root ∈ slots, LocalRealizers V s (dependencySlice s slots root) root a) ∧
       (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
         (s.slot outside).address ∉ slotSet s root ∧ (∃ x, x ∈ slotSet s root) ∧

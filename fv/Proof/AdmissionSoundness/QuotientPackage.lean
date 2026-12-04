@@ -16,7 +16,7 @@ theorem quotientReads {s : Store} {j : Inputs s} (k : Part) (i : Cell) {core : V
     (s.slot i).u.val = (pin k).toConstantVal.levelParams.length ∧
     (s.axiomSet (s.slot i).axioms).members = [] ∧
     (s.axiomSet (s.expr (s.slot i).ty).axioms).members = [] ∧
-    ∃ eq q, (s.slot eq).kind = 4 ∧ j.available (.address eq eqAddress) ∧
+    ∃ eq q, (s.slot eq).kind = 4 ∧ j.read (.address eq eqAddress) ∧
       s.termValue (s.slot eq).ty = eqTypeValue ∧ j.available (.constType eq 1 (s.slot eq).ty q) ∧
       Lt28 q (s.slot i).rank := by
   have head : (publication s i core).head?.map Publication.fact = some (.address i (s.slot i).address) := rfl
@@ -39,7 +39,7 @@ theorem quotientReads {s : Store} {j : Inputs s} (k : Part) (i : Cell) {core : V
   all_goals
     expose_names
     refine ⟨by assumption,?_,?_,by assumption,by assumption,
-      eq,premise0Rank,by assumption,(‹j.read (.address eq _)›).1,by assumption,
+      eq,premise0Rank,by assumption,‹j.read (.address eq _)›,by assumption,
       (‹j.read (.constType eq ..)›).1,?_⟩
     · assumption
     · rw [‹(s.slot c).u = _›]; rfl
@@ -119,7 +119,7 @@ theorem installQuotientMember {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.
   have reads := quotientReads k i role row.choose_spec
   have decoded := binds (reads.1) reads.2.1
   obtain ⟨e,q,ei,ea,eh,et,er⟩ := reads.2.2.2.2.2
-  have he := eqName e ei ea eh ▸ priorType e 1 q et er
+  have he := eqName e ei ea.1 eh ▸ priorType e 1 q et er
   have hm (h : k = .lift) : (E.find? ConLeche.quotMkName).isSome := by
     obtain ⟨t,r,tk,ta,ty,tr⟩ := mkRead h
     exact mkName t tk ta ▸ priorType t 1 r ty tr
@@ -151,7 +151,7 @@ theorem installQuotientPackage {V : Type _} [ConLeche.SetTheory V] {E : ConLeche
           (pin k).toConstantVal.type ∧ m'.M (pin k).name = quotLeafK V (qkind k) := by
   have reads k := quotientReads k (slot k) (trace k).1 (trace k).2.choose_spec
   obtain ⟨eq,q,role,addr,ty,typed,rank⟩ := (reads .former).2.2.2.2.2
-  have eqFound := eqPrefix eq q role addr ty typed rank
+  have eqFound := eqPrefix eq q role addr.1 ty typed rank
   let e1 := E.consC (pin .former)
   let e2 := e1.consC (pin .ctor)
   let e3 := e2.consC (pin .lift)

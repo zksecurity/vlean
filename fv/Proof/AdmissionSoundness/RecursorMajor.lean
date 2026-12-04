@@ -57,7 +57,7 @@ theorem publishedRecursorMajor {s : Store} {j : Inputs s} {reserved buses} (v : 
     ∃ ds a b, ty.stripPis mI = some (ds,.forallE a b) ∧
       a.getAppFn = .const (names.constant f.ind.val) ((s.universes f.shifted).map (level names)) ∧
       ConLeche.recTargetOf [names.constant f.ind.val] mI ty = 0 := by
-  obtain ⟨indices,_,d,A,_,_,len,rfl,_,domain,ty,_,_,_,vars,ind⟩ :=
+  obtain ⟨indices,_,d,A,_,_,len,rfl,_,domain,ty,_,_,_,vars,ind,_⟩ :=
     familyRecursorType v decode row published names id Function.injective_id
   rw [ind] at domain
   have head : (term names id A).getAppFn = .const (names.constant f.ind.val)

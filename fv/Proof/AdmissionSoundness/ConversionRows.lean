@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.LocalityMessages
 import Proof.AdmissionSoundness.ConversionCore
 
 set_option autoImplicit false
@@ -11,7 +12,6 @@ private theorem meaning (f : Fact) (raw : available f) : inputs.meaning f := by
   case check e t r => exact ((decode r).1 _ _ raw).2
   case red e t r => exact ((decode r).2.2.1 _ _ raw).2
   case defEq e t mode r => exact ((decode r).2.2.2 _ _ _ raw).2
-  case address => exact raw.2
   case axiomSingleton =>
     change (_,_) ∈ _ at raw
     simp only [List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at raw
