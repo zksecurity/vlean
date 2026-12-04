@@ -7,10 +7,6 @@ namespace VLean.Inclusion
 variable {p : Buses} {names : Names} {env : ConLeche.Env}
 variable {r : Nat → Nat} {k d : Nat}
 
-theorem scopedMono {P Q : Nat → Prop} (e : Expr) (h : ∀ i, P i → Q i)
-    (s : Scoped P e) : Scoped Q e := by
-  induction e <;> simp_all [Scoped]
-
 theorem scopedBound {P : Nat → Prop} (e : Expr) (s : Scoped P e)
     (bound : e.fvb ≤ d) : Scoped (fun i => i < d) e := by
   induction e generalizing d <;> simp_all [Scoped, Expr.fvb, Nat.max_le]
@@ -27,12 +23,32 @@ theorem termExtend {P : Nat → Prop} (e : Expr) (s : Scoped P e) (h : e.fvb ≤
   clear h s
   induction e <;> simp_all [term, Scoped, extend, Nat.ne_of_lt]
 
-theorem scopedExtend (e : Expr) (s : Scoped (fun i => r i < k) e) :
-    Scoped (fun i => extend r d k i < k+1) e := by
-  apply scopedMono e _ s
-  intro i hi
-  simp only [extend]
-  split <;> omega
+structure World where
+  available : Nat → Prop
+  index : Nat → Nat
+  depth : Nat
+  below : ∀ i, available i → index i < depth
+  ordered : ∀ i j, available i → available j → i < j → index i < index j
+
+def World.bind (w : World) (d : Nat) : World where
+  available i := (w.available i ∧ i < d) ∨ i = d
+  index := extend w.index d w.depth
+  depth := w.depth + 1
+  below := by
+    rintro i (⟨hi, lt⟩ | rfl)
+    · simpa [extend, Nat.ne_of_lt lt] using Nat.lt_succ_of_lt (w.below i hi)
+    · simp [extend]
+  ordered := by
+    rintro i j (⟨hi, li⟩ | rfl) (⟨hj, lj⟩ | rfl) lt
+    · simpa [extend, Nat.ne_of_lt li, Nat.ne_of_lt lj] using w.ordered i j hi hj lt
+    · simpa [extend, Nat.ne_of_lt li] using w.below i hi
+    all_goals omega
+
+theorem scopedBind (w : World) (e : Expr) (s : Scoped w.available e) (h : e.fvb ≤ d) :
+    Scoped (w.bind d).available e := by
+  have bound := scopedBound e s h
+  clear h
+  induction e <;> simp_all [Scoped, World.bind]
 
 private def targetBound : ConLeche.Expr → Nat
   | .fvar i _ => i+1
@@ -67,18 +83,17 @@ theorem openScope (ag : Agreement p names env) (P : Nat → Prop) (b x o : Expr)
   rw [ag.opening id _ _ _ op]
   exact targetScopedInst _ _ _ ((targetScopedTerm P b).mpr sb) ((targetScopedTerm P x).mpr sx)
 
-theorem opened (ag : Agreement p names env) {b a o : Expr}
+theorem opened (w : World) (ag : Agreement p names env) {b a o : Expr}
     (hi : p.inst b [.fvar d a] 0 o)
-    (sb : Scoped (fun i => r i < k) b) (sa : Scoped (fun i => r i < k) a)
-    (fb : b.fvb ≤ d) (fa : a.fvb ≤ d) :
-    term names (extend r d k) o =
-      (term names r b).instantiate1 (.fvar k (term names r a)) ∧
-    Scoped (fun i => extend r d k i < k+1) o := by
+    (sb : Scoped w.available b) (sa : Scoped w.available a) (fb : b.fvb ≤ d) (fa : a.fvb ≤ d) :
+    term names (w.bind d).index o =
+      (term names w.index b).instantiate1 (.fvar w.depth (term names w.index a)) ∧
+    Scoped (w.bind d).available o := by
   constructor
   · rw [ag.opening _ _ _ _ hi]
-    simp [term, termExtend b sb fb, termExtend a sa fa, extend]
-  · apply openScope ag _ _ _ _ hi (scopedExtend b sb)
-    exact ⟨by simp [extend], fa, scopedExtend a sa⟩
+    simp [World.bind, term, termExtend b sb fb, termExtend a sa fa, extend]
+  · apply openScope ag _ _ _ _ hi (scopedBind w b sb fb)
+    exact ⟨Or.inr rfl, fa, scopedBind w a sa fa⟩
 
 private theorem zeroSimplify (n : Names) (u : Level) (h : u.isZero = true) :
     (level n u).simplify = .zero := by
