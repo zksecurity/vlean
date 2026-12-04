@@ -337,7 +337,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
 
   -- rule/inductive.rs Rule::direct_admission ("direct")
   | adm_direct
-      (c r ctors rules levels recId first recS rank premise0Rank result recursive : Cell)
+      (c r ctors rules levels recConst first recS rank premise0Rank result recursive : Cell)
       (inductivePrivate recursorPrivate : Cell)
       (specChain ruleChain inductiveTypeDigest interfaces : Digest)
       (nameStrHash : Digest)
@@ -355,7 +355,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
-      s.allStored .expr [recId, recS] →
+      s.allStored .expr [recConst, recS] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -401,11 +401,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.pos (s.expr (s.slot c).ty).x) →
       (s.levelArray levels).len = (s.slot c).u →
       j.read (.levelParams levels 0) →
-      (s.expr recId).kind = 3 →
-      (s.expr recId).x = r →
-      s.stored .levelArray (s.expr recId).y →
-      (s.levelArray (s.expr recId).y).len = (s.slot r).u →
-      j.read (.levelParams (s.expr recId).y 0) →
+      (s.expr recConst).kind = 3 →
+      (s.expr recConst).x = r →
+      s.stored .levelArray (s.expr recConst).y →
+      (s.levelArray (s.expr recConst).y).len = (s.slot r).u →
+      j.read (.levelParams (s.expr recConst).y 0) →
       s.stored .expr result →
       (s.expr result).kind = 6 →
       (s.expr result).x = major →
@@ -422,7 +422,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.expr argumentVar).kind = 0 →
       (s.expr argumentVar).x = 0 →
       IsBit recursive →
-      j.read (.directPrefix c r ctors levels recId major 0 0 ctors rules result
+      j.read (.directPrefix c r ctors levels recConst major 0 0 ctors rules result
           recursive specChain ruleChain) →
       j.read (.exprHash (s.slot c).ty inductiveTypeDigest) →
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
@@ -460,11 +460,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         inductiveMember.outputs s ++
         recursorMember.outputs s ++
         [
-        ⟨1, .free, .directBlock c r ctors levels recId major 0 rank first addrBlockHash⟩])
+        ⟨1, .free, .directBlock c r ctors levels recConst major 0 rank first addrBlockHash⟩])
 
   -- rule/inductive.rs Rule::direct_admission ("direct-prop")
   | adm_direct_prop
-      (c r ctors rules levels recId first recS rank premise0Rank result recursive : Cell)
+      (c r ctors rules levels recConst first recS rank premise0Rank result recursive : Cell)
       (inductivePrivate recursorPrivate : Cell)
       (specChain ruleChain inductiveTypeDigest interfaces : Digest)
       (nameStrHash : Digest)
@@ -482,7 +482,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
-      s.allStored .expr [recId, recS] →
+      s.allStored .expr [recConst, recS] →
       Ranged first →
       Ranged rank →
       Lt28 0 rank →
@@ -528,11 +528,11 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.zero (s.expr (s.slot c).ty).x) →
       (s.levelArray levels).len = (s.slot c).u →
       j.read (.levelParams levels 0) →
-      (s.expr recId).kind = 3 →
-      (s.expr recId).x = r →
-      s.stored .levelArray (s.expr recId).y →
-      (s.levelArray (s.expr recId).y).len = (s.slot r).u →
-      j.read (.levelParams (s.expr recId).y 0) →
+      (s.expr recConst).kind = 3 →
+      (s.expr recConst).x = r →
+      s.stored .levelArray (s.expr recConst).y →
+      (s.levelArray (s.expr recConst).y).len = (s.slot r).u →
+      j.read (.levelParams (s.expr recConst).y 0) →
       s.stored .expr result →
       (s.expr result).kind = 6 →
       (s.expr result).x = major →
@@ -549,7 +549,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.expr argumentVar).kind = 0 →
       (s.expr argumentVar).x = 0 →
       IsBit recursive →
-      j.read (.directPrefix c r ctors levels recId major 1 ((bit ((s.exprArray
+      j.read (.directPrefix c r ctors levels recConst major 1 ((bit ((s.exprArray
           ctors).len = 1)) * (1 - recursive)) ctors rules result recursive specChain ruleChain) →
       j.read (.exprHash (s.slot c).ty inductiveTypeDigest) →
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
@@ -587,7 +587,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         inductiveMember.outputs s ++
         recursorMember.outputs s ++
         [
-        ⟨1, .free, .directBlock c r ctors levels recId major 1 rank first addrBlockHash⟩])
+        ⟨1, .free, .directBlock c r ctors levels recConst major 1 rank first addrBlockHash⟩])
 
   -- rule/nested/publish.rs Rule::nested_seal ("nested-block")
   | adm_nested_block

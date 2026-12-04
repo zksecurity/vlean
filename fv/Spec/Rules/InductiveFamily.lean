@@ -53,19 +53,19 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
 
   -- rule/inductive.rs Rule::recursor_check ("rule")
   | recursor_rule
-      (recId recApplied major atIndices lhs rhs rhsShifted rhsTail reduct expected actual pre : Cell)
+      (recConst recApplied major atIndices lhs rhs rhsShifted rhsTail reduct expected actual pre : Cell)
       (indices binders reversed rank premise0Rank premise1Rank premise2Rank : Cell) :
-      s.allStored .expr [recId, recApplied, major, atIndices, lhs, rhs, rhsShifted, rhsTail, reduct, expected, actual] →
+      s.allStored .expr [recConst, recApplied, major, atIndices, lhs, rhs, rhsShifted, rhsTail, reduct, expected, actual] →
       s.allStored .exprArray [pre, indices, binders, reversed] →
       Ranged rank →
       Lt28 0 rank →
-      (s.expr recId).kind = 3 →
-      j.read (.apps recId pre recApplied) →
+      (s.expr recConst).kind = 3 →
+      j.read (.apps recConst pre recApplied) →
       j.read (.apps recApplied indices atIndices) →
       (s.expr lhs).kind = 4 →
       (s.expr lhs).x = atIndices →
       (s.expr lhs).y = major →
-      j.read (.lInstS rhs (s.expr recId).y rhsShifted) →
+      j.read (.lInstS rhs (s.expr recConst).y rhsShifted) →
       j.read (.lamTail rhsShifted (s.exprArray binders).len rhsTail) →
       j.read (.arrayReverse binders reversed) →
       j.read (.inst rhsTail reversed 0 reduct) →
@@ -76,12 +76,12 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       (actual ≠ expected → Lt28 premise2Rank rank) →
       (actual ≠ expected → j.read (.defEq actual expected 0 premise2Rank)) →
       InductiveFamily s j [
-        ⟨1, .free, .recursorRuleCheck recId pre indices major binders rhs rank⟩]
+        ⟨1, .free, .recursorRuleCheck recConst pre indices major binders rhs rank⟩]
 
   -- rule/inductive.rs Rule::recursor_check ("direct-rule")
   | recursor_direct_rule
-      (recId entry rhs rhsOpen major pre fields binders indices count nfields rank : Cell) :
-      s.allStored .expr [recId, entry, rhs, rhsOpen, major] →
+      (recConst entry rhs rhsOpen major pre fields binders indices count nfields rank : Cell) :
+      s.allStored .expr [recConst, entry, rhs, rhsOpen, major] →
       s.allStored .exprArray [pre, fields, binders, indices] →
       Ranged count →
       Ranged nfields →
@@ -94,9 +94,9 @@ inductive InductiveFamily (s : Store) (j : Inputs s) : List Publication → Prop
       j.read (.localsAfter binders 0) →
       j.read (.closeLam rhsOpen binders rhs) →
       j.read (.apps entry fields major) →
-      j.read (.recursorRuleCheck recId pre indices major binders rhs rank) →
+      j.read (.recursorRuleCheck recConst pre indices major binders rhs rank) →
       InductiveFamily s j [
-        ⟨1, .free, .directRuleCheck recId entry rhs count nfields rank⟩]
+        ⟨1, .free, .directRuleCheck recConst entry rhs count nfields rank⟩]
 
   -- rule.rs Rule::ctor_parent ("parent")
   | ctor_parent
