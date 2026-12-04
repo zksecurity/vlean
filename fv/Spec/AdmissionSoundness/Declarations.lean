@@ -31,7 +31,7 @@ def PrefixSyntax (s : Store) (slots : List Cell) : Prop :=
 
 -- A prefix interprets every non-axiom, including an opaque, by its checked body.
 def Interprets (V : Type _) [ConLeche.SetTheory V] (s : Store) (slots : List Cell)
-    (a : Digest → List Nat → V) (M : ConLeche.Name → List Nat → V) : Prop :=
+    (a : Value → List Nat → V) (M : ConLeche.Name → List Nat → V) : Prop :=
   ∀ k ∈ slots, ∀ vals, M (slotNames.constant k.val) vals =
     if (s.slot k).kind = 0 then a (s.slot k).address vals else
       ConLeche.Sem.eval M (ConLeche.Level.assign (formals s k) vals) ConLeche.σ₀ ConLeche.ρ₀
@@ -40,7 +40,7 @@ def Interprets (V : Type _) [ConLeche.SetTheory V] (s : Store) (slots : List Cel
 -- A common interpretation, keyed by axiom address and actual universe values.
 -- Only axiom introductions require a member. Later steps retain its value.
 def RealizesAxioms (V : Type _) [ConLeche.SetTheory V] (s : Store) (slots : List Cell)
-    (a : Digest → List Nat → V) : Prop :=
+    (a : Value → List Nat → V) : Prop :=
   ∀ before i prior, slots = before ++ i :: prior → (s.slot i).kind = 0 →
     ∀ m : ConLeche.Model.EnvModel V (target s prior),
     Interprets V s prior a m.M →

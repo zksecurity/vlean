@@ -1,95 +1,18 @@
 /-
-The quotient package installs over a modeled equality prefix. The four kinds,
-universe counts, digests and raw reads are those of rule/quotient.rs and
-crates/vlean-hash/src/quotient.rs at c192d6dd, by inspection. The two finite hash interpretations bind the
-opened declaration addresses and expression payloads to their fixtures.
+A ranked, import-free quotient package over a modeled equality prefix.
+Rule reads are from rule/quotient.rs at c192d6dd. QuotientValues.lean supplies
+the full declaration and type expected at each read.
 -/
 import Spec.AdmissionSoundness.Trace
-import Spec.AdmissionSoundness.ExpressionHash
-import Spec.AdmissionSoundness.AddressHash
 
 set_option autoImplicit false
 namespace VLean.AdmissionSoundness.QuotientPackage
 open VLean.AdmissionRules VLean.CoreSoundness
 
--- Four circuit roles. Quot.sound is an axiom and has no quotient admission row.
-inductive Part where | former | ctor | lift | ind deriving DecidableEq
-
-def kind : Part → Cell | .former => 7 | .ctor => 8 | .lift => 9 | .ind => 10
 def qkind : Part → ConLeche.QuotKind | .former => .type | .ctor => .ctor | .lift => .lift | .ind => .ind
 def pin (k : Part) := ConLeche.quotPin (qkind k)
 
-def typeHash (s : Store) : Part → Digest
-  | .former => s.quot0Type | .ctor => s.quot1Type | .lift => s.quot2Type | .ind => s.quot3Type
-def address (s : Store) : Part → Digest
-  | .former => s.quot0Address | .ctor => s.quot1Address | .lift => s.quot2Address | .ind => s.quot3Address
-
--- The type digests computed by vlean_hash::quotient::package() at c192d6dd.
-def rustType : Part → Digest
-  | .former => #v[0x4afc9ac2, 0x239e6091, 0x6265f39d, 0x4cebaece,
-      0x23319169, 0x3e69ce1d, 0x330a1cf8, 0x6bfb7b27]
-  | .ctor => #v[0x392fba3d, 0x5e365a18, 0x23e7a0de, 0x3ca09c8e,
-      0x1810fd7a, 0x47b2e589, 0x1bf32cf9, 0x311dba55]
-  | .lift => #v[0x73e27d27, 0x72956054, 0x13d414c5, 0x31f48861,
-      0x6c5eea4b, 0x02fcd525, 0x31de82cd, 0x45f1d55a]
-  | .ind => #v[0x02444cce, 0x0639bb85, 0x286f97c2, 0x5dfccad6,
-      0x3fd1b088, 0x07b60a90, 0x502d85a1, 0x2f500abe]
-
--- Mirror of the de Bruijn expressions and positional universes in
--- crates/vlean-hash/src/quotient.rs::build at c192d6dd.
-private def b := Expr.bvar
-private def app := Expr.app
-private def pi := Expr.pi
-private def su := Expr.sort (.param 0)
-private def sv := Expr.sort (.param 1)
-private def prop := Expr.sort .zero
-private def relation := pi (b 0) (pi (b 1) prop)
-private def bind (body : Expr) := pi su (pi relation body)
-private def q (quot α r : Nat) := app (app (.const quot [.param 0]) (b α)) (b r)
-private def respects (eq : Nat) := pi (b 3) (pi (b 4) (pi (app (app (b 4) (b 1)) (b 0))
-  (app (app (app (.const eq [.param 1]) (b 4)) (app (b 3) (b 2))) (app (b 3) (b 1)))))
-def template (eq quot mk : Nat) : Part → Expr
-  | .former => bind su
-  | .ctor => bind (pi (b 1) (q quot 2 1))
-  | .lift => bind (pi sv (pi (pi (b 2) (b 1)) (pi (respects eq) (pi (q quot 4 3) (b 3)))))
-  | .ind => bind (pi (pi (q quot 1 0) prop)
-      (pi (pi (b 2) (app (b 1) (app (app (app (.const mk [.param 0]) (b 3)) (b 2)) (b 0))))
-        (pi (q quot 3 2) (app (b 2) (b 0)))))
-
-def rustEqAddress : Digest := #v[0x1fce7e6a, 0x003340a7, 0x377895d4, 0x1d8aef50,
-      0x456b219b, 0x7235ee92, 0x08db2519, 0x42584c2e]
-def rustAddress : Part → Digest
-  | .former => #v[0x03622d01, 0x51113bbf, 0x3758a692, 0x0c5f9530,
-      0x754ef98c, 0x7384ee41, 0x714a8cf5, 0x4b22aca8]
-  | .ctor => #v[0x3f5a07b9, 0x632e09d5, 0x5ff56ac7, 0x431eb793,
-      0x52cc4cff, 0x0554e551, 0x216164a1, 0x1e6deb89]
-  | .lift => #v[0x756fdd83, 0x3267567b, 0x6a6f3ef4, 0x043dfbf5,
-      0x0e19c261, 0x22a84114, 0x37955bd0, 0x0ba36d5f]
-  | .ind => #v[0x27f293e5, 0x1f8b01d3, 0x60547bce, 0x120922da,
-      0x37c9962d, 0x54677adc, 0x5fa5dfcf, 0x5031fc29]
-
-def partIndex : Part → Fin 4 | .former => 0 | .ctor => 1 | .lift => 2 | .ind => 3
-
--- The structural specification and bound public interface of Eq in
--- tests/lean/QuotBase.ndjson. Stored type digests inside IND_SPEC are block-relative.
-def rustEqName : Digest := #v[0x0fabe08e, 0x23a7e8cb, 0x09e32512, 0x30cc3a0d,
-      0x523337cb, 0x20ffaaae, 0x5cf3c021, 0x270a6812]
-def eqSpec : FamilySpecOpening := ⟨rustEqName,
-    #v[0x4012c7c3, 0x62792783, 0x293dc25a, 0x46abb067,
-      0x4f0b2da9, 0x3fde6d75, 0x01aadca5, 0x05dc053f],
-    [(#v[0x3c6dff0d, 0x739d28d5, 0x03e3358d, 0x1880f4ff,
-      0x2850bfaf, 0x28f5ba70, 0x0978ef04, 0x3c51de1d],
-    #v[0x02853d78, 0x35d2a502, 0x54f46281, 0x219573e4,
-      0x290f773b, 0x66cb312b, 0x77a0ede4, 0x3bacd3c9])]⟩
-def eqOpening : AddressPreimage := .member 1 2 [eqSpec] (some
-    #v[0x72f5279a, 0x55112a37, 0x591ba86f, 0x63d86593,
-      0x2678cf77, 0x343a3f7a, 0x2cd576ac, 0x227665e6]) 0 0 0
-
-def addressFixtures : List (AddressPreimage × Digest) :=
-  (eqOpening,rustEqAddress) :: [.former,.ctor,.lift,.ind].map (fun k =>
-    (.quotient (partIndex k) rustEqAddress,rustAddress k))
-
-def publication (s : Store) (i : Cell) (core : Digest) : List Publication :=
+def publication (s : Store) (i : Cell) (core : Value) : List Publication :=
   let c := s.slot i
   [⟨1,.free,.address i c.address⟩,⟨1,.free,.exportCore i core⟩,
    ⟨1,.free,.constType i c.u c.ty c.rank⟩,⟨1,.free,.admitted i c.rank⟩]
@@ -107,12 +30,8 @@ def RankedRow (s : Store) (j : Inputs s) (k : Part) (i : Cell) : Prop :=
   -- added: adm_quot_lift reads slot mk of kind 8 at the Quot.mk address, and
   -- ConstType(mk,1,slot(mk).ty,q) with q strictly below its own row rank.
   -- Honest exports admit Quot.mk before the eliminator whose computation uses it.
-  (k = .lift → ∃ mk q, s.stored .slot mk ∧ (s.slot mk).kind = 8 ∧ j.read (.address mk s.quot1Address) ∧
+  (k = .lift → ∃ mk q, s.stored .slot mk ∧ (s.slot mk).kind = 8 ∧ j.read (.address mk (memberAddress .ctor)) ∧
     j.read (.constType mk 1 (s.slot mk).ty q) ∧ Lt28 q (s.slot i).rank)
-
-def fixtures : List (Expr × Digest) := [.former,.ctor,.lift,.ind].map (fun k =>
-  (template (addressNumber rustEqAddress) (addressNumber (rustAddress .former))
-    (addressNumber (rustAddress .ctor)) k, rustType k))
 
 -- Only the published ConstType projection is used in the provider conclusion.
 def observed (s : Store) (j : Inputs s) : Core.Environment :=
@@ -129,8 +48,8 @@ def PackageChecks (s : Store) (j : Inputs s) (slots : List Cell) (slot : Part �
       (.check (s.term (s.slot (slot k)).ty) (s.term t))
 
 structure CheckedPackage (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
-    (base : ConLeche.Env) (order : List Part) (hash : Expr → Digest) (addrHash : AddressPreimage → Digest)
-    (reserved : Digest → Option Digest) (buses : StoreBuses) : Prop where
+    (base : ConLeche.Env) (order : List Part)
+    (reserved : ConLeche.Name → Option Value) (buses : StoreBuses) : Prop where
   slots : ∃ all : List Cell, (∀ i, i ∈ all ↔ s.stored .slot i) ∧ PackageChecks s j all slot
   complete : order.Perm [.former,.ctor,.lift,.ind]
   ranked : order.Pairwise (fun a b => (s.slot (slot a)).rank.val ≤ (s.slot (slot b)).rank.val)
@@ -138,13 +57,8 @@ structure CheckedPackage (s : Store) (j : Inputs s) (eq : Cell) (slot : Part →
   rows : ∀ k, RankedRow s j k (slot k)
   maps : ∀ k, names.constant (slot k).val = (pin k).name
   fresh : ∀ k, base.find? (pin k).name = none
-  pins : ∀ k, typeHash s k = rustType k ∧ address s k = rustAddress k
-  eqPin : s.eqAddress = rustEqAddress
-  addresses : ∀ i d, j.available (.address i d) → s.stored .slot i ∧ d = (s.slot i).address
-  equality : s.stored .slot eq ∧ (s.slot eq).address = rustEqAddress ∧
+  equality : s.stored .slot eq ∧ s.declaration eq = eqDeclaration ∧
     names.constant eq.val = ConLeche.eqName ∧ (base.find? ConLeche.eqName).isSome
-  hashes : ExprHashInterpretation s j fixtures hash
-  addressHashes : ∃ payload, AddressHashInterpretation s addressFixtures payload addrHash
   admissions : ∀ i, s.stored .slot i → ∀ k, (s.slot i).kind = kind k →
     ∃ core, Admission s j (publication s i core)
   -- Import-free quotient type messages come from the corresponding declaration row.
