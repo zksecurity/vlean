@@ -1,4 +1,5 @@
 /-
+The examples include reflexive lambda comparison and terminal non-strict beta reduction.
 Usability smoke tests for the closed rules on concrete payloads and available declarations.
 These examples make no circuit soundness claim. The binder example states the two expected openings with a left-domain
 fresh variable alongside the equality. Its domain comparison unfolds a definition and

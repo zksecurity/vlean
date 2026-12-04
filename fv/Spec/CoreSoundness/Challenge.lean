@@ -2,8 +2,8 @@
 For each set theory V and modeled environment, soundness relates the transcribed Red
 and strengthened Check, Infer and DefEq judgments to con-leche's set model. The pinned
 library supplies no SetTheory instance. Both soundness and noUniversalProof are
-relative to a supplied instance. The translation imports only kernel syntax. Model/Rules/Motive.lean itself imports
-Rules/Rel.lean, so that file remains in the source import closure. The four conclusions
+relative to a supplied instance. The pinned syntax, substitution, evaluation and model definitions are trusted.
+The translation imports only kernel syntax. Model/Rules/Motive.lean imports Rules/Rel.lean, so that file remains in the source import closure. The four conclusions
 use the semantic claims RedSem, DefEqSem, InferSemFull
 and InferSemIO over Expr.eval, including its piV and lamV interpretations of binders.
 
@@ -17,7 +17,7 @@ of its well-denoted type annotation. At a valuation satisfying this condition:
   Proofs denote this point, so the equality conclusion is silent on proof values.
   It still compares propositions themselves as types.
 * Check establishes WellDenoted for the subject, WellDenotedTy for the type, and
-  membership of the subject's value in the type's value. The type preserves frame
+  membership of the subject's value in the type's value. The type satisfies Frame
   and adds no free-variable leaf.
 * Infer has the same frame and leaf conclusions. Given WellDenoted for the subject,
   it gives the io-grade IORelN at its type. IORel includes the proof point, membership,
@@ -27,7 +27,8 @@ The lookup hypothesis uses Env.find?. All type providers for a slot must agree o
 the arity and translated type of its declaration, whose universe names are distinct.
 Irrespective of slot kind, a value paired with a type from the same provider at class
 zero and with the eliminator off must belong to a definition. All such translated
-bodies must agree. EnvModel includes EnvWF, EnvLaws and LfpOk for the recorded blocks. Their dependency closure
+bodies must agree. EnvModel includes EnvWF, the constant typing and definition laws const_ty and defn,
+EnvLaws and LfpOk for the recorded blocks. Their dependency closure
 includes opaque or extern hash internals (mixHash, natBigHash, String.hash and the
 platform word size), which the comparator checks for identity across both sides.
 
@@ -40,6 +41,13 @@ instantiate identifies term substitution with instantiateList.
 abstractBinder identifies singleton abstraction with abstract1 at the supplied cutoff.
 abstractBinders identifies bulk abstraction with abstractRange in store list order.
 applicationSpine recovers both the head and the ordered arguments.
+
+modelWitness supplies one definition and a model with a delta step, a check of the
+identity lambda, inference for the constant, equality of lambdas with different open
+bodies, and a checked store-scoped free variable at depth one. noModelUniversalConstant
+excludes a modeled declaration of type ∀ P : Prop, P, whose interpretation would
+require a member of the empty set. noUniversalProof rules out checking a closed term
+at that type.
 
 Index maps preserve strict order on available indices and map them below model depth.
 A fresh source binder can map to that depth. Red is reused, so its restriction is the identity.
@@ -140,7 +148,6 @@ theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environme
       ⟨fun i => i < depth, id, depth, fun _ h => h, fun _ _ _ _ h => h⟩ := by
   sorry
 
--- Relative to each supplied set theory, one model witnesses all three derivations.
 theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧

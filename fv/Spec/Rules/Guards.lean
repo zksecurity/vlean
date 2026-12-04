@@ -1,29 +1,11 @@
 /-
-Shared slot observations, equality output and side conditions for the core rules.
-Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c:
-  crates/vlean-circuit/src/rule.rs: build, Rule::{equality, ex, need, give, premise,
-    premise_when, optional, defeq_optional, strict, defeq_conclusion, fresh,
-    singleton, ea, array, inst, delta_free}
-  crates/vlean-circuit/src/rule/guard.rs: Rule::{primitive, subject_primitive,
-    closed, congruence_sides, reduction_sides, other_side, flagged_premise, safe_premise}
-  crates/vlean-circuit/src/store.rs: expression_air, composite, level_air, nat_primitive_class
-  crates/vlean-hash/src/reserved.rs: NAT_SUCC_CLASS, nat_primitive_addresses
-
-Assume validated store payloads. Distinct identifiers may denote the same term,
-level or array. Each retained rule includes its circuit derivations after decoding. Lean binders for store fields range over
-their decoded values. Constructor patterns substitute fields fixed by node
-lookups; singleton lists stand for the nil and snoc rows checked by singleton.
-Ranks are dropped because inductive derivations are finite. The other buses
-are parameters (Infer is the typing grade consumed here). The Boolean strict
-is the rule row's flag; mode is the consumer's requested output.
-
-For a standalone defeq_optional, unequal terms require a tail since their IDs
-must differ. In the two reduction rules, present retains the circuit's choice
-because the absence of the tail also enables terminal guards.
-Lean 4.36.0 rejects a recursive occurrence under Or with these local indices.
-For nonrecursive optional premises we write equality or the requested fact.
-The uniquely determined Normal presence flags in evidence rows are substituted
-by their enabling conditions. Link by inspection only, with no CI link check.
+Shared equality output and side conditions, inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c.
+crates/vlean-circuit/src/rule.rs: Rule::{defeq_conclusion,delta_free}.
+crates/vlean-circuit/src/rule/guard.rs: Rule::{primitive,subject_primitive,safe_premise,congruence_sides}.
+crates/vlean-circuit/src/store.rs: expression_air, composite, level_air, nat_primitive_class.
+crates/vlean-hash/src/reserved.rs: NAT_SUCC_CLASS, nat_primitive_addresses.
+The definitions use decoded, validated store payloads. Distinct identifiers may
+denote equal terms. The link to the circuit is by inspection only.
 -/
 
 import Spec.Rules.Term

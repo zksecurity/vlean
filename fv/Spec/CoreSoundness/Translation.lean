@@ -30,8 +30,8 @@ def term (names : Names) (index : Nat → Nat) : Expr → ConLeche.Expr
   | .natLit n => .lit (.natVal n)
   | .strLit s => .lit (.strVal s)
 
--- Each variable belongs to the available names. Its annotation was formed
--- before that variable was introduced, as required of a validated store row.
+-- The transport proofs use availability and the order of variables in annotations.
+-- StoreScoped below additionally checks bound-variable closure of every annotation.
 def Scoped (available : Nat → Prop) : Expr → Prop
   | .fvar i t => available i ∧ t.fvb ≤ i ∧ Scoped available t
   | .app f x | .lam f x | .pi f x => Scoped available f ∧ Scoped available x

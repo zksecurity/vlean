@@ -1,5 +1,6 @@
 /-
-Typing at both grades and closed definitional equality. The eleven DefEq constructors transcribe the equality rows. The red-ev guard is written out
+Typing at both grades and closed definitional equality. The eleven DefEq constructors transcribe
+the equality rows. The red-ev guard is written out
 to expose recursive Infer premises to mutual induction. Red is independently inductive
 in this fragment. Iota and quotient rules outside it can depend on typing and equality.
 crates/vlean-circuit/src/rule.rs: Rule::{typing,equality,fresh,singleton,inst,optional,
