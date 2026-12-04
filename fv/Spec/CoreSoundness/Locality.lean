@@ -51,9 +51,9 @@ def ImplicitPin (s : Environment) (c n : Nat) : Prop :=
     s.stringAddress c = some .charOfNat)) ∨
   (n = 1 ∧ (s.stringAddress c = some .listNil ∨ s.stringAddress c = some .listCons))
 
--- The call-site check is modeled by exposing the implicit address only at a slot
--- whose set is empty. Explicit reads and ordinary primitive classification still
--- use the original validated store. No condition is imposed on an unused pin.
+-- An eligible slot exposes its literal address. The mask preserves all ranked
+-- publications and all other store fields. rowSource also exposes the two
+-- address-tested operands already present in the node's subject.
 def pinSource (s : Environment) (eligible : Nat → Bool) : Environment :=
   { s with
     natAddress := fun c => eligible c && s.natAddress c
@@ -75,5 +75,26 @@ structure Closed (s : Environment) (ds : RecursorRows.Declarations) (keep : Nat 
   -- A family block checks containment of each actual RHS. An imported rule
   -- must supply that same RHS and its dependencies.
   rhs : ∀ r j nf k body, keep r → ds.recItem r j nf k body → Kept keep body
+
+-- These two address tests recognize an explicit operand. The source expression of
+-- successor packing contains Nat.succ, and the right operand of string comparison
+-- contains String.ofList. Their presence already follows from the subjects.
+def explicitPin : Fact → Option Nat
+  | .red (.app (.const c []) _) (.natLit _) => some c
+  | .defeq (.strLit _) (.app (.const c []) _) _ => some c
+  | _ => none
+
+def rowSource (s : Environment) (eligible : Nat → Bool) (f : Fact) : Environment :=
+  pinSource s (fun c => eligible c || explicitPin f == some c)
+
+-- Reuse the full shared circuit schema, checking emptiness only for the implicitly
+-- selected pins. The rank, the constant's ordinary type/value and the output
+-- comparison mode still come from the original row.
+abbrev PinTree (checked : Bool) (s : Environment) (ds : RecursorRows.Declarations)
+    (eligible : Nat → Bool) : Fact → Prop :=
+  Core.Recursive.Derivation fun inputs f =>
+    let localSource := rowSource s eligible f
+    let conditions := if checked then Recursive.checkedFull localSource ds inputs else Core.Recursive.transcribedFull
+    Core.Recursive.FullRowWith conditions localSource ds inputs f
 
 end VLean.CoreSoundness.Locality
