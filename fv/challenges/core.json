@@ -16,7 +16,8 @@
     "VLean.Core.Examples.noSortReduction",
     "VLean.Core.Examples.inferUniverseArgument",
     "VLean.Core.Examples.checkConvertibleArgument",
-    "VLean.Core.Examples.definitionLevels"
+    "VLean.Core.Examples.nonStrictDefinitionEquality",
+    "VLean.Core.Examples.checkConstantTypes"
   ],
   "permitted_axioms": [
     "propext",

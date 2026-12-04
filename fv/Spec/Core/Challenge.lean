@@ -2,7 +2,10 @@
 Usability smoke tests for the closed rules on concrete payloads and available declarations.
 These examples make no circuit soundness claim. The binder example states the two expected openings with a left-domain
 fresh variable alongside the equality. Its domain comparison unfolds a definition and
-its opened bodies differ by zeta. The two negative statements test substitution bounds
+its opened bodies differ by zeta. Eta compares convertible domains, and proof
+irrelevance compares types related by zeta. The constant examples exercise both typing
+grades, parameter substitution and strict and non-strict equality. check-app consumes
+a strict delta equality for an argument with a convertible type. The two negative statements test substitution bounds
 and the absence of a reduction starting at a sort.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c: crates/vlean-circuit/src/rule.rs
 Rule::{typing,reduction,equality,expr_substitution,ranked}, rule/order.rs Rule::level_normal.
@@ -82,8 +85,12 @@ theorem checkConvertibleArgument :
     Check env (.app (.fvar 0 (.pi propSort propSort)) (.fvar 1 (.const 0 []))) propSort := by
   sorry
 
-theorem definitionLevels :
+theorem nonStrictDefinitionEquality :
     DefEq env (.const 0 []) (.const 0 []) false := by
+  sorry
+
+theorem checkConstantTypes :
+    Check env (.const 0 []) typeSort ∧ Check env (.const 1 [.zero]) propSort := by
   sorry
 
 end VLean.Core.Examples
