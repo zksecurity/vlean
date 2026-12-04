@@ -145,7 +145,7 @@ impl Recording {
             ("us", levels),
             ("j", index as u64),
         ];
-        let name = if replace {
+        let name = if k {
             premises.push((1, fact_rank));
             self.record_iota_k(
                 tc,
@@ -187,8 +187,87 @@ impl Recording {
                 "red-iota"
             }
         };
+        let first = match name {
+            "red-iota" => 2,
+            "red-iota-succ" => 3,
+            "red-iota-k" => 5,
+            _ => 4,
+        };
+        let constructor = tc.env.get(ctor).unwrap();
+        let ConstKind::Ctor {
+            induct,
+            cidx,
+            num_params: ctor_params,
+            num_fields,
+        } = constructor.kind
+        else {
+            return Self::unsupported("expected iota constructor metadata");
+        };
+        if field_start != ctor_params as usize || rule.nfields != num_fields {
+            return Self::unsupported("iota constructor arities differ");
+        }
+        premises.extend([
+            (first, self.constant_fact_rank(constructor)?),
+            (first + 1, fact_rank),
+        ]);
+        let saved = std::mem::replace(&mut self.scope, info.lparams.clone());
+        let tail = self.binder_tail(tc, info.ty, major_pos + 1, true);
+        self.scope = saved;
+        row.push(("rec_tail", tail?.into()));
+        if k {
+            let (ty, _) = self.infer(tc, major, true)?;
+            if !self.record_projection_sort(
+                tc,
+                ty,
+                ["major_sort_ty", "major_sort", "major_level"],
+                first + 2,
+                &mut row,
+                &mut premises,
+            )? {
+                return Self::unsupported("K major type must inhabit Prop");
+            }
+        } else {
+            row.extend([("family_slot", induct.into()), ("ordinal", cidx.into())]);
+            let family = tc
+                .env
+                .get(induct)
+                .cloned()
+                .ok_or_else(|| KernelError::not_applicable("missing iota family"))?;
+            let saved = std::mem::replace(&mut self.scope, family.lparams.clone());
+            let former = self.positive_former(tc, &family);
+            self.scope = saved;
+            premises.push((first + 2, former?));
+        }
         let rank = self.probe_and_push(tc, name, &row, &premises, Some(&info.lparams))?;
         Ok((out, rank))
+    }
+
+    fn positive_former(&mut self, tc: &TypeChecker<'_>, family: &crate::env::ConstInfo) -> R<u64> {
+        let mut tail = family.ty;
+        let mut depth = 0;
+        while let ExprNode::Pi(_, body) = tc.env.store.node(tail) {
+            depth += 1;
+            tail = body;
+        }
+        let ExprNode::Sort(l) = tc.env.store.node(tail) else {
+            return Self::unsupported("family type has no syntactic result sort");
+        };
+        if !self.sign(tc, l, true)? {
+            return Self::unsupported("family result universe is not positive at every assignment");
+        }
+        self.binder_tail(tc, family.ty, depth, true)?;
+        self.push(
+            tc,
+            "former-positive",
+            &[
+                ("c", family.name.into()),
+                ("depth", depth as u64),
+                ("tail", tail.into()),
+                ("l", l.into()),
+            ],
+            &[(0, self.constant_fact_rank(family)?)],
+            true,
+        )
     }
 
     fn record_quotient(

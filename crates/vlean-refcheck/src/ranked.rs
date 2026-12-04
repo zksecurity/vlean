@@ -33,6 +33,7 @@ pub(crate) enum Fact {
     ProjCursor([u64; 5], Id, Id),
     ProjResult([u64; 7]),
     EtaFields(Id, Id, Id, u64),
+    FormerPositive(Id),
     ParameterPairs(Id, Id),
     EtaMajor(Id, Id),
     StringList(Id, u64, Id),
@@ -268,6 +269,8 @@ impl Facts {
             replay.projection_cursor()?
         } else if name.starts_with("proj-result-") {
             replay.projection_result()?
+        } else if name == "former-positive" {
+            replay.former_positive()?
         } else if name.starts_with("parameter-pairs-") {
             replay.parameter_pairs()?
         } else if name.starts_with("eta-fields-") {
@@ -1237,6 +1240,20 @@ impl Replay<'_, '_> {
         Ok(Red(e, result))
     }
 
+    fn former_positive(&self) -> Result<Fact> {
+        let id = self.n("c");
+        let s = self.stores.slots.get(id)?;
+        self.premise(0, Fact::ConstType(id, s.u, s.ty))?;
+        self.structural.premise(StructuralFact::PiTail(
+            s.ty,
+            self.n("depth"),
+            self.n("tail"),
+        ))?;
+        self.expr("tail", ExprNode::Sort { level: self.n("l") })?;
+        self.structural.premise(StructuralFact::Pos(self.n("l")))?;
+        Ok(Fact::FormerPositive(id))
+    }
+
     fn iota(&self, hashes: &mut Digests<'_>) -> Result<Id> {
         use StructuralFact::{Apps, Concat, LInstS, Spine};
         let n = |field| self.n(field);
@@ -1275,6 +1292,38 @@ impl Replay<'_, '_> {
             "iota major must have a constructor head",
         )?;
         let fields = len("fields")?;
+        let first = match self.row.rule.as_str() {
+            "red-iota" => 2,
+            "red-iota-succ" => 3,
+            "red-iota-k" => 5,
+            _ => 4,
+        };
+        self.premise(first, Fact::CtorData(ctor, len("ctor_prefix")?, fields))?;
+        self.premise(first + 1, Fact::ConstType(rec, slot.u, slot.ty))?;
+        require(
+            self.premise_rank(first + 1) == self.premise_rank(0),
+            "iota recursor type provider differs",
+        )?;
+        self.structural.premise(StructuralFact::PiTail(
+            slot.ty,
+            len("through_major")?,
+            n("rec_tail"),
+        ))?;
+        if self.row.rule == "red-iota-k" {
+            self.projection_sort(
+                n("major_type"),
+                ["major_sort_ty", "major_sort", "major_level"],
+                first + 2,
+                true,
+            )?;
+        } else {
+            self.structural.premise(StructuralFact::CtorOf(
+                ctor,
+                n("family_slot"),
+                n("ordinal"),
+            ))?;
+            self.premise(first + 2, Fact::FormerPositive(n("family_slot")))?;
+        }
         match self.row.rule.as_str() {
             "red-iota-k" => {
                 require(

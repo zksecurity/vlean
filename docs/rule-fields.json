@@ -4673,7 +4673,10 @@
         "r": "slot",
         "k": "slot",
         "us": "level_array",
-        "j": "natural"
+        "j": "natural",
+        "rec_tail": "expression",
+        "family_slot": "slot",
+        "ordinal": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4688,6 +4691,18 @@
             "major",
             "major_reduced"
           ]
+        },
+        {
+          "fact": "CtorData(k,len(ctor_prefix),len(fields))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(r)=(len(us),Slot[r].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "FormerPositive(family_slot)",
+          "optional_equal": null
         }
       ]
     },
@@ -4717,7 +4732,10 @@
         "k": "slot",
         "us": "level_array",
         "j": "natural",
-        "major_safe": "expression"
+        "major_safe": "expression",
+        "rec_tail": "expression",
+        "family_slot": "slot",
+        "ordinal": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4735,6 +4753,18 @@
         },
         {
           "fact": "NatSafe(major_reduced,major_safe)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k,len(ctor_prefix),len(fields))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(r)=(len(us),Slot[r].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "FormerPositive(family_slot)",
           "optional_equal": null
         }
       ]
@@ -4770,7 +4800,11 @@
         "family_head": "expression",
         "family_args": "expression_array",
         "family_indices": "expression_array",
-        "family_slot": "slot"
+        "family_slot": "slot",
+        "rec_tail": "expression",
+        "major_sort_ty": "expression",
+        "major_sort": "expression",
+        "major_level": "level"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4799,6 +4833,25 @@
           "optional_equal": [
             "major",
             "major_reduced"
+          ]
+        },
+        {
+          "fact": "CtorData(k,len(ctor_prefix),len(fields))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(r)=(len(us),Slot[r].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(major_type,major_sort_ty)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major_sort_ty,major_sort)",
+          "optional_equal": [
+            "major_sort_ty",
+            "major_sort"
           ]
         }
       ]
@@ -4829,7 +4882,10 @@
         "k": "slot",
         "us": "level_array",
         "j": "natural",
-        "eta_target": "expression"
+        "eta_target": "expression",
+        "rec_tail": "expression",
+        "family_slot": "slot",
+        "ordinal": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -4851,6 +4907,18 @@
         },
         {
           "fact": "Stuck(eta_target)=1",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k,len(ctor_prefix),len(fields))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(r)=(len(us),Slot[r].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "FormerPositive(family_slot)",
           "optional_equal": null
         }
       ]
@@ -5460,6 +5528,23 @@
             "x",
             "y"
           ]
+        }
+      ]
+    },
+    {
+      "rule": "former-positive",
+      "fields": {
+        "c": "slot",
+        "depth": "natural",
+        "tail": "expression",
+        "l": "level"
+      },
+      "ranked": true,
+      "conclusion": "FormerPositive(c)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(Slot[c].u,Slot[c].type)",
+          "optional_equal": null
         }
       ]
     },
@@ -9417,7 +9502,10 @@
         "us": "level_array",
         "j": "natural",
         "s": "expression",
-        "expanded": "expression"
+        "expanded": "expression",
+        "rec_tail": "expression",
+        "family_slot": "slot",
+        "ordinal": "natural"
       },
       "ranked": true,
       "conclusion": "Red(e,e_prime)",
@@ -9443,6 +9531,18 @@
             "expanded",
             "major_reduced"
           ]
+        },
+        {
+          "fact": "CtorData(k,len(ctor_prefix),len(fields))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(r)=(len(us),Slot[r].type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "FormerPositive(family_slot)",
+          "optional_equal": null
         }
       ]
     }

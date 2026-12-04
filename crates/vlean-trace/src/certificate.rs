@@ -362,7 +362,9 @@ pub(crate) fn unfolds(rule: &str) -> bool {
 pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
     match rule {
         "nested-visit-step" | "nested-recursor-rule" => Some("parent"),
-        "red-iota-k" => Some("family_slot"),
+        "red-iota" | "red-iota-succ" | "red-iota-string" | "red-iota-eta" | "red-iota-k" => {
+            Some("family_slot")
+        }
         "stuck-rec-one" => Some("I"),
         "defeq-unit" | "check-proj" | "infer-proj" | "red-proj" | "red-proj-string"
         | "defeq-struct" | "eta-major" | "nested-copy-ctor" | "nested-ctors-step" => Some("c"),

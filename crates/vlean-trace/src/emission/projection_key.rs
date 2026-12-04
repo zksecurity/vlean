@@ -143,6 +143,7 @@ pub(super) fn projection(rule: &str) -> Option<(&'static str, &'static [&'static
         "defeq-eta" => ("DefEq", &["a", "f", "strict"]),
         "eta-fields-nil" | "eta-fields-snoc" => ("EtaFields", &["c", "a", "fields", "exact"]),
         "parameter-pairs-nil" | "parameter-pairs-snoc" => ("ParameterPairs", &["xs", "ys"]),
+        "former-positive" => ("FormerPositive", &["c"]),
         "eta-major" => ("EtaMajor", &["a", "b"]),
         "eta-data" => ("EtaData", &["family"]),
         "ind-member-nil" => ("Member", &["c", "block", "0"]),

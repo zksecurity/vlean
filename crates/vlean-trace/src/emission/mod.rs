@@ -106,7 +106,7 @@ impl RecordedRule {
                 matches!(name, "t" | "v")
             }
             "red-iota" | "red-iota-succ" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => {
-                name == "rhs"
+                matches!(name, "rhs" | "rec_tail")
             }
             "check-proj" | "infer-proj" => name == "ctor_ty",
             r if r.starts_with("nested-copy-") => name == "t",

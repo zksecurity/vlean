@@ -209,6 +209,7 @@ pub enum Bus {
     Shape,
     Normal,
     ParameterPairs,
+    FormerPositive,
 }
 
 impl Bus {

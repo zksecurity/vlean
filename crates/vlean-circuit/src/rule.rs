@@ -811,6 +811,7 @@ impl Rule<'_> {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
             "check" | "infer" => self.typing(family == "check", form),
+            "former" => self.former_positive(),
             "parameter" => self.parameter_pairs(form == "pairs-nil"),
             "ctor" => self.ctor_field(),
             "string" => self.string_rule(form),
@@ -1198,6 +1199,16 @@ impl Rule<'_> {
         self.conclusion(Bus::Red, [e, out]);
     }
 
+    fn former_positive(&mut self) {
+        let id = self.n("c");
+        let s = slot(&mut self.s, &self.g, id.clone());
+        self.premise(0, Bus::ConstType, [id.clone(), s.u, s.ty.clone()]);
+        self.need(Bus::PiTail, [s.ty, self.n("depth"), self.n("tail")]);
+        self.ex(self.n("tail"), SORT, &[self.n("l")]);
+        self.need(Bus::Pos, [self.n("l")]);
+        self.conclusion(Bus::FormerPositive, [id]);
+    }
+
     fn iota(&mut self, form: &str) -> E {
         let k_like = form == "iota-k";
         let [rec, ctor, head, us] = ["r", "k", "head", "us"].map(|name| self.n(name));
@@ -1263,6 +1274,40 @@ impl Rule<'_> {
         if matches!(form, "iota" | "iota-succ") {
             let major = self.n("major");
             self.successor_major(form == "iota-succ", ctor.clone(), major, reduced.clone());
+        }
+        let first = match form {
+            "iota" => 2,
+            "iota-succ" => 3,
+            "iota-k" => 5,
+            _ => 4,
+        };
+        let [_, _, _, np, ..] = self.ea(ctor_prefix.clone());
+        let [_, _, _, nf, ..] = self.ea(fields.clone());
+        self.premise(first, Bus::CtorData, [ctor.clone(), np, nf]);
+        let type_rank = self.premise(
+            first + 1,
+            Bus::ConstType,
+            [rec.clone(), rec_slot.u.clone(), rec_slot.ty.clone()],
+        );
+        self.eq(type_rank, rank.clone());
+        let [_, _, _, depth, ..] = self.ea(self.n("through_major"));
+        self.need(
+            Bus::PiTail,
+            [rec_slot.ty.clone(), depth, self.n("rec_tail")],
+        );
+        if k_like {
+            self.projection_sort(
+                self.n("major_type"),
+                ["major_sort_ty", "major_sort", "major_level"],
+                first + 2,
+                true,
+            );
+        } else {
+            self.need(
+                Bus::CtorOf,
+                [ctor.clone(), self.n("family_slot"), self.n("ordinal")],
+            );
+            self.premise(first + 2, Bus::FormerPositive, [self.n("family_slot")]);
         }
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
