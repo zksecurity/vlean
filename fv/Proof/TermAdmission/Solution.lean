@@ -1,3 +1,4 @@
+import Proof.TermAdmission.Enumeration
 import Proof.TermAdmission.QuotientExample
 import Proof.TermAdmission.OrdinaryModel
 import Spec.TermAdmission.Semantics
@@ -89,5 +90,11 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ i k, (i,k) ∈ [(1,.former),(2,.ctor),(3,.lift),(4,.ind)] →
         E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
       PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := QuotientExample.witness V
+
+theorem familyWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),
+      h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [l,r] ∧ l.index ≠ r.index ∧
+      Γ.2.recItem m.recursor.index 0 l.numFields l.index l.rhs ∧
+      Γ.2.recItem m.recursor.index 1 r.numFields r.index r.rhs := Enumeration.witness
 
 end VLean.TermAdmission

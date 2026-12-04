@@ -115,10 +115,10 @@ private theorem model (V : Type _) [ConLeche.SetTheory V] :
   have cover := basisCover_eqK (block := ConLeche.BasisKind.eqK.decls)
     (lfpCover_empty (m := EnvModel.empty (V := V)) rfl) (by decide)
     (by exact ⟨rfl,rfl,rfl,rfl⟩) blocks
-  obtain ⟨m1,_,_,c1,_,a1,o1⟩ := extendQuotient former (nameFound 1) rfl m0 startAg startOwners rfl rfl rfl rfl cover
-  obtain ⟨m2,_,_,c2,_,a2,o2⟩ := extendQuotient ctor (nameFound 2) rfl m1 a1 o1 rfl rfl rfl rfl c1
-  obtain ⟨m3,_,_,c3,_,a3,o3⟩ := extendQuotient lift (nameFound 3) rfl m2 a2 o2 rfl rfl rfl rfl c2
-  obtain ⟨m4,_,_,_,_,a4,_⟩ := extendQuotient indStep (nameFound 4) rfl m3 a3 o3 rfl rfl rfl rfl c3
+  obtain ⟨m1,_,_,c1,_,a1,o1⟩ := extendQuotient former (fun i nm h _ => nameFound 1 i nm h) rfl m0 startAg startOwners rfl rfl rfl rfl cover
+  obtain ⟨m2,_,_,c2,_,a2,o2⟩ := extendQuotient ctor (fun i nm h _ => nameFound 2 i nm h) rfl m1 a1 o1 rfl rfl rfl rfl c1
+  obtain ⟨m3,_,_,c3,_,a3,o3⟩ := extendQuotient lift (fun i nm h _ => nameFound 3 i nm h) rfl m2 a2 o2 rfl rfl rfl rfl c2
+  obtain ⟨m4,_,_,_,_,a4,_⟩ := extendQuotient indStep (fun i nm h _ => nameFound 4 i nm h) rfl m3 a3 o3 rfl rfl rfl rfl c3
   exact ⟨m4,a4⟩
 
 theorem witness (V : Type _) [ConLeche.SetTheory V] :

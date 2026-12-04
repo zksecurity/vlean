@@ -10,7 +10,8 @@ open ConLeche.Model ConLeche.Sem
 theorem extendQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Context}
     {d : QuotientEntry} {known : Nat → Option ConLeche.Name}
     (step : QuotientStep known Γ d after) {n : Names}
-    (names : ∀ i name, known i = some name → n.constant i = name)
+    (names : ∀ i name, known i = some name →
+      name ∈ [ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName] → n.constant i = name)
     (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
     {E : ConLeche.Env} (m : EnvModel V E) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
     (owners : OwnersTyped Γ) (fresh : E.find? (ConLeche.quotPin d.quotKind).name = none)

@@ -56,7 +56,8 @@ private theorem predecessors (E : ConLeche.Env) (k : Part)
 theorem installQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Context}
     {d : QuotientEntry} {known : Nat → Option ConLeche.Name}
     (step : QuotientStep known Γ d after) (n : Names)
-    (names : ∀ i name, known i = some name → n.constant i = name)
+    (names : ∀ i name, known i = some name →
+      name ∈ [ConLeche.eqName,ConLeche.quotName,ConLeche.quotMkName] → n.constant i = name)
     {E : ConLeche.Env} (m : EnvModel V E)
     (ag : EnvironmentAgreement Γ.1 (declarationNames n (ConLeche.quotPin d.quotKind).toConstantVal.levelParams) E)
     (fresh : E.find? (ConLeche.quotPin d.quotKind).name = none) (cover : LfpCover m []) :
@@ -68,17 +69,17 @@ theorem installQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families
   have kind : qkind d.part = d.quotKind := by cases d with | mk _ k _ _ _ => cases k <;> rfl
   cases step with
   | admit _ _ eqName eqRead former ctor checks liftCtor =>
-    have same := templatePin n d.eqIndex d.former d.ctor d.part (names _ _ eqName)
-      (fun h => names _ _ (former h)) (fun h => names _ _ (ctor h))
+    have same := templatePin n d.eqIndex d.former d.ctor d.part (names _ _ eqName (by decide))
+      (fun h => names _ _ (former h) (by decide)) (fun h => names _ _ (ctor h) (by decide))
     simp only [pin,kind] at same
     have read (c u t q) (h : Γ.1.constType c u t q) : (E.find? (n.constant c)).isSome := by
       obtain ⟨ci,hit,_⟩ := ag.typeLookup c u q t h
       exact Option.isSome_iff_exists.mpr ⟨ci,hit⟩
     obtain ⟨q,hr⟩ := eqRead
-    have eqFound := names _ _ eqName ▸ read _ _ _ _ hr
+    have eqFound := names _ _ eqName (by decide) ▸ read _ _ _ _ hr
     have mkFound (h : d.part = .lift) : (E.find? ConLeche.quotMkName).isSome := by
       obtain ⟨hn,_,q,hr⟩ := liftCtor h
-      exact names _ _ hn ▸ read _ _ _ _ hr
+      exact names _ _ hn (by decide) ▸ read _ _ _ _ hr
     obtain ⟨t,hc⟩ := checks
     have res := AdmissionSoundness.closedCheckResolves m ag hc (by cases d.part <;> rfl)
     rw [same] at res
