@@ -12,9 +12,7 @@ InterfaceRule and InterfaceCoordinate feed public interface commitments. RecItem
 IndData, RecData and CtorData feed iota, projections, guards and recursor checks.
 Publication rows share the seal's rank. The chain equations record steps back
 to the seal's start. Full sealing also uses exact balance of the fixed
-NestedOuter/NestedInner buses and collision resistance of the commitments.
-The row definitions have neither a global balance predicate nor a collision
-resistance hypothesis.
+NestedOuter and NestedInner buses. This is a global trace obligation.
 
 No theorem covers this file as a whole. In Spec.AdmissionExamples.Challenge,
 startNestedSpecification checks the first specification row.
