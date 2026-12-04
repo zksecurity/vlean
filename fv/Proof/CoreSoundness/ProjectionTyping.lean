@@ -1,5 +1,6 @@
 import Spec.CoreSoundness.ProjectionTyping
 import Proof.CoreSoundness.Projection
+import Proof.CoreSoundness.ProjectionGuard
 import Proof.CoreSoundness.ProjectionLevels
 import Proof.CoreSoundness.Iota
 import Proof.CoreSoundness.StructureEquality
@@ -15,15 +16,15 @@ variable {ds : ProjectionRows.Declarations} {φ : ConLeche.Name → Nat}
 -- The original restriction is exactly the plain-instance specialization.
 theorem plainProjection_iff {typing : Expr → Expr → Prop} {c i : Nat} {x out : Expr} :
     ProjectionTypeRow s ds typing c i x out ↔
-      ProjectionTypeWith s ds typing (Infer s) (Red s) LInst c i x out := Iff.rfl
+      ProjectionTypeWith s ds typing (Infer s) (Red s) LInst (fun _ _ _ _ u => u.isZero = false) c i x out := Iff.rfl
 
 theorem ofPlain {typing : Expr → Expr → Prop} {c i : Nat} {x out : Expr}
     (h : ProjectionTypeRow s ds typing c i x out) :
     ProjectionType s ds typing (Infer s) (Red s) c i x out := by
   obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
-    kty,result,_,rest⟩ := h
+    kty,result,_,fty,tail,nz⟩ := h
   exact ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
-    kty,result,trivial,rest⟩
+    kty,result,trivial,fty,tail,Or.inl nz⟩
 
 -- The circuit's store flag and con-leche agree even on a raw universe parameter.
 private theorem zeroFlag (n : Names) (u : Level) :
@@ -98,10 +99,19 @@ private theorem typeRow {g : Grade} {typing : Expr → Expr → Prop} (m : EnvMo
   have fam := atFamily (φ := φ) m ag w sx (fun eq => hi eq _ xt) (ht _ xt) step sp
   have hg : ProjGuardSem env m.M φ (tbl.entry i) (us.map (level n)) := by
     intro cv np nf T' ck ulen hh
-    refine Or.inl ⟨cf,caps,level (declarationNames n cf.levelParams) u,?_,?_,?_⟩
-    · simpa only [ConLeche.ProjTable.entry,(ConLeche.Env.findTable?_mem found).2.1] using hf
-    · rw [ftEq]; exact RecursorProof.resultSort tail _
-    · exact (zeroFlag _ u).trans pos
+    rcases pos with pos | guard
+    · refine Or.inl ⟨cf,caps,level (declarationNames n cf.levelParams) u,?_,?_,?_⟩
+      · simpa only [ConLeche.ProjTable.entry,(ConLeche.Env.findTable?_mem found).2.1] using hf
+      · rw [ftEq]; exact RecursorProof.resultSort tail _
+      · exact (zeroFlag _ u).trans pos
+    · apply Or.inr (Or.inl ?_)
+      have same : cv = cc := by
+        change env.find? tbl.ctor = _ at ck
+        rw [kEq,hk] at ck
+        exact (ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj ck)).1.symm
+      subst cv
+      exact ProjectionGuardProof.rows m ag guard hk ktEq nd ka.symm
+        pEq rfl
   have proj := Infer.proj_soundG m fam Red.refl_sound (fun _ => .refl) head ent
     (by simp [args,ConLeche.ProjTable.entry,pEq]) (by simp [ConLeche.ProjTable.entry,uEq,arity]) hg
   have fields : fs.map (term n w.index) = ConLeche.etaProjs (n.constant c) (term n w.index x) i := by
