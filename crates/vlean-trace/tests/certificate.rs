@@ -671,6 +671,16 @@ fn guarded_conversions_report_the_failing_premise() {
             "DefEq(T,alpha) (operational)",
         ),
         (
+            "parameterConversion",
+            "red-iota/eager",
+            "parameter DefEq (operational)",
+        ),
+        (
+            "fieldConversion",
+            "red-iota/eager",
+            "domain DefEq (operational)",
+        ),
+        (
             "indexConversion",
             "red-iota/eager",
             "index DefEq (operational)",
@@ -683,9 +693,12 @@ fn guarded_conversions_report_the_failing_premise() {
         let counts = &report.rules[rule];
         assert_eq!(counts.failures[failure], 1, "{name}");
         assert!(counts.examples.iter().any(|ex| ex.starts_with(name)));
-        if name == "indexConversion" {
+        if rule == "red-iota/eager" {
             let relaxed = &report.rules["red-iota/regular"];
-            assert_eq!(relaxed.differing_indices, 1);
+            assert_eq!(
+                relaxed.differing_indices,
+                usize::from(name == "indexConversion")
+            );
             assert_eq!(relaxed.established, relaxed.firings);
         }
     }
