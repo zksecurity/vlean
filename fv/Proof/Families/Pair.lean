@@ -248,4 +248,37 @@ theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
     obtain rfl := List.mem_singleton.mp hc
     exact ⟨rfl,rfl,by decide⟩
 
+-- Select the second data field. The checked projection cursor consumes the
+-- type parameter and the first projection before reaching the result type.
+theorem secondProjection (Γ : Context) :
+    let G := published roles Γ block
+    Checked.Check G.1 G.2 (.proj 4 1 value) a ∧ Checked.Red G.1 G.2 (.proj 4 1 value) y := by
+  intro G
+  let facts := CoreSoundness.Recursive.Full G.1 G.2
+  have declareF : G.1.constType 4 0 formerTy 0 := publishedType Γ fe (.head _)
+  have declareC : G.1.constType 5 0 ctorTy 0 := publishedType Γ ce (.tail _ (.head _))
+  have parent : G.2.ctorOf 5 4 0 := Or.inr ⟨member,.head _,ctor,rfl,rfl,rfl⟩
+  have ctorData : G.2.ctorData 5 1 2 0 := Or.inr ⟨member,.head _,ctor,.head _,rfl,rfl,rfl⟩
+  have indData : G.2.indData 4 1 0 1 0 := Or.inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩
+  have arity : G.2.universeCount 4 = 0 := rfl
+  have spineF : Spine atA former [a] :=
+    .spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))
+  have spineC : Spine value mk [a,x,y] :=
+    .spine_app _ _ _ [a,x] (.spine_app _ _ _ [a] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))))
+  constructor
+  · apply Core.Recursive.Derivation.step facts (.core (.check_proj _ _ _ _ ?_ ⟨rfl,rfl⟩)) (fun _ h => h)
+    refine ⟨atA,atA,ctorTy,ctorTy,5,2,0,0,[],[a],[],[.proj 4 0 value],arity.symm,by decide,
+      parent,spineF,rfl,.linsts_skip _ _ rfl rfl,paired (monoConst declareC rfl rfl rfl),.inl rfl,
+      indData,ctorData,declareC,?_,rfl,formerTy,0,1,one,declareF,.inl ⟨.pi_tail_step _ _ _ _ (.pi_tail_nil _),rfl⟩⟩
+    apply ProjectionRows.Result.proj_result_data a atA
+    · refine ⟨type₀,one,?_,.inl rfl,rfl⟩
+      exact appInfer (Γ := G) (A := type₀) (B := type₀) (baseFull (.infer_const _ _ 0 _ _ _ rfl declareF
+        (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩)) rfl (by decide) ⟨rfl,rfl⟩
+    · apply ProjectionRows.Cursor.proj_cursor_field [a] a (.pi a atA) _ _ (by decide) (by intro h; contradiction)
+        (.inst_skip _ _ _ rfl (by decide))
+      exact .proj_cursor_param [] a type₀ _ _ .proj_cursor_nil (by decide) (plugCorrect [a] rfl _ 0 (by decide))
+  · apply Core.Recursive.Derivation.step facts (.core (.reduce (kind := .field) ?_)) (fun _ h => h)
+    apply ProjectionRows.ReductionWith.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
+    exact ⟨5,1,2,0,0,[],[a,x,y],ctorData,by decide,parent,spineC,atIndex rfl,rfl,⟨0,indData⟩,rfl,arity.symm⟩
+
 end VLean.Core.Families.Example.Pair
