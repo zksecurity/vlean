@@ -225,21 +225,34 @@ validated expression and slot store, including privacy and address observations,
 is shared by the two derivations.
 
 For keep(c) meaning that c's exported set is included in a declaration's set:
-* Published types and values of kept slots have kept constants. Point admission
-  takes their union; an axiom adds its own address. Direct blocks check their
-  field domains against the empty set; families check types against the block set.
-* A constructor and its family share one set. Each kept recursor's rule body has
-  kept constants by the block's RHS containment check. Imported publications must
-  supply the same actual types, values, constructor links and rule bodies.
+* In an import-free point batch, the slot set contains the published type's and
+  body's sets. An axiom adds its own address. Within one admitted inductive
+  block, constructors and their family have the same set. Direct blocks check
+  their field domains against the empty set. Family blocks check the published
+  types and each recursor rule body against the block set.
+* Import openings bind the published expressions and take the slot set from
+  the import message (boundary.rs:52–206). That leaves their containment
+  unproved. A definition with an empty set may refer to a theorem whose
+  declaration has the same identity across layers and whose proof has a larger
+  set in the importing layer. Likewise, ctor_parent (rule.rs:498–517) can
+  link members from different imports or duplicate admissions using their
+  addresses without comparing their sets.
+  Candidate circuit changes for set-based slicing: on opening an imported type
+  or value, require its set to be included in the slot's set. At an imported
+  recursor item, require the rule body's set to be included in the recursor's
+  set. When linking a constructor to its family, compare their sets for
+  equality. A different choice of keep must establish the same closure facts.
 * An expression inherits the union of its children's sets, and a projection
   inherits just its target's. A projection row which needs a family publication
   recovers it from the major's type or from the reduced constructor's family.
   A projection occurrence itself need not establish that its owner is kept.
-* coreLocality requires every typed implicit pin to be kept. pinLocality instead
-  checks eligibility at each address-selected read in the tree. Take eligible(c)
-  to mean that c's actual set is empty; implicitPinsKept gives the pin clause
-  since the empty set is included in every set. An unused pin can remain outside.
-  Replay preserves these checks on the slice and also yields the ordinary circuit fact.
+* coreLocality requires every typed implicit pin in the source to be kept,
+  including unused pins. Per-read checks establish the premise of pinLocality:
+  the bridge must provide a PinTree derivation recording eligibility at each
+  implicit read. With eligible(c) meaning that c's actual set is empty,
+  implicitPinsKept supplies closure for the masked source. Replay produces
+  both the PinTree and the ordinary derivation on the slice. An unused pin can
+  remain outside the slice.
 
 Required circuit change for pinLocality: check the empty set at the following
 implicit ConstType reads, using the slot already selected by the address lookup.

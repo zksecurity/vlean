@@ -65,15 +65,17 @@ structure ClosedBase (s : Environment) (keep : Nat → Prop) : Prop where
   -- Point admission includes the type and the published value in the declaration set.
   type : ∀ c n t p, keep c → s.constType c n t p → Kept keep t
   value : ∀ c v p, keep c → s.constValue c v p → Kept keep v
-  -- The empty-set check on address-selected slots makes them available in every slice.
+  -- Source-wide, including unused typed pins. Per-read checks give this property
+  -- on pinSource for pinLocality when eligibility means the actual set is empty.
   pinned : ∀ c n t p, ImplicitPin s c n → s.constType c n t p → keep c
 
 structure Closed (s : Environment) (ds : RecursorRows.Declarations) (keep : Nat → Prop) : Prop
     extends ClosedBase s keep where
-  -- Constructors and their owner are published at one block set (empty in direct blocks).
+  -- Members published within one block share its set. A cross-layer constructor
+  -- link also needs agreement of the two sets for the set-inclusion slice.
   family : ∀ k c j, ds.ctorOf k c j → (keep k ↔ keep c)
-  -- A family block checks containment of each actual RHS. An imported rule
-  -- must supply that same RHS and its dependencies.
+  -- A family block checks each rule body against its block set. The current
+  -- import opening leaves containment of the imported body as an obligation.
   rhs : ∀ r j nf k body, keep r → ds.recItem r j nf k body → Kept keep body
 
 -- These two address tests recognize an explicit operand. The source expression of

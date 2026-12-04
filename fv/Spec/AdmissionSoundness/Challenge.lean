@@ -32,9 +32,10 @@ the slots whose axiom sets are subsets of that set. An axiom row includes its
 own address by singleton and union membership.
 Both results assume the same global CoreMessages bridge. For each enabled point
 read, coreLocality replays its checked derivation in any sub-batch containing
-the earlier slots whose axiom lists are included in the consumer’s list.
-The provider rank comes from CoreMessages. A preceding Check supplies the
-support of its output type for an optional Red or DefEq at its own rank.
+every slot ranked below the read’s provider rank whose axiom list is included
+in the consumer’s list. Membership and inclusion ignore list order. A Check
+establishes support for its output type. The optional Red or DefEq that consumes
+that type is replayed at its own provider rank.
 
 store.rs:166–314 makes a constant inherit its slot’s axiom list, a free variable
 its annotation’s and a projection its target’s. Composite expressions union
@@ -43,9 +44,11 @@ and axiom.rs:108–136 give these membership equations. The point admission row
 includes the published type’s list and the body’s list, or the axiom’s own
 address, in the slot’s list (rule.rs:1470,1493–1513). List inclusion therefore
 closes the slice under the type and value of each kept declaration. Point batches
-have empty family tables and disabled literal addresses. Extending this argument
-to pinned literal reads requires the per-use empty-set checks listed under
-“Required circuit change for pinLocality” in Spec/CoreSoundness/Challenge.lean.
+have empty family tables and disabled literal addresses. With address-selected
+literal reads, a bridge must supply PinTree derivations for pinLocality, including
+the per-use empty-set checks listed under “Required circuit change for
+pinLocality” in Spec/CoreSoundness/Challenge.lean. CoreMessages supplies
+ordinary strengthened derivations.
 CoreSoundness.noUniversalRecursiveProof excludes a closed proof of
 ∀ p : Prop, p once the nine agreements and a model have been established.
 
