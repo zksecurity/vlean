@@ -3182,8 +3182,8 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Constraint-DAG rows cached by the parent | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 252 | 28,869 / 12,265 / 13,908 | 175,731 | 100.089831 |
-| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,668 | 100.011720 |
+| K | 252 | 28,863 / 12,261 / 13,904 | 175,701 | 100.089831 |
+| L | 47 of 50 | 1,994 of 2,000 / 638 / 2,655 | 25,667 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,460 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,426 | 100.107973 |
 
