@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.RecursorConversion
 import Spec.CoreSoundness.RecursorK
 import Proof.CoreSoundness.IotaWitness
 import ConLeche.Model.BasisEq
@@ -143,10 +144,23 @@ theorem fires : IotaKReduction source ds call (args.foldl Expr.app (rhs one one)
 theorem callScope : StoreScoped (fun i => i < 1) call := by
   simp [call,args,major,family,val,prop,eqE,one,StoreScoped,Expr.lbr,Expr.fvb]
 
+-- The open proof blocks this K recursor's major; the opaque guard reads its genuine K flag.
+theorem opaqueGuard : Recursive.Full source ds (.stuck call true) := by
+  apply Recursive.deriveFull
+  apply Recursive.FullRow.guard
+  apply RecursorRows.Guard.stuck_rec_opaque _ major major major 2 2 3 [] true false
+  · exact ⟨rfl,[one,one],_,args,[val],[],3,IotaWitness.spine _ _ _,rfl,rfl,⟨rfl,rfl,rfl,rfl⟩,rfl,.inl rfl⟩
+  · exact fun _ => Recursive.baseFull (.stuck_fvar _ _ _ [] rfl (.spine_head _ (fun _ _ h => nomatch h)))
+  · exact fun _ => ⟨rfl,rfl,rfl⟩
+  · exact fun h => nomatch h
+  · exact .spine_head _ (fun _ _ h => nomatch h)
+  · exact fun h => nomatch h
+
 theorem arguments : ∃ (xs : List Expr) (ty out : Expr), xs.length = 5 ∧
     StoreScoped (fun i => i < 1) ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) ∧
     IotaKReduction source ds ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) out ∧
-    (xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one]) ≠ out :=
-  ⟨args ++ [val],family,_,rfl,callScope,fires,fun h => nomatch h⟩
+    (xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one]) ≠ out ∧
+    Recursive.Full source ds (.stuck ((xs ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [one,one])) true) :=
+  ⟨args ++ [val],family,_,rfl,callScope,fires,(fun h => nomatch h),opaqueGuard⟩
 
 end VLean.CoreSoundness.KWitness

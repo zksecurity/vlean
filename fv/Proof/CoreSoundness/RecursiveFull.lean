@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.RecursorGuard
 import Proof.CoreSoundness.RecursiveQuotient
 
 set_option autoImplicit false
@@ -29,6 +30,7 @@ theorem fullRestriction {f : Fact} (h : Full s ds f) : Core.Recursive.Full s ds 
     apply Derivation.step inputs _ ih
     cases row with
     | core row => exact .core (restrictRow row)
+    | guard row => exact .guard row
     | ind row => exact .quotient row
     | lift row =>
       cases row with
@@ -45,6 +47,9 @@ theorem fullSound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   induction proof with
   | step inputs row premises ih =>
     cases row with
+    | guard row =>
+      obtain ⟨_,_,_,⟨cl,_,_,_,_,_,_,sp,_⟩,_⟩ := RecursorProof.exposes row
+      exact fun r _ => neutral n r (spineAgreement n r _ _ _ sp).1 rfl cl
     | core row => exact soundRow m ag pa ba st row ih
     | lift row =>
       cases row with

@@ -5,7 +5,7 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness.RecursorProof
 open VLean.Core
 
-private theorem exposes {s : Environment} {ds : RecursorRows.Declarations} {b : RecursorRows.Buses}
+theorem exposes {s : Environment} {ds : RecursorRows.Declarations} {b : RecursorRows.Buses}
     {e : Expr} {flag : Bool} (g : RecursorRows.Guard s ds b e flag) :
     ∃ m x r, RecursorRows.Major s b e m x r ∧
       (b.stuck m true ∨ ∃ k vs args, Spine m (.const k vs) args ∧ s.kind k = .theoremSlot) := by

@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.GuardConversion
 import Proof.CoreSoundness.QuotientConversion
 import Proof.CoreSoundness.AndModel
 import Proof.CoreSoundness.RecursorConversion
@@ -272,10 +273,10 @@ theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorKAgreement source ds names env ∧ names.constant 2 = ConLeche.eqName.str "rec" ∧
       names.constant 1 = ConLeche.eqReflName ∧ args.length = 5 ∧
       let call := (args ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [.succ .zero,.succ .zero])
-      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out := by
-  obtain ⟨xs,ty,out,len,sc,fire,diff⟩ := KWitness.arguments
+      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out ∧ Recursive.Full source ds (.stuck call true) := by
+  obtain ⟨xs,ty,out,len,sc,fire,diff,stuck⟩ := KWitness.arguments
   exact ⟨_,_,_,_,xs,ty,out,KWitness.model V,KWitness.agrees,KWitness.recFacts,KWitness.kFacts,
-    rfl,rfl,len,sc,fire,diff⟩
+    rfl,rfl,len,sc,fire,diff,stuck⟩
 
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
 theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -376,10 +377,15 @@ theorem andEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       let recHead := Expr.const 2 [.succ (.succ .zero)]
       Recursive.Full s ds (.red ((pre ++ [major]).foldl Expr.app recHead) prop) ∧
       Recursive.Full s ds (.check (.proj 0 1 x) b) ∧
-      RecursorRows.Guard s ds (Core.Recursive.buses ds (Recursive.Full s ds)) ((pre ++ [x]).foldl Expr.app recHead) true := by
+      let stuckCall := (pre ++ [x]).foldl Expr.app recHead
+      let wrapped := Expr.app (.lam a stuckCall) l
+      let app := Expr.app (.fvar 6 (.pi stuckCall prop)) (.fvar 5 wrapped)
+      Recursive.Full s ds (.stuck stuckCall true) ∧ Recursive.Full s ds (.defeq wrapped stuckCall true) ∧
+      StoreScoped (fun i => i < 7) app ∧ Recursive.Full s ds (.check app prop) := by
   exact ⟨_,_,_,_,AndWitness.modeled V,AndWitness.agrees,AndWitness.projectionFacts,AndWitness.bodiesAgree,
     AndWitness.structureFacts,AndWitness.recFacts,AndWitness.domainFacts,AndWitness.kFacts,rfl,rfl,rfl,
-    AndWitness.computes,AndWitness.secondProjection,AndWitness.stuckOne⟩
+    AndWitness.computes,AndWitness.secondProjection,Recursive.GuardConversion.stuck,Recursive.GuardConversion.converts,
+    by simp [StoreScoped,Expr.lbr,Expr.fvb],Recursive.GuardConversion.checks⟩
 
 -- Reducing Nat.rec and its beta redexes exposes the function type needed by Check.
 theorem recursorConversionWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -471,7 +477,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
         ConLeche.Model.Rules.DefEqSem m.M φ r.depth (term names r.index a) (term names r.index b)) ∧
       (∀ ds, RecursorAgreement source ds names env → ∀ e out, IotaReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
-      RecursorGuardClaims source names env r ∧ SupportClaims source names env V m φ r ∧
+      UniverseSupport names φ ∧
       (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
         ∀ full e out, ProjectionTyping source ds full e out → Scoped r.available e →
         ConLeche.Model.Rules.InferSem m.M φ (if full then .full else .io) r.depth
@@ -489,7 +495,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
-    fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r,?_,
+    fun _ ra _ _ h => RecursorProof.sound m facts ra w h,?_,
     fun _ pa ba _ _ _ h => ProjectionProof.typing m facts pa ba w h,
     fun _ ra ka _ _ h => RecursorProof.kSound m facts ra ka w h,
     fun _ ra pa sa _ _ h => RecursorProof.etaSound m facts ra pa sa w h⟩
@@ -499,10 +505,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
     fun _ _ h sc => (inferSem m facts h w sc).1⟩
 
   · exact ⟨fun _ h => zeroEval names φ h, fun _ h => positiveEval names φ h,
-      fun _ _ h => parameterArray h, levelComparison names φ, instantiateUniversesPlain names r.index,
-      projectionCursor names r.index, projectionResult names r.index, exactEtaFields names r.index,
-      etaFieldValues V source names env m φ facts r, etaMajorConstructor names r.index,
-      recursorApplication names r.index φ⟩
+      fun _ _ h => parameterArray h⟩
 
 theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
