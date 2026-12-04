@@ -103,6 +103,7 @@ import Spec.CoreSoundness.QuotientLiftExample
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.QuotientExamples
 import Spec.CoreSoundness.RecursorGuard
+import Spec.CoreSoundness.RecursorEta
 import Spec.CoreSoundness.RecursorK
 import Spec.CoreSoundness.Support
 import Spec.Rules.StructureRows
@@ -333,6 +334,17 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorRows.Guard source ds buses call true := by
   sorry
 
+-- An installed structure recursor fires on the eta expansion of an open variable.
+theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds.toDeclarations names env ∧ StructureAgreement ds.toDeclarations names env ∧
+      RecursorAgreement source ds names env ∧
+      let u := Expr.const 0 []
+      let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
+      StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out := by
+  sorry
+
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
 theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
@@ -409,6 +421,10 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
           (term names r.index e) (term names r.index out)) ∧
       (∀ ds, RecursorAgreement source ds names env → RecursorKAgreement source ds names env →
         ∀ e out, IotaKReduction source ds e out → Scoped r.available e →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, RecursorAgreement source ds names env → ProjectionAgreement ds.toDeclarations names env →
+        StructureAgreement ds.toDeclarations names env → ∀ e out, IotaEtaReduction source ds e out →
+        Scoped r.available e →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   sorry
 
