@@ -619,3 +619,50 @@ fn premise_measurements_preserve_fixture_certificates() {
         serde_json::json!({"attempts":count,"certificates":success,"measurements":report})
     );
 }
+
+#[test]
+fn guarded_conversions_report_the_failing_premise() {
+    use vlean_trace::emission::diagnostics;
+    let input = include_str!("inputs/conversions.ndjson");
+    let cases = [
+        ("indexedField", "check-proj", "zero indices"),
+        ("indexedBeta", "red-proj", "zero indices"),
+        ("lambdaConversion", "defeq-lam", "DefEq(U,V) (operational)"),
+        ("etaConversion", "defeq-eta", "DefEq(U,V) (operational)"),
+        (
+            "quotientConversion",
+            "red-quot-lift",
+            "DefEq(T,alpha) (operational)",
+        ),
+        (
+            "indexConversion",
+            "red-iota/eager",
+            "index DefEq (operational)",
+        ),
+    ];
+    for (name, rule, failure) in cases {
+        let (baseline, _) = diagnostics::collect(false, || emit(input, &[name]));
+        let (measured, report) = diagnostics::collect(true, || emit(input, &[name]));
+        assert_eq!(baseline, measured, "{name}");
+        let counts = &report.rules[rule];
+        assert_eq!(counts.failures[failure], 1, "{name}");
+        assert!(counts.examples.iter().any(|ex| ex.starts_with(name)));
+        if name == "indexConversion" {
+            let relaxed = &report.rules["red-iota/regular"];
+            assert_eq!(relaxed.differing_indices, 1);
+            assert_eq!(relaxed.established, relaxed.firings);
+        }
+    }
+    for (name, rule, route) in [
+        ("andBeta", "red-iota/eager", "certificate/And"),
+        ("orBeta", "red-iota/eager", "certificate/Or"),
+        ("existsBeta", "red-iota/eager", "certificate/Exists"),
+        ("leBeta", "red-iota/eager", "certificate/Nat.le"),
+        ("quotientBeta", "red-quot-lift", "representative"),
+    ] {
+        let (_, report) = diagnostics::collect(true, || emit(input, &[name]));
+        let counts = &report.rules[rule];
+        assert_eq!(counts.routes[route], 1);
+        assert!(counts.failures.is_empty());
+    }
+}
