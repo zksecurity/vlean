@@ -1,4 +1,5 @@
-import Proof.AdmissionSoundness.QuotientPackage
+import Proof.AdmissionSoundness.QuotientAuthentication
+import Proof.AdmissionSoundness.TemplateTyping
 import Spec.AdmissionExamples.Inputs
 
 set_option autoImplicit false
@@ -12,26 +13,7 @@ def names : Names where
   constant i := if i = 0 then ConLeche.eqName else (pin (part i)).name
   levelParam := .num .anonymous
 
--- The expression constructors in crates/vlean-hash/src/quotient.rs, with the
--- authenticated Eq, Quot and Quot.mk addresses represented by slots 0, 1, 2.
-private def b := Expr.bvar
-private def app := Expr.app
-private def pi := Expr.pi
-private def su := Expr.sort (.param 0)
-private def sv := Expr.sort (.param 1)
-private def prop := Expr.sort .zero
-private def relation := pi (b 0) (pi (b 1) prop)
-private def bind (body : Expr) := pi su (pi relation body)
-private def q (α r : Nat) := app (app (.const 1 [.param 0]) (b α)) (b r)
-private def respects := pi (b 3) (pi (b 4) (pi (app (app (b 4) (b 1)) (b 0))
-  (app (app (app (.const 0 [.param 1]) (b 4)) (app (b 3) (b 2))) (app (b 3) (b 1)))))
-def rustTemplate : Part → Expr
-  | .former => bind su
-  | .ctor => bind (pi (b 1) (q 2 1))
-  | .lift => bind (pi sv (pi (pi (b 2) (b 1)) (pi respects (pi (q 4 3) (b 3)))))
-  | .ind => bind (pi (pi (q 1 0) prop)
-      (pi (pi (b 2) (app (b 1) (app (app (app (.const 2 [.param 0]) (b 3)) (b 2)) (b 0))))
-        (pi (q 3 2) (app (b 2) (b 0)))))
+abbrev rustTemplate := QuotientPackage.template 0 1 2
 
 theorem templateAgrees (k : Part) :
     term (declarationNames names (pin k).toConstantVal.levelParams) id (rustTemplate k) =
@@ -114,8 +96,8 @@ private def memberSlot (k : Part) : SlotRow :=
 
 private def store : Store := { exampleStore with
   slot := fun i => if i = 0 then eqSlot else memberSlot (part i.val)
-  term := fun i => if i = 0 then pi su (pi (b 0) (pi (b 1) prop))
-    else if i.val ≤ 4 then rustTemplate (part i.val) else .sort (checkedSort (part (i.val - 4)))
+  term := fun i => if i = 0 then eqTypeAt (.param 0)
+    else if i.val ≤ 4 then rustTemplate (part i.val) else templateType (part (i.val - 4))
   stored := fun t i => match t with | .expr => i.val ≤ 8 | .slot => i.val ≤ 4 | .axiomSet => i = 0 | _ => False
   axiomSet := fun _ => ⟨0,0,empty⟩
   emptyAxioms := empty
@@ -142,7 +124,7 @@ private def available : Fact → Prop
 
 private def inputs : Inputs store where
   available := available
-  check e t := ∃ k, e = rustTemplate k ∧ t = .sort (checkedSort k) ∧ checked k
+  check e t := ∃ k, e = rustTemplate k ∧ t = templateType k ∧ checked k
   infer _ _ := False
   red _ _ := False
   defEq _ _ _ := False
@@ -205,26 +187,123 @@ theorem packageExample (V : Type _) [ConLeche.SetTheory V] :
     (by intros; exact congrArg Option.isSome heq) (by intro k; cases k <;> rfl)
   exact ⟨m',fun k => ⟨(pins k).1,(pins k).2.2.2⟩⟩
 
-private def eachResolves (E : ConLeche.Env) : List Part → Prop
-  | [] => True
-  | k :: ks => (decoded store names (slotId k) k).constsResolve E ∧ eachResolves (E.consC (pin k)) ks
+private theorem smallCases {i : Cell} (h : i.val ≤ 4) :
+    i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by
+  simp only [Fin.ext_iff]
+  change i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4
+  omega
 
-private theorem resolvesBefore (E : ConLeche.Env) (pre : List Part) (k : Part) (post : List Part)
-    (all : eachResolves E (pre ++ k :: post)) :
-    (decoded store names (slotId k) k).constsResolve (prefixEnv E pre) := by
-  induction pre generalizing E with
-  | nil => exact all.1
-  | cons a xs ih => exact ih (E.consC (pin a)) all.2
+private def openedTerm : Option Part → Expr
+  | none => eqTypeAt (.param 0)
+  | some k => QuotientPackage.template (addressNumber rustEqAddress)
+      (addressNumber (rustAddress .former)) (addressNumber (rustAddress .ctor)) k
+
+private def openedDigest : Option Part → Digest
+  | none => eqType
+  | some k => rustType k
+
+private theorem termInj : Function.Injective openedTerm := by
+  intro a b h
+  cases a with
+  | none => cases b with
+            | none => rfl
+            | some b => cases b <;> cases h
+  | some a =>
+    cases b with
+    | none => cases a <;> cases h
+    | some b => cases a <;> cases b <;> first | rfl | cases h
+
+private theorem digestInj : Function.Injective openedDigest := by
+  intro a b h
+  cases a with
+  | none => cases b with
+            | none => rfl
+            | some b => cases b <;> exact (of_decide_eq_false rfl h).elim
+  | some a =>
+    cases b with
+    | none => cases a <;> exact (of_decide_eq_false rfl h).elim
+    | some b => cases a <;> cases b <;> first | rfl | exact (of_decide_eq_false rfl h).elim
+
+private noncomputable def testHash (x : Expr) : Digest :=
+  open Classical in if h : ∃ k, openedTerm k = x then openedDigest h.choose else empty
+
+private theorem keyHash (k : Option Part) : testHash (openedTerm k) = openedDigest k := by
+  classical
+  have ex : ∃ t, openedTerm t = openedTerm k := ⟨k,rfl⟩
+  simp only [testHash,dif_pos ex]
+  rw [termInj ex.choose_spec]
+
+private theorem openRead (i : Cell) (d : Digest) (read : inputs.available (.exprHash i d)) :
+    ∃ k, addressed store (store.term i) = openedTerm k ∧ d = openedDigest k := by
+  obtain ⟨h,rfl⟩ := read
+  rcases smallCases h with rfl | rfl | rfl | rfl | rfl
+  · exact ⟨none,rfl,rfl⟩
+  · exact ⟨some .former,rfl,rfl⟩
+  · exact ⟨some .ctor,rfl,rfl⟩
+  · exact ⟨some .lift,rfl,rfl⟩
+  · exact ⟨some .ind,rfl,rfl⟩
+
+private theorem hashInterpretation : ExprHashInterpretation store inputs fixtures testHash := by
+  constructor
+  · intro i d h
+    obtain ⟨k,hk,rfl⟩ := openRead i d h
+    rw [hk,keyHash]
+  · intro t h
+    obtain ⟨k,_,rfl⟩ := List.mem_map.mp h
+    exact keyHash (some k)
+  · intro x y hx hy same
+    have represent (z : Expr) (h : z ∈ fixtures.map Prod.fst ∨
+        ∃ i d, inputs.available (.exprHash i d) ∧ z = addressed store (store.term i)) :
+        ∃ k, z = openedTerm k := by
+      rcases h with hf | ⟨i,d,read,rfl⟩
+      · obtain ⟨_,hk,rfl⟩ := List.mem_map.mp hf
+        obtain ⟨k,_,rfl⟩ := List.mem_map.mp hk
+        exact ⟨some k,rfl⟩
+      · obtain ⟨k,ht,_⟩ := openRead i d read
+        exact ⟨k,ht⟩
+    obtain ⟨kx,rfl⟩ := represent _ hx
+    obtain ⟨ky,rfl⟩ := represent _ hy
+    rw [keyHash,keyHash] at same
+    exact congrArg openedTerm (digestInj same)
+
+private def slots : List Cell := [0,1,2,3,4]
+
+private theorem checks : PackageChecks store inputs slots slotId := by
+  intro k t q read _
+  obtain ⟨_,_,rfl,rfl⟩ := read
+  refine ⟨by cases k <;> unfold Ranged <;> decide,?_⟩
+  have matchTy : store.term (store.slot (slotId k)).ty = rustTemplate k := by cases k <;> rfl
+  have matchSort : store.term ((store.slot (slotId k)).ty + 4) = templateType k := by cases k <;> rfl
+  rw [matchTy,matchSort]
+  apply templateCheckable
+  · rintro rfl
+    exact ⟨1,0,by decide,rfl,rfl,rfl,rfl⟩
+  · cases k <;> intro h
+    · exact (h rfl).elim
+    all_goals exact ⟨3,1,by decide,rfl,rfl,rfl,rfl⟩
+  · rintro rfl
+    exact ⟨5,2,by decide,rfl,rfl,rfl,rfl⟩
 
 theorem rankedExample (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (s : Store) (j : Inputs s) (slot : Part → Cell) (names : Names) (base : ConLeche.Env),
+    ∃ (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
+      (base : ConLeche.Env) (hash : Expr → Digest),
       Nonempty (EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
-        RankedPackage s j slot names base [.former,.ctor,.lift,.ind] := by
+        CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] hash := by
   let base := eqEnv₃ ConLeche.Env.empty
   obtain ⟨m,_,_,found⟩ := installEqPins (EnvModel.empty (V := V)) (by intros; rfl)
   have heq := found ConLeche.eqI (by simp)
-  refine ⟨store,inputs,slotId,names,base,⟨m⟩,heq,?_⟩
+  refine ⟨store,inputs,0,slotId,names,base,testHash,⟨m⟩,heq,?_⟩
   constructor
+  case slots =>
+    refine ⟨slots,?_,checks⟩
+    intro i
+    constructor
+    · intro hi
+      simp only [slots,List.mem_cons,List.not_mem_nil,or_false] at hi
+      change i.val ≤ 4
+      rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide
+    · intro hi
+      rcases smallCases hi with rfl | rfl | rfl | rfl | rfl <;> decide
   case complete => rfl
   case ranked => decide
   case kinds => intro k; cases k <;> rfl
@@ -237,27 +316,37 @@ theorem rankedExample (V : Type _) [ConLeche.SetTheory V] :
     unfold Lt28 Ranged; decide
   case maps => intro k; cases k <;> rfl
   case fresh => intro k; cases k <;> rfl
-  case typePins => intro k; cases k <;> rfl
-  case binds => intro k _ _; cases k <;> rfl
-  case eqPrefix =>
-    intro e q kind _ _ _
-    by_cases zero : e = 0
-    · subst e; exact ⟨rfl,congrArg Option.isSome heq⟩
-    · change (ite (e = 0) eqSlot (memberSlot (part e.val))).kind = 4 at kind
-      rw [ite_eq_right zero] at kind
-      cases h : part e.val <;> rw [h] at kind <;> exact (of_decide_eq_false rfl kind).elim
-  case mkProvider =>
-    intro mk q kind a typed
-    have small : mk.val ≤ 4 := a.1
-    have ids : mk = 0 ∨ mk = 1 ∨ mk = 2 ∨ mk = 3 ∨ mk = 4 := by
-      simp only [Fin.ext_iff]; change mk.val = 0 ∨ mk.val = 1 ∨ mk.val = 2 ∨ mk.val = 3 ∨ mk.val = 4
-      omega
-    rcases ids with rfl | rfl | rfl | rfl | rfl <;>
-      first | exact ⟨rfl,typed.2.2.2⟩ | exact (of_decide_eq_false rfl kind).elim
-  case resolves =>
-    intro pre k post layout
-    apply resolvesBefore
-    rw [← layout]
-    exact ⟨rfl,rfl,rfl,rfl,trivial⟩
+  case pins => intro k; cases k <;> exact ⟨rfl,rfl⟩
+  case eqPin => rfl
+  case addresses => intro i d h; exact h
+  case equality => exact ⟨Nat.zero_le _,rfl,rfl,rfl,rfl,congrArg Option.isSome heq⟩
+  case hashes => exact hashInterpretation
+  case addressOrigins =>
+    intro i hi
+    rcases smallCases hi with rfl | rfl | rfl | rfl | rfl <;> constructor
+    all_goals first
+      | exact fun _ => ⟨rfl,rfl⟩
+      | exact fun h => (of_decide_eq_false rfl h).elim
+      | intro k h; cases k <;> first | rfl | exact (of_decide_eq_false rfl h).elim
+  case admissions =>
+    intro i hi k hk
+    rcases smallCases hi with rfl | rfl | rfl | rfl | rfl <;> cases k <;>
+      first | exact ⟨_,rows .former⟩ | exact ⟨_,rows .ctor⟩ | exact ⟨_,rows .lift⟩ |
+            exact ⟨_,rows .ind⟩ | exact (of_decide_eq_false rfl hk).elim
+  case producers =>
+    intro k i u t r hk ht
+    obtain ⟨hi,rfl,rfl,rfl⟩ := ht
+    rcases smallCases hi with rfl | rfl | rfl | rfl | rfl <;> cases k <;>
+      first | exact (of_decide_eq_false rfl hk).elim |
+        exact ⟨_,rows .former,by simp [publication]; rfl⟩ |
+        exact ⟨_,rows .ctor,by simp [publication]; rfl⟩ |
+        exact ⟨_,rows .lift,by simp [publication]; rfl⟩ |
+        exact ⟨_,rows .ind,by simp [publication]; rfl⟩
+  case privateKinds => intro i _ h; contradiction
+  case publicNames =>
+    intro i j hi hj _ _ same
+    rcases smallCases hi with rfl | rfl | rfl | rfl | rfl <;>
+      rcases smallCases hj with rfl | rfl | rfl | rfl | rfl <;>
+      first | rfl | exact (of_decide_eq_false rfl same).elim
 
 end VLean.AdmissionSoundness.QuotientPackage.Example

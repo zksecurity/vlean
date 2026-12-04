@@ -68,7 +68,7 @@ theorem installEqPins {V : Type _} [ConLeche.SetTheory V] {E : ConLeche.Env} (m 
 
 -- Which predecessor lookups are forced by resolution of the declared template?
 -- The lift type contains Eq and Quot. Its equation also requires Quot.mk.
-private theorem predecessors (E : ConLeche.Env) (k : Part)
+theorem predecessors (E : ConLeche.Env) (k : Part)
     (resolved : (pin k).toConstantVal.type.constsResolve E)
     (eq : (E.find? ConLeche.eqName).isSome)
     (mk : k = .lift → (E.find? ConLeche.quotMkName).isSome) :
@@ -202,7 +202,7 @@ theorem installQuotientPackage {V : Type _} [ConLeche.SetTheory V] {E : ConLeche
     · rw [hm4,hm3,hm2,hm1]
       cases k <;> rfl
 
-private theorem rangedPublication {s : Store} {j : Inputs s} {i : Cell} {core : Digest}
+theorem rangedPublication {s : Store} {j : Inputs s} {i : Cell} {core : Digest}
     (row : Admission s j (publication s i core)) : Ranged (s.slot i).rank := by
   have head : (publication s i core).head?.map Publication.fact = some (.address i (s.slot i).address) := rfl
   generalize he : publication s i core = pubs at row head
@@ -214,7 +214,7 @@ private theorem rangedPublication {s : Store} {j : Inputs s} {i : Cell} {core : 
     expose_names
     rwa [‹(s.slot c).rank = rank›]
 
-private theorem prefixPin (E : ConLeche.Env) (parts : List Part) (k : Part) :
+theorem prefixPin (E : ConLeche.Env) (parts : List Part) (k : Part) :
     (prefixEnv E parts).find? (pin k).name = if k ∈ parts then some (pin k) else E.find? (pin k).name := by
   induction parts generalizing E with
   | nil => simp [prefixEnv]
@@ -229,13 +229,34 @@ private theorem prefixPin (E : ConLeche.Env) (parts : List Part) (k : Part) :
           cases a <;> cases k <;> first | contradiction | decide
         simp [h,Ne.symm eq,find?_consC_ne diff]
 
-private theorem prefixEq (E : ConLeche.Env) (parts : List Part) :
+theorem prefixEq (E : ConLeche.Env) (parts : List Part) :
     (prefixEnv E parts).find? ConLeche.eqName = E.find? ConLeche.eqName := by
   induction parts generalizing E with
   | nil => rfl
   | cons a xs ih =>
     change (prefixEnv (E.consC (pin a)) xs).find? _ = _
     rw [ih,find?_consC_ne (c₀ := pin a) (by cases a <;> decide)]
+
+-- Intermediate obligations of the rank-ordered fold. The authenticated row
+-- proof supplies each lookup and each prefix-resolution premise.
+structure RankedPackage (s : Store) (j : Inputs s) (slot : Part → Cell) (names : Names)
+    (base : ConLeche.Env) (order : List Part) : Prop where
+  complete : order.Perm [.former,.ctor,.lift,.ind]
+  ranked : order.Pairwise (fun a b => (s.slot (slot a)).rank.val ≤ (s.slot (slot b)).rank.val)
+  kinds : ∀ k, (s.slot (slot k)).kind = kind k
+  rows : ∀ k, RankedRow s j k (slot k)
+  maps : ∀ k, names.constant (slot k).val = (pin k).name
+  fresh : ∀ k, base.find? (pin k).name = none
+  typePins : ∀ k, typeHash s k = rustType k
+  binds : ∀ k, j.available (.exprHash (s.slot (slot k)).ty (rustType k)) →
+    (s.slot (slot k)).address = address s k → decoded s names (slot k) k = (pin k).toConstantVal.type
+  eqPrefix : ∀ e q, (s.slot e).kind = 4 → j.available (.address e s.eqAddress) →
+    j.available (.exprHash (s.slot e).ty s.eqType) → j.available (.constType e 1 (s.slot e).ty q) →
+    names.constant e.val = ConLeche.eqName ∧ (base.find? (names.constant e.val)).isSome
+  mkProvider : ∀ mk q, (s.slot mk).kind = 8 → j.available (.address mk s.quot1Address) →
+    j.available (.constType mk 1 (s.slot mk).ty q) → mk = slot .ctor ∧ q = (s.slot mk).rank
+  resolves : ∀ pre k post, order = pre ++ k :: post →
+    (decoded s names (slot k) k).constsResolve (prefixEnv base pre)
 
 theorem rankedModel {V : Type _} [ConLeche.SetTheory V] {base : ConLeche.Env}
     (m : EnvModel V base) {s : Store} {j : Inputs s} {slot : Part → Cell} {names : Names}

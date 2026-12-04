@@ -84,21 +84,37 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
   · change _ ∈ Conversion.members _; decide
 
 open QuotientPackage in
+theorem quotientTemplates (names : Names) (eq quot mk : Nat)
+    (e : names.constant eq = ConLeche.eqName) (q : names.constant quot = ConLeche.quotName)
+    (m : names.constant mk = ConLeche.quotMkName) (k : Part) :
+    term (declarationNames names (pin k).toConstantVal.levelParams) id (QuotientPackage.template eq quot mk k) =
+      (pin k).toConstantVal.type := by
+  exact translateTemplate names eq quot mk e q m k
+
+open QuotientPackage in
 theorem quotientSoundness (V : Type _) [ConLeche.SetTheory V] (base : ConLeche.Env)
-    (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (slot : Part → Cell)
-    (names : Names) (order : List Part) (trace : RankedPackage s j slot names base order) :
+    (m : ConLeche.Model.EnvModel V base) (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell)
+    (names : Names) (order : List Part) (hash : Expr → Digest)
+    (trace : CheckedPackage s j eq slot names base order hash) :
     ∃ m' : ConLeche.Model.EnvModel V (prefixEnv base order),
       ConLeche.Sem.AgreeOn base m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
       ∀ k, (prefixEnv base order).find? (names.constant (slot k).val) = some (pin k) ∧
         (s.slot (slot k)).u.val = (pin k).toConstantVal.levelParams.length ∧
-        decoded s names (slot k) k = (pin k).toConstantVal.type := by
-  exact rankedModel m trace
+        decoded s names (slot k) k = (pin k).toConstantVal.type ∧
+        ∀ c u t r, (observed s j).constType c u t r → (s.slot (Fin.ofNat _ c)).kind = kind k →
+          c = (slot k).val ∧ u = (s.slot (slot k)).u.val ∧ t = s.term (s.slot (slot k)).ty ∧
+          r = (s.slot (slot k)).rank.val := by
+  obtain ⟨out,agree,blocks,fields⟩ := rankedModel m (installerInputs trace)
+  refine ⟨out,agree,blocks,fun k => ⟨(fields k).1,(fields k).2.1,(fields k).2.2,?_⟩⟩
+  intro c u t r fact role
+  exact sourceProviders trace k c u t r fact role
 
 open QuotientPackage in
 theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
-    ∃ (s : Store) (j : Inputs s) (slot : Part → Cell) (names : Names) (base : ConLeche.Env),
+    ∃ (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
+      (base : ConLeche.Env) (hash : Expr → Digest),
       Nonempty (ConLeche.Model.EnvModel V base) ∧ base.find? ConLeche.eqName = some ConLeche.eqI ∧
-      RankedPackage s j slot names base [.former,.ctor,.lift,.ind] := by
+      CheckedPackage s j eq slot names base [.former,.ctor,.lift,.ind] hash := by
   exact QuotientPackage.Example.rankedExample V
 
 end VLean.AdmissionSoundness
