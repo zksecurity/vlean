@@ -58,7 +58,8 @@ private theorem orderedFields {params other fields : List Expr}
 -- the variables used to check its fields have nonconsecutive depths.
 theorem constructorOpening {b : Block} {m : Member} {c : Constructor} {ΓF ΓR : Context}
     {params other : List Expr} {motive minor : Expr} {result : Level} {erased : Bool}
-    (h : PlainConstructor ΓF ΓR b m c params (params ++ other) motive minor result erased)
+    {annotations : Nat → Option Nat}
+    (h : PlainConstructor annotations ΓF ΓR b m c params (params ++ other) motive minor result erased)
     (ordered : OrderedBinders (params ++ other)) (n : Names) (inj : Function.Injective n.constant)
     (closed : Closed b.numUniverses c.type) :
     let T := (c.toConstant.translate n (familyFormals b.numUniverses)).type

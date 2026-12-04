@@ -48,7 +48,8 @@ theorem singleBlock_eta (b : Block) (member : Member) (names : Names)
 -- interpretation directly. The block, its data and its caps are fixed by
 -- the terms; there is no block-reader or semantic-equality premise here.
 theorem installSyntacticFormer {b : Block} {member : Member} {roles : Roles} {Γ : Context}
-    (family : PlainMember roles Γ b member) (closed : Closed b.numUniverses member.former.type)
+    {annotations : Nat → Option Nat}
+    (family : PlainMember roles annotations Γ b member) (closed : Closed b.numUniverses member.former.type)
     (names : Names) (domains : List ConLeche.Expr) (result : ConLeche.Level)
     (tele : (member.former.translate names (familyFormals b.numUniverses)).type.stripPis b.numParams =
       some (domains,.sort result))

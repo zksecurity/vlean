@@ -33,7 +33,8 @@ structure ConstructorSyntax (p : ConLeche.BlockShape) (c k : Nat) where
       (ConLeche.structPsAt (blkCtor p c k).2 p.nP))
 
 theorem PlainMember.constructorSyntax {b : Block} {m : Member} {roles : Roles} {Γ : Context}
-    (family : PlainMember roles Γ b m) (n : Names) (inj : Function.Injective n.constant)
+    {annotations : Nat → Option Nat}
+    (family : PlainMember roles annotations Γ b m) (n : Names) (inj : Function.Injective n.constant)
     (norm : ConLeche.Expr) (result : ConLeche.Level)
     (closed : ∀ c ∈ m.ctors, Closed b.numUniverses c.type) :
     let p := singleBlock b m n norm result

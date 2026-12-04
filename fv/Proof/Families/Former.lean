@@ -31,7 +31,8 @@ private theorem templateLevels (names : Names) (ps : List ConLeche.Name) (e : Ex
 -- At the first stage the member receives the least-fixed-point former.
 -- The telescope normal form is the one used to define the block's carrier.
 theorem installFormer {b : Block} {member : Member} {roles : Roles} {Γ : Context}
-    (family : PlainMember roles Γ b member) (closed : Closed b.numUniverses member.former.type)
+    {annotations : Nat → Option Nat}
+    (family : PlainMember roles annotations Γ b member) (closed : Closed b.numUniverses member.former.type)
     (p : ConLeche.BlockShape) (indexSorts : List (List ConLeche.Level)) (present : 0 < p.k)
     (names : Names) (cv : ConLeche.ConstantVal)
     (record : cv = ⟨names.constant member.former.index,p.lps,

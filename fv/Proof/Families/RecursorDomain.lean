@@ -8,7 +8,8 @@ open CoreSoundness VLean.AdmissionSoundness
 -- The closed recursor domain determines the universe and parameter comparisons
 -- used when its equation fires on a constructor.
 theorem PlainMember.comparands {b : Block} {m : Member} {roles : Roles} {Γ : Context}
-    (family : PlainMember roles Γ b m) (n : Names) (c : Constructor)
+    {annotations : Nat → Option Nat}
+    (family : PlainMember roles annotations Γ b m) (n : Names) (c : Constructor)
     {us : List ConLeche.Level} {args : List ConLeche.Expr} (major : ConLeche.Expr)
     (len : args.length = b.recPrefix) (closed : ∀ a ∈ args, a.looseBVarsBounded 0 = true)
     {dom body : ConLeche.Expr}
