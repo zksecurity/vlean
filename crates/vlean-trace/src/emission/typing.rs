@@ -17,6 +17,13 @@ impl Recording {
         })
     }
     fn infer_recorded(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
+        if let Some(work) = &mut self.diagnostics.work {
+            if infer_only {
+                work.infer += 1;
+            } else {
+                work.check += 1;
+            }
+        }
         if tc.env.store.lbr(e) != 0 {
             return Err(KernelError::operational(
                 "loose bound variable in judgment".into(),

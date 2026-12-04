@@ -1333,6 +1333,7 @@ impl<'a> Materializer<'a> {
             });
         }
         self.cert.imports.sort_by_key(|i| i.slot);
+        self.r.diagnostics.publish(self.cert.rules.len());
         Ok(self.cert)
     }
 }
@@ -1408,6 +1409,7 @@ fn record_inductive(
     ctors: &[ConstInfo],
     recs: &[ConstInfo],
 ) -> R<()> {
+    r.diagnostics.declaration = types.first().map(|c| c.name);
     let mut axioms = None;
     for c in types.iter().chain(ctors).chain(recs) {
         let frozen = boundary.get(c.name)?;

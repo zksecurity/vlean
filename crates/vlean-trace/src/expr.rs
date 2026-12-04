@@ -173,11 +173,21 @@ impl Store {
 
     /// Callers must not keep identifiers created after `cp`.
     pub fn rollback(&mut self, cp: Checkpoint) {
-        if cp.nodes < self.nodes.len()
-            || cp.llists < self.llists.len()
-            || cp.nats < self.nats.len()
-            || cp.strs < self.strs.len()
-            || cp.lctx < self.lctx.len()
+        self.rollback_inner(cp, true);
+    }
+
+    /// The caller discarded all references to the private suffix, including checker caches.
+    pub(crate) fn discard_scratch(&mut self, cp: Checkpoint) {
+        self.rollback_inner(cp, false);
+    }
+
+    fn rollback_inner(&mut self, cp: Checkpoint, invalidate: bool) {
+        if invalidate
+            && (cp.nodes < self.nodes.len()
+                || cp.llists < self.llists.len()
+                || cp.nats < self.nats.len()
+                || cp.strs < self.strs.len()
+                || cp.lctx < self.lctx.len())
         {
             self.rollback_revision = self
                 .rollback_revision
@@ -204,7 +214,7 @@ impl Store {
         }
         self.strs.truncate(cp.strs);
         self.lctx.truncate(cp.lctx);
-        self.levels.rollback(cp.levels);
+        self.levels.rollback_inner(cp.levels, invalidate);
     }
 
     pub fn new() -> Self {

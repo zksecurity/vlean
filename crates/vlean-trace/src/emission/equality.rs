@@ -115,6 +115,9 @@ impl Recording {
                 Ok((rank, strict))
             }
             None => {
+                if let Some(work) = &mut s.diagnostics.work {
+                    work.defeq += 1;
+                }
                 let rank = s.defeq_core(tc, a, b)?;
                 Ok((rank, s.strict_fact(a, b, rank)))
             }
@@ -158,7 +161,7 @@ impl Recording {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn push_defeq(
         &mut self,
-        tc: &TypeChecker<'_>,
+        tc: &mut TypeChecker<'_>,
         rule: &str,
         conclusion: (E, E),
         fields: Vec<(&'static str, u64)>,
@@ -174,7 +177,7 @@ impl Recording {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn push_defeq_scoped(
         &mut self,
-        tc: &TypeChecker<'_>,
+        tc: &mut TypeChecker<'_>,
         rule: &str,
         (a, b): (E, E),
         mut fields: Vec<(&'static str, u64)>,
@@ -197,7 +200,7 @@ impl Recording {
             ));
         }
         fields.push(("strict", u64::from(strict)));
-        let rank = self.push_in_scope(rule, &fields, premises, true, 0, (Some(tc), source))?;
+        let rank = self.probe_and_push(tc, rule, &fields, premises, source)?;
         if strict {
             self.mark_strict(a, b, rank);
         }
@@ -205,7 +208,7 @@ impl Recording {
     }
 
     /// `defeq-symm`: `DefEq(a, b)` from `DefEq(b, a)` at `rank`.
-    pub(super) fn push_symm(&mut self, tc: &TypeChecker<'_>, a: E, b: E, rank: u64) -> R<u64> {
+    pub(super) fn push_symm(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E, rank: u64) -> R<u64> {
         self.push_defeq(
             tc,
             "defeq-symm",

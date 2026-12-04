@@ -172,7 +172,8 @@ impl Recording {
             (5, result_rank),
         ];
         self.optional_red(ty, family, red, 1, &mut premises)?;
-        let rank = self.push_in_scope(
+        let rank = self.probe_and_push(
+            tc,
             if infer_only {
                 "infer-proj"
             } else {
@@ -201,9 +202,7 @@ impl Recording {
                 ("rec", u64::from(is_rec)),
             ],
             &premises,
-            true,
-            0,
-            (Some(tc), Some(&k.lparams)),
+            Some(&k.lparams),
         )?;
         Ok((result, rank))
     }
@@ -299,7 +298,7 @@ impl Recording {
             self.optional_red(target, major, red, 0, &mut premises)?;
             "red-proj"
         };
-        let rank = self.push(tc, rule, &row, &premises, true)?;
+        let rank = self.probe_and_push(tc, rule, &row, &premises, None)?;
         Ok((out, rank))
     }
 }

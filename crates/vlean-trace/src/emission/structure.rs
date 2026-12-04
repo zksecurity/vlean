@@ -204,6 +204,9 @@ impl Recording {
             ("family_head", head as u64),
             ("us", self.level_array(&us)),
         ]);
-        Ok((b, self.push(tc, "eta-major", &row, &premises, true)?))
+        Ok((
+            b,
+            self.probe_and_push(tc, "eta-major", &row, &premises, None)?,
+        ))
     }
 }

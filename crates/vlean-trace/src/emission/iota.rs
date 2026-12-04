@@ -187,14 +187,7 @@ impl Recording {
                 "red-iota"
             }
         };
-        let rank = self.push_in_scope(
-            name,
-            &row,
-            &premises,
-            true,
-            0,
-            (Some(tc), Some(&info.lparams)),
-        )?;
+        let rank = self.probe_and_push(tc, name, &row, &premises, Some(&info.lparams))?;
         Ok((out, rank))
     }
 
@@ -273,7 +266,7 @@ impl Recording {
         self.get_expr(tc, ctor_args, 2, x)?;
         let fx = tc.env.store.app(f, x);
         let out = self.apps(tc, fx, rest)?;
-        let rank = self.push(
+        let rank = self.probe_and_push(
             tc,
             name,
             &[
@@ -301,7 +294,7 @@ impl Recording {
                 ("ctor_args", ctor_args),
             ],
             &ps,
-            true,
+            None,
         )?;
         Ok((out, rank))
     }
