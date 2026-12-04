@@ -426,6 +426,7 @@ pub fn count_simple(mut env: Env, boundary: &Boundary, c: ConstInfo) -> R<Counte
         histogram.insert("ctor-parent".into(), counts.parents.len());
     }
     histogram.insert("digest".into(), roots.len());
+    r.diagnostics.publish(histogram.values().sum());
     Ok(CountedAdmission {
         rule_counts: histogram,
         peak_live_emission_rows: counts.peak_live_rows,
