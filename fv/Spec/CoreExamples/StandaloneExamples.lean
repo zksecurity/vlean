@@ -21,14 +21,8 @@ def rowDeclarations : RecursorRows.Declarations where
   recK _ _ _ := False
   recItem r j nf k rhs := r = 8 ∧ j = 0 ∧ nf = 1 ∧ k = 9 ∧ rhs = identity
 
-def rowBuses : RecursorRows.Buses where
-  red := Red rowEnv
-  infer := Infer rowEnv
-  eq := DefEq rowEnv
-  stuck := Stuck rowEnv
-  natSafe := NatSafe rowEnv
-  etaMajor _ _ := False
-  stringExpansion := StringExpansion rowEnv
+def rowBuses : RecursorRows.Buses :=
+  Recursive.buses rowDeclarations (Recursive.Full rowEnv rowDeclarations)
 
 def unitDeclarations : ProjectionRows.Declarations := { rowDeclarations.toDeclarations with
   ctorData := fun k np nf q => k = 9 ∧ np = 0 ∧ nf = 0 ∧ q = 2 }

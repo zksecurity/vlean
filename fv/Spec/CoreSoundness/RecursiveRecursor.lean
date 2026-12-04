@@ -1,13 +1,13 @@
 import Spec.Rules.RecursiveRecursor
 import Spec.CoreSoundness.Recursive
-import Spec.CoreSoundness.RecursorEta
+import Spec.CoreSoundness.Recursor
 import Spec.CoreSoundness.RecursorK
 import Spec.CoreSoundness.Quotient
 
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Recursive
 open VLean.Core
-open VLean.Core.Recursive (Fact Derivation)
+open VLean.Core.Recursive (Fact Derivation BaseRow)
 
 inductive EtaStep (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : Expr → Expr → Prop where
   | eta_major (a b ty family : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
@@ -52,47 +52,50 @@ def IotaCertificate (s : Environment) (ds : RecursorRows.Declarations) (facts : 
     -- added: a well-typed major has its family's universe instance and definitionally equal parameters.
     Spine dom (.const c vs) (params ++ indices) ∧ params.length = d.ctorPrefix.length ∧
     (d.ctorLevels = vs ∨ LevelEqArray d.ctorLevels vs) ∧
-    ParameterPairs (fun x y => Core.Recursive.DefEq facts x y true) d.ctorPrefix params ∧
+    ParameterPairs (fun x y => ∃ mode, Core.Recursive.DefEq facts x y mode) d.ctorPrefix params ∧
     -- added: typed constructor arguments check at their domains; this walk requires exposed Pi binders.
     s.constType d.ctorSlot vs.length ct q ∧ LInst ct vs ctorInstance ∧
     PeelArgs (fun x a => ∃ t, Core.Recursive.Check facts x t ∧
-      (t ≠ a → Core.Recursive.DefEq facts t a true)) ctorInstance (d.ctorPrefix ++ d.fields) residual ∧
+      (t ≠ a → ∃ mode, Core.Recursive.DefEq facts t a mode)) ctorInstance (d.ctorPrefix ++ d.fields) residual ∧
     -- added: indices in the constructor result convert to the indices supplied to the recursor.
     (d.indices ≠ [] → Spine residual h (residualParams ++ residualIndices) ∧
       residualParams.length = d.ctorPrefix.length ∧
-      ParameterPairs (fun x y => Core.Recursive.DefEq facts x y true) residualIndices d.indices)
+      ParameterPairs (fun x y => ∃ mode, Core.Recursive.DefEq facts x y mode) residualIndices d.indices)
 
 def FiringCase (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact → Prop)
     (d : RecursorRows.Row) : Prop :=
   IotaData s ds d ∨ IotaCertificate s ds facts d
 
+inductive IotaKind where
+  | ordinary | succ | string | eta | k
+
 inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact → Prop) :
-    Expr → Expr → Prop where
+    IotaKind → Expr → Expr → Prop where
   | red_iota (e out : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
       (step : w.major = w.reduced ∨ Core.Recursive.Red facts w.major w.reduced) (pub : RecursorRows.Public s ds w)
       (succ : s.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
       (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
       -- added: a positive former permits the fast case; otherwise certify the constructor spine.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts e out
+      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .ordinary e out
   | red_iota_succ (e out safe : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
       (step : w.major = w.reduced ∨ Core.Recursive.Red facts w.major w.reduced) (pub : RecursorRows.Public s ds w)
       (succ : s.natOpClass w.ctorSlot = 15) (safety : Core.Recursive.NatSafe facts w.reduced safe)
       (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
       -- added: a positive former permits the fast case; otherwise certify the constructor spine.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts e out
+      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .succ e out
   | red_iota_string (e out expanded : Expr) (str : String) (w : RecursorRows.Row)
       (pre : RecursorRows.Prefix s ds e w) (literal : w.major = .strLit str ∨ Core.Recursive.Red facts w.major (.strLit str))
       (expansion : Core.Recursive.StringExpansion facts str expanded) (step : expanded = w.reduced ∨ Core.Recursive.Red facts expanded w.reduced)
       (pub : RecursorRows.Public s ds w) (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
       -- added: a positive former permits the fast case; otherwise certify the constructor spine.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts e out
+      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .string e out
 
   | red_iota_eta (e out eta : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
       (step : w.major = eta ∨ Core.Recursive.Red facts w.major eta) (expansion : EtaStep ds.toDeclarations facts eta w.reduced)
       (neutral : Core.Recursive.Stuck facts eta true) (pub : RecursorRows.Public s ds w) (ctor : RecursorRows.CtorSpine w)
       (fire : RecursorRows.Fire ds w out)
       -- added: the prepared eta constructor supplies the same checks as a constructor major.
-      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts e out
+      (data : FiringCase s ds facts w) (closed : closedPair e out) : IotaStep s ds facts .eta e out
 
   | red_iota_k (e out : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
       (pub : RecursorRows.Public s ds w) (ctor : RecursorRows.CtorSpine w)
@@ -110,7 +113,7 @@ inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (facts : F
       (tele : PiTail rt (w.prefix.length + w.indices.length + 1) rest)
       -- added: the kernel sets K only for a predicate whose result universe normalizes to zero.
       (sort : Expr) (inferProp : Core.Recursive.Infer facts ty sort) (prop : ∃ l, (sort = .sort l ∨ Core.Recursive.Red facts sort (.sort l)) ∧ l.isZero = true)
-      (closed : closedPair e out) : IotaStep s ds facts e out
+      (closed : closedPair e out) : IotaStep s ds facts .k e out
 
 
 inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Expr → Prop where
@@ -128,7 +131,7 @@ inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Ex
 
 inductive FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Fact → Prop where
   | core {f : Fact} (row : Row s ds.toDeclarations inputs f) : FullRow s ds inputs f
-  | iota {e t : Expr} (row : IotaStep s ds inputs e t) : FullRow s ds inputs (.red e t)
+  | iota {k : IotaKind} {e t : Expr} (row : IotaStep s ds inputs k e t) : FullRow s ds inputs (.red e t)
 
   | lift {e t : Expr} (row : LiftStep s inputs e t) : FullRow s ds inputs (.red e t)
   | ind {e t : Expr} (row : QuotientRows.Reduction s (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .ind e t) :
@@ -139,18 +142,58 @@ inductive FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : F
 
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
-def FullClaims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (ds : RecursorRows.Declarations)
+-- A witness names the row at the root and supplies derivations for its input facts.
+def UsesIota (s : Environment) (ds : RecursorRows.Declarations) (k : IotaKind) (e t : Expr) : Prop :=
+  ∃ inputs, IotaStep s ds inputs k e t ∧ ∀ f, inputs f → Full s ds f
+
+def UsesGuard (s : Environment) (ds : RecursorRows.Declarations) (k : RecursorRows.GuardKind)
+    (e : Expr) (flag : Bool) : Prop :=
+  ∃ inputs, RecursorRows.GuardAt s ds (Core.Recursive.buses ds inputs) k e flag ∧ ∀ f, inputs f → Full s ds f
+
+def ClaimsFor (V : Type _) [ConLeche.SetTheory V] (facts : Fact → Prop)
     (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (r : Reindexing) : Prop :=
   let tr := term names r.index
-  (∀ a b, Full source ds (.red a b) → Scoped r.available a →
+  (∀ a b, facts (.red a b) → Scoped r.available a →
     ConLeche.Model.Rules.RedSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a b mode, Full source ds (.defeq a b mode) → Scoped r.available a → Scoped r.available b →
+  (∀ a b mode, facts (.defeq a b mode) → Scoped r.available a → Scoped r.available b →
     ConLeche.Model.Rules.DefEqSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a t, Full source ds (.check a t) → Scoped r.available a →
+  (∀ a t, facts (.check a t) → Scoped r.available a →
     ConLeche.Model.Rules.InferSemFull m.M φ r.depth (tr a) (tr t)) ∧
-  (∀ a t, Full source ds (.infer a t) → Scoped r.available a →
+  (∀ a t, facts (.infer a t) → Scoped r.available a →
     ConLeche.Model.Rules.InferSemIO m.M φ r.depth (tr a) (tr t))
 
+
+abbrev FullClaims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (ds : RecursorRows.Declarations)
+    (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (r : Reindexing) := ClaimsFor V (Full source ds) names env m φ r
+
+-- The admission facts used by all four semantic claims over the same source and tables.
+structure Agreements (source : Environment) (ds : RecursorRows.Declarations) (names : Names)
+    (env : ConLeche.Env) : Prop where
+  environment : EnvironmentAgreement source names env
+  projection : ProjectionAgreement ds.toDeclarations names env
+  projectionBodies : ProjectionBodiesAgree ds.toDeclarations names env
+  structureEta : StructureAgreement ds.toDeclarations names env
+  recursor : RecursorAgreement source ds names env
+  recursorDomain : RecursorDomainAgreement source ds names env
+  recursorK : RecursorKAgreement source ds names env
+  quotientLift : QuotientLiftAgreement source names
+  quotientInd : QuotientIndAgreement source names
+
+abbrev Base (s : Environment) := Derivation (BaseRow s binderConditions)
+
 end VLean.CoreSoundness.Recursive
+
+namespace VLean.CoreSoundness.Checked
+open VLean.Core
+abbrev Red (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Red (CoreSoundness.Recursive.Full s ds)
+abbrev Check (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Check (CoreSoundness.Recursive.Full s ds)
+abbrev Infer (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Infer (CoreSoundness.Recursive.Full s ds)
+abbrev DefEq (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.DefEq (CoreSoundness.Recursive.Full s ds)
+abbrev Normal (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Normal (CoreSoundness.Recursive.Full s ds)
+abbrev Stuck (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.Stuck (CoreSoundness.Recursive.Full s ds)
+abbrev NatSafe (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.NatSafe (CoreSoundness.Recursive.Full s ds)
+abbrev StringExpansion (s : Environment) (ds : RecursorRows.Declarations) := Core.Recursive.StringExpansion (CoreSoundness.Recursive.Full s ds)
+end VLean.CoreSoundness.Checked

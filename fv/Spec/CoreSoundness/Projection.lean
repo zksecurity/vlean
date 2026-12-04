@@ -28,13 +28,4 @@ def ProjectionField (ds : ProjectionRows.Declarations) (c i : Nat) (major out : 
     -- added: an admitted constructor shares its family's universe arity.
     us.length = ds.universeCount c
 
-inductive ProjectionReduction (s : Environment) (ds : ProjectionRows.Declarations) : Expr → Expr → Prop where
-  | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ Red s x major)
-      (row : ProjectionField ds c i major out) (closed : closedPair (.proj c i x) out) :
-      ProjectionReduction s ds (.proj c i x) out
-  | red_proj_string (c i : Nat) (x expanded major out : Expr) (str : String)
-      (literal : x = .strLit str ∨ Red s x (.strLit str)) (expand : StringExpansion s str expanded)
-      (step : expanded = major ∨ Red s expanded major) (row : ProjectionField ds c i major out)
-      (closed : closedPair (.proj c i x) out) : ProjectionReduction s ds (.proj c i x) out
-
 end VLean.CoreSoundness

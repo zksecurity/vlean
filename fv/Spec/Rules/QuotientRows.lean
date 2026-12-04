@@ -9,7 +9,8 @@ Reduction contains the quotient guards. Neither reduction here belongs to closed
 CoreSoundness includes Quot.ind and the strengthened Quot.lift in recursive derivations.
 Its modeled counterexample refutes the original Quot.lift row.
 -/
-import Spec.Rules.Typing
+import Spec.Rules.Strings
+import Spec.Rules.LevelOrder
 set_option autoImplicit false
 namespace VLean.Core.QuotientRows
 

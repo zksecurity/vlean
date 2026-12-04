@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Rules
+import Spec.Rules.Recursive
 import Spec.CoreSoundness.Translation
 import ConLeche.Model.Rules.Motive
 
@@ -98,18 +98,5 @@ structure Reindexing where
   depth : Nat
   below : ∀ i, available i → index i < depth
   ordered : ∀ i j, available i → available j → i < j → index i < index j
-
-def Claims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
-    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
-    (r : Reindexing) : Prop :=
-  let tr := term names r.index
-  (∀ a b, Red source a b → Scoped r.available a →
-    ConLeche.Model.Rules.RedSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a b mode, DefEq source a b mode → Scoped r.available a → Scoped r.available b →
-    ConLeche.Model.Rules.DefEqSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a t, Check source a t → Scoped r.available a →
-    ConLeche.Model.Rules.InferSemFull m.M φ r.depth (tr a) (tr t)) ∧
-  (∀ a t, Infer source a t → Scoped r.available a →
-    ConLeche.Model.Rules.InferSemIO m.M φ r.depth (tr a) (tr t))
 
 end VLean.CoreSoundness

@@ -46,10 +46,4 @@ def ProjectionType (s : Environment) (ds : ProjectionRows.Declarations)
     (fun ctorTy us np idx ft count u =>
       (PiTail ft count (.sort u) ∧ u.isZero = false) ∨ ProjectionGuard infer red ctorTy us np idx) c i x out
 
-inductive ProjectionTyping (s : Environment) (ds : ProjectionRows.Declarations) : Bool → Expr → Expr → Prop where
-  | check_proj (c i : Nat) (x out : Expr) (row : ProjectionType s ds (Check s) (Infer s) (Red s) c i x out)
-      (closed : closedPair (.proj c i x) out) : ProjectionTyping s ds true (.proj c i x) out
-  | infer_proj (c i : Nat) (x out : Expr) (row : ProjectionType s ds (Infer s) (Infer s) (Red s) c i x out)
-      (closed : closedPair (.proj c i x) out) : ProjectionTyping s ds false (.proj c i x) out
-
 end VLean.CoreSoundness

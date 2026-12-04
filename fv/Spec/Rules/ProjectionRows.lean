@@ -11,7 +11,8 @@ Reduction covers the projection guards, Substitution the four projection substit
 rows and Typing the congruence row. CoreSoundness covers the cursor and result,
 and places both projection typing grades and reductions on the recursive buses.
 -/
-import Spec.Rules.Typing
+import Spec.Rules.Strings
+import Spec.Rules.LevelOrder
 set_option autoImplicit false
 namespace VLean.Core.ProjectionRows
 

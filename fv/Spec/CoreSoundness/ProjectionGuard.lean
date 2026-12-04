@@ -13,8 +13,8 @@ inductive OpenProjectionBinders : Nat → Nat → Expr → Expr → Prop where
 
 -- All parameter and field indices below np+j are available when checking field j.
 -- added: a Prop projection may certify the selected field and each earlier dependent field
--- against arbitrary constructor arguments. An instance-only proof such as a field whose
--- type reduces to a proposition only at the given parameters can fail this certificate.
+-- at fresh locals. Admission checks each field domain there; its sort level depends only on
+-- the universe parameters. The kernel tests that level for normalized zero.
 def ProjectionGuard (infer red : Expr → Expr → Prop) (ctorTy : Expr) (us : List Level)
     (np i : Nat) : Prop :=
   ∃ raw, LInst ctorTy us raw ∧ ∀ j, j ≤ i → ∃ a b,

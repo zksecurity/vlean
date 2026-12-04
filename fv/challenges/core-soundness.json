@@ -49,7 +49,8 @@
     "VLean.CoreSoundness.quotientLiftCounterexample",
     "VLean.CoreSoundness.quotientConversionWitness",
     "VLean.CoreSoundness.quotientLiftWitness",
-    "VLean.CoreSoundness.quotientLiftAtProp"
+    "VLean.CoreSoundness.quotientLiftAtProp",
+    "VLean.CoreSoundness.universeSupport"
   ],
   "permitted_axioms": [
     "propext",

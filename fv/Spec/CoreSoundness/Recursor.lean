@@ -41,24 +41,4 @@ def IotaData (s : Environment) (ds : RecursorRows.Declarations) (w : RecursorRow
     -- added: peel the family type to a sort and certify it is always positive.
     s.constType c ar ft p ∧ PiTail ft count (.sort u) ∧ Pos u
 
-inductive IotaReduction (s : Environment) (ds : RecursorRows.Declarations) : Expr → Expr → Prop where
-  | red_iota (e out : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
-      (step : w.major = w.reduced ∨ Red s w.major w.reduced) (pub : RecursorRows.Public s ds w)
-      (succ : s.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
-      (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
-      -- added: certify the recursor telescope, constructor arity and positive family.
-      (data : IotaData s ds w) (closed : closedPair e out) : IotaReduction s ds e out
-  | red_iota_succ (e out safe : Expr) (w : RecursorRows.Row) (pre : RecursorRows.Prefix s ds e w)
-      (step : w.major = w.reduced ∨ Red s w.major w.reduced) (pub : RecursorRows.Public s ds w)
-      (succ : s.natOpClass w.ctorSlot = 15) (safety : NatSafe s w.reduced safe)
-      (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
-      -- added: certify the recursor telescope, constructor arity and positive family.
-      (data : IotaData s ds w) (closed : closedPair e out) : IotaReduction s ds e out
-  | red_iota_string (e out expanded : Expr) (str : String) (w : RecursorRows.Row)
-      (pre : RecursorRows.Prefix s ds e w) (literal : w.major = .strLit str ∨ Red s w.major (.strLit str))
-      (expansion : StringExpansion s str expanded) (step : expanded = w.reduced ∨ Red s expanded w.reduced)
-      (pub : RecursorRows.Public s ds w) (ctor : RecursorRows.CtorSpine w) (fire : RecursorRows.Fire ds w out)
-      -- added: certify the recursor telescope, constructor arity and positive family.
-      (data : IotaData s ds w) (closed : closedPair e out) : IotaReduction s ds e out
-
 end VLean.CoreSoundness
