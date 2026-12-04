@@ -66,7 +66,7 @@ require(all(p and Path(p).resolve() in allowed for p in src_path.split(os.pathse
 configs = {p: read_json(p) for p in sorted(Path("challenges").glob("*.json"))}
 require(configs, "No comparator challenges found")
 require(not any(p.is_symlink() and p.is_dir() for p in Path("Spec").rglob("*")),
-        "Expected trusted source directories under Spec/")
+        "Symlinked directory under Spec/")
 pending = list(Path("Spec").rglob("*.lean"))
 modules = {".".join(p.with_suffix("").parts): p for p in pending}
 for path, cfg in configs.items():
