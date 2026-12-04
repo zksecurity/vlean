@@ -34,9 +34,17 @@ private theorem storedEntry {s : Store} {j : Inputs s} {reserved buses} (v : s.V
 termination_by (s.terms xs).length
 decreasing_by simp [equation]
 
-private theorem boundedFvars (n : Names) (t : Expr) (d : Nat) (bound : t.fvb ≤ d) :
+theorem boundedFvars (n : Names) (t : Expr) (d : Nat) (bound : t.fvb ≤ d) :
     (term n id t).fvarsBelow d := by
   induction t <;> simp_all [term,Expr.fvb,ConLeche.Expr.fvarsBelow,Nat.max_le] <;> omega
+
+theorem prefixAnnotationScope {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    {xs : Cell} (stored : s.stored .exprArray xs) {d a} (var : .fvar d a ∈ s.terms xs) (n : Names) :
+    (term n id a).fvarsBelow (arrayFvb (s.terms xs)) := by
+  obtain ⟨i,hi,eq⟩ := storedEntry v xs stored var
+  have bound := (annotationBound v hi eq).2
+  have hd : d+1 ≤ arrayFvb (s.terms xs) := memberFvbBound var
+  exact boundedFvars n _ _ (by omega)
 
 private theorem boundedAbstractTelescope {V : Type _} [ConLeche.SetTheory V]
     {M : ConLeche.Name → List Nat → V} {φ : ConLeche.Name → Nat} {d : Nat} (x : V)

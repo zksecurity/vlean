@@ -104,9 +104,7 @@ theorem CtorPosition.fieldFrame {s : Store} {j : Inputs s} {reserved buses} (v :
   have typed := rawFieldAnnotations v unpinned opens row
   have lowerBound : T.fvarsBelow 0 := by
     have closed := (templateBounds v c.stored (.inl rfl)).1
-    have aux (e : Expr) (h : e.fvb = 0) : (term (declarationNames n (formals s f.ind)) id e).fvarsBelow 0 := by
-      induction e <;> simp_all [Expr.fvb,term,ConLeche.Expr.fvarsBelow]
-    exact aux _ closed
+    exact boundedFvars _ _ _ (Nat.le_of_eq closed)
   obtain ⟨frame,stable,points⟩ := constructorOpeningFrame ns (vars ▸ orderedOfLocals loc)
     (fun x _ => ConLeche.Expr.fvarsBelow_mono (Nat.zero_le _) lowerBound) raw σ ρ fit
   have plen : params.length = (s.terms f.params).length := by simp [atParams]

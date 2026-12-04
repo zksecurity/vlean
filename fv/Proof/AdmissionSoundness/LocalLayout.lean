@@ -13,7 +13,7 @@ def localDomain : VLean.Expr → VLean.Expr
   | .fvar _ t => t
   | _ => .sort .zero
 
-private theorem memBound {x : VLean.Expr} {xs : List VLean.Expr} (h : x ∈ xs) :
+theorem memberFvbBound {x : VLean.Expr} {xs : List VLean.Expr} (h : x ∈ xs) :
     x.fvb ≤ arrayFvb xs := by
   induction xs with
   | nil => simp at h
@@ -55,7 +55,7 @@ theorem orderedOfLocals {xs d} (h : LocalsAfter xs d) : OrderedBinders xs := by
       refine ⟨ih.increasing,by simp,?_⟩
       intro i hi j hj
       obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hi
-      have h := memBound hx
+      have h := memberFvbBound hx
       have eq := ih.locals x hx
       have f : x.fvb = localDepth x + 1 := congrArg VLean.Expr.fvb eq
       simp only [List.map_cons,List.map_nil,List.mem_singleton,localDepth] at hj
@@ -79,7 +79,7 @@ theorem OrderedBinders.join {xs ys} (a : OrderedBinders xs) (b : LocalsAfter ys 
   obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hi
   obtain ⟨y,hy,rfl⟩ := List.mem_map.mp hj
   have f : x.fvb = localDepth x + 1 := congrArg VLean.Expr.fvb (a.locals x hx)
-  have := memBound hx
+  have := memberFvbBound hx
   have := localsAfterDepth b hy
   omega
 
