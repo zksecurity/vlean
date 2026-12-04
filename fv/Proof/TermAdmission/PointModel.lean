@@ -87,19 +87,19 @@ theorem installPoint {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Co
         refine ⟨(sem _).1,?_⟩
         by_cases h : d.value.body?.isSome = true
         · change L vs ∈ˢ evalS m.M (ConLeche.Level.assign ps vs) (tr d.type)
-          rw [show L = valueLeaf m.M ps (tr b) from if_pos h]
+          rw [show L = valueLeaf m.M ps (tr b) from ite_eq_left h]
           exact ((sem _).2 h).2
         · have ax : d.value = .axiomDecl := by cases hv : d.value <;> simp_all [PointValue.body?]
-          rw [show L = real from if_neg h]
+          rw [show L = real from ite_eq_right h]
           exact inhabits ax vs len
     have info {cv' v hint} (he : c = .defnInfo cv' v hint) :
         cv' = cv ∧ v = tr b ∧ d.value.body?.isSome = true := by
-      cases h : d.value <;> simp_all [c,h,pointInfo,PointValue.body?]
+      cases h : d.value <;> simp_all [c,pointInfo,PointValue.body?]
     have bodyLaw : Defn (MWith m.M c.name L) c := by
       intro cv' v hint he vs
       obtain ⟨rfl,rfl,h⟩ := info he
       rw [MWith_self]
-      exact ⟨(congrFun (show L = valueLeaf m.M ps (tr b) from if_pos h) vs).trans (eval_congr_M agree _ (rb h)),
+      exact ⟨(congrFun (show L = valueLeaf m.M ps (tr b) from ite_eq_left h) vs).trans (eval_congr_M agree _ (rb h)),
         (WD_congr_M agree _ (rb h)).mp (((sem _).2 h).1)⟩
     have nr : ∀ a b d e f, c ≠ .recInfo a b d e f := by
       intros; cases h : d.value <;> simp [c,pointInfo,h]

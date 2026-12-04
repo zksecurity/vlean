@@ -1,3 +1,4 @@
+import Proof.TermAdmission.OrdinaryModel
 import Spec.TermAdmission.Semantics
 import Proof.CoreSoundness.RecursorConversion
 import ConLeche.SetTheory.Derive.Univ
@@ -10,6 +11,7 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
     let A : Point := ⟨0, .str .anonymous "A", 0, .sort (.succ .zero), .axiomDecl⟩
     let alias : Point := ⟨1, .str .anonymous "Alias", 0, A.type, .definition (.const 0 [])⟩
     ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias, .point A] ∧
+      (∀ d ∈ h.declarations, ∃ p, d = .point p ∧ p.name ∉ Reserved.protectedNames) ∧
       Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
       (∃ q, Γ.1.constType 0 0 A.type q) ∧ (∃ q, Γ.1.constType 1 0 alias.type q) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 []) q := by
@@ -49,7 +51,13 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
         exact ⟨⟨rfl,rfl,by decide⟩,A.type,Recursive.baseFull
           (.check_const 0 0 0 [] _ _ rfl typed (.linsts_skip _ _ rfl rfl) ⟨rfl,rfl⟩),.inl rfl⟩
       · intro _ h; contradiction
-  refine ⟨_,⟨_,endStep⟩,rfl,?_,⟨0,.inl typed⟩,⟨0,.inr ⟨rfl,rfl,rfl⟩⟩,⟨0,.inr ⟨rfl,rfl⟩⟩⟩
+  refine ⟨_,⟨_,endStep⟩,rfl,?_,?_,⟨0,.inl typed⟩,⟨0,.inr ⟨rfl,rfl,rfl⟩⟩,⟨0,.inr ⟨rfl,rfl⟩⟩⟩
+  · intro d hd
+    change d ∈ [Declaration.point D, Declaration.point A] at hd
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at hd
+    rcases hd with rfl | rfl
+    · exact ⟨D,rfl,by dsimp only [D]; decide⟩
+    · exact ⟨A,rfl,by dsimp only [A]; decide⟩
   intro later p prior layout ax n E m interp ps vs nd len arity
   have mem : Declaration.point p ∈ [Declaration.point D, Declaration.point A] :=
     by
@@ -60,5 +68,13 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
   rcases mem with rfl | rfl
   · contradiction
   · exact ConLeche.SetTheory.empty_mem_univ _
+
+theorem ordinarySoundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h : Admitted Γ)
+    (ordinary : ∀ d ∈ h.declarations, ∃ p, d = .point p ∧ p.name ∉ Reserved.protectedNames)
+    (a : Nat → List Nat → V) (real : Realizers V h.declarations a) :
+    ∃ (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
+      Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      ∀ e : Expr, e.fvb = 0 → ¬Checked.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := Ordinary.sound h ordinary a real
 
 end VLean.TermAdmission
