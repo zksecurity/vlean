@@ -1,6 +1,7 @@
 import Proof.AdmissionSoundness.FamilyTelescope
 import Proof.AdmissionSoundness.ProjectionGuard
-import Proof.AdmissionSoundness.StructureTable
+import Proof.AdmissionSoundness.FamilyTable
+import Proof.AdmissionSoundness.FieldParameters
 import Proof.AdmissionSoundness.LocalLayout
 import Proof.AdmissionSoundness.FamilyEquation
 import Proof.AdmissionSoundness.FamilyLayout

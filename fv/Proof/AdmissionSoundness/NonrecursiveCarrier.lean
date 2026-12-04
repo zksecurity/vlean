@@ -123,7 +123,7 @@ theorem closedCarrierFields {s : Store} {j : Inputs s} {reserved buses} (v : s.V
   have hm := (fieldDenotation (familyFieldChecks v providers read a ha) src checks reds mF n ag re φ
     (closedScope _ fv) fr (crestVal ps hs)
     (fun z hz => by have := leaves (.sort .zero) z hz; simp [ConLeche.Expr.fvarLeaves] at this)
-    (result ▸ nonprop)).2
+    ⟨φ,result ▸ nonprop⟩).2
   change eval m.M φ (crestVal ps hs) ρ (term n id a) ∈ˢ (univ (p.resSort.eval φ) : V)
   rw [eval_congr_M agree _ res,eval_closed fr.2.1 ρ ConLeche.ρ₀,← result]
   exact hm
