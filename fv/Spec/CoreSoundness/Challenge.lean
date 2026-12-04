@@ -97,10 +97,13 @@ Transcribed, no correctness theorem | 24 | Zero, Pos, LevelParams, projection ty
 Outside these files | 139 | Admission, inductive families, nested declarations, their structural operations, and hashing. Admission*, Inductive* and Nested* transcribe declarations separately with examples and no soundness theorem here.
 
 The Fire relation alone is the subject of recursorApplication. Iota correctness is outside Claims.
-primitiveOperationWitness installs Nat.add as a definition of a helper and Nat.beq as an axiom.
-Both satisfy their operation equations. The shared type/value provider supports a delta fallback.
-It witnesses carry addition, successor packing and a false comparison in one model,
-with distinct values for Bool.false and Bool.true. It does not certify their admission.
+primitiveOperationWitness jointly satisfies the soundness hypotheses with source
+derivations for carry addition, successor packing, a false comparison and a delta
+fallback. The model stores Bool, false, true and Nat.beq as axioms, with distinct
+Boolean values. Nat.add is a definition whose body is the axiom plusImpl, interpreted
+as addition. Both operations satisfy their model equations. The source supplies
+matching providers for the fallback, but gives no type fact for the helper slot.
+The semantic consequences of these source derivations follow by applying soundness.
 
 Index maps preserve strict order on available indices and map them below model depth.
 A fresh source binder can map to that depth. Red is reused, so its restriction is the identity.

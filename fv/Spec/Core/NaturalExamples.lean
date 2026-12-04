@@ -30,7 +30,7 @@ def arithmeticEnv : Environment := { primitiveEnv with
   constType := fun c n t p => if c = 8 ∨ c = 9 then
     n = 0 ∧ t = binaryNatType (.const 0 []) ∧ p = 1 else primitiveEnv.constType c n t p }
 
--- In the witness Nat.add unfolds to a monomorphic helper interpreted as addition.
+-- The shared provider supplies a monomorphic helper as the body of slot 3.
 def fallbackBody : Expr := .const 8 []
 
 def fallbackEnv : Environment := { primitiveEnv with

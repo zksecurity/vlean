@@ -15,7 +15,11 @@ Spec.Rules headers. The examples include two-limb Nat typing, Unicode string exp
 substitution through a projection, cheap projection normalization, eta fields, partially
 applied recursors and an untyped Quot.ind reduction. Each example environment supplies
 its external declaration facts. fv/verify.sh runs the sandboxed comparator; .github/workflows/ci.yml invokes it.
-The natural examples include carry addition and a false Nat.beq comparison.
+Natural examples exercise carry addition, multiplication, bounded power, comparison,
+both primitive delta reductions, delta equality, successor-stuck evidence, and both
+equality evidence variants. Oversize literals cannot be checked in any source environment.
+Separate examples exercise the projection, structure and iota transcriptions with local
+declaration facts, independently of semantic correctness.
 -/
 import Spec.Core.StandaloneExamples
 import Spec.Core.QuotientExamples
