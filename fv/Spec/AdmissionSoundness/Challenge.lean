@@ -82,11 +82,12 @@ theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inpu
     (reserved : Digest → Option Digest) (buses : StoreBuses) (slots : List Cell)
     (valid : s.Valid j reserved buses) (trace : PointTrace s j slots)
     (unpinned : ∀ i ∈ slots, unpinnedAddress (s.slot i).address)
-    (bridge : CoreMessages s j slots) (syntaxOk : PrefixSyntax s slots)
+    (bridge : CoreMessages s j slots)
     (a : Digest → List Nat → V) (axiomsOk : RealizesAxioms V s slots a) :
     ∃ (env : ConLeche.Env) (names : Names),
       env = target s slots ∧ names = slotNames ∧
-      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement (source s slots) names env ∧
+      (∃ m : ConLeche.Model.EnvModel V env, Interprets V s slots a m.M) ∧
+      EnvironmentAgreement (source s slots) names env ∧ PrefixSyntax s slots ∧
       ∀ i u t r, j.available (.constType i u t r) → s.term t ≠ .pi (.sort .zero) (.bvar 0) := by
   sorry
 

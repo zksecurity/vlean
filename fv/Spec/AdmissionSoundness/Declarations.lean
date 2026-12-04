@@ -27,8 +27,6 @@ def target (s : Store) (slots : List Cell) : ConLeche.Env :=
 def PrefixSyntax (s : Store) (slots : List Cell) : Prop :=
   ∀ before i prior, slots = before ++ i :: prior →
     ∀ e, (e = (s.slot i).ty ∨ ((s.slot i).hasValue = 1 ∧ e = (s.slot i).value)) →
-      -- added: walk each declared template and read a strictly earlier
-      -- ConstType for each constant (and required literal-package head).
       (template s i e).constsResolve (target s prior) = true
 
 -- A prefix interprets every non-axiom, including an opaque, by its checked body.
