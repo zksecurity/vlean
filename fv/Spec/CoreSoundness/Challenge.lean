@@ -3,7 +3,8 @@ For any set theory V and any con-leche environment with a model, assume the circ
 declaration facts agree with the model's environment. Then, for every universe
 assignment φ and every reindexing r, each Red, DefEq, Check or Infer fact whose
 subjects are Scoped in r.available satisfies con-leche's semantic claim on the
-translated terms. Recursive.FullClaims uses one inductive tree for all four judgments and their
+translated terms. In this namespace Recursive.Full is the strengthened relation.
+Core.Recursive.Full is its circuit transcription. Recursive.FullClaims uses one inductive tree for all four judgments and their
 auxiliary buses. Both projection typing grades and reductions, structure and unit comparisons and
 all five iota reductions can occur anywhere in the tree. The witnesses include a checked application
 whose function type reduces through Nat.rec and beta, and a recursor whose major itself needs iota.
@@ -371,7 +372,9 @@ theorem quotientIndWitness (V : Type _) [ConLeche.SetTheory V] :
       EnvironmentAgreement Examples.quotEnv names env ∧ QuotientIndAgreement Examples.quotEnv names ∧
       (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
       QuotientRows.Reduction Examples.quotEnv (Red Examples.quotEnv) (DefEq Examples.quotEnv) .ind
-        Examples.quotIndCall (.app Examples.identity Examples.typeSort) := by
+        Examples.quotIndCall (.app Examples.identity Examples.typeSort) ∧
+      (∀ ds : RecursorRows.Declarations, Recursive.Full Examples.quotEnv ds
+        (.red Examples.quotIndCall (.app Examples.identity Examples.typeSort))) := by
   sorry
 
 -- Erasing the added premises maps the recursive row tree and the original core back to their transcriptions.
@@ -476,7 +479,7 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
       let nat := Expr.const 0 []
       let call := [Expr.lam nat nat, .const 1 [], Expr.lam nat (.lam nat (.bvar 0)), .fvar 0 nat].foldl
         Expr.app (.const 3 [.succ .zero])
-      RecursorRows.Guard source ds buses call true := by
+      RecursorRows.Guard source ds buses call true ∧ Recursive.Full source ds (.stuck call true) := by
   sorry
 
 -- An installed structure recursor fires on the eta expansion of an open variable.
@@ -488,7 +491,8 @@ theorem recursorEtaWitness (V : Type _) [ConLeche.SetTheory V] :
       let u := Expr.const 0 []
       let call := [Expr.lam u u,.const 1 [],.fvar 0 u].foldl Expr.app (.const 2 [.succ .zero])
       StoreScoped (fun i => i < 1) call ∧ IotaEtaReduction source ds call out ∧ call ≠ out ∧
-      StructureEquality source ds.toDeclarations (.fvar 0 u) (.fvar 1 u) true := by
+      StructureEquality source ds.toDeclarations (.fvar 0 u) (.fvar 1 u) true ∧
+      Recursive.Full source ds (.red call out) ∧ Recursive.Full source ds (.defeq (.fvar 0 u) (.fvar 1 u) true) := by
   sorry
 
 -- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
@@ -499,7 +503,8 @@ theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
       RecursorKAgreement source ds names env ∧ names.constant 2 = ConLeche.eqName.str "rec" ∧
       names.constant 1 = ConLeche.eqReflName ∧ args.length = 5 ∧
       let call := (args ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [.succ .zero,.succ .zero])
-      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out ∧ Recursive.Full source ds (.stuck call true) := by
+      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out ∧
+      Recursive.Full source ds (.stuck call true) ∧ Recursive.Full source ds (.red call out) := by
   sorry
 
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
@@ -512,7 +517,7 @@ theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
       let zero := Expr.const 1 []
       let call := [Expr.lam nat nat, zero, Expr.lam nat (.lam nat (.bvar 0)), zero].foldl
         Expr.app (.const 3 [.succ .zero])
-      IotaReduction source ds call out ∧ call ≠ out := by
+      IotaReduction source ds call out ∧ call ≠ out ∧ Recursive.Full source ds (.red call out) := by
   sorry
 
 -- At the installed successor, the nonliteral major must use the NatSafe branch.
@@ -581,6 +586,8 @@ theorem dataStructureWitness (V : Type _) [ConLeche.SetTheory V] :
         (.const 8 [.succ .zero])
       StoreScoped (fun i => i < 2) x ∧ StoreScoped (fun i => i < 2) y ∧
       StoreScoped (fun i => i < 2) (.lam pp (.proj 9 1 (.bvar 0))) ∧
+      StoreScoped (fun i => i < 2) ctor ∧ StoreScoped (fun _ => False) (.proj 0 0 (.strLit "λ")) ∧
+      StoreScoped (fun _ => False) stringCall ∧
       Recursive.Full s ds (.check (.proj 9 1 x) prop) ∧
       Recursive.Full s ds (.check (.proj 9 0 (.proj 9 0 y)) prop) ∧
       Recursive.Full s ds (.check (.lam pp (.proj 9 1 (.bvar 0))) (.pi pp prop)) ∧
