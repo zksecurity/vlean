@@ -4,13 +4,14 @@ constructor citations are relative to crates/vlean-circuit/src, inspected at
 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Assume ranged validated store rows. Lists run from prefix to last. Slot numbers
 retain identity. A successful identifier hit implies equal payloads, and distinct
-identifiers may decode alike. Ranked typing judgments are external parameters
-where needed. Unranked structural recursion follows array prefixes, expression
+identifiers may decode alike. These helpers consume no typing judgments.
+Unranked structural recursion follows array prefixes, expression
 children or decreasing counts. Abs is an explicit parameter because the existing
 substitution transcription omits the projection case. The annotation address
-test is the number of matching reserved (address, exact arity) pairs. Its step
+test counts matching (address, exact arity) pairs from
+crates/vlean-hash/src/reserved.rs binder_annotations. Its step
 also requires an earlier inner expression ID, witnessed by the store observation
-earlierInner. For a fixed decoded pair this observation may have several witnesses.
+earlierInner. The observation is existential over identifiers decoding to the two terms.
 -/
 import Spec.Rules.Substitution
 
@@ -137,6 +138,7 @@ inductive ArrayReverse : List Expr → List Expr → Prop where
   | reverse_snoc (p prev out : List Expr) (x : Expr) (rev : ArrayReverse p prev)
       (joined : Concat [x] prev out) : ArrayReverse (p ++ [x]) out
 
+-- store.rs array_air: expression array field 5.
 def arrayFvb (xs : List Expr) : Nat := xs.foldr (fun x b => max x.fvb b) 0
 
 inductive LocalsAfter : List Expr → Nat → Prop where
