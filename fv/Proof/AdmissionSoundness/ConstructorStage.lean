@@ -30,7 +30,7 @@ private theorem constructorFormation {s : Store} {j : Inputs s} {reserved buses}
     · exact Or.inr (reds _ _ _ (‹S ≠ sortId → j.read _› h).1 (fun rq =>
         earlierRank rq ‹Ranged rank› (‹S ≠ sortId → Lt28 premise1Rank rank› h)))
 
-private theorem stripResolves {env : ConLeche.Env} {k : Nat} {e r : ConLeche.Expr}
+theorem stripResolves {env : ConLeche.Env} {k : Nat} {e r : ConLeche.Expr}
     {ds : List ConLeche.Expr} (st : e.stripPis k = some (ds,r))
     (dsOk : ∀ a ∈ ds, a.constsResolve env = true) (rOk : r.constsResolve env = true) :
     e.constsResolve env = true := by

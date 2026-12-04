@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.FamilyRecord
 import Proof.AdmissionSoundness.PlainCrest
 import Proof.AdmissionSoundness.ConstructorStage
 import Proof.AdmissionSoundness.NonrecursiveCarrier
