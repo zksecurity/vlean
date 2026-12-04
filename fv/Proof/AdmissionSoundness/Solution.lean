@@ -1,4 +1,4 @@
-import Proof.AdmissionSoundness.QuotientPackage
+import Proof.AdmissionSoundness.QuotientWitness
 import Proof.AdmissionSoundness.GeneratedRule
 import Proof.AdmissionSoundness.StructureInstall
 import Proof.AdmissionSoundness.FamilyRecord
