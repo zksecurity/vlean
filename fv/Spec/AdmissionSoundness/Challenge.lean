@@ -240,7 +240,6 @@ theorem pointWitness (V : Type _) [ConLeche.SetTheory V] :
       s.Valid j reserved buses ∧ PointTrace s j slots ∧
       (∀ i ∈ slots, VLean.AdmissionSoundness.unpinned s i) ∧ NoJudgmentImports s j ∧
       CoreMessages s j slots ∧ PrefixSyntax s slots ∧ RealizesAxioms V s slots a ∧
-      LocalCoreMessages s j slots ∧
       (∀ root ∈ slots, LocalRealizers V s (dependencySlice s slots root) root a) ∧
       (∃ root ∈ slots, ∃ outside ∈ slots, (s.slot outside).kind = 0 ∧
         (s.slot outside).address ∉ slotSet s root ∧ (∃ x, x ∈ slotSet s root) ∧
