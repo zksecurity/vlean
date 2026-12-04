@@ -33,6 +33,8 @@ def stringEnv : Environment where
   eagerReduce _ := false
   natAddress c := c == 6
   stringAddress := stringPinAt
+  slotPrivate _ := false
+  recData _ _ _ _ := False
   slotType := stringSlotType
   constType c arity t p := c < 8 ∧ arity = (if c = 2 ∨ c = 3 ∨ c = 7 then 1 else 0) ∧
     t = stringSlotType c ∧ p = 1

@@ -162,4 +162,10 @@ theorem oneEtaField : StructureRows.EtaFields (DefEq env) 3 (.fvar 0 propSort) t
 theorem universeEtaData : StructureRows.EtaData (Infer env) (Red env) propSort := by
   sorry
 
+theorem partialRecursor : Normal recEnv (.const 8 []) 2 := by
+  sorry
+
+theorem partialAppliedRecursor : Normal recEnv (.app (.const 8 []) propSort) 1 := by
+  sorry
+
 end VLean.Core.Examples

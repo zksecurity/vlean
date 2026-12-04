@@ -36,7 +36,9 @@
     "VLean.Core.Examples.compareFreeProjection",
     "VLean.Core.Examples.cheapProjection",
     "VLean.Core.Examples.oneEtaField",
-    "VLean.Core.Examples.universeEtaData"
+    "VLean.Core.Examples.universeEtaData",
+    "VLean.Core.Examples.partialRecursor",
+    "VLean.Core.Examples.partialAppliedRecursor"
   ],
   "permitted_axioms": [
     "propext",

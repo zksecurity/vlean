@@ -1,3 +1,4 @@
+import Spec.Rules.RecursorRows
 import Spec.Rules.StructureRows
 /-
 For each set theory V and modeled environment, soundness relates the transcribed Red
@@ -54,6 +55,10 @@ exactEtaFields identifies the ordered list of projections in an exact eta expans
 etaFieldValues compares the value of each supplied field to its projection, under the
 model conditions in DefEqListSem. etaMajorConstructor recovers the fabricated head
 and arguments. Structure and unit-like equality are outside Claims.
+recursorApplication proves that the iota RHS is universe-instantiated and applied
+to the recursor prefix, constructor fields and tail, in that order. It does not assert
+that firing the recursor preserves denotation. RecData and SlotPrivate in the closed
+fragment only test whether a recursor is partially applied.
 
 modelWitness supplies one definition and a model with a delta step, a check of the
 identity lambda, inference for the constant, equality of lambdas with different open
@@ -168,6 +173,17 @@ theorem etaMajorConstructor (names : Names) (index : Nat → Nat) (ds : Projecti
     ∃ (c k : Nat) (us : List Level) (params : List Expr) (nf : Nat), ds.ctorOf k c 0 ∧
       term names index b = ConLeche.Expr.mkAppN (.const (names.constant k) (us.map (level names)))
         (params.map (term names index) ++ ConLeche.etaProjs (names.constant c) (term names index a) nf) := by
+  sorry
+
+theorem recursorApplication (names : Names) (index : Nat → Nat) (φ : ConLeche.Name → Nat)
+    (ds : RecursorRows.Declarations) (w : RecursorRows.Row) (out : Expr)
+    (params : List ConLeche.Name) (distinct : params.Nodup) (arity : w.levels.length = params.length)
+    (h : RecursorRows.Fire ds w out) :
+    atAssignment φ (term names index out) =
+      atAssignment φ (ConLeche.Expr.mkAppN
+        ((term (declarationNames names params) id w.rhs).instantiateLevelParams params
+          (w.levels.map (level names)))
+        ((w.prefix ++ w.fields ++ w.tail).map (term names index))) := by
   sorry
 
 theorem restriction (env : Environment) :

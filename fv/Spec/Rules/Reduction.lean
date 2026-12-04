@@ -5,14 +5,14 @@ ConstValue (admission/boundary providers), and the slot observations. The shared
 index in red-delta preserves equality of the two supplied ranks after erasing height bounds.
 The constructor tag tests Slot.kind = CTOR in the cheap projection guard. The other tag
 collects unrepresented kinds after the definition/theorem, axiom/opaque and constructor tests.
-No inductive or quotient rule is included. Shape and Normal do not require lbr = 0.
+The partial recursor guard uses RecData. Iota and quotient reductions are outside Red. Shape and Normal do not require lbr = 0.
 Imported Red judgments from judgment.rs opening are outside scope.
 No well-formedness is assumed of Environment. In particular classes may exceed 15 and
 observations do not establish slot existence. Expr allows unranged indices and fvars
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
 Omitted guards: stuck-succ, stuck-rec, stuck-rec-one, stuck-rec-opaque,
-stuck-quot, normal-partial-rec, normal-partial-quot. Omitted reductions:
+stuck-quot, normal-partial-quot. Omitted reductions:
 red-nat-zero, red-nat-succ, red-nat-ble-true, red-nat-ble-false, red-nat-succ-lit,
 red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc,
 red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left,
@@ -21,6 +21,7 @@ red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-
 red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ,
 red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
 Spec.Rules.ProjectionRows transcribes red-proj and red-proj-string separately.
+Spec.Rules.RecursorRows records the five iota and three stuck-recursor rows separately.
 Omissions only remove derivations. The shared shape-other and NatSafe rows retain
 their actual tests. No retained Stuck constructor supplies false. Primitive evaluation
 rows are omitted and red-delta requires class zero, so NatSafe has no producer for
@@ -40,7 +41,7 @@ set_option autoImplicit false
 namespace VLean.Core
 
 inductive SlotKind where
-  | definition | theoremSlot | opaqueSlot | axiomSlot | ctorSlot | other
+  | definition | theoremSlot | opaqueSlot | axiomSlot | ctorSlot | recursorSlot | other
 
 -- Slot.kind, NatOp.class and NatOp.elim, and equality of Address to the eagerReduce pin.
 -- ConstType and ConstValue are the available ranked bus facts (slot.u, slot.ty, slot.value).
@@ -58,6 +59,10 @@ structure Environment where
   natAddress : Nat → Bool
   stringAddress : Nat → Option StringPin
   slotType : Nat → Expr
+  -- SlotPrivate and RecData from the declaration providers. The last operand
+  -- of recData is the premise's rank; its two counts locate the major argument.
+  slotPrivate : Nat → Bool
+  recData : Nat → Nat → Nat → Nat → Prop
 
 -- literal.rs literal_hash authenticates the byte length, rounds it up to 64-bit
 -- words, and compares with vlean_hash::NAT_MAX_WORDS. Zero occupies one byte.
@@ -66,7 +71,7 @@ def natBounded (n : Nat) : Prop := (n.log2 / 8 + 1 + 7) / 8 ≤ 16777216
 def Environment.observations (env : Environment) : ConstEnv where
   isDefOrThm c := match env.kind c with
     | .definition | .theoremSlot => true
-    | .opaqueSlot | .axiomSlot | .ctorSlot | .other => false
+    | .opaqueSlot | .axiomSlot | .ctorSlot | .recursorSlot | .other => false
   natOpClass := env.natOpClass
 
 -- rule/guard.rs Rule::not_eager compares the address irrespective of the level array.
@@ -146,6 +151,12 @@ inductive Normal (env : Environment) : Expr → Nat → Prop where
   | normal_proj (e x xHead : Expr) (c i : Nat) (args xArgs : List Expr)
       (head : Spine e (.proj c i x) args) (inner : Normal env x 1)
       (target : Spine x xHead xArgs) (allowed : cheapProjHead env xHead) : Normal env e 1
+
+  -- rule/guard.rs Rule::normal ("partial-rec"): before the major premise
+  | normal_partial_rec (e : Expr) (l r np ni p : Nat) (us : List Level) (args : List Expr)
+      (mode : l = 1 ∨ l = 2) (spine : Spine e (.const r us) args)
+      (recursor : env.kind r = .recursorSlot) (publicSlot : env.slotPrivate r = false)
+      (data : env.recData r np ni p) (partialSpine : args.length ≤ np + ni) : Normal env e l
 
 inductive NatSafe (env : Environment) : Expr → Expr → Prop where
   -- rule/guard.rs Rule::nat_safe (nat-safe-red)
