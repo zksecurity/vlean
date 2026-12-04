@@ -1,3 +1,4 @@
+import Proof.AdmissionSoundness.NonrecursiveCarrier
 import Proof.AdmissionSoundness.FieldOccurrence
 import Proof.AdmissionSoundness.FamilyFormer
 import Proof.AdmissionSoundness.ErasedFields
