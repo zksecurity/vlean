@@ -20,11 +20,12 @@ theorem translateTemplate (n : Names) (e q mk : Nat) (he : n.constant e = ConLec
 private theorem matchingKey (_s : Store) {i : Cell} :
     Fin.ofNat 2013265921 i.val = i := Fin.ext (Nat.mod_eq_of_lt i.isLt)
 
-private theorem eqOwner {s : Store} {j : Inputs s} {eq slot names base order hash}
-    (tr : CheckedPackage s j eq slot names base order hash) {i : Cell}
+private theorem eqOwner {s : Store} {j : Inputs s} {eq slot names base order hash addrHash reserved buses}
+    (tr : CheckedPackage s j eq slot names base order hash addrHash reserved buses) {i : Cell}
     (stored : s.stored .slot i) (addr : (s.slot i).address = rustEqAddress) : i = eq := by
-  obtain ⟨same,hpub⟩ := (tr.addressOrigins i stored).1 addr
-  exact tr.publicNames i eq stored tr.equality.1 hpub tr.equality.2.1 same
+  have found := eqSlotOpening tr stored addr
+  have pin := eqSlotOpening tr tr.equality.1 tr.equality.2.1
+  exact tr.valid.publicNamesUnique i eq stored tr.equality.1 found.2.1 pin.2.1 (found.1.trans pin.1.symm)
 
 private theorem templateRefs (e q mk : Cell) (k : Part) :
     References [e,q,mk] (template e.val q.val mk.val k) := by
@@ -69,8 +70,8 @@ private theorem templateKey {s : Store} {eq q mk : Cell}
   rw [move]; simp only [f,matchingKey s,he,hq,hm]
 
 set_option maxHeartbeats 1300000 in
-theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash}
-    (tr : CheckedPackage s j eq slot names base order hash) (k : Part) :
+theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash addrHash reserved buses}
+    (tr : CheckedPackage s j eq slot names base order hash addrHash reserved buses) (k : Part) :
     s.term (s.slot (slot k)).ty = template eq.val (slot .former).val (slot .ctor).val k ∧
     ∀ pre post, order = pre ++ k :: post →
       (decoded s names (slot k) k).constsResolve (prefixEnv base pre) := by
@@ -80,7 +81,7 @@ theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash}
   obtain ⟨_,_,t,r,hc,lt⟩ := quotientFields k (slot k) (tr.kinds k) (tr.rows k).1.choose_spec
   obtain ⟨rRange,check⟩ := checks k t r hc lt
   have ref := checkedRefs check
-  have eAddr := tr.equality.2.2.2.1
+  have eAddr := tr.equality.2.1
   have m : (template (addressNumber rustEqAddress) (addressNumber (rustAddress .former))
       (addressNumber (rustAddress .ctor)) k,rustType k) ∈ fixtures :=
     List.mem_map_of_mem (by cases k <;> simp)
@@ -101,8 +102,8 @@ theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash}
       simp only [List.mem_cons,List.not_mem_nil,or_false] at hx
       rcases hx with rfl | rfl | rfl
       · exact eqOwner tr stored (h.trans eAddr)
-      · exact roleOwner tr stored ((tr.addressOrigins i stored).2 .former (h.trans (addr .former)))
-      · exact roleOwner tr stored ((tr.addressOrigins i stored).2 .ctor (h.trans (addr .ctor))))
+      · exact roleOwner tr stored (quotientSlotKind tr stored .former (h.trans (addr .former)))
+      · exact roleOwner tr stored (quotientSlotKind tr stored .ctor (h.trans (addr .ctor))))
     ref (templateRefs _ _ _ k) closed key
   refine ⟨raw,?_⟩
   intro pre post layout
@@ -121,8 +122,8 @@ theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash}
   rcases List.mem_cons.mp hi with hEq | rest
   · subst i
     rw [show (declarationNames names (pin k).toConstantVal.levelParams).constant eq.val =
-      names.constant eq.val from rfl,tr.equality.2.2.2.2.1,prefixEq]
-    exact tr.equality.2.2.2.2.2
+      names.constant eq.val from rfl,tr.equality.2.2.1,prefixEq]
+    exact tr.equality.2.2.2
   · obtain ⟨x,hx,rfl⟩ := List.mem_map.mp rest
     rw [show (declarationNames names (pin k).toConstantVal.levelParams).constant (slot x).val =
       names.constant (slot x).val from rfl,tr.maps,prefixPin,ite_eq_left hx]
@@ -130,8 +131,8 @@ theorem authenticated {s : Store} {j : Inputs s} {eq slot names base order hash}
 
 -- Supply the semantic installer's prefix obligations from the decoded Check,
 -- the authenticated expression, and the two public-slot AIR properties.
-theorem installerInputs {s : Store} {j : Inputs s} {eq slot names base order hash}
-    (tr : CheckedPackage s j eq slot names base order hash) : RankedPackage s j slot names base order where
+theorem installerInputs {s : Store} {j : Inputs s} {eq slot names base order hash addrHash reserved buses}
+    (tr : CheckedPackage s j eq slot names base order hash addrHash reserved buses) : RankedPackage s j slot names base order where
   complete := tr.complete
   ranked := tr.ranked
   kinds := tr.kinds
@@ -142,13 +143,13 @@ theorem installerInputs {s : Store} {j : Inputs s} {eq slot names base order has
   binds k _ _ := by
     unfold decoded
     rw [(authenticated tr k).1]
-    exact translateTemplate _ _ _ _ tr.equality.2.2.2.2.1 (tr.maps .former) (tr.maps .ctor) k
+    exact translateTemplate _ _ _ _ tr.equality.2.2.1 (tr.maps .former) (tr.maps .ctor) k
   eqPrefix e _ _ addr _ _ := by
     obtain ⟨stored,atSlot⟩ := tr.addresses _ _ addr
     have same := eqOwner tr stored (atSlot.symm.trans tr.eqPin)
     subst e
-    rw [tr.equality.2.2.2.2.1]
-    exact ⟨rfl,tr.equality.2.2.2.2.2⟩
+    rw [tr.equality.2.2.1]
+    exact ⟨rfl,tr.equality.2.2.2⟩
   mkProvider mk q role _ fact := by
     have actual := typedOwner tr .ctor role fact
     exact ⟨actual.1,actual.2.2.2⟩
