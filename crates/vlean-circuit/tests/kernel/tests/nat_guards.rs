@@ -254,7 +254,13 @@ fn iota_on_a_successor_major_needs_evaluation_evidence() {
         .unwrap();
     row.rule = "red-iota".into();
     row.fields.remove("major_safe");
-    row.fields.remove("premise_2_rank");
+    for index in 2..5 {
+        let rank = row
+            .fields
+            .remove(&format!("premise_{}_rank", index + 1))
+            .unwrap();
+        row.fields.insert(format!("premise_{index}_rank"), rank);
+    }
     refused(&bad, "iota on a Nat.succ major needs evaluation evidence");
     let traces = m.traces(&bad);
     m.reject(&traces, nested::Expect::Air("red-iota"), "iotaSucc");

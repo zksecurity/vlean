@@ -78,9 +78,9 @@ impl Rule<'_> {
         let [_, _, u, len, _] = self.la(self.n("first"));
         if lift {
             let check = self.s.flag(&self.g, "check_rep");
-            let active = self.s.and(self.g.clone(), check);
-            self.s
-                .lookup(Bus::Pos, [u], self.g.clone() - active.clone());
+            let active = self.s.and(self.g.clone(), check.clone());
+            let positive = self.s.and(self.g.clone(), c(1) - check);
+            self.s.lookup(Bus::Pos, [u], positive);
             self.premise_when(6, Bus::Check, [self.n("x"), self.n("rep_type")], active);
             self.defeq_optional(7, self.n("rep_type"), self.n("alpha"), c(0));
         }

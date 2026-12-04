@@ -89,6 +89,7 @@ impl Replay<'_, '_> {
             "quotient needs one carrier universe",
         )?;
         if lift {
+            require(n("check_rep") <= 1, "invalid representative check flag")?;
             if n("check_rep") == 1 {
                 self.premise(6, Fact::Check(n("x"), n("rep_type")))?;
             } else {

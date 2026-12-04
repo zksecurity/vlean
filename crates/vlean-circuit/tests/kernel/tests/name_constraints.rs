@@ -419,7 +419,7 @@ fn public_declaration_cannot_use_a_private_block() {
 fn name_air_cost_and_bus_inventory() {
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    assert_eq!(vk.inner.per_air.len(), 238);
+    assert_eq!(vk.inner.per_air.len(), 241);
     eprintln!("K verifying key AIRs: {}", vk.inner.per_air.len());
     let mut total = (0, 0, 0);
     for (i, air) in vk.inner.per_air.iter().enumerate() {

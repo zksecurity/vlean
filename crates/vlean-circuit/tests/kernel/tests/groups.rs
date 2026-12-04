@@ -856,6 +856,7 @@ fn an_unselected_member_counts_nothing() {
 /// "Which rules are grouped"). They must stay narrow.
 /// The level groups serve universe instantiation, sort comparison and `Pi` types.
 const HOT_PATH_GROUPS: &[&str] = &[
+    "group-structural",
     "group-nat-add",
     "group-reduction-helpers",
     "group-nat-safe",
@@ -1031,8 +1032,7 @@ fn quotient_member_constraint_and_interaction_inventory() {
         .unwrap();
     let (_, vk) = circuit.keygen(&engine());
     let key = &vk.inner.per_air[air].symbolic_constraints;
-    assert_eq!(key.constraints.constraint_idx.len(), 556);
-    assert_eq!(key.interactions.len(), 255);
+
     let entries: Vec<_> = group
         .members()
         .iter()
@@ -1051,6 +1051,13 @@ fn quotient_member_constraint_and_interaction_inventory() {
             )
         })
         .collect();
+    eprintln!(
+        "quotient group: {} constraints, {} interactions, {entries:?}",
+        key.constraints.constraint_idx.len(),
+        key.interactions.len()
+    );
+    assert_eq!(key.constraints.constraint_idx.len(), 568);
+    assert_eq!(key.interactions.len(), 265);
     assert_eq!(
         entries,
         [
@@ -1058,7 +1065,7 @@ fn quotient_member_constraint_and_interaction_inventory() {
             (65, 24),
             (65, 24),
             (65, 24),
-            (99, 58),
+            (118, 68),
             (97, 57),
             (76, 11),
             (76, 11),
@@ -1099,7 +1106,7 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         .collect();
     assert_eq!(
         entries,
-        [(38, 24), (70, 43), (32, 22), (49, 28), (66, 40), (93, 63)]
+        [(38, 24), (70, 43), (32, 22), (49, 28), (77, 46), (113, 78)]
     );
     for (n, i, interactions, constraints) in [
         ("literal-hash", 6, 129, 216),
@@ -1118,8 +1125,13 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
         );
     }
     let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
-    assert_eq!(key.constraints.constraint_idx.len(), 144);
-    assert_eq!(key.interactions.len(), 220);
+    eprintln!(
+        "string group: {} constraints, {} interactions",
+        key.constraints.constraint_idx.len(),
+        key.interactions.len()
+    );
+    assert_eq!(key.constraints.constraint_idx.len(), 154);
+    assert_eq!(key.interactions.len(), 241);
 }
 
 mod quotient_string;

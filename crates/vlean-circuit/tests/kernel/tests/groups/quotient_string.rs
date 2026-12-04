@@ -326,7 +326,8 @@ impl Member<'_> {
             let check = self.inputs["check_rep"];
             self.boolean(check);
             let active = self.and(F::ONE, check);
-            self.lookup(Bus::Pos, [u], F::ONE - active);
+            let positive = self.and(F::ONE, F::ONE - check);
+            self.lookup(Bus::Pos, [u], positive);
             let [x, ty, alpha] = self.names(["x", "rep_type", "alpha"]);
             self.premise(6, Bus::Check, [x, ty], active);
             self.optional_defeq(7, ty, alpha, F::ZERO);
