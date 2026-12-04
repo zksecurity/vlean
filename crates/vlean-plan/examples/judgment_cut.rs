@@ -5,13 +5,10 @@ use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use serde_json::json;
 use std::{fs::File, io::BufReader, path::Path, time::Instant};
 use vlean_cert::{Certificate, Format};
+use vlean_circuit::{prove, proving_ctx, Engine};
 use vlean_plan::{
     cut::{glue, split, KernelCosts},
     Budget,
-};
-use vlean_spike::{
-    kernel::circuit::{prove, proving_ctx},
-    Engine,
 };
 
 fn main() -> Result<()> {

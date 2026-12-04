@@ -1,9 +1,9 @@
 //! The inductive interface AIRs: a sweep of their trace cells, agreement of K's published cores
 //! with the importer, and interface folds altered by a prover.
 use super::{emit, nested::Mutations, nested::NESTED, F, INDUCTIVES};
+use crate::interactions::{eval_all, Traces};
 use p3_field::{PrimeCharacteristicRing, PrimeField64};
 use std::collections::{BTreeMap, HashMap};
-use vlean_spike::interactions::{eval_all, Traces};
 
 const INTERFACE_AIRS: &[&str] = &[
     "inductive-interfaces",

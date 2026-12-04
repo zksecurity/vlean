@@ -4,11 +4,15 @@ mod trace;
 use air::*;
 use eyre::{ensure, Result};
 use openvm_continuations::circuit::inner::{
-    bus::PvsAirConsistencyBus, unset, verifier, ProofsType, VerifierCircuitType,
+    bus::PvsAirConsistencyBus,
+    unset::{self, UnsetPvsAir},
+    verifier::{self, VerifierDeferralConfig, VerifierPvsAir},
+    ProofsType, VerifierCircuitType,
 };
 use openvm_cpu_backend::CpuBackend;
 use openvm_recursion_circuit::system::{
-    AggregationSubCircuit, CachedTraceCtx, VerifierConfig, VerifierExternalData, VerifierTraceGen,
+    AggregationSubCircuit, CachedTraceCtx, VerifierConfig, VerifierExternalData,
+    VerifierSubCircuit, VerifierTraceGen,
 };
 use openvm_stark_backend::{
     interaction::PermutationCheckBus,
@@ -28,12 +32,30 @@ use openvm_stark_sdk::config::{
 use openvm_verify_stark_host::pvs::VkCommit;
 use std::sync::Arc;
 pub use trace::{double_path_trace, item_paths, Boundary, Level, Opening, Requests};
-use vlean_spike::{
-    agg::{AggCircuit, SubCircuit},
-    Engine, F, SC,
-};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
 
 type PB = CpuBackend<SC>;
+
+/// The recursion verifier of an aggregation layer whose nodes have at most two children.
+pub type SubCircuit = VerifierSubCircuit<2>;
+
+/// The AIRs of an aggregation layer: `head` at index 0, `statement` at 1, the stock
+/// `UnsetPvsAir` at 2, then the AIRs of `sub`. `VerifierPvsAir` hardcodes its own index 0 and
+/// the index 3 of the child's constraint-evaluation AIR, so exactly three AIRs precede `sub`.
+pub fn layer_airs(sub: &SubCircuit, head: AirRef<SC>, statement: AirRef<SC>) -> Vec<AirRef<SC>> {
+    let unset: AirRef<SC> = Arc::new(UnsetPvsAir {
+        public_values_bus: sub.bus_inventory().public_values_bus,
+        pvs_air_consistency_bus: PvsAirConsistencyBus::new(sub.next_bus_idx()),
+        air_idx: 0,
+        num_pvs: 0,
+        def_flag: 0,
+    });
+    [head, statement, unset]
+        .into_iter()
+        .chain(sub.airs::<SC>())
+        .collect()
+}
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub
 }
@@ -41,7 +63,7 @@ fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
 /// A leaf-preset prover specialized to a trusted K verifying key.
 pub struct LinkProver {
     engine: Engine,
-    circuit: AggCircuit,
+    sub: Arc<SubCircuit>,
     pub pk: MultiStarkProvingKey<SC>,
     pub soundness_bits: f64,
     device_pk: DeviceMultiStarkProvingKey<PB>,
@@ -74,10 +96,19 @@ pub fn double_path_air(sub: &SubCircuit) -> AirRef<SC> {
     Arc::new(DoubleAir(buses(sub)))
 }
 
-fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
-    let buses = buses(&circuit.sub);
-    let mut airs = circuit.airs();
-    airs[1] = Arc::new(StatementAir(buses));
+fn airs(sub: &SubCircuit) -> Vec<AirRef<SC>> {
+    let buses = buses(sub);
+    let stock = sub.bus_inventory();
+    let head = Arc::new(VerifierPvsAir {
+        public_values_bus: stock.public_values_bus,
+        cached_commit_bus: stock.cached_commit_bus,
+        pre_hash_bus: stock.pre_hash_bus,
+        range_bus: stock.range_checker_bus,
+        pvs_air_consistency_bus: buses.consistency,
+        deferral_config: VerifierDeferralConfig::Disabled,
+        verifier_type: VerifierCircuitType::Leaf,
+    });
+    let mut airs = layer_airs(sub, head, Arc::new(StatementAir(buses)));
     let boundary: [AirRef<SC>; 5] = [
         Arc::new(ImportAir(buses)),
         Arc::new(PathAir(buses)),
@@ -123,12 +154,9 @@ impl LinkProver {
         );
         let engine = Engine::new(leaf_params_with_100_bits_security());
         let cache = generator(&sub).commit_child_vk(&engine, &kernel);
-        let circuit = AggCircuit {
-            sub: Arc::new(sub),
-            verifier_type: VerifierCircuitType::Leaf,
-        };
+        let sub = Arc::new(sub);
         let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());
-        let tables = airs(&circuit);
+        let tables = airs(&sub);
         ensure!(tables.len() == 47, "unexpected recursion AIR inventory");
         for (i, a) in tables.into_iter().enumerate() {
             if i < 42 {
@@ -186,7 +214,7 @@ impl LinkProver {
         let device_pk = engine.device().transport_pk_to_device(&pk);
         Ok(Self {
             engine,
-            circuit,
+            sub,
             pk,
             soundness_bits,
             device_pk,
@@ -233,7 +261,7 @@ impl LinkProver {
             required_heights: None,
             final_transcript_state: None,
         };
-        let sub = generator(&self.circuit.sub)
+        let sub = generator(&self.sub)
             .generate_proving_ctxs(
                 &self.kernel,
                 CachedTraceCtx::PcsData(self.cache.clone()),

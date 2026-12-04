@@ -2,13 +2,13 @@
 //! the honest rows of the nested fixtures, and every combination case with its side condition,
 //! in both the reference checker and the AIR debugger.
 
+use crate::proving_ctx;
 use vlean_cert::{Certificate, Field, Level, LevelNode, Row, RuleInstance};
-use vlean_spike::kernel::circuit::proving_ctx;
 
 use super::{emit, engine, reject_trace};
 use crate::KernelCircuit;
+use crate::{Engine, SC};
 use openvm_stark_backend::{keygen::types::MultiStarkVerifyingKey, StarkEngine};
-use vlean_spike::{Engine, SC};
 
 const NESTED: &str = include_str!("../../../../tests/lean/NestedAdmission.ndjson");
 

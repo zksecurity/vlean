@@ -6,8 +6,9 @@ use openvm_stark_backend::prover::AirProvingContext;
 use p3_field::{Field, PrimeCharacteristicRing};
 use p3_matrix::dense::RowMajorMatrix;
 use std::{array::from_fn, borrow::BorrowMut};
+use vlean_circuit::SC;
+use vlean_hash::F;
 use vlean_hash::{tag, Digest, ZERO};
-use vlean_spike::{F, SC};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Level {

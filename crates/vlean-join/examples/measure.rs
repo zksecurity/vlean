@@ -10,7 +10,8 @@ use openvm_stark_backend::{
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use serde_json::json;
 use std::{fs, path::PathBuf, time::Instant};
-use vlean_spike::{Engine, F, SC};
+use vlean_circuit::{Engine, SC};
+use vlean_hash::F;
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let out = PathBuf::from(

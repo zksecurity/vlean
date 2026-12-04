@@ -6,8 +6,8 @@ use eyre::Result;
 use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use vlean_cert::{Certificate, Format};
+use vlean_circuit::Engine;
 use vlean_circuit::KernelCircuit;
-use vlean_spike::Engine;
 
 #[test]
 #[ignore = "requires a saved certificate and a dedicated systemd memory scope"]

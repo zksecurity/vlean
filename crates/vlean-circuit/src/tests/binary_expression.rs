@@ -4,13 +4,13 @@ use super::{
     nested::{Expect, Mutations},
     reject_trace, string, F,
 };
+use crate::interactions::eval_all;
 use crate::{
     air::Bus,
     store::{APP, LAM, PI},
 };
 use openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
-use vlean_spike::interactions::eval_all;
 
 #[test]
 fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {

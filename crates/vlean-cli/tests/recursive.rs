@@ -15,9 +15,10 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+use vlean_circuit::{Engine, SC};
 use vlean_hash as h;
+use vlean_hash::F;
 use vlean_plan::{Manifest, Plan};
-use vlean_spike::{Engine, F, SC};
 use vlean_verify::{AcceptedNode, Component, Export, Opening, UserPolicy, Verifier};
 
 fn name(s: &str) -> Vec<Component> {

@@ -19,7 +19,6 @@ p3-field.workspace = true
 p3-matrix.workspace = true
 openvm-stark-sdk.workspace = true
 vlean-hash = { path = "../vlean-hash" }
-vlean-spike = { path = "../vlean-spike" }
 vlean-join = { path = "../vlean-join" }
 vlean-verify = { path = "../vlean-verify" }
 vlean-import = { path = "../vlean-import" }

@@ -14,8 +14,8 @@ use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::dense::RowMajorMatrix;
 use std::borrow::BorrowMut;
 use vlean_hash::Digest;
+use vlean_hash::F;
 use vlean_link::{double_path_trace, item_paths, Level, Requests};
-use vlean_spike::F;
 type PB = CpuBackend<SC>;
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub

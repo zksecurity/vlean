@@ -2,16 +2,19 @@
 //! imported cores.
 mod air;
 mod axiom;
+mod base_airs;
 mod boundary;
 mod groups;
 mod hash_air;
 mod hash_witness;
+pub mod interactions;
 mod interface;
 mod judgment;
 mod literal;
 mod lookup_eval;
 mod names;
 mod normalize;
+mod proving;
 mod rule;
 mod store;
 mod witness;
@@ -30,10 +33,15 @@ use openvm_stark_backend::{
     AirRef, StarkEngine,
 };
 use vlean_hash::F;
-use vlean_spike::{
-    kernel::airs::{kernel_poseidon2_air, RangeAir},
-    Engine, SC,
-};
+
+pub use base_airs::RangeAir;
+pub use openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2Config as SC;
+pub use proving::{prove, prove_owned, proving_ctx};
+
+/// The CPU engine of [`SC`] with the duplex-sponge transcript.
+pub type Engine = openvm_stark_sdk::config::baby_bear_poseidon2::BabyBearPoseidon2CpuEngine<
+    openvm_stark_sdk::config::baby_bear_poseidon2::DuplexSponge,
+>;
 
 use air::{Bus, Group, Spec};
 
@@ -158,7 +166,9 @@ impl KernelCircuit {
             }),
         ];
         airs.extend(self.tables.iter().map(Table::air));
-        airs.push(Arc::new(kernel_poseidon2_air(self.poseidon.air.clone())));
+        airs.push(Arc::new(base_airs::poseidon2_air(
+            self.poseidon.air.clone(),
+        )));
         airs
     }
 
@@ -198,7 +208,7 @@ impl KernelCircuit {
         &self,
         certificate: &vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<vlean_spike::interactions::Traces> {
+    ) -> eyre::Result<interactions::Traces> {
         self.traces_from(Cow::Borrowed(certificate), vk)
     }
 
@@ -206,7 +216,7 @@ impl KernelCircuit {
         &self,
         certificate: vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<vlean_spike::interactions::Traces> {
+    ) -> eyre::Result<interactions::Traces> {
         self.traces_from(Cow::Owned(certificate), vk)
     }
 
@@ -242,7 +252,7 @@ impl KernelCircuit {
         &self,
         certificate: Cow<'_, vlean_cert::Certificate>,
         vk: &MultiStarkVerifyingKey<SC>,
-    ) -> eyre::Result<vlean_spike::interactions::Traces> {
+    ) -> eyre::Result<interactions::Traces> {
         Self::check_certificate(&certificate)?;
         let (traces, missing) =
             witness::build_with_owned(self, certificate.into_owned(), vk, |_, _, _| ())?;

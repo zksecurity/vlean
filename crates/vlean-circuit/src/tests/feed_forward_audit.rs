@@ -7,11 +7,11 @@
 //! digest cells with the raw permutation half and with the feed-forward of the wrong operand.
 use super::*;
 use crate::air::Bus;
+use crate::interactions::eval_all;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
 use p3_field::PrimeField32;
 use p3_matrix::Matrix;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use vlean_spike::interactions::eval_all;
 
 type Dag = SymbolicConstraintsDag<F>;
 

@@ -1,12 +1,12 @@
 //! Run the actual symbolic gadget on one row, with the fixed range table's
 //! exact membership predicate. Mutations never ask the witness to repair a cell.
 use crate::air::{Bus, Inputs, Records, Spec};
+use crate::{interactions::eval_all, F};
 use openvm_stark_backend::{
     air_builders::symbolic::{get_symbolic_builder, SymbolicConstraintsDag},
     keygen::types::TraceWidth,
 };
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
-use vlean_spike::{interactions::eval_all, F};
 
 fn program(spec: &Spec) -> SymbolicConstraintsDag<F> {
     let width = TraceWidth {

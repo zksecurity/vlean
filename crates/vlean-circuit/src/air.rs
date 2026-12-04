@@ -13,7 +13,6 @@ use p3_field::{Field, PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::Matrix;
 use rustc_hash::FxHashMap;
 use vlean_hash::F;
-use vlean_spike::kernel::bus as spike_bus;
 
 mod group;
 pub(crate) use group::Group;
@@ -23,13 +22,10 @@ pub(crate) use group::Label;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 #[repr(u16)]
 pub(crate) enum Bus {
-    // The range and Poseidon2 AIRs are shared with the spike kernel and come with its bus
-    // numbers; every other bus is numbered by its position here.
-    Range = spike_bus::RANGE,
-    /// The shared Poseidon2 AIR's permutation bus. No kernel table uses it.
-    #[cfg_attr(not(test), allow(dead_code))]
-    Permute = spike_bus::P2_PERMUTE,
-    Compress = spike_bus::P2_COMPRESS,
+    Range,
+    /// The Poseidon2 table's permutation bus. No kernel AIR looks it up.
+    Permute,
+    Compress,
     Expr,
     Level,
     ExprArray,

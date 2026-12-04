@@ -33,12 +33,12 @@ use std::{
     panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
 };
 
+use crate::{interactions::Traces, proving_ctx, Engine, F};
 use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use openvm_stark_backend::{test_utils::test_system_params_small, StarkEngine};
 use p3_field::PrimeCharacteristicRing;
 use vlean_cert::{Certificate, ExprNode, Field, Level, LevelNode, Row, RuleInstance, SlotKind};
 use vlean_hash as hash;
-use vlean_spike::{interactions::Traces, kernel::circuit::proving_ctx, Engine, F};
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
     env,
@@ -1925,8 +1925,8 @@ fn iota_requires_the_authenticated_rule_at_its_position() {
 
 #[test]
 fn imported_rule_chain_rejects_an_unused_branch() {
+    use crate::interactions::collect_lookups;
     use crate::{air::Bus, witness::assign_multiplicities};
-    use vlean_spike::interactions::collect_lookups;
 
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -3843,8 +3843,8 @@ fn constructor_fold_requires_every_bound_position() {
 
 #[test]
 fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
+    use crate::interactions::collect_lookups;
     use crate::{air::Bus, witness::assign_multiplicities};
-    use vlean_spike::interactions::collect_lookups;
 
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -4167,8 +4167,8 @@ fn certificate_identifier_widths_agree_before_repacking() {
 
 #[test]
 fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
+    use crate::interactions::Trace;
     use p3_matrix::dense::RowMajorMatrix;
-    use vlean_spike::interactions::Trace;
 
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
@@ -4214,8 +4214,8 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
 #[test]
 fn only_the_terminal_level_list_row_receives_the_hash_count() {
     use crate::air::{Bus, Inputs, Records};
+    use crate::interactions::Trace;
     use p3_matrix::dense::RowMajorMatrix;
-    use vlean_spike::interactions::Trace;
 
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());

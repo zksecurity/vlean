@@ -2,9 +2,9 @@ use eyre::{ensure, Result};
 use openvm_stark_backend::{
     keygen::types::MultiStarkVerifyingKey, test_utils::test_system_params_small, StarkEngine,
 };
+use vlean_circuit::{proving_ctx, Engine, SC};
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_refcheck::CheckedBatch;
-use vlean_spike::{kernel::circuit::proving_ctx, Engine, SC};
 
 pub struct Debugger(Engine, KernelCircuit, MultiStarkVerifyingKey<SC>);
 impl Debugger {

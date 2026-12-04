@@ -281,7 +281,7 @@ and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J 
 `UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
 records with `serde_json`’s `arbitrary_precision` and `raw_value` features, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
-Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
+Proof verification uses `vlean-join` and the STARK configuration in `vlean-circuit`. Local verifier key generation relies on the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rule schema that
 `vlean-cert` supplies to `vlean-circuit`. Consumer checks also trust the
 `vlean-cli` argument, dispatch, policy and result handling that `verify`, `hash` and `comparator` execute,
@@ -2001,7 +2001,8 @@ wrapper is planned for now.
 
 ### 10.3 Stack spike results
 
-The spike is the crate `crates/vlean-spike`; its tests are the evidence for each item. It built a
+The spike was the crate `crates/vlean-spike`; its tests were the evidence for each item. The
+production crates have replaced it, and it remains in the git history up to commit `d0dbbb8`. It built a
 toy K with 9 AIRs (a range table, the recursion circuit's Poseidon2 AIR as K's hash table,
 required import and export AIRs exposing `imports` and `exports`, two expression store AIRs on
 one bus, a structural function and one ranked judgment provided by two rule AIRs), one
@@ -2041,7 +2042,7 @@ expected key commitments.
    unary lifts. The stock `VerifierPvsAir` in addition requires all children of a node to
    carry the same recursion depth. That is OpenVM's choice, not a backend limit (decision 28); vlean's join key AIR drops it and saturates the depth (section 10.5).
 5. **`VerifierSubCircuit::new` accepts K's key**, padded to 56 AIRs as well. The exact criterion
-   (`crates/vlean-spike/tests/recursion_keys.rs`): every per-bus height constraint is implied by the
+   (`crates/vlean-link/src/tests/recursion_keys.rs`): every per-bus height constraint is implied by the
    interaction-count bound if, for every AIR and bus, the sum of `count_weight` over the AIR's
    interactions on that bus is at most the AIR's total number of interactions, and
    `max_interaction_count <= p`. One interaction of weight 2 alone in its AIR is refused. "Every

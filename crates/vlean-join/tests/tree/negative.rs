@@ -10,7 +10,7 @@ use openvm_stark_backend::{
     verifier::{batch_constraints::BatchConstraintError, VerifierError},
 };
 use openvm_stark_sdk::config::baby_bear_poseidon2::default_duplex_sponge_recorder;
-use vlean_spike::agg::SubCircuit;
+use vlean_link::SubCircuit;
 
 type PB = CpuBackend<SC>;
 fn generator(s: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {

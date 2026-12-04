@@ -5,7 +5,8 @@ use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
 use serde_json::json;
 use std::{collections::BTreeSet, sync::Arc};
-use vlean_spike::{Engine, F};
+use vlean_circuit::Engine;
+use vlean_hash::F;
 fn main() -> Result<()> {
     let (_, vk) = vlean_circuit::KernelCircuit::new()
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
