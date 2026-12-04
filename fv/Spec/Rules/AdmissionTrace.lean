@@ -27,7 +27,7 @@ Spec/AdmissionSoundness assumes the store invariants in AdmissionStore.lean
 and decodes selected row publications through explicit message bridges.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
-import Spec.Rules.QuotientValues
+import Spec.Rules.DeclarationValues
 import Spec.Rules.InductiveStructural
 import Spec.Rules.LevelOrder
 
@@ -91,15 +91,17 @@ structure LevelArrayRow where
 -- Kinds 4..6 select inductive, constructor and recursor. Kinds 7..10 are Quot,
 -- Quot.mk, Quot.lift and Quot.ind.
 structure SlotRow where
-  kind : Cell
-  u : Cell
+  declaration : Declaration
   ty : Cell
   value : Cell
   hasValue : Cell
   axioms : Cell
   rank : Cell
-  name : ConLeche.Name
-  address : Value
+
+def SlotRow.kind (c : SlotRow) := c.declaration.kind
+def SlotRow.u (c : SlotRow) := c.declaration.universes
+def SlotRow.name (c : SlotRow) := c.declaration.name
+def SlotRow.address (c : SlotRow) := c.declaration.address
 
 structure AxiomSetRow where
   len : Cell
@@ -115,7 +117,6 @@ structure Store where
   decodeLevel : Cell → Level
   terms : Cell → List Expr
   universes : Cell → List Level
-  privateSlot : Cell → Bool
   annotationCount : Nat → Nat → Nat
   earlierInner : Expr → Expr → Prop
   expr : Cell → ExprRow
@@ -125,12 +126,10 @@ structure Store where
   slot : Cell → SlotRow
   axiomSet : Cell → AxiomSetRow
 
-def Store.declaration (s : Store) (i : Cell) : Value :=
-  let c := s.slot i
-  .declaration c.name c.kind c.u (s.privateSlot i) c.address
+def Store.privateSlot (s : Store) (i : Cell) : Bool := (s.slot i).declaration.isPrivate
 
 def Store.termValue (s : Store) (i : Cell) : Value :=
-  Value.ofTerm (fun n => s.declaration (Fin.ofNat _ n)) (s.term i)
+  Value.ofTerm (fun n => (s.slot (Fin.ofNat _ n)).address) (s.term i)
 
 -- hash_air.rs block_index picks the first matching constant in the block.
 -- A projection cannot name a local member as owner, and no FVAR row opens a
@@ -140,9 +139,9 @@ def Store.blockTermValue (s : Store) (block : Cell) (e : Cell) : Option Value :=
     | .const n _ => n == c | _ => false
   let rec visit : Expr → Option Value
     | .const c us => some (match index c with
-      | some k => .self k us | none => .constant (s.declaration (Fin.ofNat _ c)) us)
+      | some k => .self k us | none => .constant ((s.slot (Fin.ofNat _ c)).address) us)
     | .proj c i target => if (index c).isSome then none else
-        return .proj (s.declaration (Fin.ofNat _ c)) i (← visit target)
+        return .proj ((s.slot (Fin.ofNat _ c)).address) i (← visit target)
     | .app a b => return .app (← visit a) (← visit b)
     | .lam a b => return .lam (← visit a) (← visit b)
     | .pi a b => return .pi (← visit a) (← visit b)

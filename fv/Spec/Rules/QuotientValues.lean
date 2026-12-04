@@ -62,29 +62,28 @@ private def recBody := (sort 1).lam ((v 0).lam (eqMotive.lam (eqMinor.lam (v 0))
 
 def eqTypeValue := Value.ofTerm (fun _ => .name eqName) eqType
 
-def eqAddress : Value :=
+def eqBlock : FamilyBlock :=
+  ⟨1,2,[⟨eqName,eqTypeValue,[(.str eqName "refl",reflType (.self 0 [.param 0]))]⟩]⟩
+
+def eqInterfaces : Value :=
   let n := Value.name eqName
   let refl := Value.name (.str eqName "refl")
-  let spec := Value.record .indSpec [1] [n,eqTypeValue,refl,reflType (.self 0 [.param 0])]
-  let block := Value.record .addrBlock [1,2,1] [spec]
   let former := Value.record .infoInd [1,2,1,1,0] [n,eqTypeValue]
   let ctor := Value.record .infoCtor [1,2,0] [refl,reflType (refConst 0 0)]
   let rule := Value.record .recRule [0] [reference 1,recBody]
   let recursor := Value.record .infoRec [2,2,1,1,1,1,1] [.name (.str eqName "rec"),recType,rule]
   let item := fun role info => Value.record .memberInterface [role,0,0] [info]
-  let interfaces := Value.record .memberInterfaces [3] [item 0 former,item 1 ctor,item 2 recursor]
-  Value.record .addrMember [0,0,0] [Value.record .blockInterface [] [block,interfaces]]
+  Value.record .memberInterfaces [3] [item 0 former,item 1 ctor,item 2 recursor]
+
+def eqAddress : Value :=
+  Value.record .addrMember [0,0,0] [Value.record .blockInterface [] [eqBlock.value,eqInterfaces]]
 
 def memberAddress (k : Part) : Value :=
   Value.record .quotientMember [index k] [Value.record .quotientPackage [] [eqAddress]]
 
-def eqDeclaration := Value.declaration eqName 4 1 false eqAddress
-def memberDeclaration (k : Part) :=
-  Value.declaration (memberName k) (kind k) (arity k) false (memberAddress k)
-
 def typeValue (k : Part) : Value :=
-  Value.ofTerm (fun i => if i = 0 then eqDeclaration else if i = 1 then memberDeclaration .former
-    else memberDeclaration .ctor) (template 0 1 2 k)
+  Value.ofTerm (fun i => if i = 0 then eqAddress else if i = 1 then memberAddress .former
+    else memberAddress .ctor) (template 0 1 2 k)
 
 def memberCore (k : Part) : Value :=
   Value.record .core [] [memberAddress k,Value.record .quotientInfo [arity k] [typeValue k],Value.axioms []]

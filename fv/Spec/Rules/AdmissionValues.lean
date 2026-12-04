@@ -25,7 +25,6 @@ deriving instance DecidableEq for Level
 deriving instance DecidableEq for Expr
 
 inductive Value where
-  | declaration (name : ConLeche.Name) (kind arity : Cell) (isPrivate : Bool) (opening : Value)
   | name (value : ConLeche.Name)
   | leaf (value : Expr)
   | fvar (depth : Nat) (type : Value)
@@ -55,5 +54,25 @@ def Value.ofTerm (address : Nat → Value) : Expr → Value
 
 def Value.axioms (addresses : List Value) : Value :=
   Value.record .axiomSet [Fin.ofNat _ addresses.length] addresses
+
+-- vlean-hash/src/lib.rs IndSpec and block_address_from_specs.
+structure FamilySpec where
+  name : ConLeche.Name
+  type : Value
+  constructors : List (ConLeche.Name × Value)
+  deriving DecidableEq
+
+def FamilySpec.value (f : FamilySpec) : Value :=
+  Value.record .indSpec [Fin.ofNat _ f.constructors.length]
+    ([.name f.name,f.type] ++ f.constructors.flatMap (fun (n,t) => [.name n,t]))
+
+structure FamilyBlock where
+  universes : Cell
+  parameters : Cell
+  members : List FamilySpec
+  deriving DecidableEq
+
+def FamilyBlock.value (b : FamilyBlock) : Value :=
+  Value.record .addrBlock [b.universes,b.parameters,Fin.ofNat _ b.members.length] (b.members.map FamilySpec.value)
 
 end VLean.AdmissionRules

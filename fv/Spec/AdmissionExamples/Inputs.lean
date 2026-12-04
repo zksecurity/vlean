@@ -59,15 +59,14 @@ def exampleStore : Store where
   decodeLevel := exampleLevel
   terms id := if id = 1 then [.sort .zero] else []
   universes id := if id = 1 then [.zero] else []
-  privateSlot _ := false
   annotationCount _ _ := 0
   earlierInner _ _ := False
   expr id := ⟨2, sortLevelId id, 0, 0, 0, 0, 0, 0⟩
   level id := if id = 0 then ⟨0, 0, 0, 0, 1, 0⟩ else ⟨2, id - 1, 0, 0, 0, 1⟩
   exprArray id := if id = 1 then ⟨1, 0, 1, 1, 0, 0⟩ else ⟨0, 0, 0, 0, 0, 0⟩
   levelArray id := if id = 1 then ⟨1, 0, 0, 1, 0⟩ else ⟨0, 0, 0, 0, 0⟩
-  slot id := if id = 0 then ⟨0, 0, 1, 0, 0, 1, 2, exampleName 20, axiomAddress⟩
-    else ⟨1, 0, 5, 1, 1, 0, 3, exampleName 21, definitionAddress⟩
+  slot id := if id = 0 then ⟨.axiomDecl (exampleName 20) 0 propValue,1,0,0,1,2⟩
+    else ⟨.definition (exampleName 21) 0 typeValue propValue,5,1,1,0,3⟩
   axiomSet id := if id = 0 then ⟨0, 0, []⟩ else ⟨1, 1, [axiomAddress]⟩
 
 def initialBlock : NestedBlockContext where

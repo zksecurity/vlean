@@ -32,7 +32,8 @@ the slots whose axiom sets are subsets of that set. An axiom row includes its
 own address by singleton and union membership.
 LocalCoreMessages assumes that each slot has an admission row whose enabled core reads can be
 rederived using the lower-ranked slots whose sets fit the consuming slot’s set.
-The circuit has no locality check. Locality is expected to follow for
+The lists retain the stored order of axiom addresses. Subset and membership
+ignore that order. The circuit has no locality check. Locality is expected to follow for
 import-free, unpinned point batches by induction over the core judgments.
 
 store.rs:166–314 gives bvars, sorts and literals the empty set, fvars
@@ -115,8 +116,8 @@ block to those records remains open. quotientReads extracts the IND kind,
 address, type and earlier ConstType for Eq, and the quotient member’s arity,
 address, type and empty axiom sets. quotientSoundness extends a supplied modeled
 prefix by all four quotient records in nondecreasing slot rank. It assumes
-fresh basis names and a specified slot for the full Eq declaration, mapped to
-Eq in the prefix. Eq's circuit type is checked against the fixed template.
+fresh basis names and a specified slot at Eq’s structural member address,
+mapped to Eq in the prefix. Eq's circuit type is checked against the fixed template.
 Agreement with the declaration found in the prefix still needs the Eq family.
 QuotientValues mirrors crates/vlean-hash/src/quotient.rs::build by inspection.
 quotientTemplates compares its four expressions with con-leche's declarations.
@@ -130,7 +131,7 @@ The declaration admissions and provider provenance restrict this result to
 locally admitted quotient slots. A mixed-store source with quotient addresses
 must also supply QuotientLiftAgreement and QuotientIndAgreement.
 PointTrace admits only point slots. pointSoundness has no base parameter,
-assigns numeric names, and excludes Eq and Quot addresses. The two results
+assigns numeric names and excludes reserved signatures. The two results
 cover disjoint stores. A mixed-store induction must construct their combined
 source and shared names and supply the Eq slot's type agreement.
 The two recursors store the canonical rules at Quot.mk. Quot.lift's type in

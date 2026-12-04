@@ -57,7 +57,7 @@ structure CheckedPackage (s : Store) (j : Inputs s) (eq : Cell) (slot : Part →
   rows : ∀ k, RankedRow s j k (slot k)
   maps : ∀ k, names.constant (slot k).val = (pin k).name
   fresh : ∀ k, base.find? (pin k).name = none
-  equality : s.stored .slot eq ∧ s.declaration eq = eqDeclaration ∧
+  equality : s.stored .slot eq ∧ (s.slot eq).address = eqAddress ∧
     names.constant eq.val = ConLeche.eqName ∧ (base.find? ConLeche.eqName).isSome
   admissions : ∀ i, s.stored .slot i → ∀ k, (s.slot i).kind = kind k →
     ∃ core, Admission s j (publication s i core)
