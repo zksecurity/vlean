@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.KWitness
 import Proof.CoreSoundness.ProjectionTyping
 import Spec.CoreSoundness.Support
 import Proof.CoreSoundness.RecursorGuard
@@ -214,6 +215,19 @@ theorem recursorGuardWitness (V : Type _) [ConLeche.SetTheory V] :
   obtain ⟨m,_⟩ := LiteralWitness.targetModel V
   exact ⟨_,_,_,_,_,⟨m⟩,IotaWitness.agrees,IotaWitness.recFacts,rfl,rfl,rfl,IotaWitness.stuck⟩
 
+-- Fire the installed Eq.rec at an open proof, with Eq.refl as the fabricated major.
+theorem recursorKWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
+      (args : List Expr) (ty out : Expr), Nonempty (ConLeche.Model.EnvModel V env) ∧
+      EnvironmentAgreement source names env ∧ RecursorAgreement source ds names env ∧
+      RecursorKAgreement source ds names env ∧ names.constant 2 = ConLeche.eqName.str "rec" ∧
+      names.constant 1 = ConLeche.eqReflName ∧ args.length = 5 ∧
+      let call := (args ++ [Expr.fvar 0 ty]).foldl Expr.app (.const 2 [.succ .zero,.succ .zero])
+      StoreScoped (fun i => i < 1) call ∧ IotaKReduction source ds call out ∧ call ≠ out := by
+  obtain ⟨xs,ty,out,len,sc,fire,diff⟩ := KWitness.arguments
+  exact ⟨_,_,_,_,xs,ty,out,KWitness.model V,KWitness.agrees,KWitness.recFacts,KWitness.kFacts,
+    rfl,rfl,len,sc,fire,diff⟩
+
 -- Fire the zero rule of the installed Nat.rec with a constant Nat motive.
 theorem recursorWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env)
@@ -280,14 +294,18 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
       (∀ ds, ProjectionAgreement ds names env → ProjectionBodiesAgree ds names env →
         ∀ full e out, ProjectionTyping source ds full e out → Scoped r.available e →
         ConLeche.Model.Rules.InferSem m.M φ (if full then .full else .io) r.depth
-          (term names r.index e) (term names r.index out)) := by
+          (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, RecursorAgreement source ds names env → RecursorKAgreement source ds names env →
+        ∀ e out, IotaKReduction source ds e out → Scoped r.available e →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
     fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
     fun _ pa _ _ h => ProjectionProof.sound m facts pa w h,
     fun _ pa st _ _ _ h => StructureProof.sound m facts pa st r h,
     fun _ ra _ _ h => RecursorProof.sound m facts ra w h,RecursorProof.guards source names env r,?_,
-    fun _ pa ba _ _ _ h => ProjectionProof.typing m facts pa ba w h⟩
+    fun _ pa ba _ _ _ h => ProjectionProof.typing m facts pa ba w h,
+    fun _ ra ka _ _ h => RecursorProof.kSound m facts ra ka w h⟩
   · exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,

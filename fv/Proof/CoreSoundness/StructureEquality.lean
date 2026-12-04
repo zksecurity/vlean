@@ -11,7 +11,7 @@ open ConLeche.SetModel
 variable {V : Type _} [ConLeche.SetTheory V] {s : Environment} {n : Names} {env : ConLeche.Env}
 variable {ds : ProjectionRows.Declarations} {φ : ConLeche.Name → Nat}
 
-private theorem spineScope {e h x : Expr} {args : List Expr} {P : Nat → Prop} (sp : Spine e h args)
+theorem spineScope {e h x : Expr} {args : List Expr} {P : Nat → Prop} (sp : Spine e h args)
     (sc : Scoped P e) (hx : x ∈ args) : Scoped P x := by
   induction sp with
   | spine_head => contradiction

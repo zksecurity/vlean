@@ -69,7 +69,7 @@ theorem recFacts : RecursorAgreement source ds names LiteralWitness.target := by
 private def row : RecursorRows.Row :=
   ⟨3,1,2,0,[u],[],args,[],[],z,z,[],[],rhs (.param 0),rhs u⟩
 
-private theorem spine (c : Nat) (us : List Level) (xs : List Expr) :
+theorem spine (c : Nat) (us : List Level) (xs : List Expr) :
       Spine (xs.foldl Expr.app (.const c us)) (.const c us) xs := by
     have push {f h : Expr} {ys : List Expr} (head : Spine f h ys) (as : List Expr) :
         Spine (as.foldl Expr.app f) h (ys ++ as) := by

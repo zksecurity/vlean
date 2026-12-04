@@ -1,3 +1,5 @@
+import Spec.CoreSoundness.RecursorK
+import Proof.CoreSoundness.StructureEquality
 import Spec.CoreSoundness.Recursor
 import Proof.CoreSoundness.Recursor
 import Proof.CoreSoundness.TypingKit
@@ -44,14 +46,27 @@ private theorem appAppend (xs ys : List ConLeche.Expr) (e : ConLeche.Expr) :
   | nil => rfl
   | cons x xs ih => exact ih (.app e x)
 
+private def FireInputs (s : Environment) (ds : RecursorRows.Declarations) (n : Names) (env : ConLeche.Env)
+    (w : RecursorRows.Row) : Prop :=
+  ∃ c j q rt rest, ds.ctorOf w.ctorSlot c j ∧ ds.ctorData w.ctorSlot w.ctorPrefix.length w.fields.length q ∧
+    s.constType w.recSlot w.levels.length rt w.provider ∧
+    PiTail rt (w.prefix.length + w.indices.length + 1) rest ∧
+    ((∃ ar p ft count u, s.constType c ar ft p ∧ PiTail ft count (.sort u) ∧ Pos u) ∨
+      ∀ cv ik rules, env.find? (n.constant w.recSlot) =
+        some (.recInfo cv (w.prefix.length + w.indices.length) w.prefix.length ik rules) → ik = true)
+
+private theorem dataInputs {d : RecursorRows.Row} (h : IotaData s ds d) : FireInputs s ds n env d := by
+  obtain ⟨c,j,q,ar,p,count,rt,rest,ft,u,ord,cd,recTy,rTail,ftTy,fTail,pos⟩ := h
+  exact ⟨c,j,q,rt,rest,ord,cd,recTy,rTail,.inl ⟨ar,p,ft,count,u,ftTy,fTail,pos⟩⟩
+
 private theorem run (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (ra : RecursorAgreement s ds n env) (w : World) {e out : Expr} (d : RecursorRows.Row)
     (pre : RecursorRows.Prefix s ds e d) (pub : RecursorRows.Public s ds d)
-    (ctor : RecursorRows.CtorSpine d) (fire : RecursorRows.Fire ds d out) (data : IotaData s ds d)
+    (ctor : RecursorRows.CtorSpine d) (fire : RecursorRows.Fire ds d out) (data : FireInputs s ds n env d)
     (cl : closedPair e out) (step : RedSem m.M φ w.depth (term n w.index d.major) (term n w.index d.reduced)) :
     RedSem m.M φ w.depth (term n w.index e) (term n w.index out) := by
   obtain ⟨kind,_,sp,rd⟩ := pre
-  obtain ⟨c,j,q,ar,p,count,rt,rest,ft,u,ord,cd,recTy,rTail,famTy,fTail,pos⟩ := data
+  obtain ⟨c,j,q,rt,rest,ord,cd,recTy,rTail,fast⟩ := data
   obtain ⟨_,_,_,item,substR,outEq⟩ := fire
   obtain ⟨cv,isK,rules,rec⟩ := ra.recLookup _ _ _ _ kind rd
   obtain ⟨cc,nf,ck⟩ := ra.ctorLookup _ _ _ _ _ _ pub.1 ord cd
@@ -60,11 +75,7 @@ private theorem run (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   obtain ⟨ci,hi,arity,nd,rtEq⟩ := ag.typeLookup _ _ _ _ recTy
   rw [rec] at hi
   cases hi
-  obtain ⟨ci,hi,_,_,ftEq⟩ := ag.typeLookup _ _ _ _ famTy
-  rw [fam] at hi
-  cases hi
   change cv.type = _ at rtEq
-  change cf.type = _ at ftEq
   change cv.levelParams.length = _ at arity
   obtain ⟨rh,ras⟩ := spineAgreement n w.index _ _ _ sp
   obtain ⟨kh,kas⟩ := spineAgreement n w.index _ _ _ ctor
@@ -75,18 +86,24 @@ private theorem run (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   have callArgs : call.getAppArgs = preArgs ++ [tr d.major] := by simp [call,ConLeche.Expr.getAppArgs_mkAppN,ConLeche.Expr.getAppArgs]
   have preLen : preArgs.length = d.prefix.length + d.indices.length := by simp [preArgs]
   have hlv : us.length = cv.levelParams.length := by simp [us,arity]
-  have hcase : ∀ levs : List ConLeche.Level, levs.length = cf.levelParams.length →
+  have hcase : isK = false → ∀ levs : List ConLeche.Level, levs.length = cf.levelParams.length →
       FamNZ env m.M φ cc levs := by
-    intro levs len
-    obtain ⟨_,hd⟩ := m.wf.ctorHead ck
-    refine ⟨cf,caps,by simp [ctorTypeFamily,hd,ConLeche.ctorFamily,fam],len.symm,Or.inl ?_⟩
-    simp [ConLeche.formerNeverZero,ConLeche.formerZ,ftEq,resultSort fTail,neverZero pos,
-      ConLeche.Level.substPW,ConLeche.PropWhen.bindZ,ConLeche.PropWhen.isNever]
+    intro off levs len
+    rcases fast with ⟨ar,p,ft,count,u,famTy,fTail,pos⟩ | isKrec
+    · obtain ⟨ci,hi,_,_,ftEq⟩ := ag.typeLookup _ _ _ _ famTy
+      rw [fam] at hi
+      cases hi
+      change cf.type = _ at ftEq
+      obtain ⟨_,hd⟩ := m.wf.ctorHead ck
+      refine ⟨cf,caps,by simp [ctorTypeFamily,hd,ConLeche.ctorFamily,fam],len.symm,Or.inl ?_⟩
+      simp [ConLeche.formerNeverZero,ConLeche.formerZ,ftEq,resultSort fTail,neverZero pos,
+        ConLeche.Level.substPW,ConLeche.PropWhen.bindZ,ConLeche.PropWhen.isNever]
+    · rw [isKrec _ _ _ rec] at off; contradiction
   have recStep := Red.iota_app_sound (φ := φ) (e := call) (major := tr d.reduced) (c3 := false)
     (residual := .bvar 0) m (by simp [call,ConLeche.Expr.getAppFn_mkAppN,ConLeche.Expr.getAppFn]) rec
     (by simp [callArgs,preLen]) hlv (by
       simpa [callArgs,← preLen,List.getD_eq_getElem?_getD] using step) kh ck sel
-    (by simp [tr,kas,fields]) (fun _ _ => hcase _ (cmpAr _ _ _ _ _ _ _ ord ck fam _ _))
+    (by simp [tr,kas,fields]) (fun _ off => hcase off _ (cmpAr _ _ _ _ _ _ _ ord ck fam _ _))
     (fun h => nomatch h) (fun h => nomatch h) (teleArity_sound (by
       rw [callArgs,List.length_append,preLen,rtEq]
       apply ConLeche.Rules.peelPis_isSome_instantiateLevelParams
@@ -127,11 +144,45 @@ theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   cases h with
   | red_iota row pre step pub _ ctor fire data cl
   | red_iota_succ _ row pre step pub _ _ ctor fire data cl =>
-    exact run m ag ra w row pre pub ctor fire data cl (redOr ag w step)
+    exact run m ag ra w row pre pub ctor fire (dataInputs data) cl (redOr ag w step)
   | red_iota_string ex str row pre lit expansion step pub ctor fire data cl =>
     have exp : RedSem m.M φ w.depth (term n w.index (.strLit str)) (term n w.index ex) := by
       rw [expansionTerm ag _ expansion]; exact Red.strLit_soundU.cond
-    exact run m ag ra w row pre pub ctor fire data cl (Red.trans_sound (redOr ag w lit)
+    exact run m ag ra w row pre pub ctor fire (dataInputs data) cl (Red.trans_sound (redOr ag w lit)
       (Red.trans_sound exp (redOr ag w step)))
+
+theorem kSound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
+    (ra : RecursorAgreement s ds n env) (ka : RecursorKAgreement s ds n env) (w : World) {e out : Expr}
+    (h : IotaKReduction s ds e out) (scope : Scoped w.available e) :
+    RedSem m.M φ w.depth (term n w.index e) (term n w.index out) := by
+  cases h with
+  | red_iota_k d pre pub ctor k first ty family c is it step eq ind ord head ni nil fire q cd rt tail recTy tele
+      sort ip hp cl =>
+    apply run m ag ra w d pre pub ctor fire
+      ⟨c,0,q,rt,tail,ord,cd,recTy,tele,.inr (ka _ _ _ _ _ pre.2.2.2 k)⟩ cl
+    have sc := StructureProof.spineScope pre.2.2.1 scope (show d.major ∈ _ by simp)
+    have ht := inferSem (φ := φ) m ag it w sc
+    have prop := (inferSem (φ := φ) m ag ip w (inferScope it _ sc)).2 .zero hp rfl
+    obtain ⟨ch,ca⟩ := spineAgreement n w.index _ _ _ ctor
+    have fargs := (spineAgreement n w.index _ _ _ head).2
+    have form := (ConLeche.Expr.mkAppN_getApp (term n w.index d.reduced)).symm
+    rw [ch,ca] at form
+    intro fm
+    obtain ⟨ft,lt,X⟩ := ht.1 fm
+    obtain ⟨ff,lf,_⟩ := redOr (m := m) (φ := φ) ag w step ft
+    have sub := LeavesSub.trans lf lt
+    have arg (x : ConLeche.Expr) (mem : x ∈ (d.ctorPrefix ++ d.fields).map (term n w.index)) :
+        Frame w.depth x ∧ LeavesSub x (term n w.index d.major) := by
+      have fm := Frame.spine ff x (by rw [fargs,List.map_append]; exact List.mem_append_left _ mem)
+      exact ⟨fm.1,LeavesSub.trans fm.2 sub⟩
+    have constFacts := closedFrame n w.index w.depth (.const d.ctorSlot d.ctorLevels) rfl rfl
+    rw [form]
+    refine ⟨Frame.mkAppN constFacts.1 (fun x mem => (arg x mem).1),?_,?_⟩
+    · intro l hl
+      rcases ConLeche.fvarLeaves_mkAppN hl with bad | ⟨x,mem,leaf⟩
+      · exact constFacts.2 _ l bad
+      · exact (arg x mem).2 l leaf
+    · intro σ ok wd nonpt
+      exact False.elim (nonpt (prop ft σ _ (ok.of_subset lt) (X σ ok wd).1))
 
 end VLean.CoreSoundness.RecursorProof
