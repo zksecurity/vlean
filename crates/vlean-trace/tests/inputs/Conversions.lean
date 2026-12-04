@@ -60,3 +60,11 @@ theorem indexConversion (m : Nat) (p : Prop) (h : p) :
       (R m)
       (Nat.le.step (@Nat.le.refl (Nat.add K m))) = h :=
   Eq.refl h
+
+theorem parameterConversion (m : Nat) (F : Nat → Prop) (x : F (L m)) (p : Prop) (h : p) :
+    @Or.rec (F (R m)) p (fun _ => p) (fun _ => h) id (@Or.inl (F (L m)) p x) = h :=
+  Eq.refl h
+
+theorem fieldConversion (m : Nat) (F : Nat → Prop) (x : F (L m)) (p : Prop) (h : p) :
+    @Or.rec (F (R m)) p (fun _ => p) (fun _ => h) id (@Or.inl (F (R m)) p x) = h :=
+  Eq.refl h
