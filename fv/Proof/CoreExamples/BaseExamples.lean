@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.RowViews
 import Spec.CoreExamples.StandaloneExamples
 import Proof.CoreExamples.NaturalExamples
 import Proof.CoreSoundness.QuotientWitness
@@ -375,7 +376,7 @@ theorem comparePrimitiveApplications :
     (by simp) (by simp) ⟨.inl evidence,.inl evidence,(fun h => nomatch h),(fun h => nomatch h)⟩ ⟨rfl,rfl,.inr rfl⟩
 
 theorem projectFirstField :
-    ProjectionRows.Reduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv) .field
+    ProjectionRows.FieldReduction rowDeclarations.toDeclarations (Red rowEnv) (StringExpansion rowEnv) .field
       (.proj 10 0 (.app (.const 9 []) propSort)) propSort :=
   by
   apply ProjectionRows.ReductionWith.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
@@ -392,7 +393,7 @@ private def exampleBuses : RecursorRows.Buses where
   stringExpansion := StringExpansion rowEnv
 
 theorem fireSingleRecursorItem :
-    RecursorRows.Reduction rowEnv rowDeclarations exampleBuses
+    RecursorRows.IotaReduction rowEnv rowDeclarations exampleBuses
       (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort))
       (.app (.app identity typeSort) propSort) :=
   by
@@ -446,7 +447,7 @@ theorem compareReducedPrimitive :
     (.inl rfl) (by simp) (by simp) ⟨rfl,rfl,.inr rfl⟩
 
 theorem compareUnitVariables :
-    StructureRows.Equality rowEnv unitDeclarations (DefEq rowEnv) (Infer rowEnv) (Red rowEnv) (Normal rowEnv) .unit
+    StructureRows.StructureEquality rowEnv unitDeclarations (DefEq rowEnv) (Infer rowEnv) (Red rowEnv) (Normal rowEnv) .unit
       (.fvar 0 (.const 10 [])) (.fvar 1 (.const 10 [])) true :=
   by
   let ty := Expr.const 10 []

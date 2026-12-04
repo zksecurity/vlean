@@ -342,7 +342,7 @@ theorem projectionConversionWitness (V : Type _) [ConLeche.SetTheory V] :
   let a := Expr.fvar 0 t
   let x := Expr.proj 10 0 (.app (.const 9 []) a)
   let f := Expr.fvar 1 (.pi t (.sort (.succ .zero)))
-  have step : Recursive.Provable StructureModel.source Examples.rowDeclarations.toDeclarations (.red x a) := by
+  have step : Recursive.CoreTree StructureModel.source Examples.rowDeclarations.toDeclarations (.red x a) := by
     apply Recursive.derive
     apply Core.Recursive.RowWith.reduce
     apply ProjectionRows.ReductionWith.red_proj (step := Or.inl rfl)

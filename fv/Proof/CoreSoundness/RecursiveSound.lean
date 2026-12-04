@@ -47,14 +47,14 @@ private theorem base (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
       exact neutral n idx (spineAgreement n idx _ (.const _ _) _ (by assumption)).1 rfl cl
     | normal_shape _ _ _ sh => exact neutralNormal n idx (.normal_shape _ _ (.inr rfl) sh) nl cl
 
-private theorem fieldScope {c i : Nat} {a b : Expr} (row : ProjectionField ds c i a b) : ScopeResult a b := by
+private theorem fieldScope {c i : Nat} {a b : Expr} (row : CheckedField ds c i a b) : ScopeResult a b := by
   obtain ⟨k,np,nf,q,rf,us,args,_,_,_,sp,get,_⟩ := fieldView.mp row
   obtain ⟨lt,atIdx⟩ := List.getElem?_eq_some_iff.mp (lookupExpr get)
   exact fun _ sc => StructureProof.spineScope sp sc (atIdx ▸ List.getElem_mem lt)
 
 private theorem reduceProjection (pa : ProjectionAgreement ds n env)
     (ih : ∀ {f}, facts f → Motive m n φ f) {a b : Expr}
-    {kind : ProjectionRows.ReductionKind} (h : ProjectionStep ds facts kind a b) : Reduced m n φ a b := by
+    {kind : ProjectionRows.ReductionKind} (h : ProjectionReductionRow ds facts kind a b) : Reduced m n φ a b := by
   have optR {x y : Expr} (step : x = y ∨ Core.Recursive.Red facts x y) : Reduced m n φ x y :=
     Reduced.orEq (red := Core.Recursive.Red facts) (fun h => ih (f := .red _ _) h) step
   cases h with
@@ -106,7 +106,7 @@ theorem soundRow (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
 
 theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env)
-    (st : StructureAgreement ds n env) {f : Fact} (proof : Provable s ds f) : Motive m n φ f := by
+    (st : StructureAgreement ds n env) {f : Fact} (proof : CoreTree s ds f) : Motive m n φ f := by
   induction proof with
   | step inputs row premises ih =>
     exact soundRow m ag pa ba st row ih
@@ -116,13 +116,13 @@ def Claims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (ds : Proj
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (r : Reindexing) : Prop :=
   let tr := term names r.index
-  (∀ a b, Provable source ds (.red a b) → Scoped r.available a →
+  (∀ a b, CoreTree source ds (.red a b) → Scoped r.available a →
     ConLeche.Model.Rules.RedSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a b mode, Provable source ds (.defeq a b mode) → Scoped r.available a → Scoped r.available b →
+  (∀ a b mode, CoreTree source ds (.defeq a b mode) → Scoped r.available a → Scoped r.available b →
     ConLeche.Model.Rules.DefEqSem m.M φ r.depth (tr a) (tr b)) ∧
-  (∀ a t, Provable source ds (.check a t) → Scoped r.available a →
+  (∀ a t, CoreTree source ds (.check a t) → Scoped r.available a →
     ConLeche.Model.Rules.InferSemFull m.M φ r.depth (tr a) (tr t)) ∧
-  (∀ a t, Provable source ds (.infer a t) → Scoped r.available a →
+  (∀ a t, CoreTree source ds (.infer a t) → Scoped r.available a →
     ConLeche.Model.Rules.InferSemIO m.M φ r.depth (tr a) (tr t))
 
 theorem claims (m : EnvModel V env) (ag : EnvironmentAgreement s n env)

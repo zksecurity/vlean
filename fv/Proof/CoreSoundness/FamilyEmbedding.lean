@@ -49,7 +49,7 @@ theorem projectFires {a b : Expr} {kind : ProjectionRows.ReductionKind}
 
 theorem structureRoot {a b : Expr} {mode : Bool} {kind : StructureRows.EqualityKind}
     (h : StructureEquality s ds.toDeclarations kind a b mode) : UsesStructure s ds kind a b mode :=
-  ⟨Provable s ds.toDeclarations,structureLast h,fun _ x => ofProjectionStructure x⟩
+  ⟨CoreTree s ds.toDeclarations,structureLast h,fun _ x => ofProjectionStructure x⟩
 
 theorem typeRoot {full : Bool} {c i : Nat} {x t : Expr}
     (h : ProjectionTyping s ds.toDeclarations full (.proj c i x) t) : UsesProjectionTyping s ds full c i x t := by

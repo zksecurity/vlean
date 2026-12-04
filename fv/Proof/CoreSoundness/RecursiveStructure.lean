@@ -27,7 +27,7 @@ theorem comparedValues {compare : Expr → Expr → Prop} (ih : ∀ a b, compare
 
 theorem structureValue (m : EnvModel V env) (pa : ProjectionAgreement ds n env)
     (st : StructureAgreement ds n env) (ih : ∀ {f}, facts f → Motive m n φ f)
-    {a b : Expr} {mode : Bool} {kind : StructureRows.EqualityKind} (h : StructureStep s ds facts kind a b mode) :
+    {a b : Expr} {mode : Bool} {kind : StructureRows.EqualityKind} (h : StructureComparisonRow s ds facts kind a b mode) :
     Related m n φ a b := by
   intro w sa sb
   have optR {x y : Expr} (step : x = y ∨ Core.Recursive.Red facts x y) : Reduced m n φ x y :=
