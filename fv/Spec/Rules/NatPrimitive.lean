@@ -34,7 +34,6 @@ def Binary (env : Environment) (red : Expr → Expr → Prop) (cls slot provider
   (a = wa ∨ red a wa) ∧ (x.expr = wa ∨ red x.expr wa) ∧
   (b = wb ∨ red b wb) ∧ (y.expr = wb ∨ red y.expr wb)
 
-def app₂ (c : Nat) (a b : Expr) : Expr := .app (.app (.const c []) a) b
 
 -- power.rs power_reduction: split the bounded word and exponent counts into
 -- 12-bit halves before checking the size cap on their product.
@@ -56,24 +55,6 @@ def ShiftCount (q s lo hi : Nat) : Prop :=
 
 inductive ReductionRow (env : Environment) (pins : Pins)
     (red : Expr → Expr → Prop) (stuck : Expr → Bool → Prop) : Expr → Expr → Prop where
-  -- natural.rs natural_reduction("nat-add")
-  | red_nat_add (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 1 c p t a b wa wb x y)
-      (sum : Sum x y v)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-sub")
-  | red_nat_sub (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 2 c p t a b wa wb x y)
-      (sum : Sum y v x)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-sub-trunc")
-  | red_nat_sub_trunc (c p : Nat) (t a b wa wb : Expr) (x y v gap : Literal)
-      (bounded : natBounded (decode v.digits))
-      (inputs : Binary env red 2 c p t a b wa wb x y)
-      (zero : v.digits.length = 0) (positive : 0 < gap.digits.length) (sum : Sum x gap y)
-      (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
   -- natural.rs natural_reduction("nat-mul")
   | red_nat_mul (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
       (bounded : natBounded (decode v.digits))
@@ -198,41 +179,6 @@ inductive ReductionRow (env : Environment) (pins : Pins)
       (inside : q < x.digits.length) (fits : v.digits.length ≤ x.digits.length - q)
       (shift : NatShift x.digits v.digits q s true (x.digits.length - q))
       (output : closedPair (app₂ c a b) v.expr) : ReductionRow env pins red stuck (app₂ c a b) v.expr
-  -- natural.rs natural_reduction("nat-beq-true")
-  | red_nat_beq_true (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
-      (inputs : Binary env red 8 c p t a b wa wb x y)
-      (resultSlot resultProvider : Nat) (resultTy : Expr)
-      (boolAddress : pins.boolCtor resultSlot true)
-      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (same : x.expr = y.expr)
-      (output : closedPair (app₂ c a b) (.const resultSlot [])) : ReductionRow env pins red stuck (app₂ c a b) (.const resultSlot [])
-  -- natural.rs natural_reduction("nat-beq-less")
-  | red_nat_beq_less (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
-      (inputs : Binary env red 8 c p t a b wa wb x y)
-      (resultSlot resultProvider : Nat) (resultTy : Expr)
-      (boolAddress : pins.boolCtor resultSlot false)
-      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (positive : 0 < gap.digits.length) (sum : Sum x gap y)
-      (output : closedPair (app₂ c a b) (.const resultSlot [])) : ReductionRow env pins red stuck (app₂ c a b) (.const resultSlot [])
-  -- natural.rs natural_reduction("nat-beq-greater")
-  | red_nat_beq_greater (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
-      (inputs : Binary env red 8 c p t a b wa wb x y)
-      (resultSlot resultProvider : Nat) (resultTy : Expr)
-      (boolAddress : pins.boolCtor resultSlot false)
-      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (positive : 0 < gap.digits.length) (sum : Sum y gap x)
-      (output : closedPair (app₂ c a b) (.const resultSlot [])) : ReductionRow env pins red stuck (app₂ c a b) (.const resultSlot [])
-  -- natural.rs natural_reduction("nat-ble-true")
-  | red_nat_ble_true (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
-      (inputs : Binary env red 9 c p t a b wa wb x y)
-      (resultSlot resultProvider : Nat) (resultTy : Expr)
-      (boolAddress : pins.boolCtor resultSlot true)
-      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (sum : Sum x gap y)
-      (output : closedPair (app₂ c a b) (.const resultSlot [])) : ReductionRow env pins red stuck (app₂ c a b) (.const resultSlot [])
-  -- natural.rs natural_reduction("nat-ble-false")
-  | red_nat_ble_false (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
-      (inputs : Binary env red 9 c p t a b wa wb x y)
-      (resultSlot resultProvider : Nat) (resultTy : Expr)
-      (boolAddress : pins.boolCtor resultSlot false)
-      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (positive : 0 < gap.digits.length) (sum : Sum y gap x)
-      (output : closedPair (app₂ c a b) (.const resultSlot [])) : ReductionRow env pins red stuck (app₂ c a b) (.const resultSlot [])
   -- guard.rs delta_nat(left) and primitive_value
   | red_delta_nat_left (c p : Nat) (v t a b w : Expr) (neutral : Bool)
       (primitive : 0 < env.natOpClass c) (binary : env.natOpClass c ≤ 14)

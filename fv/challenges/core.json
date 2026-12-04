@@ -41,7 +41,9 @@
     "VLean.Core.Examples.partialAppliedRecursor",
     "VLean.Core.Examples.reduceQuotientInd",
     "VLean.Core.Examples.partialQuotientInd",
-    "VLean.Core.Examples.reduceSuccessorLiteral"
+    "VLean.Core.Examples.reduceSuccessorLiteral",
+    "VLean.Core.Examples.addWithCarry",
+    "VLean.Core.Examples.compareUnequalNaturals"
   ],
   "permitted_axioms": [
     "propext",

@@ -27,7 +27,10 @@ The lookup hypothesis uses Env.find?. All type providers for a slot must agree o
 the arity and translated type of its declaration, whose universe names are distinct.
 A type provider at the pinned Nat address identifies the name Nat and requires Nat,
 Nat.zero and Nat.succ to be stored. A typed zero or successor constructor pin fixes
-its model name. Successor packing uses the same stored Nat basis. String's type provider must identify String and the
+its model name. The class of a typed binary primitive identifies its authenticated
+operation name, and a typed Bool constructor pin identifies true or false. Since
+ConstType supplies a stored declaration, con-leche proves the needed RulesInputs
+operation and head laws at this slot from EnvModel alone. Successor packing uses the same stored Nat basis. String's type provider must identify String and the
 stored literal package. The list, character and String.ofList heads must map to the
 corresponding package names when their slot types are supplied. Literal typing uses the pinned kinds of the model.
 Irrespective of slot kind, a value paired with a type from the same provider at class

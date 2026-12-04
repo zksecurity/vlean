@@ -19,6 +19,7 @@ its external declaration facts. fv/verify.sh runs the sandboxed comparator; .git
 import Spec.Core.QuotientExamples
 import Spec.Rules.StructureRows
 
+import Spec.Core.NaturalExamples
 import Spec.Core.Examples
 import Spec.Core.StringExamples
 
@@ -178,6 +179,14 @@ theorem partialQuotientInd : Normal quotEnv (.const 0 [.zero]) 1 := by
   sorry
 
 theorem reduceSuccessorLiteral : Red natConstructorEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) :=
+  by sorry
+
+theorem addWithCarry :
+    Red primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) :=
+  by sorry
+
+theorem compareUnequalNaturals :
+    Red primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
   by sorry
 
 end VLean.Core.Examples

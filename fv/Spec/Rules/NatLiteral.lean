@@ -22,4 +22,22 @@ def Literal.words (x : Literal) : Nat := ((decode x.digits).log2 / 8 + 1 + 7) / 
 def Sum (a b v : Literal) : Prop :=
   NatAdd a.digits b.digits v.digits (max (max a.digits.length b.digits.length) v.digits.length) false
 
+-- Each optional premise is enabled by unequal circuit identifiers. A false
+-- flag forces equality after decoding. A true flag requires the bus fact even
+-- if distinct identifiers happen to represent equal terms.
+structure ReadFlags where
+  argument : Bool
+  literal : Bool
+
+def ReadFlags.present (f : ReadFlags) (fromLiteral : Bool) : Bool :=
+  if fromLiteral then f.literal else f.argument
+
+def ReadFlags.steps (f : ReadFlags) (red : Expr → Expr → Prop) (a lit w : Expr) : Prop :=
+  ∀ fromLiteral : Bool, f.present fromLiteral = true → red (if fromLiteral then lit else a) w
+
+def ReadFlags.skips (f : ReadFlags) (a lit w : Expr) : Prop :=
+  ∀ fromLiteral : Bool, f.present fromLiteral = false → (if fromLiteral then lit else a) = w
+
+def app₂ (c : Nat) (a b : Expr) : Expr := .app (.app (.const c []) a) b
+
 end VLean.Core.Primitive

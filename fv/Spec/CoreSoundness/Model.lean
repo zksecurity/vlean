@@ -21,6 +21,25 @@ def stringName : StringPin → ConLeche.Name
   | .charType => ConLeche.charName
   | .charOfNat => ConLeche.charOfNatName
 
+-- Slot classification from store.rs nat_primitive_class and the order of the
+-- fourteen binary addresses in reserved.rs. Agreement queries only classes 1–14.
+def primitiveName : Nat → ConLeche.Name
+  | 1 => ConLeche.natAddName
+  | 2 => ConLeche.natSubName
+  | 3 => ConLeche.natMulName
+  | 4 => ConLeche.natDivName
+  | 5 => ConLeche.natModName
+  | 6 => ConLeche.natGcdName
+  | 7 => ConLeche.natPowName
+  | 8 => ConLeche.natBeqName
+  | 9 => ConLeche.natBleName
+  | 10 => ConLeche.natLandName
+  | 11 => ConLeche.natLorName
+  | 12 => ConLeche.natXorName
+  | 13 => ConLeche.natShiftLeftName
+  | 14 => ConLeche.natShiftRightName
+  | _ => .anonymous
+
 -- All type providers for a slot must give the arity and translated template of
 -- the single declaration returned by find?. Its universe formals are distinct.
 -- Independently of the source slot kind, every same-provider type/value pair at
@@ -29,6 +48,13 @@ def stringName : StringPin → ConLeche.Name
 -- The package head lookups below use slotType to select the declaration provider.
 -- No additional restriction on slotType is needed.
 structure EnvironmentAgreement (source : Environment) (names : Names) (env : ConLeche.Env) : Prop where
+  -- Class records identify the authenticated addresses of typed binary operations.
+  primitiveLookup : ∀ (c provider : Nat) (t : Expr) (k : Nat), source.natOpClass c = k →
+    0 < k → k ≤ 14 → source.constType c 0 t provider → names.constant c = primitiveName k
+  -- A typed result slot at either pinned Bool constructor has its corresponding name.
+  boolCtorLookup : ∀ (c provider : Nat) (t : Expr) (value : Bool),
+    source.boolCtorAddress c = some value → source.constType c 0 t provider →
+    names.constant c = (if value then ConLeche.boolTrueName else ConLeche.boolFalseName)
   -- A type provider at a pinned constructor address determines its basis name.
   -- Packing at successor also uses the stored Nat, zero and successor declarations.
   natCtorLookup : ∀ (c provider : Nat) (t : Expr) (succ : Bool), source.natCtorAddress c = some succ →

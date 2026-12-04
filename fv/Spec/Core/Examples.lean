@@ -28,6 +28,7 @@ def env : Environment where
   recData _ _ _ _ := False
   slotType _ := .sort .zero
   natAddress _ := false
+  boolCtorAddress _ := none
   natCtorAddress _ := none
   natOpClass _ := 0
   eliminator _ := false

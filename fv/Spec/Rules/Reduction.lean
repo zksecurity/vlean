@@ -11,21 +11,19 @@ No well-formedness is assumed of Environment. In particular classes may exceed 1
 observations do not establish slot existence. Expr allows unranged indices and fvars
 with loose bvars or a larger fvb in their type. On these inputs the relation can exceed
 the circuit's. Soundness requires store and environment well-formedness hypotheses.
-Omitted guards: stuck-succ, stuck-rec, stuck-rec-one and stuck-rec-opaque. Omitted reductions:
-red-nat-ble-true, red-nat-ble-false,
-red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater, red-nat-sub, red-nat-sub-trunc,
-red-nat-mul, red-nat-div, red-nat-div-zero, red-nat-mod, red-nat-mod-zero, red-nat-gcd-left,
-red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow-base, red-nat-pow,
-red-nat-shift-left, red-nat-shift-right, red-nat-shift-left-zero, red-nat-shift-right-zero,
-red-nat-add, red-proj, red-delta-nat-left, red-delta-nat-right, red-iota, red-iota-succ,
-red-iota-k, red-iota-eta, red-quot-lift, red-quot-ind, red-proj-string, red-iota-string.
-Spec.Rules.NatPrimitive records stuck-succ and the remaining natural primitive and fallback rows.
-Spec.Rules.QuotientRows records both quotient eliminator reductions.
-Spec.Rules.ProjectionRows transcribes red-proj and red-proj-string separately.
-Spec.Rules.RecursorRows records the five iota and three stuck-recursor rows separately.
-Omissions only remove derivations. The shared shape-other and NatSafe rows retain
-their actual tests. No retained Stuck constructor supplies false. The source environment's constructor-address
-and primitive-class observations need only coincide on validated circuit slots.
+The closed guards omit stuck-succ and the three recursor guards.
+The remaining standalone natural reductions are
+red-nat-mul, red-nat-div-zero, red-nat-mod-zero, red-nat-div, red-nat-mod, red-nat-gcd-
+left, red-nat-gcd-right, red-nat-land, red-nat-lor, red-nat-xor, red-nat-pow, red-nat-
+pow-base, red-nat-shift-left-zero, red-nat-shift-right-zero, red-nat-shift-left, red-nat-
+shift-right, red-delta-nat-left, red-delta-nat-right.
+ProjectionRows, RecursorRows and QuotientRows transcribe the projection, iota and
+quotient reductions separately. The three stuck-recursor rows are in RecursorRows.
+NatPrimitive also transcribes stuck-succ outside the closed guards.
+Optional recursive reads use the circuit identifier comparison as a presence flag.
+Binary operation addresses are represented by their store.rs nat_primitive_class
+values, in reserved.rs order. The constructor address and class observations on
+an arbitrary Environment need only coincide on validated circuit slots.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
 same payload. Each retained rule includes its circuit derivations after decoding.
@@ -62,6 +60,8 @@ structure Environment where
   natAddress : Nat → Bool
   -- Address equals nat_constructor_address(false) for zero or (true) for successor.
   natCtorAddress : Nat → Option Bool
+  -- Address equals bool_constructor_address(value).
+  boolCtorAddress : Nat → Option Bool
   stringAddress : Nat → Option StringPin
   -- Address matches the fixed quotient package member of this name.
   quotAddress : Nat → Option QuotPin
@@ -151,6 +151,84 @@ inductive Red (env : Environment) : Expr → Expr → Prop where
       (address : env.natCtorAddress c = some true) (decl : env.constType c 0 t p)
       (output : closedPair (.app (.const c []) a) x.expr) :
       Red env (.app (.const c []) a) x.expr
+
+  -- natural.rs natural_reduction("nat-add")
+  | red_nat_add (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 1) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (sum : Sum x y v)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-sub")
+  | red_nat_sub (c p : Nat) (t a b wa wb : Expr) (x y v : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 2) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (sum : Sum y v x)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-sub-trunc")
+  | red_nat_sub_trunc (c p : Nat) (t a b wa wb : Expr) (x y v gap : Literal)
+      (bounded : natBounded (decode v.digits))
+      (address : env.natOpClass c = 2) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (zero : v.digits.length = 0) (positive : 0 < gap.digits.length) (sum : Sum x gap y)
+      (output : closedPair (app₂ c a b) v.expr) : Red env (app₂ c a b) v.expr
+  -- natural.rs natural_reduction("nat-beq-true")
+  | red_nat_beq_true (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
+      (address : env.natOpClass c = 8) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (resultSlot resultProvider : Nat) (resultTy : Expr)
+      (boolAddress : env.boolCtorAddress resultSlot = some true)
+      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (same : x.expr = y.expr)
+      (output : closedPair (app₂ c a b) (.const resultSlot [])) : Red env (app₂ c a b) (.const resultSlot [])
+  -- natural.rs natural_reduction("nat-beq-less")
+  | red_nat_beq_less (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
+      (address : env.natOpClass c = 8) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (resultSlot resultProvider : Nat) (resultTy : Expr)
+      (boolAddress : env.boolCtorAddress resultSlot = some false)
+      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (positive : 0 < gap.digits.length) (sum : Sum x gap y)
+      (output : closedPair (app₂ c a b) (.const resultSlot [])) : Red env (app₂ c a b) (.const resultSlot [])
+  -- natural.rs natural_reduction("nat-beq-greater")
+  | red_nat_beq_greater (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
+      (address : env.natOpClass c = 8) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (resultSlot resultProvider : Nat) (resultTy : Expr)
+      (boolAddress : env.boolCtorAddress resultSlot = some false)
+      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (positive : 0 < gap.digits.length) (sum : Sum y gap x)
+      (output : closedPair (app₂ c a b) (.const resultSlot [])) : Red env (app₂ c a b) (.const resultSlot [])
+  -- natural.rs natural_reduction("nat-ble-true")
+  | red_nat_ble_true (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
+      (address : env.natOpClass c = 9) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (resultSlot resultProvider : Nat) (resultTy : Expr)
+      (boolAddress : env.boolCtorAddress resultSlot = some true)
+      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (sum : Sum x gap y)
+      (output : closedPair (app₂ c a b) (.const resultSlot [])) : Red env (app₂ c a b) (.const resultSlot [])
+  -- natural.rs natural_reduction("nat-ble-false")
+  | red_nat_ble_false (c p : Nat) (t a b wa wb : Expr) (x y : Literal)
+      (address : env.natOpClass c = 9) (decl : env.constType c 0 t p)
+      (left right : ReadFlags)
+      (leftSteps : left.steps (Red env) a x.expr wa) (leftSkips : left.skips a x.expr wa)
+      (rightSteps : right.steps (Red env) b y.expr wb) (rightSkips : right.skips b y.expr wb)
+      (resultSlot resultProvider : Nat) (resultTy : Expr)
+      (boolAddress : env.boolCtorAddress resultSlot = some false)
+      (boolDecl : env.constType resultSlot 0 resultTy resultProvider) (gap : Literal) (positive : 0 < gap.digits.length) (sum : Sum y gap x)
+      (output : closedPair (app₂ c a b) (.const resultSlot [])) : Red env (app₂ c a b) (.const resultSlot [])
 
 inductive Stuck (env : Environment) : Expr → Bool → Prop where
   -- rule/guard.rs Rule::stuck (stuck-fvar)
