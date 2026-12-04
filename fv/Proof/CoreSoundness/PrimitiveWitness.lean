@@ -15,23 +15,23 @@ private def names : Names := ⟨fun i => match i with
 
 private def cv (i : Nat) : ConstantVal := ⟨names.constant i,[],term names id (Examples.primitiveType i)⟩
 private def install (env : Env) (i : Nat) := env.consC (.axiomInfo (cv i))
-private def base := (((Env.empty.consC ConLeche.natI).consC ConLeche.natZeroA).consC
+def base := (((Env.empty.consC ConLeche.natI).consC ConLeche.natZeroA).consC
   ConLeche.natSuccA).consC ConLeche.natRecA
 private def helper : ConstantVal := ⟨names.constant 8, [], (cv 3).type⟩
 private def addInfo : ConstantInfo := .defnInfo (cv 3) (.const helper.name []) .abbrev
 private def beforeAdd := ((install (install (install base 5) 6) 7).consC (.axiomInfo helper))
-private def target := install (beforeAdd.consC addInfo) 4
+def target := install (beforeAdd.consC addInfo) 4
 
 variable {V : Type _} [SetTheory V]
 
-private noncomputable def operation (f : Nat → Nat → Nat) : V :=
+noncomputable def operation (f : Nat → Nat → Nat) : V :=
   lamV omega (Tower.natFibre fun k => lamV omega (Tower.natFibre fun l => vnat (f k l)))
 
-private theorem applied (f : Nat → Nat → Nat) (k l : Nat) :
+theorem applied (f : Nat → Nat → Nat) (k l : Nat) :
     app (app (operation f : V) (vnat k)) (vnat l) = vnat (f k l) := by
   simp only [operation,app_lamV (vnat_mem_omega _),Tower.natFibre_vnat]
 
-private theorem operationType (f : Nat → Nat → Nat) :
+theorem operationType (f : Nat → Nat → Nat) :
     (operation f : V) ∈ˢ piV omega (fun _ => piV omega fun _ => omega) := by
   apply lamV_mem _ (fun _ _ => IsTy_piV)
   rintro x h
@@ -44,19 +44,19 @@ private theorem operationType (f : Nat → Nat → Nat) :
 
 private def comparison (a b : Nat) : Nat := if a = b then 1 else 0
 
-private noncomputable def package (M : Name → List Nat → V) (n : Name) (ks : List Nat) : V :=
+noncomputable def package (M : Name → List Nat → V) (n : Name) (ks : List Nat) : V :=
   if (base.find? n).isSome then M n ks else if n = ConLeche.boolName then omega
   else if n = ConLeche.boolTrueName then vnat 1 else if n = ConLeche.boolFalseName then vnat 0
   else if n = ConLeche.natAddName ∨ n = helper.name then operation Nat.add else if n = ConLeche.natBeqName then operation comparison
   else pt
 
-private theorem natValue (m : EnvModel V base) : package m.M ConLeche.natName [] = omega :=
+theorem natValue (m : EnvModel V base) : package m.M ConLeche.natName [] = omega :=
   m.laws.basis_pinned.val (ci := ConLeche.natI) rfl (by decide) rfl (pinnedValS_nat [])
-private theorem zeroValue (m : EnvModel V base) : package m.M ConLeche.natZeroName [] = vnat 0 :=
+theorem zeroValue (m : EnvModel V base) : package m.M ConLeche.natZeroName [] = vnat 0 :=
   by
     rw [show (vnat 0 : V) = natzero by rw [vnat,natzero]]
     exact m.laws.basis_pinned.val (ci := ConLeche.natZeroA) rfl (by decide) rfl (pinnedValS_natZero [])
-private theorem succValue (m : EnvModel V base) : package m.M ConLeche.natSuccName [] = natSuccV V :=
+theorem succValue (m : EnvModel V base) : package m.M ConLeche.natSuccName [] = natSuccV V :=
   m.laws.basis_pinned.val (ci := ConLeche.natSuccA) rfl (by decide) rfl (pinnedValS_natSucc [])
 
 private theorem typing (m : EnvModel V base) (i : Nat) (mem : i ∈ [5,6,7,3,4]) :
@@ -83,7 +83,7 @@ private theorem typing (m : EnvModel V base) (i : Nat) (mem : i ∈ [5,6,7,3,4])
     exact ⟨⟨⟨trivial,IsTy_omega,fun _ _ => ⟨trivial,IsTy_omega,fun _ _ => trivial,fun _ _ => IsTy_omega⟩,
       fun _ _ => IsTy_piV⟩,IsTy_piV⟩,operationType _⟩
 
-private def Equations (M : Name → List Nat → V) (c : Name) : Prop :=
+def Equations (M : Name → List Nat → V) (c : Name) : Prop :=
   ∀ eq ∈ ConLeche.natOpEquations 0 c, ∀ (φ : Name → Nat) (x y : V),
     x ∈ˢ M ConLeche.natName [] → y ∈ˢ M ConLeche.natName [] →
     eval M φ (natVars x y) ρ₀ eq.1 = eval M φ (natVars x y) ρ₀ eq.2
@@ -110,7 +110,7 @@ private theorem equations (m : EnvModel V base) (i : Nat) (mem : i ∈ [5,6,7,3,
       simp only [eval_app,eval_const,eval_fvar,List.map_nil,natVars_zero,natVars_one,zeroValue,succValue,
         av,bv,bt,bf,succ,applied] <;> simp [comparison,Nat.add_assoc]
 
-private theorem extend {V : Type _} [SetTheory V] {env : Env} (m : EnvModel V env)
+theorem extend {V : Type _} [SetTheory V] {env : Env} (m : EnvModel V env)
     (c : ConstantVal) (fresh : env.find? c.name = none)
     (shape : ConLeche.litShapeOk (.axiomInfo c) = true)
     (valid : c.type.hasFvar = false ∧ c.type.allLevelParamsDefined c.levelParams = true ∧
@@ -173,7 +173,7 @@ private theorem installAddition (m : EnvModel V beforeAdd) (mBase : EnvModel V b
       consTransport.tower_ok m fresh wf agr⟩ (consTransport.lfp m fresh wf agr)
   exact ⟨next,eq.trans same⟩
 
-private theorem modeled (V : Type _) [SetTheory V] : ∃ m : EnvModel V target, m.M (names.constant 6) [] = vnat 0 ∧ m.M (names.constant 7) [] = vnat 1 := by
+theorem modelWithPackage (V : Type _) [SetTheory V] : ∃ (mBase : EnvModel V base) (m : EnvModel V target), m.M = package mBase.M := by
   obtain ⟨m, _, _⟩ := basisS_natK consTransport (EnvModel.empty (V := V)) (env₂ := base)
     ⟨rfl,rfl,rfl,rfl,rfl⟩
   have ag : AgreeOn base m.M (package m.M) := fun n found => by funext ks; simp [package,found]
@@ -198,7 +198,7 @@ private theorem modeled (V : Type _) [SetTheory V] : ∃ m : EnvModel V target, 
   obtain ⟨m₅, h₅⟩ := extend m₄ (cv 4) (by decide) (by decide) (by decide) (by decide)
     (fun member => ⟨by decide,by decide,by rw [h₄]; exact equations m _ (by decide) member⟩) (by rw [h₄]; exact typing m _ (by decide))
   replace h₅ := h₅.trans h₄
-  exact ⟨m₅,by rw [h₅]; rfl,by rw [h₅]; rfl⟩
+  exact ⟨m,m₅,h₅⟩
 
 private theorem agreement : EnvironmentAgreement Examples.primitiveEnv names target := by
   constructor
@@ -241,7 +241,9 @@ theorem installed (V : Type _) [ConLeche.SetTheory V] :
       Red Examples.primitiveEnv (Primitive.app₂ 3 (.natLit 16777215) (.natLit 1)) (.natLit 16777216) ∧
       Red Examples.primitiveEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) ∧
       Red Examples.primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) := by
-  obtain ⟨m,zero,one⟩ := modeled V
+  obtain ⟨mBase,m,hm⟩ := modelWithPackage V
+  have zero : m.M (names.constant 6) [] = vnat 0 := by rw [hm]; rfl
+  have one : m.M (names.constant 7) [] = vnat 1 := by rw [hm]; rfl
   have off := m.normalize_offBase
   refine ⟨names,target,m.normalize,agreement,fallbackAgreement,Examples.fallbackStep,rulesInputsS_of m.normalize off,?_,
     Examples.additionCarries,?_,Examples.comparisonFires⟩

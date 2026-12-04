@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.QuotientLift
-import Proof.CoreSoundness.PrimitiveWitness
+import Proof.CoreSoundness.DivisionWitness
 import Proof.CoreSoundness.Quotient
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Recursor
@@ -224,6 +224,17 @@ theorem primitiveOperationWitness (V : Type _) [ConLeche.SetTheory V] :
       Red Examples.primitiveEnv (.app (.const 2 []) (.natLit 1)) (.natLit 2) ∧
       Red Examples.primitiveEnv (Primitive.app₂ 4 (.natLit 1) (.natLit 2)) (.const 6 []) :=
   PrimitiveWitness.installed V
+
+theorem divisionOperationWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
+      (slot provider : Nat) (ty : Expr),
+      EnvironmentAgreement source names env ∧ source.natOpClass slot = 4 ∧
+      source.constType slot 0 ty provider ∧ names.constant slot = ConLeche.natDivName ∧
+      (env.find? ConLeche.natDivName).isSome = true ∧
+      Red source (Primitive.app₂ slot (.natLit 7) (.natLit 2)) (.natLit 3) ∧
+      ConLeche.SetTheory.app (ConLeche.SetTheory.app (m.M (names.constant slot) [])
+        (ConLeche.SetTheory.vnat 7)) (ConLeche.SetTheory.vnat 2) = ConLeche.SetTheory.vnat 3 :=
+  DivisionWitness.installed V
 
 theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
