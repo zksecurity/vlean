@@ -313,8 +313,9 @@ The 70 without a Lean rule are all 54 nested-* names, adm-nested-block,
 block-type, template-absent-{nil,step}, adm-family-block, family-hyps-{rec,erased},
 inductive-interfaces, admission-span, contains-{nil,snoc}, scope-clear and the
 four digest rules. This inventory counts catalog entries only, excluding
-noncatalog AIRs. Core soundness assumes the nine agreements. The Lean model leaves literal lengths and word counts unbounded except
-for the stated caps. Their range checks in literal.rs and store.rs are trusted by inspection.
+noncatalog AIRs. Core soundness assumes the nine agreements. Batch imports
+and hashing are outside the claim. The Lean model leaves literal lengths and
+word counts unbounded except for the stated caps. Their range checks in literal.rs and store.rs are trusted by inspection.
 
 Trusted files outside fv/
 The Spec.Rules headers identify the inspected items in crates/vlean-circuit/src
