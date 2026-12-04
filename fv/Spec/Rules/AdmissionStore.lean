@@ -15,8 +15,8 @@ and these provider invariants is external.
 
 Nat primitives and annotation heads are selected by their name, kind, universe
 count and named type. With the circuit’s reserved-name table, a stored public
-declaration at such a name has the reserved address. An arbitrary reserved map
-can also exclude a declaration with the listed signature and a different body.
+declaration at such a name has the reserved address. Under another map the
+signature tests can also select a declaration with that signature and a different body.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.AdmissionTrace
@@ -126,6 +126,10 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : ConLeche.Name → O
     let a := s.axiomSet id
     Ranged a.len ∧ IsBit a.openFlag ∧ (a.openFlag = 0 → a.len = 0) ∧
     (a.openFlag = 1 → a.len.val = a.members.length) ∧ a.members.Nodup
+  -- canonical_axioms sorts and deduplicates all sets in one address order.
+  -- Only the restriction of that order to the addresses in this store matters.
+  canonicalAxiomOrder : ∃ addresses : List Value, addresses.Nodup ∧
+    ∀ id, s.stored .axiomSet id → (s.axiomSet id).members.Sublist addresses
   -- store.rs expression_air, attributes and composite.
   expressionAxioms : ∀ id, s.stored .expr id → s.exprAxioms j id
   -- store.rs expression_air, level_air, array_air, slot_air and axiom.rs set_air use ranged IDs.
@@ -180,7 +184,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : ConLeche.Name → O
   inductiveBatchMode : ∀ id, s.stored .slot id → (s.slot id).rank ≠ 0 →
     (s.slot id).kind ∈ [4, 5, 6] → j.read (.batchMode 0)
   -- store.rs slot_air, name-depth, anon, scoped_inductive and NamePrefix.
-  -- crates/vlean-hash/src/lib.rs name_anon hashes the empty NAME_ANON header (tag 32).
+  -- The root of a hierarchical name is the anonymous name.
   admittedNames : ∀ id, s.stored .slot id → (s.slot id).rank ≠ 0 →
     let c := s.slot id
     let depth := buses.nameDepth id
@@ -193,7 +197,7 @@ structure Store.Valid (s : Store) (j : Inputs s) (reserved : ConLeche.Name → O
   -- store.rs slot_air, selected = admitted × exported, DeclarationExportOccurrence.
   exportedPublic : ∀ id, buses.exportOccurrence id →
     s.stored .slot id ∧ (s.slot id).rank ≠ 0 ∧ s.privateSlot id = false
-  -- store.rs slot_air and public_slot_names, strict digest order and fixed counts.
+  -- store.rs slot_air and public_slot_names, strict ordering of public names and fixed counts.
   publicNamesUnique : ∀ a b, s.stored .slot a → s.stored .slot b →
     s.privateSlot a = false → s.privateSlot b = false → (s.slot a).name = (s.slot b).name → a = b
   -- rule.rs Rule::admission, rule/quotient.rs Rule::quotient_admission and

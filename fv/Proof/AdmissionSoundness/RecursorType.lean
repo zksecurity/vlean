@@ -9,7 +9,7 @@ def closePiAt (names : Names) (index : Nat → Nat) (xs : List Expr) (body : Con
     | .fvar d a => .forallE (term names index a) (rest.abstract1 (index d) 0)
     | _ => rest) body
 
-private theorem closePiEq {abs} {e out : Expr} {xs : List Expr}
+theorem closePiEq {abs} {e out : Expr} {xs : List Expr}
     (decode : ∀ a s d k b, abs a s d k b → Abs a s d k b)
     (row : ClosePi abs e xs out) (names : Names) (index : Nat → Nat) (inj : Function.Injective index) :
     term names index out = closePiAt names index xs (term names index e) := by
@@ -30,6 +30,29 @@ private theorem closeVariables {abs} {e out : Expr} {xs : List Expr} (h : CloseP
     · exact ih x prev
     · exact ⟨_,_,List.mem_singleton.mp last⟩
 
+private theorem arrayBound_append (xs ys : List Expr) :
+    arrayFvb (xs ++ ys) = max (arrayFvb xs) (arrayFvb ys) := by
+  induction xs with
+  | nil => simp [arrayFvb]
+  | cons x xs ih =>
+    change max x.fvb (arrayFvb (xs ++ ys)) = max (max x.fvb (arrayFvb xs)) (arrayFvb ys)
+    rw [ih,Nat.max_assoc]
+
+private theorem storedArrayBound {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (xs : Cell) (mem : s.stored .exprArray xs) : arrayFvb (s.terms xs) < 2 ^ 28 := by
+  obtain ⟨_,_,_,_,h | h⟩ := v.exprArrays xs mem
+  · rw [h.2.2.2]; decide
+  · obtain ⟨_,prev,_,e,equation⟩ := h
+    have ih := storedArrayBound v _ prev
+    have hx := v.expressions _ e
+    have ex := hx.2.2.2.2.2.1
+    change (s.expr _).fvb.val < 2 ^ 28 at ex
+    rw [hx.2.2.1] at ex
+    rw [equation,arrayBound_append]
+    simpa [arrayFvb] using Nat.max_lt.mpr ⟨ih,ex⟩
+termination_by (s.terms xs).length
+decreasing_by simp [equation]
+
 -- The recursor type is closed over the precise sequence fed to the family
 -- row, with the selected motive applied to the indices and the major.
 set_option maxHeartbeats 1500000 in
@@ -48,7 +71,9 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
           (ConLeche.Expr.mkAppN (term names index (s.term f.motive)) ((indices ++ [maj]).map (term names index))) ∧
       j.available (.check (s.slot f.recursor).ty S q) ∧ Lt28 q f.rank ∧ (∃ u, s.term S = .sort u) ∧
       (∀ x ∈ s.terms f.pre ++ indices, ∃ d a, x = .fvar d a) ∧
-      s.term f.indConst = .const f.ind.val (s.universes f.shifted) := by
+      s.term f.indConst = .const f.ind.val (s.universes f.shifted) ∧
+      LocalsAfter indices (arrayFvb (s.terms f.pre)) ∧ arrayFvb (s.terms f.pre) ≤ depth ∧
+      s.stored .exprArray f.pre ∧ (∃ e, s.stored .expr e ∧ s.term e = maj) := by
   cases row <;> simp [MemberPublication.outputs] at published
   case adm_family =>
     expose_names
@@ -89,9 +114,19 @@ theorem familyRecursorType {s : Store} {j : Inputs s} {reserved buses} (v : s.Va
       · apply closeVariables ‹j.read (.closePi conclusion majorArgs recBody)›.2 x
         rw [concatList ‹j.read (.concat indices majorArray majorArgs)›.2]
         exact List.mem_append_left _ hi
-    · have h := (v.expressions indConst (stored _ (by simp))).1
-      simp only [Store.exprView,‹(s.expr indConst).kind = 3›,
+    · constructor
+      · have h := (v.expressions indConst (stored _ (by simp))).1
+        simp only [Store.exprView,‹(s.expr indConst).kind = 3›,
         ‹(s.expr indConst).x = c›,‹(s.expr indConst).y = shifted›] at h
-      exact h.2.2
+        exact h.2.2
+      · have sp : s.stored .exprArray pre := by apply ‹s.allStored .exprArray _›; simp
+        have eq := (v.exprArrays pre sp).2.2.2.1
+        rw [← eq]
+        refine ⟨‹j.read (.localsAfter indices (s.exprArray pre).fvb)›.2,?_,sp,major,stored _ (by simp),rfl⟩
+        have hp := storedArrayBound v pre sp
+        rw [← eq] at hp
+        have le := ‹Le28 (s.exprArray pre).fvb (s.expr major).x›
+        simp only [Le28,Ranged,Fin.val_sub] at le
+        omega
 
 end VLean.AdmissionSoundness

@@ -27,6 +27,19 @@ private theorem nextVal {a : Cell} (ha : Ranged a) : (a+1).val = a.val+1 :=
 -- The predecessor list is the actual lookup made by this constructor.
 -- Keep it when tracing back so a different chain with the same length
 -- cannot contribute an unrelated rule.
+-- The minor annotation selected by family_ctor, before closing its fields.
+-- Each result index also appears in the application returned by the constructor.
+structure MinorBinder (s : Store) (j : Inputs s) (f : FamilyContext) (slot fields minor : Cell) where
+  indices : List Expr
+  depth : Nat
+  type : Expr
+  binder : s.term minor = .fvar depth type
+  result : IndApp ((s.terms f.params ++ indices).foldl .app (s.term f.indConst))
+    (s.terms f.block) f.i.val (s.universes f.shifted) (s.terms f.params) f.indexCount.val
+  close : ClosePi j.abs (.app (indices.foldl .app (s.term f.motive))
+      ((s.terms f.params ++ s.terms fields).foldl .app (.const slot.val (s.universes f.shifted))))
+    (s.terms fields) type
+
 structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat) where
   slot : Cell
   fields : Cell
@@ -43,6 +56,7 @@ structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat
   recursive : Cell
   fieldsAfter : LocalsAfter (s.terms fields) (arrayFvb (s.terms f.pre))
   noCalls : PlainHypsRows s j → recursive = 0 → s.terms calls = []
+  minorBinder : PlainHypsRows s j → recursive = 0 → Nonempty (MinorBinder s j f slot fields minor)
   binderBounds : ∀ d a, .fvar d a ∈ s.terms f.pre ++ s.terms fields → a.lbr = 0
   equation : (∀ a xs d k b, j.abs a xs d k b → Abs a xs d k b) →
     ∀ names index, Function.Injective index → term names index (s.term rhs) =
@@ -88,7 +102,7 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         (by rw [← el,‹(s.levelArray (s.expr ctorEntry).y).len = 0›]; rfl)
       refine ⟨ctorIndex,previousMemberAxioms,prevRecursive,prevErasable,prevNullary,specChain,ruleChain,
         nextVal (by assumption),‹j.read (.familyChain ..)›.1,
-        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_,?_,?_,?_,?_⟩,?_⟩
+        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,?_⟩
       · rw [‹f = _›]
         simpa [stored.2.2,nil] using lookupExpr ‹j.read (.get ctors ctorIndex ctorEntry)›.2
       · rw [‹f = _›]
@@ -104,6 +118,31 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         have h := ‹j.read (.familyHyps ..)›.1
         rw [zero] at h
         exact (plainHyps v rows h).2
+      · intro rows zero
+        have h := ‹j.read (.familyHyps ..)›.1
+        rw [zero] at h
+        have vars := (plainHyps v rows h).1
+        have ex (e : Cell) (he) := (v.expressions e (‹s.allStored .expr _› _ he)).1
+        have mb := ex minor (by simp)
+        have mc := ex minorResult (by simp)
+        have kc := ex ctorConst (by simp)
+        simp only [Store.exprView,‹(s.expr minor).kind = 1›,‹(s.expr minor).y = minorTy›] at mb
+        simp only [Store.exprView,‹(s.expr minorResult).kind = 4›,
+          ‹(s.expr minorResult).x = atResult›,‹(s.expr minorResult).y = constructor›] at mc
+        simp only [Store.exprView,‹(s.expr ctorConst).kind = 3›,
+          ‹(s.expr ctorConst).x = k›,‹(s.expr ctorConst).y = shifted›] at kc
+        have opened := ‹j.read (.closePi minorResult minorBinders minorTy)›.2
+        simp only [Inputs.meaning] at opened
+        rw [concatList ‹j.read (.concat fields hyps minorBinders)›.2,vars,List.append_nil,
+          mc.2.2,appsEq ‹j.read (.apps motive resultIndices atResult)›.2,
+          appsEq ‹j.read (.apps ctorConst fullFields constructor)›.2,
+          concatList ‹j.read (.concat params fields fullFields)›.2,kc.2.2] at opened
+        have target := ‹j.read (.indApp result block i shifted params nidx)›.2
+        simp only [Inputs.meaning] at target
+        rw [appsEq ‹j.read (.apps indConst fullResultIndices result)›.2,
+          concatList ‹j.read (.concat params resultIndices fullResultIndices)›.2] at target
+        rw [‹f = _›]
+        exact ⟨⟨s.terms resultIndices,_,_,mb.2.1,target,opened⟩⟩
       · have bounded := (closeLamBounds ‹j.read (.closeLam rhsTail rhsBinders rhs)›.2).2
         rw [concatList ‹j.read (.concat pre fields rhsBinders)›.2] at bounded
         simpa [‹f = _›] using bounded

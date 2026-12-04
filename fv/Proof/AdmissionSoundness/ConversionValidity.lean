@@ -23,6 +23,11 @@ theorem valid : store.Valid inputs (fun _ => none) buses := by
     intro i hi
     simp only [storedAt,ids,List.mem_cons,List.not_mem_nil,or_false] at hi
     rcases hi with rfl|rfl|rfl|rfl <;> exact ⟨by decide,by decide,by decide,by decide,by decide⟩
+  case canonicalAxiomOrder =>
+    refine ⟨members 3,by decide,?_⟩
+    intro i hi
+    simp only [storedAt,ids,List.mem_cons,List.not_mem_nil,or_false] at hi
+    rcases hi with rfl|rfl|rfl|rfl <;> decide
   case expressionAxioms =>
     intro i h; simp only [storedAt,ids,slots,List.mem_cons,List.not_mem_nil,or_false] at h; rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> exact ⟨by decide,by decide,rfl⟩
   case ids =>

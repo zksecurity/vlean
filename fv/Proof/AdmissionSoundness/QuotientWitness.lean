@@ -55,7 +55,7 @@ theorem rankedExample (V : Type _) [ConLeche.SetTheory V] :
     intro k
     refine ⟨⟨_,rows k⟩,?_⟩
     rintro rfl
-    refine ⟨2,5,by exact Nat.le_of_lt (by decide : 2 < 4),rfl,⟨⟨by decide,rfl⟩,rfl⟩,
+    refine ⟨2,5,by exact Nat.le_of_lt (by decide : 2 < 4),rfl,⟨⟨by decide,rfl⟩,by exact Nat.le_of_lt (by decide : 2 < 4),rfl⟩,
       ⟨⟨by decide,rfl,rfl,rfl⟩,trivial⟩,?_⟩
     unfold Lt28 Ranged; decide
   case maps => intro k; cases k <;> rfl

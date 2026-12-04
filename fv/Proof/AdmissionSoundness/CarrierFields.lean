@@ -15,7 +15,7 @@ private theorem domainValues {E : ConLeche.Env} {M M' : ConLeche.Name → List N
     {σ τ : Nat → V} {d : Nat} (frame : ∀ i, i < d → σ i = τ i)
     {n : Nat} {C B r t : ConLeche.Expr} {ds : List ConLeche.Expr}
     (left : C.stripPis n = some (ds,r)) (right : B.stripPis n = some (ds,t))
-    (scope : B.fvarsBelow d) (res : B.constsResolve E = true) (clear : ∀ a ∈ ds, a.nestOcc names 0 0 = false)
+    (scope : B.fvarsBelow d) (res : ∀ a ∈ ds, a.constsResolve E = true) (clear : ∀ a ∈ ds, a.nestOcc names 0 0 = false)
     (ρ : Nat → V) : evalTele M φ σ n ρ C = evalTele M' φ τ n ρ B := by
   induction n generalizing C B ds ρ with
   | zero => rfl
@@ -30,12 +30,11 @@ private theorem domainValues {E : ConLeche.Env} {M M' : ConLeche.Name → List N
         obtain ⟨⟨ys,T⟩,hb,h⟩ := right
         obtain ⟨h,rfl⟩ := Prod.mk.inj h
         cases h
-        simp only [ConLeche.Expr.constsResolve,Bool.and_eq_true] at res
         simp only [evalTele]
-        rw [eval_congr_off agree ρ res.1 (clear _ List.mem_cons_self),eval_congr_σ frame ρ scope.1]
+        rw [eval_congr_off agree ρ (res _ List.mem_cons_self) (clear _ List.mem_cons_self),eval_congr_σ frame ρ scope.1]
         congr 1
         funext x
-        exact ih hc hb scope.2 res.2 (fun a ha => clear a (List.mem_cons_of_mem _ ha)) _
+        exact ih hc hb scope.2 (fun a ha => res a (List.mem_cons_of_mem _ ha)) (fun a ha => clear a (List.mem_cons_of_mem _ ha)) _
 
 -- The model of the prefix builds the carrier. The field checks are read
 -- in the model containing the former. Their equality holds for all hole
@@ -50,7 +49,7 @@ theorem carrierFieldBound {E : ConLeche.Env} {M M' : ConLeche.Name → List Nat 
     {ds : List ConLeche.Expr} {r t : ConLeche.Expr}
     (crest : (blkCrest p c k).stripPis (blkCtor p c k).2 = some (ds,r))
     (body : B.stripPis (blkCtor p c k).2 = some (ds,t))
-    (scope : B.fvarsBelow p.nP) (res : B.constsResolve E = true)
+    (scope : B.fvarsBelow p.nP) (res : ∀ a ∈ ds, a.constsResolve E = true)
     (clear : ∀ a ∈ ds, a.nestOcc p.memberNames 0 0 = false)
     (small : TeleIn (p.resSort.eval φ) (teleOfDom (fun i xs _ => eval M' φ (fun k => (ps ++ xs).getD k empty) ConLeche.ρ₀
       (term n index (fd.getD i (.sort .zero)))) [] 0 fd.length [])) :
