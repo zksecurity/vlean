@@ -38,9 +38,6 @@ pub(crate) enum Bus {
     LInst,
     LInstL,
     LInstA,
-    /// Unused since the level case split was removed; kept so later bus indices stay put.
-    #[allow(dead_code)]
-    LSubst,
     Spine,
     Zero,
     Pos,
