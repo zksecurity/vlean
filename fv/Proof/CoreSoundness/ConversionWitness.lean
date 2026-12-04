@@ -11,7 +11,7 @@ variable {s : Environment} {ds : ProjectionRows.Declarations}
 theorem derive {f : Fact} (h : Row s ds (Provable s ds) f) : Provable s ds f :=
   Derivation.step _ h (fun _ h => h)
 
-theorem baseStep {f : Fact} (h : BaseRow s binderConditions (Provable s ds) f) : Provable s ds f :=
+theorem baseStep {f : Fact} (h : BaseRow s checkedBase (Provable s ds) f) : Provable s ds f :=
   derive (.base h)
 
 theorem compareReduction {a b : Expr} (step : Provable s ds (.red a b)) (shape : Shape s b)
@@ -41,7 +41,7 @@ theorem compareArguments {a b t : Expr} (k : Nat) (conv : Provable s ds (.defeq 
 
 theorem structureStep {a b : Expr} {i : Bool} (h : StructureEquality s ds a b i) :
     Provable s ds (.defeq a b i) := by
-  let bs : ∀ {f}, BaseRow s binderConditions (Provable s ds) f → Provable s ds f := @baseStep s ds
+  let bs : ∀ {f}, BaseRow s checkedBase (Provable s ds) f → Provable s ds f := @baseStep s ds
   have cmp {x y : Expr} {j : Bool} := @embedDefEq s (Provable s ds) @bs x y j
   have fs {k : Nat} {t : Expr} {exact : Bool} {fields : List Expr}
       (h : StructureRows.EtaFields (DefEq s) k t exact fields) :

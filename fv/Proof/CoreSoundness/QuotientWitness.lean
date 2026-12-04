@@ -68,7 +68,7 @@ theorem callReduces {red : Expr → Expr → Prop} (eq : Expr → Expr → Bool 
     first := [.zero], ctorLevels := [.zero], args := [propSort,propSort,propSort,identity,quotMajor]
     «prefix» := [propSort,propSort,propSort,identity], tail := [], ctorArgs := [propSort,propSort,typeSort]
     major := quotMajor, constructorApp := quotMajor, fn := identity, x := typeSort }
-  apply QuotientRows.Reduction.red_quot_ind w
+  apply QuotientRows.ReductionWith.red_quot_ind w
   · exact ⟨rfl,rfl,by decide,rfl,rfl,rfl⟩
   · exact ⟨rfl,rfl,by decide,rfl,rfl,rfl⟩
   · rfl

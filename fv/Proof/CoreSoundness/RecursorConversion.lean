@@ -11,7 +11,7 @@ variable {s : Environment} {ds : RecursorRows.Declarations}
 theorem deriveFull {f : Fact} (r : FullRow s ds (Full s ds) f) : Full s ds f :=
   Derivation.step _ r (fun _ x => x)
 
-theorem baseFull {f : Fact} (r : BaseRow s binderConditions (Full s ds) f) : Full s ds f :=
+theorem baseFull {f : Fact} (r : BaseRow s checkedBase (Full s ds) f) : Full s ds f :=
   deriveFull (.core (.base r))
 
 def openOne (v : Expr) (k : Nat) : Expr → Expr
@@ -106,16 +106,16 @@ theorem betaChainRow {e t : Expr} {k : Nat} (h : betaChain (k+1) e = some t) (en
       next => contradiction
 
 theorem embedOrdinary {e t : Expr} (h : IotaReduction s ds e t) : Full s ds (.red e t) := by
-  let bs : ∀ {f}, BaseRow s binderConditions (Full s ds) f → Full s ds f := @baseFull s ds
+  let bs : ∀ {f}, BaseRow s checkedBase (Full s ds) f → Full s ds f := @baseFull s ds
   cases h with
   | red_iota row pre step pub succ ctor fire data cl =>
-    apply deriveFull; apply FullRow.iota (k := .ordinary)
+    apply deriveFull; apply Core.Recursive.FullRowWith.iota (k := .ordinary)
     exact .red_iota _ _ row pre (step.imp_right (embedRed @bs)) pub succ ctor fire (.inl data) cl
   | red_iota_succ safe row pre step pub succ safety ctor fire data cl =>
-    apply deriveFull; apply FullRow.iota (k := .succ)
+    apply deriveFull; apply Core.Recursive.FullRowWith.iota (k := .succ)
     exact .red_iota_succ _ _ safe row pre (step.imp_right (embedRed @bs)) pub succ (embedNatSafe @bs safety) ctor fire (.inl data) cl
   | red_iota_string ex str row pre lit exp step pub ctor fire data cl =>
-    apply deriveFull; apply FullRow.iota (k := .string)
+    apply deriveFull; apply Core.Recursive.FullRowWith.iota (k := .string)
     exact .red_iota_string _ _ ex str row pre (lit.imp_right (embedRed @bs)) (embedStringExpansion @bs exp)
       (step.imp_right (embedRed @bs)) pub ctor fire (.inl data) cl
 
@@ -158,8 +158,8 @@ theorem domainFacts : RecursorDomainAgreement source IotaWitness.ds names Litera
 theorem reduce (major : Expr) (cl : major.lbr = 0) (prep : major = zero ∨ Full source IotaWitness.ds (.red major zero)) :
     Full source IotaWitness.ds (.red (prefixCall major) result) := by
   apply deriveFull
-  apply FullRow.iota
-  apply IotaStep.red_iota _ _ (row major)
+  apply Core.Recursive.FullRowWith.iota
+  apply RecursorRows.ReductionWith.red_iota _ _ (row major)
   · exact ⟨rfl,rfl,spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact prep
   · exact ⟨rfl,rfl,rfl,rfl⟩

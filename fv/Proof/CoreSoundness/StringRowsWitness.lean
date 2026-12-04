@@ -24,7 +24,7 @@ theorem expands : J (.expansion "λ" expanded) := by
 
 theorem stringFieldRed : J (.red (.proj 0 0 (.strLit "λ")) chars) := by
   apply deriveFull
-  apply Recursive.FullRow.core
+  apply Core.Recursive.FullRowWith.core
   apply Core.Recursive.RowWith.reduce
   apply ProjectionRows.ReductionWith.red_proj_string _ _ _ expanded expanded _ "λ" (.inl rfl) expands (.inl rfl)
   · apply fieldView.mpr
@@ -41,8 +41,8 @@ private def stringRow : RecursorRows.Row := ⟨8,1,1,0,[one],[],stringPrefix,[],
 
 theorem stringIota : J (.red stringCall stringResult) := by
   apply deriveFull
-  apply Recursive.FullRow.iota
-  apply Recursive.IotaStep.red_iota_string _ _ expanded "λ" stringRow
+  apply Core.Recursive.FullRowWith.iota
+  apply RecursorRows.ReductionWith.red_iota_string _ _ expanded "λ" stringRow
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact .inl rfl
   · exact expands

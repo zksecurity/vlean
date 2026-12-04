@@ -12,7 +12,7 @@ variable {n : Names} {φ : ConLeche.Name → Nat} {m : EnvModel V env}
 variable {facts : Fact → Prop} {ds : ProjectionRows.Declarations}
 
 private theorem base (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (ih : ∀ {f}, facts f → Motive m n φ f) {f : Fact} (r : BaseRow s binderConditions facts f) :
+    (ih : ∀ {f}, facts f → Motive m n φ f) {f : Fact} (r : BaseRow s checkedBase facts f) :
     Motive m n φ f := by
   cases f with
   | check => exact checkRow m ag @ih r
@@ -110,6 +110,20 @@ theorem sound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   induction proof with
   | step inputs row premises ih =>
     exact soundRow m ag pa ba st row ih
+
+def Claims (V : Type _) [ConLeche.SetTheory V] (source : Environment) (ds : ProjectionRows.Declarations)
+    (names : Names)
+    (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
+    (r : Reindexing) : Prop :=
+  let tr := term names r.index
+  (∀ a b, Provable source ds (.red a b) → Scoped r.available a →
+    ConLeche.Model.Rules.RedSem m.M φ r.depth (tr a) (tr b)) ∧
+  (∀ a b mode, Provable source ds (.defeq a b mode) → Scoped r.available a → Scoped r.available b →
+    ConLeche.Model.Rules.DefEqSem m.M φ r.depth (tr a) (tr b)) ∧
+  (∀ a t, Provable source ds (.check a t) → Scoped r.available a →
+    ConLeche.Model.Rules.InferSemFull m.M φ r.depth (tr a) (tr t)) ∧
+  (∀ a t, Provable source ds (.infer a t) → Scoped r.available a →
+    ConLeche.Model.Rules.InferSemIO m.M φ r.depth (tr a) (tr t))
 
 theorem claims (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
     (pa : ProjectionAgreement ds n env) (ba : ProjectionBodiesAgree ds n env) (st : StructureAgreement ds n env) (r : Reindexing) :

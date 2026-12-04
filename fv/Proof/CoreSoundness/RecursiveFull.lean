@@ -12,17 +12,21 @@ variable {inputs : Fact → Prop} {ds : RecursorRows.Declarations}
 theorem restrictEta {a b : Expr} (h : EtaStep ds.toDeclarations inputs a b) :
     (Core.Recursive.buses ds inputs).etaMajor a b := by
   cases h
-  apply StructureRows.EtaMajor.eta_major <;> assumption
+  apply StructureRows.EtaMajorWith.eta_major <;> first | assumption | trivial
+
+theorem singletonArity (us : List Level) : (∃ u, us = [u]) ↔ us.length = 1 := by
+  cases us with
+  | nil => simp
+  | cons u us => cases us <;> simp
 
 theorem restrictIota {a b : Expr} {k : IotaKind} (h : IotaStep s ds inputs k a b) :
-    RecursorRows.Reduction s ds (Core.Recursive.buses ds inputs) a b := by
+    RecursorRows.ReductionAt s ds (Core.Recursive.buses ds inputs) k a b := by
   cases h
-  case red_iota => apply RecursorRows.Reduction.red_iota <;> assumption
-  case red_iota_succ => apply RecursorRows.Reduction.red_iota_succ <;> assumption
-  case red_iota_string => apply RecursorRows.Reduction.red_iota_string <;> assumption
-  case red_iota_eta => apply RecursorRows.Reduction.red_iota_eta <;> first | assumption | (apply restrictEta; assumption)
-  case red_iota_k w pub ctor rk first ty family c is it step eq ind ord head ni nil q cd rt tail recTy tele sort ip hp pre fire cl =>
-    exact .red_iota_k _ _ w pre pub ctor ⟨rk,first,ty,family,c,is,it,step,eq,ind,ord,head,ni⟩ nil fire cl
+  case red_iota => apply RecursorRows.ReductionWith.red_iota <;> first | assumption | trivial
+  case red_iota_succ => apply RecursorRows.ReductionWith.red_iota_succ <;> first | assumption | trivial
+  case red_iota_string => apply RecursorRows.ReductionWith.red_iota_string <;> first | assumption | trivial
+  case red_iota_eta => apply RecursorRows.ReductionWith.red_iota_eta <;> first | assumption | (apply restrictEta; assumption) | trivial
+  case red_iota_k => apply RecursorRows.ReductionWith.red_iota_k <;> first | assumption | trivial
 
 theorem fullRestriction {f : Fact} (h : Full s ds f) : Core.Recursive.Full s ds f := by
   induction h with
@@ -31,11 +35,11 @@ theorem fullRestriction {f : Fact} (h : Full s ds f) : Core.Recursive.Full s ds 
     cases row with
     | core row => exact .core (restrictRow row)
     | guard row => exact .guard row
-    | ind row => exact .quotient row
+    | ind row => exact .ind row
     | lift row =>
       cases row with
       | red_quot_lift w u v e t re mk ar lv ps fire rep closed =>
-        exact .quotient (.red_quot_lift w v _ _ re mk (by simp [ar]) lv ps fire closed)
+        exact .lift (.red_quot_lift w u v _ _ re mk ar lv ps fire trivial closed)
     | iota row => exact .iota (restrictIota row)
 
 theorem fullSound (m : EnvModel V env) (ag : EnvironmentAgreement s n env)

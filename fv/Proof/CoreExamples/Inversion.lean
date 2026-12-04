@@ -20,7 +20,8 @@ theorem noSort {s : Environment} {ds : RecursorRows.Declarations} {l : Level} {t
       | reduce r => cases r
       | base row => cases row with | red_trans _ _ _ a _ _ => exact ih _ a rfl
     | iota row => cases row <;> (apply noIota; assumption)
-    | quotient row => cases row <;> (rename_i fire _; exact noSortSpine fire.1)
+    | lift row => cases row with | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noSortSpine fire.1
+    | ind row => cases row with | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noSortSpine fire.1
 
 theorem literalCap {s : Environment} {ds : RecursorRows.Declarations} {n : Nat} {t : Expr}
     (large : 64 * 16777216 ≤ n.log2) (h : Recursive.Full s ds (.check (.natLit n) t)) : False := by

@@ -39,7 +39,7 @@ private theorem fires : QuotientRows.Reduction source (Red source) (DefEq source
     elim := 0, ctor := 1, recProvider := 2, ctorProvider := 2, first := [.zero], ctorLevels := [.zero],
     args := [carrier, relation, propSort, fn, proofArg, major], «prefix» := [carrier, relation, propSort, fn, proofArg],
     tail := [], ctorArgs := [carrier, relation, propSort], major := major, constructorApp := major, fn := fn, x := propSort }
-  apply QuotientRows.Reduction.red_quot_lift w (.succ .zero)
+  apply QuotientRows.ReductionWith.red_quot_lift w .zero (.succ .zero)
   · exact ⟨rfl,rfl,Or.inl ⟨rfl,rfl,rfl,rfl⟩⟩
   · exact ⟨rfl,rfl,Or.inr ⟨rfl,rfl,rfl,rfl⟩⟩
   · rfl
@@ -65,6 +65,7 @@ private theorem fires : QuotientRows.Reduction source (Red source) (DefEq source
     · exact .spine_app _ _ _ [carrier,relation] (.spine_app _ _ _ [carrier]
         (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))))
     · exact .get_last [carrier,relation] _ _ rfl
+  · trivial
   · exact ⟨rfl,rfl⟩
 
 private theorem liftRow (u : Level) (x : Expr) (hx : x.lbr = 0)

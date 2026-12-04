@@ -14,7 +14,7 @@ theorem fullLegacy {f : Fact} (h : legacy true s f) : Full s ds f :=
 theorem kUsage {e t : Expr} (h : IotaKReduction s ds e t) : UsesIota s ds .k e t := by
   refine ⟨legacy true s,?_,fun _ x => fullLegacy x⟩
   cases h
-  apply IotaStep.red_iota_k <;> assumption
+  apply RecursorRows.ReductionWith.red_iota_k <;> first | assumption | exact ⟨_,by assumption,_,_,by assumption,by assumption,_,by assumption,by assumption⟩
 
 theorem etaUsage {e t : Expr} (h : IotaEtaReduction s ds e t) : UsesIota s ds .eta e t := by
   refine ⟨legacy true s,?_,fun _ x => fullLegacy x⟩
@@ -22,7 +22,7 @@ theorem etaUsage {e t : Expr} (h : IotaEtaReduction s ds e t) : UsesIota s ds .e
   | red_iota_eta eta row pre step fabric stuck pub head fire data cl =>
     refine .red_iota_eta _ _ eta row pre step ?_ stuck pub head fire (.inl data) cl
     cases fabric
-    apply EtaStep.eta_major <;> assumption
+    apply StructureRows.EtaMajorWith.eta_major <;> assumption
 
 theorem UsesIota.fires {k : IotaKind} {e t : Expr} (h : UsesIota s ds k e t) : Full s ds (.red e t) := by
   obtain ⟨inputs,row,derivations⟩ := h
@@ -54,7 +54,7 @@ theorem projectTypes {full : Bool} {a b : Expr} (h : ProjectionTyping s ds.toDec
 theorem liftBase {a b : Expr} (h : LiftReduction s a b) : LiftStep s (Base s) a b := by
   cases h with
   | @red_quot_lift w u v e t re mk ar lv ps fire rep cl =>
-    apply LiftStep.red_quot_lift w u v _ _ re mk ar lv
+    apply QuotientRows.ReductionWith.red_quot_lift w u v _ _ re mk ar lv
     · simpa only [baseDefEq] using ps
     · simpa only [baseRed] using fire
     · rcases rep with pos | ⟨a,t,get,check,cmp⟩

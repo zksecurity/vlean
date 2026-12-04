@@ -398,8 +398,9 @@ theorem fireSingleRecursorItem :
   by
   let major := Expr.app (.const 9 []) propSort
   let w : RecursorRows.Row := ⟨8,9,2,0,[],[],[typeSort],[],[],major,major,[],[propSort],identity,identity⟩
-  apply RecursorRows.Reduction.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
-    (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ ⟨rfl,rfl⟩
+  refine ⟨.ordinary,?_⟩
+  apply RecursorRows.ReductionWith.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
+    (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ trivial ⟨rfl,rfl⟩
   · exact ⟨rfl,rfl,.spine_app _ _ _ [typeSort] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))),
       rfl,rfl,rfl,rfl⟩
   · exact ⟨rfl,rfl,by decide,⟨rfl,rfl,rfl,rfl,rfl⟩,.linsts_skip _ _ rfl rfl,rfl⟩

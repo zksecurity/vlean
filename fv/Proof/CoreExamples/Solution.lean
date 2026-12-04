@@ -159,7 +159,7 @@ theorem partialAppliedRecursor : Circuit.Normal recEnv rowDeclarations (.app (.c
 
 theorem reduceQuotientInd : Circuit.Red quotEnv rowDeclarations quotIndCall (.app identity typeSort) :=
   by
-  exact .step (legacy false quotEnv) (.quotient BaseExamples.reduceQuotientInd) (fun _ => rawFullOfLegacy)
+  exact .step (legacy false quotEnv) (.ind BaseExamples.reduceQuotientInd) (fun _ => rawFullOfLegacy)
 
 theorem partialQuotientInd : Circuit.Normal quotEnv rowDeclarations (.const 0 [.zero]) 1 :=
   rawFullOfLegacy BaseExamples.partialQuotientInd
@@ -208,11 +208,11 @@ theorem fireSingleRecursorItem : Circuit.Red rowEnv rowDeclarations
     (.app (.app (.const 8 []) typeSort) (.app (.const 9 []) propSort)) (.app (.app identity typeSort) propSort) :=
   by
   apply Recursive.Derivation.step (Recursive.Full rowEnv rowDeclarations) _ (fun _ h => h)
-  apply Recursive.FullRow.iota
+  apply Recursive.FullRowWith.iota
   let major := Expr.app (.const 9 []) propSort
   let w : RecursorRows.Row := ⟨8,9,2,0,[],[],[typeSort],[],[],major,major,[],[propSort],identity,identity⟩
-  apply RecursorRows.Reduction.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
-    (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ ⟨rfl,rfl⟩
+  apply RecursorRows.ReductionWith.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
+    (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ trivial ⟨rfl,rfl⟩
   · exact ⟨rfl,rfl,.spine_app _ _ _ [typeSort] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))),
       rfl,rfl,rfl,rfl⟩
   · exact ⟨rfl,rfl,by decide,⟨rfl,rfl,rfl,rfl,rfl⟩,.linsts_skip _ _ rfl rfl,rfl⟩

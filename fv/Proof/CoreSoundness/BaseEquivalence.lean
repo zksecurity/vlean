@@ -6,7 +6,7 @@ import Spec.CoreSoundness.RecursiveRecursor
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Recursive
 open VLean.Core
-open VLean.Core.Recursive (Fact BaseRow Derivation BinderConditions transcribedBinders)
+open VLean.Core.Recursive (Fact BaseRow Derivation BaseConditions transcribedBase)
 
 -- Both judgments share reduction and guards, and differ on the two binder comparisons.
 def legacy (strengthened : Bool) (s : Environment) : Fact → Prop
@@ -19,9 +19,9 @@ def legacy (strengthened : Bool) (s : Environment) : Fact → Prop
   | .defeq a b mode => if strengthened then DefEq s a b mode else Core.DefEq s a b mode
   | .expansion str e => if strengthened then StringExpansion s str e else Core.StringExpansion s str e
 
-private def conditions : Bool → BinderConditions
-  | true => binderConditions
-  | false => transcribedBinders
+private def conditions : Bool → BaseConditions
+  | true => checkedBase
+  | false => transcribedBase
 
 private theorem carryOptional {P Q : Fact → Prop} (lift : ∀ i, P i → Q i) {a b : Expr}
     (h : a = b ∨ P (.red a b)) : a = b ∨ Q (.red a b) := h.imp_right (lift _)
@@ -79,18 +79,18 @@ private theorem baseToLegacy {b : Bool} {s : Environment} {f : Fact} (h : Deriva
   | step _ row _ ih => exact interpreted (carryBase ih row)
 
 theorem embedLegacy {s : Environment} {facts : Fact → Prop}
-    (base : ∀ {f}, BaseRow s binderConditions facts f → facts f) {f : Fact} (h : legacy true s f) : facts f := by
+    (base : ∀ {f}, BaseRow s checkedBase facts f → facts f) {f : Fact} (h : legacy true s f) : facts f := by
   cases f <;> first | exact embedRed @base h | exact embedCheck @base h | exact embedInfer @base h
                     | exact embedDefEq @base h | exact embedNatSafe @base h | exact embedNormal @base h
                     | exact embedStuck @base h | exact embedStringExpansion @base h
 
 theorem strengthenedBase_iff {s : Environment} {f : Fact} :
-    Derivation (BaseRow s binderConditions) f ↔ legacy true s f :=
+    Derivation (BaseRow s checkedBase) f ↔ legacy true s f :=
   ⟨baseToLegacy (b := true),embedLegacy (fun row => .step _ row (fun _ x => x))⟩
 
-private abbrev Raw (s : Environment) := Derivation (BaseRow s transcribedBinders)
+private abbrev Raw (s : Environment) := Derivation (BaseRow s transcribedBase)
 
-private theorem rawBase {s : Environment} {f : Fact} (r : BaseRow s transcribedBinders (Raw s) f) : Raw s f :=
+private theorem rawBase {s : Environment} {f : Fact} (r : BaseRow s transcribedBase (Raw s) f) : Raw s f :=
   .step _ r (fun _ x => x)
 
 private theorem rawOptional {s : Environment} {a b : Expr} (h : a = b ∨ Core.Red s a b) :
@@ -116,7 +116,7 @@ local elab "rawBranch" : tactic => do
   evalTactic (← `(tactic| (intros; apply rawBase; apply $ctor:ident <;> rawPremise)))
 
 theorem transcribedBase_iff {s : Environment} {f : Fact} :
-    Derivation (BaseRow s transcribedBinders) f ↔ legacy false s f := by
+    Derivation (BaseRow s transcribedBase) f ↔ legacy false s f := by
   refine ⟨baseToLegacy (b := false),?_⟩
   intro h
   cases f

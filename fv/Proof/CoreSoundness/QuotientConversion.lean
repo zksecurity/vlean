@@ -43,8 +43,8 @@ private def w : QuotientRows.Row := ⟨0,1,2,2,[.zero],[.zero],pre ++ [ctor],pre
   ctor,ctor,fn,proofArg⟩
 theorem fire : J (.red typedCall (.app fn proofArg)) := by
   apply deriveFull
-  apply FullRow.lift
-  apply LiftStep.red_quot_lift w .zero (.succ .zero)
+  apply Core.Recursive.FullRowWith.lift
+  apply QuotientRows.ReductionWith.red_quot_lift w .zero (.succ .zero)
   · exact ⟨rfl,rfl,.inl ⟨rfl,rfl,rfl,rfl⟩⟩
   · exact ⟨rfl,rfl,.inr ⟨rfl,rfl,rfl,rfl⟩⟩
   · rfl

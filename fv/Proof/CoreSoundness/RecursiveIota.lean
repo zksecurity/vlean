@@ -65,6 +65,7 @@ theorem etaValue (pa : ProjectionAgreement ds.toDeclarations n env)
     ScopeResult a b ∧ ∀ w : World, Scoped w.available a → RedSem m.M φ w.depth (term n w.index a) (term n w.index b) := by
   cases h with
   | eta_major ty f c k us ps fs ctor head it step fields _ ar =>
+    change us.length = ds.universeCount c at ar
     obtain ⟨sp,ord,ind,q,cd⟩ := ctor
     have scopes : ScopeResult a f := fun P sc => (optionalRed @ih step).scope P ((ih it).1 _ sc)
     constructor
@@ -127,8 +128,8 @@ theorem iotaValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
       fun h => ((fixedCall (n := n) pre) h).elim,?_⟩
     exact fun w sc => fireValue m ag ra da @ih w d pre pub ctor fire data cl sc (eh.1 _ ((optionalRed @ih step).scope _ (majorScope pre sc)))
       (Red.trans_sound ((optionalRed @ih step).value w (majorScope pre sc)) (eh.2 _ ((optionalRed @ih step).scope _ (majorScope pre sc))))
-  | @red_iota_k e out d pre pub ctor k first ty family c is it step eq ind ord head ni nil fire q cd rt tail recTy tele
-      sort ip hp cl =>
+  | @red_iota_k e out d pre pub ctor k first ty family c is it step eq ind ord head ni nil fire extra cl =>
+    obtain ⟨q,cd,rt,tail,recTy,tele,sort,ip,hp⟩ := extra
     refine ⟨?_,fun h => ((fixedCall (n := n) pre) h).elim,?_⟩
     · intro P sc
       have types := (optionalRed @ih step).scope _ ((ih it).1 _ (majorScope pre sc))

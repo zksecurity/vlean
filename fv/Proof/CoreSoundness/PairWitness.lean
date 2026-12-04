@@ -45,7 +45,7 @@ private theorem project {a b x : Expr} (ca : a.lbr = 0) (cb : b.lbr = 0) (cx : x
       (co : ProjectionRows.Cursor (Core.Recursive.Infer J) (Core.Recursive.Red J) 9 x 2 false mkType
         ([a,b] ++ fs) (.pi out rest)) (cl : out.lbr = 0) : J (.check (.proj 9 i x) out) := by
     apply deriveFull
-    apply Recursive.FullRow.core
+    apply Core.Recursive.FullRowWith.core
     apply Core.Recursive.RowWith.check_proj
     · apply projectionView.mpr
       exact ⟨family,family,mkType,mkType,pairType,10,2,1,0,1,2,[],[a,b],fs,.succ .zero,rfl,hi,
@@ -97,7 +97,7 @@ theorem compares : J (.defeq x eta true) := by
   have hd : Spine x x [] := .spine_head _ (fun _ _ h => nomatch h)
   have ctor := IotaWitness.spine 10 [] [prop,prop,.proj 9 0 x,.proj 9 1 x]
   apply deriveFull
-  apply Recursive.FullRow.core
+  apply Core.Recursive.FullRowWith.core
   apply Core.Recursive.RowWith.structureEq
   apply StructureRows.EqualityWith.defeq_struct _ _ pp pp 9 10 [] [prop,prop] [.proj 9 0 x,.proj 9 1 x] true true
   · exact ⟨x,[],hd,trivial⟩

@@ -9,7 +9,7 @@ open ConLeche.Model ConLeche.Model.Rules
 
 variable {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} {s : Environment}
 variable {n : Names} {φ : ConLeche.Name → Nat} {inputs : Fact → Prop}
-variable {binders : Core.Recursive.BinderConditions} {a b : Expr}
+variable {binders : Core.Recursive.BaseConditions} {a b : Expr}
 
 theorem reductionScope (h : BaseRow s binders inputs (.red a b))
     (scope : ∀ {e out}, inputs (.red e out) → ScopeResult e out) : ScopeResult a b := by
@@ -26,7 +26,7 @@ theorem reductionScope (h : BaseRow s binders inputs (.red a b))
   | _ => trivial
 
 theorem reductionValue (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
-    (w : World) (h : BaseRow s binderConditions inputs (.red a b))
+    (w : World) (h : BaseRow s checkedBase inputs (.red a b))
     (scope : ∀ {e out}, inputs (.red e out) → ScopeResult e out)
     (sem : ∀ {e out}, inputs (.red e out) → Scoped w.available e →
       RedSem m.M φ w.depth (term n w.index e) (term n w.index out)) (sc : Scoped w.available a) :

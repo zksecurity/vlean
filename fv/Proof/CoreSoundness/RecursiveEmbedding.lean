@@ -6,7 +6,7 @@ open VLean.Core
 open VLean.Core.Recursive (Fact BaseRow Derivation)
 variable {s : Environment} {facts : Fact → Prop}
 section
-variable {conditions : Core.Recursive.BinderConditions}
+variable {conditions : Core.Recursive.BaseConditions}
 variable (base : ∀ {f}, BaseRow s conditions facts f → facts f)
 
 include base
@@ -110,7 +110,7 @@ theorem embedNatSafe {e t : Expr} (h : Core.Induction.NatSafe s (conditions.pack
   | nat_safe_stuck => apply base; apply BaseRow.nat_safe_stuck <;> first | assumption | (apply embedStuck @base; assumption) | (apply embedRed @base; assumption)
 
 end
-variable (base : ∀ {f}, BaseRow s binderConditions facts f → facts f)
+variable (base : ∀ {f}, BaseRow s checkedBase facts f → facts f)
 include base
 
 private theorem embedOptional {a b : Expr} (h : a = b ∨ Red s a b) :
@@ -125,11 +125,11 @@ private theorem embedSides {a b x y : Expr} {strict : Bool}
 omit base in
 private theorem embedLambda {l r u v : Expr} {i m : Bool}
     (a : l ≠ r → facts (.check l u)) (b : l ≠ r → facts (.check r v))
-    (c : l ≠ r → u ≠ v → facts (.defeq u v m)) : binderConditions.lam facts l r i := ⟨u,v,m,a,b,c⟩
+    (c : l ≠ r → u ≠ v → facts (.defeq u v m)) : checkedBase.lam facts l r i := ⟨u,v,m,a,b,c⟩
 omit base in
 private theorem embedEta {l b a u t : Expr} {d : Nat} {i m : Bool}
     (ht : facts (.check l u)) (op : Inst b [.fvar d a] 0 t)
-    (eq : u ≠ t → facts (.defeq u t m)) : binderConditions.eta facts l b a d i := ⟨u,t,m,ht,op,eq⟩
+    (eq : u ≠ t → facts (.defeq u t m)) : checkedBase.eta facts l b a d i := ⟨u,t,m,ht,op,eq⟩
 
 local macro "embedPremise" : tactic => `(tactic|
   first | assumption | (apply embedOptional @base; assumption) | (apply embedSafety @base; assumption) |
