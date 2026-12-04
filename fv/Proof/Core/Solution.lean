@@ -66,18 +66,18 @@ theorem deltaEquality :
     (fun _ => sortShape) ⟨rfl, rfl, Or.inr rfl⟩
 
 theorem etaFunction :
-    let f := Expr.fvar 0 identityType
-    DefEq env (.lam typeSort (.app f (.bvar 0))) f true := by
-  let f := Expr.fvar 0 identityType
-  apply DefEq.defeq_eta (head := f) (args := []) (ty := identityType)
-    (a' := typeSort) (b := typeSort) (d := 1) (strict := true)
-    (s' := .app f (.fvar 1 typeSort))
+    let f := Expr.fvar 0 (.pi propSort propSort)
+    DefEq env (.lam (.const 0 []) (.app f (.bvar 0))) f true := by
+  let f := Expr.fvar 0 (.pi propSort propSort)
+  apply DefEq.defeq_eta (head := f) (args := []) (ty := .pi propSort propSort)
+    (a' := propSort) (b := propSort) (d := 1) (strict := true)
+    (s' := .app f (.fvar 1 (.const 0 [])))
   · exact .spine_head _ (by intro g x h; cases h)
   · trivial
   · rfl
   · exact .infer_fvar _ _ ⟨rfl, rfl⟩
   · exact Or.inl rfl
-  · exact fun h => (h rfl).elim
+  · exact fun _ => deltaEquality
   · decide
   · decide
   · exact .inst_app _ _ _ _ _ _ rfl (.inst_skip _ _ _ rfl (by decide)) (openVar _ rfl)
@@ -111,9 +111,10 @@ theorem binderEquality :
 
 theorem proofIrrelevance :
     let p := Expr.fvar 0 propSort
-    DefEq env (.fvar 1 p) (.fvar 2 p) true := by
+    let q := Expr.letE propSort p (.bvar 0)
+    DefEq env (.fvar 1 p) (.fvar 2 q) true := by
   let p := Expr.fvar 0 propSort
-  apply DefEq.defeq_irrel (p := p) (q := p) (s := propSort) (l := .zero) (strict := true)
+  apply DefEq.defeq_irrel (p := p) (q := .letE propSort p (.bvar 0)) (s := propSort) (l := .zero) (strict := true)
   · decide
   · decide
   · exact .infer_fvar _ _ ⟨rfl, rfl⟩
@@ -121,7 +122,11 @@ theorem proofIrrelevance :
   · exact Or.inl rfl
   · rfl
   · exact .infer_fvar _ _ ⟨rfl, rfl⟩
-  · exact fun h => (h rfl).elim
+  · intro _
+    apply DefEq.defeq_symm (strict := true)
+    · exact .defeq_red _ p p true true (.red_zeta _ _ _ _ (openVar p rfl) ⟨rfl, rfl⟩)
+        (fun h => (h rfl).elim) (fun _ => fvarShape _ _) ⟨rfl, rfl, Or.inr rfl⟩
+    · exact ⟨rfl, rfl, Or.inr rfl⟩
   · exact .normal_shape _ _ (Or.inl rfl) (fvarShape _ _)
   · exact .normal_shape _ _ (Or.inl rfl) (fvarShape _ _)
   · exact ⟨rfl, rfl, Or.inr rfl⟩
@@ -140,19 +145,43 @@ theorem constantLevels :
   · exact .lvleqa_snoc [] [] _ _ .zero .lvleqa_nil (Or.inr ⟨normalizeIMax, normZero⟩)
   · exact ⟨rfl, rfl, Or.inr rfl⟩
 
-theorem noOutOfBounds :
-    ¬ Inst (.bvar 1) [propSort] 0 propSort := by
+theorem noOutOfBounds (out : Expr) :
+    ¬ Inst (.bvar 1) [propSort] 0 out := by
   intro h
   cases h with
+  | inst_skip _ _ _ _ bound => exact (by decide : ¬((Expr.bvar 1).lbr ≤ 0)) bound
   | inst_var _ _ _ _ _ _ inside _ => exact (by decide : ¬(1 - 0 < [propSort].length)) inside
 
-theorem noSortReduction :
-    ¬ Red env propSort typeSort := by
+theorem noSortReduction (out : Expr) :
+    ¬ Red env propSort out := by
   intro h
   generalize he : propSort = e at h
-  generalize typeSort = t at h
   induction h with
   | red_trans _ _ _ _ _ _ first _ => exact first he
   | _ => cases he
+
+theorem inferUniverseArgument :
+    Infer env (.const 1 [.zero]) propSort := by
+  apply Infer.infer_const 1 1 2 [.zero] (.sort (.param 0))
+  · rfl
+  · exact Or.inr ⟨rfl, rfl, rfl, rfl⟩
+  · exact .linsts_sort _ _ _ rfl (.linstls_param _ _ _ (.lget_last [] _ 0 rfl))
+  · exact ⟨rfl, rfl⟩
+
+theorem checkConvertibleArgument :
+    Check env (.app (.fvar 0 (.pi propSort propSort)) (.fvar 1 (.const 0 []))) propSort := by
+  apply Check.check_app (ft := .pi propSort propSort) (a := propSort)
+    (b := propSort) (a' := .const 0 [])
+  · exact .check_fvar _ _ ⟨rfl, rfl⟩
+  · exact Or.inl rfl
+  · exact .check_fvar _ _ ⟨rfl, rfl⟩
+  · exact fun _ => deltaEquality
+  · exact .inst_skip _ _ _ rfl (by decide)
+  · exact ⟨rfl, rfl⟩
+
+theorem definitionLevels :
+    DefEq env (.const 0 []) (.const 0 []) false := by
+  exact .defeq_const 0 [] [] false false (fun _ => rfl) .lvleqa_nil
+    ⟨rfl, rfl, Or.inl rfl⟩
 
 end VLean.Core.Examples
