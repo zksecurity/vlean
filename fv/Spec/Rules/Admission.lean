@@ -232,7 +232,8 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (coreHash : Digest)
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
-      (coreHash2 : Digest) :
+      (coreHash2 : Digest)
+      (motive result major motiveSort majorLevels universe app motiveVar argumentVar : Cell) :
       s.allStored .slot [c, r] →
       s.allStored .expr [recS] →
       s.allStored .levelArray [] →
@@ -251,35 +252,44 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.expr (s.slot c).ty).kind = 2 →
       s.stored .expr (s.slot r).ty →
       (s.expr (s.slot r).ty).kind = 6 →
-      s.stored .expr (s.expr (s.slot r).ty).x →
-      (s.expr (s.expr (s.slot r).ty).x).kind = 6 →
-      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).x →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).x).kind = 3 →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).x).x = c →
-      s.stored .levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y →
-      (s.levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y).len = (s.slot c).u →
-      j.read (.levelParams (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y 1) →
-      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).y →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).y).kind = 2 →
-      s.stored .level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x →
-      (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).kind = (0 + 1) →
-      (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).x = 0 →
+      motive = (s.expr (s.slot r).ty).x →
+      s.stored .expr motive →
+      (s.expr motive).kind = 6 →
+      major = (s.expr motive).x →
+      s.stored .expr major →
+      (s.expr major).kind = 3 →
+      (s.expr major).x = c →
+      majorLevels = (s.expr major).y →
+      s.stored .levelArray majorLevels →
+      (s.levelArray majorLevels).len = (s.slot c).u →
+      j.read (.levelParams majorLevels 1) →
+      motiveSort = (s.expr motive).y →
+      s.stored .expr motiveSort →
+      (s.expr motiveSort).kind = 2 →
+      universe = (s.expr motiveSort).x →
+      s.stored .level universe →
+      (s.level universe).kind = (0 + 1) →
+      (s.level universe).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
       Lt28 premise0Rank rank →
       j.read (.check (s.slot r).ty recS premise0Rank) →
-      s.stored .expr (s.expr (s.slot r).ty).y →
-      (s.expr (s.expr (s.slot r).ty).y).kind = 6 →
-      (s.expr (s.expr (s.slot r).ty).y).x = (s.expr (s.expr (s.slot r).ty).x).x →
-      s.stored .expr (s.expr (s.expr (s.slot r).ty).y).y →
-      (s.expr (s.expr (s.expr (s.slot r).ty).y).y).kind = 4 →
-      s.stored .expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).x →
-      (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).x).kind = 0 →
-      (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).x).x = (0 + 1) →
-      s.stored .expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).y →
-      (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).y).kind = 0 →
-      (s.expr (s.expr (s.expr (s.expr (s.slot r).ty).y).y).y).x = 0 →
+      result = (s.expr (s.slot r).ty).y →
+      s.stored .expr result →
+      (s.expr result).kind = 6 →
+      (s.expr result).x = major →
+      app = (s.expr result).y →
+      s.stored .expr app →
+      (s.expr app).kind = 4 →
+      motiveVar = (s.expr app).x →
+      s.stored .expr motiveVar →
+      (s.expr motiveVar).kind = 0 →
+      (s.expr motiveVar).x = (0 + 1) →
+      argumentVar = (s.expr app).y →
+      s.stored .expr argumentVar →
+      (s.expr argumentVar).kind = 0 →
+      (s.expr argumentVar).x = 0 →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
       indSpecHash = s.tagged .indSpec [0] [(s.slot c).name, exprHashWitness] →
       j.read (.exprHash (s.slot r).ty exprHashWitness2) →
@@ -343,7 +353,8 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (coreHash : Digest)
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
-      (coreHash2 : Digest) :
+      (coreHash2 : Digest)
+      (motive major motiveSort majorLevels universe app motiveVar argumentVar : Cell) :
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
@@ -365,19 +376,24 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.expr (s.slot c).ty).kind = 2 →
       s.stored .expr (s.slot r).ty →
       (s.expr (s.slot r).ty).kind = 6 →
-      s.stored .expr (s.expr (s.slot r).ty).x →
-      (s.expr (s.expr (s.slot r).ty).x).kind = 6 →
-      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).x →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).x).kind = 3 →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).x).x = c →
-      s.stored .levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y →
-      (s.levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y).len = (s.slot c).u →
-      j.read (.levelParams (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y 1) →
-      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).y →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).y).kind = 2 →
-      s.stored .level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x →
-      (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).kind = (0 + 1) →
-      (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).x = 0 →
+      motive = (s.expr (s.slot r).ty).x →
+      s.stored .expr motive →
+      (s.expr motive).kind = 6 →
+      major = (s.expr motive).x →
+      s.stored .expr major →
+      (s.expr major).kind = 3 →
+      (s.expr major).x = c →
+      majorLevels = (s.expr major).y →
+      s.stored .levelArray majorLevels →
+      (s.levelArray majorLevels).len = (s.slot c).u →
+      j.read (.levelParams majorLevels 1) →
+      motiveSort = (s.expr motive).y →
+      s.stored .expr motiveSort →
+      (s.expr motiveSort).kind = 2 →
+      universe = (s.expr motiveSort).x →
+      s.stored .level universe →
+      (s.level universe).kind = (0 + 1) →
+      (s.level universe).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
@@ -395,17 +411,20 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.levelParams (s.expr recId).y 0) →
       s.stored .expr result →
       (s.expr result).kind = 6 →
-      (s.expr result).x = (s.expr (s.expr (s.slot r).ty).x).x →
-      s.stored .expr (s.expr result).y →
-      (s.expr (s.expr result).y).kind = 4 →
-      s.stored .expr (s.expr (s.expr result).y).x →
-      (s.expr (s.expr (s.expr result).y).x).kind = 0 →
-      (s.expr (s.expr (s.expr result).y).x).x = ((s.exprArray ctors).len + 1) →
-      s.stored .expr (s.expr (s.expr result).y).y →
-      (s.expr (s.expr (s.expr result).y).y).kind = 0 →
-      (s.expr (s.expr (s.expr result).y).y).x = 0 →
+      (s.expr result).x = major →
+      app = (s.expr result).y →
+      s.stored .expr app →
+      (s.expr app).kind = 4 →
+      motiveVar = (s.expr app).x →
+      s.stored .expr motiveVar →
+      (s.expr motiveVar).kind = 0 →
+      (s.expr motiveVar).x = ((s.exprArray ctors).len + 1) →
+      argumentVar = (s.expr app).y →
+      s.stored .expr argumentVar →
+      (s.expr argumentVar).kind = 0 →
+      (s.expr argumentVar).x = 0 →
       IsBit recursive →
-      j.read (.directPrefix c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 0 0 ctors rules result
+      j.read (.directPrefix c r ctors levels recId major 0 0 ctors rules result
           recursive specChain ruleChain) →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
@@ -455,7 +474,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .exportCore r coreHash2⟩,
         ⟨1, .free, .admitted r rank⟩,
         ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
-        ⟨1, .free, .directBlock c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 0 rank first addrBlockHash⟩]
+        ⟨1, .free, .directBlock c r ctors levels recId major 0 rank first addrBlockHash⟩]
 
   -- rule/inductive.rs Rule::direct_admission
   | adm_direct_prop
@@ -470,7 +489,8 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (coreHash : Digest)
       (blockInterfaceHash2 : Digest)
       (addrMemberHash2 : Digest)
-      (coreHash2 : Digest) :
+      (coreHash2 : Digest)
+      (motive major motiveSort majorLevels universe app motiveVar argumentVar : Cell) :
       s.allStored .slot [c, r] →
       s.allStored .exprArray [ctors, rules] →
       s.allStored .levelArray [levels] →
@@ -492,19 +512,24 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       (s.expr (s.slot c).ty).kind = 2 →
       s.stored .expr (s.slot r).ty →
       (s.expr (s.slot r).ty).kind = 6 →
-      s.stored .expr (s.expr (s.slot r).ty).x →
-      (s.expr (s.expr (s.slot r).ty).x).kind = 6 →
-      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).x →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).x).kind = 3 →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).x).x = c →
-      s.stored .levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y →
-      (s.levelArray (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y).len = (s.slot c).u →
-      j.read (.levelParams (s.expr (s.expr (s.expr (s.slot r).ty).x).x).y (bit ((s.exprArray ctors).len = 1))) →
-      s.stored .expr (s.expr (s.expr (s.slot r).ty).x).y →
-      (s.expr (s.expr (s.expr (s.slot r).ty).x).y).kind = 2 →
-      s.stored .level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x →
-      (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).kind = (0 + ((bit ((s.exprArray ctors).len = 1)) * 1)) →
-      (s.level (s.expr (s.expr (s.expr (s.slot r).ty).x).y).x).x = 0 →
+      motive = (s.expr (s.slot r).ty).x →
+      s.stored .expr motive →
+      (s.expr motive).kind = 6 →
+      major = (s.expr motive).x →
+      s.stored .expr major →
+      (s.expr major).kind = 3 →
+      (s.expr major).x = c →
+      majorLevels = (s.expr major).y →
+      s.stored .levelArray majorLevels →
+      (s.levelArray majorLevels).len = (s.slot c).u →
+      j.read (.levelParams majorLevels (bit ((s.exprArray ctors).len = 1))) →
+      motiveSort = (s.expr motive).y →
+      s.stored .expr motiveSort →
+      (s.expr motiveSort).kind = 2 →
+      universe = (s.expr motiveSort).x →
+      s.stored .level universe →
+      (s.level universe).kind = (0 + ((bit ((s.exprArray ctors).len = 1)) * 1)) →
+      (s.level universe).x = 0 →
       nameStrHash = s.tagged .nameStr [3, 114, 101, 99] [(s.slot c).name] →
       (s.slot r).name = nameStrHash →
       (s.expr recS).kind = 2 →
@@ -522,17 +547,20 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
       j.read (.levelParams (s.expr recId).y 0) →
       s.stored .expr result →
       (s.expr result).kind = 6 →
-      (s.expr result).x = (s.expr (s.expr (s.slot r).ty).x).x →
-      s.stored .expr (s.expr result).y →
-      (s.expr (s.expr result).y).kind = 4 →
-      s.stored .expr (s.expr (s.expr result).y).x →
-      (s.expr (s.expr (s.expr result).y).x).kind = 0 →
-      (s.expr (s.expr (s.expr result).y).x).x = ((s.exprArray ctors).len + 1) →
-      s.stored .expr (s.expr (s.expr result).y).y →
-      (s.expr (s.expr (s.expr result).y).y).kind = 0 →
-      (s.expr (s.expr (s.expr result).y).y).x = 0 →
+      (s.expr result).x = major →
+      app = (s.expr result).y →
+      s.stored .expr app →
+      (s.expr app).kind = 4 →
+      motiveVar = (s.expr app).x →
+      s.stored .expr motiveVar →
+      (s.expr motiveVar).kind = 0 →
+      (s.expr motiveVar).x = ((s.exprArray ctors).len + 1) →
+      argumentVar = (s.expr app).y →
+      s.stored .expr argumentVar →
+      (s.expr argumentVar).kind = 0 →
+      (s.expr argumentVar).x = 0 →
       IsBit recursive →
-      j.read (.directPrefix c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 1 ((bit ((s.exprArray
+      j.read (.directPrefix c r ctors levels recId major 1 ((bit ((s.exprArray
           ctors).len = 1)) * (1 - recursive)) ctors rules result recursive specChain ruleChain) →
       j.read (.exprHash (s.slot c).ty exprHashWitness) →
       addrBlockHash = s.tagged .addrBlock [(s.slot c).u, 0, 1] [specChain] →
@@ -582,7 +610,7 @@ inductive Admission (s : Store) (j : Inputs s) : List Publication → Prop where
         ⟨1, .free, .exportCore r coreHash2⟩,
         ⟨1, .free, .admitted r rank⟩,
         ⟨1, .free, .constType r (s.slot r).u (s.slot r).ty rank⟩,
-        ⟨1, .free, .directBlock c r ctors levels recId (s.expr (s.expr (s.slot r).ty).x).x 1 rank first addrBlockHash⟩]
+        ⟨1, .free, .directBlock c r ctors levels recId major 1 rank first addrBlockHash⟩]
 
   -- rule/nested/publish.rs Rule::nested_seal
   | adm_nested_block
