@@ -132,4 +132,8 @@ theorem reflexiveLambda : DefEq env identity identity true := by
 theorem terminalBeta : DefEq env (.app identity propSort) propSort false := by
   sorry
 
+theorem checkTwoLimbNatural : Check natEnv (.natLit 16777216) (.const 0 []) := by sorry
+
+theorem inferZeroLiteral : Infer natEnv (.natLit 0) (.const 0 []) := by sorry
+
 end VLean.Core.Examples

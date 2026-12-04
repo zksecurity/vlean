@@ -22,6 +22,7 @@ def identityType : Expr := .pi typeSort typeSort
 
 def env : Environment where
   kind c := if c = 0 then .definition else .axiomSlot
+  natAddress _ := false
   natOpClass _ := 0
   eliminator _ := false
   eagerReduce _ := false
@@ -29,5 +30,12 @@ def env : Environment where
     (c = 0 ∧ n = 0 ∧ t = typeSort ∧ rank = 1) ∨
     (c = 1 ∧ n = 1 ∧ t = .sort (.param 0) ∧ rank = 2)
   constValue c v rank := c = 0 ∧ v = propSort ∧ rank = 1
+
+-- A zero-universe type provider at Nat's pinned address.
+def natEnv : Environment := { env with
+  natAddress := fun c => c == 0
+  kind := fun _ => .other
+  constType := fun c n t p => c = 0 ∧ n = 0 ∧ t = typeSort ∧ p = 1
+  constValue := fun _ _ _ => False }
 
 end VLean.Core.Examples

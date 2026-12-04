@@ -11,6 +11,10 @@ open VLean.Core
 mutual
 
 inductive Check (env : Environment) : Expr → Expr → Prop where
+  -- rule.rs Rule::typing("check-nat"), literal.rs literal_hash, Rule::conclusion
+  | check_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
+      (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
+      (output : closedPair (.natLit n) (.const c [])) : Check env (.natLit n) (.const c [])
   -- rule.rs Rule::typing, Rule::conclusion (check-fvar)
   | check_fvar (d : Nat) (a : Expr) (output : closedPair (.fvar d a) a) : Check env (.fvar d a) a
   -- rule.rs Rule::typing, Rule::conclusion (check-sort)
@@ -50,6 +54,10 @@ inductive Check (env : Environment) : Expr → Expr → Prop where
       (output : closedPair (.letE a v b) t) : Check env (.letE a v b) t
 
 inductive Infer (env : Environment) : Expr → Expr → Prop where
+  -- rule.rs Rule::typing("infer-nat"), literal.rs literal_hash, Rule::conclusion
+  | infer_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
+      (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
+      (output : closedPair (.natLit n) (.const c [])) : Infer env (.natLit n) (.const c [])
   -- rule.rs Rule::typing, Rule::conclusion (infer-fvar)
   | infer_fvar (d : Nat) (a : Expr) (output : closedPair (.fvar d a) a) : Infer env (.fvar d a) a
   -- rule.rs Rule::typing, Rule::conclusion (infer-sort)

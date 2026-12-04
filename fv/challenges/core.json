@@ -26,7 +26,9 @@
     "VLean.Core.Examples.equivalentSorts",
     "VLean.Core.Examples.equivalentProducts",
     "VLean.Core.Examples.reflexiveLambda",
-    "VLean.Core.Examples.terminalBeta"
+    "VLean.Core.Examples.terminalBeta",
+    "VLean.Core.Examples.checkTwoLimbNatural",
+    "VLean.Core.Examples.inferZeroLiteral"
   ],
   "permitted_axioms": [
     "propext",

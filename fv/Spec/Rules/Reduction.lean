@@ -49,6 +49,12 @@ structure Environment where
   eagerReduce : Nat → Bool
   constType : Nat → Nat → Expr → Nat → Prop
   constValue : Nat → Expr → Nat → Prop
+  -- Address equals vlean_hash::nat_address() on this validated slot.
+  natAddress : Nat → Bool
+
+-- literal.rs literal_hash authenticates the byte length, rounds it up to 64-bit
+-- words, and compares with vlean_hash::NAT_MAX_WORDS. Zero occupies one byte.
+def natBounded (n : Nat) : Prop := (n.log2 / 8 + 1 + 7) / 8 ≤ 16777216
 
 def Environment.observations (env : Environment) : ConstEnv where
   isDefOrThm c := match env.kind c with

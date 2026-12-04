@@ -9,11 +9,12 @@ ex,lev}; rule/guard.rs: not_eager, congruence_sides, reduction_sides, other_side
 flagged_premise, primitive, subject_primitive, closed. Environment carries the external ConstType and ConstValue buses
 and slot observations described in Reduction. Without store/environment well-formedness
 the Lean relations may be larger on malformed terms and unavailable slots.
-Omitted: check-nat, check-string, check-proj, infer-nat, infer-string, infer-proj,
+Omitted: check-string, check-proj, infer-string, infer-proj,
 defeq-proj, defeq-delta-nat, defeq-struct, defeq-unit, defeq-string. Omitting rows
 only removes derivations. Optional recursive premises are enabled by unequal IDs.
 For red and red-ev, present records the tail lookup even when distinct IDs decode equally.
-Imported Check, Infer and DefEq facts from judgment.rs opening are outside scope.
+Natural literal typing uses literal.rs literal_hash and vlean-hash/src/{reserved.rs,lib.rs}
+for nat_address and NAT_MAX_WORDS. Imported Check, Infer and DefEq facts from judgment.rs opening are outside scope.
 Equal IDs disable the lookup entirely. Mode false accepts either row strictness.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
 Assume validated rows and ranged arithmetic. Distinct identifiers may denote the
@@ -31,6 +32,10 @@ namespace VLean.Core
 mutual
 
 inductive Check (env : Environment) : Expr → Expr → Prop where
+  -- rule.rs Rule::typing("check-nat"), literal.rs literal_hash, Rule::conclusion
+  | check_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
+      (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
+      (output : closedPair (.natLit n) (.const c [])) : Check env (.natLit n) (.const c [])
   -- rule.rs Rule::typing, Rule::conclusion (check-fvar)
   | check_fvar (d : Nat) (a : Expr) (output : closedPair (.fvar d a) a) : Check env (.fvar d a) a
   -- rule.rs Rule::typing, Rule::conclusion (check-sort)
@@ -70,6 +75,10 @@ inductive Check (env : Environment) : Expr → Expr → Prop where
       (output : closedPair (.letE a v b) t) : Check env (.letE a v b) t
 
 inductive Infer (env : Environment) : Expr → Expr → Prop where
+  -- rule.rs Rule::typing("infer-nat"), literal.rs literal_hash, Rule::conclusion
+  | infer_nat (n c provider : Nat) (t : Expr) (valid : natBounded n)
+      (address : env.natAddress c = true) (decl : env.constType c 0 t provider)
+      (output : closedPair (.natLit n) (.const c [])) : Infer env (.natLit n) (.const c [])
   -- rule.rs Rule::typing, Rule::conclusion (infer-fvar)
   | infer_fvar (d : Nat) (a : Expr) (output : closedPair (.fvar d a) a) : Infer env (.fvar d a) a
   -- rule.rs Rule::typing, Rule::conclusion (infer-sort)

@@ -25,6 +25,8 @@ of its well-denoted type annotation. At a valuation satisfying this condition:
 
 The lookup hypothesis uses Env.find?. All type providers for a slot must agree on
 the arity and translated type of its declaration, whose universe names are distinct.
+A type provider at the pinned Nat address identifies the name Nat and requires Nat,
+Nat.zero and Nat.succ to be stored. Literal typing uses the pinned kinds of the model.
 Irrespective of slot kind, a value paired with a type from the same provider at class
 zero and with the eliminator off must belong to a definition. All such translated
 bodies must agree. EnvModel includes EnvWF, the constant typing and definition laws const_ty and defn,
@@ -47,7 +49,8 @@ identity lambda, inference for the constant, equality of lambdas with different 
 bodies, and a checked store-scoped free variable at depth one. noModelUniversalConstant
 excludes a modeled declaration of type ∀ P : Prop, P, whose interpretation would
 require a member of the empty set. noUniversalProof rules out checking a closed term
-at that type.
+at that type. naturalLiteralWitness installs the Nat basis and witnesses both typing
+grades and the literal operation inputs at every universe assignment.
 
 Index maps preserve strict order on available indices and map them below model depth.
 A fresh source binder can map to that depth. Red is reused, so its restriction is the identity.
@@ -55,9 +58,10 @@ The circuit uses identifiers that may repeat where these rules use terms. The ma
 additional typing premises are proposed circuit checks. Admission, batch imports and
 families omitted in Spec.Rules are outside this claim. The Rust link is by inspection
 of crates/vlean-circuit/src/{rule.rs,rule/guard.rs,rule/order.rs,rule/simplify.rs,
-store.rs,literal.rs,air.rs}, crates/vlean-hash/src/reserved.rs and crates/vlean-cert/src/lib.rs.
+store.rs,literal.rs,air.rs}, crates/vlean-hash/src/{reserved.rs,lib.rs} and crates/vlean-cert/src/lib.rs.
 fv/verify.sh checks the Lean statements using the comparator and the pinned dependency.
 -/
+import ConLeche.Model.Rules.Inputs
 import Spec.CoreSoundness.UniverseSubstitution
 import Spec.CoreSoundness.Reindexing
 
@@ -158,6 +162,13 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
         (.lam (.sort .zero) (.bvar 0)) true ∧
       Check source (.fvar 0 (.sort .zero)) (.sort .zero) ∧
       StoreScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) := by
+  sorry
+
+theorem naturalLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env),
+      EnvironmentAgreement source names env ∧
+      (∀ φ : ConLeche.Name → Nat, ConLeche.Model.Rules.RulesInputs m φ) ∧
+      Check source (.natLit 16777216) (.const 0 []) ∧ Infer source (.natLit 0) (.const 0 []) := by
   sorry
 
 theorem noModelUniversalConstant (V : Type _) [ConLeche.SetTheory V] (env : ConLeche.Env)

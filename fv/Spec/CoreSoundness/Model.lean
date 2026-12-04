@@ -19,6 +19,11 @@ def declarationNames (names : Names) (params : List ConLeche.Name) : Names :=
 -- Hence all such value providers must give the same translated body.
 -- The other slot observations occur only in guards of the retained fragment.
 structure EnvironmentAgreement (source : Environment) (names : Names) (env : ConLeche.Env) : Prop where
+  -- A type fact at Nat's pinned address identifies the model name and the
+  -- installed Nat, zero and successor declarations used by literal typing.
+  natLookup : ∀ (c provider : Nat) (t : Expr), source.natAddress c = true →
+    source.constType c 0 t provider → names.constant c = ConLeche.natName ∧
+      ConLeche.natLitStored env = true
   typeLookup : ∀ (c n provider : Nat) (t : Expr), source.constType c n t provider →
     ∃ ci, env.find? (names.constant c) = some ci ∧ ci.toConstantVal.levelParams.length = n ∧
       ci.toConstantVal.levelParams.Nodup ∧
