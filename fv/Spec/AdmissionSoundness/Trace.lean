@@ -1,6 +1,6 @@
 import Spec.Rules.Admission
 import Spec.Rules.AdmissionStore
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.RecursiveRecursor
 
 set_option autoImplicit false
 
@@ -71,6 +71,10 @@ def source (s : Store) (slots : List Cell) : Environment where
   quotAddress _ := none
   recData _ _ _ _ := False
 
+-- Point prefixes publish no constructor, recursor or projection rows.
+abbrev pointJudgments (env : Environment) :=
+  CoreSoundness.Recursive.Full env RecursorRows.emptyDeclarations
+
 -- The raw inputs retain message rank and expression IDs, including the
 -- optional reduction and conversion. The term-level derivation is available
 -- in any sublist containing all earlier providers. In particular one may
@@ -79,11 +83,11 @@ def source (s : Store) (slots : List Cell) : Environment where
 def CoreMessages (s : Store) (j : Inputs s) (slots : List Cell) : Prop :=
   ∀ (prior : List Cell) (r : Cell), prior.Sublist slots →
     (∀ i ∈ slots, (s.slot i).rank.val < r.val → i ∈ prior) →
-    (∀ e t, j.available (.check e t r) → Ranged r ∧ CoreSoundness.Check (source s prior) (s.term e) (s.term t)) ∧
-    (∀ e t, j.available (.infer e t r) → Ranged r ∧ CoreSoundness.Infer (source s prior) (s.term e) (s.term t)) ∧
-    (∀ e t, j.available (.red e t r) → Ranged r ∧ Core.Red (source s prior) (s.term e) (s.term t)) ∧
+    (∀ e t, j.available (.check e t r) → Ranged r ∧ pointJudgments (source s prior) (.check (s.term e) (s.term t))) ∧
+    (∀ e t, j.available (.infer e t r) → Ranged r ∧ pointJudgments (source s prior) (.infer (s.term e) (s.term t))) ∧
+    (∀ e t, j.available (.red e t r) → Ranged r ∧ pointJudgments (source s prior) (.red (s.term e) (s.term t))) ∧
     (∀ e t mode, j.available (.defEq e t mode r) → Ranged r ∧
-      CoreSoundness.DefEq (source s prior) (s.term e) (s.term t) (mode == 1))
+      pointJudgments (source s prior) (.defeq (s.term e) (s.term t) (mode == 1)))
 
 def publications (s : Store) (i : Cell) (core : Digest) : List Publication :=
   let c := s.slot i

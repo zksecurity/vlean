@@ -51,11 +51,11 @@ def LocalRead (s : Store) (slots : List Cell) (member : Digest → Digest → Pr
     let keep := fun r : Cell => ∀ k ∈ slots, (s.slot k).rank.val < r.val →
       Included member (slotSet s k) consumerSet → k ∈ prior
     match f with
-    | .check e t r => keep r → Ranged r ∧ CoreSoundness.Check (source s prior) (s.term e) (s.term t)
-    | .infer e t r => keep r → Ranged r ∧ CoreSoundness.Infer (source s prior) (s.term e) (s.term t)
-    | .red e t r => keep r → Ranged r ∧ Core.Red (source s prior) (s.term e) (s.term t)
+    | .check e t r => keep r → Ranged r ∧ pointJudgments (source s prior) (.check (s.term e) (s.term t))
+    | .infer e t r => keep r → Ranged r ∧ pointJudgments (source s prior) (.infer (s.term e) (s.term t))
+    | .red e t r => keep r → Ranged r ∧ pointJudgments (source s prior) (.red (s.term e) (s.term t))
     | .defEq e t mode r => keep r → Ranged r ∧
-        CoreSoundness.DefEq (source s prior) (s.term e) (s.term t) (mode == 1)
+        pointJudgments (source s prior) (.defeq (s.term e) (s.term t) (mode == 1))
     | _ => True
 
 -- Reuse the admission row to select its enabled reads, including its optional

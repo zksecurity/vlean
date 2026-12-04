@@ -125,8 +125,8 @@ def observed (s : Store) (j : Inputs s) : Core.Environment :=
 -- slot.rank, so this interface covers prefixes with final type providers.
 def PackageChecks (s : Store) (j : Inputs s) (slots : List Cell) (slot : Part → Cell) : Prop :=
   ∀ k t q, j.available (.check (s.slot (slot k)).ty t q) → Lt28 q (s.slot (slot k)).rank →
-    Ranged q ∧ CoreSoundness.Check (source s (slots.filter (fun i => (s.slot i).rank.val < q.val)))
-      (s.term (s.slot (slot k)).ty) (s.term t)
+    Ranged q ∧ pointJudgments (source s (slots.filter (fun i => (s.slot i).rank.val < q.val)))
+      (.check (s.term (s.slot (slot k)).ty) (s.term t))
 
 structure CheckedPackage (s : Store) (j : Inputs s) (eq : Cell) (slot : Part → Cell) (names : Names)
     (base : ConLeche.Env) (order : List Part) (hash : Expr → Digest) (addrHash : AddressPreimage → Digest)

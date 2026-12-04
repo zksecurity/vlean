@@ -5,15 +5,13 @@ It takes trace membership as a parameter. It does not check that the producers a
 consumers of each message balance over the whole trace.
 
 These files describe circuit rows using field elements, raw identifiers and ranks
-kept as data. Term.lean, Reduction.lean and Typing.lean describe decoded terms and
-their derivations. The core sees admission only through published facts such as
-ConstType and ConstValue and through slot observations. It reads them through
-Environment.constType, Environment.constValue and the other Environment fields.
-The soundness theorem in Spec/CoreSoundness assumes EnvironmentAgreement with a
-model. It does not derive that agreement from these rows. The exampleInputs definition in
-Spec/AdmissionExamples/Inputs.lean uses the transcribed VLean.Core.Check, Infer,
-Red and DefEq. The soundness theorem uses the same Red and strengthened versions
-of Check, Infer and DefEq.
+kept as data. Term.lean and the recursive judgments in Recursive.lean and
+RecursiveRecursor.lean describe decoded terms and derivations. The core reads
+published ConstType and ConstValue facts through Environment and reads family
+facts through RecursorRows.Declarations. Spec/CoreSoundness assumes a model and
+Recursive.Agreements. Spec/AdmissionExamples/Inputs.lean uses the transcribed
+Circuit judgments with empty declaration tables. Soundness uses the checked
+recursive rules for Check, Infer, Red and DefEq.
 
 Reading the rows as circuit observations assumes validated store tables, faithful
 decoding, the circuit's hash functions and pins, and matching lookups across the
@@ -26,8 +24,8 @@ rule.rs build and rule.rs Rule::premise_when, air.rs Spec::provide and
 air.rs Spec::provide_once, and the providers in store.rs, axiom.rs, judgment.rs and
 boundary.rs installed by lib.rs KernelCircuit::with_groups.
 
-No theorem covers this file. Store.Valid (in AdmissionStore.lean) states the store
-invariants a future admission theorem would assume. Nothing uses it yet.
+Spec/AdmissionSoundness assumes the store invariants in AdmissionStore.lean
+and decodes selected row publications through explicit message bridges.
 Link to Rust: mirror by inspection at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c; no CI check of the correspondence.
 -/
 import Spec.Rules.InductiveStructural

@@ -45,7 +45,7 @@ a singleton containing the axiom’s own address. No judgment read compares its
 terms’ sets with the consuming slot. The point locality proof must track the
 ConstType and ConstValue reads through intermediate terms. For inductive
 judgments the reads also include RecData, RecK, RecItem, IndData, CtorData
-and Address. CoreSoundness.noUniversalProof excludes a closed proof of
+and Address. CoreSoundness.noUniversalRecursiveProof excludes a closed proof of
 ∀ p : Prop, p once environment agreement and a model have been established.
 
 The target stores a theorem as thmInfo and an opaque as axiomInfo, following
@@ -58,7 +58,12 @@ reserved addresses directly, independently of Store.Valid's reserved-name map.
 CoreMessages ranges the provider rank and restricts declaration lookups. Slot
 kind, privacy and stored type remain visible throughout the induction.
 The bridge uses the strengthened judgments and presupposes a circuit that checks
-the premises marked `-- added:` in fv/Spec/CoreSoundness/Rules.lean.
+the premises marked `-- added:` in fv/Spec/CoreSoundness/Recursive.lean for the base rules.
+The other checked rows under fv/Spec/CoreSoundness/ also apply once their
+family, quotient or literal observations are available.
+Point and dependency-local prefixes use empty declaration tables. Their eight
+family and quotient agreements follow from the empty tables and absent address
+and recursor observations. Both statements supply all nine agreements.
 NoJudgmentImports excludes the rank-zero facts provided by judgment.rs opening.
 
 Direct block installation in con-leche f619b393. Model.indTier.install (Model/Fold,
@@ -151,7 +156,8 @@ Every quotient kind is public under Store.Valid.slots. The raw declaration
 provider fixes its name; Store.Valid.publicNamesUnique then identifies the slot.
 In the provider conclusion the arity, expression and rank come from producers.
 The declaration admissions and provider provenance restrict this result to
-locally admitted quotient slots.
+locally admitted quotient slots. A mixed-store source with quotient addresses
+must also supply QuotientLiftAgreement and QuotientIndAgreement.
 PointTrace admits only point slots. pointSoundness has no base parameter,
 assigns numeric names, and excludes Eq and Quot addresses. The two results
 cover disjoint stores. A mixed-store induction must construct their combined
@@ -165,16 +171,17 @@ quotientWitness exhibits all four admission rows and this extra read together
 over the canonical Eq model. This witness states satisfiability of the
 row observations. The concrete instance in Proof also checks the four
 templates with con-leche in their respective prefixes.
-Nat/String support requires the complete literal packages and the binary
-operations' equations (including the div/mod certificates), beyond a typed
-slot at an address. This challenge excludes their reserved addresses.
+Literal availability is checked where a literal is consumed. The strengthened
+Nat and String rows read their required constructors and string heads. A typed
+former can therefore precede those declarations in a prefix model. This challenge
+excludes their reserved addresses.
 
 Mirror by inspection of crates/vlean-circuit/src/{rule.rs,store.rs,axiom.rs},
 rule/{inductive,family,quotient}.rs, rule/nested/*.rs and crates/vlean-hash/src/quotient.rs at c192d6dd.
 The Eq address opening also uses crates/vlean-hash/src/{lib,inductive}.rs and
 crates/vlean-import/src/lib.rs at that revision. No CI check relates these observations to a Rust trace. Comparator checks the
-Lean theorem against con-leche f619b393. Constructor, recursor and projection
-agreement will be needed by the extended core.
+Lean theorem against con-leche f619b393. The mixed-family model must establish
+constructor, recursor and projection agreement over its published tables.
 PrefixSyntax follows from Check on the type and body, reversal of binder
 instantiation, and the slot store’s free-variable bound. No additional
 admission premise is required for point declarations.
@@ -200,7 +207,7 @@ theorem pointSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inpu
       env = target s slots ∧ names = slotNames ∧
       (∃ m : ConLeche.Model.EnvModel V env, Interprets V s slots a m.M ∧
         PublishedTypesInhabited V s j m.M) ∧
-      EnvironmentAgreement (source s slots) names env ∧ PrefixSyntax s slots := by
+      Recursive.Agreements (source s slots) Core.RecursorRows.emptyDeclarations names env ∧ PrefixSyntax s slots := by
   sorry
 
 theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j : Inputs s)
@@ -212,7 +219,7 @@ theorem pointLocalSoundness (V : Type _) [ConLeche.SetTheory V] (s : Store) (j :
     (root : Cell) (admitted : root ∈ slots) (a : Digest → List Nat → V)
     (axiomsOk : LocalRealizers V s (dependencySlice s member slots root) member root a) :
     let ks := dependencySlice s member slots root
-    root ∈ ks ∧ EnvironmentAgreement (source s ks) slotNames (target s ks) ∧
+    root ∈ ks ∧ Recursive.Agreements (source s ks) Core.RecursorRows.emptyDeclarations slotNames (target s ks) ∧
     ∃ m : ConLeche.Model.EnvModel V (target s ks), Interprets V s ks a m.M ∧
       ∀ vals : List Nat, vals.length = (s.slot root).u.val →
         ConLeche.SetTheory.Mem (m.M (slotNames.constant root.val) vals)
