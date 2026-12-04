@@ -1,6 +1,6 @@
 /- The four protected point definitions covered by pointSoundness have closed
 signatures in Lean 4.36.0. verify.py compares each complete record with every
-occurrence in the four reference exports. Universe parameters are positional.
+occurrence in the reference exports under tests/lean. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.Rules.QuotientAdmission
 
@@ -20,7 +20,8 @@ def protectedNames : List ConLeche.Name :=
      ConLeche.quotLiftName, ConLeche.quotIndName]
 
 /-- The wrapper identity selects the arity in reserved.rs::binder_annotations.
-The telescope strips argument zero only at that exact arity (rule/family.rs:78–112). -/
+The telescope strips argument zero only at that exact arity (rule/family.rs:78–112).
+The autoParam arity mirrors Rust; the current record table cannot authenticate it. -/
 def annotations (h : History) (i : Nat) : Option Nat := do
   let n ← h i
   let root := ConLeche.Name.str .anonymous

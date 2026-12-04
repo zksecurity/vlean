@@ -5,10 +5,10 @@ type ∀ p : Prop, p. FullClaims gives the general semantic statement for scoped
 derivations. Ordinary names may be renamed by their indices. The
 admission relation authenticates protected names by their declaration values.
 ordinarySoundness and pointSoundness use the same history induction.
-pointSoundness includes the three
-annotation definitions optParam, outParam and semiOutParam, and eagerReduce with
-its reduction flag. Its witness admits
-outParam and a definition that uses it.
+protectedPointWitness admits each of the four protected points covered by
+pointSoundness: optParam, outParam, semiOutParam and eagerReduce. A subsequent
+definition uses the first at its universe parameter, and only eagerReduce sets
+the eager reduction flag. outParamWitness also checks the annotation arity.
 The ordinary point witness admits an axiom and a definition whose body reads it. The
 family witness reaches a two-constructor enumeration from the empty context
 and publishes both recursor equations in constructor order.
@@ -17,8 +17,7 @@ PointDeclarations, QuotientAdmission and Families state term judgments over the
 preceding context. Their Rust sources are rule.rs, rule/{quotient,inductive,family}.rs
 and the reserved-name checks in store.rs, inspected at c192d6dd. The reserved spellings come from
 vlean-hash/src/reserved_pins.rs. Reserved gives explicit declaration values for the four supported protected
-points. verify.py checks every occurrence in the Lean 4.36.0 exports NatArithmetic,
-Step6String, KernelNames and QuotBase under tests/lean. Other protected point
+points. verify.py checks every occurrence in the Lean exports under tests/lean. Other protected point
 and family declarations currently have no matching record.
 The family and quotient clauses of Admitted and Interprets support the witnesses
 and future extensions; the two general soundness theorems require point histories.
@@ -68,6 +67,18 @@ theorem outParamWitness (V : Type _) [ConLeche.SetTheory V] :
     let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
     ∃ (Γ : Families.Context) (h : Admitted Γ), h.declarations = [.point alias,.point w] ∧
       canonical h.declarations 0 = some w.name ∧ Reserved.annotations (canonical h.declarations) 0 = some 1 ∧
+      Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
+      ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
+
+/-- Each supported protected definition can be the first admission and supply
+the polymorphic body of a second declaration. The eager flag follows its name. -/
+theorem protectedPointWitness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
+    (supported : k ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
+      .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
+    ∃ (w : Point) (Γ : Families.Context) (h : Admitted Γ),
+      let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
+      h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
+      canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
       Realizers V h.declarations (fun _ _ => ConLeche.SetTheory.empty) ∧
       ∃ q, Γ.1.constValue 1 (.const 0 [.param 0]) q := by sorry
 

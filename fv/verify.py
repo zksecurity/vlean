@@ -87,6 +87,8 @@ while pending:
     if source in seen:
         continue
     seen.add(source)
+    require(source != dep / "ConLeche/Frontend/ExportC.lean",
+            "Export parsing belongs in the link check outside the trusted specification")
     require(any(source.is_relative_to(base) for base in (toolchain / "src/lean", root / "Spec", dep)),
             f"Untrusted source in import closure: {source}")
     imports = subprocess.check_output(["lean", "--src-deps", source], text=True,
@@ -94,15 +96,19 @@ while pending:
     pending.extend(Path(line) for line in imports.splitlines())
 
 subprocess.run(["lake", "build", "Spec"], check=True)
-subprocess.run(["lake", "env", "lean", "--run", "/dev/stdin"], text=True, check=True, input="""
+# Only this external comparison reads the export format. Large literals use
+# con-leche's native parser dependency, which Lake resolves for the platform.
+subprocess.run(["lake", "build", "+ConLeche.Frontend.ExportC:olean"], check=True)
+native = subprocess.check_output(["lake", "query", "con-leche/ConLecheNative:shared"], text=True).strip()
+exports = sorted((root.parent / "tests/lean").glob("*.ndjson"))
+subprocess.run(["lake", "env", "lean", "--load-dynlib=" + native, "--run", "/dev/stdin", *exports], text=True, check=True, input="""
 import Spec.Rules.Reserved
 import ConLeche.Frontend.ExportC
 open VLean.Core.Admission.Reserved
-def main : IO Unit := do
+def main (paths : List String) : IO Unit := do
   let names := ["optParam", "outParam", "semiOutParam", "eagerReduce"]
   let mut seen := #[]
-  for stem in ["NatArithmetic", "Step6String", "KernelNames", "QuotBase"] do
-    let path := s!"../tests/lean/{stem}.ndjson"
+  for path in paths do
     let text ← IO.FS.readFile path
     let .ok parsed := ConLeche.Frontend.parseExportD text
       | throw <| IO.userError s!"could not parse {path}"
