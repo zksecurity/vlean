@@ -39,7 +39,7 @@ inductive Opens (Γ : Context) (raw : Bool) : Expr → List Expr → List Expr �
   | pi {t A X B body z : Expr} {d : Nat} {xs ds : List Expr}
       (head : t = .pi A B ∨ (raw = false ∧ Red Γ.1 Γ.2 t (.pi A B)))
       (annotation : Converts Γ A X) (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
-      (scoped : CoreSoundness.StoreScoped (fun _ => True) (.fvar d X))
+      (variableScope : CoreSoundness.StoreScoped (fun _ => True) (.fvar d X))
       (closed : t.lbr = 0)
       (inst : Inst B [.fvar d X] 0 body) (tail : Opens Γ raw body xs ds z) :
       Opens Γ raw t (.fvar d X :: xs) (A :: ds) z
