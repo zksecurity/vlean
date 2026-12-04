@@ -71,6 +71,12 @@ structure CtorPosition (s : Store) (j : Inputs s) (f : FamilyContext) (idx : Nat
     (⟨1,.free,.recItem f.recursor ordinal
       (Value.record .recRule [(s.exprArray fields).len] [(s.slot slot).address,rhsValue])⟩ : Publication) ∈ pubs
 
+  openedDomains : ∃ t xs ds result rank pd fd,
+    j.read (.lInst (s.slot slot).ty f.shifted t) ∧
+    j.available (.openTele t f.block f.params 1 xs ds result rank) ∧
+    LocalsAfter (s.terms xs) 0 ∧ s.terms xs = s.terms f.params ++ s.terms fields ∧
+    s.terms ds = s.terms pd ++ s.terms fd ∧ (s.terms pd).length = (s.terms f.params).length
+
 -- Keep the output of this constructor's own sealed row. A zero final
 -- recursion flag implies that this prefix and this field chain are plain.
 def CtorPosition.SealedPlain {s : Store} {j : Inputs s} {f : FamilyContext} {i : Nat}
@@ -111,7 +117,7 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         (by rw [← el,‹(s.levelArray (s.expr ctorEntry).y).len = 0›]; rfl)
       refine ⟨ctorIndex,previousMemberAxioms,prevRecursive,prevErasable,prevNullary,specChain,ruleChain,
         nextVal (by assumption),‹j.read (.familyChain ..)›.1,
-        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,?_⟩
+        ⟨k,fields,rhs,minor,_,row,?_,?_,?_,?_,calls,isRec,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩,?_⟩
       · rw [‹f = _›]
         simpa [stored.2.2,nil] using lookupExpr ‹j.read (.get ctors ctorIndex ctorEntry)›.2
       · rw [‹f = _›]
@@ -172,6 +178,15 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         rw [‹f = _›]; exact addr
       · refine ⟨ctorIndex,rhsValue,rfl,‹s.termValue rhs = rhsValue›,?_⟩
         simp [‹f = _›,‹recRuleValue = _›]
+      · rw [‹f = _›]
+        have ar (a) (ha) := (v.exprArrays a (‹s.allStored .exprArray _› _ ha)).2.1
+        exact ⟨kShifted,fullFields,fullDomains,result,premise3Rank,paramDomains,domains,
+          ‹j.read (.lInst (s.slot k).ty shifted kShifted)›,
+          ‹j.read (.openTele kShifted block params 1 fullFields fullDomains result premise3Rank)›.1,
+          ‹j.read (.localsAfter fullFields 0)›.2,concatList ‹j.read (.concat params fields fullFields)›.2,
+          concatList ‹j.read (.concat paramDomains domains fullDomains)›.2,
+          (ar paramDomains (by simp)).symm.trans ((congrArg Fin.val ‹(s.exprArray paramDomains).len =
+            (s.exprArray params).len›).trans (ar params (by simp)))⟩
       · refine ⟨?_,?_,?_⟩
         · intro zero
           change bitOr prevRecursive isRec = 0 at zero
