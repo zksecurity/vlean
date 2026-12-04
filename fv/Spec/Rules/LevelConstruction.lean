@@ -1,5 +1,5 @@
 /-
-Array indexing, offsets, strict order, simplifying constructors and level substitution.
+Array indexing, consecutive universe parameters, offsets, strict order, simplifying constructors and level substitution.
 All rows of the represented buses are included. No external judgment parameters.
 Rust paths below are relative to crates/vlean-circuit/src. max_by in air.rs selects the left operand on ties.
 Inspected at 389aed5b5bdb9a10866cd2b34c4df5e8040c3b5c. Link by inspection only.
@@ -48,6 +48,14 @@ inductive LOffset : Level → Level → Nat → Prop where
   | loffset_base (a : Level) (base : ∀ u : Level, a ≠ .succ u) : LOffset a a 0
   -- rule/simplify.rs Rule::level_simplification (loffset-succ)
   | loffset_succ (a b : Level) (k : Nat) (child : LOffset a b k) : LOffset (.succ a) b (k + 1)
+
+inductive LevelParams : List Level → Nat → Prop where
+  -- rule.rs Rule::structural (lparams-nil)
+  | lparams_nil (start : Nat) : LevelParams [] start
+  -- rule.rs Rule::structural (lparams-snoc), Rule::array
+  | lparams_snoc (p : List Level) (u : Level) (start : Nat)
+      (entry : u = .param (start + (p ++ [u]).length - 1))
+      (tail : LevelParams p start) : LevelParams (p ++ [u]) start
 
 -- The common MAX or IMAX tag in Rule::level_order.
 def joinLevel (imax : Bool) (x y : Level) : Level :=
