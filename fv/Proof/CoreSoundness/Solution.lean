@@ -1,3 +1,5 @@
+import Proof.CoreSoundness.ProjectionReduction
+import Proof.CoreSoundness.StructureModel
 import Proof.CoreSoundness.LiftReduction
 import Proof.CoreSoundness.DivisionWitness
 import Proof.CoreSoundness.Quotient
@@ -193,6 +195,16 @@ theorem storeFrame (names : Names) (r : Reindexing) (e : Expr)
     ConLeche.Sem.Frame r.depth (term names r.index e) :=
   frameOfValidStore names r e valid closed
 
+-- A modeled one-field structure projects the argument of its constructor.
+theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (source : Environment) (ds : ProjectionRows.Declarations) (names : Names) (env : ConLeche.Env),
+      Nonempty (ConLeche.Model.EnvModel V env) ∧ EnvironmentAgreement source names env ∧
+      ProjectionAgreement ds names env ∧
+      let x : Expr := .fvar 0 (.pi Examples.propSort (.pi (.bvar 0) (.bvar 1)))
+      ProjectionReduction source ds (.proj 10 0 (.app (.const 9 []) x)) x := by
+  exact ⟨StructureModel.source,_,StructureModel.names,StructureModel.target,StructureModel.modeled V,
+    StructureModel.agrees,StructureModel.projectionFacts,StructureModel.projects⟩
+
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (names : Names)
     (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env) (φ : ConLeche.Name → Nat)
     (facts : EnvironmentAgreement source names env) (r : Reindexing) :
@@ -202,10 +214,13 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment) (na
           (term names r.index e) (term names r.index out)) ∧
       (QuotientIndAgreement source names → ∀ e out,
         QuotientRows.Reduction source (Red source) (DefEq source) .ind e out →
+        ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) ∧
+      (∀ ds, ProjectionAgreement ds names env → ∀ e out, ProjectionReduction source ds e out →
         ConLeche.Model.Rules.RedSem m.M φ r.depth (term names r.index e) (term names r.index out)) := by
   let w : World := ⟨r.available,r.index,r.depth,r.below,r.ordered⟩
   refine ⟨?_,fun pin _ _ h => LiftProof.sound m facts pin w φ h,
-    fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h⟩
+    fun pin _ _ h => QuotientProof.indSound m φ facts pin r.index r.depth h,
+    fun _ pa _ _ h => ProjectionProof.sound m facts pa w h⟩
   exact ⟨fun _ _ h _ => redSound m facts r.index r.depth h,
     fun _ _ _ h => eqSem m facts h w,
     fun _ _ h sc => (checkSem m facts h w sc).1,
