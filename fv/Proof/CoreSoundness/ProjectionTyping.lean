@@ -24,7 +24,7 @@ theorem ofPlain {typing : Expr → Expr → Prop} {c i : Nat} {x out : Expr}
   obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
     kty,result,_,fty,tail,nz⟩ := h
   exact ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
-    kty,result,trivial,fty,tail,Or.inl nz⟩
+    kty,result,trivial,fty,Or.inl ⟨tail,nz⟩⟩
 
 -- The circuit's store flag and con-leche agree even on a raw universe parameter.
 private theorem zeroFlag (n : Names) (u : Level) :
@@ -84,7 +84,7 @@ theorem typeRow {g : Grade} {typing infer red : Expr → Expr → Prop} (m : Env
     (sortEvidence : ProjectionGuardProof.SortEvidence m n φ infer red) :
     InferSem m.M φ g w.depth (term n w.index (.proj c i x)) (term n w.index out) := by
   obtain ⟨ty,f,kt,shift,ft,k,nf,q,rf,p,count,us,ps,fs,u,arity,idx,ord,sp,len,sub,xt,step,ind,cd,
-    kty,result,_,fty,tail,pos⟩ := row
+    kty,result,_,fty,pos⟩ := row
   obtain ⟨tbl,found,kEq,pEq,fEq,uEq⟩ := pa.tableLookup _ _ _ _ _ _ ind ord cd
   have ent := ConLeche.Env.findProj?_of_table found (show i < tbl.numFields by omega)
   obtain ⟨_,_,_,_,cc,T,hk,lk,_⟩ := m.laws.proj_ok _ _ found
@@ -100,7 +100,7 @@ theorem typeRow {g : Grade} {typing infer red : Expr → Expr → Prop} (m : Env
   have fam := atHead xt step sp
   have hg : ProjGuardSem env m.M φ (tbl.entry i) (us.map (level n)) := by
     intro cv np nf T' ck ulen hh
-    rcases pos with pos | guard
+    rcases pos with ⟨tail,pos⟩ | guard
     · refine Or.inl ⟨cf,caps,level (declarationNames n cf.levelParams) u,?_,?_,?_⟩
       · simpa only [ConLeche.ProjTable.entry,(ConLeche.Env.findTable?_mem found).2.1] using hf
       · rw [ftEq]; exact RecursorProof.resultSort tail _

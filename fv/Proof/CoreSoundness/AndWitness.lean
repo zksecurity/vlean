@@ -85,7 +85,7 @@ private theorem unchanged {a v : ConLeche.Expr} {d : Nat} (h : a.looseBVarsBound
 theorem domainFacts : Recursive.RecursorDomainAgreement source ds names target := by
   constructor
   rintro r k j nf rhs c ord np fields q p i rank cv ik rules cc count rl ⟨rfl,rfl,rfl,rfl⟩
-    ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩ rec ck sel us args extra dom body lvls len cl peel head
+    ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩ rec ck sel us args major dom body lvls _arity len cl peel head
   change some ConLeche.andRecRaw = _ at rec
   change some ConLeche.andIntroRaw = _ at ck
   cases rec; cases ck; cases sel
@@ -213,11 +213,11 @@ theorem secondProjection : Full source ds (.check (.proj 0 1 subj) b) := by
   · refine ⟨fam,fam,ct,ct,ft,1,2,3,0,3,2,[],[a,b],[.proj 0 0 subj],.zero,rfl,by decide,⟨rfl,rfl,rfl⟩,
       IotaWitness.spine 0 [] [a,b],rfl,.linsts_skip _ _ rfl rfl,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),
       .inl rfl,⟨rfl,rfl,rfl,rfl,rfl⟩,⟨rfl,rfl,rfl,rfl⟩,⟨rfl,.inr (.inr ⟨rfl,rfl,rfl⟩)⟩,
-      ?_,trivial,⟨rfl,.inr (.inl ⟨rfl,rfl,rfl⟩)⟩,?_,.inr (guard 1 (by decide))⟩
+      ?_,trivial,⟨rfl,.inr (.inl ⟨rfl,rfl,rfl⟩)⟩,.inr (guard 1 (by decide))⟩
     · apply ProjectionRows.Result.proj_result_proof _ fam ⟨prop,.zero,familyType,.inl rfl,rfl⟩
-      · exact .proj_cursor_field [a,b] _ _ _ cursor (by decide) (fun _ => rfl) (.inst_skip _ _ _ rfl (by decide))
+      · exact .proj_cursor_proof [a,b] _ _ _ cursor (by decide) rfl
+          ⟨prop,.zero,baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,rfl⟩ (.inst_skip _ _ _ rfl (by decide))
       · exact ⟨prop,.zero,baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩),.inl rfl,rfl⟩
-    · exact .pi_tail_step _ _ _ 1 (.pi_tail_step _ _ _ 0 (.pi_tail_nil _))
   · exact ⟨rfl,rfl⟩
 
 theorem stuckOne : RecursorRows.Guard source ds (Core.Recursive.buses ds J)

@@ -144,7 +144,7 @@ theorem kFacts : RecursorKAgreement source IotaWitness.ds names LiteralWitness.t
 theorem domainFacts : RecursorDomainAgreement source IotaWitness.ds names LiteralWitness.target := by
   constructor
   rintro r k j nf rhs c ord np fields q p i rank cv ik rules cc count rl ⟨rfl,rfl,rfl,rfl⟩
-    ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩ rec ck sel us args extra dom body lvls len cl peel head
+    ⟨_,rfl,rfl,rfl,rfl⟩ ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl,rfl⟩ rec ck sel us args major dom body lvls _arity len cl peel head
   change some ConLeche.natRecA = _ at rec
   change some ConLeche.natZeroA = _ at ck
   cases rec; cases ck

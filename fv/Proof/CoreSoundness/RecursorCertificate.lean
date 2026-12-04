@@ -113,8 +113,8 @@ theorem fireCertified (m : EnvModel V env) (ag : EnvironmentAgreement s n env)
   change cc.type.instantiateLevelParams cc.levelParams (vs.map (level n)) = term n w.index cty at ctv
   have dr := peel rpeel n w.index
   rw [← rv] at dr
-  have cmp := da.domain _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rd item ord cd rec ck sel us preArgs [tr d.major]
-    _ _ _ preLen (by
+  have cmp := da.domain _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rd item ord cd rec ck sel us preArgs (tr d.major)
+    _ _ _ hlv preLen (by
       intro a ha
       obtain ⟨x,hx,rfl⟩ := List.mem_map.mp ha
       have bound := spineBound sp (List.mem_append_left _ (List.mem_append_left _ hx))
