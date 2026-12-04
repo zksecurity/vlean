@@ -78,13 +78,22 @@ def CtorPosition.SealedPlain {s : Store} {j : Inputs s} {f : FamilyContext} {i :
   c.recursive = 0 ∧ ∃ q ax er nl spec rules,
     (⟨1,.free,.familyChain f q ax 0 er nl spec rules⟩ : Publication) ∈ c.pubs
 
+-- The terminal familyChain carries three independent folds: recursion,
+-- erasure and fieldlessness. The last two license large Prop elimination and K.
+def CtorPosition.ErasableFields {s j f i} (c : CtorPosition s j f i) : Prop :=
+  ∃ domains indices q, j.available (.familyFields f.block c.fields domains indices f.level 1 q) ∧
+    IndApp ((s.terms f.params ++ s.terms indices).foldl .app (s.term f.indConst))
+      (s.terms f.block) f.i.val (s.universes f.shifted) (s.terms f.params) f.indexCount.val
+
 set_option maxHeartbeats 2000000 in
 private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Value}
     (read : j.available (.familyChain f n ax rec er nl spec rules)) (hn : 0 < n.val) :
     ∃ prev pax prec per pnl ps pr, n.val = prev.val + 1 ∧
       j.available (.familyChain f prev pax prec per pnl ps pr) ∧
-      ∃ c : CtorPosition s j f prev.val, rec = 0 → prec = 0 ∧ c.SealedPlain := by
+      ∃ c : CtorPosition s j f prev.val, (rec = 0 → prec = 0 ∧ c.SealedPlain) ∧
+        (er = 1 → per = 1 ∧ c.ErasableFields) ∧
+        (nl = 1 → pnl = 1 ∧ (s.terms c.fields).length = 0) := by
   obtain ⟨pubs,ha | hf,out⟩ := providers _ _ _ _ _ _ _ _ read
   · cases ha <;> simp [MemberPublication.outputs] at out
     case adm_family =>
@@ -163,21 +172,44 @@ private theorem ctorPred {s : Store} {j : Inputs s} {reserved buses} (v : s.Vali
         rw [‹f = _›]; exact addr
       · refine ⟨ctorIndex,rhsValue,rfl,‹s.termValue rhs = rhsValue›,?_⟩
         simp [‹f = _›,‹recRuleValue = _›]
-      · intro zero
-        change bitOr prevRecursive isRec = 0 at zero
-        change prevRecursive = 0 ∧ isRec = 0 ∧ _
-        have both : prevRecursive = 0 ∧ isRec = 0 := by
-          rcases ‹IsBit prevRecursive› with h | h <;> rcases ‹IsBit isRec› with k | k <;>
-            simp +decide [bitOr,h,k] at zero ⊢
-        refine ⟨both.1,both.2,ctorIndex+1,ax,prevErasable * erasable,prevNullary * bit ((s.exprArray fields).len = 0),spec,rules,?_⟩
-        simp [zero]
+      · refine ⟨?_,?_,?_⟩
+        · intro zero
+          change bitOr prevRecursive isRec = 0 at zero
+          change prevRecursive = 0 ∧ isRec = 0 ∧ _
+          have both : prevRecursive = 0 ∧ isRec = 0 := by
+            rcases ‹IsBit prevRecursive› with h | h <;> rcases ‹IsBit isRec› with k | k <;>
+              simp +decide [bitOr,h,k] at zero ⊢
+          refine ⟨both.1,both.2,ctorIndex+1,ax,prevErasable * erasable,prevNullary * bit ((s.exprArray fields).len = 0),spec,rules,?_⟩
+          simp [zero]
+        · intro one
+          change prevErasable * erasable = 1 at one
+          rcases ‹IsBit prevErasable› with he | he
+          · simp +decide [he,Fin.zero_mul] at one
+          · have er : erasable = 1 := by simpa [he,Fin.one_mul] using one
+            refine ⟨he,domains,resultIndices,premise2Rank,?_,?_⟩
+            · simpa only [‹f = _›,← er] using ‹j.read (.familyFields ..)›.1
+            · have h := ‹j.read (.indApp result block i shifted params nidx)›.2
+              simp only [Inputs.meaning] at h
+              rw [appsEq ‹j.read (.apps indConst fullResultIndices result)›.2,
+                concatList ‹j.read (.concat params resultIndices fullResultIndices)›.2] at h
+              simpa only [‹f = _›] using h
+        · intro one
+          change prevNullary * bit ((s.exprArray fields).len = 0) = 1 at one
+          rcases ‹IsBit prevNullary› with hn | hn
+          · simp +decide [hn,Fin.zero_mul] at one
+          · have empty : (s.exprArray fields).len = 0 := by
+              apply Classical.byContradiction
+              intro h
+              simp +decide [hn,bit,h,Fin.mul_zero] at one
+            exact ⟨hn,((v.exprArrays fields (by apply ‹s.allStored .exprArray _›; simp)).2.1.symm.trans (congrArg Fin.val empty))⟩
 
 -- Every ordinal below the tail of the authenticated constructor fold has
 -- an actual family_ctor row carrying its slot, RHS, minor and CtorData.
-theorem ctorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+theorem licensedCtorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
     (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Value}
     (read : j.available (.familyChain f n ax rec er nl spec rules)) :
-    ∀ i < n.val, ∃ c : CtorPosition s j f i, rec = 0 → c.SealedPlain := by
+    ∀ i < n.val, ∃ c : CtorPosition s j f i,
+      (rec = 0 → c.SealedPlain) ∧ (er = 1 → c.ErasableFields) ∧ (nl = 1 → (s.terms c.fields).length = 0) := by
   generalize he : n.val = count
   induction count generalizing n ax rec er nl spec rules with
   | zero => omega
@@ -186,9 +218,17 @@ theorem ctorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j
     have h : p.val = count := by omega
     intro i hi
     by_cases last : i = p.val
-    · subst i; exact ⟨pos,fun zero => (flags zero).2⟩
-    · obtain ⟨c,hc⟩ := ih prev h i (by omega)
-      exact ⟨c,fun zero => hc (flags zero).1⟩
+    · subst i; exact ⟨pos,fun h => (flags.1 h).2,fun h => (flags.2.1 h).2,fun h => (flags.2.2 h).2⟩
+    · obtain ⟨c,hc,he,hn⟩ := ih prev h i (by omega)
+      exact ⟨c,fun h => hc (flags.1 h).1,fun h => he (flags.2.1 h).1,fun h => hn (flags.2.2 h).1⟩
+
+theorem ctorPositions {s : Store} {j : Inputs s} {reserved buses} (v : s.Valid j reserved buses)
+    (providers : CtorProviders s j) {f : FamilyContext} {n ax rec er nl : Cell} {spec rules : Value}
+    (read : j.available (.familyChain f n ax rec er nl spec rules)) :
+    ∀ i < n.val, ∃ c : CtorPosition s j f i, rec = 0 → c.SealedPlain := by
+  intro i hi
+  obtain ⟨c,h,_,_⟩ := licensedCtorPositions v providers read i hi
+  exact ⟨c,h⟩
 
 -- Each member consumes the previous offset; its constructors occupy exactly
 -- the next contiguous interval in the group's minor array.
