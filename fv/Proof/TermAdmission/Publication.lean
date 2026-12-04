@@ -1,11 +1,10 @@
 import Spec.Rules.QuotientAdmission
-import Proof.AdmissionSoundness.PreserveAgreements
+import Proof.TermAdmission.AgreementTransport
 import ConLeche.Model.BasisCons
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
-open VLean.AdmissionSoundness (PublicationScope)
 
 abbrev HasType (Γ : Families.Context) (c : Nat) := ∃ u t q, Γ.1.constType c u t q
 
@@ -46,7 +45,7 @@ theorem transportCons {Γ : Families.Context} {n : Names} {E : ConLeche.Env} {ci
       (E.consC ci).find? (n.constant c) = E.find? (n.constant c) := by
     apply ConLeche.Model.find?_consC_ne
     intro eq; rw [← eq,fresh] at hit; contradiction
-  exact AdmissionSoundness.preserveAgreements old scope same (fun c hit => by
+  exact preserveAgreements old scope same (fun c hit => by
     simp only [ConLeche.Env.findTable?,same c hit])
 
 /-- Facts about the entry being published, in the environment where earlier

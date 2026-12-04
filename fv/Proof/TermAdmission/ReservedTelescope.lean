@@ -45,7 +45,7 @@ theorem stripsUnique {annotations : Nat → Option Nat} {e a b : Expr}
       cases eq
       exact ih inner
 
-private theorem noPiRed {Γ : Context} {a b out : Expr} (step : Checked.Red Γ.1 Γ.2 (.pi a b) out) : False := by
+theorem noPiRed {Γ : Context} {a b out : Expr} (step : Checked.Red Γ.1 Γ.2 (.pi a b) out) : False := by
   have h := Recursive.fullRestriction step
   clear step
   have noSpine {c us xs} (sp : Spine (.pi a b) (.const c us) xs) : False := by cases sp
@@ -63,7 +63,7 @@ private theorem noPiRed {Γ : Context} {a b out : Expr} (step : Checked.Red Γ.1
     | lift row => cases row with | red_quot_lift _ _ _ _ _ _ _ _ _ _ fire _ _ => exact noSpine fire.1
     | ind row => cases row with | red_quot_ind _ _ _ _ _ _ _ _ fire _ => exact noSpine fire.1
 
-private theorem piTailSubst {t out : Expr} {u : Level} {n k : Nat} {xs : List Expr}
+theorem piTailSubst {t out : Expr} {u : Level} {n k : Nat} {xs : List Expr}
     (tail : PiTail t n (.sort u)) (inst : Inst t xs k out) : PiTail out n (.sort u) := by
   generalize eq : Expr.sort u = last at tail
   induction tail generalizing k out with

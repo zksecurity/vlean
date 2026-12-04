@@ -1,4 +1,5 @@
-import Proof.TermAdmission.Publication
+import Proof.TermAdmission.Ownership
+import Spec.TermAdmission.Semantics
 import Proof.TermAdmission.QuotientModel
 
 set_option autoImplicit false
@@ -41,5 +42,25 @@ theorem extendQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.
       | intro h; exact (Nat.not_lt_zero _ h).elim
       | intro tag eq; cases eq; exact member
   · cases d with | mk i k e q ctor => cases k <;> apply publishOwners owners
+
+/-- Specialise the installer to a reachable prefix. Earlier admission already
+accounts for the family publications and rules out unowned literal pins. -/
+theorem extendAdmittedQuotient {V : Type _} [ConLeche.SetTheory V] {Γ after : Families.Context}
+    {xs a d} (earlier : Admits xs Γ) (step : QuotientStep (canonical xs) Γ d after)
+    {n : Names} {E : ConLeche.Env} (m : EnvModel V E)
+    (interp : Interprets V xs n E m a) (ag : Recursive.Agreements Γ.1 Γ.2 n E)
+    (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
+    (fresh : E.find? (n.constant d.index) = none) (cover : LfpCover m []) :
+    let ci := ConLeche.quotPin d.quotKind
+    ∃ m' : EnvModel V (E.consC ci), AgreeOn E m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
+      LfpCover m' [] ∧ m'.M ci.name = quotLeafK V d.quotKind ∧
+      Recursive.Agreements after.1 after.2 n (E.consC ci) ∧ OwnersTyped after := by
+  have scopes := owned earlier
+  have vacant : Fresh Γ d.index := by cases step; assumption
+  obtain ⟨nat,nc,bc⟩ := scopes.2 _ vacant
+  refine extendQuotient step (fun i name hit h => interp.1 i name hit ?_) member m ag
+    scopes.1 (member ▸ fresh) nat nc bc cover
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+  rcases h with rfl | rfl | rfl <;> decide
 
 end VLean.TermAdmission

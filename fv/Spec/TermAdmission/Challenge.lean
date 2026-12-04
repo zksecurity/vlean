@@ -2,10 +2,10 @@
 realizer of its axioms. The same model validates the full strengthened core
 relation and every published type. No closed subject checks at the literal
 type ∀ p : Prop, p. Ordinary names may be renamed by their indices. The
-full admission relation also authenticates protected names by their values. The witness admits an axiom
-and a transparent definition whose body reads that axiom. Both types and the
-definition body are available in the resulting context, and one realizer
-satisfies the axiom premise.
+admission relation authenticates protected names by their declaration values.
+The point witness admits an axiom and a definition whose body reads it. The
+family witness reaches a two-constructor enumeration from the empty context
+and publishes both recursor equations in constructor order.
 
 The rules were compared by inspection with rule.rs, rule/quotient.rs and
 store.rs in vlean-circuit at c192d6dd. The reserved spellings come from
@@ -13,10 +13,10 @@ vlean-hash/src/reserved_pins.rs. The declaration values come from the Lean
 4.36.0 exports NatArithmetic, Step6String, KernelNames and QuotBase under
 tests/lean. The verifier compares the sandbox copies under fv/fixtures byte for byte.
 The quotient witness starts from a context that publishes the Eq type and
-identifies it as inductive. Its model stores con-leche's Eq and the exact four quotient
-records under the five translated names. Every quotient step checks its type in the
-preceding context. The current family rule covers a single nonrecursive, unindexed family. Canonical Eq requires the indexed family case before a quotient
-history from the empty context can be exhibited. -/
+identifies it as inductive. Its model stores con-leche's Eq and the four
+canonical quotient records. Each step checks its type in the preceding
+context. The current family rule covers one nonrecursive, unindexed family.
+A quotient history from empty requires an indexed family rule for Eq. -/
 import Spec.TermAdmission.Semantics
 
 set_option autoImplicit false
@@ -51,5 +51,11 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ i k, (i,k) ∈ [(1,.former),(2,.ctor),(3,.lift),(4,.ind)] →
         E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
       PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := by sorry
+
+theorem familyWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),
+      h.declarations = [.family b] ∧ b.members = [m] ∧ m.ctors = [l,r] ∧ l.index ≠ r.index ∧
+      Γ.2.recItem m.recursor.index 0 l.numFields l.index l.rhs ∧
+      Γ.2.recItem m.recursor.index 1 r.numFields r.index r.rhs := by sorry
 
 end VLean.TermAdmission
