@@ -17,7 +17,7 @@ private theorem fieldsFold (xs : List Value) {v : Value} {t ss entries}
   | cons x xs ih =>
     simpa using ih (v := v.snoc x) (entries := entries ++ [x]) (by simp [fields,h])
 
-private theorem recordParts {t u : RecordTag} {a b : List Cell} {xs ys : List Value}
+theorem recordParts {t u : RecordTag} {a b : List Cell} {xs ys : List Value}
     (h : Value.record t a xs = Value.record u b ys) : t = u ∧ a = b ∧ xs = ys := by
   have opened (tag : RecordTag) (scalars : List Cell) (values : List Value) :
       fields (Value.record tag scalars values) = some (tag,scalars,values) := by
