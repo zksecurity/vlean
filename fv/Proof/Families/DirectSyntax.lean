@@ -16,7 +16,7 @@ theorem directBlock.ctorAt {b : Block} {m : Member} (n : Names) (l : Level)
   simp [directBlock,singleBlock,blkCtor,blkMem,List.getD_eq_getElem?_getD,List.getElem?_map,
     List.getElem?_eq_getElem hj]
 
-private theorem rawLevels (n : Names) (k : Nat) :
+theorem rawLevels (n : Names) (k : Nat) :
     (universes k 0).map (level (declarationNames n (familyFormals k))) =
       (familyFormals k).map ConLeche.Level.param := by
   simp only [universes, familyFormals, List.map_map]
@@ -25,7 +25,7 @@ private theorem rawLevels (n : Names) (k : Nat) :
   have lt := List.mem_range.mp hi
   simp [level, declarationNames, lt]
 
-private theorem translatedNoVars (n : Names) (t : Expr) (bound : t.fvb = 0) :
+theorem translatedNoVars (n : Names) (t : Expr) (bound : t.fvb = 0) :
     (term n id t).hasFvar = false := by
   induction t <;> simp_all [Expr.fvb,term,ConLeche.Expr.hasFvar]
 
