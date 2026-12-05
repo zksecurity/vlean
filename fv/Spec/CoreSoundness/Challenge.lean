@@ -39,7 +39,8 @@ premises. Outside their own recursion, Rust's geq-* rules are read by
 ctor-field and family-fields-snoc, not by the core expression judgments.
 The standalone levelComparison states their semantic inequality.
 Rooted and Uses* select witness roots only. The kind indices identify row
-variants, and ProjectionType gives the typing witness its name.
+variants, and ProjectionType gives the typing witness its name. In this
+challenge, only modelWitness uses the abbreviations Core.Red and Core.DefEq.
 
 The witnesses guard model lookup, framing, projection and structure eta,
 K and eta iota, quotient lift at zero and quotient ind, and both literal
@@ -53,7 +54,9 @@ land,lor,xor,pow-base,pow,shift-left,shift-right,shift-left-zero,shift-right-zer
 red-delta-nat-{left,right} and defeq-delta-nat. Other unwitnessed
 cases include the ordinary, successor and string iota rules (red-iota,
 red-iota-succ, red-iota-string), red-nat-zero, red-nat-succ, red-nat-succ-lit,
-red-proj-string, defeq-unit and defeq-string.
+red-proj-string, infer-nat, infer-string, defeq-unit and defeq-string. The two
+inference rules have the premises of check-nat and check-string, which are
+witnessed.
 Arithmetic support is proved inside the conditional core proof. The rule
 mirror is inspected, not tested here by a separate example challenge.
 -/

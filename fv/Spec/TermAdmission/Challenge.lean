@@ -23,6 +23,8 @@ enumeration. familyAxiomWitness exhibits a satisfiable axiom of a family
 type. reservedBoolWitness and reservedEqWitness show admission of those
 protected families, not their installation by the theorem. quotientWitness
 checks all four members from a separately supplied prefix with Eq's type.
+reservedNatWitness admits canonical Nat through the direct recursive
+rule and reads its three roles. Reserved Nat is not covered by soundness.
 The field and index witnesses exercise a covered Prop family without
 large elimination and a covered indexed family, respectively.
 A covered history still cannot supply canonical Eq.
@@ -47,7 +49,7 @@ crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
 runs comparator. Bool and Eq identities are reachable by admission.
-Nat and List need recursive admission.
+Nat is reachable through direct recursive admission. List is not covered.
 Char and String require authenticated dependencies not modelled here.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
@@ -163,5 +165,15 @@ theorem indexedFamilyWitness (V : Type _) [ConLeche.SetTheory V] :
       h.declarations = [.family b] ∧ b.members = [m] ∧ m.numIndices = 1 ∧
       (∀ d ∈ h.declarations, Covered d) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
+
+/-- Direct recursive admission authenticates Nat and publishes all three roles. -/
+theorem reservedNatWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.family b] ∧ b.recursive = true ∧
+      canonical h.declarations 0 = some ConLeche.natName ∧
+      canonical h.declarations 1 = some ConLeche.natZeroName ∧
+      canonical h.declarations 2 = some ConLeche.natSuccName ∧
+      Γ.1.natAddress 0 = true ∧
+      Γ.1.natCtorAddress 1 = some false ∧ Γ.1.natCtorAddress 2 = some true := by sorry
 
 end VLean.TermAdmission

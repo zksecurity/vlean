@@ -8,7 +8,7 @@ Assume validated store rows and range-checked indices. Distinct identifiers can
 decode to the same payload. Slot indices retain their identity. Natural literals
 decode from canonical 24-bit limbs and strings from Unicode scalars. A term alone
 does not certify store membership, projection ownership or annotation scope.
-This file supplies types and observations for soundness and the auxiliary results.
+This file supplies the level and term types for the rules and their soundness.
 It defines no catalog judgment.
 -/
 

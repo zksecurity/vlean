@@ -13,7 +13,8 @@
     "VLean.TermAdmission.familyAxiomWitness",
     "VLean.TermAdmission.reservedEqWitness",
     "VLean.TermAdmission.propFamilyWitness",
-    "VLean.TermAdmission.indexedFamilyWitness"
+    "VLean.TermAdmission.indexedFamilyWitness",
+    "VLean.TermAdmission.reservedNatWitness"
   ],
   "permitted_axioms": [
     "propext",

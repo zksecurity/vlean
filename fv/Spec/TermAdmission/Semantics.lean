@@ -74,15 +74,14 @@ def Sequential (V : Type _) [ConLeche.SetTheory V] :
       else Sequential V rest (d :: prior) a
     | _ => Sequential V rest (d :: prior) a
 
-/-- The declarations whose installation is covered by soundness. A covered family step
-has no protected entry. A quotient step still needs canonical Eq,
-which covered histories cannot supply. -/
+/-- Soundness covers nonrecursive families without protected entries.
+A quotient step still needs canonical Eq, which covered histories cannot supply. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
         .str .anonymous "semiOutParam", ConLeche.eagerReduceName]
   | .quotient _ => True
-  | .family b => ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames
+  | .family b => b.recursive = false ∧ ∀ e ∈ b.entries, e.constant.name ∉ Reserved.protectedNames
 
 def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) : Prop :=
