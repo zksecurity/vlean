@@ -1,0 +1,6 @@
+{
+  "challenge_module": "Spec.FamilySoundness.Challenge",
+  "solution_module": "Proof.FamilySoundness.Solution",
+  "theorem_names": ["VLean.FamilySoundness.indexedWitness"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
