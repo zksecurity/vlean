@@ -4,8 +4,10 @@ Core soundness interprets scoped checking, inference, reduction and equality
 in a con-leche set model under explicit lookup agreements. Term admission
 constructs such a model, including its lookup agreements, for covered histories
 whose axioms are satisfiable in sequence. It covers ordinary points and four
-protected point definitions, unprotected families including direct recursive
-ones, canonical Eq and Bool, and the four quotient steps.
+protected point definitions, unprotected single-member families including
+direct recursive ones, canonical Eq and Bool, and the four quotient steps.
+Sequential satisfiability ranges over all interpretations consistent with
+earlier axiom choices, not just least fixed points.
 
 These are results about rules on terms, not about circuit execution, hashing
 or batch verification. The Rust mirror was inspected at PR #62. Reserved Nat,

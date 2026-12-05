@@ -7,6 +7,7 @@
     "VLean.TermAdmission.universalAxiomCounterexample",
     "VLean.TermAdmission.protectedPointWitness",
     "VLean.TermAdmission.quotientWitness",
+    "VLean.TermAdmission.quotientLiftHistoryWitness",
     "VLean.TermAdmission.familyWitness",
     "VLean.TermAdmission.reservedBoolWitness",
     "VLean.TermAdmission.familyEliminationWitness",
@@ -16,8 +17,11 @@
     "VLean.TermAdmission.indexedFamilyWitness",
     "VLean.TermAdmission.reservedNatWitness",
     "VLean.TermAdmission.reservedEqEliminationWitness",
+    "VLean.TermAdmission.reservedEqKWitness",
     "VLean.TermAdmission.reservedBoolEliminationWitness",
-    "VLean.TermAdmission.userRecursiveEliminationWitness"
+    "VLean.TermAdmission.reservedBoolBothArmsWitness",
+    "VLean.TermAdmission.userRecursiveEliminationWitness",
+    "VLean.TermAdmission.mixedDirectRecursiveWitness"
   ],
   "permitted_axioms": [
     "propext",

@@ -10,10 +10,11 @@ checking a closed term at the literal type ∀ p : Prop, p.
 Coverage includes ordinary points and the four supported protected points
 optParam, outParam, semiOutParam and eagerReduce. It includes authenticated
 Eq and Bool, the four quotient steps, and families without protected entries,
-including the indexed, empty, direct and direct recursive cases. A direct
-recursive user family is installed by recording its fixed point in the model.
-The model validates membership for its constructors and the semantics of its
-recursor equations. Reserved Nat, List, String, Char and the arithmetic
+including the indexed, empty, direct and direct recursive cases, each with
+a single member. A recursive user type is interpreted by a set closed under
+its constructors, with a recursor satisfying its equations. The conclusion
+does not identify the set as a least fixed point.
+Reserved Nat, List, String, Char and the arithmetic
 primitives are not covered. Covered histories leave natAddress, natCtorAddress,
 natOpClass and stringAddress unset. Bool roles can be set, but the arithmetic
 rules reading them also require a Nat operation class. Those rules remain
@@ -28,14 +29,20 @@ enumeration. familyAxiomWitness exhibits a satisfiable axiom of a family
 type. The reserved Eq and Bool witnesses authenticate their family names.
 Their elimination witnesses admit definitions or
 theorems using their canonical recursors and check the reductions.
+reservedEqKWitness uses the K reduction with an axiom as the major premise.
+reservedBoolBothArmsWitness exhibits both certificates for the same block.
 quotientWitness admits Eq, all four quotient members and a definition checked
 using Quot.ind, then exhibits its reduction and a model of the history.
+quotientLiftHistoryWitness checks the representative and exhibits Quot.lift
+reduction at universe zero in an admitted history.
 reservedNatWitness admits canonical Nat through the direct recursive
 rule and reads its three roles. Reserved Nat is not covered by soundness.
 userRecursiveEliminationWitness admits an unprotected recursive family.
 Its successor equation computes both a definition's declared type and its value.
-The field and index witnesses exercise a covered Prop family without
-large elimination and a covered indexed family, respectively.
+mixedDirectRecursiveWitness admits a block with both a recursive constructor
+and a constructor with an independent field.
+propFamilyWitness exercises a covered Prop family with fields but without
+large elimination. indexedFamilyWitness exercises a covered indexed family.
 
 dependentAxiomsWitness chooses P to realize a later axiom of
 type P. universalAxiomCounterexample rules out a choice at ∀ p : Prop, p.
@@ -57,7 +64,8 @@ crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py compares the explicit point records and family identities against
 tests/lean/*.ndjson, checks Eq and Nat against con-leche's kernel pins, and
 runs comparator. Bool and Eq identities are reachable by admission.
-Nat is reachable through direct recursive admission. List is not covered.
+Nat's structural identity is reachable through direct recursive admission.
+List is not covered.
 Char and String require authenticated dependencies not modelled here.
 AutoParam refers to Lean.Syntax and is not one of the four point records.
 -/
@@ -201,6 +209,33 @@ theorem reservedNatWitness :
       Γ.1.natAddress 0 = true ∧
       Γ.1.natCtorAddress 1 = some false ∧ Γ.1.natCtorAddress 2 = some true := by sorry
 
+/-- Quot.lift reduces on a checked representative from a proposition in an
+admitted quotient package over canonical Eq. -/
+theorem quotientLiftHistoryWitness (V : Type _) [ConLeche.SetTheory V] :
+    let one : Level := .succ .zero
+    let prop : Expr := .sort .zero
+    let point : Expr := .pi prop (.bvar 0)
+    let carrier : Expr := .app (.app (.app (.const 0 [one]) prop) point) point
+    let value : Expr := .app (.app (.const 1 [one]) prop) point
+    let relation : Expr := .app (.const 0 [.zero]) carrier
+    let rep : Expr := .app (.app (.app (.const 4 [.zero]) carrier) relation) value
+    let fn : Expr := .lam carrier point
+    let related : Expr := .app (.app relation (.bvar 1)) (.bvar 0)
+    let respects : Expr := .lam carrier (.lam carrier (.lam related value))
+    let body : Expr := .app (.app (.app (.app (.app (.app (.const 5 [.zero,one]) carrier)
+      relation) prop) fn) respects) rep
+    let decl (i : Nat) (k : QuotientPackage.Part) : QuotientEntry := ⟨i,k,0,3,4⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations =
+        [.quotient (decl 6 .ind),.quotient (decl 5 .lift),.quotient (decl 4 .ctor),
+          .quotient (decl 3 .former),.family b] ∧
+      canonical h.declarations 0 = some ConLeche.eqName ∧
+      canonical h.declarations 5 = some ConLeche.quotLiftName ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Core.Check Γ.1 Γ.2 value carrier ∧
+      Core.Red Γ.1 Γ.2 body point := by sorry
+
 /-- Eq.rec reduces on refl in an admitted theorem over canonical Eq. -/
 theorem reservedEqEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
     let one : Level := .succ .zero
@@ -219,6 +254,28 @@ theorem reservedEqEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 body proof := by sorry
 
+/-- With an axiom as major premise, canonical Eq.rec uses its K row. -/
+theorem reservedEqKWitness (V : Type _) [ConLeche.SetTheory V] :
+    let one : Level := .succ .zero
+    let prop : Expr := .sort .zero
+    let point : Expr := .pi prop (.bvar 0)
+    let eqE (α a b : Expr) := Expr.app (.app (.app (.const 0 [one]) α) a) b
+    let statement := eqE prop point point
+    let proof : Expr := .app (.app (.const 1 [one]) prop) point
+    let motive : Expr := .lam prop (.lam (eqE prop point (.bvar 0)) statement)
+    let major : Expr := .const 3 []
+    let axiomPoint : Point := ⟨3,.str .anonymous "eqProof",0,statement,.axiomDecl⟩
+    let body : Expr := .app (.app (.app (.app (.app (.app (.const 2 [.zero,one]) prop) point) motive) proof) point) major
+    let d : Point := ⟨4,.str .anonymous "eqK",0,statement,.theoremDecl body⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.point axiomPoint,.family b] ∧
+      canonical h.declarations 0 = some ConLeche.eqName ∧
+      (∀ x ∈ h.declarations, Covered x) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      Γ.1.kind 3 = .axiomSlot ∧
+      ∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .k body reduct ∧
+      Core.Red Γ.1 Γ.2 reduct proof := by sorry
+
 /-- Bool.rec selects its second branch when the major premise is Bool.true. -/
 theorem reservedBoolEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
     let B : Expr := .const 0 []
@@ -234,6 +291,21 @@ theorem reservedBoolEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ x ∈ h.declarations, Covered x) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 body low := by sorry
+
+/-- The same authenticated Bool block satisfies both the family and direct
+admission certificates from empty. -/
+theorem reservedBoolBothArmsWitness (V : Type _) [ConLeche.SetTheory V] :
+    let roles := Reserved.roles (canonical [])
+    let annotations := Reserved.annotations (canonical [])
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member),
+      h.declarations = [.family b] ∧ b.members = [m] ∧
+      Γ = Families.published roles Core.Admission.empty b ∧
+      canonical h.declarations 0 = some ConLeche.boolName ∧
+      Γ.1.boolCtorAddress 1 = some false ∧ Γ.1.boolCtorAddress 2 = some true ∧
+      Families.IndexedMember roles annotations (Families.withColumns Core.Admission.empty b roles) b m ∧
+      Families.DirectMember roles annotations (Families.withColumns Core.Admission.empty b roles) b m ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 /-- A user-defined successor equation computes a type used by point admission. -/
 theorem userRecursiveEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
@@ -255,5 +327,18 @@ theorem userRecursiveEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
       (∀ x ∈ h.declarations, Covered x) ∧
       Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
       Core.Red Γ.1 Γ.2 computed N ∧ Core.Red Γ.1 Γ.2 body Z := by sorry
+
+/-- Direct recursive admission accepts an independent field and a recursive
+field in different constructors of the same block. -/
+theorem mixedDirectRecursiveWitness (V : Type _) [ConLeche.SetTheory V] :
+    let familyType : Expr := .const 0 []
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member)
+      (load next : Families.Constructor),
+      h.declarations = [.family b] ∧ b.members = [m] ∧ b.recursive = true ∧
+      m.former.index = 0 ∧ m.former.type = .sort (.succ .zero) ∧
+      m.ctors = [load,next] ∧ load.numFields = 1 ∧ next.numFields = 1 ∧
+      load.type = .pi (.sort .zero) familyType ∧ next.type = .pi familyType familyType ∧
+      (∀ d ∈ h.declarations, Covered d) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 end VLean.TermAdmission

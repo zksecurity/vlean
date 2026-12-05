@@ -41,8 +41,8 @@ inductive Position where
   | ctor (member ordinal : Nat)
   | recursor (member : Nat)
 
--- The reserved declaration module supplies this assignment by comparing
--- the full block and selecting a member of it. Eq is identified by its name.
+-- The reserved declaration module compares the structural identity fields
+-- and selects a role at the matched member's position.
 structure ReservedRole where
   name : ConLeche.Name
   natAddress : Bool
