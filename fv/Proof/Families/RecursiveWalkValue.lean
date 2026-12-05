@@ -106,4 +106,39 @@ theorem RecursiveFieldView.walkedValue {ann Γ b member params depth domain term
     _ = eval m.M φ σ ConLeche.ρ₀ (term n w.index (closeArguments args domains terminal)) :=
       (termReindexValue n w.index m.M φ σ (closeArguments args domains terminal) _).symm
 
+/-- Closing a selected view leaves only the locals available before its
+argument telescope. Dependencies inside carried annotations are ignored
+by the same term-level test used for separation. -/
+theorem Opens.walkedAvailable {ann Γ mode t cursor terminal args domains}
+    (opening : Opens ann Γ mode 0 t args domains cursor) (reduce : Reduces Γ cursor terminal)
+    {V : Type _} [ConLeche.SetTheory V] {env : ConLeche.Env} (m : EnvModel V env)
+    {n : Names} (ag : CoreSoundness.Agreements Γ.1 Γ.2 n env)
+    (w : World) (scope : Scoped w.available t) :
+    ∀ q, usesLocal q (closeArguments args domains terminal) = true → w.available q := by
+  have redScoped {a b : Expr} (red : Reduces Γ a b) (P : Nat → Prop) (source : Scoped P a) : Scoped P b := by
+    rcases red with rfl | step
+    · exact source
+    · exact (Core.Recursive.fullSound (φ := fun _ => 0) m ag.environment ag.projection
+        ag.projectionBodies ag.structureEta ag.recursor ag.recursorDomain ag.recursorK
+        ag.quotientLift ag.quotientInd step).scope P source
+  generalize hs : 0 = shared at opening
+  induction opening generalizing w with
+  | nil => exact fun q h => Scoped.localUse (redScoped reduce w.available scope) h
+  | @pi t A X B body z d shared xs ds head strip cv typed fresh variableScope closed inst tail ih =>
+    subst shared
+    have piScope := redScoped (head.imp_right And.right) w.available scope
+    have annotationScope := (strip rfl).subexpression (Scoped w.available)
+      (fun _ _ h => h.1) (fun _ _ h => h.2) piScope.1
+    have bodyScope := (openAt w n inst piScope.2 annotationScope (Nat.max_le.mp fresh.2).2
+      variableScope.2.2.1).2
+    intro q used
+    change usesLocal q A || usesLocal q (abstractLocal d 0 (closeArguments xs ds terminal)) = true at used
+    simp only [Bool.or_eq_true] at used
+    rcases used with argument | tailUse
+    · exact Scoped.localUse piScope.1 argument
+    · obtain ⟨different,used⟩ := (abstractLocalUses q d 0 _).mp tailUse
+      rcases ih reduce (w.bind d) bodyScope rfl q used with ⟨old,_⟩ | hit
+      · exact old
+      · exact False.elim (different hit)
+
 end VLean.Core.Families

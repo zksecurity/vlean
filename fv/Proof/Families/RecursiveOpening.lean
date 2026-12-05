@@ -45,8 +45,10 @@ structure RecursiveOpening (b : Block) (member : Member) (c : Constructor) (G : 
   shift : LInst c.type (universes b.numUniverses b.large.toNat) shifted
   rawTelescope : Opens annotation G true params.length shifted (params ++ fields)
     (paramDomains ++ fieldDomains) (apps (recursiveFamily b member) (params ++ resultExprs))
-  walkedCertificate : ∃ depth motive recApp hyps calls bit,
-    RecursiveFields annotation G b member params depth motive recApp fields fieldDomains hyps calls walkedDomains recursiveFields bit
+  minimumDepth : Nat
+  parameterDepthBound : arrayFvb params ≤ minimumDepth
+  walkedCertificate : ∃ motive recApp hyps calls bit,
+    RecursiveFields annotation G b member params minimumDepth motive recApp fields fieldDomains hyps calls walkedDomains recursiveFields bit
 
 
 
@@ -76,6 +78,13 @@ theorem RecursiveFields.uniformDomains {ann Γ b m params depth motive recApp fi
     · exact ih _ h
     · obtain rfl := List.mem_singleton.mp h
       exact view.uniform
+
+private theorem prefixFvb (params other : List Expr) : arrayFvb params ≤ arrayFvb (params ++ other) := by
+  induction params with
+  | nil => exact Nat.zero_le _
+  | cons a params ih =>
+    change max a.fvb (arrayFvb params) ≤ max a.fvb (arrayFvb (params ++ other))
+    exact Nat.max_le.mpr ⟨Nat.le_max_left _ _,Nat.le_trans ih (Nat.le_max_right _ _)⟩
 
 theorem RecursiveConstructor.opening {b : Block} {m : Member} {c : Constructor} {ΓF ΓR : Context}
     {params other : List Expr} {motive minor : Expr} {result : Level} {erased recursive : Bool}
@@ -112,7 +121,8 @@ theorem RecursiveConstructor.opening {b : Block} {m : Member} {c : Constructor} 
       exact ⟨op,dom,fun a _ => noMembers _,fun a ha => occurrenceAtRoot ns inj index (clearIx a ha)⟩)
   rw [lf] at hr
   obtain ⟨bs,indices,stored,lenStored⟩ := storedIndexedSpine _ _ _ _ fv bv hp hr
-  refine ⟨⟨fs,fd,B,raw,rawIndices,bs,indices,i,injI,lf,len.trans li,hp,hr,clearIndices,stored,lenStored.trans (len.trans li),frame,?_,fold.uniformDomains,walked,recurFields,ix,separation,annotations,shifted,pd,sub,opened,⟨_,_,_,hyps,calls,_,fold⟩⟩⟩
+  refine ⟨⟨fs,fd,B,raw,rawIndices,bs,indices,i,injI,lf,len.trans li,hp,hr,clearIndices,stored,lenStored.trans (len.trans li),frame,?_,fold.uniformDomains,walked,recurFields,ix,separation,annotations,shifted,pd,sub,opened,max (arrayFvb fs) (arrayFvb (params ++ other)),
+    Nat.le_trans (prefixFvb params other) (Nat.le_max_right _ _),⟨_,_,hyps,calls,_,fold⟩⟩⟩
   intro a ha
   obtain ⟨k,hk⟩ := List.getElem?_of_mem ha
   have lt : k < sorts.length := ls ▸ (List.getElem?_eq_some_iff.mp hk).1
