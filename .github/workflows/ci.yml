@@ -43,8 +43,17 @@ jobs:
         run: rustup toolchain install
       - name: Install Lean 4.36.0
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          elan_dir=$(mktemp -d)
+          elan_archive=elan-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL "https://github.com/leanprover/elan/releases/download/v4.4.0/$elan_archive" \
+            -o "$elan_dir/$elan_archive"
+          (
+            cd "$elan_dir"
+            printf '%s  %s\n' 0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 "$elan_archive" \
+              | sha256sum --check
+            tar -xzf "$elan_archive"
+            ./elan-init -y --default-toolchain none
+          )
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           # elan downloads toolchains lazily, so fetch it now rather than during the tests.
           "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.36.0

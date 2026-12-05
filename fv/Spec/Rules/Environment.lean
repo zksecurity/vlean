@@ -28,9 +28,9 @@ structure Environment where
   -- Address equals vlean_hash::nat_address() on this validated slot.
   natAddress : Nat → Bool
   -- Address equals nat_constructor_address(false) for zero or (true) for successor.
-  natCtorAddress : Nat → Option Bool := fun _ => none
+  natCtorAddress : Nat → Option Bool
   -- Address equals bool_constructor_address(value).
-  boolCtorAddress : Nat → Option Bool := fun _ => none
+  boolCtorAddress : Nat → Option Bool
   stringAddress : Nat → Option StringPin
   -- Address matches the fixed quotient package member of this name.
   quotAddress : Nat → Option QuotPin
