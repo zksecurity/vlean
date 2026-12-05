@@ -19,6 +19,7 @@ mod negative_nat_certificates;
 mod nested;
 mod nested_shadow_capture;
 mod premise_controls;
+mod init_premise_sample;
 mod primitive_pins;
 mod private_family_use;
 mod proving;
