@@ -1,4 +1,4 @@
-import Spec.Rules.Reserved
+import Spec.TermAdmission.Reserved
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
 

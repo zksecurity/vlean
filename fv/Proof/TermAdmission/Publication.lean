@@ -1,4 +1,4 @@
-import Spec.Rules.QuotientAdmission
+import Spec.TermAdmission.QuotientAdmission
 import Proof.TermAdmission.AgreementTransport
 import ConLeche.Model.BasisCons
 

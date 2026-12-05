@@ -1,5 +1,5 @@
 import Proof.CoreSoundness.FamilyEmbedding
-import Spec.Rules.QuotientDeclarations
+import Spec.TermAdmission.QuotientDeclarations
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.QuotientPackage

@@ -1,4 +1,4 @@
-import Spec.Rules.QuotientAdmission
+import Spec.TermAdmission.QuotientAdmission
 import Proof.TermAdmission.CheckedReferences
 import ConLeche.Model.BasisQuot
 import ConLeche.Model.BasisCover

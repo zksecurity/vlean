@@ -67,7 +67,7 @@ namespace VLean.Core.RecursorRows
 open VLean.Core VLean.Core.StructureRows
 open VLean.Core.Recursive (Fact Derivation)
 
-def IotaReduction (env : Environment) (ds : Declarations) (b : Buses) (e t : Expr) : Prop :=
+def IotaReduction (env : Environment) (ds : Declarations) (b : IotaBuses) (e t : Expr) : Prop :=
   ∃ k, ReductionAt env ds b k e t
 
 end VLean.Core.RecursorRows

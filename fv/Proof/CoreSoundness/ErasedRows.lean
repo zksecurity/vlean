@@ -40,8 +40,18 @@ end VLean.Core.ProjectionRows
 
 namespace VLean.Core.RecursorRows
 open VLean.Core
+-- The old reduction presentation also records the non-guard reads.
+structure IotaBuses where
+  red : Expr → Expr → Prop
+  infer : Expr → Expr → Prop
+  eq : Expr → Expr → Bool → Prop
+  stuck : Expr → Bool → Prop
+  natSafe : Expr → Expr → Prop
+  etaMajor : Expr → Expr → Prop
+  stringExpansion : String → Expr → Prop
+
 inductive ReductionWith (firing : Row → Prop) (kCheck : Row → Expr → Prop)
-    (s : Environment) (ds : Declarations) (buses : Buses) :
+    (s : Environment) (ds : Declarations) (buses : IotaBuses) :
     IotaKind → Expr → Expr → Prop where
   -- rule.rs Rule::iota("iota"), rule/guard.rs Rule::successor_major(no evidence)
   | red_iota (e out : Expr) (w : Row) (pre : Prefix s ds e w)
@@ -716,9 +726,9 @@ inductive BaseRowSchema (env : Environment) (conditions : BaseConditions) (facts
       (reduce : b = full ∨ Red facts b full)
       (openPair : args.length = 2 → ¬(a.fvb = 0 ∧ full.fvb = 0))
       (lazy : args.length = 2 → strict = false)
-      (safety : safePremise (NatSafe facts) full safeB (primitiveClass env.observations full ≠ 0 ∧
+      (safety : safePremise (NatSafe facts) full safeB (primitiveClass env full ≠ 0 ∧
         ((a.fvb = 0 ∧ full.fvb = 0) ∨ strict = true)))
-      (guard : primitiveClass env.observations full = 0 → Normal facts full 2)
+      (guard : primitiveClass env full = 0 → Normal facts full 2)
       (output : DefEqOutput a b strict mode) :
       BaseRowSchema env conditions facts (.defeq a b mode)
 
@@ -757,10 +767,10 @@ inductive BaseRowSchema (env : Environment) (conditions : BaseConditions) (facts
       (unusedFull : ¬(present = false ∧ proof = false) → full = b)
       (toFull : b = full ∨ Red facts b full)
       (safety : safePremise (NatSafe facts) full safe
-        (present = false ∧ proof = false ∧ primitiveClass env.observations full ≠ 0 ∧
-          ¬(primitiveClass env.observations full = 15 ∧ positiveLiteral a) ∧
+        (present = false ∧ proof = false ∧ primitiveClass env full ≠ 0 ∧
+          ¬(primitiveClass env full = 15 ∧ positiveLiteral a) ∧
           (strict = true ∨ full.fvb = 0)))
-      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env.observations full = 0 →
+      (fullNormal : present = false ∧ proof = false ∧ primitiveClass env full = 0 →
         Normal facts full 2)
       (proofNormal : proof = true → Normal facts b 1)
       (proofType : proof = true → Infer facts b p)
@@ -782,7 +792,7 @@ inductive BaseRowSchema (env : Environment) (conditions : BaseConditions) (facts
   | defeq_app_ev (f x g y aSafe bSafe : Expr) (strict mode : Bool)
       (functions : f ≠ g → DefEq facts f g strict)
       (arguments : x ≠ y → DefEq facts x y strict)
-      (sides : congruenceSides env.observations (NatSafe facts) (Normal facts) (.app f x) (.app g y) aSafe bSafe strict)
+      (sides : congruenceSides env (NatSafe facts) (Normal facts) (.app f x) (.app g y) aSafe bSafe strict)
       (output : DefEqOutput (.app f x) (.app g y) strict mode) :
       BaseRowSchema env conditions facts (.defeq (.app f x) (.app g y) mode)
   -- rule.rs Rule::equality("lam"), Rule::fresh, Rule::singleton, Rule::inst
@@ -813,14 +823,14 @@ inductive BaseRowSchema (env : Environment) (conditions : BaseConditions) (facts
       BaseRowSchema env conditions facts (.defeq (.sort u) (.sort v) mode)
   -- rule.rs Rule::equality("const"), Rule::premise, Rule::defeq_conclusion
   | defeq_const (c : Nat) (us vs : List Level) (strict mode : Bool)
-      (whenUnfolded : env.observations.isDefOrThm c = true → us = vs)
+      (whenUnfolded : env.isDefOrThm c = true → us = vs)
       (levels : LevelEqArray us vs)
       (output : DefEqOutput (.const c us) (.const c vs) strict mode) :
       BaseRowSchema env conditions facts (.defeq (.const c us) (.const c vs) mode)
   -- rule.rs Rule::equality("eta"), Rule::delta_free, Rule::fresh, Rule::inst
   | defeq_eta (a s f head : Expr) (args : List Expr) (a' b ty s' : Expr)
       (d : Nat) (strict mode : Bool)
-      (decompose : Spine f head args) (headGuard : deltaFreeHead env.observations head)
+      (decompose : Spine f head args) (headGuard : deltaFreeHead env head)
       (nonLambda : f.isLam = false)
       (typeOf : Infer facts f ty) (toPi : ty = .pi a' b ∨ Red facts ty (.pi a' b))
       (domains : a ≠ a' → DefEq facts a a' strict)
@@ -887,8 +897,9 @@ def etaArity (ds : ProjectionRows.Declarations) (c : Nat) (us : List Level) : Pr
   us.length = ds.universeCount c
 
 def iotaBuses (ds : RecursorRows.Declarations) (inputs : Fact → Prop) (arity : Nat → List Level → Prop) :
-    RecursorRows.Buses :=
-  { buses ds inputs with etaMajor := StructureRows.EtaMajorWith arity ds.toDeclarations (DefEq inputs) (Infer inputs) (Red inputs) }
+    RecursorRows.IotaBuses :=
+  ⟨Red inputs,Infer inputs,DefEq inputs,Stuck inputs,NatSafe inputs,
+    StructureRows.EtaMajorWith arity ds.toDeclarations (DefEq inputs) (Infer inputs) (Red inputs),StringExpansion inputs⟩
 
 inductive FullRowWith (conditions : FullConditions) (s : Environment) (ds : RecursorRows.Declarations)
     (inputs : Fact → Prop) : Fact → Prop where
@@ -901,7 +912,7 @@ inductive FullRowWith (conditions : FullConditions) (s : Environment) (ds : Recu
       FullRowWith conditions s ds inputs (.red e t)
   | ind {e t : Expr} (row : QuotientRows.ReductionWith (fun _ _ => True) s (Red inputs) (DefEq inputs) .ind e t) :
       FullRowWith conditions s ds inputs (.red e t)
-  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses ds inputs) w flag) :
+  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses inputs) w flag) :
       FullRowWith conditions s ds inputs (.stuck w flag)
 
 
@@ -953,12 +964,12 @@ theorem schemaCoreRow {s : Environment} {ds : ProjectionRows.Declarations} {inpu
 
 theorem concreteEta {ds : RecursorRows.Declarations} {inputs : Fact → Prop} {a b : Expr}
     (h : (iotaBuses ds inputs (etaArity ds.toDeclarations)).etaMajor a b) :
-    (buses ds inputs).etaMajor a b := by
+    StructureRows.EtaExpansion ds.toDeclarations (DefEq inputs) (Infer inputs) (Red inputs) a b := by
   cases h
   apply StructureRows.EtaExpansion.eta_major <;> assumption
 
 theorem schemaEta {ds : RecursorRows.Declarations} {inputs : Fact → Prop} {a b : Expr}
-    (h : (buses ds inputs).etaMajor a b) :
+    (h : StructureRows.EtaExpansion ds.toDeclarations (DefEq inputs) (Infer inputs) (Red inputs) a b) :
     (iotaBuses ds inputs (etaArity ds.toDeclarations)).etaMajor a b := by
   cases h
   apply StructureRows.EtaMajorWith.eta_major <;> assumption
@@ -968,7 +979,7 @@ theorem concreteFullRow {s : Environment} {ds : RecursorRows.Declarations} {inpu
   cases row with
   | core h => exact .core (concreteCoreRow h)
   | @iota kind e out h =>
-    refine FullRow.iota (k := kind) ?_
+    refine FullRow.iota (branch := kind) ?_
     cases h <;> schemaConstructor <;> first | assumption | (apply concreteEta; assumption)
   | lift h => apply FullRow.lift; cases h; apply LiftStep.red_quot_lift <;> assumption
   | ind h => apply FullRow.ind; cases h; apply QuotientRows.Induction.red_quot_ind <;> assumption

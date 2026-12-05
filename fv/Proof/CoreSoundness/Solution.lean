@@ -1,3 +1,4 @@
+import Proof.CoreSoundness.SharedWitness
 import Proof.CoreSoundness.ErasedRows
 /-
 The proof of soundness follows the finite strengthened derivation. The
@@ -605,7 +606,7 @@ theorem projectionWitness (V : Type _) [ConLeche.SetTheory V] :
 theorem projectionStructureWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (source : Environment) (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env),
       Nonempty (ConLeche.Model.EnvModel V env) ∧ CoreSoundness.Agreements source ds names env ∧
-      let t := Expr.pi Examples.propSort (.pi (.bvar 0) (.bvar 1))
+      let t := Expr.pi (.sort .zero) (.pi (.bvar 0) (.bvar 1))
       let a := Expr.fvar 0 (.const 10 [])
       let x := Expr.fvar 0 t
       let p := Expr.proj 10 0 a
@@ -666,11 +667,10 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
       Nonempty (ConLeche.Model.EnvModel V env) ∧ CoreSoundness.Agreements source RecursorRows.emptyDeclarations names env ∧
       Core.Red source RecursorRows.emptyDeclarations (.const 0 []) (.sort .zero) ∧
       Core.Check source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.bvar 0)) (.pi (.sort .zero) (.sort .zero)) ∧
-      Core.Infer source RecursorRows.emptyDeclarations (.const 0 []) (.sort (.succ .zero)) ∧
+      Recursive.Full source RecursorRows.emptyDeclarations (.infer (.const 0 []) (.sort (.succ .zero))) ∧
       Core.DefEq source RecursorRows.emptyDeclarations (.lam (.sort .zero) (.letE (.sort .zero) (.bvar 0) (.bvar 0)))
         (.lam (.sort .zero) (.bvar 0)) true ∧
       Core.Check source RecursorRows.emptyDeclarations (.fvar 0 (.sort .zero)) (.sort .zero) ∧
-      TermScoped (fun i => i < 1) (.fvar 0 (.sort .zero)) ∧
       ConLeche.Sem.Frame 1 (term names id (.fvar 0 (.sort .zero))) := by
   obtain ⟨s,n,e,m,ag,r,c,i,q,v,sc⟩ := witnessDerivations V
   exact ⟨s,
@@ -683,7 +683,7 @@ theorem modelWitness (V : Type _) [ConLeche.SetTheory V] :
     Recursive.fullLegacy (f := .infer _ _) i,
     Recursive.fullLegacy (f := .defeq _ _ _) q,
     Recursive.fullLegacy (f := .check _ _) v,
-    sc,storeFrame n ⟨(· < 1), id, 1, (fun _ h => h), (fun _ _ _ _ h => h)⟩ _ sc rfl⟩
+    storeFrame n ⟨(· < 1), id, 1, (fun _ h => h), (fun _ _ _ _ h => h)⟩ _ sc rfl⟩
 
 -- This witness models Nat.beq and the Bool declarations as axioms. The
 -- helper for Nat.add unfolds to a modeled addition operation.
@@ -831,5 +831,20 @@ theorem noUniversalRecursiveProof (V : Type _) [ConLeche.SetTheory V] (source : 
   have mem := ((sem frame).2.2 ConLeche.σ₀ placed).2.2
   change _ ∈ˢ ConLeche.SetModel.piV (univ 0) (fun x : V => x) at mem
   exact not_mem_empty _ (ConLeche.SetModel.app_mem_piV mem (empty_mem_univ 0))
+
+theorem specialRulesWitness (V : Type _) [ConLeche.SetTheory V] :
+    ∃ (env : ConLeche.Env), Nonempty (ConLeche.Model.EnvModel V env) ∧
+      (∃ s ds names e out, CoreSoundness.Agreements s ds names env ∧
+        Recursive.UsesGuard s ds .opaqueHead e true ∧ Recursive.UsesIota s ds .k e out) ∧
+      (∃ s ds names e out, CoreSoundness.Agreements s ds names env ∧
+        Recursive.UsesIota s ds .eta e out) ∧
+      (∃ s ds names e out c v args, CoreSoundness.Agreements s ds names env ∧
+        Spine e (.const c [.zero,v]) args ∧
+        Recursive.Rooted (Recursive.FullRow s ds) (fun reads => Recursive.LiftStep s reads e out)) ∧
+      (∃ s ds names e out, CoreSoundness.Agreements s ds names env ∧
+        Recursive.Rooted (Recursive.FullRow s ds) (fun reads =>
+          QuotientRows.Induction s (Recursive.Red reads) (Recursive.DefEq reads) e out)) ∧
+      (∃ s ds names nat str, CoreSoundness.Agreements s ds names env ∧
+        Core.Check s ds (.natLit 0) (.const nat []) ∧ Core.Check s ds (.strLit "") (.const str [])) := SharedWitness.witness V
 
 end VLean.CoreSoundness

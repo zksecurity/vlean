@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.BaseInduction
-import Spec.CoreExamples.QuotientExamples
+import Proof.CoreSoundness.WitnessData.Quotient
 import Spec.CoreSoundness.Agreements.Quotient
 import ConLeche.Model.BasisQuot
 import ConLeche.Model.Fold
@@ -9,11 +9,11 @@ set_option autoImplicit false
 namespace VLean.CoreSoundness.QuotientWitness
 open VLean.Core VLean.Core.Examples ConLeche.Model
 
-private def names : Names :=
+def names : Names :=
   ⟨fun c => match c with | 0 => ConLeche.quotIndName | 1 => ConLeche.quotMkName | _ => ConLeche.quotName,
     fun i => .num .anonymous i⟩
 
-private def target :=
+def target :=
   (((eqEnv₃ ConLeche.Env.empty).consC ConLeche.quotA).consC ConLeche.quotMkA).consC ConLeche.quotIndA
 
 private theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel V target) := by
@@ -24,7 +24,7 @@ private theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel
   obtain ⟨ind,_,_⟩ := declQuot consTransport (k := .ind) mk rfl rfl
   exact ⟨ind⟩
 
-private theorem agrees : EnvironmentAgreement quotEnv names target := by
+theorem agrees : EnvironmentAgreement quotEnv names target := by
   constructor
   · intro c p t k cls _ _; change (0 : Nat) = k at cls; omega
   · intro _ _ _ _ addr; cases addr
@@ -40,7 +40,7 @@ private theorem agrees : EnvironmentAgreement quotEnv names target := by
     · exact ⟨ConLeche.quotMkA, rfl,rfl,by decide,rfl⟩
   · intro _ _ _ _ _ _ h; contradiction
 
-private theorem indPin : QuotientIndAgreement quotEnv names := by
+theorem indPin : QuotientIndAgreement quotEnv names := by
   constructor
   · intro c p _ address type
     obtain ⟨lt,_,_,_⟩ := type

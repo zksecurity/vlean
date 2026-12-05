@@ -110,13 +110,13 @@ theorem embedOrdinary {e t : Expr} (h : IotaReduction s ds e t) : Full s ds (.re
   let bs : ∀ {f}, BaseRow s (Full s ds) f → Full s ds f := @baseFull s ds
   cases h with
   | red_iota row pre step pub succ ctor fire data cl =>
-    apply deriveFull; apply Core.Recursive.FullRow.iota (k := .ordinary)
+    apply deriveFull; apply Core.Recursive.FullRow.iota (branch := .ordinary)
     exact .red_iota _ _ row pre (step.imp_right (embedRed @bs)) pub succ ctor fire (.inl data) cl
   | red_iota_succ safe row pre step pub succ safety ctor fire data cl =>
-    apply deriveFull; apply Core.Recursive.FullRow.iota (k := .succ)
+    apply deriveFull; apply Core.Recursive.FullRow.iota (branch := .succ)
     exact .red_iota_succ _ _ safe row pre (step.imp_right (embedRed @bs)) pub succ (embedNatSafe @bs safety) ctor fire (.inl data) cl
   | red_iota_string ex str row pre lit exp step pub ctor fire data cl =>
-    apply deriveFull; apply Core.Recursive.FullRow.iota (k := .string)
+    apply deriveFull; apply Core.Recursive.FullRow.iota (branch := .string)
     exact .red_iota_string _ _ ex str row pre (lit.imp_right (embedRed @bs)) (embedStringExpansion @bs exp)
       (step.imp_right (embedRed @bs)) pub ctor fire (.inl data) cl
 

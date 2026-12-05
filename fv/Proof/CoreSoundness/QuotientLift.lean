@@ -1,7 +1,7 @@
 import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.FamilyInduction
 import Spec.CoreSoundness.Agreements.Quotient
-import Spec.CoreExamples.QuotientLiftExamples
+import Proof.CoreSoundness.WitnessData.QuotientLift
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations
@@ -11,7 +11,7 @@ open VLean.Core VLean.Core.Examples ConLeche.SetTheory ConLeche.SetModel ConLech
 open ConLeche (ρ₀)
 open Examples.Lift
 
-private def target :=
+def target :=
   (((eqEnv₃ ConLeche.Env.empty).consC ConLeche.quotA).consC ConLeche.quotMkA).consC ConLeche.quotLiftA
 
 private theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel V target) := by
@@ -22,7 +22,7 @@ private theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel
   obtain ⟨lift,_,_⟩ := declQuot consTransport (k := .lift) mk rfl rfl
   exact ⟨lift⟩
 
-private theorem agrees : EnvironmentAgreement source names target := by
+theorem agrees : EnvironmentAgreement source names target := by
   constructor
   · intro c p t k cls _ _; change (0 : Nat) = k at cls; omega
   · intro _ _ _ _ addr; cases addr
@@ -113,6 +113,12 @@ private theorem liftRow (u : Level) (x : Expr) (hx : x.lbr = 0)
         (.get_prev [carrier,relation] _ _ _ (by simp)
           (.get_prev [carrier] _ _ _ (by simp) (.get_last [] _ _ rfl))))
   · simp [closedPair,Expr.lbr,hx,carrier,relation,fn,proofArg,propSort]
+
+theorem checkedRow : LiftReduction source checkedCall (.app fn proofArg) :=
+  liftRow .zero proofArg rfl (.inr (.check_fvar _ _ ⟨rfl,rfl⟩))
+
+theorem liftPins : QuotientLiftAgreement source names := by
+  constructor <;> rintro c p ⟨_,_,decl⟩ <;> rcases decl with ⟨rfl,h,_⟩ | ⟨rfl,h,_⟩ <;> first | rfl | cases h
 
 theorem checkedWitness (V : Type _) [ConLeche.SetTheory V] :
     ∃ (env : ConLeche.Env) (_m : EnvModel V env), EnvironmentAgreement source names env ∧

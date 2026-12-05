@@ -1,7 +1,7 @@
 import ConLeche.Model.Rules.RedSoundLit
 import ConLeche.Model.Rules.DefEqSound
 
-import Proof.NatArithmetic.Solution
+import Proof.CoreSoundness.Arithmetic.Results
 import Spec.Rules.NatLiteral
 import ConLeche.Model.Env.BasisPinned
 

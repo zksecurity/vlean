@@ -1,4 +1,4 @@
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 import Proof.TermAdmission.Ownership
 
 set_option autoImplicit false

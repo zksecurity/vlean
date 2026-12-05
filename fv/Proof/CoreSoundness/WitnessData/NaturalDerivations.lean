@@ -1,6 +1,6 @@
 import Proof.CoreSoundness.BaseInduction
-import Proof.NatArithmetic.Solution
-import Spec.CoreExamples.NaturalExamples
+import Proof.CoreSoundness.Arithmetic.Results
+import Proof.CoreSoundness.WitnessData.Natural
 set_option autoImplicit false
 namespace VLean.Core.Examples
 open Primitive Arithmetic

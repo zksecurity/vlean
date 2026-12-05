@@ -2,6 +2,8 @@ import Proof.TermAdmission.SequentialFamily
 import Proof.Families.IndexedHistory
 import Proof.TermAdmission.EnumerationElimination
 import Proof.TermAdmission.ReservedEquality
+import Proof.TermAdmission.IndexedExample
+import Proof.TermAdmission.PropFamily
 import Proof.TermAdmission.ProtectedPoints
 import Proof.TermAdmission.Enumeration
 import Proof.TermAdmission.QuotientExample

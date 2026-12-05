@@ -2,7 +2,7 @@ import ConLeche.Model.BasisEq
 import Spec.Rules.Families.Indexed
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
-import Spec.Rules.QuotientDeclarations
+import Spec.TermAdmission.QuotientDeclarations
 
 set_option autoImplicit false
 namespace VLean.Core.Families.Example.Equality
@@ -30,9 +30,23 @@ def pre := [A,a,motive,minor]
 def recursorType := close true [major,b,minor,motive,a,A] (apps motive [b,major])
 def rhs := close false [minor,motive,a,A] minor
 def constructorType := Expr.pi (.sort v) (.pi (.bvar 0) (apps (.const 0 [v]) [.bvar 1,.bvar 0,.bvar 0]))
-def constructor : Constructor := ⟨⟨1,.str ConLeche.eqName "refl",constructorType⟩,0,rhs⟩
-def member : Member := ⟨⟨0,ConLeche.eqName,formerType⟩,1,[constructor],⟨2,.str ConLeche.eqName "rec",recursorType⟩,true⟩
-def block : Block := ⟨1,2,[member],false,true⟩
+-- Admission uses the same terms with either spelling. Only the reserved
+-- witness needs the names in the kernel pins.
+def exampleName (reserved : Bool) :=
+  if reserved then ConLeche.eqName else ConLeche.Name.str .anonymous "UserEq"
+
+def exampleConstructor (reserved : Bool) : Constructor :=
+  ⟨⟨1,.str (exampleName reserved) "refl",constructorType⟩,0,rhs⟩
+
+def exampleMember (reserved : Bool) : Member :=
+  ⟨⟨0,exampleName reserved,formerType⟩,1,[exampleConstructor reserved],
+    ⟨2,.str (exampleName reserved) "rec",recursorType⟩,true⟩
+
+def exampleBlock (reserved : Bool) : Block := ⟨1,2,[exampleMember reserved],false,true⟩
+
+abbrev constructor := exampleConstructor true
+abbrev member := exampleMember true
+abbrev block := exampleBlock true
 
 private theorem atomicStrips {ann : Nat → Option Nat} {e : Expr}
     (atom : occurrenceLeaf e = true) : Strips ann e e := by
@@ -258,19 +272,19 @@ private theorem equation (hit : Γ.1.constType 2 2 recursorType 0) :
   exact ⟨appInfer (Γ := Γ) (x := refl) k rfl (by decide) ⟨rfl,rfl⟩,
     baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)⟩
 
-private def formerEntry : Entry := ⟨member.former,.former 0,1⟩
-private def constructorEntry : Entry := ⟨constructor.toConstant,.ctor 0 0,1⟩
-private def recursorEntry : Entry := ⟨member.recursor,.recursor 0,2⟩
+private def formerEntry (reserved : Bool) : Entry := ⟨(exampleMember reserved).former,.former 0,1⟩
+private def constructorEntry (reserved : Bool) : Entry := ⟨(exampleConstructor reserved).toConstant,.ctor 0 0,1⟩
+private def recursorEntry (reserved : Bool) : Entry := ⟨(exampleMember reserved).recursor,.recursor 0,2⟩
 
-private theorem publishedEntry (Γ : Context) {roles : Roles} {es : List Entry} (e : Entry) (mem : e ∈ es) :
-    (withTypes Γ block roles es).1.constType e.constant.index e.universes e.constant.type 0 :=
+private theorem publishedEntry (reserved : Bool) (Γ : Context) {roles : Roles} {es : List Entry} (e : Entry) (mem : e ∈ es) :
+    (withTypes Γ (exampleBlock reserved) roles es).1.constType e.constant.index e.universes e.constant.type 0 :=
   Or.inr ⟨e,mem,rfl,rfl,rfl⟩
 
-private theorem constructorAdmission (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
-    IndexedConstructor ann (withTypes Γ block roles block.formers)
-      (withTypes Γ block roles block.entries) block member constructor [A,a] pre motive minor .zero true := by
+private theorem constructorAdmission (reserved : Bool) (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
+    IndexedConstructor ann (withTypes Γ (exampleBlock reserved) roles (exampleBlock reserved).formers)
+      (withTypes Γ (exampleBlock reserved) roles (exampleBlock reserved).entries) (exampleBlock reserved) (exampleMember reserved) (exampleConstructor reserved) [A,a] pre motive minor .zero true := by
   constructor
-  · exact ⟨.zero,ctorFormed (publishedEntry Γ formerEntry (.head _))⟩
+  · exact ⟨.zero,ctorFormed (publishedEntry reserved Γ (formerEntry reserved) (.head _))⟩
   · refine ⟨_,[],[paramType,A],[],[a],3,minorType,[],
       ⟨constructorShift,openConstructor,rfl,rfl,rfl,.locals_after_nil _,?_,?_⟩,
       ⟨rfl,?_,?_⟩,⟨rfl,.close_pi_nil _ rfl,rhsClosed⟩,
@@ -286,13 +300,13 @@ private theorem constructorAdmission (roles : Roles) (ann : Nat → Option Nat) 
     · simp
     · repeat' first | exact .lam_tail_nil _ | apply LamTail.lam_tail_step
     · exact plugCorrect _ rfl (.bvar 0) 0 (by decide)
-    · exact (equation (publishedEntry Γ recursorEntry (.tail _ (.tail _ (.head _))))).1
-    · exact (equation (publishedEntry Γ recursorEntry (.tail _ (.tail _ (.head _))))).2
+    · exact (equation (publishedEntry reserved Γ (recursorEntry reserved) (.tail _ (.tail _ (.head _))))).1
+    · exact (equation (publishedEntry reserved Γ (recursorEntry reserved) (.tail _ (.tail _ (.head _))))).2
 
 /-- The canonical Eq telescope has two parameters and the endpoint as its
 only index. Refl has zero fields and supplies its parameter as that index. -/
-theorem certified (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
-    IndexedMember roles ann Γ block member := by
+theorem exampleCertified (reserved : Bool) (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
+    IndexedMember roles ann Γ (exampleBlock reserved) (exampleMember reserved) := by
   refine ⟨rfl,rfl,formerFormed,?_,.zero,.zero,[A,a],[b],[paramType,A],[A],[minor],2,5,_,prop,
     motiveType,[true],⟨rfl,rfl,rfl,formerShift,openFormer,?_,.inl rfl,.inl rfl⟩,⟨rfl,rfl⟩,
     rfl,rfl,?_,⟨binderOrder,motiveClosed,recursorClosed,?_⟩⟩
@@ -308,24 +322,32 @@ theorem certified (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
       obtain rfl := Option.some.inj hc
       obtain rfl := Option.some.inj hx
       obtain rfl := Option.some.inj hf
-      exact constructorAdmission _ _ _
-    | succ j => simp [member] at hc
-  · exact recFormed (publishedEntry Γ formerEntry (.head _)) (publishedEntry Γ constructorEntry (.tail _ (.head _)))
+      exact constructorAdmission reserved _ _ _
+    | succ j => simp [exampleMember] at hc
+  · exact recFormed (publishedEntry reserved Γ (formerEntry reserved) (.head _)) (publishedEntry reserved Γ (constructorEntry reserved) (.tail _ (.head _)))
 
-theorem admission (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
-    FamilyStep roles ann Γ block (published roles Γ block) := by
-  apply FamilyStep.nonrecursive member (certified roles ann _)
-  · decide
-  · decide
+theorem exampleAdmission (reserved : Bool) (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
+    FamilyStep roles ann Γ (exampleBlock reserved) (published roles Γ (exampleBlock reserved)) := by
+  apply FamilyStep.nonrecursive (exampleMember reserved) (exampleCertified reserved roles ann _)
+  · cases reserved <;> decide
+  · cases reserved <;> decide
   · rfl
   · intro e he
-    change e ∈ [formerEntry,constructorEntry,recursorEntry] at he
+    change e ∈ [formerEntry reserved,constructorEntry reserved,recursorEntry reserved] at he
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
-    rcases he with rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
+    rcases he with rfl | rfl | rfl <;> exact ⟨rfl,rfl,by cases reserved <;> decide⟩
   · intro c hc
-    change c ∈ [constructor] at hc
+    change c ∈ [exampleConstructor reserved] at hc
     obtain rfl := List.mem_singleton.mp hc
-    exact ⟨rfl,rfl,by decide⟩
+    exact ⟨rfl,rfl,by cases reserved <;> decide⟩
+
+theorem certified (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
+    IndexedMember roles ann Γ block member :=
+  exampleCertified true roles ann Γ
+
+theorem admission (roles : Roles) (ann : Nat → Option Nat) (Γ : Context) :
+    FamilyStep roles ann Γ block (published roles Γ block) :=
+  exampleAdmission true roles ann Γ
 
 def names : Names :=
   ⟨fun i => [ConLeche.eqName,ConLeche.eqReflName,ConLeche.eqName.str "rec"][i]?.getD (.num .anonymous i),

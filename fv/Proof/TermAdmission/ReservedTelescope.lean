@@ -1,7 +1,7 @@
 import Spec.Rules.Families
 import Proof.Families.Opening
 import Proof.CoreSoundness.RecursiveFull
-import Proof.CoreExamples.Inversion
+import Proof.CoreSoundness.LegacyInversion
 
 set_option autoImplicit false
 namespace VLean.TermAdmission

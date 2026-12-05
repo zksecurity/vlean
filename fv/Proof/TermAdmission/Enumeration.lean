@@ -1,4 +1,4 @@
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 import Proof.Families.Enumeration
 
 set_option autoImplicit false

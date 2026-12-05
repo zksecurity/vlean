@@ -1,7 +1,7 @@
 import Proof.Families.EmptyExample
 import Proof.Families.Enumeration
 import Proof.Families.Equality
-import Spec.Rules.Reserved
+import Spec.TermAdmission.Reserved
 import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Kernel.Basis.Eq
 import ConLeche.Semantics.BasisRules

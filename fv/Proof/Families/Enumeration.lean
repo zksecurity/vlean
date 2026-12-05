@@ -1,4 +1,4 @@
-import Spec.Rules.Admitted
+import Spec.TermAdmission.Admitted
 import Spec.Rules.Families.Direct
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels

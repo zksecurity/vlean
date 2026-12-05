@@ -89,7 +89,7 @@ theorem guardFact {b : RecursorRows.Buses} {e : Expr} {flag : Bool}
     (st : b.stuck = VLean.CoreSoundness.Stuck s) (it : b.infer = VLean.CoreSoundness.Infer s) (rd : b.red = VLean.CoreSoundness.Red s)
     (h : RecursorRows.Guard s ds b e flag) : Full s ds (.stuck e flag) := by
   refine .step (legacy true s) (.guard ?_) (fun _ x => fullLegacy x)
-  obtain ⟨red,infer,eq,stuck,safe,eta,str⟩ := b
+  obtain ⟨red,infer,stuck⟩ := b
   dsimp only at st it rd
   subst stuck infer red
   obtain ⟨kind,h⟩ := h

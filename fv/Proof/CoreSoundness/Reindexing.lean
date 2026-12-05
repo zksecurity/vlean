@@ -246,7 +246,7 @@ theorem safe {need : Prop} (h : safePremise (NatSafe s) e t need) :
   · exact Or.inl (natSafe r step)
   · exact Or.inr ⟨congrArg _ eq, off⟩
 
-@[simp] theorem primitive (env : ConstEnv) (e : Expr) : primitiveClass env (reindex r e) = primitiveClass env e := by
+@[simp] theorem primitive (env : Environment) (e : Expr) : primitiveClass env (reindex r e) = primitiveClass env e := by
   cases e <;> try rfl
   case app f x =>
     cases f <;> try rfl
@@ -267,11 +267,11 @@ theorem eager (h : notEager s e) : notEager s (reindex r e) := by
     cases f <;> try exact h
     case app g y => cases g <;> exact h
 
-theorem deltaHead (h : deltaFreeHead s.observations e) : deltaFreeHead s.observations (reindex r e) := by
+theorem deltaHead (h : deltaFreeHead s e) : deltaFreeHead s (reindex r e) := by
   cases e <;> exact h
 
-theorem sides {u v : Expr} {st : Bool} (h : congruenceSides s.observations (NatSafe s) (Normal s) a b u v st) :
-    congruenceSides s.observations (NatSafe s) (Normal s) (reindex r a) (reindex r b) (reindex r u) (reindex r v) st := by
+theorem sides {u v : Expr} {st : Bool} (h : congruenceSides s (NatSafe s) (Normal s) a b u v st) :
+    congruenceSides s (NatSafe s) (Normal s) (reindex r a) (reindex r b) (reindex r u) (reindex r v) st := by
   simp only [congruenceSides, primitive, fvZero] at *
   exact ⟨safe r h.1, safe r h.2.1, fun p => normal r (h.2.2.1 p), fun p => normal r (h.2.2.2 p)⟩
 

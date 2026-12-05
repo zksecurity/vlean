@@ -43,7 +43,7 @@ private theorem safety {a b : Expr} {need : Prop}
     (h : safePremise (Core.Recursive.NatSafe P) a b need) (k : Kept K a) :
     safePremise (Core.Recursive.NatSafe (Filter K P)) a b need := h.imp_left (fun step => ⟨step,k⟩)
 
-private theorem sides {a b x y : Expr} {env : ConstEnv} {strict : Bool}
+private theorem sides {a b x y : Expr} {env : Environment} {strict : Bool}
     (h : congruenceSides env (Core.Recursive.NatSafe P) (Core.Recursive.Normal P) a b x y strict)
     (ka : Kept K a) (kb : Kept K b) :
     congruenceSides env (Core.Recursive.NatSafe (Filter K P)) (Core.Recursive.Normal (Filter K P)) a b x y strict :=
@@ -237,7 +237,7 @@ theorem baseReplay {b : Bool} {f : Fact} (cl : ClosedBase s K) (sub : ∀ i, K i
   all_goals (try intros)
   all_goals try (apply shape; solve_by_elim)
   all_goals try (change P (.normal _ _) ∧ _; constructor; solve_by_elim)
-  all_goals (try simp only [Environment.observations,source,Filter,Subjects,Primitive.app₂,Primitive.Literal.expr,Kept,
+  all_goals (try simp only [Environment.isDefOrThm,source,Filter,Subjects,Primitive.app₂,Primitive.Literal.expr,Kept,
     Core.Recursive.Red, Core.Recursive.Check, Core.Recursive.Infer, Core.Recursive.Stuck,
     Core.Recursive.DefEq, Core.Recursive.Normal, Core.Recursive.StringExpansion] at *)
   all_goals try (solve | grind only)

@@ -1,4 +1,4 @@
-import Spec.Rules.PointDeclarations
+import Spec.TermAdmission.PointDeclarations
 import Proof.TermAdmission.Formation
 import Proof.TermAdmission.CheckedReferences
 import ConLeche.Model.Inductives.BlockFormers

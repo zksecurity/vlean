@@ -1,4 +1,4 @@
-import Proof.NatArithmetic.Limbs
+import Proof.CoreSoundness.Arithmetic.Limbs
 
 set_option autoImplicit false
 namespace VLean.Core.Arithmetic

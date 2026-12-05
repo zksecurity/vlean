@@ -1,7 +1,7 @@
 import Proof.CoreSoundness.AgreementConstruction
 import Proof.CoreSoundness.BaseInduction
 import Spec.CoreSoundness.Agreements.Environment
-import Proof.CoreExamples.NaturalExamples
+import Proof.CoreSoundness.WitnessData.NaturalDerivations
 import ConLeche.Model.BasisBlocks
 import ConLeche.Model.Install
 import ConLeche.Model.Capstone

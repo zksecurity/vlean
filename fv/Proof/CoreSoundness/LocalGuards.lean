@@ -7,8 +7,8 @@ open VLean.Core.Recursive (Fact)
 variable {s : Environment} {ds : Declarations} {K A : Nat → Prop} {P : Fact → Prop}
 
 private theorem major {w m maj : Expr} {r : Nat} (sub : ∀ i, K i → A i) (prod : Produces K P) (kw : Kept K w)
-    (h : Major s (Core.Recursive.buses ds P) w m maj r) : K r ∧ Kept K maj ∧ Kept K m ∧
-    Major (source s A) (Core.Recursive.buses (tables ds A) (Filter K P)) w m maj r := by
+    (h : Major s (Core.Recursive.buses P) w m maj r) : K r ∧ Kept K maj ∧ Kept K m ∧
+    Major (source s A) (Core.Recursive.buses (Filter K P)) w m maj r := by
   obtain ⟨lb,us,args,ps,is,ts,p,sp,kind,privateSlot,rd,split,step⟩ := h
   obtain ⟨kr,all⟩ := spineKept sp kw
   rw [split] at all
@@ -16,8 +16,8 @@ private theorem major {w m maj : Expr} {r : Nat} (sub : ∀ i, K i → A i) (pro
   exact ⟨kr,km,optionalOut prod step km,lb,us,args,ps,is,ts,p,sp,kind,privateSlot,⟨sub _ kr,rd⟩,split,opt step km⟩
 
 private theorem family {maj f : Expr} {c np ni nc rf : Nat} (sub : ∀ i, K i → A i) (prod : Produces K P)
-    (km : Kept K maj) (h : Family s ds (Core.Recursive.buses ds P) maj f c np ni nc rf) :
-    K c ∧ Kept K f ∧ Family (source s A) (tables ds A) (Core.Recursive.buses (tables ds A) (Filter K P)) maj f c np ni nc rf := by
+    (km : Kept K maj) (h : Family s ds (Core.Recursive.buses P) maj f c np ni nc rf) :
+    K c ∧ Kept K f ∧ Family (source s A) (tables ds A) (Core.Recursive.buses (Filter K P)) maj f c np ni nc rf := by
   obtain ⟨t,us,args,it,step,sp,ind,pub,decl⟩ := h
   have kt := inferOut prod it km
   have kf := optionalOut prod step kt
@@ -25,8 +25,8 @@ private theorem family {maj f : Expr} {c np ni nc rf : Nat} (sub : ∀ i, K i �
   exact ⟨ki,kf,t,us,args,⟨it,km⟩,opt step kt,sp,ind,pub,sub _ ki,decl⟩
 
 theorem guards (cl : Closed s ds K) (sub : ∀ i, K i → A i) (prod : Produces K P)
-    {w : Expr} {b : Bool} (kw : Kept K w) (row : Guard s ds (Core.Recursive.buses ds P) w b) :
-    Guard (source s A) (tables ds A) (Core.Recursive.buses (tables ds A) (Filter K P)) w b := by
+    {w : Expr} {b : Bool} (kw : Kept K w) (row : Guard s ds (Core.Recursive.buses P) w b) :
+    Guard (source s A) (tables ds A) (Core.Recursive.buses (Filter K P)) w b := by
   obtain ⟨kind,h⟩ := row
   refine ⟨kind,?_⟩
   cases h with

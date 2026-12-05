@@ -151,6 +151,9 @@ private theorem accepted : checkDeclsPure .verified (pureOps .verified) [] decla
   simp only [declarations, checkDeclsPure, List.foldlM, checkEq, Bind.bind, Except.bind,
     checkNat, checkList, checkChar, checkCharOfNat, checkString, checkPair, checkAcc, checkClass, checkHelper, checkAdd, pure, Except.pure]
 
+theorem folded (V : Type _) [ConLeche.SetTheory V] : FoldInv V target :=
+  checkDeclsPure_inv (indTier (V := V)) accepted
+
 theorem modeled (V : Type _) [ConLeche.SetTheory V] : Nonempty (EnvModel V target) :=
   (checkDeclsPure_inv (indTier (V := V)) accepted).nonempty
 
