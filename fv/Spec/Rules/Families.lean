@@ -1,6 +1,7 @@
 /-
-Admission of a single direct, nonrecursive family, with or without indices, by the
-family rule. The constructor and minor lists are in declaration order.
+Admission of a single nonrecursive family with or without indices by the
+family rule, or of an empty unindexed type by the direct empty rule.
+The constructor and minor lists are in declaration order.
 The typing, conversion and reduction premises use the core rules in
 Spec.Rules.Judgments, including the premises of the Rust rule change
 (pull request #62). The family-only additions are marked below.
@@ -9,10 +10,11 @@ Term rules from rule.rs:909–978 (telescope), rule/family.rs:187–244
 (field sorts), :317–397 (large elimination), :486–543 (former telescope
 and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 (minors and equations), and rule/inductive.rs:110–146 (the family arm of
-recursor_check), inspected at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The separate
-direct and empty rules, recursive fields, mutual blocks and nested blocks
-are not yet modelled. This rule publishes a public block.
-All slot observations are available throughout the step (store.rs:451–556).
+recursor_check), inspected at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The
+nonempty direct rule has its own certificate in Families/Direct.lean
+and is not yet attached here. Recursive fields, mutual blocks and nested
+blocks are outside these rules. Both steps publish a public block.
+On the family path, all slot observations are available throughout the step (store.rs:451–556).
 The former's type is checked before new type facts. Its telescope and the
 constructors see the former (rule/family.rs:21–42,539–543,915).
 The constructors' and recursor's staged type facts are strictly after the
@@ -20,6 +22,11 @@ formation cutoff and before publication (rule/family.rs:635–636,915–928
 and rule/nested/publish.rs:250–258). The recursor type and equation checks
 see all these types. The step then publishes equations. Public members
 carry the publishing rule's rank in the circuit (rule/inductive.rs:296–305).
+
+The empty path uses the literal former sort and the fixed motive and major
+binders (rule/inductive.rs:11–46,62–66,149–193,195–227). It does not check the former's
+type or any constructor judgments. It checks the recursor in the staged
+context and publishes no equations.
 
 The surrounding admission relation allocates fresh indices and names.
 It supplies roles after resolving external references in the preceding
@@ -29,7 +36,7 @@ at exact arity. Shared parameters reuse the former's variables
 (rule.rs:936–964). The opening relation counts those parameters and
 its caller supplies them as the first variables in the result.
 
-Added admission premises
+Added premises on the family path. The empty path adds none.
 
 | Premise | Circuit change | Why an honest proof satisfies it |
 | --- | --- | --- |
@@ -43,7 +50,7 @@ anonymous and that a macro-scoped inductive has a bare sort as its type
 (store.rs:491–496). The direct rule's field axiom-freedom check
 (rule/inductive.rs:238–243) is outside the present scope.
 -/
-import Spec.Rules.Families.Indexed
+import Spec.Rules.Families.Direct
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -61,6 +68,18 @@ inductive FamilyStep (roles : Roles) (annotations : Nat → Option Nat) (before 
       (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
       -- added: the generated equations are closed over the recursor universe formals.
       (bodies : ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) :
+      FamilyStep roles annotations before b (published roles before b)
+
+  | empty (m : Member)
+      (family : EmptyMember roles (withColumns before b roles) b m)
+      -- Indices identify distinct entries. Freshness comes from the history.
+      (indexNames : (b.entries.map (·.constant.index)).Nodup)
+      -- store.rs::public_slot_names
+      (declNames : (b.entries.map (·.constant.name)).Nodup)
+      -- rule/inductive.rs:166–172
+      (recName : m.recursor.name = .str m.former.name "rec")
+      -- declaration_expr checks closed types and their universe arity (store.rs:123–127,476).
+      (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type) :
       FamilyStep roles annotations before b (published roles before b)
 
 end VLean.Core.Families
