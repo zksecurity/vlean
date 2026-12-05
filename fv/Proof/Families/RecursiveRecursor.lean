@@ -39,6 +39,41 @@ theorem recursiveClassInd {E : ConLeche.Env} (m : EnvModel V E)
   intro G
   exact classInd_genCall G.ok (fun _ _ => ⟨rfl,rfl,rfl⟩) crest
 
+/-- Calls extracted from the walked constructor fields land in the
+recorded carrier. This is the call premise of the semantic recursion
+step, alongside the class-induction premise above. -/
+theorem recursiveCallLanding {E : ConLeche.Env} (m : EnvModel V E)
+    (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
+    (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat)
+    (calls : List V → Nat → Nat → List V → List (GenIh V)) (front : List V)
+    (crest : GenCallCrest (recursiveRecursorFamily m D recorded member ψ type ℓ calls).C 1 D ψ
+      (fun xs => xs.take D.nP) calls front) :
+    let G := recursiveRecursorFamily m D recorded member ψ type ℓ calls
+    ∀ c, c < 1 → ∀ j, j < G.C.nCt c → ∀ (i : V) (fs : List V),
+      i ∈ˢ G.C.Is front c → G.C.fit front c i j fs → ∀ q ∈ calls front c j fs, q.t < 1 ∧
+        ∀ bs, FitsS q.tele bs →
+          tagged q.t (G.C.tupOf q.t (q.is bs)) (q.x bs) ∈ˢ unionSet 1 (G.C.Is front) (G.C.Cr front) := by
+  intro G c hc j hj i fs index fit q atCall
+  have live := TgtCls.live_of_mem_Is index
+  have atIndex : i ∈ˢ D.idx ψ (front.take D.nP) 0 := TgtCls.idx_of_mem_Is index
+  have sized := lfpTuple_mem (D.w ψ) D.N (D.idx ψ (front.take D.nP)) (D.Φ ψ (front.take D.nP))
+  obtain ⟨target,callee,_,field,values,memberAt⟩ := crest (D.carrier ψ (front.take D.nP)) sized
+    (fun _ _ _ _ _ h => h) c hc live i atIndex j fs fit q atCall
+  refine ⟨target,?_⟩
+  intro bs fits
+  obtain ⟨indices,applied⟩ := values bs fits
+  apply tagged_mem_unionSet target (G.C.tupOf_mem_Is callee indices)
+  have value := appList_mem _ memberAt fits
+  have hole : (D.holes ψ (front.take D.nP) (D.carrier ψ (front.take D.nP))).getD 0 empty =
+      D.holeVal ψ (front.take D.nP) (D.carrier ψ (front.take D.nP)) 0 := by
+    rw [LfpDatum.holes,List.getD_eq_getElem?_getD,List.getElem?_map,List.getElem?_range member,
+      Option.map_some,Option.getD_some]
+  change appList (fs.getD field empty) bs ∈ˢ appList
+    ((D.holes ψ (front.take D.nP) (D.carrier ψ (front.take D.nP))).getD 0 empty) (q.is bs) at value
+  change FitsS (D.ids 0 ψ (front.take D.nP)) (q.is bs) at indices
+  rw [hole,LfpDatum.holeVal_app indices,← applied] at value
+  exact value
+
 theorem recursiveRecursorBody {E : ConLeche.Env} (m : EnvModel V E)
     (D : LfpDatum V) (recorded : D ∈ m.lfpBlocks) (member : 0 < D.k)
     (ψ : Name → Nat) (type : ConLeche.Expr) (ℓ : Nat) (calls : List V → Nat → Nat → List V → List (GenIh V)) {ds : List ConLeche.Expr}
