@@ -95,4 +95,14 @@ theorem constructorTypeValue {E : ConLeche.Env} (M M' : ConLeche.Name → List N
     trivial
 
 
+theorem constructorTyped {E : ConLeche.Env} (M M' : ConLeche.Name → List Nat → V)
+    (agree : AgreeOff E shape.memberNames M M')
+    (former : M' ConLeche.listName = (BlockData.ofRun M shape [[]]).formerLeaf 0)
+    (j : Fin 2) (vs : List Nat) :
+    let d := BlockData.ofRun M shape [[]]
+    d.ctorLeaf 0 j vs ∈ˢ evalS M' (ConLeche.Level.assign d.lps vs) (blkCtor shape 0 j).1.type := by
+  dsimp only
+  rw [constructorTypeValue M M' agree former j]
+  exact constructorLeaf M j vs
+
 end VLean.Core.Families.Example.ListFamily
