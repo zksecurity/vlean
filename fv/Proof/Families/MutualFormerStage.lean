@@ -21,7 +21,7 @@ theorem mutualBlock_declared (b : Block) (n : Names) (normalized : Nat → ConLe
   rw [List.map_map]
   rfl
 
-theorem mutualBlock_memberNames (b : Block) (n : Names) (normalized : Nat → ConLeche.Expr)
+theorem mutualBlock_declaredMemberNames (b : Block) (n : Names) (normalized : Nat → ConLeche.Expr)
     (result : ConLeche.Level) :
     (mutualBlock b n normalized result).memberNames =
       b.members.map fun member => n.constant member.former.index := by
@@ -208,7 +208,7 @@ theorem installMutualFormers {Γ : Context} {b : Block} {roles : Roles} (n : Nam
     preserveAgreements ag scope kept (fun c hit => by
       simp only [ConLeche.Env.findTable?,kept c hit,EF,consBlockInds_tables])
   refine ⟨mF,agree,blocks,offF,?_,?_,fun i h => ⟨found i h,?_⟩⟩
-  · rw [List.nil_append,mutualDeclared_names,← mutualBlock_memberNames b n normalized result] at coverF
+  · rw [List.nil_append,mutualDeclared_names,← mutualBlock_declaredMemberNames b n normalized result] at coverF
     exact coverF
   · apply stagedAgreements prior owners (fun e he => List.mem_append_left _ (List.mem_append_left _ he))
       freshIndices noRole
