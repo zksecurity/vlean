@@ -1,5 +1,6 @@
 import Proof.Families.RecursiveSeparation
 import Proof.Families.RecursiveArguments
+import Proof.Families.RecursiveBoundFrames
 import ConLeche.Semantics.Inductives.TeleAccF
 
 set_option autoImplicit false
@@ -50,7 +51,27 @@ theorem evalUsesLocal {V : Type _} [ConLeche.SetTheory V]
     simp only [term,eval_proj]
     rw [ih (fun d h => agree d h)]
 
-/-- A scope term reads only available local depths. -/
+/-- The selected local is absent after abstraction, including inside
+binder domains. -/
+theorem abstractLocalClear (depth index : Nat) (e : Expr) :
+    usesLocal depth (abstractLocal depth index e) = false := by
+  induction e generalizing index with
+  | fvar d A _ =>
+    by_cases same : depth = d
+    · subst d; simp [abstractLocal,usesLocal]
+    · simp [abstractLocal,usesLocal,same]
+  | _ => simp_all [abstractLocal,usesLocal]
+
+/-- The complete local-use calculation for a closed argument binder. -/
+theorem abstractLocalUses (depth selected index : Nat) (e : Expr) :
+    usesLocal depth (abstractLocal selected index e) = true ↔
+      depth ≠ selected ∧ usesLocal depth e = true := by
+  by_cases same : depth = selected
+  · subst selected; simp [abstractLocalClear]
+  · rw [usesLocalAbstract same]
+    simp [same]
+
+/-- A scoped term reads only available local depths. -/
 theorem Scoped.localUse {available : Nat → Prop} {e : Expr}
     (scope : Scoped available e) {depth : Nat} (used : usesLocal depth e = true) :
     available depth := by
@@ -140,5 +161,52 @@ theorem RecursiveSeparation.fieldInvariant {V : Type _} [ConLeche.SetTheory V]
       simp only [recursiveDepth,atIndex,after,ite_false]
       refine ⟨by omega,by omega,?_⟩
       simpa [show params.length+i+holes-(params.length+holes) = i by omega] using flag
+
+theorem recursiveDepthInjective (numParams holes : Nat) {idx : Nat → Nat}
+    (injective : Function.Injective idx) : Function.Injective (recursiveDepth numParams holes idx) := by
+  intro a b eq
+  apply injective
+  unfold recursiveDepth at eq
+  split at eq <;> split at eq <;> omega
+
+theorem recursiveDepthNoHole (numParams holes : Nat) (idx : Nat → Nat) (d : Nat) :
+    ¬ (numParams ≤ recursiveDepth numParams holes idx d ∧
+      recursiveDepth numParams holes idx d < numParams+holes) := by
+  unfold recursiveDepth
+  split <;> omega
+
+/-- The actual accessibility producer only compares filled block frames.
+Separation therefore suffices without a scope restriction on unfilled
+positions, which have the same empty value in both frames. -/
+theorem RecursiveSeparation.fieldBoundInvariant {V : Type _} [ConLeche.SetTheory V]
+    {fields walked recursiveFields resultIndices : List Expr}
+    (separated : RecursiveSeparation fields walked recursiveFields resultIndices)
+    (n : Names) (idx : Nat → Nat) (injective : Function.Injective idx) (numParams holes : Nat)
+    (positions : ∀ i x, fields[i]? = some x → ∃ d A, x = .fvar d A ∧ idx d = numParams+i)
+    {j : Nat} {D : Expr} (hit : walked[j]? = some D)
+    (M : ConLeche.Name → List Nat → V) (φ : ConLeche.Name → Nat) (ρ : Nat → V) :
+    InvOnF (RecursiveBoundLevels numParams holes (ordinaryField fields recursiveFields) j)
+      (fun σ => eval M φ σ ρ (term n (recursiveDepth numParams holes idx) D)) := by
+  intro σ τ agree
+  apply evalUsesLocal n _ M φ D σ τ _ ρ
+  intro d used
+  apply agree
+  refine ⟨recursiveDepthNoHole numParams holes idx d,?_⟩
+  intro i prior recursive eq
+  cases atField : fields[i]? with
+  | none => simp [ordinaryField,atField] at recursive
+  | some x =>
+    obtain ⟨d',A,rfl,position⟩ := positions i x atField
+    have isRecursive : .fvar d' A ∈ recursiveFields := by
+      simpa [ordinaryField,atField] using recursive
+    have fieldDepth : recursiveDepth numParams holes idx d' = numParams+holes+i := by
+      have later : ¬ numParams+i < numParams := by omega
+      simp only [recursiveDepth,position,later,ite_false]
+      omega
+    have same : d = d' := recursiveDepthInjective numParams holes injective (eq.trans fieldDepth.symm)
+    subst d'
+    have clear := separated.1 i j d A D atField isRecursive prior hit
+    rw [clear] at used
+    contradiction
 
 end VLean.Core.Families
