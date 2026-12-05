@@ -23,12 +23,21 @@ def recTy := Expr.pi motiveType (.pi (.app (.bvar 0) left) (.pi (.app (.bvar 1) 
 def rhs (i : Nat) := Expr.lam motiveType (.lam (.app (.bvar 0) left)
   (.lam (.app (.bvar 1) right) (.bvar i)))
 
-def name := ConLeche.Name.str .anonymous "Choice"
-def leftCtor : Constructor := ⟨⟨1,.str name "left",choice⟩,0,rhs 1⟩
-def rightCtor : Constructor := ⟨⟨2,.str name "right",choice⟩,0,rhs 0⟩
-def member : Member :=
-  ⟨⟨0,name,.sort typeSort⟩,0,[leftCtor,rightCtor],⟨3,.str name "rec",recTy⟩,false⟩
-def block : Block := ⟨0,0,[member],false,true⟩
+def exampleName (bool : Bool) := if bool then ConLeche.boolName else .str .anonymous "Choice"
+def exampleLeft (bool : Bool) : Constructor :=
+  ⟨⟨1,.str (exampleName bool) (if bool then "false" else "left"),choice⟩,0,rhs 1⟩
+def exampleRight (bool : Bool) : Constructor :=
+  ⟨⟨2,.str (exampleName bool) (if bool then "true" else "right"),choice⟩,0,rhs 0⟩
+def exampleMember (bool : Bool) : Member :=
+  ⟨⟨0,exampleName bool,.sort typeSort⟩,0,[exampleLeft bool,exampleRight bool],
+    ⟨3,.str (exampleName bool) "rec",recTy⟩,false⟩
+def exampleBlock (bool : Bool) : Block := ⟨0,0,[exampleMember bool],false,true⟩
+
+abbrev name := exampleName false
+abbrev leftCtor := exampleLeft false
+abbrev rightCtor := exampleRight false
+abbrev member := exampleMember false
+abbrev block := exampleBlock false
 def roles : Roles := fun _ _ => none
 
 variable {Γ : Context}
@@ -67,22 +76,22 @@ private theorem sortRecursor (former : Core.Check Γ.1 Γ.2 choice (.sort typeSo
       (.pi choice (.app (.bvar 3) (.bvar 0)))))
     motiveSort leftPi (w := .imax (.max typeSort (.succ motiveLevel)) motiveLevel) (by familyImaxFact) rfl⟩
 
-private theorem staged (Γ : Context) {es : List Entry} (e : Entry) (h : e ∈ es) :
-    (withTypes Γ block roles es).1.constType e.constant.index e.universes e.constant.type 0 :=
+private theorem staged (isBool : Bool) (classify : Roles) (Γ : Context) {es : List Entry} (e : Entry) (h : e ∈ es) :
+    (withTypes Γ (exampleBlock isBool) classify es).1.constType e.constant.index e.universes e.constant.type 0 :=
   Or.inr ⟨e,h,rfl,rfl,rfl⟩
 
-private def formerEntry : Entry := ⟨member.former,.former 0,0⟩
-private def leftEntry : Entry := ⟨leftCtor.toConstant,.ctor 0 0,0⟩
-private def rightEntry : Entry := ⟨rightCtor.toConstant,.ctor 0 1,0⟩
-private def recEntry : Entry := ⟨member.recursor,.recursor 0,1⟩
+private def formerEntry (isBool : Bool) : Entry := ⟨(exampleMember isBool).former,.former 0,0⟩
+private def leftEntry (isBool : Bool) : Entry := ⟨(exampleLeft isBool).toConstant,.ctor 0 0,0⟩
+private def rightEntry (isBool : Bool) : Entry := ⟨(exampleRight isBool).toConstant,.ctor 0 1,0⟩
+private def recEntry (isBool : Bool) : Entry := ⟨(exampleMember isBool).recursor,.recursor 0,1⟩
 
-private theorem recursorFormed (Γ : Context) :
-    let ΓC := withTypes Γ block roles (block.formers ++ block.constructors)
+private theorem recursorFormed (isBool : Bool) (classify : Roles) (Γ : Context) :
+    let ΓC := withTypes Γ (exampleBlock isBool) classify ((exampleBlock isBool).formers ++ (exampleBlock isBool).constructors)
     ∃ u, Core.Check ΓC.1 ΓC.2 recTy (.sort u) := by
   apply sortRecursor
-  · exact fromType (staged Γ formerEntry (.head _)) rfl rfl rfl
-  · exact fromType (staged Γ leftEntry (.tail _ (.head _))) rfl rfl rfl
-  · exact fromType (staged Γ rightEntry (.tail _ (.tail _ (.head _)))) rfl rfl rfl
+  · exact fromType (staged isBool classify Γ (formerEntry isBool) (.head _)) rfl rfl rfl
+  · exact fromType (staged isBool classify Γ (leftEntry isBool) (.tail _ (.head _))) rfl rfl rfl
+  · exact fromType (staged isBool classify Γ (rightEntry isBool) (.tail _ (.tail _ (.head _)))) rfl rfl rfl
 
 private theorem closedRecursor :
     ClosePi Abs (.app motive major) (pre ++ [major]) recTy :=
@@ -114,13 +123,13 @@ private theorem recLevels : LInstS recTy [motiveLevel] recTy :=
 private theorem ruleLevels (i : Nat) : LInstS (rhs i) [motiveLevel] (rhs i) :=
   .linsts_lam _ _ _ _ _ rfl motiveLevels (.linsts_skip _ _ rfl rfl)
 
-private theorem recApplied (Γ : Context) :
-    let ΓR := withTypes Γ block roles block.entries
+private theorem recApplied (isBool : Bool) (classify : Roles) (Γ : Context) :
+    let ΓR := withTypes Γ (exampleBlock isBool) classify (exampleBlock isBool).entries
     Core.Infer ΓR.1 ΓR.2 (apps (.const 3 [motiveLevel]) pre) (.pi choice (.app motive (.bvar 0))) := by
-  let ΓR := withTypes Γ block roles block.entries
+  let ΓR := withTypes Γ (exampleBlock isBool) classify (exampleBlock isBool).entries
   have head : Core.Infer ΓR.1 ΓR.2 (.const 3 [motiveLevel]) recTy :=
     baseFull (.infer_const _ _ 0 _ _ _ rfl
-      (staged Γ recEntry (.tail _ (.tail _ (.tail _ (.head _))))) recLevels ⟨rfl,rfl⟩)
+      (staged isBool classify Γ (recEntry isBool) (.tail _ (.tail _ (.tail _ (.head _))))) recLevels ⟨rfl,rfl⟩)
   have f := appInfer (Γ := ΓR) (x := motive) (A := motiveType)
     (B := .pi (.app (.bvar 0) left) (.pi (.app (.bvar 1) right) (.pi choice (.app (.bvar 3) (.bvar 0)))))
     head rfl (by decide) ⟨rfl,rfl⟩
@@ -132,19 +141,19 @@ private theorem recApplied (Γ : Context) :
 private theorem ruleTail (i : Nat) : LamTail (rhs i) 3 (.bvar i) :=
   .lam_tail_step _ _ _ _ (.lam_tail_step _ _ _ _ (.lam_tail_step _ _ _ _ (.lam_tail_nil _)))
 
-private theorem minorRule (annotations : Nat → Option Nat) (Γ : Context)
+private theorem minorRule (isBool : Bool) (classify : Roles) (annotations : Nat → Option Nat) (Γ : Context)
     (c : Constructor) (d i : Nat) (t : Expr)
     (typeEq : c.type = choice) (noFields : c.numFields = 0)
     (binderType : t = .app motive (.const c.index []))
     (ruleEq : c.rhs = rhs i) (closes : CloseLam Abs (.fvar d t) pre (rhs i))
     (selects : pre.reverse[i]? = some (.fvar d t)) :
-    PlainConstructor annotations (withTypes Γ block roles block.formers)
-      (withTypes Γ block roles block.entries) block member c [] pre motive (.fvar d t) typeSort true := by
+    PlainConstructor annotations (withTypes Γ (exampleBlock isBool) classify (exampleBlock isBool).formers)
+      (withTypes Γ (exampleBlock isBool) classify (exampleBlock isBool).entries) (exampleBlock isBool) (exampleMember isBool) c [] pre motive (.fvar d t) typeSort true := by
   let branchTy := Expr.app motive (.const c.index [])
   subst t
   constructor
   · rw [typeEq]
-    exact ⟨_,_, fromType (staged Γ formerEntry (.head _)) rfl rfl rfl, Or.inl rfl⟩
+    exact ⟨_,_, fromType (staged isBool classify Γ (formerEntry isBool) (.head _)) rfl rfl rfl, Or.inl rfl⟩
   · refine ⟨choice,[],[],[],d,_,[],?_,.nil _ rfl,rfl,noFields.symm,.locals_after_nil _,?_,rfl,?_,
       rfl,rfl,.close_pi_nil _ rfl,?_,rhs i,.bvar i,.fvar d branchTy,branchTy,branchTy,?_,ruleTail i,?_,?_,?_,Or.inl rfl⟩
     · rw [typeEq]
@@ -156,43 +165,47 @@ private theorem minorRule (annotations : Nat → Option Nat) (Γ : Context)
     · exact .inst_var i _ _ 0 rfl (Nat.zero_le _) (by
         have := (List.getElem?_eq_some_iff.mp selects).1
         simpa using this) (by simpa using atIndex selects)
-    · exact appInfer (Γ := withTypes Γ block roles block.entries) (A := choice) (B := .app motive (.bvar 0))
-        (recApplied Γ) rfl (by decide) ⟨rfl,rfl⟩
+    · exact appInfer (Γ := withTypes Γ (exampleBlock isBool) classify (exampleBlock isBool).entries) (A := choice) (B := .app motive (.bvar 0))
+        (recApplied isBool classify Γ) rfl (by decide) ⟨rfl,rfl⟩
     · exact baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
 
-theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
-    FamilyStep roles annotations Γ block (published roles Γ block) := by
-  apply FamilyStep.plain member
+theorem exampleAdmission (isBool : Bool) (classify : Roles) (annotations : Nat → Option Nat) (Γ : Context) :
+    FamilyStep classify annotations Γ (exampleBlock isBool) (published classify Γ (exampleBlock isBool)) := by
+  apply FamilyStep.plain (exampleMember isBool)
   · refine ⟨rfl,rfl,rfl,?_,.occurs_leaf _ _ rfl,?_⟩
     · exact ⟨_,_,baseFull (.check_sort _ ⟨rfl,rfl⟩),Or.inl rfl⟩
     · refine ⟨typeSort,[],[],[leftMinor,rightMinor],0,3,.sort typeSort,.sort typeSort,
         [true,true],rfl,ordered,.linst_skip _ _ rfl rfl,.nil _ rfl,Or.inl rfl,
-        rfl,rfl,rfl,rfl,?_,closedRecursor,recursorFormed Γ⟩
+        rfl,rfl,rfl,rfl,?_,closedRecursor,recursorFormed isBool classify Γ⟩
       intro i c x flag hc hx hf
       cases i with
       | zero =>
         obtain rfl := Option.some.inj hc
         obtain rfl := Option.some.inj hx
         obtain rfl := Option.some.inj hf
-        exact minorRule annotations Γ leftCtor 1 1 _ rfl rfl rfl rfl leftRule rfl
+        exact minorRule isBool classify annotations Γ (exampleLeft isBool) 1 1 _ rfl rfl rfl rfl leftRule rfl
       | succ i =>
         cases i with
         | zero =>
           obtain rfl := Option.some.inj hc
           obtain rfl := Option.some.inj hx
           obtain rfl := Option.some.inj hf
-          exact minorRule annotations Γ rightCtor 2 0 _ rfl rfl rfl rfl rightRule rfl
+          exact minorRule isBool classify annotations Γ (exampleRight isBool) 2 0 _ rfl rfl rfl rfl rightRule rfl
         | succ i => cases hc
-  · decide
-  · decide
+  · cases isBool <;> decide
+  · cases isBool <;> decide
   · rfl
   · intro e he
-    change e ∈ [formerEntry,leftEntry,rightEntry,recEntry] at he
+    change e ∈ [(formerEntry isBool),(leftEntry isBool),(rightEntry isBool),(recEntry isBool)] at he
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
-    rcases he with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
+    rcases he with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,by cases isBool <;> decide⟩
   · intro c hc
-    change c ∈ [leftCtor,rightCtor] at hc
+    change c ∈ [(exampleLeft isBool),(exampleRight isBool)] at hc
     simp only [List.mem_cons,List.mem_nil_iff,or_false] at hc
-    rcases hc with rfl | rfl <;> exact ⟨rfl,rfl,by decide⟩
+    rcases hc with rfl | rfl <;> exact ⟨rfl,rfl,by cases isBool <;> decide⟩
+
+theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
+    FamilyStep roles annotations Γ block (published roles Γ block) :=
+  exampleAdmission false roles annotations Γ
 
 end VLean.Core.Families.Example.Enumeration

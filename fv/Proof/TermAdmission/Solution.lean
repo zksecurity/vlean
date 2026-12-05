@@ -218,4 +218,10 @@ theorem familyWitness :
       Γ.2.recItem m.recursor.index 0 l.numFields l.index l.rhs ∧
       Γ.2.recItem m.recursor.index 1 r.numFields r.index r.rhs := Enumeration.witness
 
+theorem reservedBoolWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.family b] ∧ canonical h.declarations 0 = some ConLeche.boolName ∧
+      Γ.1.boolCtorAddress 1 = some false ∧ Γ.1.boolCtorAddress 2 = some true :=
+  Enumeration.reservedBoolWitness
+
 end VLean.TermAdmission

@@ -40,4 +40,17 @@ theorem witness :
     .inr ⟨member,.head _,leftCtor,rfl,rfl,rfl,rfl,rfl⟩,
     .inr ⟨member,.head _,rightCtor,rfl,rfl,rfl,rfl,rfl⟩⟩
 
+open Core.Families.Example.Enumeration (exampleBlock exampleAdmission)
+
+theorem reservedBoolWitness :
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.family b] ∧ canonical h.declarations 0 = some ConLeche.boolName ∧
+      Γ.1.boolCtorAddress 1 = some false ∧ Γ.1.boolCtorAddress 2 = some true := by
+  let b := exampleBlock true
+  let roles := Reserved.roles (canonical [])
+  have reaches : Admits [.family b] (published roles empty b) :=
+    .family .empty (fun _ _ _ _ _ h => h.elim) (by simp [NewNames]) (fun _ _ _ => by decide)
+      (exampleAdmission true roles (Reserved.annotations (canonical [])) empty)
+  exact ⟨_,⟨_,reaches⟩,b,rfl,by change canonical [.family (exampleBlock true)] 0 = _; decide,by decide,by decide⟩
+
 end VLean.TermAdmission.Enumeration
