@@ -89,15 +89,28 @@ theorem directRecursiveWitness :
       term (declarationNames n [ConLeche.uN]) id z.rhs = ConLeche.Semantics.natRecZeroRule.rhs ∧
       term (declarationNames n [ConLeche.uN]) id s.rhs = ConLeche.Semantics.natRecSuccRule.rhs ∧
       Γ.2.recItem m.recursor.index 0 0 z.index z.rhs ∧
-      Γ.2.recItem m.recursor.index 1 1 s.index s.rhs := by
+      Γ.2.recItem m.recursor.index 1 1 s.index s.rhs ∧
+      Γ.2.indData m.former.index 0 0 2 1 ∧
+      Γ.1.recData m.recursor.index 3 0 0 ∧
+      Γ.2.ctorData z.index 0 0 0 ∧ Γ.2.ctorData s.index 0 1 0 ∧
+      (∀ p q, ¬ Γ.2.recK m.recursor.index p q) := by
   intro roles annotations
   have family := certificate annotations Core.Admission.empty roles
   have step : FamilyStep roles annotations Core.Admission.empty block (published roles Core.Admission.empty block) :=
     .directRecursive member family (by decide) (by decide) rfl typeBounds
   obtain ⟨ft,zt,st,rt,zr,sr⟩ := canonicalTypes
   refine ⟨block,member,_,names,zeroCtor,succCtor,family,step,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
-    rfl,rfl,rfl,rfl,namesMatch,ft,zt,st,rt,zr,sr,?_,?_⟩
+    rfl,rfl,rfl,rfl,namesMatch,ft,zt,st,rt,zr,sr,?_,?_,?_,?_,?_,?_,?_⟩
   · exact .inr ⟨member,.head _,zeroCtor,rfl,rfl,rfl,rfl,rfl⟩
   · exact .inr ⟨member,.head _,succCtor,rfl,rfl,rfl,rfl,rfl⟩
+  · exact .inr ⟨member,.head _,rfl,rfl,rfl,rfl,rfl⟩
+  · exact .inr ⟨member,.head _,rfl,rfl,rfl⟩
+  · exact .inr ⟨member,.head _,zeroCtor,.head _,rfl,rfl,rfl⟩
+  · exact .inr ⟨member,.head _,succCtor,.tail _ (.head _),rfl,rfl,rfl⟩
+  · intro p q hit
+    rcases hit with impossible | ⟨m,mem,_,k,_⟩
+    · exact impossible
+    · obtain rfl : m = member := List.mem_singleton.mp mem
+      contradiction
 
 end VLean.FamilySoundness
