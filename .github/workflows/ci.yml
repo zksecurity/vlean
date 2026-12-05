@@ -52,7 +52,7 @@ jobs:
             printf '%s  %s\n' 0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 "$elan_archive" \
               | sha256sum --check
             tar -xzf "$elan_archive"
-            ./elan-init -y --default-toolchain none
+            ./elan-init -y --default-toolchain leanprover/lean4:v4.36.0
           )
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           # elan downloads toolchains lazily, so fetch it now rather than during the tests.
