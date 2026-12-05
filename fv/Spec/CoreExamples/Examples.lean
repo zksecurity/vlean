@@ -4,11 +4,11 @@ and a universe-polymorphic axiom. natEnv supplies the Nat type pin; natConstruct
 also supplies zero and successor. recEnv provides a public recursor and its counts.
 Provider numbers are shared where the type and value must come from the same rank.
 The examples use the validated-store reading of Spec.Rules.Term and the declaration
-observations of Spec.Rules.Reduction. Their link to rule.rs is by inspection.
+observations of Spec.Rules.Environment. Their link to rule.rs is by inspection.
 Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 -/
 
-import Spec.Rules.RecursiveRecursor
+import Spec.Rules.Judgments
 
 set_option autoImplicit false
 

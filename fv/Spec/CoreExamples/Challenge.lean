@@ -4,9 +4,9 @@ They use the term rules mirrored from PR #62 by inspection at e26f0ca3. Comparat
 checks each derivation and the negative claims about substitution bounds, sort
 reduction, and the natural-literal bound.
 -/
-import Spec.CoreExamples.StandaloneExamples
+import Spec.CoreExamples.FamilyExamples
 import Spec.CoreExamples.QuotientExamples
-import Spec.Rules.RecursiveRecursor
+import Spec.Rules.Judgments
 
 import Spec.CoreExamples.NaturalExamples
 import Spec.CoreExamples.Examples

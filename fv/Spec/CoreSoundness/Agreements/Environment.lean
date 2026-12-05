@@ -1,4 +1,4 @@
-import Spec.Rules.Recursive
+import Spec.Rules.JudgmentRules
 import Spec.Rules.ReservedNames
 import Spec.CoreSoundness.Translation
 import ConLeche.Model.Rules.Motive
@@ -36,15 +36,18 @@ structure EnvironmentAgreement (source : Environment) (names : Names) (env : Con
   -- Each eligible string-package lookup fixes its model name.
   stringLookup : ∀ (c provider : Nat) (t : Expr), source.stringAddress c = some .stringType →
     source.constType c 0 t provider → names.constant c = ConLeche.stringName
+  -- Each typed string-support member resolves to its canonical con-leche name.
   stringHead : ∀ (c arity provider : Nat) (pin : StringPin), stringConstant source c pin arity provider →
     names.constant c = stringName pin
   -- A type fact at the pinned Nat address identifies its name.
   natLookup : ∀ (c provider : Nat) (t : Expr), source.natAddress c = true →
     source.constType c 0 t provider → names.constant c = ConLeche.natName
+  -- A source type publication resolves to a stored type with that translated syntax and arity.
   typeLookup : ∀ (c n provider : Nat) (t : Expr), source.constType c n t provider →
     ∃ ci, env.find? (names.constant c) = some ci ∧ ci.toConstantVal.levelParams.length = n ∧
       ci.toConstantVal.levelParams.Nodup ∧
       ci.toConstantVal.type = term (declarationNames names ci.toConstantVal.levelParams) id t
+  -- Same-provider type and value facts used for delta match a stored definition.
   definitionLookup : ∀ (c n provider : Nat) (t v : Expr), source.constType c n t provider →
     source.constValue c v provider →
     ((source.natOpClass c = 0 ∧ source.eliminator c = false) ∨

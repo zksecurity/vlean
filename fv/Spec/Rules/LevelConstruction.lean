@@ -9,7 +9,7 @@ Assume validated rows and ranged arithmetic. Lists are in prefix-to-last order;
 lookups recurse over array prefixes or level children. These rows are unranked.
 All rows of the listed judgments are present. Expression substitution is in Substitution.
 Soundness covers Get, LGet, LOffset, LLt, LMaxS, LIMaxS, LInstLS and LInstAS.
-Its support claims include plain substitution and enumerate the consecutive LevelParams indices.
+The expression judgments use these rules as premises.
 -/
 
 import Spec.Rules.Term

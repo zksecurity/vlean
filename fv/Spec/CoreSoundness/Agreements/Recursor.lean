@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Agreements.Environment
 import Spec.Rules.RecursorRows
 import Spec.Rules.InductiveStructural
 

@@ -6,7 +6,7 @@ respects earlier choices, with a satisfiable continuation for that value.
 PublishedTypes expresses membership for each type published by the context.
 -/
 import Spec.Rules.Admitted
-import Spec.CoreSoundness.Model
+import Spec.CoreSoundness.Agreements.Environment
 import ConLeche.Model.Env.EnvModel
 
 set_option autoImplicit false
@@ -75,7 +75,7 @@ def Sequential (V : Type _) [ConLeche.SetTheory V] :
     | _ => Sequential V rest (d :: prior) a
 
 /-- The declarations whose installation is covered by soundness. A quotient
-step still has to meet every premise of QuotientStep in its actual prefix. -/
+step still requires a canonical Eq, which a covered history cannot supply. -/
 def Covered : Declaration → Prop
   | .point p => p.name ∈ Reserved.protectedNames →
       p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",

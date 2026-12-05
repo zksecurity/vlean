@@ -7,7 +7,7 @@ Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Each limb is in range. Missing limbs read as zero and flags are Boolean. The helper
 equations work even with leading zero limbs. Lean leaves indices and literal sizes
 unbounded where the circuit range-checks natural fields and the literal word count.
-All limb-helper rows are here. NatLiteral handles canonical operands; Reduction
+All limb-helper rows are here. NatLiteral handles canonical operands. JudgmentRules
 contains their consuming rules. Soundness covers all sixteen helpers, whose decoded
 arithmetic is also proved independently in NatArithmetic.Challenge.
 -/

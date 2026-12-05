@@ -1,5 +1,5 @@
 /- The declaration names recognized by the primitive and string rules. -/
-import Spec.Rules.Reduction
+import Spec.Rules.Environment
 import ConLeche.Kernel.CoreDefs
 
 set_option autoImplicit false

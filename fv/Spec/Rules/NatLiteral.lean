@@ -9,7 +9,7 @@ literals in Lean have unbounded size; the circuit bounds every literal's size.
 The separate natCtorAddress and natOpClass observations agree on Nat.succ (class 15)
 on validated circuit slots. Presence flags preserve reads between distinct identifiers
 that decode to equal terms.
-NatArithmetic contains the helper judgments. Recursive contains the consuming
+NatArithmetic contains the helper judgments. JudgmentRules contains the consuming
 primitive rules. The definitions here support soundness and add no catalog rows.
 -/
 import Spec.Rules.Term

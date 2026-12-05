@@ -55,7 +55,7 @@ inductive Opens (annotations : Nat → Option Nat) (Γ : Context) (raw : Bool) :
       -- added: the stripped binder annotation is itself a type in the current context.
       (typed : A = X ∨ ∃ u, HasSort Γ X u)
       (fresh : t.fvb ≤ d ∧ (Expr.pi A B).fvb ≤ d)
-      (variableScope : Core.StoreScoped (fun _ => True) (.fvar d X))
+      (variableScope : Core.TermScoped (fun _ => True) (.fvar d X))
       (closed : t.lbr = 0)
       (inst : Inst B [.fvar d X] 0 body) (tail : Opens annotations Γ raw (shared-1) body xs ds z) :
       Opens annotations Γ raw shared t (.fvar d X :: xs) (A :: ds) z

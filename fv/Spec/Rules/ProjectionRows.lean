@@ -7,7 +7,7 @@ Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated rows, ranged arithmetic and prefix-ordered argument lists.
 Declaration and recursive buses are inputs. Provider equality preserves a required
 shared rank. Optional reads allow equality after decoding distinct identifiers.
-Recursive contains the projection guards and congruence row. Substitution contains the
+JudgmentRules contains the projection guards and congruence row. Substitution contains the
 four projection substitution rows. Both projection typing grades and both reductions
 use the shared recursive buses.
 -/

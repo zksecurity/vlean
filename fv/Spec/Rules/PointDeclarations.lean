@@ -47,6 +47,8 @@ def empty : Context := ({
   constType := fun _ _ _ _ => False
   constValue := fun _ _ _ => False
   natAddress := fun _ => false
+  natCtorAddress := fun _ => none
+  boolCtorAddress := fun _ => none
   stringAddress := fun _ => none
   quotAddress := fun _ => none
   slotType := fun _ => .sort .zero
@@ -69,7 +71,8 @@ def publish (Γ : Context) (i n : Nat) (type : Expr) (value : Option Expr) (kind
     constValue := fun c v p => Γ.1.constValue c v p ∨ (c = i ∧ value = some v) },
    { Γ.2 with universeCount := update n Γ.2.universeCount })
 
-private def binaryNames : List ConLeche.Name := (List.range 14).map fun i => primitiveName (i+1)
+-- The reserved binary primitive names in class order, starting at class 1.
+def binaryNames : List ConLeche.Name := (List.range 14).map fun i => primitiveName (i+1)
 
 def publishPoint (Γ : Context) (d : Point) : Context :=
   let primitive := (binaryNames.idxOf? d.name).map (·+1)

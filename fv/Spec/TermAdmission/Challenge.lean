@@ -7,10 +7,8 @@ the semantics of scoped core derivations. The final conjunct rules out
 checking a closed term at the literal type ∀ p : Prop, p.
 
 Coverage includes unprotected points and the four supported protected points.
-It permits quotient steps wherever their preceding canonical Eq is available.
-Covered histories cannot supply a canonical Eq yet because families and
-points named Eq are excluded. The family and quotient clauses of Admitted
-and Interprets support the witnesses and later extensions.
+The soundness theorem covers point histories only. The family and quotient
+relations and interpretation clauses are present for their standalone witnesses.
 familyWitness reaches a nonrecursive unindexed enumeration from empty.
 quotientWitness checks all four members from a separately supplied context
 with Eq's type.
@@ -29,10 +27,11 @@ e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845, without a differential CI check.
 crates/vlean-hash/src/reserved_pins.rs supplies the protected spellings.
 verify.py checks the explicit protected point values against tests/lean/*.ndjson
 and checks the statements with comparator. The other protected points and
-protected families lack canonical records in this spec.
+protected families are not admissible. AutoParam refers to Lean.Syntax and
+is not one of the four explicit records.
 -/
 import Spec.TermAdmission.Semantics
-import Spec.CoreSoundness.RecursiveRecursor
+import Spec.CoreSoundness.Claims
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
@@ -43,7 +42,7 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Families.Context) (h
     (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
-      (∀ φ r, Recursive.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
+      (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
 
 /-- The choice for P allows a later choice at the dependent axiom h. -/
@@ -83,7 +82,7 @@ theorem quotientWitness (V : Type _) [ConLeche.SetTheory V] :
       E.find? (n.constant 0) = some ConLeche.eqI ∧
       (∀ i k, (i,k) ∈ [(1,.former),(2,.ctor),(3,.lift),(4,.ind)] →
         E.find? (n.constant i) = some (ConLeche.quotPin (decl i k).quotKind)) ∧
-      PublishedTypes V g₄ n E m ∧ ∀ φ r, Recursive.FullClaims V g₄.1 g₄.2 n E m φ r := by sorry
+      PublishedTypes V g₄ n E m ∧ ∀ φ r, CoreSoundness.FullClaims V g₄.1 g₄.2 n E m φ r := by sorry
 
 theorem familyWitness :
     ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block) (m : Families.Member) (l r : Families.Constructor),

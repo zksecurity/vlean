@@ -1,4 +1,4 @@
-import Spec.Rules.Recursive
+import Spec.Rules.JudgmentRules
 import Spec.Rules.ProjectionPremises
 
 set_option autoImplicit false
@@ -72,9 +72,9 @@ inductive FullRowWith (conditions : FullConditions) (s : Environment) (ds : Recu
   | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses ds inputs) w flag) :
       FullRowWith conditions s ds inputs (.stuck w flag)
 
-def checkedCore (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :
+def corePremises (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :
     Core.Recursive.CoreConditions where
-  base := checkedBase
+  base := basePremises
   field := projectionFieldCondition ds
   projection := projectionTypeCondition env (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
   structureHead := structureHeadCondition ds facts
@@ -130,8 +130,8 @@ def representativeCondition (inputs : Fact → Prop) (w : QuotientRows.Row) (u :
   Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧
     (t ≠ a → ∃ mode, Core.Recursive.DefEq inputs t a mode)
 
-def checkedFull (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Core.Recursive.FullConditions where
-  core := checkedCore s ds.toDeclarations inputs
+def fullPremises (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Core.Recursive.FullConditions where
+  core := corePremises s ds.toDeclarations inputs
   etaArity := etaArity ds.toDeclarations
   -- a positive former permits the fast case. Otherwise certify the constructor spine.
   firing := FiringCase s ds inputs
@@ -146,7 +146,7 @@ abbrev LiftStep (source : Environment) (inputs : Fact → Prop) :=
   QuotientRows.ReductionWith (representativeCondition inputs) source (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .lift
 
 abbrev FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) :=
-  Core.Recursive.FullRowWith (checkedFull s ds inputs) s ds inputs
+  Core.Recursive.FullRowWith (fullPremises s ds inputs) s ds inputs
 
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
@@ -171,17 +171,17 @@ def StructureRoot (s : Environment) (ds : RecursorRows.Declarations) (policy : (
       (DefEq inputs) (Infer inputs) (Red inputs) (Normal inputs) kind a b mode
 
 abbrev UsesProjection (s : Environment) (ds : RecursorRows.Declarations) :=
-  Core.Recursive.ProjectionRoot s ds (checkedFull s ds)
+  Core.Recursive.ProjectionRoot s ds (fullPremises s ds)
 
 abbrev UsesStructure (s : Environment) (ds : RecursorRows.Declarations) :=
-  Core.Recursive.StructureRoot s ds (checkedFull s ds)
+  Core.Recursive.StructureRoot s ds (fullPremises s ds)
 
 def UsesProjectionTyping (s : Environment) (ds : RecursorRows.Declarations) (full : Bool) (c i : Nat) (x out : Expr) : Prop :=
   Core.Recursive.Rooted (FullRow s ds) fun inputs =>
     ProjectionType s ds.toDeclarations (if full then Core.Recursive.Check inputs else Core.Recursive.Infer inputs)
       (Core.Recursive.Infer inputs) (Core.Recursive.Red inputs) c i x out ∧ closedPair (.proj c i x) out
 
-abbrev Base (s : Environment) := Derivation (BaseRow s checkedBase)
+abbrev Base (s : Environment) := Derivation (BaseRow s basePremises)
 
 end VLean.Core.Recursive
 

@@ -1,19 +1,23 @@
-import Spec.Rules.RecursiveRecursor
-import Spec.CoreSoundness.ProjectionTyping
-import Spec.CoreSoundness.Structure
-import Spec.CoreSoundness.Recursor
-import Spec.CoreSoundness.RecursorK
-import Spec.CoreSoundness.Quotient
+import Spec.Rules.Judgments
+import Spec.CoreSoundness.Agreements.ProjectionBodies
+import Spec.CoreSoundness.Agreements.Structure
+import Spec.CoreSoundness.Agreements.Recursor
+import Spec.CoreSoundness.Agreements.RecursorK
+import Spec.CoreSoundness.Agreements.Quotient
 
 set_option autoImplicit false
-namespace VLean.Core.Recursive
-open VLean.Core VLean.CoreSoundness
+namespace VLean.CoreSoundness
+open VLean.Core
+open VLean.Core.Recursive (Fact Full)
 
 -- The installed rule's level and parameter comparands are the arguments of the major
 -- binder in the recursor type, at the declared universe arity, after supplying the prefix, indices and major.
 -- This identifies declaration syntax, including the pins on a nested recursor rule.
 structure RecursorDomainAgreement (s : Environment) (ds : RecursorRows.Declarations)
     (n : Names) (env : ConLeche.Env) : Prop where
+  -- Source indices r/k/c name the recursor, constructor and former.
+  -- The installed equation comparands must match the levels and parameters
+  -- exposed at the major binder after applying the supplied recursor arguments.
   domain : ∀ r k j nf rhs c ord np fields q p i rank cv ik rules cc count rl,
     s.recData r p i rank → ds.recItem r j nf k rhs → ds.ctorOf k c ord → ds.ctorData k np fields q →
     env.find? (n.constant r) = some (.recInfo cv (p + i) p ik rules) →
@@ -57,4 +61,4 @@ structure Agreements (source : Environment) (ds : RecursorRows.Declarations) (na
   quotientLift : QuotientLiftAgreement source names
   quotientInd : QuotientIndAgreement source names
 
-end VLean.Core.Recursive
+end VLean.CoreSoundness

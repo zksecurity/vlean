@@ -1,4 +1,4 @@
-import Spec.Rules.RecursiveRecursor
+import Spec.Rules.Judgments
 
 set_option autoImplicit false
 
@@ -23,9 +23,8 @@ def Output (keep : Nat → Prop) : Fact → Prop
   | .red _ b | .check _ b | .infer _ b | .natSafe _ b | .expansion _ b => Kept keep b
   | .defeq .. | .normal .. | .stuck .. => True
 
--- Restriction of the available declaration buses within a fixed validated store.
--- Total observations such as Slot.kind, Slot.u and ExprPrivate are store columns,
--- not publications. This is the same distinction made by admission's source s prior.
+-- Restrict type, value and recursor publications to the slice. Total observations
+-- such as declaration kind and primitive class stay unchanged.
 def source (s : Environment) (available : Nat → Prop) : Environment :=
   { s with
     constType := fun c n t p => available c ∧ s.constType c n t p
@@ -61,20 +60,18 @@ def pinSource (s : Environment) (eligible : Nat → Bool) : Environment :=
     stringAddress := fun c => if eligible c then s.stringAddress c else none }
 
 structure ClosedBase (s : Environment) (keep : Nat → Prop) : Prop where
-  -- Point admission includes the type and the published value in the declaration set.
+  -- A retained constant requires the support of its published type and value.
   type : ∀ c n t p, keep c → s.constType c n t p → Kept keep t
   value : ∀ c v p, keep c → s.constValue c v p → Kept keep v
-  -- Source-wide, including unused typed pins. Per-read checks give this property
-  -- on pinSource for pinLocality when eligibility means the actual set is empty.
+  -- Source-wide, including unused typed pins. The pin mask supplies this property
+  -- when every eligible index is in the slice.
   pinned : ∀ c n t p, ImplicitPin s c n → s.constType c n t p → keep c
 
 structure Closed (s : Environment) (ds : RecursorRows.Declarations) (keep : Nat → Prop) : Prop
     extends ClosedBase s keep where
-  -- Members published within one block share its set. A cross-layer constructor
-  -- link also needs agreement of the two sets for the set-inclusion slice.
+  -- A retained constructor requires its parent and vice versa.
   family : ∀ k c j, ds.ctorOf k c j → (keep k ↔ keep c)
-  -- A family block checks each rule body against its block set. The current
-  -- import opening leaves containment of the imported body as an obligation.
+  -- Each equation of a retained recursor uses only retained constants.
   rhs : ∀ r j nf k body, keep r → ds.recItem r j nf k body → Kept keep body
 
 -- These two address tests recognize an explicit operand. The source expression of

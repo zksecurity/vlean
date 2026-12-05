@@ -1,5 +1,6 @@
 /- Resolve constant and universe indices to names. Reserved declaration identity
-compares this syntax. The same translation is used to interpret rules. -/
+compares this syntax. The same translation is used to interpret rules, so it
+uses the CoreSoundness namespace even though it imports only syntax. -/
 import Spec.Rules.Term
 import ConLeche.Kernel.Expr
 

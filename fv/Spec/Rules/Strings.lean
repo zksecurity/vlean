@@ -6,10 +6,10 @@ Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated string rows. String.toList follows scalar order. Character zero
 uses zero natural limbs; every other scalar fits in a single limb. Distinct identifiers
 can denote the same payload.
-Typing contains string expansion, equality and both literal typing rows. Soundness
+Spec.Rules.JudgmentRules contains string expansion, equality and both literal typing rows. Soundness
 covers both StringList rows here.
 -/
-import Spec.Rules.Reduction
+import Spec.Rules.Environment
 
 set_option autoImplicit false
 namespace VLean.Core

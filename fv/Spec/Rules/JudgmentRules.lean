@@ -62,7 +62,7 @@ structure BaseConditions where
   lam : (Fact → Prop) → Expr → Expr → Bool → Prop
   eta : (Fact → Prop) → Expr → Expr → Expr → Nat → Bool → Prop
 
-def checkedBase : VLean.Core.Recursive.BaseConditions where
+def basePremises : VLean.Core.Recursive.BaseConditions where
   -- the zero constructor is already present when the kernel packs a successor literal.
   packing s := NatCtorSlot s false
   -- literal typing uses the two previously installed natural constructors.

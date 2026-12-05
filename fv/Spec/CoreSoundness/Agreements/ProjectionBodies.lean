@@ -1,4 +1,4 @@
-import Spec.CoreSoundness.Projection
+import Spec.CoreSoundness.Agreements.Projection
 import Spec.Rules.ProjectionPremises
 import Spec.Rules.InductiveStructural
 

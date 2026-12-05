@@ -4,7 +4,7 @@ rule/inductive.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. Constant occurren
 The declared name is part of the declaration's identity. Constructor order
 also orders the recursor equations, one equation per constructor.
 -/
-import Spec.Rules.RecursiveRecursor
+import Spec.Rules.Judgments
 import ConLeche.Kernel.Name
 
 set_option autoImplicit false

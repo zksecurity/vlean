@@ -5,7 +5,7 @@ crates/vlean-hash/src/quotient.rs quotient package pins.
 Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated slot addresses, level arities and prefix-ordered arrays. Recursive
 bus facts are parameters. Lift takes two universes, induction and mk take one each.
-Recursive contains the quotient guards. RecursiveRecursor puts both reductions on the
+JudgmentRules contains the quotient guards. Judgments puts both reductions on the
 shared reduction judgment. Quot.lift checks its representative when positivity does not suffice.
 -/
 import Spec.Rules.Strings

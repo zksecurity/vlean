@@ -9,7 +9,7 @@ slots. isInd stands for Slot.kind = IND independently of env.kind. exprPrivate i
 observed on terms where ExprPrivate is keyed by identifier. In stuck-rec-one the
 unindexed test uses 1 - recursive; IndData producers supply a Boolean flag.
 RecData is in Environment for the partial-recursor guard. K and the opaque guard
-query recK in Declarations. RecursiveRecursor puts all five iota rows on Red.
+query recK in Declarations. Judgments puts all five iota rows on Red.
 The three guards supply Stuck to Normal and NatSafe. Their role in soundness is as
 premises of typing, conversion and reduction. They carry no irreducibility claim.
 -/
