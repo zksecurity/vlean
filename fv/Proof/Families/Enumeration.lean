@@ -1,4 +1,5 @@
 import Spec.Rules.Admitted
+import Spec.Rules.Families.Direct
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
 import Proof.Families.Plain
@@ -221,5 +222,68 @@ theorem admission (annotations : Nat → Option Nat) (base : Context) :
       (∀ e ∈ block.entries, Closed e.universes e.constant.type) ∧
       ∀ c ∈ m.ctors, Closed (block.numUniverses + block.large.toNat) c.rhs :=
   exampleAdmission false witnessRoles annotations base
+
+/-- The same two-constructor declaration exercises the distinct direct
+certificate, including its per-equation openings. -/
+theorem exampleDirectCertificate (isBool : Bool) (classify : Roles) (annotations : Nat → Option Nat) (base : Context) :
+    DirectMember classify annotations (withColumns base (exampleBlock isBool) classify)
+      (exampleBlock isBool) (exampleMember isBool) := by
+  let Γ := withColumns base (exampleBlock isBool) classify
+  refine ⟨rfl,rfl,rfl,rfl,by cases isBool <;> decide,?_⟩
+  let leftType := Expr.app (.bvar 0) left
+  let rightType := Expr.app (.bvar 1) right
+  refine ⟨typeSort,[leftType,rightType],rfl,Or.inl ⟨.lp_succ _,rfl,rfl⟩,⟨rfl,rfl,recursorFormed isBool classify Γ⟩,?_⟩
+  have one (c : Constructor) (j d k : Nat) (t : Expr) (minor : Expr)
+      (ty : c.type = choice) (noFields : c.numFields = 0)
+      (binderType : t = .app motive (.const c.index []))
+      (ruleEq : c.rhs = rhs k) (closes : CloseLam Abs (.fvar d t) pre (rhs k))
+      (selects : pre.reverse[k]? = some (.fvar d t))
+      (minorEq : minor = directMinor (.const c.index []) j none)
+      (lambdaShape : LamPrefix (exampleMember isBool).recursor.type c.rhs 3 (directMinorBody 2 j none)) :
+      DirectConstructor annotations Γ (withTypes Γ (exampleBlock isBool) classify (exampleBlock isBool).entries)
+        (exampleBlock isBool) (exampleMember isBool) typeSort j c minor := by
+    refine ⟨⟨none,.nullary noFields ty,minorEq,lambdaShape⟩,pre,[],.fvar d t,⟨rfl,noFields.symm,?_,?_,?_⟩⟩
+    · exact .locals_after_snoc [motive,leftMinor] _ _ _ (by decide) (by decide)
+        (.locals_after_snoc [motive] _ _ _ (by decide) (by decide)
+          (.locals_after_snoc [] _ _ _ (by decide) (by decide) (.locals_after_nil _)))
+    · exact ruleEq.symm ▸ closes
+    · obtain ⟨_,fields,_,_,_,_,_,_,_,_,count,_,_,_,_,_,_,_,_,check⟩ :=
+        (minorRule isBool classify annotations Γ c d k t ty noFields binderType ruleEq closes selects).shape
+      have empty := List.length_eq_zero_iff.mp (count.trans noFields)
+      exact ⟨by simpa only [empty,List.append_nil,List.nil_append] using check⟩
+  intro j c minor hc hm
+  cases j with
+  | zero =>
+    obtain rfl := Option.some.inj hc
+    obtain rfl := Option.some.inj hm
+    exact one (exampleLeft isBool) 0 1 1 _ leftType rfl rfl rfl rfl leftRule rfl rfl
+      (.lam_prefix_step _ _ _ _ _ (.lam_prefix_step _ _ _ _ _
+        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _))))
+  | succ j =>
+    cases j with
+    | zero =>
+      obtain rfl := Option.some.inj hc
+      obtain rfl := Option.some.inj hm
+      exact one (exampleRight isBool) 1 2 0 _ rightType rfl rfl rfl rfl rightRule rfl rfl
+        (.lam_prefix_step _ _ _ _ _ (.lam_prefix_step _ _ _ _ _
+          (.lam_prefix_step _ _ _ _ _ (.lam_prefix_nil _ _))))
+    | succ j => simp [exampleMember] at hc
+
+theorem directCertificate (annotations : Nat → Option Nat) (base : Context) :
+    DirectMember witnessRoles annotations (withColumns base block witnessRoles) block member :=
+  exampleDirectCertificate false witnessRoles annotations base
+
+theorem exampleDirectAdmission (isBool : Bool) (classify : Roles) (annotations : Nat → Option Nat) (Γ : Context) :
+    FamilyStep classify annotations Γ (exampleBlock isBool) (published classify Γ (exampleBlock isBool)) :=
+  .direct (exampleMember isBool) (exampleDirectCertificate isBool classify annotations Γ)
+    (by cases isBool <;> decide) (by cases isBool <;> decide) rfl (by
+      intro e he
+      change e ∈ [formerEntry isBool,leftEntry isBool,rightEntry isBool,recEntry isBool] at he
+      simp only [List.mem_cons,List.mem_nil_iff,or_false] at he
+      rcases he with rfl | rfl | rfl | rfl <;> exact ⟨rfl,rfl,by cases isBool <;> decide⟩)
+
+theorem directAdmission (annotations : Nat → Option Nat) (Γ : Context) :
+    FamilyStep witnessRoles annotations Γ block (published witnessRoles Γ block) :=
+  exampleDirectAdmission false witnessRoles annotations Γ
 
 end VLean.Core.Families.Example.Enumeration

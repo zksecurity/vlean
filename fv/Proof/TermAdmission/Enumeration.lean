@@ -4,7 +4,7 @@ import Proof.Families.Enumeration
 set_option autoImplicit false
 namespace VLean.TermAdmission.Enumeration
 open Core Core.Admission Core.Families
-open Core.Families.Example.Enumeration (block member leftCtor rightCtor exampleBlock exampleAdmission)
+open Core.Families.Example.Enumeration (block member leftCtor rightCtor exampleBlock exampleAdmission exampleDirectAdmission)
 
 def exampleContext (isBool : Bool) : Context :=
   published (Reserved.roles (canonical [])) empty (exampleBlock isBool)
@@ -44,7 +44,7 @@ theorem reservedBoolWitness :
   let roles := Reserved.roles (canonical [])
   have reaches : Admits [.family b] (published roles empty b) :=
     .family .empty (fun _ _ _ _ _ h => h.elim) (by simp [NewNames]) (fun _ _ _ => by decide)
-      (exampleStep true)
+      (exampleDirectAdmission true roles (Reserved.annotations (canonical [])) empty)
   exact ⟨_,⟨_,reaches⟩,b,rfl,by change canonical [.family (exampleBlock true)] 0 = _; decide,by decide,by decide⟩
 
 end VLean.TermAdmission.Enumeration

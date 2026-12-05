@@ -27,10 +27,10 @@ private theorem projProviders {ann Γ b m roles} {o : FormerOpening ann Γ b m}
   obtain ⟨t,found,parent,ctorName,params,fields,levels,bs⟩ := inst.projections d list
   exact ⟨d,t,list,rfl,rfl,rfl,rfl,found,parent,ctorName,params,fields,levels,bs⟩
 
-theorem PlainInstallation.projectionAgreements {ann Γ b m roles} {o : FormerOpening ann Γ b m}
+theorem PlainInstallation.projectionAgreementsFromSyntax {ann Γ b m roles} {o : FormerOpening ann Γ b m}
     {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
-    (wf : ConLeche.EnvWF F) (family : PlainMember roles ann Γ b m) (inj : Function.Injective n.constant)
-    (cc : ∀ c ∈ m.ctors, Closed b.numUniverses c.type)
+    (wf : ConLeche.EnvWF F) (indexFree : m.numIndices = 0) (nonrecursive : b.recursive = false)
+    (syntaxOf : ∀ j : Fin m.ctors.length, Nonempty (ConstructorSyntax (o.blockShape n) 0 j))
     (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
     let A := published roles Γ b
     ProjectionAgreement A.2.toDeclarations n F ∧ ProjectionBodiesAgree A.2.toDeclarations n F ∧ StructureAgreement A.2.toDeclarations n F := by
@@ -58,8 +58,7 @@ theorem PlainInstallation.projectionAgreements {ann Γ b m roles} {o : FormerOpe
       have atFin : m.ctors[j] = d := atD
       rw [atFin] at stored
       obtain ⟨rfl,rfl,rfl,rfl⟩ := ConLeche.ConstantInfo.ctorInfo.inj (Option.some.inj (ct.symm.trans stored))
-      obtain ⟨syn⟩ := family.constructorSyntax n inj
-        (preparedFormer b n m.former.type o.params o.w) (preparedLevel b n o.w) cc j j.isLt
+      obtain ⟨syn⟩ := syntaxOf j
       obtain ⟨binders,strip⟩ := syn.storedResult
       change (blkCtor (o.blockShape n) 0 j).1.type.stripPis
         ((o.blockShape n).nP + (blkCtor (o.blockShape n) 0 j).2) = _ at strip
@@ -78,6 +77,17 @@ theorem PlainInstallation.projectionAgreements {ann Γ b m roles} {o : FormerOpe
       rw [inst.former] at found
       obtain ⟨rfl,rfl⟩ := ConLeche.ConstantInfo.indInfo.inj (Option.some.inj found)
       rw [FormerOpening.blockShape,singleBlock_eta]
-      simp [Member.eta,family.indexFree,one.symm,family.nonrecursive]
+      simp [Member.eta,indexFree,one.symm,nonrecursive]
+
+theorem PlainInstallation.projectionAgreements {ann Γ b m roles} {o : FormerOpening ann Γ b m}
+    {n : Names} {E F : ConLeche.Env} (inst : PlainInstallation o n E F) (s : SingleSource Γ b m)
+    (wf : ConLeche.EnvWF F) (family : PlainMember roles ann Γ b m) (inj : Function.Injective n.constant)
+    (cc : ∀ c ∈ m.ctors, Closed b.numUniverses c.type)
+    (prior : let A := withTypes Γ b roles b.entries; CoreSoundness.Agreements A.1 A.2 n F) :
+    let A := published roles Γ b
+    ProjectionAgreement A.2.toDeclarations n F ∧ ProjectionBodiesAgree A.2.toDeclarations n F ∧ StructureAgreement A.2.toDeclarations n F := by
+  exact inst.projectionAgreementsFromSyntax s wf family.indexFree family.nonrecursive
+    (fun j => family.constructorSyntax n inj
+      (preparedFormer b n m.former.type o.params o.w) (preparedLevel b n o.w) cc j j.isLt) prior
 
 end VLean.Core.Families

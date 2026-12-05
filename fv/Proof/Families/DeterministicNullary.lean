@@ -150,11 +150,11 @@ theorem IndexedFrame.singletonNullaryDeterminism {roles ann Γ b m roles' ann' �
     ConLeche.RecRule.mk (n'.constant c'.index) c'.numFields .plain (term ns' id c'.rhs)
   rw [ctorName,fields,fields',body]
 
-private def namedPiCount : ConLeche.Expr → Nat
+def namedPiCount : ConLeche.Expr → Nat
   | .forallE _ B => namedPiCount B + 1
   | _ => 0
 
-private theorem namedPiCount_of {e z : Expr} {k : Nat} (h : PiTail e k z)
+theorem namedPiCount_of {e z : Expr} {k : Nat} (h : PiTail e k z)
     (last : z.isPi = false) (n : Names) : namedPiCount (term n id e) = k := by
   induction h with
   | pi_tail_nil t =>
@@ -162,7 +162,7 @@ private theorem namedPiCount_of {e z : Expr} {k : Nat} (h : PiTail e k z)
     contradiction
   | pi_tail_step _ _ _ _ _ ih => exact congrArg (· + 1) (ih last)
 
-private theorem ctorSpine (e : Expr) : ∃ k z, PiTail e k z ∧ z.isPi = false := by
+theorem ctorSpine (e : Expr) : ∃ k z, PiTail e k z ∧ z.isPi = false := by
   induction e <;> try exact ⟨0,_,.pi_tail_nil _,rfl⟩
   case pi A B _ ih =>
     obtain ⟨k,z,h,last⟩ := ih
