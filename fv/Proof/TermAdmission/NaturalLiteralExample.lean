@@ -90,13 +90,13 @@ theorem reachesFamily : Admits [.family block] before := by
   have matched : Reserved.blockMatches (canonical []) block = true := by decide
   exact .family .empty (fun _ _ _ _ _ h => h.elim) (by simp [NewNames]) (fun _ _ _ => matched) familyStep
 
-private theorem typedFormer : before.1.constType 0 0 (.sort L) 0 :=
+theorem typedFormer : before.1.constType 0 0 (.sort L) 0 :=
   .inr ⟨_,.head _,rfl,rfl,rfl⟩
-private theorem typedZero : before.1.constType 1 0 N 0 :=
+theorem typedZero : before.1.constType 1 0 N 0 :=
   .inr ⟨_,.tail _ (.head _),rfl,rfl,rfl⟩
-private theorem typedSucc : before.1.constType 2 0 (.pi N N) 0 :=
+theorem typedSucc : before.1.constType 2 0 (.pi N N) 0 :=
   .inr ⟨_,.tail _ (.tail _ (.head _)),rfl,rfl,rfl⟩
-private theorem typedRec : before.1.constType 3 1 recType 0 :=
+theorem typedRec : before.1.constType 3 1 recType 0 :=
   .inr ⟨_,.tail _ (.tail _ (.tail _ (.head _))),rfl,rfl,rfl⟩
 
 theorem columnsBefore : NatColumns before.1 :=
@@ -104,7 +104,7 @@ theorem columnsBefore : NatColumns before.1 :=
 
 theorem succClass : before.1.natOpClass 2 = 15 := by decide
 
-private theorem fixedConst {i : Nat} {t : Expr} (hit : before.1.constType i 0 t 0)
+theorem fixedConst {i : Nat} {t : Expr} (hit : before.1.constType i 0 t 0)
     (fv : t.fvb = 0) (lv : exprLpb t = 0) (lc : t.lbr = 0) :
     Core.Check before.1 before.2 (.const i []) t :=
   baseFull (.check_const i 0 0 [] _ _ rfl hit (.linsts_skip _ _ fv lv) ⟨rfl,lc⟩)
@@ -123,7 +123,7 @@ def pred := Expr.lam N (.lam N (.bvar 1))
 def major := Expr.natLit 2
 def body := Expr.app (.app (.app (.app R1 motive) Z) pred) major
 
-private theorem shapeN : Shape before.1 N :=
+theorem shapeN : Shape before.1 N :=
   .shape_const _ 0 [] [] (spine 0 [] []) rfl (fun h => (h (by decide)).elim) (fun h => nomatch h)
 
 private theorem checkMotive : Core.Check before.1 before.2 motive (.pi N (.sort L)) :=
@@ -140,7 +140,7 @@ private theorem checkPred : Core.Check before.1 before.2 pred (.pi N (.pi N N)) 
     checkFormer (.inl rfl) inner (.abs_skip _ _ _ _ (.snoc [] 0 _ (.nil 1)) (by decide))
     (by decide) ⟨rfl,rfl⟩)
 
-private theorem motiveConversion {x : Expr} (lc : x.lbr = 0) (strict : Bool) :
+theorem motiveConversion {x : Expr} (lc : x.lbr = 0) (strict : Bool) :
     Core.DefEq before.1 before.2 (.app motive x) N strict := by
   have red : Core.Red before.1 before.2 (.app motive x) N :=
     Recursive.beta lc (b := N) (by decide) ⟨lc,rfl⟩
@@ -165,18 +165,18 @@ private theorem predConversion :
     (.inst_skip _ _ _ rfl (by decide)) (plugCorrect _ rfl _ 0 (by decide))
     (fun _ => inner) ⟨rfl,rfl,.inr rfl⟩)
 
-private def instMotiveAt (l : Level) := Expr.pi N (.sort l)
-private def instRecTypeAt (l : Level) := Expr.pi (instMotiveAt l) (.pi zType (.pi sType
+def instMotiveAt (l : Level) := Expr.pi N (.sort l)
+def instRecTypeAt (l : Level) := Expr.pi (instMotiveAt l) (.pi zType (.pi sType
   (.pi N (.app (.bvar 3) (.bvar 0)))))
 
-private theorem levelAt (l : Level) : LInstLS (.param 0) [l] l :=
+theorem levelAt (l : Level) : LInstLS (.param 0) [l] l :=
   .linstls_param 0 _ _ (.lget_last [] _ _ rfl)
 
-private theorem motiveLevelsAt (l : Level) :
+theorem motiveLevelsAt (l : Level) :
     LInstS (.pi N (.sort (.param 0))) [l] (instMotiveAt l) :=
   .linsts_pi _ _ _ _ _ rfl (.linsts_skip _ _ rfl rfl) (.linsts_sort _ _ _ rfl (levelAt l))
 
-private theorem recLevelsAt (l : Level) : LInstS recType [l] (instRecTypeAt l) :=
+theorem recLevelsAt (l : Level) : LInstS recType [l] (instRecTypeAt l) :=
   .linsts_pi _ _ _ _ _ rfl (motiveLevelsAt l) (.linsts_skip _ _ rfl rfl)
 
 private theorem applyMinor {f x A A' B : Expr} (fn : Core.Check before.1 before.2 f (.pi A B))
@@ -241,11 +241,11 @@ theorem columnsAfter : NatColumns afterPred.1 :=
 
 theorem succClassAfter : afterPred.1.natOpClass 2 = 15 := succClass
 
-private def shiftedRhsAt (l : Level) := Expr.lam (instMotiveAt l) (.lam zType (.lam sType
+def shiftedRhsAt (l : Level) := Expr.lam (instMotiveAt l) (.lam zType (.lam sType
   (.lam N (.app (.app (.bvar 1) (.bvar 0))
     (.app (.app (.app (.app (.const 3 [l]) (.bvar 3)) (.bvar 2)) (.bvar 1)) (.bvar 0))))))
 
-private theorem rhsLevelsAt (l : Level) : LInstS (wrap succBody) [l] (shiftedRhsAt l) := by
+theorem rhsLevelsAt (l : Level) : LInstS (wrap succBody) [l] (shiftedRhsAt l) := by
   have head : LInstS (.const 3 [.param 0]) [l] (.const 3 [l]) :=
     .linsts_const _ _ _ _ rfl (.linstas_snoc [] [] _ _ _ (.linstas_nil _) (levelAt l))
   have call := Core.LInstS.linsts_app _ _ _ _ _ rfl (.linsts_app _ _ _ _ _ rfl

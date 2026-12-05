@@ -1,3 +1,4 @@
+import Proof.TermAdmission.NaturalAxiomMajor
 import Proof.TermAdmission.AccLargeEliminationExample
 import Proof.TermAdmission.BinaryTreeElimination
 import Proof.TermAdmission.NaturalLiteralExample
@@ -573,6 +574,38 @@ theorem reservedNatLiteralWitness (V : Type _) [ConLeche.SetTheory V] :
 /-- A single-constructor recursive Prop family can eliminate into Type.
 The recursive field points to an earlier-accessibility proof for each
 possible predecessor. The chosen relation is constantly false. -/
+theorem nonLiteralSuccessorIotaWitness (V : Type _) [ConLeche.SetTheory V] :
+    let N : Expr := .const 0 []
+    let Z : Expr := .const 1 []
+    let S : Expr := .const 2 []
+    let motive : Expr := .lam N N
+    let pred : Expr := .lam N (.lam N (.bvar 1))
+    let major : Expr := .app S (.natLit 1)
+    let body : Expr := .app (.app (.app (.app (.const 3 [.succ .zero]) motive) Z) pred) major
+    let d : Point := ⟨4,.str .anonymous "predSuccOne",0,N,.definition body⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.family b] ∧
+      canonical h.declarations 0 = some ConLeche.natName ∧
+      canonical h.declarations 1 = some ConLeche.natZeroName ∧
+      canonical h.declarations 2 = some ConLeche.natSuccName ∧
+      (∀ e ∈ h.declarations, Covered e) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) ∧
+      (∃ reduct, Core.Recursive.UsesIota Γ.1 Γ.2 .succ body reduct ∧
+        Core.Red Γ.1 Γ.2 reduct (.natLit 1)) :=
+  NaturalAxiomMajor.nonLiteralSuccessorIotaWitness V
+
+theorem naturalAxiomWitness (V : Type _) [ConLeche.SetTheory V] :
+    let N : Expr := .const 0 []
+    let d : Point := ⟨4,.str .anonymous "n",0,N,.axiomDecl⟩
+    ∃ (Γ : Families.Context) (h : Admitted Γ) (b : Families.Block),
+      h.declarations = [.point d,.family b] ∧
+      canonical h.declarations 0 = some ConLeche.natName ∧
+      canonical h.declarations 1 = some ConLeche.natZeroName ∧
+      canonical h.declarations 2 = some ConLeche.natSuccName ∧
+      (∀ e ∈ h.declarations, Covered e) ∧
+      Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) :=
+  NaturalAxiomMajor.naturalAxiomWitness V
+
 theorem recursivePropLargeEliminationWitness (V : Type _) [ConLeche.SetTheory V] :
     let N : Expr := .const 0 []
     let Z : Expr := .const 1 []
