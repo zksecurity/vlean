@@ -27,6 +27,7 @@ theorem DirectMember.carrierStage {roles ann Γ b member} (family : DirectMember
     ∃ (o : FormerOpening ann Γ b member) (out : EnvModel V (carrierEnv o n E)),
       let p := o.blockShape n
       let d := BlockData.ofRun m.M p [[]]
+      (∃ l, member.former.type = .sort l ∧ o.blockShape n = directBlock b member n l) ∧
       o.params = [] ∧ AgreeOn E m.M out.M ∧ out.lfpBlocks = d.toLfp :: m.lfpBlocks ∧
       OffBase (carrierEnv o n E) out.M ∧ LfpCover out [] ∧ out.M (n.constant member.former.index) = d.formerLeaf 0 ∧
       ∀ j : Fin member.ctors.length, out.M (n.constant member.ctors[j].index) = ctorLeafAt d 0 j ∧
@@ -100,7 +101,7 @@ theorem DirectMember.carrierStage {roles ann Γ b member} (family : DirectMember
     rw [atSort]; rfl
   obtain ⟨out,same,blocks,cov⟩ := o.recordConstructors n family.noIndices m mF rows distinct absent off
     (cv := cv) rfl hit ⟨[],strip⟩ (fun _ => typeShape.symm) evalType former mC agC covC leaves
-  refine ⟨o,out,params,?_,by rw [blocks,lfpC,lfpF],same ▸ offC,cov,?_,?_⟩
+  refine ⟨o,out,⟨l,atSort,block⟩,params,?_,by rw [blocks,lfpC,lfpF],same ▸ offC,cov,?_,?_⟩
   · intro k hk; rw [same]; exact (agF _ hk).trans (agC _ (carries _ hk))
   · rw [same]; exact (agC _ (Option.isSome_iff_exists.mpr ⟨ci,hit⟩)).symm.trans former
   · intro j
