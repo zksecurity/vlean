@@ -1,5 +1,5 @@
 /-
-Iota reductions, their firing data and the three stuck-recursor guards.
+Iota firing data and the three stuck-recursor guards.
 Rust: rule.rs Rule::iota and Rule::iota_k; rule/guard.rs Rule::stuck_recursor,
 Rule::stuck_opaque and Rule::successor_major; rule/string.rs Rule::string_major.
 Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
@@ -9,7 +9,7 @@ slots. isInd stands for Slot.kind = IND independently of env.kind. exprPrivate i
 observed on terms where ExprPrivate is keyed by identifier. In stuck-rec-one the
 unindexed test uses 1 - recursive; IndData producers supply a Boolean flag.
 RecData is in Environment for the partial-recursor guard. K and the opaque guard
-query recK in Declarations. Judgments puts all five iota rows on Red.
+query recK in Declarations. Judgments defines the five reductions in IotaStep.
 The three guards supply Stuck to Normal and NatSafe. Their role in soundness is as
 premises of typing, conversion and reduction. They carry no irreducibility claim.
 -/
@@ -83,49 +83,6 @@ def Fire (ds : Declarations) (w : Row) (out : Expr) : Prop :=
 
 inductive IotaKind where
   | ordinary | succ | string | eta | k
-
-inductive ReductionWith (firing : Row → Prop) (kCheck : Row → Expr → Prop)
-    (s : Environment) (ds : Declarations) (buses : Buses) :
-    IotaKind → Expr → Expr → Prop where
-  -- rule.rs Rule::iota("iota"), rule/guard.rs Rule::successor_major(no evidence)
-  | red_iota (e out : Expr) (w : Row) (pre : Prefix s ds e w)
-      (step : w.major = w.reduced ∨ buses.red w.major w.reduced) (pub : Public s ds w)
-      (succ : s.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
-      (ctor : CtorSpine w) (fire : Fire ds w out)
-      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .ordinary e out
-  -- rule.rs Rule::iota("iota-succ"), rule/guard.rs Rule::successor_major(with evidence)
-  | red_iota_succ (e out safe : Expr) (w : Row) (pre : Prefix s ds e w)
-      (step : w.major = w.reduced ∨ buses.red w.major w.reduced) (pub : Public s ds w)
-      (succ : s.natOpClass w.ctorSlot = 15) (safety : buses.natSafe w.reduced safe)
-      (ctor : CtorSpine w) (fire : Fire ds w out)
-      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .succ e out
-  -- rule.rs Rule::iota("iota-string"), rule/string.rs Rule::string_major
-  | red_iota_string (e out expanded : Expr) (str : String) (w : Row)
-      (pre : Prefix s ds e w) (literal : w.major = .strLit str ∨ buses.red w.major (.strLit str))
-      (expansion : buses.stringExpansion str expanded) (step : expanded = w.reduced ∨ buses.red expanded w.reduced)
-      (pub : Public s ds w) (ctor : CtorSpine w) (fire : Fire ds w out)
-      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .string e out
-
-  -- rule.rs Rule::iota("iota-eta")
-  | red_iota_eta (e out eta : Expr) (w : Row) (pre : Prefix s ds e w)
-      (step : w.major = eta ∨ buses.red w.major eta) (expansion : buses.etaMajor eta w.reduced)
-      (neutral : buses.stuck eta true) (pub : Public s ds w) (ctor : CtorSpine w)
-      (fire : Fire ds w out)
-      (data : firing w) (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .eta e out
-
-  -- rule.rs Rule::iota("iota-k"), iota_k
-  | red_iota_k (e out : Expr) (w : Row) (pre : Prefix s ds e w)
-      (pub : Public s ds w) (ctor : CtorSpine w)
-      (recK : ds.recK w.recSlot (w.ctorPrefix ++ w.fields).length w.provider) (first : w.item = 0)
-      (ty family : Expr) (c : Nat) (is : List Expr) (type : buses.infer w.major ty)
-      (step : ty = family ∨ buses.red ty family) (eq : w.major ≠ w.reduced → buses.eq w.major w.reduced true)
-      (ind : ds.isInd c = true) (ord : ds.ctorOf w.ctorSlot c 0)
-      (head : Spine family (.const c w.ctorLevels) ((w.ctorPrefix ++ w.fields) ++ is))
-      (indices : is.length = w.indices.length) (noFields : w.fields.length = 0)
-      (fire : Fire ds w out)
-      (checked : kCheck w ty)
-      (closed : closedPair e out) : ReductionWith firing kCheck s ds buses .k e out
-
 
 -- rule/guard.rs Rule::stuck_recursor / stuck_opaque, through the optional major reduction.
 def Major (env : Environment) (j : Buses) (w m major : Expr) (r : Nat) : Prop :=

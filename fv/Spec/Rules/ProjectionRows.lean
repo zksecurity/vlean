@@ -1,5 +1,5 @@
 /-
-Projection cursor, result, typing and reduction rows.
+Projection declarations, cursor and result rules.
 Rust: rule/projection.rs Rule::projection_cursor, Rule::projection_result,
 Rule::projection_type and Rule::projection_reduction; rule/string.rs Rule::string_major;
 rule.rs Rule::typing and Rule::reduction.
@@ -7,9 +7,8 @@ Inspected at commit e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845.
 Assume validated rows, ranged arithmetic and prefix-ordered argument lists.
 Declaration and recursive buses are inputs. Provider equality preserves a required
 shared rank. Optional reads allow equality after decoding distinct identifiers.
-JudgmentRules contains the projection guards and congruence row. Substitution contains the
-four projection substitution rows. Both projection typing grades and both reductions
-use the shared recursive buses.
+ProjectionPremises contains the typing and reduction rows. JudgmentRules contains
+projection congruence. Substitution contains the four projection substitution rows.
 -/
 import Spec.Rules.Strings
 import Spec.Rules.LevelOrder
@@ -56,45 +55,5 @@ inductive Result (infer red : Expr → Expr → Prop) (c : Nat) (x family t : Ex
   -- rule/projection.rs Rule::projection_result(false) for "result-data"
   | proj_result_data (a b : Expr) (sort : SortFlag infer red family false)
       (cursor : Cursor infer red c x np false t args (.pi a b)) : Result infer red c x family t args np a
-
--- projection_type checks the universe count, field index, constructor ordinal,
--- family spine, and number of fields before the selected one. LInstS substitutes
--- into the constructor template. The selected grade types the major and an optional
--- reduction exposes the family. IndData gives the parameter and index counts.
--- Provider q supplies both the field count in CtorData and the template in
--- ConstType. Result walks the parameters and earlier fields to the selected type.
-abbrev TypeCondition := Nat → Nat → Expr → List Level → List Expr → List Expr → Prop
-
-def TypeRowWith (guard : TypeCondition) (env : Environment) (ds : Declarations) (typing infer red : Expr → Expr → Prop)
-    (c i : Nat) (x out : Expr) : Prop :=
-  ∃ (ty family ctorTy shifted : Expr) (k nf q : Nat) (recFlag : Nat) (us : List Level)
-    (params indices fields : List Expr), us.length = ds.universeCount c ∧ i < nf ∧
-    ds.ctorOf k c 0 ∧ Spine family (.const c us) (params ++ indices) ∧ fields.length = i ∧
-    LInstS ctorTy us shifted ∧ typing x ty ∧ (ty = family ∨ red ty family) ∧
-    ds.indData c params.length indices.length 1 recFlag ∧ ds.ctorData k params.length nf q ∧
-    env.constType k us.length ctorTy q ∧ Result infer red c x family shifted (params ++ fields) params.length out ∧
-    guard c i ctorTy us params indices
-
--- projection_reduction checks the selected field; the full constructor arity is not checked.
-abbrev FieldCondition := Nat → Nat → Nat → Nat → List Level → List Expr → Prop
-
-def FieldRowWith (guard : FieldCondition) (ds : Declarations) (c i : Nat) (major out : Expr) : Prop :=
-  ∃ (k np nf j q : Nat) (us : List Level) (args : List Expr), ds.ctorData k np nf q ∧
-    i < nf ∧ ds.ctorOf k c j ∧ Spine major (.const k us) args ∧ Get args (np + i) out ∧ guard c j np nf us args
-
-inductive ReductionKind where
-  | field | string
-
-inductive ReductionWith (guard : FieldCondition) (ds : Declarations) (red : Expr → Expr → Prop) (expansion : String → Expr → Prop) :
-    ReductionKind → Expr → Expr → Prop where
-  -- rule/projection.rs Rule::projection_reduction(false), rule.rs Rule::conclusion
-  | red_proj (c i : Nat) (x major out : Expr) (step : x = major ∨ red x major)
-      (row : FieldRowWith guard ds c i major out) (closed : closedPair (.proj c i x) out) :
-      ReductionWith guard ds red expansion .field (.proj c i x) out
-  -- rule/projection.rs Rule::projection_reduction(true), rule/string.rs Rule::string_major, rule.rs Rule::conclusion
-  | red_proj_string (c i : Nat) (x expanded major out : Expr) (s : String)
-      (literal : x = .strLit s ∨ red x (.strLit s)) (expand : expansion s expanded)
-      (step : expanded = major ∨ red expanded major) (row : FieldRowWith guard ds c i major out)
-      (closed : closedPair (.proj c i x) out) : ReductionWith guard ds red expansion .string (.proj c i x) out
 
 end VLean.Core.ProjectionRows

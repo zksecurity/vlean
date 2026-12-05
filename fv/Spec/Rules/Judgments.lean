@@ -14,8 +14,8 @@ inductive ParameterPairs (eq : Expr → Expr → Prop) : List Expr → List Expr
       ParameterPairs eq (x :: xs) (y :: ys)
 
 -- rule/structure.rs::Rule::structure_equality, defeq-struct.
-def structureHeadCondition (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : StructureRows.HeadCondition :=
-  fun ta ind us params => ∃ family vs ps,
+def structureHeadCondition (ds : ProjectionRows.Declarations) (facts : Fact → Prop)
+    (ta : Expr) (ind : Nat) (us : List Level) (params : List Expr) : Prop := ∃ family vs ps,
     -- a typed major's type reduces to its family with its own parameters and universe instance.
     (ta = family ∨ Core.Recursive.Red facts ta family) ∧ Spine family (.const ind vs) ps ∧
     -- well-typed instances have the declared arity and convertible levels and parameters.
@@ -40,54 +40,53 @@ def IotaData (s : Environment) (ds : RecursorRows.Declarations) (w : RecursorRow
     -- peel the family type to a sort and certify it is always positive.
     s.constType c ar ft p ∧ PiTail ft count (.sort u) ∧ Pos u
 
--- the fabricated constructor uses the universe arity of the structure family.
--- rule/structure.rs::Rule::eta_major, eta-major.
-def etaArity (ds : ProjectionRows.Declarations) (c : Nat) (us : List Level) : Prop :=
-  us.length = ds.universeCount c
-
 def buses (ds : RecursorRows.Declarations) (facts : Fact → Prop) : RecursorRows.Buses where
   red := Red facts
   infer := Infer facts
   eq := DefEq facts
   stuck := Stuck facts
   natSafe := NatSafe facts
-  etaMajor := StructureRows.EtaMajorWith (etaArity ds.toDeclarations) ds.toDeclarations (DefEq facts) (Infer facts) (Red facts)
+  etaMajor := StructureRows.EtaExpansion ds.toDeclarations (DefEq facts) (Infer facts) (Red facts)
   stringExpansion := StringExpansion facts
 
-structure FullConditions where
-  core : CoreConditions
-  etaArity : Nat → List Level → Prop
-  firing : RecursorRows.Row → Prop
-  kCheck : RecursorRows.Row → Expr → Prop
-  representative : QuotientRows.Row → Level → Prop
+open VLean.Core.StructureRows (Constructor DeltaFree EtaFields EqualityKind) in
+inductive StructureStep (env : Environment) (ds : ProjectionRows.Declarations) (inputs : Fact → Prop) :
+    EqualityKind → Expr → Expr → Bool → Prop where
+  -- rule.rs Rule::equality("struct"), rule/structure.rs Rule::structure_equality
+  | defeq_struct (a b ta tb : Expr) (ind k : Nat) (us : List Level) (params fields : List Expr)
+      (strict mode : Bool) (head : DeltaFree env a) (constructor : Constructor ds b ind k us params fields)
+      (leftType : Infer inputs a ta) (rightType : Infer inputs b tb) (types : ta ≠ tb → DefEq inputs ta tb strict)
+      (projections : EtaFields (DefEq inputs) ind a false fields) (leftNormal : Normal inputs a 2) (rightNormal : Normal inputs b 2)
+      (checkedHead : structureHeadCondition ds inputs ta ind us params)
+      (output : DefEqOutput a b strict mode) : StructureStep env ds inputs .struct a b mode
+  -- rule.rs Rule::equality("unit"), delta_free, defeq_optional, defeq_conclusion
+  | defeq_unit (a b ty family other : Expr) (ind k q : Nat) (us : List Level) (params : List Expr)
+      (strict mode : Bool) (leftHead : DeltaFree env a) (rightHead : DeltaFree env b)
+      (arity : ds.universeCount ind = us.length) (head : Spine family (.const ind us) params)
+      (ctor : ds.ctorOf k ind 0) (leftType : Infer inputs a ty) (step : ty = family ∨ Red inputs ty family)
+      (decl : ds.indData ind params.length 0 1 0) (ctorData : ds.ctorData k params.length 0 q)
+      (rightType : Infer inputs b other) (types : family ≠ other → DefEq inputs family other strict)
+      (leftNormal : Normal inputs a 2) (rightNormal : Normal inputs b 2)
+      (checkedUnit : unitCondition inputs b other)
+      (output : DefEqOutput a b strict mode) : StructureStep env ds inputs .unit a b mode
 
-def iotaBuses (ds : RecursorRows.Declarations) (inputs : Fact → Prop) (arity : Nat → List Level → Prop) :
-    RecursorRows.Buses :=
-  { buses ds inputs with etaMajor := StructureRows.EtaMajorWith arity ds.toDeclarations (DefEq inputs) (Infer inputs) (Red inputs) }
+inductive CoreRow (env : Environment) (ds : ProjectionRows.Declarations)
+    (facts : Fact → Prop) : Fact → Prop where
+  | base {f : Fact} (rule : BaseRow env facts f) : CoreRow env ds facts f
+  | structureEq {kind : StructureRows.EqualityKind} {a b : Expr} {mode : Bool}
+      (row : StructureStep env ds facts kind a b mode) : CoreRow env ds facts (.defeq a b mode)
+  | reduce {kind : ProjectionRows.ReductionKind} {a b : Expr} (row : ProjectionRows.Reduction ds (Red facts) (StringExpansion facts) kind a b) :
+      CoreRow env ds facts (.red a b)
+  -- rule.rs Rule::typing(true, "proj"), projection_type and conclusion.
+  | check_proj (c i : Nat) (x out : Expr)
+      (row : ProjectionRows.TypeRow env ds (Check facts) (Infer facts) (Red facts) c i x out)
+      (closed : closedPair (.proj c i x) out) : CoreRow env ds facts (.check (.proj c i x) out)
+  -- rule.rs Rule::typing(false, "proj"), projection_type and conclusion.
+  | infer_proj (c i : Nat) (x out : Expr)
+      (row : ProjectionRows.TypeRow env ds (Infer facts) (Infer facts) (Red facts) c i x out)
+      (closed : closedPair (.proj c i x) out) : CoreRow env ds facts (.infer (.proj c i x) out)
 
-inductive FullRowWith (conditions : FullConditions) (s : Environment) (ds : RecursorRows.Declarations)
-    (inputs : Fact → Prop) : Fact → Prop where
-  | core {f : Fact} (row : RowWith conditions.core s ds.toDeclarations inputs f) :
-      FullRowWith conditions s ds inputs f
-  | iota {k : RecursorRows.IotaKind} {e t : Expr}
-      (row : RecursorRows.ReductionWith conditions.firing conditions.kCheck s ds (iotaBuses ds inputs conditions.etaArity) k e t) :
-      FullRowWith conditions s ds inputs (.red e t)
-  | lift {e t : Expr} (row : QuotientRows.ReductionWith conditions.representative s (Red inputs) (DefEq inputs) .lift e t) :
-      FullRowWith conditions s ds inputs (.red e t)
-  | ind {e t : Expr} (row : QuotientRows.Induction s (Red inputs) (DefEq inputs) e t) :
-      FullRowWith conditions s ds inputs (.red e t)
-  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses ds inputs) w flag) :
-      FullRowWith conditions s ds inputs (.stuck w flag)
 
-def corePremises (env : Environment) (ds : ProjectionRows.Declarations) (facts : Fact → Prop) :
-    Core.Recursive.CoreConditions where
-  base := basePremises
-  field := projectionFieldCondition ds
-  projection := projectionTypeCondition env (Core.Recursive.Infer facts) (Core.Recursive.Red facts)
-  structureHead := structureHeadCondition ds facts
-  unit := unitCondition facts
-
--- Walk an instantiated telescope in application order, recording each opened body.
 -- rule/constructor.rs::Rule::peel_args, peel-start, peel-step and peel-checked.
 inductive PeelArgs (cert : Expr → Expr → Prop) : Expr → List Expr → Expr → Prop where
   | nil (t : Expr) : PeelArgs cert t [] t
@@ -117,6 +116,7 @@ def IotaCertificate (s : Environment) (ds : RecursorRows.Declarations) (facts : 
       residualParams.length = d.ctorPrefix.length ∧
       ParameterPairs (fun x y => ∃ mode, Core.Recursive.DefEq facts x y mode) residualIndices d.indices)
 
+-- A positive former permits the fast case. Otherwise certify the constructor spine.
 def FiringCase (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact → Prop)
     (d : RecursorRows.Row) : Prop :=
   IotaData s ds d ∨ IotaCertificate s ds facts d
@@ -141,23 +141,70 @@ def representativeCondition (inputs : Fact → Prop) (w : QuotientRows.Row) (u :
   Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧
     (t ≠ a → ∃ mode, Core.Recursive.DefEq inputs t a mode)
 
-def fullPremises (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) : Core.Recursive.FullConditions where
-  core := corePremises s ds.toDeclarations inputs
-  etaArity := etaArity ds.toDeclarations
-  -- a positive former permits the fast case. Otherwise certify the constructor spine.
-  firing := FiringCase s ds inputs
-  kCheck := kCondition s ds inputs
-  representative := representativeCondition inputs
+open VLean.Core.RecursorRows (Row Prefix Public CtorSpine Fire) in
+inductive IotaStep (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) :
+    IotaKind → Expr → Expr → Prop where
+  -- rule.rs Rule::iota("iota"), rule/guard.rs Rule::successor_major(no evidence)
+  | red_iota (e out : Expr) (w : Row) (pre : Prefix s ds e w)
+      (step : w.major = w.reduced ∨ Red inputs w.major w.reduced) (pub : Public s ds w)
+      (succ : s.natOpClass w.ctorSlot = 15 → ∃ n, w.major = .natLit n)
+      (ctor : CtorSpine w) (fire : Fire ds w out)
+      (data : FiringCase s ds inputs w) (closed : closedPair e out) : IotaStep s ds inputs .ordinary e out
+  -- rule.rs Rule::iota("iota-succ"), rule/guard.rs Rule::successor_major(with evidence)
+  | red_iota_succ (e out safe : Expr) (w : Row) (pre : Prefix s ds e w)
+      (step : w.major = w.reduced ∨ Red inputs w.major w.reduced) (pub : Public s ds w)
+      (succ : s.natOpClass w.ctorSlot = 15) (safety : NatSafe inputs w.reduced safe)
+      (ctor : CtorSpine w) (fire : Fire ds w out)
+      (data : FiringCase s ds inputs w) (closed : closedPair e out) : IotaStep s ds inputs .succ e out
+  -- rule.rs Rule::iota("iota-string"), rule/string.rs Rule::string_major
+  | red_iota_string (e out expanded : Expr) (str : String) (w : Row)
+      (pre : Prefix s ds e w) (literal : w.major = .strLit str ∨ Red inputs w.major (.strLit str))
+      (expansion : StringExpansion inputs str expanded) (step : expanded = w.reduced ∨ Red inputs expanded w.reduced)
+      (pub : Public s ds w) (ctor : CtorSpine w) (fire : Fire ds w out)
+      (data : FiringCase s ds inputs w) (closed : closedPair e out) : IotaStep s ds inputs .string e out
 
-abbrev IotaStep (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) :=
-  RecursorRows.ReductionWith (FiringCase s ds inputs) (kCondition s ds inputs) s ds
-    (Core.Recursive.iotaBuses ds inputs (etaArity ds.toDeclarations))
+  -- rule.rs Rule::iota("iota-eta")
+  | red_iota_eta (e out eta : Expr) (w : Row) (pre : Prefix s ds e w)
+      (step : w.major = eta ∨ Red inputs w.major eta) (expansion : (buses ds inputs).etaMajor eta w.reduced)
+      (neutral : Stuck inputs eta true) (pub : Public s ds w) (ctor : CtorSpine w)
+      (fire : Fire ds w out)
+      (data : FiringCase s ds inputs w) (closed : closedPair e out) : IotaStep s ds inputs .eta e out
 
-abbrev LiftStep (source : Environment) (inputs : Fact → Prop) :=
-  QuotientRows.ReductionWith (representativeCondition inputs) source (Core.Recursive.Red inputs) (Core.Recursive.DefEq inputs) .lift
+  -- rule.rs Rule::iota("iota-k"), iota_k
+  | red_iota_k (e out : Expr) (w : Row) (pre : Prefix s ds e w)
+      (pub : Public s ds w) (ctor : CtorSpine w)
+      (recK : ds.recK w.recSlot (w.ctorPrefix ++ w.fields).length w.provider) (first : w.item = 0)
+      (ty family : Expr) (c : Nat) (is : List Expr) (type : Infer inputs w.major ty)
+      (step : ty = family ∨ Red inputs ty family) (eq : w.major ≠ w.reduced → DefEq inputs w.major w.reduced true)
+      (ind : ds.isInd c = true) (ord : ds.ctorOf w.ctorSlot c 0)
+      (head : Spine family (.const c w.ctorLevels) ((w.ctorPrefix ++ w.fields) ++ is))
+      (indices : is.length = w.indices.length) (noFields : w.fields.length = 0)
+      (fire : Fire ds w out)
+      (checked : kCondition s ds inputs w ty)
+      (closed : closedPair e out) : IotaStep s ds inputs .k e out
 
-abbrev FullRow (s : Environment) (ds : RecursorRows.Declarations) (inputs : Fact → Prop) :=
-  Core.Recursive.FullRowWith (fullPremises s ds inputs) s ds inputs
+
+open VLean.Core.QuotientRows (Row Head Parameters Fire) in
+inductive LiftStep (source : Environment) (inputs : Fact → Prop) : Expr → Expr → Prop where
+  -- rule/quotient.rs Rule::quotient_reduction(true) for "quot-lift", rule.rs Rule::conclusion
+  | red_quot_lift (w : Row) (u v : Level) (e out : Expr) (recHead : Head source w.elim w.recProvider .lift)
+      (ctorHead : Head source w.ctor w.ctorProvider .mk) (arity : w.first = [u])
+      (levels : w.first = w.ctorLevels ∨ LevelEqArray w.first w.ctorLevels)
+      (params : Parameters (DefEq inputs) w) (fire : Fire (Red inputs) w (w.first ++ [v]) 5 e out)
+      (checked : representativeCondition inputs w u) (closed : closedPair e out) : LiftStep source inputs e out
+
+inductive FullRow (s : Environment) (ds : RecursorRows.Declarations)
+    (inputs : Fact → Prop) : Fact → Prop where
+  | core {f : Fact} (row : CoreRow s ds.toDeclarations inputs f) : FullRow s ds inputs f
+  | iota {k : RecursorRows.IotaKind} {e t : Expr} (row : IotaStep s ds inputs k e t) :
+      FullRow s ds inputs (.red e t)
+  | lift {e t : Expr} (row : LiftStep s inputs e t) : FullRow s ds inputs (.red e t)
+  | ind {e t : Expr} (row : QuotientRows.Induction s (Red inputs) (DefEq inputs) e t) :
+      FullRow s ds inputs (.red e t)
+  | guard {w : Expr} {flag : Bool} (row : RecursorRows.Guard s ds (buses ds inputs) w flag) :
+      FullRow s ds inputs (.stuck w flag)
+
+abbrev Base (s : Environment) := Derivation (BaseRow s)
 
 abbrev Full (s : Environment) (ds : RecursorRows.Declarations) := Derivation (FullRow s ds)
 
@@ -169,30 +216,22 @@ def UsesGuard (s : Environment) (ds : RecursorRows.Declarations) (k : RecursorRo
     (e : Expr) (flag : Bool) : Prop :=
   Core.Recursive.Rooted (FullRow s ds) fun inputs => RecursorRows.GuardAt s ds (Core.Recursive.buses ds inputs) k e flag
 
--- These witnesses select an individual constructor of the shared family rows.
-def ProjectionRoot (s : Environment) (ds : RecursorRows.Declarations) (policy : (Fact → Prop) → FullConditions)
+-- Select the indicated constructor at the root of a derivation.
+def UsesProjection (s : Environment) (ds : RecursorRows.Declarations)
     (kind : ProjectionRows.ReductionKind) (e t : Expr) : Prop :=
-  Rooted (fun inputs => FullRowWith (policy inputs) s ds inputs) fun inputs =>
-    ProjectionRows.ReductionWith (policy inputs).core.field ds.toDeclarations (Red inputs) (StringExpansion inputs) kind e t
+  Rooted (FullRow s ds) fun inputs =>
+    ProjectionRows.Reduction ds.toDeclarations
+      (Red inputs) (StringExpansion inputs) kind e t
 
-def StructureRoot (s : Environment) (ds : RecursorRows.Declarations) (policy : (Fact → Prop) → FullConditions)
+def UsesStructure (s : Environment) (ds : RecursorRows.Declarations)
     (kind : StructureRows.EqualityKind) (a b : Expr) (mode : Bool) : Prop :=
-  Rooted (fun inputs => FullRowWith (policy inputs) s ds inputs) fun inputs =>
-    StructureRows.EqualityWith (policy inputs).core.structureHead (policy inputs).core.unit s ds.toDeclarations
-      (DefEq inputs) (Infer inputs) (Red inputs) (Normal inputs) kind a b mode
-
-abbrev UsesProjection (s : Environment) (ds : RecursorRows.Declarations) :=
-  Core.Recursive.ProjectionRoot s ds (fullPremises s ds)
-
-abbrev UsesStructure (s : Environment) (ds : RecursorRows.Declarations) :=
-  Core.Recursive.StructureRoot s ds (fullPremises s ds)
+  Rooted (FullRow s ds) fun inputs =>
+    StructureStep s ds.toDeclarations inputs kind a b mode
 
 def UsesProjectionTyping (s : Environment) (ds : RecursorRows.Declarations) (full : Bool) (c i : Nat) (x out : Expr) : Prop :=
   Core.Recursive.Rooted (FullRow s ds) fun inputs =>
     ProjectionType s ds.toDeclarations (if full then Core.Recursive.Check inputs else Core.Recursive.Infer inputs)
       (Core.Recursive.Infer inputs) (Core.Recursive.Red inputs) c i x out ∧ closedPair (.proj c i x) out
-
-abbrev Base (s : Environment) := Derivation (BaseRow s basePremises)
 
 end VLean.Core.Recursive
 
@@ -202,7 +241,4 @@ abbrev Check (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Che
 abbrev Infer (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Infer (Recursive.Full s ds)
 abbrev DefEq (s : Environment) (ds : RecursorRows.Declarations) := Recursive.DefEq (Recursive.Full s ds)
 abbrev Normal (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Normal (Recursive.Full s ds)
-abbrev NatSafe (s : Environment) (ds : RecursorRows.Declarations) := Recursive.NatSafe (Recursive.Full s ds)
-abbrev Stuck (s : Environment) (ds : RecursorRows.Declarations) := Recursive.Stuck (Recursive.Full s ds)
-abbrev StringExpansion (s : Environment) (ds : RecursorRows.Declarations) := Recursive.StringExpansion (Recursive.Full s ds)
 end VLean.Core
