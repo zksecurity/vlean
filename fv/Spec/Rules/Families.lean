@@ -9,13 +9,15 @@ Spec.Rules.Judgments, including the premises of the Rust rule change
 (pull request #62). The family-only additions are marked below.
 
 Term rules from rule.rs:909–978 (telescope), rule/family.rs:187–244
-(field sorts), :317–397 (large elimination), :486–543 (former telescope
+(field sorts), :362–363,374–384 (recursive and erasable block flags),
+:385–393 (large elimination), :486–543 (former telescope
 and block level), :617–624 (K), :745–803 (recursor shape), and :1033–1102
 (minors and equations), and rule/inductive.rs:107–146 (the generic arm of
 recursor_check, used by both paths), inspected at
 e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. The direct rules are in
 Families/Direct.lean and Families/RecursiveDirect.lean. Recursive
-fields on the family path use Families/Recursive.lean
+fields on the family path use Families/Recursive.lean, and those of a
+mutual block use MutualFields in Families/Mutual.lean
 (rule/family.rs:838–899,1033–1257). Families/Mutual.lean handles
 blocks with two or more members: they share parameters, motives and minors
 (rule/family.rs:317–345,484–610,733–803). Nested blocks are outside this
@@ -37,6 +39,11 @@ formation cutoff and before publication (rule/family.rs:635–636,915–928
 and rule/nested/publish.rs:250–258). The recursor type and equation checks
 see all these types. The step then publishes equations. Public members
 carry the publishing rule's rank in the circuit (rule/inductive.rs:296–305).
+The staged contexts, withTypes over the formers and over every entry
+(ΓF and ΓR in Families/Mutual.lean), hold every fact that Rust can read
+at the rank of each checking row, and possibly more. In all family
+arms these uses rely on the judgments being monotone under context
+extension.
 
 The empty path uses the literal former sort and the fixed motive and major
 binders (rule/inductive.rs:11–46,62–66,149–193,195–227). It does not check the former's

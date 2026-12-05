@@ -18,7 +18,9 @@ relation it changes the following.
 * The first former opens its parameters as fresh binders. Every later
   former shares them: those binders are not stripped, open to the same
   locals and have block-free domains (rule/family.rs:521–541,
-  rule.rs:938–956).
+  rule.rs:938–956). Each actual domain is definitionally equal to the
+  shared local's carried annotation, by equality or an ordinary-grade
+  DefEq row (rule.rs:937).
 * A recursive field may target any member. Its hypothesis uses that
   member's motive and its call that member's recursor applied to the
   shared prefix (rule/family.rs:1201–1257).
@@ -28,7 +30,7 @@ relation it changes the following.
   former openings and constructor premises; it makes every entry available
   to recursor type and equation checks (rule/family.rs:543,635–636,915–916).
 * With two or more members, large elimination is exactly a positive block
-  level and no recursor has K (rule/family.rs:383–393,617–624).
+  level and no recursor has K (rule/family.rs:385–393,617–624).
 * The published recursive flag is the OR of every constructor flag of
   every member (rule/family.rs:374–384,394–397,558–561,594–598,687,722).
 
@@ -166,7 +168,7 @@ structure MutualConstructorOpening (annotations : Nat → Option Nat) (ΓF : Con
   -- rule/family.rs:842–851
   shift : LInst c.type (universes b.numUniverses b.large.toNat) cl.shifted
   -- rule/family.rs:852–887, rule.rs:938–956. The result is the
-  -- constructor's own member at the shared parameters.
+  -- constructor's own member at the shared parameters (rule/family.rs:889–899).
   telescope : Opens annotations ΓF true params.length cl.shifted (params ++ cl.fields)
     (cl.paramDomains ++ cl.domains) (apps (recursiveFamily b m) (params ++ cl.resultIndices))
   paramCount : cl.paramDomains.length = params.length
@@ -210,7 +212,13 @@ structure MutualFormerOpening (annotations : Nat → Option Nat) (ΓF : Context)
   -- rule/family.rs:332,503–504 (binder counts)
   paramCount : params.length = b.numParams
   indexCount : ml.indices.length = m.numIndices
-  -- rule/family.rs:503,525–527
+  -- Model-only split. Rust's former opening has one domains array over
+  -- params ++ indices (rule/family.rs:519,538), with one domain per opened
+  -- local (rule.rs:957–965), and no separate parameter-domain array.
+  -- paramDomains is its first params.length entries; params has the
+  -- block's count (rule/family.rs:503). The shared gate passes no shared
+  -- parameters for the first member and the block's parameters for every
+  -- later one (rule/family.rs:525–527).
   paramDomainCount : ml.paramDomains.length = params.length
   shift : LInst m.former.type (universes b.numUniverses b.large.toNat) ml.shifted
   -- rule/family.rs:518–541, rule.rs:938–956. The first member opens fresh
@@ -257,7 +265,7 @@ structure MutualFamily (roles : Roles) (annotations : Nat → Option Nat) (befor
       b L i m ml
   -- rule/family.rs:558–561,594–598,687,722
   recursive : b.recursive = L.members.any fun ml => ml.ctors.any (·.recursive)
-  -- rule/family.rs:383–393: with two members subsingleton elimination is off.
+  -- rule/family.rs:385–393: with two members subsingleton elimination is off.
   large : b.large = positive L.blockLevel
 
 end VLean.Core.Families

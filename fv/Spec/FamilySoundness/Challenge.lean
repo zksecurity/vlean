@@ -36,7 +36,13 @@ FamilyStep of the block from the empty context to some Γ, and that the
 one-declaration history of the block admits that Γ. The roles and
 annotations are those of the empty history. The SampleTree and
 SampleForest names are unprotected, so the admission matches no reserved
-block. This challenge has no external fixture.
+block. The witness also pins the published recursor, former and constructor
+data and each ordered computation item.
+
+The Prop witness has two mutually recursive propositions and pins
+elimination into Prop with large elimination disabled. These examples do
+not witness indexed members, function-valued cross-member fields,
+nonrecursive mutual blocks, or three members. This challenge has no external fixture.
 -/
 import Spec.Rules.Admitted
 import Spec.Rules.Families.Recursive
@@ -201,6 +207,12 @@ theorem mutualCertificateWitness :
       MutualFamily roles annotations (withColumns Core.Admission.empty b roles) b L ∧
       FamilyStep roles annotations Core.Admission.empty b Γ ∧
       Core.Admission.Admits [.family b] Γ ∧
+      Γ.1.recData t.recursor.index 6 0 0 ∧ Γ.1.recData f.recursor.index 6 0 0 ∧
+      Γ.2.indData t.former.index 1 0 1 1 ∧ Γ.2.indData f.former.index 1 0 2 1 ∧
+      Γ.2.ctorData node.index 1 2 0 ∧ Γ.2.ctorData nil.index 1 0 0 ∧ Γ.2.ctorData cons.index 1 2 0 ∧
+      Γ.2.recItem t.recursor.index 0 2 node.index node.rhs ∧
+      Γ.2.recItem f.recursor.index 0 0 nil.index nil.rhs ∧
+      Γ.2.recItem f.recursor.index 1 2 cons.index cons.rhs ∧
       b.numUniverses = 1 ∧ b.numParams = 1 ∧ b.members = [t,f] ∧
       b.large = true ∧ b.recursive = true ∧ t.numIndices = 0 ∧ f.numIndices = 0 ∧
       t.ctors = [node] ∧ f.ctors = [nil,cons] ∧ node.numFields = 2 ∧ nil.numFields = 0 ∧ cons.numFields = 2 ∧
@@ -247,6 +259,47 @@ theorem mutualCertificateWitness :
         nil.rhs = binderTypes.foldr Expr.lam (.bvar 1) ∧
         cons.rhs = binderTypes.foldr Expr.lam (.lam (.app T (.bvar 5)) (.lam (.app F (.bvar 6))
           (apps (.bvar 2) [.bvar 1,.bvar 0,apps RT (front ++ [.bvar 1]),apps RF (front ++ [.bvar 0])])))) := by
+  sorry
+
+/-- A two-member mutual block in Prop is admitted without large elimination. -/
+theorem mutualPropWitness :
+    let roles := Core.Admission.Reserved.roles (fun _ => none)
+    let annotations := Core.Admission.Reserved.annotations (fun _ => none)
+    ∃ (b : Block) (L : MutualLayout) (a d : Member) (ca cd : Constructor) (Γ : Context),
+      MutualFamily roles annotations (withColumns Core.Admission.empty b roles) b L ∧
+      FamilyStep roles annotations Core.Admission.empty b Γ ∧ Core.Admission.Admits [.family b] Γ ∧
+      b.numUniverses = 0 ∧ b.numParams = 0 ∧ b.members = [a,d] ∧
+      b.recursive = true ∧ b.large = false ∧ a.numIndices = 0 ∧ d.numIndices = 0 ∧
+      a.ctors = [ca] ∧ d.ctors = [cd] ∧ ca.numFields = 1 ∧ cd.numFields = 1 ∧
+      a.former.name = ConLeche.Name.anonymous.str "SampleMutualPropA" ∧
+      d.former.name = ConLeche.Name.anonymous.str "SampleMutualPropB" ∧
+      ca.name = a.former.name.str "intro" ∧ cd.name = d.former.name.str "intro" ∧
+      a.recursor.name = a.former.name.str "rec" ∧ d.recursor.name = d.former.name.str "rec" ∧
+      (b.entries.map (·.constant.index)).Nodup ∧ (b.entries.map (·.constant.name)).Nodup ∧
+      (∀ e ∈ b.entries, Closed e.universes e.constant.type) ∧
+      (∀ m ∈ b.members, ∀ c ∈ m.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs) ∧
+      Γ.1.recData a.recursor.index 4 0 0 ∧ Γ.1.recData d.recursor.index 4 0 0 ∧
+      Γ.2.indData a.former.index 0 0 1 1 ∧ Γ.2.indData d.former.index 0 0 1 1 ∧
+      Γ.2.ctorData ca.index 0 1 0 ∧ Γ.2.ctorData cd.index 0 1 0 ∧
+      Γ.2.recItem a.recursor.index 0 1 ca.index ca.rhs ∧ Γ.2.recItem d.recursor.index 0 1 cd.index cd.rhs ∧
+      (∀ p q, ¬ Γ.2.recK a.recursor.index p q) ∧ (∀ p q, ¬ Γ.2.recK d.recursor.index p q) ∧
+      (let A := Expr.const a.former.index []
+       let D := Expr.const d.former.index []
+       let CA := Expr.const ca.index []
+       let CD := Expr.const cd.index []
+       let RA := Expr.const a.recursor.index []
+       let RD := Expr.const d.recursor.index []
+       let binderTypes := [
+         Expr.pi A (.sort .zero), Expr.pi D (.sort .zero),
+         Expr.pi D (.pi (.app (.bvar 1) (.bvar 0)) (.app (.bvar 3) (.app CA (.bvar 1)))),
+         Expr.pi A (.pi (.app (.bvar 3) (.bvar 0)) (.app (.bvar 3) (.app CD (.bvar 1))))]
+       let front := [Expr.bvar 4,.bvar 3,.bvar 2,.bvar 1,.bvar 0]
+       a.former.type = .sort .zero ∧ d.former.type = .sort .zero ∧
+       ca.type = .pi D A ∧ cd.type = .pi A D ∧
+       a.recursor.type = binderTypes.foldr Expr.pi (.pi A (.app (.bvar 4) (.bvar 0))) ∧
+       d.recursor.type = binderTypes.foldr Expr.pi (.pi D (.app (.bvar 3) (.bvar 0))) ∧
+       ca.rhs = binderTypes.foldr Expr.lam (.lam D (apps (.bvar 2) [.bvar 0,apps RD front])) ∧
+       cd.rhs = binderTypes.foldr Expr.lam (.lam A (apps (.bvar 1) [.bvar 0,apps RA front]))) := by
   sorry
 
 end VLean.FamilySoundness
