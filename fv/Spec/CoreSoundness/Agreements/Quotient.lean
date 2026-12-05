@@ -1,3 +1,4 @@
+/- Identify the reserved eliminator and constructor names for quotient reduction. -/
 import Spec.CoreSoundness.Agreements.Environment
 import Spec.Rules.QuotientRows
 

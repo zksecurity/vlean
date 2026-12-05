@@ -1,14 +1,16 @@
 /-
-soundness builds a set model for a covered admitted history whose axioms are
-satisfiable in sequence. Each axiom choice can depend on the interpretation
-of the preceding declarations and must allow the later choices. The model
-interprets the resulting valuation and every published type. FullClaims gives
-the semantics of scoped core derivations. The final conjunct rules out
-checking a closed term at the literal type ∀ p : Prop, p.
+soundness models every admitted point history whose axioms are satisfiable
+in sequence. Each choice can depend on the preceding model and must allow
+the later choices. The model realizes the resulting valuation and every
+published type. It supplies the core agreements and hence FullClaims.
+The consistency corollary excludes a closed check at ∀ p : Prop, p.
 
-Only point histories are in scope. Protected names are admitted only for the
-four explicit records. The witnesses exercise dependent and impossible axiom
-choices and an axiom-free use of each protected definition.
+Only the four explicit protected records can be admitted under protected
+names. Point publication supplies no inductive, literal, arithmetic or
+quotient declarations. Their specialized rules have conditional core
+soundness only. Projection congruence, unlike projection typing and
+reduction, needs no declaration. The witnesses exercise dependent and
+impossible axiom choices and a use of each supported protected definition.
 
 The point rule and reserved-name premise mirror Rule::admission and slot_air
 in PR #62 (e26f0ca3) by inspection, with no differential CI check.
@@ -25,10 +27,10 @@ namespace VLean.TermAdmission
 open Core Core.Admission CoreSoundness
 
 theorem soundness (V : Type _) [ConLeche.SetTheory V] (Γ : Context) (h : Admitted Γ)
-    (coverage : ∀ d ∈ h.declarations, Covered d)
     (ax : Sequential V h.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty)) :
     ∃ (a : Nat → List Nat → V) (n : Names) (E : ConLeche.Env) (m : ConLeche.Model.EnvModel V E),
       Interprets V h.declarations n E m a ∧ PublishedTypes V Γ n E m ∧
+      CoreSoundness.Agreements Γ.1 Γ.2 n E ∧
       (∀ φ r, CoreSoundness.FullClaims V Γ.1 Γ.2 n E m φ r) ∧
       ∀ e : Expr, e.fvb = 0 → ¬Core.Check Γ.1 Γ.2 e (.pi (.sort .zero) (.bvar 0)) := by sorry
 
@@ -37,14 +39,12 @@ theorem dependentAxiomsWitness (V : Type _) [ConLeche.SetTheory V] :
     let P : Point := ⟨0,.str .anonymous "P",0,.sort .zero,.axiomDecl⟩
     let h : Point := ⟨1,.str .anonymous "h",0,.const 0 [],.axiomDecl⟩
     ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [.point h,.point P] ∧
-      (∀ d ∈ run.declarations, Covered d) ∧
       Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 /-- A type can pass admission as an axiom while having no possible value. -/
 theorem universalAxiomCounterexample (V : Type _) [ConLeche.SetTheory V] :
     let bad : Point := ⟨0,.str .anonymous "Bad",0,.pi (.sort .zero) (.bvar 0),.axiomDecl⟩
     ∃ (Γ : Context) (run : Admitted Γ), run.declarations = [.point bad] ∧
-      (∀ d ∈ run.declarations, Covered d) ∧
       ¬ Sequential V run.declarations.reverse [] (fun _ _ => ConLeche.SetTheory.empty) := by sorry
 
 /-- Each supported protected definition can be the first admission and supply

@@ -1,6 +1,7 @@
 /- Ordinary admission compares the type and, when present, the body in the
 preceding context. Only a transparent definition publishes its body.
-These are the term premises of Rule::admission in rule.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. -/
+The adm-axiom, adm-def, adm-thm and adm-opaque cases mirror the term
+premises of Rule::admission in rule.rs at e26f0ca3b57a6b1eca4dfe93311a2ff3303f2845. -/
 import Spec.Rules.Judgments
 import Spec.Rules.ReservedNames
 
@@ -79,15 +80,10 @@ def publish (Γ : Context) (i n : Nat) (type : Expr) (value : Option Expr) (kind
     constValue := fun c v p => Γ.1.constValue c v p ∨ (c = i ∧ value = some v) },
    { Γ.2 with universeCount := update n Γ.2.universeCount })
 
--- The reserved binary primitive names in class order, starting at class 1.
-def binaryNames : List ConLeche.Name := (List.range 14).map fun i => primitiveName (i+1)
-
+-- No admitted point sets an arithmetic class, string pin or eliminator flag.
 def publishPoint (Γ : Context) (d : Point) : Context :=
-  let primitive := (binaryNames.idxOf? d.name).map (·+1)
-  let pin := if d.name = ConLeche.stringOfListName then some StringPin.ofList
-    else if d.name = ConLeche.charOfNatName then some StringPin.charOfNat else none
   publish Γ d.index d.universes d.type d.value.published? d.value.kind
-    (primitive.getD 0) (d.name == ConLeche.eagerReduceName) false pin none
+    0 (d.name == ConLeche.eagerReduceName) false none none
 
 /-- The caller resolves the complete reserved declaration against the history. -/
 inductive PointStep (reserved : Point → Prop) (before : Context) (d : Point) : Context → Prop

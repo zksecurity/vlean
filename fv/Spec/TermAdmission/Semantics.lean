@@ -48,12 +48,6 @@ def Sequential (V : Type _) [ConLeche.SetTheory V] :
             Sequential V rest (d :: prior) (fun i => if i = p.index then v else a i)
       else Sequential V rest (d :: prior) a
 
-/-- Ordinary points and the four authenticated protected definitions. -/
-def Covered : Declaration → Prop
-  | .point p => p.name ∈ Reserved.protectedNames →
-      p.name ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
-        .str .anonymous "semiOutParam", ConLeche.eagerReduceName]
-
 def PublishedTypes (V : Type _) [ConLeche.SetTheory V] (Γ : Context) (n : Names)
     (E : ConLeche.Env) (m : EnvModel V E) : Prop :=
   ∀ i u t q, Γ.1.constType i u t q →

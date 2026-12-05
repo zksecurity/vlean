@@ -1,3 +1,4 @@
+/- Identify constant lookups and reserved names in the con-leche target. -/
 import Spec.Rules.JudgmentRules
 import Spec.Rules.ReservedNames
 import Spec.CoreSoundness.Translation

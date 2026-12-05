@@ -1,3 +1,5 @@
+/- The recursive expression judgments. Local rule premises are checked in the
+same finite derivation. Rust links below refer to the core mirror at PR #62. -/
 import Spec.Rules.JudgmentRules
 import Spec.Rules.ProjectionPremises
 
@@ -5,11 +7,13 @@ set_option autoImplicit false
 namespace VLean.Core.Recursive
 open VLean.Core
 
+-- rule/structure.rs::Rule::parameter_pairs, parameter-pairs-nil and parameter-pairs-snoc.
 inductive ParameterPairs (eq : Expr → Expr → Prop) : List Expr → List Expr → Prop where
   | nil : ParameterPairs eq [] []
   | cons {x y : Expr} {xs ys : List Expr} (head : x ≠ y → eq x y) (tail : ParameterPairs eq xs ys) :
       ParameterPairs eq (x :: xs) (y :: ys)
 
+-- rule/structure.rs::Rule::structure_equality, defeq-struct.
 def structureHeadCondition (ds : ProjectionRows.Declarations) (facts : Fact → Prop) : StructureRows.HeadCondition :=
   fun ta ind us params => ∃ family vs ps,
     -- a typed major's type reduces to its family with its own parameters and universe instance.
@@ -18,12 +22,14 @@ def structureHeadCondition (ds : ProjectionRows.Declarations) (facts : Fact → 
     vs.length = ds.universeCount ind ∧ (us = vs ∨ LevelEqArray us vs) ∧
     ParameterPairs (fun x y => ∃ m, Core.Recursive.DefEq facts x y m) params ps
 
+-- rule.rs::Rule::equality("unit"), defeq-unit.
 def unitCondition (facts : Fact → Prop) (b other : Expr) : Prop :=
   -- a well-typed unit-like structure value cannot be a lambda at a Pi type.
   b.isLam = true → other.isPi = true → Core.Recursive.Check facts b other
 
 -- The conditional constructor-reduction cases use the installed law for a family whose
 -- declared result sort is positive at every universe assignment.
+-- rule.rs::Rule::former_positive and Rule::iota, former-positive and the constructor iota cases.
 def IotaData (s : Environment) (ds : RecursorRows.Declarations) (w : RecursorRows.Row) : Prop :=
   ∃ (c j q ar p count : Nat) (rt rest ft : Expr) (u : Level),
     -- recover the family and check the constructor-prefix length.
@@ -35,6 +41,7 @@ def IotaData (s : Environment) (ds : RecursorRows.Declarations) (w : RecursorRow
     s.constType c ar ft p ∧ PiTail ft count (.sort u) ∧ Pos u
 
 -- the fabricated constructor uses the universe arity of the structure family.
+-- rule/structure.rs::Rule::eta_major, eta-major.
 def etaArity (ds : ProjectionRows.Declarations) (c : Nat) (us : List Level) : Prop :=
   us.length = ds.universeCount c
 
@@ -81,11 +88,13 @@ def corePremises (env : Environment) (ds : ProjectionRows.Declarations) (facts :
   unit := unitCondition facts
 
 -- Walk an instantiated telescope in application order, recording each opened body.
+-- rule/constructor.rs::Rule::peel_args, peel-start, peel-step and peel-checked.
 inductive PeelArgs (cert : Expr → Expr → Prop) : Expr → List Expr → Expr → Prop where
   | nil (t : Expr) : PeelArgs cert t [] t
   | step (a b next x out : Expr) (xs : List Expr) (argument : cert x a) (opening : Inst b [x] 0 next)
       (rest : PeelArgs cert next xs out) : PeelArgs cert (.pi a b) (x :: xs) out
 
+-- rule/constructor.rs::Rule::iota_certificate, iota-certificate and iota-certificate-indexed.
 def IotaCertificate (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact → Prop)
     (d : RecursorRows.Row) : Prop :=
   ∃ (c j q : Nat) (rt recTail recInstance dom body ct ctorInstance residual : Expr) (vs : List Level)
@@ -114,6 +123,7 @@ def FiringCase (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact 
 
 abbrev IotaKind := RecursorRows.IotaKind
 
+-- rule.rs::Rule::iota and Rule::iota_k, red-iota-k.
 def kCondition (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact → Prop)
     (w : RecursorRows.Row) (ty : Expr) : Prop :=
   -- the constructor prefix contains exactly its parameters.
@@ -125,6 +135,7 @@ def kCondition (s : Environment) (ds : RecursorRows.Declarations) (facts : Fact 
   ∃ sort, Core.Recursive.Infer facts ty sort ∧
     ∃ l, (sort = .sort l ∨ Core.Recursive.Red facts sort (.sort l)) ∧ l.isZero = true
 
+-- rule/quotient.rs::Rule::quotient_reduction, red-quot-lift.
 def representativeCondition (inputs : Fact → Prop) (w : QuotientRows.Row) (u : Level) : Prop :=
   -- a typed representative checks at its constructor carrier, already compared with the eliminator carrier.
   Pos u ∨ ∃ a t, Get w.prefix 0 a ∧ Core.Recursive.Check inputs w.x t ∧

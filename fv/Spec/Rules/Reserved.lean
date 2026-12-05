@@ -3,7 +3,7 @@ signatures in Lean 4.36.0. verify.py compares each complete record with every
 occurrence in the reference exports under tests/lean. Universe parameters are positional.
 A prior index receives a canonical name after its declaration identity matches. -/
 import Spec.Rules.PointDeclarations
-import Spec.Rules.NamedSyntax
+import Spec.CoreSoundness.Translation
 
 set_option autoImplicit false
 namespace VLean.Core.Admission.Reserved
@@ -39,11 +39,11 @@ def record (name : ConLeche.Name) : Option ConLeche.Declaration :=
 
 -- Unknown indices and out-of-range universe parameters translate to .anonymous.
 -- Such a reference cannot match the type or body of any reserved record above.
-private def namedTerm (h : History) (ps : List ConLeche.Name) (e : Expr) :=
+def namedTerm (h : History) (ps : List ConLeche.Name) (e : Expr) :=
   term ⟨fun i => (h i).getD .anonymous,fun i => ps[i]?.getD .anonymous⟩ id e
 
 -- Compare the declared name, the arity and the type with positional universe parameters.
-private def matchesType (h : History) (d : Point) (cv : ConLeche.ConstantVal) :=
+def matchesType (h : History) (d : Point) (cv : ConLeche.ConstantVal) :=
   d.name == cv.name && d.universes == cv.levelParams.length && namedTerm h cv.levelParams d.type == cv.type
 
 def pointMatches (h : History) (d : Point) : Bool :=

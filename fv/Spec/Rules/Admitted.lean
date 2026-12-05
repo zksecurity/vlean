@@ -6,8 +6,9 @@ import Spec.Rules.Reserved
 set_option autoImplicit false
 namespace VLean.Core.Admission
 
-inductive Declaration where
-  | point (d : Point)
+structure Declaration where
+  point ::
+  declaration : Point
 
 def Declaration.constants : Declaration → List (Nat × ConLeche.Name)
   | .point d => [(d.index,d.name)]
@@ -16,8 +17,7 @@ def canonical : List Declaration → Reserved.History
   | [] => fun _ => none
   | d :: prior =>
     let h := canonical prior
-    let matched := match d with
-      | .point p => Reserved.pointMatches h p
+    let matched := Reserved.pointMatches h d.declaration
     fun i => match d.constants.lookup i with
       | some n => if matched then some n else none
       | none => h i
