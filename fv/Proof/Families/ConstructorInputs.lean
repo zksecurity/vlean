@@ -25,17 +25,6 @@ def FormerOpening.Certifies {ann Γ b member} (o : FormerOpening ann Γ b member
     PlainConstructor ann (withTypes Γ b roles b.formers) (withTypes Γ b roles b.entries)
       b member c o.params pre motive minor o.blockLevel erased
 
-theorem PlainMember.openConstructors {roles ann Γ b m} (family : PlainMember roles ann Γ b m) :
-    ∃ o : FormerOpening ann Γ b m, o.Certifies roles := by
-  obtain ⟨w,l,ps,ds,mns,md,k,t,z,erasures,count,_,shift,opened,result,levels,_,_,lm,le,ctors,_⟩ := family.shape
-  refine ⟨⟨w,l,ps,ds,t,z,count,shift,opened,result,levels⟩,?_⟩
-  intro c hc
-  obtain ⟨j,hj⟩ := List.getElem?_of_mem hc
-  have bound := (List.getElem?_eq_some_iff.mp hj).1
-  have hjm : j < mns.length := by omega
-  have hje : j < erasures.length := by omega
-  exact ⟨_,_,_,_,ctors j _ _ _ hj (List.getElem?_eq_getElem hjm) (List.getElem?_eq_getElem hje)⟩
-
 def FormerOpening.blockShape {ann Γ b m} (o : FormerOpening ann Γ b m) (n : Names) :=
   singleBlock b m n (preparedFormer b n m.former.type o.params o.w) (preparedLevel b n o.w)
 

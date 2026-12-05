@@ -1,5 +1,6 @@
 import Proof.Families.InstallRecursor
 import Proof.Families.FinishTables
+import Proof.Families.StageReplays
 
 set_option autoImplicit false
 namespace VLean.Core.Families
@@ -21,6 +22,7 @@ structure PlainInstallation {ann Γ b member} (o : FormerOpening ann Γ b member
   projections : HasStructureTable n F b member
 
 theorem PlainMember.install {roles ann Γ b member} (family : PlainMember roles ann Γ b member)
+    (fixed : withColumns Γ b roles = Γ)
     (n : Names) (inj : Function.Injective n.constant) (idx : SingleIndices member)
     (types : ∀ e ∈ b.entries, Closed e.universes e.constant.type)
     (bodies : ∀ c ∈ member.ctors, Closed (b.numUniverses+b.large.toNat) c.rhs)
@@ -36,7 +38,13 @@ theorem PlainMember.install {roles ann Γ b member} (family : PlainMember roles 
       PlainInstallation o n E F ∧ StoresFamily n F b ∧ AgreeOn E m.M out.M ∧
       out.lfpBlocks = (BlockData.ofRun m.normalize.M (o.blockShape n) [[]]).toLfp :: m.lfpBlocks ∧
       LfpCover out [] := by
-  obtain ⟨o,r,h⟩ := family.openRecursor
+  have freshIndices (e) (mem : e ∈ b.entries) : Admission.Fresh Γ e.constant.index := by
+    intro u t q hit
+    obtain ⟨ci,found,_⟩ := ag.environment.typeLookup _ _ _ _ hit
+    rw [fresh e mem] at found
+    contradiction
+  obtain ⟨o,r,h⟩ := family.openRecursor (family.replayFormer fixed
+    (types _ (formerEntry family.single)) m ag owners closure fresh rolesNone)
   let EC := carrierEnv o n E
   let D := (BlockData.ofRun m.normalize.M (o.blockShape n) [[]]).toLfp
   have fe := formerEntry family.single
@@ -59,15 +67,17 @@ theorem PlainMember.install {roles ann Γ b member} (family : PlainMember roles 
     rw [List.map_map] at nd; exact nd
   obtain ⟨mC,agreeC,blocksC,_,coverC,formerLeaf,leaves⟩ := family.carrierStage o h.certifies
     (types _ fe) cc m.normalize n inj ag owners closure m.normalize_offBase (cover.ofLfpBlocks m.normalize_lfpBlocks)
-    (fresh _ fe) (rolesNone _ fe) (ordinary _ fe) distinct idx.apart hcFresh ctorNames
+    (fresh _ fe) freshIndices rolesNone (ordinary _ fe) distinct idx.apart hcFresh ctorNames
   have recD : D ∈ mC.lfpBlocks := blocksC ▸ List.mem_cons_self
   obtain ⟨old,formers,ctors⟩ := o.carrierStages n family.single E roles ag owners fresh rolesNone inj idx
   obtain ⟨fo,ct,rprev⟩ := o.carrierLookups n inj idx E
   have vacant := rprev.trans (fresh _ re)
+  have keepC := o.carrierKeeps n E family.single fresh
+  have formed := h.replayType family.single fixed mC ag owners closure keepC.1 rolesNone vacant ctors
   let ci := recursorInfo b member n
   let ER := EC.consC ci
   obtain ⟨mR,agreeR,blocksR,coverR⟩ := h.installRecursor family n inj (types _ fe) cc (types _ re) bodies mC
-    m.normalize.M old formers ctors recD coverC (fun j => (leaves j).2) ct vacant (ordinary _ re)
+    m.normalize.M old formers ctors formed recD coverC (fun j => (leaves j).2) ct vacant (ordinary _ re)
   have keepR := (EnvExtS.consC (c₀ := ci) mC.wf vacant).find
   have foR := keepR _ _ fo
   have ctR j := keepR _ _ (ct j)
@@ -78,7 +88,6 @@ theorem PlainMember.install {roles ann Γ b member} (family : PlainMember roles 
     (atFormer.symm.trans formerLeaf) (fun j => (atCtor j).symm.trans (leaves j).1)
     (fun j => CarrierRead.afterCons mC mR agreeR j (leaves j).2 (ct j))
   have found (k) : F.find? k = ER.find? k := by unfold ConLeche.Env.find?; rw [records]
-  have keepC := o.carrierKeeps n E family.single fresh
   have installed : PlainInstallation o n E F := by
     refine ⟨?_,fun k v hit => (found k).trans (keepR k v (keepC.1 k v hit)),?_,
       (found _).trans foR,(fun j => (found _).trans (ctR j)),(found _).trans (ConLeche.Env.find?_cons_self ..),tbl⟩

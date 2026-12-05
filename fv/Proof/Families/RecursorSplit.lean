@@ -17,6 +17,8 @@ theorem RecursorOpening.Checked.semanticSplit {ann Γ b member roles} {o : Forme
     (old : Recursive.Agreements Γ.1 Γ.2 n E)
     (formers : let G := withTypes Γ b roles b.formers; Recursive.Agreements G.1 G.2 n E)
     (constructors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n E)
+    (formed : let G := withTypes Γ b roles (b.formers ++ b.constructors)
+      ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u))
     (read : ∀ j : Fin member.ctors.length, CarrierRead M₀ m.M (o.blockShape n) j) (φ : ConLeche.Name → Nat) :
     (plainRecursorFamily m _ recorded (Nat.zero_lt_succ _) φ (member.recursor.translate n b.recFormals).type
       (b.motiveUniverse n φ)).Split := by
@@ -28,7 +30,7 @@ theorem RecursorOpening.Checked.semanticSplit {ann Γ b member roles} {o : Forme
     rw [nc]; simp [Block.recPrefix,Block.constructors,family.single,List.zipIdx]; rfl
   have presize := h.prefixLength family.single
   obtain ⟨ds,body,maj⟩ := h.majorType family.single n
-  obtain ⟨u,ck⟩ := h.typed
+  obtain ⟨u,ck⟩ := formed
   have check : HasSort ΓC member.recursor.type u := ⟨_,ck,Or.inl rfl⟩
   have graded := check.closedDenotation m (agreementsAtFormals (Γ := ΓC) constructors b.recFormals) rc φ
   apply plainRecursorSplit m D recorded (Nat.zero_lt_succ _) family.indexFree

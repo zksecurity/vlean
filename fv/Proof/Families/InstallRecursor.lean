@@ -20,6 +20,8 @@ theorem RecursorOpening.Checked.installRecursor {ann Γ b member roles} {o : For
     (old : Recursive.Agreements Γ.1 Γ.2 n E)
     (formers : let G := withTypes Γ b roles b.formers; Recursive.Agreements G.1 G.2 n E)
     (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n E)
+    (formed : let G := withTypes Γ b roles (b.formers ++ b.constructors)
+      ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u))
     (recorded : (BlockData.ofRun M₀ (o.blockShape n) [[]]).toLfp ∈ m.lfpBlocks)
     (cover : LfpCover m []) (read : ∀ j : Fin member.ctors.length, CarrierRead M₀ m.M (o.blockShape n) j)
     (stored : ∀ j : Fin member.ctors.length, E.find? (n.constant member.ctors[j].index) = some (.ctorInfo
@@ -37,7 +39,7 @@ theorem RecursorOpening.Checked.installRecursor {ann Γ b member roles} {o : For
   let F := E.consC ci
   let ΓC := withTypes Γ b roles (b.formers ++ b.constructors)
   have present : 0 < D.k := Nat.zero_lt_succ _
-  have split := h.semanticSplit family fc cc rc n m M₀ recorded old formers ctors read
+  have split := h.semanticSplit family fc cc rc n m M₀ recorded old formers ctors formed read
   let G := fun ψ => plainRecursorFamily m D recorded present ψ cv.type (b.motiveUniverse n ψ)
   let L := fun vs => let ψ := ConLeche.Level.assign cv.levelParams vs; ((G ψ).fam (split ψ)).leaf 0
   let M := MWith m.M ci.name L
@@ -45,7 +47,7 @@ theorem RecursorOpening.Checked.installRecursor {ann Γ b member roles} {o : For
   have agree : AgreeOn E m.M M := agreeOn_MWith L fresh
   have leaf (vs : List Nat) : M cv.name vs = L vs := congrFun (MWith_self ..) vs
   have ag := agreementsAtFormals (Γ := ΓC) ctors b.recFormals
-  obtain ⟨u,ck⟩ := h.typed
+  obtain ⟨u,ck⟩ := formed
   have check : HasSort ΓC member.recursor.type u := ⟨_,ck,Or.inl rfl⟩
   have graded := check.closedDenotation m ag rc
   have refs : cv.type.constsResolve E = true := closedCheckResolves m ag.environment ck rc.1

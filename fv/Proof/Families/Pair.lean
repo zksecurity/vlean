@@ -228,8 +228,9 @@ private theorem constructorAdmission (annotations : Nat → Option Nat) (Γ : Co
     · repeat' first | apply LamTail.lam_tail_step | exact .lam_tail_nil _
     · exact plugCorrect _ rfl body 0 (by decide)
 
-theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
-    FamilyStep roles annotations Γ block (published roles Γ block) := by
+theorem admission (annotations : Nat → Option Nat) (base : Context) :
+    FamilyStep roles annotations base block (published roles base block) := by
+  let Γ := withColumns base block roles
   apply FamilyStep.plain member
   · refine ⟨rfl,rfl,rfl,⟨_,formerFormed⟩,
       .occurs_pi _ _ _ false false (.occurs_leaf _ _ rfl) (.occurs_leaf _ _ rfl),?_⟩

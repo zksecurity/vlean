@@ -1,0 +1,110 @@
+import Proof.Families.StageContexts
+import Proof.Families.GeneratedRecursor
+import Proof.Families.PrefixReferences
+import Proof.Families.SingleEntries
+
+set_option autoImplicit false
+namespace VLean.Core.Families
+open CoreSoundness Locality VLean.TermAdmission ConLeche.Model
+
+private theorem typePresent {Γ : Context} {n : Names} {E : ConLeche.Env}
+    (ag : EnvironmentAgreement Γ.1 n E) (i : Nat) (type : HasType Γ i) :
+    (E.find? (n.constant i)).isSome = true := by
+  obtain ⟨u,T,q,hit⟩ := type
+  obtain ⟨ci,found,_⟩ := ag.typeLookup _ _ _ _ hit
+  exact Option.isSome_iff_exists.mpr ⟨ci,found⟩
+
+theorem PlainMember.replayFormer {ann Γ b member roles} (family : PlainMember roles ann Γ b member)
+    (fixed : withColumns Γ b roles = Γ) (closed : Closed b.numUniverses member.former.type)
+    {V : Type _} [ConLeche.SetTheory V] {n E} (m : EnvModel V E)
+    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
+    (fresh : ∀ e ∈ b.entries, E.find? (n.constant e.constant.index) = none)
+    (ordinary : ∀ e ∈ b.entries, roles b e.position = none) : FormerReplay ann Γ b member roles := by
+  let K := fun i => (E.find? (n.constant i)).isSome = true
+  let G := withTypes Γ b roles b.formers
+  have inside (e) (mem : e ∈ b.formers) : e ∈ b.entries :=
+    List.mem_append_left _ (List.mem_append_left _ mem)
+  have hidden (e) (mem : e ∈ b.formers) : ¬K e.constant.index := by
+    change ¬(E.find? (n.constant e.constant.index)).isSome = true
+    simp [fresh e (inside e mem)]
+  have formed : Locality.Closed G.1 G.2 K :=
+    stageClosed owners scope (typePresent ag.environment) (fun _ => id)
+      (fun e mem k => (hidden e mem k).elim) ordinary inside
+  have restrict : (source G.1 K,tables G.2 K) = Γ := by
+    rw [restrictStage owners (typePresent ag.environment) (visible := [])
+      (fun e => by simp only [List.not_mem_nil,false_iff,not_and]; exact hidden e),columnsFixed fixed]
+  have refs : Kept K member.former.type := by
+    obtain ⟨u,T,check,_⟩ := family.formed
+    exact resolvedNames n _ id (closedCheckResolves m ag.environment check closed.1)
+  intro shifted terminal params domains u shift _stage opening sort
+  obtain ⟨opened,kept⟩ := opening.replayFresh formed (plainKept shift refs)
+  rw [restrict] at opened
+  refine ⟨opened,?_⟩
+  rcases sort with h | h
+  · exact .inl h
+  · have red := (replayFull true formed (A := K) (fun _ => id) h kept).2
+    change Checked.Red (source G.1 K) (tables G.2 K) terminal (.sort u) at red
+    exact .inr ((congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ red)
+
+theorem RecursorOpening.Checked.replayType {ann Γ b member roles} {o : FormerOpening ann Γ b member}
+    {r : RecursorOpening o} (h : r.Checked roles) (one : b.members = [member])
+    (fixed : withColumns Γ b roles = Γ)
+    {V : Type _} [ConLeche.SetTheory V] {n E F} (m : EnvModel V F)
+    (ag : Recursive.Agreements Γ.1 Γ.2 n E) (owners : OwnersTyped Γ)
+    (scope : Locality.Closed Γ.1 Γ.2 (fun i => (E.find? (n.constant i)).isSome = true))
+    (preserve : ∀ k ci, E.find? k = some ci → F.find? k = some ci)
+    (ordinary : ∀ e ∈ b.entries, roles b e.position = none)
+    (recVacant : F.find? (n.constant member.recursor.index) = none)
+    (ctors : let G := withTypes Γ b roles (b.formers ++ b.constructors); Recursive.Agreements G.1 G.2 n F) :
+    let G := withTypes Γ b roles (b.formers ++ b.constructors)
+    ∃ u, Checked.Check G.1 G.2 member.recursor.type (.sort u) := by
+  intro G
+  let K := fun i => (F.find? (n.constant i)).isSome = true
+  let baseKeeps := fun i => (E.find? (n.constant i)).isSome = true
+  have older (c) (hit : baseKeeps c) : K c := by
+    obtain ⟨ci,found⟩ := Option.isSome_iff_exists.mp hit
+    exact Option.isSome_iff_exists.mpr ⟨ci,preserve _ _ found⟩
+  have prior := typePresent ag.environment
+  have ty (e : Entry) (mem : e ∈ b.formers ++ b.constructors) :
+      K e.constant.index ∧ Kept K e.constant.type := by
+    obtain ⟨ci,found,_,_,ht⟩ := ctors.environment.typeLookup _ _ 0 _
+      (.inr ⟨e,mem,rfl,rfl,rfl⟩)
+    exact ⟨Option.isSome_iff_exists.mpr ⟨ci,found⟩,resolvedNames (declarationNames n ci.toConstantVal.levelParams)
+      _ id (ht ▸ (m.wf.consts _ (ConLeche.Env.find?_mem found)).2.2.1)⟩
+  have fe : (⟨member.former,.former 0,b.numUniverses⟩ : Entry) ∈ b.formers := by
+    simp [Block.formers,one]
+  have ctorRefs (c) (mem : c ∈ member.ctors) : Kept K c.type ∧ K c.index := by
+    obtain ⟨j,hj⟩ := List.getElem?_of_mem mem
+    let e : Entry := ⟨c.toConstant,.ctor 0 j,b.numUniverses⟩
+    exact (ty e (List.mem_append_right _ (ctorEntryAt one hj))).symm
+  have visibleExactly (e : Entry) :
+      e ∈ b.formers ++ b.constructors ↔ e ∈ b.entries ∧ K e.constant.index := by
+    refine ⟨fun mem => ⟨List.mem_append_left _ mem,(ty e mem).1⟩,?_⟩
+    rintro ⟨mem,keep⟩
+    rcases List.mem_append.mp mem with old | new
+    · exact old
+    · have eq : e = ⟨member.recursor,.recursor 0,b.numUniverses+b.large.toNat⟩ := by
+        simpa [Block.recursors,one] using new
+      subst e
+      change (F.find? (n.constant member.recursor.index)).isSome = true at keep
+      simp [recVacant] at keep
+  have G₀ : Locality.Closed Γ.1 Γ.2 K := by
+    rw [← columnsFixed fixed]
+    exact stageClosed owners scope prior older (by simp) ordinary (by simp)
+  have GF : let G := withTypes Γ b roles b.formers; Locality.Closed G.1 G.2 K :=
+    stageClosed owners scope prior older (fun e he _ => (ty e (List.mem_append_left _ he)).2)
+      ordinary (fun e he => List.mem_append_left _ (List.mem_append_left _ he))
+  let R := withTypes Γ b roles b.entries
+  have GR : Locality.Closed R.1 R.2 K :=
+    stageClosed owners scope prior older (fun e he keep => (ty e ((visibleExactly e).mpr ⟨he,keep⟩)).2)
+      ordinary (fun _ => id)
+  have refs := h.typeReferences (ty _ (List.mem_append_left _ fe)).2
+    (ty _ (List.mem_append_left _ fe)).1 ctorRefs G₀ GF
+  obtain ⟨u,ck⟩ := h.typed
+  have checked := (replayFull true GR (A := K) (fun _ => id) ck refs).2
+  have restrict : (source R.1 K,tables R.2 K) = G :=
+    restrictStage owners (fun c hit => older _ (prior c hit)) visibleExactly
+  exact ⟨u,(congrArg Prod.fst restrict) ▸ (congrArg Prod.snd restrict) ▸ checked⟩
+
+end VLean.Core.Families

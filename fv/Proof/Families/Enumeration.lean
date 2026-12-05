@@ -1,3 +1,4 @@
+import Spec.Rules.Admitted
 import Proof.Families.ExampleTyping
 import Proof.Families.ExampleLevels
 
@@ -30,6 +31,8 @@ def member : Member :=
   ⟨⟨0,name,.sort typeSort⟩,0,[leftCtor,rightCtor],⟨3,.str name "rec",recTy⟩,false⟩
 def block : Block := ⟨0,0,[member],false,true⟩
 def roles : Roles := fun _ _ => none
+
+local notation "witnessRoles" => Admission.Reserved.roles (Admission.canonical [])
 
 variable {Γ : Context}
 
@@ -68,7 +71,7 @@ private theorem sortRecursor (former : Checked.Check Γ.1 Γ.2 choice (.sort typ
     motiveSort leftPi (w := .imax (.max typeSort (.succ motiveLevel)) motiveLevel) (by familyImaxFact) rfl⟩
 
 private theorem staged (Γ : Context) {es : List Entry} (e : Entry) (h : e ∈ es) :
-    (withTypes Γ block roles es).1.constType e.constant.index e.universes e.constant.type 0 :=
+    (withTypes Γ block witnessRoles es).1.constType e.constant.index e.universes e.constant.type 0 :=
   Or.inr ⟨e,h,rfl,rfl,rfl⟩
 
 private def formerEntry : Entry := ⟨member.former,.former 0,0⟩
@@ -77,7 +80,7 @@ private def rightEntry : Entry := ⟨rightCtor.toConstant,.ctor 0 1,0⟩
 private def recEntry : Entry := ⟨member.recursor,.recursor 0,1⟩
 
 private theorem recursorFormed (Γ : Context) :
-    let ΓC := withTypes Γ block roles (block.formers ++ block.constructors)
+    let ΓC := withTypes Γ block witnessRoles block.entries
     ∃ u, Checked.Check ΓC.1 ΓC.2 recTy (.sort u) := by
   apply sortRecursor
   · exact fromType (staged Γ formerEntry (.head _)) rfl rfl rfl
@@ -115,9 +118,9 @@ private theorem ruleLevels (i : Nat) : LInstS (rhs i) [motiveLevel] (rhs i) :=
   .linsts_lam _ _ _ _ _ rfl motiveLevels (.linsts_skip _ _ rfl rfl)
 
 private theorem recApplied (Γ : Context) :
-    let ΓR := withTypes Γ block roles block.entries
+    let ΓR := withTypes Γ block witnessRoles block.entries
     Checked.Infer ΓR.1 ΓR.2 (apps (.const 3 [motiveLevel]) pre) (.pi choice (.app motive (.bvar 0))) := by
-  let ΓR := withTypes Γ block roles block.entries
+  let ΓR := withTypes Γ block witnessRoles block.entries
   have head : Checked.Infer ΓR.1 ΓR.2 (.const 3 [motiveLevel]) recTy :=
     baseFull (.infer_const _ _ 0 _ _ _ rfl
       (staged Γ recEntry (.tail _ (.tail _ (.tail _ (.head _))))) recLevels ⟨rfl,rfl⟩)
@@ -138,8 +141,8 @@ private theorem minorRule (annotations : Nat → Option Nat) (Γ : Context)
     (binderType : t = .app motive (.const c.index []))
     (ruleEq : c.rhs = rhs i) (closes : CloseLam Abs (.fvar d t) pre (rhs i))
     (selects : pre.reverse[i]? = some (.fvar d t)) :
-    PlainConstructor annotations (withTypes Γ block roles block.formers)
-      (withTypes Γ block roles block.entries) block member c [] pre motive (.fvar d t) typeSort true := by
+    PlainConstructor annotations (withTypes Γ block witnessRoles block.formers)
+      (withTypes Γ block witnessRoles block.entries) block member c [] pre motive (.fvar d t) typeSort true := by
   let branchTy := Expr.app motive (.const c.index [])
   subst t
   constructor
@@ -156,12 +159,13 @@ private theorem minorRule (annotations : Nat → Option Nat) (Γ : Context)
     · exact .inst_var i _ _ 0 rfl (Nat.zero_le _) (by
         have := (List.getElem?_eq_some_iff.mp selects).1
         simpa using this) (by simpa using atIndex selects)
-    · exact appInfer (Γ := withTypes Γ block roles block.entries) (A := choice) (B := .app motive (.bvar 0))
+    · exact appInfer (Γ := withTypes Γ block witnessRoles block.entries) (A := choice) (B := .app motive (.bvar 0))
         (recApplied Γ) rfl (by decide) ⟨rfl,rfl⟩
     · exact baseFull (.infer_fvar _ _ ⟨rfl,rfl⟩)
 
-theorem admission (annotations : Nat → Option Nat) (Γ : Context) :
-    FamilyStep roles annotations Γ block (published roles Γ block) := by
+theorem admission (annotations : Nat → Option Nat) (base : Context) :
+    FamilyStep witnessRoles annotations base block (published witnessRoles base block) := by
+  let Γ := withColumns base block witnessRoles
   apply FamilyStep.plain member
   · refine ⟨rfl,rfl,rfl,?_,.occurs_leaf _ _ rfl,?_⟩
     · exact ⟨_,_,baseFull (.check_sort _ ⟨rfl,rfl⟩),Or.inl rfl⟩

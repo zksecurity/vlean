@@ -36,30 +36,47 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
       obtain ⟨ci,hit,_⟩ := before.agreements.environment.typeLookup _ _ _ _ typed
       rw [fresh e mem] at hit
       contradiction
+    let G₀ := withColumns Γ b roles
+    have owners₀ : OwnersTyped G₀ :=
+      ⟨owners.constType,owners.constValue,owners.recData,owners.ctorOf,
+        owners.indData,owners.ctorData,owners.recK,owners.recItem⟩
+    have fixed : withColumns G₀ b roles = G₀ := columnsIdempotent Γ b roles
+    have ag₀ : Recursive.Agreements G₀.1 G₀.2 n before.env := by
+      unfold G₀
+      rw [← emptyStage Γ b roles]
+      exact stagedAgreements before.agreements owners (by simp) freshIndex rolesNone (by simp)
+    have scope₀ : Locality.Closed G₀.1 G₀.2 (fun i => (before.env.find? (n.constant i)).isSome = true) := by
+      have prior (c) (ty : HasType Γ c) : (before.env.find? (n.constant c)).isSome = true := by
+        obtain ⟨u,t,q,hit⟩ := ty
+        obtain ⟨ci,found,_⟩ := before.agreements.environment.typeLookup _ _ _ _ hit
+        exact Option.isSome_iff_exists.mpr ⟨ci,found⟩
+      unfold G₀
+      rw [← emptyStage Γ b roles]
+      exact stageClosed owners closure prior (fun _ => id) (by simp) rolesNone (by simp)
     have idx := singleIndices family.single indexNames
     obtain ⟨o,E,m,inst,stores,agree,_,cover⟩ :=
-      family.install n inj idx types bodies before.model before.agreements owners closure before.cover
+      family.install fixed n inj idx types bodies before.model ag₀ owners₀ scope₀ before.cover
         fresh rolesNone ordinary
-    have source : SingleSource Γ b member := ⟨family.single,freshIndex,owners⟩
+    have source : SingleSource G₀ b member := ⟨family.single,freshIndex,owners₀⟩
     have cc (c) (mem : c ∈ member.ctors) : Closed b.numUniverses c.type := by
       obtain ⟨j,atC⟩ := List.mem_iff_getElem?.mp mem
       exact types _ (List.mem_append_left _ (List.mem_append_right _ (ctorEntryAt family.single atC)))
-    have old := earlierAgreements before.agreements owners inst.previous inst.tables
-    have staged := stagedAgreements (roles := roles) old owners freshIndex rolesNone
+    have old := earlierAgreements ag₀ owners₀ inst.previous inst.tables
+    have staged := stagedAgreements (roles := roles) old owners₀ (fun _ => id) freshIndex rolesNone
       (fun e mem => by
         obtain ⟨ci,hit,nd,len,ty,_⟩ := stores e mem
         exact ⟨ci,hit,len,nd,ty⟩)
     obtain ⟨projection,bodiesAgree,structureEta⟩ :=
       inst.projectionAgreements source m.wf family inj cc staged
     obtain ⟨recursor,domain,recK⟩ := inst.recursorAgreements source family inj idx staged
-    have environment : EnvironmentAgreement (published roles Γ b).1 n E :=
+    have environment : EnvironmentAgreement (published roles G₀ b).1 n E :=
       ⟨staged.environment.primitiveLookup,staged.environment.boolCtorLookup,staged.environment.natCtorLookup,
         staged.environment.stringLookup,staged.environment.stringHead,staged.environment.natLookup,
         staged.environment.typeLookup,staged.environment.definitionLookup⟩
-    have qLift : QuotientLiftAgreement (published roles Γ b).1 n :=
+    have qLift : QuotientLiftAgreement (published roles G₀ b).1 n :=
       ⟨staged.quotientLift.liftLookup,staged.quotientLift.mkLookup⟩
-    have qInd : QuotientIndAgreement (published roles Γ b).1 n := ⟨staged.quotientInd.indLookup⟩
-    have agreements : Recursive.Agreements (published roles Γ b).1 (published roles Γ b).2 n E :=
+    have qInd : QuotientIndAgreement (published roles G₀ b).1 n := ⟨staged.quotientInd.indLookup⟩
+    have agreements : Recursive.Agreements (published roles G₀ b).1 (published roles G₀ b).2 n E :=
       ⟨environment,projection,bodiesAgree,structureEta,recursor,domain,recK,qLift,qInd⟩
     let records := (recursorInfo b member n :: (ctorRecords o n).reverse) ++ [formerInfo o n]
     have extension : E.consts = records ++ before.env.consts := by
@@ -78,6 +95,7 @@ theorem extendPlainFamily {V : Type _} [ConLeche.SetTheory V]
     have keep := publishedLookups (Γ := Γ) (roles := roles) inj extension recordOwner (fun ci mem => by
       obtain ⟨e,he,eq⟩ := recordOwner ci mem
       exact eq ▸ fresh e he)
+    rw [columnsPublished Γ b roles] at agreements
     exact ⟨E,m,keep.1,agree,cover,agreements,stores,keep.2,pinned⟩
 
 end VLean.Core.Families

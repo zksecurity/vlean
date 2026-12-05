@@ -69,26 +69,26 @@ theorem FormerOpening.carrierStages {ann Γ b member} (o : FormerOpening ann Γ 
   obtain ⟨fo,ct,_⟩ := o.carrierLookups n inj idx E
   have typed (es : List Entry) (sub : ∀ e ∈ es, e ∈ b.formers ++ b.constructors) :
       let G := withTypes Γ b roles es; Recursive.Agreements G.1 G.2 n EC := by
-    apply stagedAgreements ag owners
-    · intro e he u t q pub
+    have freshIndex (e) (he : e ∈ b.entries) : Admission.Fresh Γ e.constant.index := by
+      intro u t q pub
       obtain ⟨_,hit,_⟩ := prior.environment.typeLookup _ _ _ _ pub
-      rw [fresh e (List.mem_append_left _ (sub e he))] at hit; contradiction
-    · exact fun e he => ordinary e (List.mem_append_left _ (sub e he))
-    · intro e he
-      rcases List.mem_append.mp (sub e he) with fe | ce
-      · have feq : e = ⟨member.former,.former 0,b.numUniverses⟩ := by simpa [Block.formers,one,List.zipIdx] using fe
-        subst e
-        exact ⟨_,fo,by simp [formerInfo,ConLeche.ConstantInfo.toConstantVal,Constant.translate,familyFormals],
-          familyFormalsDistinct _,rfl⟩
-      · change e ∈ b.members.zipIdx.flatMap _ at ce
-        obtain ⟨⟨m,i⟩,hm,hc⟩ := List.mem_flatMap.mp ce
-        have pair : (m,i) = (member,0) := by simpa [one,List.zipIdx] using hm
-        cases pair
-        obtain ⟨⟨c,j⟩,hj,rfl⟩ := List.mem_map.mp hc
-        obtain ⟨bound,same⟩ := List.getElem?_eq_some_iff.mp (List.mk_mem_zipIdx_iff_getElem?.mp hj)
-        subst c
-        exact ⟨_,ct ⟨j,bound⟩,by simp [ConLeche.ConstantInfo.toConstantVal,Constant.translate,familyFormals],
-          familyFormalsDistinct _,rfl⟩
+      rw [fresh e he] at hit; contradiction
+    apply stagedAgreements ag owners (fun e h => List.mem_append_left _ (sub e h)) freshIndex ordinary
+    intro e he
+    rcases List.mem_append.mp (sub e he) with fe | ce
+    · have feq : e = ⟨member.former,.former 0,b.numUniverses⟩ := by simpa [Block.formers,one,List.zipIdx] using fe
+      subst e
+      exact ⟨_,fo,by simp [formerInfo,ConLeche.ConstantInfo.toConstantVal,Constant.translate,familyFormals],
+        familyFormalsDistinct _,rfl⟩
+    · change e ∈ b.members.zipIdx.flatMap _ at ce
+      obtain ⟨⟨m,i⟩,hm,hc⟩ := List.mem_flatMap.mp ce
+      have pair : (m,i) = (member,0) := by simpa [one,List.zipIdx] using hm
+      cases pair
+      obtain ⟨⟨c,j⟩,hj,rfl⟩ := List.mem_map.mp hc
+      obtain ⟨bound,same⟩ := List.getElem?_eq_some_iff.mp (List.mk_mem_zipIdx_iff_getElem?.mp hj)
+      subst c
+      exact ⟨_,ct ⟨j,bound⟩,by simp [ConLeche.ConstantInfo.toConstantVal,Constant.translate,familyFormals],
+        familyFormalsDistinct _,rfl⟩
   exact ⟨ag,typed _ (fun _ h => List.mem_append_left _ h),typed _ (fun _ => id)⟩
 
 end VLean.Core.Families

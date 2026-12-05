@@ -36,13 +36,23 @@ structure RecursorOpening.Checked {ann Γ b member} {o : FormerOpening ann Γ b 
     PlainConstructor ann (withTypes Γ b roles b.formers) (withTypes Γ b roles b.entries)
       b member c o.params r.pre r.motive x o.blockLevel flag
   close : ClosePi Abs (.app r.motive r.major) (r.pre ++ [r.major]) member.recursor.type
-  typed : ∃ u, let G := withTypes Γ b roles (b.formers ++ b.constructors)
+  typed : ∃ u, let G := withTypes Γ b roles b.entries
     CoreSoundness.Checked.Check G.1 G.2 member.recursor.type (.sort u)
 
-theorem PlainMember.openRecursor {ann Γ b member roles} (family : PlainMember roles ann Γ b member) :
+
+def FormerReplay (ann : Nat → Option Nat) (Γ : Context) (b : Block) (member : Member) (roles : Roles) : Prop :=
+  ∀ {shifted terminal : Expr} {params domains : List Expr} {u : Level},
+    LInst member.former.type (universes b.numUniverses b.large.toNat) shifted →
+    (let G := withTypes Γ b roles b.formers;
+      Opens ann G false 0 shifted params domains terminal → Reduces G terminal (.sort u) →
+      Opens ann Γ false 0 shifted params domains terminal ∧ Reduces Γ terminal (.sort u))
+
+theorem PlainMember.openRecursor {ann Γ b member roles} (family : PlainMember roles ann Γ b member)
+    (replay : FormerReplay ann Γ b member roles) :
     ∃ (o : FormerOpening ann Γ b member) (r : RecursorOpening o), r.Checked roles := by
   obtain ⟨w,l,ps,ds,mns,md,k,t,z,es,np,order,shift,op,res,levels,lg,isk,lm,le,rows,cl,typed⟩ := family.shape
-  exact ⟨⟨w,l,ps,ds,t,z,np,shift,op,res,levels⟩,⟨md,k,mns,es⟩,order,lg,isk,lm,le,rows,cl,typed⟩
+  obtain ⟨opened,terminal⟩ := replay shift op res
+  exact ⟨⟨w,l,ps,ds,t,z,np,shift,opened,terminal,levels⟩,⟨md,k,mns,es⟩,order,lg,isk,lm,le,rows,cl,typed⟩
 
 theorem RecursorOpening.Checked.prefixLength {ann Γ b m roles} {o : FormerOpening ann Γ b m}
     {r : RecursorOpening o} (h : r.Checked roles) (single : b.members = [m]) :
