@@ -1,6 +1,7 @@
 import Spec.Rules.LevelConstruction
 
-namespace VLean.Core.Families.Example
+namespace VLean.TermAdmission.Example
+open VLean.Core
 
 private def peel : Level → Level × Nat
   | .succ u => ((peel u).1,(peel u).2+1)
@@ -39,4 +40,4 @@ macro_rules | `(tactic| familyImaxFact) => `(tactic|
         | apply LIMaxS.limax_one_l; rfl | apply LIMaxS.limax_pos <;> first | rfl | familyMaxFact
         | apply LIMaxS.limax_plain <;> first | rfl | intro h; cases h | familyDistinctFact)
 
-end VLean.Core.Families.Example
+end VLean.TermAdmission.Example

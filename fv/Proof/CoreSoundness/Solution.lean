@@ -630,8 +630,6 @@ theorem soundness (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     CoreSoundness.FullClaims V source declarations names target model levels reindexing := Recursive.fullClaims model agreements.environment agreements.projection agreements.projectionBodies agreements.structureEta
     agreements.recursor agreements.recursorDomain agreements.recursorK agreements.quotientLift agreements.quotientInd reindexing
 
-theorem universeSupport (names : Names) (φ : ConLeche.Name → Nat) : UniverseSupport names φ := ⟨fun _ h => zeroEval names φ h, fun _ h => positiveEval names φ h,fun _ _ h => parameterArray h⟩
-
 theorem soundnessAtDepth (V : Type _) [ConLeche.SetTheory V] (source : Environment)
     (ds : RecursorRows.Declarations) (names : Names) (env : ConLeche.Env) (m : ConLeche.Model.EnvModel V env)
     (φ : ConLeche.Name → Nat) (facts : CoreSoundness.Agreements source ds names env) (depth : Nat) :

@@ -1,7 +1,7 @@
 import Proof.CoreSoundness.ErasedRows
 import Proof.CoreSoundness.FamilyInduction
 import Spec.CoreSoundness.Agreements.Quotient
-import Spec.CoreExamples.QuotientLiftExamples
+import Proof.CoreExamples.UncheckedQuotientLift
 import Proof.CoreSoundness.QuotientWitness
 import Proof.CoreSoundness.Frame
 import Proof.CoreSoundness.Derivations

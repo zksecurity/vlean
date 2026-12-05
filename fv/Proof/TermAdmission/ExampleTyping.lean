@@ -1,8 +1,9 @@
-import Proof.Families.ExampleBinders
+import Proof.TermAdmission.ExampleBinders
 import Proof.CoreSoundness.RecursorConversion
 
 set_option autoImplicit false
-namespace VLean.Core.Families.Example
+namespace VLean.TermAdmission.Example
+open VLean.Core VLean.Core.Admission
 open VLean.CoreSoundness
 open VLean.Core.Recursive (baseFull)
 
@@ -76,4 +77,4 @@ theorem appInfer {f x A B : Expr} (fn : Core.Infer Γ.1 Γ.2 f (.pi A B))
     Core.Infer Γ.1 Γ.2 (.app f x) (plug [x] 0 B) :=
   baseFull (.infer_app _ _ _ _ _ _ fn (.inl rfl) (plugCorrect _ (by simp [arrayLbr,bx]) _ _ bb) cl)
 
-end VLean.Core.Families.Example
+end VLean.TermAdmission.Example

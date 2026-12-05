@@ -1,5 +1,5 @@
-import Proof.TermAdmission.CanonicalDefinition
-import Proof.TermAdmission.QuotientPrefix
+import Proof.TermAdmission.PointPrefix
+import Proof.TermAdmission.HistoryNames
 import ConLeche.Model.Fold
 
 set_option autoImplicit false
@@ -26,14 +26,8 @@ private theorem Keeps.references {E F : ConLeche.Env} (h : Keeps E F) {e : ConLe
 private theorem Keeps.interprets {V : Type _} [ConLeche.SetTheory V] {xs n E F a}
     {m : EnvModel V E} {m' : EnvModel V F} (h : Keeps E F) (agree : AgreeOn E m.M m'.M)
     (refs : BodyReferences xs n E) (old : Interprets V xs n E m a) : Interprets V xs n F m' a := by
-  obtain ⟨names,inj,family,quot,points⟩ := old
-  refine ⟨names,inj,?_,?_,?_⟩
-  · intro b mem e he
-    obtain ⟨ci,hit,data⟩ := family b mem e he
-    exact ⟨ci,h _ _ hit,data⟩
-  · intro q mem
-    obtain ⟨ci,hit,data⟩ := quot q mem
-    exact ⟨ci,h _ _ hit,data⟩
+  obtain ⟨names,inj,points⟩ := old
+  refine ⟨names,inj,?_⟩
   · intro d mem
     obtain ⟨ci,hit,len,ty,value⟩ := points d mem
     refine ⟨ci,h _ _ hit,len,ty,?_⟩
@@ -45,10 +39,10 @@ private theorem Keeps.interprets {V : Type _} [ConLeche.SetTheory V] {xs n E F a
 
 /-- Unpublished indices still read exactly the auxiliary environment. This
 distinguishes a new name from a canonical declaration installed in advance. -/
-def AuxiliaryScope (base E : ConLeche.Env) (Γ : Families.Context) (n : Names) : Prop :=
+def AuxiliaryScope (base E : ConLeche.Env) (Γ : Context) (n : Names) : Prop :=
   ∀ i, Fresh Γ i → E.find? (n.constant i) = base.find? (n.constant i)
 
-private theorem freshBefore {Γ : Families.Context} {j ar ty val kind prim eager elim str quot i}
+private theorem freshBefore {Γ : Context} {j ar ty val kind prim eager elim str quot i}
     (vacant : Fresh (publish Γ j ar ty val kind prim eager elim str quot) i) :
     Fresh Γ i ∧ i ≠ j := by
   refine ⟨fun u t q h => vacant u t q (.inl h),?_⟩
@@ -72,7 +66,7 @@ private theorem scopeCons {E : ConLeche.Env} {ci : ConLeche.ConstantInfo} {n : N
 /-- Invariant of the model construction, including the semantic facts needed
 to apply a realizer to the next axiom. -/
 structure HistoryModel (V : Type _) [ConLeche.SetTheory V] (xs : List Declaration)
-    (Γ : Families.Context) (n : Names) (a : Nat → List Nat → V) (base : ConLeche.Env) where
+    (Γ : Context) (n : Names) (a : Nat → List Nat → V) (base : ConLeche.Env) where
   env : ConLeche.Env
   model : EnvModel V env
   cover : LfpCover model []
@@ -91,7 +85,7 @@ noncomputable def HistoryModel.empty {V : Type _} [ConLeche.SetTheory V] {n : Na
     (injective : ∀ i j, n.constant i = n.constant j → i = j)
     (a : Nat → List Nat → V) {E : ConLeche.Env} (m : EnvModel V E) (cover : LfpCover m []) :
     HistoryModel V [] Core.Admission.empty n a E := by
-  refine ⟨E,m,cover,?_,⟨(fun _ _ h => nomatch h),injective,?_,?_,?_⟩,?_,fun _ _ => rfl⟩
+  refine ⟨E,m,cover,?_,⟨(fun _ _ h => nomatch h),injective,?_⟩,?_,fun _ _ => rfl⟩
   · refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_⟩,⟨?_⟩,?_,⟨?_⟩,⟨?_,?_,?_,?_⟩,⟨?_⟩,?_,?_,⟨?_⟩⟩
     all_goals first
       | exact noLift (fun _ => rfl)
@@ -118,9 +112,9 @@ def HistoryModel.withValuation {V : Type _} [ConLeche.SetTheory V] {xs Γ n a b 
   agreements := s.agreements
   references := s.references
   scope := s.scope
-  interprets := ⟨s.interprets.1,s.interprets.2.1,s.interprets.2.2.1,s.interprets.2.2.2.1,by
+  interprets := ⟨s.interprets.1,s.interprets.2.1,by
     intro p mem
-    obtain ⟨ci,hit,len,ty,value⟩ := s.interprets.2.2.2.2 p mem
+    obtain ⟨ci,hit,len,ty,value⟩ := s.interprets.2.2 p mem
     exact ⟨ci,hit,len,ty,fun vs arity => by simpa only [same p mem] using value vs arity⟩⟩
 
 theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
@@ -143,9 +137,7 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   obtain ⟨m,agree,_,cover,_,ag,val⟩ := extendAdmittedPoint earlier step norm s.agreements vacant install name
     s.model.normalize_offBase (s.cover.ofLfpBlocks s.model.normalize_lfpBlocks) a real ps distinct len
   have prior := keep.interprets agree s.references normI
-  refine ⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_,?_,?_⟩,?_,?_⟩⟩
-  · intro block mem; exact prior.2.2.1 block ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
-  · intro q mem; exact prior.2.2.2.1 q ((List.mem_cons.mp mem).resolve_left (by intro h; contradiction))
+  refine ⟨⟨s.env.consC c,m,cover,ag,⟨pinned,prior.2.1,?_⟩,?_,?_⟩⟩
   · intro p hp
     rcases List.mem_cons.mp hp with he | hp
     · obtain rfl := Declaration.point.inj he
@@ -153,7 +145,7 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
       · rw [hc]; exact len
       · rw [hc]
       · intro vs _; rw [hc]; cases hb : p.value.body? <;> simpa [hb,valueLeaf,evaluate] using val vs
-    · exact prior.2.2.2.2 p hp
+    · exact prior.2.2 p hp
   · intro p hp v hv levels
     apply keep.references
     rcases List.mem_cons.mp hp with he | hp
@@ -166,150 +158,7 @@ theorem HistoryModel.point {V : Type _} [ConLeche.SetTheory V] {xs Γ after d au
   · cases step
     exact scopePublish s.scope (scopeCons cn s.interprets.2.1)
 
-/-- The same induction case handles both a fresh quotient and one already
-installed in the auxiliary environment. -/
-theorem HistoryModel.quotient {V : Type _} [ConLeche.SetTheory V] {xs Γ after d n a baseEnv}
-    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : QuotientStep (canonical xs) Γ d after)
-    (member : n.constant d.index = (ConLeche.quotPin d.quotKind).name)
-    (pinned : PinnedNames (.quotient d :: xs) n) :
-    Nonempty (HistoryModel V (.quotient d :: xs) after n a baseEnv) := by
-  let ci := ConLeche.quotPin d.quotKind
-  have next : ∃ (E : ConLeche.Env) (m : EnvModel V E), Keeps s.env E ∧
-      AgreeOn s.env s.model.M m.M ∧ LfpCover m [] ∧ CoreSoundness.Agreements after.1 after.2 n E ∧
-      (∃ stored, E.find? (n.constant d.index) = some stored ∧
-        ConLeche.quotPinHit d.quotKind stored.toConstantVal = true ∧ stored = ConLeche.quotAt d.quotKind stored.toConstantVal) ∧
-      (∀ i, i ≠ d.index → E.find? (n.constant i) = s.env.find? (n.constant i)) := by
-    cases hit : s.env.find? (n.constant d.index) with
-    | none =>
-      obtain ⟨m,agree,_,cover,_,ag,_⟩ := extendAdmittedQuotient earlier step s.model s.interprets
-        s.agreements member hit s.cover
-      refine ⟨_,m,keepsCons (member ▸ hit),agree,cover,ag,
-        ⟨ci,member ▸ s.env.find?_cons_self ci,?_,?_⟩,scopeCons member.symm s.interprets.2.1⟩
-      all_goals rcases d with ⟨i,k,e,f,mk⟩; cases k <;> rfl
-    | some stored =>
-      obtain ⟨ag,data⟩ := reuseAdmittedQuotient earlier step s.model s.interprets s.agreements member hit
-      exact ⟨_,s.model,fun _ _ h => h,fun _ _ => rfl,s.cover,ag,⟨stored,hit,data⟩,fun _ _ => rfl⟩
-  obtain ⟨E,m,keep,agree,cover,ag,hit,other⟩ := next
-  have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
-  · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro q h
-    rcases List.mem_cons.mp h with eq | prev
-    · obtain rfl := Declaration.quotient.inj eq
-      exact hit
-    · exact old.2.2.2.1 q prev
-  · intro p h; exact old.2.2.2.2 p ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro p h v hv ps
-    exact keep.references (s.references p ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction)) v hv ps)
-
-  · cases step
-    rcases d with ⟨i,k,eq,f,mk⟩
-    cases k <;> exact scopePublish s.scope other
-
-/-- The quotient case for the fixed naming of a whole history. Reachability
-identifies the member at its own index, and the incoming model determines
-whether to install the pin or reuse it at the stored universe parameters. -/
-theorem HistoryModel.quotientAt {V : Type _} [ConLeche.SetTheory V] {xs prior final Γ after d a base}
-    (history : Admits xs final) (suffix : (.quotient d :: prior) <:+ xs)
-    (s : HistoryModel V prior Γ (historyNames xs (base.consts.map (·.name))) a base)
-    (earlier : Admits prior Γ) (step : QuotientStep (canonical prior) Γ d after) :
-    Nonempty (HistoryModel V (.quotient d :: prior) after
-      (historyNames xs (base.consts.map (·.name))) a base) := by
-  apply s.quotient earlier step
-  · have hit : canonical (.quotient d :: prior) d.index = some (ConLeche.quotPin d.quotKind).name := by
-      rcases d with ⟨i,k,e,q,mk⟩
-      cases k <;> simp [canonical,Declaration.constants,QuotientEntry.quotKind] <;> rfl
-    apply historyNamesOnPrefix history suffix _ hit (List.mem_append_left _ ?_)
-    rcases d with ⟨_,k,_,_,_⟩
-    cases k <;> dsimp only [QuotientEntry.quotKind] <;> decide
-  · exact fun _ _ hit kept => historyNamesOnPrefix history suffix _ hit (List.mem_append_left _ kept)
-
-/-- Reusing a stored point consists of establishing its lookup agreements
-and the interpretation of its body or axiom at the new index. -/
-theorem HistoryModel.reuse {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a base}
-    (s : HistoryModel V xs Γ n a base) (step : PointStep auth Γ d after)
-    (pinned : PinnedNames (.point d :: xs) n) (ag : CoreSoundness.Agreements after.1 after.2 n s.env)
-    (value : ∀ ci, s.env.find? (n.constant d.index) = some ci → ∀ vs, vs.length = d.universes →
-      s.model.M (n.constant d.index) vs = match d.value.body? with
-        | none => a d.index vs
-        | some v => evaluate V s.model.M n ci.toConstantVal.levelParams vs v) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a base) := by
-  have old := s.interprets
-  refine ⟨⟨s.env,s.model,s.cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
-  · intro b h; exact old.2.2.1 b ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro p hp
-    rcases List.mem_cons.mp hp with he | prev
-    · obtain rfl := Declaration.point.inj he
-      have typed : after.1.constType p.index p.universes p.type 0 := by
-        cases step; exact .inr ⟨rfl,rfl,rfl⟩
-      obtain ⟨ci,hit,len,_,ty⟩ := ag.environment.typeLookup _ _ _ _ typed
-      exact ⟨ci,hit,len,ty,value _ hit⟩
-    · exact old.2.2.2.2 p prev
-  · intro p hp w hw ps
-    rcases List.mem_cons.mp hp with he | prev
-    · obtain rfl := Declaration.point.inj he
-      cases step with
-      | admit _ _ _ _ _ formation =>
-        exact TermAdmission.closedCheckResolves s.model (bindParameters s.agreements ps).environment
-          (formation w hw).2.choose_spec.1 (formation w hw).1.1
-    · exact s.references p prev w hw ps
-
-  · cases step
-    exact scopePublish s.scope (fun _ _ => rfl)
-
-/-- A stored definition with the authenticated type and value supplies the
-entire point case, including every interpretation assumed by later axioms.
-The auxiliary and current environments may use different models. -/
-theorem HistoryModel.reusePoint {V : Type _} [ConLeche.SetTheory V] {xs Γ after d auth n a baseEnv}
-    (s : HistoryModel V xs Γ n a baseEnv) (earlier : Admits xs Γ) (step : PointStep auth Γ d after)
-    {v : Expr} (body : d.value = .definition v)
-    (matched : Reserved.pointMatches (canonical xs) d = true)
-    (member : n.constant d.index = d.name) (pinned : PinnedNames (.point d :: xs) n)
-    {cv : ConLeche.ConstantVal} {rhs : ConLeche.Expr} {hint : ConLeche.ReducibilityHint}
-    (fixture : Reserved.record d.name = some (.defnDecl cv rhs hint))
-    (distinct : cv.levelParams.Nodup)
-    {base : ConLeche.Env} (bm : EnvModel V base) (emptyName : base.find? .anonymous = none)
-    (names : ∀ i k, canonical xs i = some k → (base.find? k).isSome = true → n.constant i = k)
-    (stored : base.find? d.name = some (.defnInfo cv rhs hint))
-    (kept : s.env.find? d.name = base.find? d.name) :
-    Nonempty (HistoryModel V (.point d :: xs) after n a baseEnv) := by
-  obtain ⟨ag,val⟩ := reuseMatchedDefinition earlier step s.model s.agreements body matched member
-    fixture distinct bm emptyName names stored kept
-  have found : s.env.find? (n.constant d.index) = some (.defnInfo cv rhs hint) := member ▸ kept.trans stored
-  apply s.reuse step pinned ag
-  intro ci hit vs _
-  obtain rfl := Option.some.inj (hit.symm.trans found)
-  simpa only [body,PointValue.body?,ConLeche.ConstantInfo.toConstantVal] using val vs
-
-/-- The family installer supplies its records, agreements and fixed-point
-coverage. Point and quotient predecessors are carried through its model
-extension, including denotations of opaque and theorem bodies. -/
-theorem HistoryModel.family {V : Type _} [ConLeche.SetTheory V] {xs Γ after b n a baseEnv}
-    (s : HistoryModel V xs Γ n a baseEnv) {E : ConLeche.Env} (m : EnvModel V E)
-    (preserve : ∀ k ci, s.env.find? k = some ci → E.find? k = some ci)
-    (agree : AgreeOn s.env s.model.M m.M) (cover : LfpCover m [])
-    (ag : CoreSoundness.Agreements after.1 after.2 n E) (family : StoresFamily n E b)
-    (unpublished : ∀ i, Fresh after i → Fresh Γ i ∧ E.find? (n.constant i) = s.env.find? (n.constant i))
-    (pinned : PinnedNames (.family b :: xs) n) :
-    Nonempty (HistoryModel V (.family b :: xs) after n a baseEnv) := by
-  have keep : Keeps s.env E := preserve
-  have old := keep.interprets agree s.references s.interprets
-  refine ⟨⟨E,m,cover,ag,⟨pinned,old.2.1,?_,?_,?_⟩,?_,?_⟩⟩
-  · intro d h
-    rcases List.mem_cons.mp h with he | prev
-    · exact Declaration.family.inj he ▸ family
-    · exact old.2.2.1 d prev
-  · intro q h; exact old.2.2.2.1 q ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro p h; exact old.2.2.2.2 p ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction))
-  · intro p h v hv ps
-    exact keep.references (s.references p ((List.mem_cons.mp h).resolve_left (by intro eq; contradiction)) v hv ps)
-
-  · intro i fresh
-    obtain ⟨old,eq⟩ := unpublished i fresh
-    exact eq.trans (s.scope i old)
-
-theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Families.Context} {n E}
+theorem publishedTypes {V : Type _} [ConLeche.SetTheory V] {Γ : Context} {n E}
     (m : EnvModel V E) (ag : EnvironmentAgreement Γ.1 n E) : PublishedTypes V Γ n E m := by
   intro i u t q ht
   obtain ⟨ci,hit,len,_,ty⟩ := ag.typeLookup _ _ _ _ ht

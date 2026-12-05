@@ -1,11 +1,11 @@
-import Proof.Families.ExampleTyping
-import Proof.Families.ExampleLevels
+import Proof.TermAdmission.ExampleTyping
+import Proof.TermAdmission.ExampleLevels
 import Spec.TermAdmission.Semantics
 
 set_option autoImplicit false
 namespace VLean.TermAdmission.ProtectedPoints
 open Core Core.Admission CoreSoundness
-open Core.Families.Example (plug plugCorrect agrees bind bindCorrect piCheck)
+open VLean.TermAdmission.Example (plug plugCorrect agrees bind bindCorrect piCheck)
 open Core.Recursive (baseFull)
 
 private inductive Form where | unary | optional | eager
@@ -27,8 +27,8 @@ private def formerLevel : Form → Level
   | .unary | .optional => .succ u
   | .eager => .imax (.succ u) u
 
-private theorem formed (Γ : Families.Context) (f : Form) :
-    Families.HasSort Γ (signature f) (formerLevel f) := by
+private theorem formed (Γ : Context) (f : Form) :
+    HasSort Γ (signature f) (formerLevel f) := by
   have sort : Core.Check Γ.1 Γ.2 A (.sort (.succ u)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
   have var : Core.Check Γ.1 Γ.2 αvar A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
   refine ⟨_,?_,.inl rfl⟩
@@ -43,7 +43,7 @@ private theorem formed (Γ : Families.Context) (f : Form) :
     have inner : Core.Check Γ.1 Γ.2 (.pi αvar αvar) A := piCheck (Γ := Γ) var var (.limax_same _) rfl
     exact piCheck (Γ := Γ) sort inner (by familyImaxFact) rfl
 
-private theorem lamCheck {Γ : Families.Context} {D b T : Expr} {d : Nat} {l : Level}
+private theorem lamCheck {Γ : Context} {D b T : Expr} {d : Nat} {l : Level}
     (dom : Core.Check Γ.1 Γ.2 D (.sort l))
     (opened : Core.Check Γ.1 Γ.2 (plug [.fvar d D] 0 b) T)
     (fresh : (Expr.lam D b).fvb ≤ d) (closed : closedPair (.lam D b) (.pi D (bind d 0 T)))
@@ -53,7 +53,7 @@ private theorem lamCheck {Γ : Families.Context} {D b T : Expr} {d : Nat} {l : L
     (by have h := closed.1; change max D.lbr (b.lbr-1) = 0 at h; simp; omega))
     dom (.inl rfl) opened (bindCorrect _ _ _ _ scope) bound closed)
 
-private theorem checkedBody (Γ : Families.Context) (f : Form) :
+private theorem checkedBody (Γ : Context) (f : Form) :
     Core.Check Γ.1 Γ.2 (body f) (signature f) := by
   have sort : Core.Check Γ.1 Γ.2 A (.sort (.succ u)) := baseFull (.check_sort _ ⟨rfl,rfl⟩)
   have var : Core.Check Γ.1 Γ.2 αvar A := baseFull (.check_fvar _ _ ⟨rfl,rfl⟩)
@@ -87,7 +87,7 @@ private theorem sameLevels (f : Form) : LInstS (signature f) [u] (signature f) :
 theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
     (supported : k ∈ [ConLeche.Name.str .anonymous "optParam", .str .anonymous "outParam",
       .str .anonymous "semiOutParam", ConLeche.eagerReduceName]) :
-    ∃ (w : Point) (Γ : Families.Context) (h : Admitted Γ),
+    ∃ (w : Point) (Γ : Context) (h : Admitted Γ),
       let alias : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [.param 0])⟩
       h.declarations = [.point alias,.point w] ∧ w.index = 0 ∧ w.name = k ∧ w.universes = 1 ∧
       canonical h.declarations 0 = some k ∧ Γ.1.eagerReduce 0 = decide (k = ConLeche.eagerReduceName) ∧
@@ -104,7 +104,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
   let w := wrapper k f
   let d : Point := ⟨1,.str .anonymous "Alias",1,w.type,.definition (.const 0 [u])⟩
   let B := publishPoint empty w
-  have typeClosed : Families.Closed 1 (signature f) := by cases f <;> exact ⟨rfl,rfl,by decide⟩
+  have typeClosed : Closed 1 (signature f) := by cases f <;> exact ⟨rfl,rfl,by decide⟩
   have first : Admits [.point w] B := by
     apply Admits.point .empty
     · simp [NewNames]
@@ -115,7 +115,7 @@ theorem witness (V : Type _) [ConLeche.SetTheory V] (k : ConLeche.Name)
     · exact formed empty f
     · intro v hv
       obtain rfl : v = body f := (Option.some.inj hv).symm
-      exact ⟨by change Families.Closed 1 (body f); cases f <;> exact ⟨rfl,rfl,by decide⟩,_,checkedBody empty f,.inl rfl⟩
+      exact ⟨by change Closed 1 (body f); cases f <;> exact ⟨rfl,rfl,by decide⟩,_,checkedBody empty f,.inl rfl⟩
     · intro _ h; contradiction
   have second : Admits [.point d,.point w] (publishPoint B d) := by
     apply Admits.point first

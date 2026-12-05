@@ -159,25 +159,9 @@ theorem substituteArray {xs ys us : List Level} (h : LInstAS xs us ys)
   | linstas_nil => rfl
   | linstas_snoc _ _ _ _ _ _ e ih => simp [ih lookup, substituteLevel ρ e τ lookup]
 
-theorem zeroEval (n : Names) (φ : ConLeche.Name → Nat) {u : Level} (h : Zero u) :
-    (level n u).eval φ = 0 := by
-  rw [readLevel]
-  induction h <;> simp_all [value]
-
 theorem positiveEval (n : Names) (φ : ConLeche.Name → Nat) {u : Level} (h : Pos u) :
     0 < (level n u).eval φ := by
   rw [readLevel]
   induction h <;> simp_all [value] <;> (first | omega | (split <;> omega))
-
-theorem parameterArray {us : List Level} {start : Nat} (h : LevelParams us start) :
-    us = (List.range us.length).map (fun i => Level.param (start + i)) := by
-  induction h with
-  | lparams_nil => rfl
-  | lparams_snoc p u start entry _ ih =>
-    simp only [List.length_append,List.length_cons,List.length_nil,Nat.zero_add,List.range_succ,
-      List.map_append,List.map_cons,List.map_nil]
-    rw [← ih]
-    simp [← Nat.add_assoc] at entry
-    rw [entry]
 
 end VLean.CoreSoundness

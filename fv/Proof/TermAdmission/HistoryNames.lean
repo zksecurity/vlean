@@ -3,7 +3,7 @@ import Proof.TermAdmission.Ownership
 
 set_option autoImplicit false
 namespace VLean.TermAdmission
-open Core Core.Admission Core.Families CoreSoundness
+open Core Core.Admission CoreSoundness
 
 /-- All indices and source names introduced by a history. -/
 def historyEntries (xs : List Declaration) := xs.flatMap Declaration.constants
@@ -21,11 +21,6 @@ private theorem namesDistinct {xs Γ} (h : Admits xs Γ) : ((historyEntries xs).
   induction h with
   | empty => exact .nil
   | point _ names _ ih => exact cons names (by simp [Declaration.constants]) ih
-  | quotient _ names _ ih => exact cons names (by simp [Declaration.constants]) ih
-  | family _ _ names _ step ih =>
-    exact cons names
-      (by simpa [Declaration.constants,List.map_map,Function.comp_def] using familyNamesDistinct step) ih
-
 private theorem typeAtPublish {Γ : Context} {j ar t v k prim eager elim sp qp i} :
     HasType (publish Γ j ar t v k prim eager elim sp qp) i ↔ HasType Γ i ∨ i = j := by
   constructor
@@ -35,16 +30,6 @@ private theorem typeAtPublish {Γ : Context} {j ar t v k prim eager elim sp qp i
   · rintro (⟨u,T,q,old⟩ | rfl)
     · exact ⟨u,T,q,.inl old⟩
     · exact ⟨ar,t,0,.inr ⟨rfl,rfl,rfl⟩⟩
-
-private theorem typeAtFamily {Γ roles b i} :
-    HasType (published roles Γ b) i ↔ HasType Γ i ∨ ∃ e ∈ b.entries, e.constant.index = i := by
-  constructor
-  · rintro ⟨u,t,q,(old | ⟨e,he,eq,_,_⟩)⟩
-    · exact .inl ⟨u,t,q,old⟩
-    · exact .inr ⟨e,he,eq⟩
-  · rintro (⟨u,t,q,old⟩ | ⟨e,he,rfl⟩)
-    · exact ⟨u,t,q,.inl old⟩
-    · exact ⟨e.universes,e.constant.type,0,.inr ⟨e,he,rfl,rfl,rfl⟩⟩
 
 /-- History and type publication assign exactly the same constant indices. -/
 theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
@@ -58,17 +43,6 @@ theorem typeInHistory {xs Γ} (h : Admits xs Γ) (i : Nat) :
     cases step
     simp only [publishPoint,typeAtPublish,join,Declaration.constants,List.mem_singleton,
       Prod.mk.injEq,exists_and_left,exists_eq,and_true,ih]
-  | @quotient _ _ _ d _ _ step ih =>
-    cases step
-    rcases d with ⟨j,k,e,f,mk⟩
-    cases k <;> simp only [publishQuotient,typeAtPublish,join,Declaration.constants,List.mem_singleton,
-      Prod.mk.injEq,exists_and_left,exists_eq,and_true,ih]
-  | family _ _ _ _ step ih =>
-    rw [familyResult step]
-    simp only [typeAtFamily,join,ih]
-    simp only [Declaration.constants,List.mem_map,Prod.mk.injEq]
-    grind
-
 private theorem canonicalEntry {xs : List Declaration} {i : Nat} {n : ConLeche.Name}
     (hit : canonical xs i = some n) : (i,n) ∈ historyEntries xs := by
   induction xs with
@@ -107,20 +81,6 @@ theorem canonicalSuffix {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
     · apply canonicalEarlier prev _ (ih earlier)
       cases step with
       | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
-  | @quotient prior before after d prev _ step ih =>
-    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
-    · exact hit
-    · apply canonicalEarlier prev _ (ih earlier)
-      cases step with
-      | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
-  | family prev fresh _ _ step ih =>
-    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
-    · exact hit
-    · apply canonicalEarlier prev _ (ih earlier)
-      rintro _ h
-      obtain ⟨e,he,rfl⟩ := List.mem_map.mp h
-      exact fresh e he
-
 /-- Even a failed identity comparison is permanent at an allocated index. -/
 theorem canonicalAtPublished {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ xs)
     {i k} (present : (i,k) ∈ historyEntries past) : canonical xs i = canonical past i := by
@@ -142,18 +102,6 @@ theorem canonicalAtPublished {xs past Γ} (h : Admits xs Γ) (suffix : past <:+ 
     · refine (one prev earlier ?_).trans (ih earlier)
       cases step with
       | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
-  | quotient prev _ step ih =>
-    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
-    · rfl
-    · refine (one prev earlier ?_).trans (ih earlier)
-      cases step with
-      | admit fresh => rintro _ h; obtain rfl := List.mem_singleton.mp h; exact fresh
-  | family prev fresh _ _ _ ih =>
-    rcases List.suffix_cons_iff.mp suffix with rfl | earlier
-    · rfl
-    · refine (one prev earlier ?_).trans (ih earlier)
-      rintro _ h; obtain ⟨e,he,rfl⟩ := List.mem_map.mp h; exact fresh e he
-
 private theorem keyUnique {l : List (Nat × ConLeche.Name)} (nd : (l.map Prod.snd).Nodup)
     {i j : Nat} {n : ConLeche.Name} (hi : (i,n) ∈ l) (hj : (j,n) ∈ l) : i = j := by
   induction l with

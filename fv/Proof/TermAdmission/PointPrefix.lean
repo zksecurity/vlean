@@ -24,7 +24,7 @@ abbrev AxiomMembership {V : Type _} [ConLeche.SetTheory V]
 
 /-- All universe binders in stored records are interpreted in their own
 formal parameters. Rebinding the external parameters preserves the agreements. -/
-theorem bindParameters {Γ : Families.Context} {n : Names} {E : ConLeche.Env}
+theorem bindParameters {Γ : Context} {n : Names} {E : ConLeche.Env}
     (a : CoreSoundness.Agreements Γ.1 Γ.2 n E) (ps : List ConLeche.Name) :
     CoreSoundness.Agreements Γ.1 Γ.2 (declarationNames n ps) E :=
   ⟨⟨a.environment.primitiveLookup,a.environment.boolCtorLookup,a.environment.natCtorLookup,
@@ -37,7 +37,7 @@ theorem bindParameters {Γ : Families.Context} {n : Names} {E : ConLeche.Env}
 
 private abbrev binaryNames := (List.range 14).map (fun i => primitiveName (i+1))
 
-theorem pointAgreements {xs : List Declaration} {Γ : Families.Context} {d : Point} {n : Names}
+theorem pointAgreements {xs : List Declaration} {Γ : Context} {d : Point} {n : Names}
     {E : ConLeche.Env} (earlier : Admits xs Γ) (fresh : Fresh Γ d.index)
     (ag : CoreSoundness.Agreements Γ.1 Γ.2 n E)
     (name : d.name ∈ Reserved.protectedNames → n.constant d.index = d.name)

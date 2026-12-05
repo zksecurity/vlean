@@ -5,7 +5,7 @@ import Spec.CoreExamples.FamilyExamples
 import Proof.CoreSoundness.QuotientWitness
 import Spec.Rules.StructureRows
 import Spec.CoreExamples.Examples
-import Spec.CoreExamples.StringExamples
+import Proof.CoreExamples.StringExamples
 
 set_option autoImplicit false
 
