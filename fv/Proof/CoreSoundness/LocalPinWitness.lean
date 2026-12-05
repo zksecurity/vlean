@@ -34,8 +34,8 @@ private theorem closed : Closed (pinSource mixed allowed) RecursorRows.emptyDecl
 private theorem checkLiteral : PinTree mixed RecursorRows.emptyDeclarations allowed
     (.check (.natLit 0) (.const 0 [])) := by
   apply Core.Recursive.Derivation.step (fun _ => False) _ (fun _ h => h.elim)
-  apply Core.Recursive.FullRowWith.core
-  apply Core.Recursive.RowWith.base
+  apply Core.Recursive.FullRow.core
+  apply Core.Recursive.CoreRow.base
   exact Core.Recursive.BaseRow.check_nat 0 0 1 _ (by unfold natBounded; decide) rfl (typeAt 0 (by decide))
     ⟨⟨1,1,_,rfl,typeAt 1 (by decide)⟩,⟨2,1,_,rfl,typeAt 2 (by decide)⟩⟩ ⟨rfl,rfl⟩
 

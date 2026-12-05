@@ -9,7 +9,10 @@ theorem baseLocality (s : Environment) (keep available : Nat → Prop)
     (closed : Locality.ClosedBase s keep) (included : ∀ i, keep i → available i)
     (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
     (Recursive.Base s f → Locality.Output keep f ∧ Recursive.Base (Locality.source s available) f) := by
-  exact fun h => Locality.replayBaseTree s keep available true closed included h subjects
+  intro h
+  obtain ⟨out,sliced⟩ := Locality.replayBaseTree s keep available true closed included
+    (h.mapRows Recursive.schemaBaseRow) subjects
+  exact ⟨out,sliced.mapRows Recursive.concreteBaseRow⟩
 
 theorem localityWitness :
     ∃ (s : Environment) (keep : Nat → Prop),
@@ -40,7 +43,7 @@ theorem coreLocality (s : Environment) (ds : RecursorRows.Declarations) (keep av
     (f : Core.Recursive.Fact) (subjects : Locality.Subjects keep f) :
     (Recursive.Full s ds f → Locality.Output keep f ∧
       Recursive.Full (Locality.source s available) (Locality.tables ds available) f) := by
-  exact fun h => Locality.replayFull true closed included h subjects
+  exact fun h => Locality.replayChecked closed included h subjects
 
 theorem pinLocality (s : Environment) (ds : RecursorRows.Declarations) (eligible : Nat → Bool)
     (keep available : Nat → Prop) (closed : Locality.Closed (Locality.pinSource s eligible) ds keep) (included : ∀ i, keep i → available i)

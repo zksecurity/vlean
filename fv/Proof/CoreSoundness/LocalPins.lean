@@ -4,7 +4,7 @@ import Lean.Elab.Tactic
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality
 open VLean.Core
-open VLean.Core.Recursive (Fact BaseRow Derivation)
+open VLean.Core.Recursive (Fact BaseRowSchema Derivation)
 variable {s : Environment} {ds : RecursorRows.Declarations} {K A : Nat → Prop} {P : Fact → Prop}
 variable {allow : Nat → Bool}
 
@@ -87,8 +87,8 @@ local elab "unmaskRow" : tactic => withMainContext do
   goal.assign term
   replaceMainGoal goals.toList
 
-private theorem base {f : Fact} (checked : Bool) (row : BaseRow (pinSource s allow) (basePolicy checked) P f) :
-    BaseRow s (basePolicy checked) P f := by
+private theorem base {f : Fact} (checked : Bool) (row : BaseRowSchema (pinSource s allow) (basePolicy checked) P f) :
+    BaseRowSchema s (basePolicy checked) P f := by
   obtain ⟨pack,nat,str⟩ := supportAt (s := s) (allow := allow) checked
   cases row <;> unmaskRow <;> first
     | (apply natAddr; assumption) | (apply natCtor; assumption) | (apply boolCtor; assumption)
@@ -142,8 +142,8 @@ theorem replayPins (cl : Closed (pinSource s allow) ds K)
   induction tree with
   | step inputs row _ ih =>
     intro k
-    obtain ⟨ko,r⟩ := fullStep true (localConditions k cl) sub (fun i h ki => (ih i h ki).1) k row
-    exact ⟨ko,.step (Filter K inputs) r (fun i ⟨h,ki⟩ => (ih i h ki).2.1),
-      .step (Filter K inputs) (ordinaryRow true r) (fun i ⟨h,ki⟩ => (ih i h ki).2.2)⟩
+    obtain ⟨ko,r⟩ := fullStep true (localConditions k cl) sub (fun i h ki => (ih i h ki).1) k (Recursive.schemaFullRow row)
+    exact ⟨ko,.step (Filter K inputs) (Recursive.concreteFullRow r) (fun i ⟨h,ki⟩ => (ih i h ki).2.1),
+      .step (Filter K inputs) (Recursive.concreteFullRow (ordinaryRow true r)) (fun i ⟨h,ki⟩ => (ih i h ki).2.2)⟩
 
 end VLean.CoreSoundness.Locality

@@ -36,7 +36,7 @@ theorem succAll : Agreements succSource succDS names LiteralWitness.target := by
 theorem zeroUse : Recursive.UsesIota source ds .ordinary ((args ++ [Expr.const 1 []]).foldl Expr.app (.const 3 [u]))
     (args.foldl Expr.app (rhs u)) := by
   refine ⟨Recursive.legacy true _,?_,fun _ h => Recursive.fullLegacy h⟩
-  apply RecursorRows.ReductionWith.red_iota _ _ row
+  apply Core.Recursive.IotaStep.red_iota _ _ row
   · exact ⟨rfl,rfl,spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩
@@ -55,7 +55,7 @@ theorem zeroUse : Recursive.UsesIota source ds .ordinary ((args ++ [Expr.const 1
 theorem succUse : Recursive.UsesIota succSource succDS .succ ((args ++ [sx]).foldl Expr.app (.const 3 [u]))
     (.app (args.foldl Expr.app (rhsSucc u)) x) := by
   refine ⟨Recursive.legacy true _,?_,fun _ h => Recursive.fullLegacy h⟩
-  apply RecursorRows.ReductionWith.red_iota_succ _ _ x sw
+  apply Core.Recursive.IotaStep.red_iota_succ _ _ x sw
   · exact ⟨rfl,rfl,spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩

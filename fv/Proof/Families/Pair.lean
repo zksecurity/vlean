@@ -278,7 +278,7 @@ theorem secondProjection (Γ : Context) :
         (.inst_skip _ _ _ rfl (by decide))
       exact .proj_cursor_param [] a type₀ _ _ .proj_cursor_nil (by decide) (plugCorrect [a] rfl _ 0 (by decide))
   · apply Core.Recursive.Derivation.step facts (.core (.reduce (kind := .field) ?_)) (fun _ h => h)
-    apply ProjectionRows.ReductionWith.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
+    apply ProjectionRows.Reduction.red_proj _ _ _ _ _ (.inl rfl) _ ⟨rfl,rfl⟩
     exact ⟨5,1,2,0,0,[],[a,x,y],ctorData,by decide,parent,spineC,atIndex rfl,rfl,⟨0,indData⟩,rfl,arity.symm⟩
 
 end VLean.Core.Families.Example.Pair

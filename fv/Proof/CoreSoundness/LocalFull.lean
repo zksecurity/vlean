@@ -59,4 +59,11 @@ theorem replayFull (checked : Bool) (cl : Closed s ds K) (sub : ∀ i, K i → A
     obtain ⟨ko,r⟩ := fullStep checked cl sub (fun i p ki => (ih i p ki).1) k row
     exact ⟨ko,.step (Filter K inputs) r (fun i ⟨p,ki⟩ => (ih i p ki).2)⟩
 
+theorem replayChecked (cl : Closed s ds K) (sub : ∀ i, K i → A i)
+    {f : Fact} (tree : Recursive.Full s ds f) (subjects : Subjects K f) :
+    Output K f ∧ Recursive.Full (source s A) (tables ds A) f := by
+  obtain ⟨out,sliced⟩ := replayFull true cl sub
+    (tree.mapRows Recursive.schemaFullRow : Derivation (Rule true s ds) f) subjects
+  exact ⟨out,sliced.mapRows Recursive.concreteFullRow⟩
+
 end VLean.CoreSoundness.Locality

@@ -51,7 +51,7 @@ theorem twoBlocks :
   let w : RecursorRows.Row := ⟨8,9,2,0,[],[],[typeSort],[],[],major,major,[],[propSort],identity,identity⟩
   have item : twoTables.recItem 8 0 1 9 identity := .inl ⟨rfl,rfl,rfl,rfl,rfl⟩
   have row : Recursive.IotaStep twoSources twoTables (fun _ => False) .ordinary call out := by
-    apply RecursorRows.ReductionWith.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
+    apply Recursive.IotaStep.red_iota _ _ w _ (.inl rfl) ⟨rfl,rfl,rfl,rfl⟩ (by change 0 = 15 → _; intro h; contradiction)
       (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))) _ ?_ ⟨rfl,rfl⟩
     · exact ⟨rfl,rfl,.spine_app _ _ _ [typeSort] (.spine_app _ _ _ [] (.spine_head _ (fun _ _ h => nomatch h))),
         .inl ⟨rfl,rfl,rfl,rfl⟩⟩
@@ -66,7 +66,7 @@ theorem twoBlocks :
   have der : Core.Red twoSources twoTables call out := .step _ (.iota row) (fun _ h => h.elim)
   refine ⟨twoSources,twoTables,blockClosed,.inl ⟨rfl,rfl,rfl⟩,item,.inr ⟨rfl,rfl,rfl⟩,
     .inr ⟨rfl,rfl,rfl,rfl,rfl⟩,fun h => (by decide : ¬11 < 11) h.1,fun h => (by decide : ¬13 < 11) h.1,
-    ⟨fun _ => False,row,fun _ h => h.elim⟩,(replayFull true blockClosed (fun _ h => h) der ?_).2⟩
+    ⟨fun _ => False,row,fun _ h => h.elim⟩,(replayChecked blockClosed (fun _ h => h) der ?_).2⟩
   exact ⟨⟨(by decide : 8 < 11),trivial⟩,(by decide : 9 < 11),trivial⟩
 
 end VLean.CoreSoundness.Locality

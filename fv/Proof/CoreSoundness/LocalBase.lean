@@ -5,7 +5,7 @@ import Lean.Elab.Tactic
 set_option autoImplicit false
 namespace VLean.CoreSoundness.Locality
 open VLean.Core
-open VLean.Core.Recursive (Fact BaseRow BaseConditions Derivation)
+open VLean.Core.Recursive (Fact BaseRowSchema BaseConditions Derivation)
 open Primitive
 
 abbrev Filter (K : Nat → Prop) (P : Fact → Prop) (f : Fact) := P f ∧ Subjects K f
@@ -136,7 +136,7 @@ local elab "replayBase" : tactic => withMainContext do
   let goal ← getMainGoal
   let t ← goal.getType
   let name := (← getMainTag).getString!
-  let ctorName := ``BaseRow |>.str name
+  let ctorName := ``BaseRowSchema |>.str name
   let ctor ← getConstInfoCtor ctorName
   let args := t.getAppArgs
   let mut term := mkAppN (mkConst ctorName) (args.extract 0 ctor.numParams)
@@ -156,7 +156,7 @@ local elab "replayBase" : tactic => withMainContext do
   replaceMainGoal goals.toList
 
 theorem baseOut {b : Bool} {f : Fact} (cl : ClosedBase s K) (h : Produces K P)
-    (row : BaseRow s (basePolicy b) P f) (k : Subjects K f) : Output K f := by
+    (row : BaseRowSchema s (basePolicy b) P f) (k : Subjects K f) : Output K f := by
   cases row
   all_goals try trivial
   case red_beta op _ => exact openKept op k.1.2 k.2
@@ -205,8 +205,8 @@ private theorem spineHead {e t : Expr} {xs : List Expr} (sp : Spine e t xs) (k :
 -- types, reducts and opened bodies. The row operands themselves stay fixed.
 set_option maxHeartbeats 2500000 in
 theorem baseReplay {b : Bool} {f : Fact} (cl : ClosedBase s K) (sub : ∀ i, K i → A i)
-    (prod : Produces K P) (row : BaseRow s (basePolicy b) P f) :
-    Subjects K f → BaseRow (source s A) (basePolicy b) (Filter K P) f := by
+    (prod : Produces K P) (row : BaseRowSchema s (basePolicy b) P f) :
+    Subjects K f → BaseRowSchema (source s A) (basePolicy b) (Filter K P) f := by
   obtain ⟨pack,nat,str⟩ := support cl sub b
   have typ := cl.type
   have val := cl.value
@@ -250,8 +250,8 @@ theorem baseReplay {b : Bool} {f : Fact} (cl : ClosedBase s K) (sub : ∀ i, K i
     have reduced {a b : Expr} {flag : Bool} := @keepReduct K P a b flag prod
     try (solve | grind only [= Kept, openKept])
 theorem replayBaseTree (s : Environment) (K A : Nat → Prop) (b : Bool) (cl : ClosedBase s K)
-    (sub : ∀ i, K i → A i) {f : Fact} (tree : Derivation (BaseRow s (basePolicy b)) f) :
-    Subjects K f → Output K f ∧ Derivation (BaseRow (source s A) (basePolicy b)) f := by
+    (sub : ∀ i, K i → A i) {f : Fact} (tree : Derivation (BaseRowSchema s (basePolicy b)) f) :
+    Subjects K f → Output K f ∧ Derivation (BaseRowSchema (source s A) (basePolicy b)) f := by
   induction tree with
   | step inputs row _ ih =>
     intro k

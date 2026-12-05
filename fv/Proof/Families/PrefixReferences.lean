@@ -31,7 +31,7 @@ private theorem inputNames {Γ : Context} {f : Core.Recursive.Fact} {P : Nat →
     case core row =>
       cases row <;> try trivial
       case check_proj =>
-        obtain ⟨ty,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,typedX,_⟩ := ‹ProjectionRows.TypeRowWith ..›
+        obtain ⟨ty,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,typedX,_⟩ := ‹ProjectionRows.TypeRow ..›
         exact (ih (.check _ ty) typedX : named P _)
       case base rule =>
         cases rule <;> try trivial

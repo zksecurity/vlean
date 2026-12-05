@@ -157,8 +157,8 @@ theorem certificate : Recursive.IotaCertificate source ds J row := by
 
 theorem fires : J (.red call result) := by
   apply deriveFull
-  apply Core.Recursive.FullRowWith.iota
-  apply RecursorRows.ReductionWith.red_iota _ _ row
+  apply Core.Recursive.FullRow.iota
+  apply Core.Recursive.IotaStep.red_iota _ _ row
   · exact ⟨rfl,rfl,IotaWitness.spine _ _ _,⟨rfl,rfl,rfl,rfl⟩⟩
   · exact .inl rfl
   · exact ⟨rfl,rfl,rfl,rfl⟩
@@ -208,8 +208,8 @@ private theorem cursor : ProjectionRows.Cursor (Core.Recursive.Infer J) (Core.Re
 
 theorem secondProjection : Full source ds (.check (.proj 0 1 subj) b) := by
   apply deriveFull
-  apply Core.Recursive.FullRowWith.core
-  apply Core.Recursive.RowWith.check_proj
+  apply Core.Recursive.FullRow.core
+  apply Core.Recursive.CoreRow.check_proj
   · apply projectionView.mpr
     refine ⟨fam,fam,ct,ct,ft,1,2,3,0,3,2,[],[a,b],[.proj 0 0 subj],.zero,rfl,by decide,⟨rfl,rfl,rfl⟩,
       IotaWitness.spine 0 [] [a,b],rfl,.linsts_skip _ _ rfl rfl,baseFull (.check_fvar _ _ ⟨rfl,rfl⟩),
